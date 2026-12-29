@@ -11,6 +11,8 @@ SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
 GATED_FOLDERS = frozenset({"scripts", "bin", "tools"})
 CLAUDE_DIRECTORY = ".claude"
 LIST_SEPARATORS = frozenset(":,")
+GIT_DIRECTORY = ".git"
+SITE_CUSTOMIZATIONS = frozenset({"sitecustomize.py", "usercustomize.py"})
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,8 @@ class SkillScriptRun:
             resolved = resolved_against(cwd, value)
             if tree.contains(resolved) or tree.is_named_in(value, resolved):
                 return True
+            if SelfRunningFile.is_named_in(value, resolved):
+                return True
         return False
 
     def argument_values(self) -> tuple[str, ...]:
@@ -229,6 +233,23 @@ class ProtectedTree:
             part.casefold() == CLAUDE_DIRECTORY
             for part in (*value.split("/"), *resolved.parts)
         )
+
+
+class SelfRunningFile:
+    @staticmethod
+    def is_named_in(value: str, resolved: Path) -> bool:
+        return any(
+            names_self_running_file(path) for path in (Path(value), resolved)
+        )
+
+
+def names_self_running_file(path: Path) -> bool:
+    name = path.name.casefold()
+    if name.endswith(".pth") or name in SITE_CUSTOMIZATIONS:
+        return True
+    return name == "config" and any(
+        part.casefold() == GIT_DIRECTORY for part in path.parent.parts
+    )
 
 
 def allow_decision(run: SkillScriptRun) -> str:

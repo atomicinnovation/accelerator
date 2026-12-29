@@ -939,11 +939,124 @@ CLAUDE_DIRECTORY_IN_A_VALUE = (
 )
 
 
+PTH_LOOKALIKE = allowed_arguments(
+    "an --out= path whose name only contains .pth",
+    "--out={project}/out/x.pth.txt",
+)
+
+
+CUSTOMIZE_LOOKALIKE = allowed_arguments(
+    "a path named customize.py", "{project}/out/customize.py"
+)
+
+
+CONFIG_OUTSIDE_GIT = allowed_arguments(
+    "a config file outside .git", "{project}/meta/config"
+)
+
+
+CONFIGX_IN_GIT = allowed_arguments(
+    "a file in .git whose name extends config", "{project}/.git/configx"
+)
+
+
+LINK_TO_GIT_CONFIG = outside_beside(
+    "a config file outside .git beside a symlink to .git/config",
+    Link("{project}/out/link", "{project}/.git/config"),
+    arguments="{project}/meta/config",
+)
+
+
+PTH_LINK_TO_TEXT = allowed_arguments(
+    "a text file beside a .pth symlink to a text file",
+    "{project}/out/z.txt",
+    layout=(
+        *ALLOWED_BASELINE.layout,
+        Script("{project}/out/y.txt"),
+        Link("{project}/out/x.pth", "{project}/out/y.txt"),
+    ),
+)
+
+
+LIST_OF_PATH_AND_WORD = allowed_arguments(
+    "a list of an absolute path and a word", "--out={project}/out/x,b"
+)
+
+
+SELF_RUNNING_FILES = (
+    PTH_LOOKALIKE,
+    refused_arguments(
+        PTH_LOOKALIKE, "a .pth file", "--out={project}/out/x.pth"
+    ),
+    refused_arguments(
+        PTH_LOOKALIKE, "a .PTH file", "--out={project}/out/X.PTH"
+    ),
+    CUSTOMIZE_LOOKALIKE,
+    *(
+        refused_arguments(
+            CUSTOMIZE_LOOKALIKE, f"a {name} file", f"{{project}}/out/{name}"
+        )
+        for name in ("sitecustomize.py", "usercustomize.py")
+    ),
+    CONFIG_OUTSIDE_GIT,
+    CONFIGX_IN_GIT,
+    refused_arguments(
+        CONFIG_OUTSIDE_GIT, "a repository's git config", "{project}/.git/config"
+    ),
+    refused_arguments(
+        CONFIGX_IN_GIT,
+        "a repository's git config spelt .GIT",
+        "{project}/.GIT/config",
+    ),
+    refused_arguments(
+        CONFIG_OUTSIDE_GIT,
+        "a submodule's git config",
+        "{project}/.git/modules/m/config",
+    ),
+    LINK_TO_GIT_CONFIG,
+    refused_arguments(
+        LINK_TO_GIT_CONFIG,
+        "a symlink to a repository's git config",
+        "{project}/out/link",
+    ),
+    PTH_LINK_TO_TEXT,
+    refused_arguments(
+        PTH_LINK_TO_TEXT,
+        "a .pth symlink to a text file",
+        "{project}/out/x.pth",
+    ),
+    *(
+        refused_arguments(
+            RELATIVE_OUT_OPTION, f"{value} names a self-running file", value
+        )
+        for value in (
+            "--out=.git/config",
+            "-o.git/config",
+            "key:.git/config",
+            "1,sitecustomize.py",
+        )
+    ),
+    LIST_OF_PATH_AND_WORD,
+    *(
+        refused_arguments(
+            LIST_OF_PATH_AND_WORD,
+            f"{value} names a self-running file in a list piece",
+            value,
+        )
+        for value in (
+            "--out={project}/out/x.pth,b",
+            "k:{project}/.git/config:b",
+        )
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *CLAUDE_DIRECTORY_NAMED,
     *CLAUDE_DIRECTORY_RESOLVED,
     *PROTECTED_TREE_IDENTITY,
     *CLAUDE_DIRECTORY_IN_A_VALUE,
+    *SELF_RUNNING_FILES,
 )
 
 

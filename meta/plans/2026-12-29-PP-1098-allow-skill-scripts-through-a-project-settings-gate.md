@@ -1783,3 +1783,23 @@ written; the numbered entries after them are kept by implement-plan.
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[-vo.claude/x names .claude in a clustered short option's attached value]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[the suffix from the first / through a symlink to .claude]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a leading list piece through a symlink to .claude]`
+
+### D19: Refuse a judged value whose raw or resolved basename runs without an executable bit
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: protect only `.claude/`, the user's option C alone
+- **Why**: the user's answer to Q9; a `.pth` file, `sitecustomize.py` or
+  `usercustomize.py` runs in every later Python start without `-S`, and a
+  `.git` `config` runs code through keys such as `core.fsmonitor`, with no
+  executable bit and no further gated command. The raw basename matters for
+  a script that renames a temporary file onto its target, the resolved one
+  for a symlink.
+- **Cost**: an argument naming such a file anywhere prompts.
+- **Enforced at**:
+  - `.claude/hooks/skill_script_gate.py` — `names_self_running_file(path) for path in (Path(value), resolved)`
+  - `.claude/hooks/skill_script_gate.py` — `if name.endswith(".pth") or name in SITE_CUSTOMIZATIONS:`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a symlink to a repository's git config]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a .pth symlink to a text file]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a repository's git config spelt .GIT]`
