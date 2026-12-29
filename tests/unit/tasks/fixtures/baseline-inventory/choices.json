@@ -254,7 +254,15 @@
       "summary": "pytest printed no summary line"
     }
   ],
-  "misread_identities": [],
+  "misread_identities": [
+    {
+      "run": "103/2",
+      "lane": {"leaf": "test:unit:frontend", "os": "ubuntu"},
+      "as_read": "src/lane.test.ts > a lane \ufffd passes",
+      "as_ran": "src/lane.test.ts > a lane > passes",
+      "cause": "the runner's log replaced the '>' with U+FFFD"
+    }
+  ],
   "contending_runs": [{"run": "900/1", "kind": "probe"}],
   "ancestry_markers": [
     {

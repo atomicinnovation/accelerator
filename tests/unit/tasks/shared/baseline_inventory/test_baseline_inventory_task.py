@@ -530,7 +530,7 @@ class TestTheFormatDigests:
         return tomllib.loads(FORMAT_DIGESTS.read_text())
 
     def test_the_format_versions_are_pinned(self):
-        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (2, 2)
+        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (2, 3)
 
     def test_every_merged_format_keeps_its_digest(self, digests):
         assert digests["index"]["1"] == (
@@ -538,6 +538,9 @@ class TestTheFormatDigests:
         )
         assert digests["inventory"]["1"] == (
             "sha256:08af988d79d68156e13e2d0347a943572f08eae9e8fe706ff621d9c888c95491"
+        )
+        assert digests["index"]["2"] == (
+            "sha256:25e0d3966900213412b3572c7d2d9b2e7dfd455083f597ed26aef28106b016ab"
         )
         assert set(digests["inventory"]) == {"1", "2"}
 

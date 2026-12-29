@@ -1775,9 +1775,14 @@ built, it refuses:
   saved, or saved but not in `contending_runs`;
 - a run left out for a window rule its evidence does not confirm.
 
-The index lists the listing slices, the improvement patterns each
-pull-request run was checked for, the busiest hour, and each saved
-evidence file's digest.
+The index, in index format version 3, lists the listing slices, the
+improvement patterns each pull-request run was checked for, each misread
+identity, as read and as it ran, with its cause, the busiest hour, and
+each saved evidence file's digest. The task applies every misread identity
+to its run's records before anything is derived from them, so the
+inventory names the identity that ran. It refuses a misread identity its
+run's lane does not report, or one whose leg also reports the identity it
+stands for.
 
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved

@@ -1540,6 +1540,8 @@ class TestMeasureNamespaceDocs:
         for required in (
             "`format_version` 3",
             "`misread_identities`",
+            "index format version 3",
+            "each misread identity, as read and as it ran",
             "`window_opening`",
             "`listing`",
             "`contending_runs`",

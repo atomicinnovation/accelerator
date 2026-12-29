@@ -73,7 +73,7 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.ci_timing.stratum import Stratum
 
-INDEX_FORMAT_VERSION: Final = 2
+INDEX_FORMAT_VERSION: Final = 3
 INDEX_FILE_NAME: Final = "PP-1014-baseline-inventory.md"
 
 _NOTHING_TO_LIST: Final = "None."
@@ -479,6 +479,30 @@ def _contract_problems(document: _Document, choices: RecordedChoices) -> None:
     )
 
 
+def _misread_identities(document: _Document, choices: RecordedChoices) -> None:
+    document.heading(3, "Identities misread on the runner")
+    document.table(
+        ("Run", "Leaf", "OS", "As read", "As ran", "Cause"),
+        (
+            (
+                misread.run,
+                *_lane(misread.lane),
+                _code(misread.as_read),
+                _code(misread.as_ran),
+                _cell(misread.cause),
+            )
+            for misread in sorted(
+                choices.misread_identities,
+                key=lambda misread: (
+                    run_and_attempt(misread.run),
+                    lane_order(misread.lane),
+                    misread.as_read,
+                ),
+            )
+        ),
+    )
+
+
 def _api_read(read: ApiRead) -> tuple[str, ...]:
     return (
         _instant(read.span.started_at),
@@ -560,6 +584,7 @@ def _runs(
     _improvement_patterns(document, index)
     _ancestry(document, choices)
     _contract_problems(document, choices)
+    _misread_identities(document, choices)
     _api_reads(document, choices)
     _busiest_hour(document, index.busiest_hour)
     _copy_digests(document, index)

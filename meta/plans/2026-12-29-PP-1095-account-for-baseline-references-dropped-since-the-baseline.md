@@ -1351,3 +1351,85 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond departing from the plan's name.
 - **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `class MalformedEntry(RecordModel):`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_each_section_holds_the_text_reports_items`
+
+### D20: A misread identity is corrected by a recorded choice, not by editing the inventory
+
+- **Decided in**: plan (the user's decision of 2026-12-29, Q2 option A)
+- **Status**: active
+- **Alternatives**:
+  - match a damaged inventory identity in the coverage check (Q2 B)
+  - account for it in the ledger as a misread entry (Q2 C)
+- **Why**: the saved copies are sealed and the inventory must regenerate
+  from them byte for byte, so only a recorded choice can put the name
+  right, and every later consumer of the inventory then reads the identity
+  that ran.
+- **Cost**: the recorded choices move to format 3, and a correction is one
+  more fact the operator must record by hand.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` — `class MisreadIdentity(RecordModel):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAMisreadIdentity::test_it_is_read_with_the_identity_that_ran`
+
+### D21: A correction may change only the damaged spans, each to one character no longer in UTF-8 than its span
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any `as_ran` the operator records
+- **Why**: each U+FFFD stands for at least one byte the decoder could not
+  read, so a correction that changes more than the damage, or puts back a
+  character too wide for its span, names a test the log never showed. An
+  `as_ran` still holding U+FFFD is refused too, since it names no test that
+  ran.
+- **Cost**: damage the decoder collapsed below a character's width cannot
+  be corrected this way.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` — `def differs_only_where_the_log_was_damaged(self) -> Self:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAMisreadIdentity::test_a_character_longer_in_utf_8_than_its_span_is_refused`
+
+### D22: The correction is applied to the run records before anything is derived from them
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: correct the inventory's tests after assembly
+- **Why**: the lanes, the one-OS identities, the leg differences and the
+  lane counts are all derived from the records, so a correction at that
+  one boundary reaches every view, and none can show the damaged name.
+- **Cost**: `CopiedRuns.records` no longer equals what the saved copy
+  reads as for a corrected run.
+- **Enforced at**: `tasks/shared/baseline_inventory/copied_runs.py` — `records = records_as_they_ran(records, choices.misread_identities)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_copied_runs.py::test_the_runs_are_derived_from_the_records_as_they_ran`
+
+### D23: A correction is refused when the leg that misread the identity also reports the identity it stands for
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse it when any leg of the lane reports that
+  identity, as the plan words it
+- **Why**: another leg of the same lane, such as an arm leg, may report the
+  identity intact, and the correction is then what makes the legs agree.
+  Only a leg holding both spellings would lose a test to the correction.
+- **Cost**: none beyond departing from the plan's wording.
+- **Enforced at**: `tasks/shared/baseline_inventory/misread_identities.py` — `if misread.as_ran in names:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_copied_runs.py::test_a_misread_identity_whose_leg_reports_what_ran_is_refused`
+
+### D24: The index moves to format 3, and the inventory JSON stays at format 2
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: bump the inventory format too
+- **Why**: the correction changes what the inventory holds, not its shape,
+  so the inventory's schema digest is unchanged; the index gains a table,
+  which changes how it renders.
+- **Cost**: none; version 2's index digest is kept.
+- **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` — `INDEX_FORMAT_VERSION: Final = 3`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_format_versions_are_pinned`
+
+### D25: The index lists the misread identities among the recorded choices, after the contract bugs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list them in the Lanes section, beside the identities
+  found on one OS
+- **Why**: a misread identity is a fact the operator recorded, as a
+  contract bug is, and the Runs section lists the recorded choices.
+- **Cost**: a reader of the one-OS table finds the correction in another
+  section.
+- **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` — `    _misread_identities(document, choices)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexLayout::test_the_runs_section_lists_the_recorded_choices_in_order`

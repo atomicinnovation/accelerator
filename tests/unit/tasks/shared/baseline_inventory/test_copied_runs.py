@@ -3,21 +3,26 @@ from dataclasses import replace
 
 import pytest
 
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.errors import (
     IncompleteRecordedChoicesError,
     UnreadableNamedRunError,
 )
 from tasks.shared.ci_timing.baseline_inventory import attempt_id_of
 from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.record import CiRunRecord, OperatingSystem, Reported
 from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     GUARD_RUN,
     LEFT_OUT_PULL_REQUEST_RUN,
     LEFT_OUT_RUN,
     MAIN_RUN,
+    MISREAD_TEST,
+    MISREAD_TEST_AS_READ,
     PULL_REQUEST_RUN,
     WORKFLOW,
     copied_runs,
     main_run,
+    misread_on_ubuntu,
     read_copied_runs,
     scenario_choices,
     scenario_runs,
@@ -150,3 +155,71 @@ def test_a_set_run_of_no_pipeline_is_refused_before_runs_are_derived(
         IncompleteRecordedChoicesError, match=rf"run {OTHER_RUN} .*{event}"
     ):
         copied_runs(tmp_path, choices, (*scenario_runs(), other))
+
+
+def _names_in(record: CiRunRecord, leaf: str, os: OperatingSystem) -> list[str]:
+    return [
+        test.name
+        for job in record.jobs
+        if job.ran
+        and job.os == Reported(value=os)
+        and isinstance(job.lanes, Reported)
+        for leg in job.lanes.value
+        if leg.leaf == leaf and isinstance(leg.identities, Reported)
+        for test in leg.identities.value
+    ]
+
+
+def _with_a_misread_identity(root, **changes) -> CopiedRuns:
+    return copied_runs(
+        root,
+        scenario_choices(misread_identities=[misread_on_ubuntu(**changes)]),
+        scenario_runs(misread_on_ubuntu=True),
+    )
+
+
+def test_a_misread_identity_is_read_as_it_ran(tmp_path):
+    copied = _with_a_misread_identity(tmp_path)
+
+    ubuntu = _names_in(
+        copied.records[MAIN_RUN], "test:unit:tasks", OperatingSystem.UBUNTU
+    )
+    assert f"test_lane.py::{MISREAD_TEST}" in ubuntu
+    assert f"test_lane.py::{MISREAD_TEST_AS_READ}" not in ubuntu
+    assert ubuntu == _names_in(
+        copied.records[MAIN_RUN], "test:unit:tasks", OperatingSystem.MACOS
+    )
+
+
+def test_the_runs_are_derived_from_the_records_as_they_ran(tmp_path):
+    copied = _with_a_misread_identity(tmp_path)
+
+    assert f"test_lane.py::{MISREAD_TEST_AS_READ}" not in _names_in(
+        copied.derived.baseline_main,
+        "test:unit:tasks",
+        OperatingSystem.UBUNTU,
+    )
+
+
+def test_a_misread_identity_its_lane_does_not_report_is_refused(tmp_path):
+    with pytest.raises(IncompleteRecordedChoicesError) as refused:
+        _with_a_misread_identity(
+            tmp_path, lane={"leaf": "test:unit:tasks", "os": "macos"}
+        )
+
+    message = str(refused.value)
+    assert f"run {MAIN_RUN}" in message
+    assert "test:unit:tasks on macos" in message
+    assert "reports no identity" in message
+
+
+def test_a_misread_identity_whose_leg_reports_what_ran_is_refused(tmp_path):
+    with pytest.raises(IncompleteRecordedChoicesError) as refused:
+        _with_a_misread_identity(
+            tmp_path, as_ran="test_lane.py::test_a_passing_test[1]"
+        )
+
+    message = str(refused.value)
+    assert f"run {MAIN_RUN}" in message
+    assert "test:unit:tasks on ubuntu" in message
+    assert "already reports" in message
