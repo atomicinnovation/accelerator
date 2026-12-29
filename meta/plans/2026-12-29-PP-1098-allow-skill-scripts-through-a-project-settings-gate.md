@@ -568,15 +568,45 @@ The `tests/**` line repeats the root's test ignores, as
 
 #### Automated Verification:
 
-- [ ] Red first: the allowed test fails before the gate file exists.
-- [ ] Each malformed case fails against the gate that meets only the
+- [x] Red first: the allowed test fails before the gate file exists.
+- [x] Each malformed case fails against the gate that meets only the
   allowed test, and drives its own guard. This includes the unset, empty,
   relative and missing `CLAUDE_PROJECT_DIR` cases, which drive
   `Project.from_environment`. Only the extra-argument cases are named in
   the commit as regression guards.
-- [ ] `uv run pytest -rs .claude/hooks/tests` passes from the repository
+- [x] `uv run pytest -rs .claude/hooks/tests` passes from the repository
   root.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run build-system:check` passes.
+
+Done 2026-12-29: 24 tests pass (22 `malformed_input` cases, the
+`skill_script_run` allowed case and the allow-reason test), and
+`mise run fix` and `mise run check` exit 0. The gate that met only the
+allowed test allowed every Bash payload, so 21 of the 22 malformed cases
+failed against it. Only the narrowing extra-argument case passed first,
+and it stays as a regression guard.
+
+Deviations:
+
+- The widening extra-argument case was red against that first gate and
+  drove the skills-root check (`Project.vouches_for`), so it is not a
+  regression guard. Its baseline sets `CLAUDE_PROJECT_DIR` to the other
+  project and passes that project's own skills root as the extra argument,
+  so that the case is one change, to `environment` (D5).
+- `Invocation` also has `tool_name`, `tool_input` and `stdin` fields, so
+  each malformed payload is one field change (D4).
+- The `Script` layout step and `add_script` take a placeholder path rather
+  than `(skill, folder, name)` (D8). `SkillProject` has only what this
+  phase's cases use: `skills_root`, `add_script` and the `{project}`,
+  `{root}` and `{other_project}` placeholders. `claude_directory`,
+  `add_link`, `add_directory`, `linked_alias()`, the `precondition` field
+  and the other layout steps come with the phases whose cases need them.
+- The missing-directory case names `{project}/missing/..`, which does not
+  exist for `stat` but resolves to the project, so a gate that skipped the
+  directory check would allow it. The relative case names `../project`,
+  which resolves to the project from the gate's own working directory.
+- The plan's dated decision lines moved, unchanged, from the middle of the
+  plan into the `## Decision Log` section at its end, which now opens with
+  implement-plan's sentence and holds D1 to D8 after them.
 
 ---
 
@@ -1328,7 +1358,71 @@ them on 2026-12-29, and the Decision Log records each answer.
   page returns are refused unless they are plain basenames, before they
   form a path (Phase 5).
 
+## Testing Strategy
+
+### Unit Tests:
+
+- Every behaviour test drives the gate as a subprocess, so it tests the
+  contract (stdin, stdout and exit status), not the module's internals.
+- Every test that uses `Gate` runs the gate as `-I -S` under the
+  interpreter running pytest.
+- Every silent case is one named change to an allowed baseline, and the
+  baseline is asserted allowed in the same test.
+- Expect about 170 cases, each running a baseline and a case process: about
+  340 processes. At roughly 20 ms each, a hand run takes about 7 s.
+- The tests are run by hand with `uv run pytest -rs .claude/hooks/tests`
+  from the repository root, before every commit that touches the gate. No lane
+  runs them.
+
+### Integration Tests:
+
+- None are automated. The headless probes in Phase 6 are the integration
+  evidence, run by hand.
+
+### Manual Testing Steps:
+
+1. Run the Phase 1 `cwd` probe and record the branch taken.
+2. Run the Phase 6 speed measurement on macOS.
+3. Run the Phase 6 headless probes in order and record them.
+
+## Performance Considerations
+
+For the script, the gate does one `realpath` and one `stat`. For each judged
+value it does one `realpath` and one `stat` per existing ancestor, which is
+about 10 for a typical path. A `python3 -I -S` start with these imports,
+through the mise shim from inside the repository, takes about 17 ms, which
+is under the 100 ms budget. The hook's 5 s timeout bounds a stalled
+filesystem call, after which normal prompting applies.
+
+## Migration Notes
+
+None. `.claude/settings.json` is new. A contributor's
+`.claude/settings.local.json` keeps working alongside it, and their own
+`deny` and `ask` rules still beat the gate's `allow`.
+
+## References
+
+- Work item: `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`
+- Work item review: `meta/reviews/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1.md`
+- Codebase research: `meta/research/codebase/2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live.md`
+- Plan review: `meta/reviews/plans/2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-1.md`
+- Plan review 2: `meta/reviews/plans/2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-2.md`
+- External research note (grant-scope probes and the reference gate):
+  `~/.local/share/accelerator/coordinator/skill-design/grant-scope-research.md`
+- Pass-back questions note:
+  `~/.local/share/accelerator/coordinator/skill-design/gate-plan-questions.md`
+- Follow-up work item: `meta/work/PP-1099-ship-the-skill-script-gate-as-a-plugin-hook.md`
+- Merged pull request: PP-1097, PR #363 (merge commit `53b6f803`)
+- Nested ruff config precedent: `.claude/skills/explore-pr/ruff.toml`
+- Hand-run headless probe precedent: `tasks/probe/claude_permissions.py`
+
 ## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+The dated lines that follow record the user's answers while the plan was
+written; the numbered entries after them are kept by implement-plan.
 
 - 2026-12-29: the user decided (Q1, option C) that the gate's tests live
   beside it in `.claude/hooks/tests/` and are run by hand, by no lane, until
@@ -1388,60 +1482,114 @@ them on 2026-12-29, and the Decision Log records each answer.
   `CLAUDE.md`. The residual risk that CI does not catch a gate regression
   stays.
 
-## Testing Strategy
+### D1: Drive the gate as a subprocess under the pytest interpreter with `-I -S`
 
-### Unit Tests:
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: import the gate module and call `decision_for`
+- **Why**: the gate's contract is stdin, stdout and exit status, and only a
+  subprocess honours `-I` and `-S` as the registered command does.
+- **Cost**: each case starts two processes, so the hand run takes seconds.
+- **Enforced at**: `.claude/hooks/tests/conftest.py` — `GATE_INTERPRETER = [sys.executable, "-I", "-S"]`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict`
 
-- Every behaviour test drives the gate as a subprocess, so it tests the
-  contract (stdin, stdout and exit status), not the module's internals.
-- Every test that uses `Gate` runs the gate as `-I -S` under the
-  interpreter running pytest.
-- Every silent case is one named change to an allowed baseline, and the
-  baseline is asserted allowed in the same test.
-- Expect about 170 cases, each running a baseline and a case process: about
-  340 processes. At roughly 20 ms each, a hand run takes about 7 s.
-- The tests are run by hand with `uv run pytest -rs .claude/hooks/tests`
-  from the repository root, before every commit that touches the gate. No lane
-  runs them.
+### D2: Anchor the skills root on an absolute, existing `CLAUDE_PROJECT_DIR` only
 
-### Integration Tests:
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - take the skills root from a command-line argument
+  - resolve a relative `CLAUDE_PROJECT_DIR` against the gate's directory
+- **Why**: the command line cannot then point the root elsewhere, and a
+  project directory that is not an absolute path to a directory is
+  malformed input.
+- **Cost**: none beyond the work item's requirement.
+- **Enforced at**:
+  - `.claude/hooks/skill_script_gate.py` — `if not directory.is_absolute() or not directory.is_dir():`
+  - `.claude/hooks/skill_script_gate.py` — `def vouches_for(self, script: str) -> bool:`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[an extra argument does not widen the skills root]`
+  - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[CLAUDE_PROJECT_DIR is relative to the gate's own directory]`
+  - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[CLAUDE_PROJECT_DIR names a directory that does not exist]`
 
-- None are automated. The headless probes in Phase 6 are the integration
-  evidence, run by hand.
+### D3: Treat a payload `cwd` that is not an absolute string as malformed
 
-### Manual Testing Steps:
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any `cwd` until an argument needs resolving
+- **Why**: the work item makes a missing or non-string `cwd` silent whatever
+  the arguments, and a relative `cwd` gives no directory to resolve against.
+- **Cost**: none; Claude Code sends an absolute `cwd`.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `if not isinstance(cwd, str) or not Path(cwd).is_absolute():`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[cwd is relative]`
 
-1. Run the Phase 1 `cwd` probe and record the branch taken.
-2. Run the Phase 6 speed measurement on macOS.
-3. Run the Phase 6 headless probes in order and record them.
+### D4: Give `Invocation` payload-shape fields so a malformed payload is one change
 
-## Performance Considerations
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - keep `Invocation` to command, `cwd`, environment and extra arguments,
+    and write malformed payloads as literal tests outside the table
+  - let a change be an arbitrary function of the payload
+- **Why**: every gate decision stays a `GateCase`, and a change still
+  overrides exactly one field, so "a single change" stays structural.
+- **Cost**: `Invocation` carries `tool_name`, `tool_input` and `stdin`, with
+  the `ABSENT` and `FROM_COMMAND` markers, which most cases leave at their
+  defaults.
+- **Enforced at**: `.claude/hooks/tests/cases.py` — `    stdin: str | None = None`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[tool_input is a list]`
 
-For the script, the gate does one `realpath` and one `stat`. For each judged
-value it does one `realpath` and one `stat` per existing ancestor, which is
-about 10 for a typical path. A `python3 -I -S` start with these imports,
-through the mise shim from inside the repository, takes about 17 ms, which
-is under the 100 ms budget. The hook's 5 s timeout bounds a stalled
-filesystem call, after which normal prompting applies.
+### D5: Express the widening extra-argument case as a change of `environment`
 
-## Migration Notes
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a baseline without the argument, which would make the
+  case two changes (the environment and the arguments)
+- **Why**: the case must be one change from an allowed baseline on the same
+  layout. The baseline's argument names its own skills root, so it is
+  allowed whether or not the gate reads `sys.argv`; the case then differs
+  only in `CLAUDE_PROJECT_DIR`, and only a gate that read the argument as a
+  root would allow it.
+- **Cost**: the baseline is not "allowed without the argument", as the plan
+  worded it.
+- **Enforced at**: `.claude/hooks/tests/cases.py` — `change=Change("environment", {}),`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[an extra argument does not widen the skills root]`
 
-None. `.claude/settings.json` is new. A contributor's
-`.claude/settings.local.json` keeps working alongside it, and their own
-`deny` and `ask` rules still beat the gate's `allow`.
+### D6: Run the gate with an environment built from nothing
 
-## References
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: copy the test run's environment and override entries
+- **Why**: a hand run inside Claude Code inherits its own
+  `CLAUDE_PROJECT_DIR`, so an unset case could otherwise see the real
+  repository; a built environment holds only `CLAUDE_PROJECT_DIR` and
+  `SKILL_SCRIPT_GATE_RAISE`.
+- **Cost**: a later case that needs another variable must add it.
+- **Enforced at**: `.claude/hooks/tests/conftest.py` — `"CLAUDE_PROJECT_DIR": str(self.project.directory),`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[CLAUDE_PROJECT_DIR is unset]`
 
-- Work item: `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`
-- Work item review: `meta/reviews/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1.md`
-- Codebase research: `meta/research/codebase/2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live.md`
-- Plan review: `meta/reviews/plans/2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-1.md`
-- Plan review 2: `meta/reviews/plans/2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-2.md`
-- External research note (grant-scope probes and the reference gate):
-  `~/.local/share/accelerator/coordinator/skill-design/grant-scope-research.md`
-- Pass-back questions note:
-  `~/.local/share/accelerator/coordinator/skill-design/gate-plan-questions.md`
-- Follow-up work item: `meta/work/PP-1099-ship-the-skill-script-gate-as-a-plugin-hook.md`
-- Merged pull request: PP-1097, PR #363 (merge commit `53b6f803`)
-- Nested ruff config precedent: `.claude/skills/explore-pr/ruff.toml`
-- Hand-run headless probe precedent: `tasks/probe/claude_permissions.py`
+### D7: Check for unused case groups only when every test module is collected
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: always fail when a group is unused
+- **Why**: running one module by hand would otherwise always fail, because
+  the other modules' groups go unused.
+- **Cost**: an unused group is reported only by a run of the whole
+  directory, which is the documented command.
+- **Enforced at**: `.claude/hooks/tests/conftest.py` — `if collected_modules != set(TESTS.glob("test_*.py")):`
+- **Pinned by**: none; checked by hand with an orphan group, which made the
+  run exit 4 with "gate case groups used by no test".
+
+### D8: Place layout scripts by a placeholder path
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `add_script(skill, folder, name, executable)`, as the
+  plan named it
+- **Why**: cases need scripts outside any skill folder: under another
+  project's skills root now, and nested, sibling-root and outside-root
+  scripts in the next phase.
+- **Cost**: a path template is less constrained than three names.
+- **Enforced at**: `.claude/hooks/tests/conftest.py` — `def add_script(self, path: str, executable: bool = False) -> Path:`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[an extra argument naming another skills root]`

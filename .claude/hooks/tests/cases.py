@@ -1,0 +1,175 @@
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from enum import Enum
+
+
+class Outcome(Enum):
+    ALLOWED = "allowed"
+    SILENT = "silent"
+
+
+class Absent(Enum):
+    FIELD = "absent"
+
+
+ABSENT = Absent.FIELD
+
+
+class FromCommand(Enum):
+    TOOL_INPUT = "from command"
+
+
+FROM_COMMAND = FromCommand.TOOL_INPUT
+
+
+@dataclass(frozen=True)
+class Script:
+    path: str
+    executable: bool = False
+
+
+@dataclass(frozen=True)
+class Invocation:
+    command: object = "python3 {root}/s/scripts/a.py"
+    cwd: object = "{project}"
+    tool_name: object = "Bash"
+    tool_input: object = FROM_COMMAND
+    stdin: str | None = None
+    environment: Mapping[str, str | None] = field(default_factory=dict)
+    extra_arguments: tuple[str, ...] = ()
+
+    def payload(self) -> str | dict:
+        if self.stdin is not None:
+            return self.stdin
+        document = {
+            "tool_name": self.tool_name,
+            "tool_input": self._tool_input(),
+            "cwd": self.cwd,
+        }
+        return {
+            key: value for key, value in document.items() if value is not ABSENT
+        }
+
+    def _tool_input(self) -> object:
+        if self.tool_input is not FROM_COMMAND:
+            return self.tool_input
+        if self.command is ABSENT:
+            return {}
+        return {"command": self.command}
+
+
+@dataclass(frozen=True)
+class Change:
+    field: str
+    value: object
+
+    def applied_to(self, invocation: Invocation) -> Invocation:
+        return replace(invocation, **{self.field: self.value})
+
+
+@dataclass(frozen=True)
+class GateCase:
+    name: str
+    layout: tuple[Script, ...]
+    baseline: Invocation
+    expect: Outcome
+    change: Change | None = None
+
+    @property
+    def invocation(self) -> Invocation:
+        if self.change is None:
+            return self.baseline
+        return self.change.applied_to(self.baseline)
+
+
+ALLOWED_BASELINE = GateCase(
+    name="python3 runs a skill's own script",
+    layout=(Script("{root}/s/scripts/a.py"),),
+    baseline=Invocation(),
+    expect=Outcome.ALLOWED,
+)
+
+
+def refused(name: str, change: Change) -> GateCase:
+    return replace(
+        ALLOWED_BASELINE, name=name, change=change, expect=Outcome.SILENT
+    )
+
+
+OTHER_SKILLS_ROOT = "{other_project}/.claude/skills"
+
+
+MALFORMED_INPUT = (
+    refused(
+        "stdin is not JSON", Change("stdin", "python3 {root}/s/scripts/a.py")
+    ),
+    refused("stdin is empty", Change("stdin", "")),
+    refused("stdin is a JSON array", Change("stdin", "[]")),
+    refused(
+        "stdin is a JSON string",
+        Change("stdin", '"python3 {root}/s/scripts/a.py"'),
+    ),
+    refused("tool_name is missing", Change("tool_name", ABSENT)),
+    refused("tool_name is not a string", Change("tool_name", ["Bash"])),
+    refused("tool_name is Read", Change("tool_name", "Read")),
+    refused("tool_input is missing", Change("tool_input", ABSENT)),
+    refused(
+        "tool_input is a string",
+        Change("tool_input", "python3 {root}/s/scripts/a.py"),
+    ),
+    refused(
+        "tool_input is a list",
+        Change("tool_input", ["python3 {root}/s/scripts/a.py"]),
+    ),
+    refused("command is missing", Change("command", ABSENT)),
+    refused(
+        "command is not a string",
+        Change("command", ["python3", "{root}/s/scripts/a.py"]),
+    ),
+    refused("cwd is missing", Change("cwd", ABSENT)),
+    refused("cwd is not a string", Change("cwd", ["{project}"])),
+    refused("cwd is empty", Change("cwd", "")),
+    refused("cwd is relative", Change("cwd", ".")),
+    refused(
+        "CLAUDE_PROJECT_DIR is unset",
+        Change("environment", {"CLAUDE_PROJECT_DIR": None}),
+    ),
+    refused(
+        "CLAUDE_PROJECT_DIR is empty",
+        Change("environment", {"CLAUDE_PROJECT_DIR": ""}),
+    ),
+    refused(
+        "CLAUDE_PROJECT_DIR is relative to the gate's own directory",
+        Change("environment", {"CLAUDE_PROJECT_DIR": "../project"}),
+    ),
+    refused(
+        "CLAUDE_PROJECT_DIR names a directory that does not exist",
+        Change("environment", {"CLAUDE_PROJECT_DIR": "{project}/missing/.."}),
+    ),
+    GateCase(
+        name="an extra argument naming another skills root",
+        layout=(
+            Script("{root}/s/scripts/a.py"),
+            Script(OTHER_SKILLS_ROOT + "/s/scripts/a.py"),
+        ),
+        baseline=Invocation(extra_arguments=(OTHER_SKILLS_ROOT,)),
+        expect=Outcome.ALLOWED,
+    ),
+    GateCase(
+        name="an extra argument does not widen the skills root",
+        layout=(Script(OTHER_SKILLS_ROOT + "/s/scripts/a.py"),),
+        baseline=Invocation(
+            command="python3 " + OTHER_SKILLS_ROOT + "/s/scripts/a.py",
+            environment={"CLAUDE_PROJECT_DIR": "{other_project}"},
+            extra_arguments=(OTHER_SKILLS_ROOT,),
+        ),
+        change=Change("environment", {}),
+        expect=Outcome.SILENT,
+    ),
+)
+
+
+GROUPS: dict[str, tuple[GateCase, ...]] = {
+    "malformed_input": MALFORMED_INPUT,
+    "skill_script_run": (ALLOWED_BASELINE,),
+}
