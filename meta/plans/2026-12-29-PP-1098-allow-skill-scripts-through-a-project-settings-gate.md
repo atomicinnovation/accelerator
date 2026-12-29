@@ -1148,13 +1148,132 @@ globbing. Every spawn, exec, `require` and `import` site is listed:
 
 #### Automated Verification:
 
-- [ ] Red first: each new `node --test` and pytest case fails before its
+- [x] Red first: each new `node --test` and pytest case fails before its
   change.
-- [ ] `node --test .claude/skills/diagram-kit/tests/*.test.js` and
+- [x] `node --test .claude/skills/diagram-kit/tests/*.test.js` and
   `node --test .claude/skills/explore-pr/tests/*.test.js` pass.
-- [ ] `uv run pytest -rs .claude/skills/explore-pr/tests` passes from the
+- [x] `uv run pytest -rs .claude/skills/explore-pr/tests` passes from the
   repository root.
-- [ ] `mise run check` passes.
+- [x] `mise run check` passes.
+
+Done 2026-12-29: `node --test` passes 403 diagram-kit tests (from 393) and
+593 explore-pr tests (from 589), none skipped, Chrome included; `uv run
+pytest -rs .claude/skills/explore-pr/tests` passes 933 (from 922); `uv run
+pytest -rs .claude/hooks/tests` still passes 235; `mise run fix` and
+`mise run check` exit 0. Every skill's `allowed-tools` frontmatter is
+identical to `53b6f803`. The phase landed as nine commits, one per concept:
+notations from `DIAGRAM_KIT_NOTATIONS`, the kit's browser from `CHROME`,
+check-page's screenshot names, smoke's browser from `CHROME`, the export
+scripts' symlinks, the render example's `#`, smoke's screenshot names, the
+page name from the pull request number, the recovered head, and the pass id.
+Every new test was red first; `CHROME chooses the browser before any
+candidate` was red only because `requiredChrome` did not exist yet. A
+`smoke.js` run on the built `plan-deck` fixture page, before and after the
+change, gave `ok: true` with the same 16 routes and the same 17 pictures.
+
+Deviations:
+
+- The audit found three more places where data or an argument was joined
+  into a written path without a check, and each was fixed test-first:
+  `build.py`'s default page name from `pr.number` (D26),
+  `recover_head.py`'s HEAD arguments (D27) and `pass_bundle.py`'s `--pass`
+  (D28). The gate judges an argument against the payload's `cwd`, not
+  against the folder a script joins it to, so a check in the script is the
+  only guard there.
+- `export_commits.py` shared `export_trees.py`'s path helper and its
+  symlink route, so the fix covers both (D25). The helper takes the
+  workspace and the tree, so a symlinked `commits/` folder is refused too.
+- `chromePath` takes `{ environment, candidates }`, and a new
+  `requiredChrome(purpose, choices)` throws the error that names `CHROME`.
+  `check-page.js` reports it and exits 2; `measure-fonts.js` lets it throw,
+  as it did before.
+- A refused screenshot name is listed under `refusedShots` in the report
+  and fails the check, in both `check-page.js` and `smoke.js`.
+  `check-page.js` also gained a Chrome test that a hostile `data-graph` id
+  writes nothing.
+- `export_trees.py` and `export_commits.py` return the refused
+  `(tree, path)` pairs, and their `main` prints each on stderr.
+- The `CLAUDE.md` contributor-rule bullet stays in Phase 6, as the plan
+  places it, because Phase 6's red-first criterion needs the
+  contributor-rule test to fail before the bullet exists.
+
+### Audit (ready for the PR description)
+
+Searched on 2026-12-29 with the three `rg` commands in section 4 over
+`.claude/skills`, outside `tests/` and `evals/`. Matches in Markdown,
+example JSON, vendored libraries, browser-side `assets/` and the
+`notation.js` files (which only name shapes) are not code that runs as a
+skill script and are left out below. The `#` audit command in section 3
+now prints nothing.
+
+Write and rename sites:
+
+| Site | Path from | Can resolve to |
+|---|---|---|
+| `diagram-kit/bin/diagram.js` `bundle`, `layout`, `render` | `--out` argument | wherever the argument names; the gate refuses `.claude/` |
+| `diagram-kit/tools/check-page.js` | `--shots` argument, then the page's drawing id | the shots folder only; an id that is not a plain basename is refused (D24) |
+| `diagram-kit/tools/measure-fonts.js` | `os.tmpdir()` page; fixed `lib/font-metrics.js` | the kit's `lib/`, not a gated folder; no arguments |
+| `diagram-kit/lib/browser.js`, `explore-pr/scripts/smoke.js` | `mkdtemp` Chrome profile | `os.tmpdir()`, removed on close |
+| `explore-pr/scripts/smoke.js` | `--shots` argument, then the page's routes, figure views and chapter ids | the shots folder only; a route that is not a plain basename is refused (D24) |
+| `explore-pr/scripts/export_trees.py` | WORKSPACE argument, then the pull request's file names | `base/` and `head/` only; `..` and any symlink below WORKSPACE refused (D25); fixed `data/changed-files.txt`, `data/renames.json` |
+| `explore-pr/scripts/export_commits.py` | WORKSPACE argument, then commit SHAs and file names from GitHub | `commits/<sha>/` and `commits/base/` only (D25); fixed `data/commit-list.json` |
+| `explore-pr/scripts/recover_head.py` | WORKSPACE and HEAD arguments | `data/heads/<HEAD>.json`, HEAD a commit name (D27); exports in a temporary folder |
+| `explore-pr/scripts/build.py` | WORKSPACE argument; `--out`, `--hosted` arguments | content files it read, `data/heads/<head>.json` (head held to `COMMIT_NAME`), fixed hosted names, the page named by `--out` or by a whole-number `pr.number` (D26); a temporary spec file |
+| `explore-pr/scripts/pass_bundle.py` | WORKSPACE and `--pass` arguments | `briefs/bundle-<pass>…`, pass a plain name (D28) |
+| `explore-pr/scripts/passages.py`, `decision_log.py`, `export_definitions.py`, `extract_commits.py` | WORKSPACE argument | fixed names under WORKSPACE |
+| `explore-pr/scripts/extract_diff.py`, `criteria_map.py`, `parse_review.py` | OUT argument | wherever the argument names; the gate refuses `.claude/` |
+| `explore-pr/scripts/compare_passes.py` | `--sample` argument | `sample.md` and `key.json` in it |
+
+None writes under `.claude/` to a path taken from an argument except where
+the argument itself names it, which the gate refuses, and none writes into a
+`scripts/`, `bin/` or `tools/` folder from data.
+
+Process launches (no `shell=True`, `os.system`, `os.popen`, `eval`,
+`exec`, `child_process.exec`, `execSync` or `shell: true` anywhere):
+
+| Site | Program | Arguments |
+|---|---|---|
+| `diagram-kit/lib/browser.js` `chromePath`, `smoke.js` `findChrome` | `which` | a candidate from `CHROME` or the fixed list |
+| `diagram-kit/lib/browser.js` `headlessPage`, `smoke.js` `devtools` | Chrome from `CHROME` or the fixed list | fixed flags, a fresh temporary profile, `about:blank` |
+| `diagram-kit/tools/measure-fonts.js` | the same Chrome | fixed flags and its own generated page |
+| `explore-pr/scripts/build.py` | `node` from `PATH` | the kit's fixed `bin/diagram.js` with `prepare <temporary file> --legend` or `bundle` |
+| `explore-pr/scripts/export_trees.py` `gh` (also used by `export_commits.py`, `recover_head.py`) | `gh` from `PATH` | an argument list: OWNER/REPO, NUMBER and refs in API paths and `pr view` |
+| `explore-pr/scripts/export_definitions.py` `ran` | `jj` or `git` from `PATH` | an argument list holding the HEAD argument as a revision |
+
+No program word comes from an argument, and no argument reaches a shell.
+
+Code loading: every `require` and `import` names a Node built-in, a
+standard-library module, or a fixed sibling module of the skill (`../lib/…`,
+`./capture.js`, `../../diagram-kit/lib/page-checks.js`, the Python scripts'
+own folder put on `sys.path`). Two load by a computed path: `lib/index.js`
+`require`s each `draw-*/notation.js` beside the kit, or under
+`DIAGRAM_KIT_NOTATIONS` (the environment, not an argument; D22), and
+`lib/bundle.js` reads the same sources as text into a browser bundle. No
+`runpy`, `importlib`, `__import__`, `exec(open(…))` or
+`spec_from_file_location` outside tests.
+
+Chrome launch flags, against this allow-list: `--headless=new`,
+`--disable-gpu`, `--no-first-run`, `--remote-debugging-port=0`,
+`--user-data-dir=<fresh temporary profile>`, `--virtual-time-budget=10000`,
+`--dump-dom`.
+
+- `headlessPage` (`check-page.js`) and `smoke.js`'s `devtools`: the first
+  five.
+- `measure-fonts.js`: `--headless=new`, `--disable-gpu`,
+  `--virtual-time-budget=10000`, `--dump-dom`.
+
+None uses `--no-sandbox`, `--allow-file-access-from-files`,
+`--remote-allow-origins`, `--disable-web-security` or
+`--disable-site-isolation-trials`. `check-page.js` and `smoke.js` open the
+argument-named page with `Page.navigate` to its `file://` URL. For its
+version-swap probe `smoke.js` also serves that page's text, and a fixed host
+page, from a loopback HTTP server on `127.0.0.1` that answers only
+`/host.html` and `/deck.html`; the page then runs under an
+`http://127.0.0.1` origin, which still has no file access, and without
+`--remote-allow-origins` it cannot reach the DevTools socket. Values the
+page returns form a file path only as a screenshot name, held to a plain
+basename (D24); the rest go into the JSON report or back into the page. The
+page's JavaScript runs unprompted, a residual risk already listed.
 
 ---
 
