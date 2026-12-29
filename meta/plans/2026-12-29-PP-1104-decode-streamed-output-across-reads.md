@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1104-invoke-streamed-output-deco
 tags: ["build-system", "invoke", "ci"]
 revision: "fbc7696aa298935ba19bb3acd1a3584eea0a127c"
 repository: "accelerator"
-last_updated: "2026-12-29T17:55:00+00:00"
+last_updated: "2026-12-29T18:07:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -575,8 +575,8 @@ unsafe across two operating systems.
 
 The plan instead writes the two halves of the character as two writes with a
 pause between them. The character is still split between two reads, which is
-what the criteria test, and the stock controls show it. A pass-back proposes
-updating the criterion's wording to match.
+what the criteria test, and the stock controls show it. On 2026-12-29 the
+user decided to amend the criterion's wording to match.
 
 ## References
 
@@ -754,6 +754,51 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more rule to keep true; a test reads it for the names it
   states.
 - **Enforced at**: `tasks/CLAUDE.md` —
-  `- Every command runs through the task's \`context\`, whose runner,`
+  `never splits a character of the command's output`
 - **Pinned by**:
   `tests/unit/tasks/test_task_namespace_runner.py::test_the_build_system_rules_name_the_runner_commands_run_through`
+
+### D11: Leave PP-1045's merged record of the cause untouched
+
+- **Decided in**: on 2026-12-29 the user decided
+- **Status**: active
+- **Alternatives**: amend PP-1045's "Reading CI logs" note to name invoke
+- **Why**: a merged, done work item is a historical record; PP-1104
+  records the true cause and links back to PP-1045.
+- **Cost**: PP-1045 read alone still blames mise.
+- **Enforced at**:
+  `meta/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read.md`
+  — `Editing PP-1045's merged record of the cause.`
+- **Pinned by**: none; a record, not code
+
+### D12: Land the inventory correction before or with this fix
+
+- **Decided in**: on 2026-12-29 the user decided
+- **Status**: active
+- **Alternatives**: land this fix first and accept one baseline entry
+  reading as missing until the correction lands
+- **Why**: post-fix ubuntu runs name `.hljs-diff-deleted → var(--tk-ddel)`
+  intact, so a coverage check against the uncorrected inventory would
+  report that test missing; the coordinator sequences the merges.
+- **Cost**: this fix's merge waits on the correction's.
+- **Enforced at**:
+  `meta/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read.md`
+  — `The correction should land before or with this fix.`
+- **Pinned by**: none; a merge ordering, not code
+
+### D13: Word the boundary input as separate writes either side of the split
+
+- **Decided in**: on 2026-12-29 the user decided
+- **Status**: active
+- **Alternatives**: keep the literal one-write input beside the split
+  writes, accepting possible flakiness on ubuntu ptys
+- **Why**: the criteria test a character split between two reads, which
+  one write gives only through invoke's read size and the kernel's
+  chunking; the item's wording now matches the input D2 chose.
+- **Cost**: the criteria that still spell out 999 ASCII bytes are read by
+  the same intent rather than reworded.
+- **Enforced at**:
+  `meta/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read.md`
+  — `after the split as separate writes, so the`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_split_character_on_every_run_path`

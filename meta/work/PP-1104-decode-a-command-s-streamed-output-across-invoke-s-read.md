@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T17:25:00+00:00"
+last_updated: "2026-12-29T18:07:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -125,9 +125,9 @@ Out of scope:
 
 ## Acceptance Criteria
 
-The boundary input below is a command that writes, in one write, 999 ASCII
-bytes then `→`, so the `→` straddles invoke's first 1000-byte read and its
-second.
+The boundary input below is a command that writes the bytes before and
+after the split as separate writes, so the `→` is split between two of
+invoke's reads.
 
 - [ ] Given the boundary input on stdout, when it runs through
   `context.run` with its output captured, then `result.stdout` ends with
@@ -255,6 +255,17 @@ second.
   decodes bytes as they stream in; whole-buffer decodes after a read has
   finished cannot split a character and are listed only to show they were
   checked.
+
+- 2026-12-29: the user decided to leave PP-1045's merged record untouched;
+  this item records the true cause and links back to PP-1045.
+- 2026-12-29: the user decided that the correction of the damaged inventory
+  entry, made alongside PP-1095, lands before or with this fix, the
+  coordinator sequencing the merges; it stays in Dependencies.
+- 2026-12-29: the user decided to word the boundary input as writing the
+  bytes before and after the split as separate writes, since one write only
+  straddles a read through invoke's read size and the kernel's chunking.
+- 2026-12-29: the user decided to add the `tasks/CLAUDE.md` rule that every
+  command runs through the task's `context`.
 
 ## References
 
