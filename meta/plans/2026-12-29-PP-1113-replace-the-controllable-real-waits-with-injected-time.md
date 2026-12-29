@@ -135,18 +135,22 @@ in "Verification notes", and `mise run`.
 
 - **An injected grace only shortens.** Each new grace's ceiling is its
   default.
-- **The forced-exit grace stays below the SIGKILL grace** wherever both
-  apply (3000 < 5000 in production). A case that shortens the SIGKILL
-  grace also shortens the forced-exit grace below it. The exception is a
-  daemon whose close never settles: it never reaches the forced exit, so
-  the order cannot invert.
+- **The forced-exit grace stays below the SIGKILL grace** wherever a
+  daemon can reach its forced exit (3000 < 5000 in production). Where a
+  case shortens only the SIGKILL grace, the verification notes record
+  why no daemon in it can reach the forced exit. A daemon whose close
+  never settles never arms it. A daemon whose requests the supervisor
+  destroys (its client uses `agent: false`) leaves through
+  `server.close`.
 - **Timing gaps keep their slack.**
   - A fake delay that a signal must interrupt is at least 1000 ms.
   - A forced exit that must outlast a fake delay is that delay + 700 ms.
   - Both timers run in the daemon process.
-- **A manual-clock supervision never fires its kill grace.** Manual-clock
-  cases therefore fork only daemons that die on SIGTERM. A leaked fork is
-  reaped by `killSurvivors` from the case's pid log.
+- **A manual-clock supervision never fires its kill grace.** So
+  manual-clock cases fork only daemons that die on SIGTERM. A red run
+  that leaks a fork reaps it in `t.after(() => killSurvivors(pids))`,
+  which node:test runs even after a timeout. The pids are taken from
+  `handOffIdentity`'s second argument.
 - **The time-of-day reading is never faked.** The clock interface has
   no `now`.
 
@@ -352,9 +356,12 @@ daemon's lifetime". Both fail while the daemon still arms its defaults.
   - Send a cold command. Wait until `browser_launch_began_at_ms` is
     stamped, then send SIGTERM. Await `exited(CONTENTION_ALLOWANCE_MS)`.
   - Assert `daemon.browserEvents('close') === 0`.
-  - Why it fails today: with the default 3000 ms forced exit, the
-    abandoned launch arrives and is closed before the daemon exits. The
-    two timers are 2700 ms apart in one process.
+  - Why it fails today: under the default, the launch's sleep and the
+    forced exit are both 3000 ms timers in one process, and the sleep is
+    armed first. Node fires same-duration timers in the order they were
+    armed, and runs microtasks between callbacks. So the abandoned
+    launch always arrives, and is closed, before the exit. The 2700 ms
+    gap is the green run's margin.
 - **"a backstop fires at its wall-clock grace"**
   - Set `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '100'` and
     `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: '200'`.
@@ -455,7 +462,9 @@ arms every timer on that clock, the kill grace included.
     due within the target. Intervals re-arm.
   - `letPendingCallbacksRun()` awaits `setImmediate`.
 
-**Their tests, written first:**
+**Their tests, written first.** Each name starts with "a manual clock"
+or "a recording clock", so `--filter "manual clock|recording clock"`
+selects exactly these:
 
 - A timer due at t fires on `advanceBy(t)` and not on `advanceBy(t − 1)`.
 - An interval fires repeatedly.
@@ -518,13 +527,13 @@ that never arrives is named in its reply"
 #### 3. Production (`P/supervised-daemon.js`)
 
 - `DaemonSupervision` gains two options:
-  - `sigkillGraceMs = SIGKILL_GRACE_MS`, validated in the constructor
-    by the function below;
+  - `sigkillGraceMs = SIGKILL_GRACE_MS`, refused if invalid and capped
+    at the default, in the constructor, by the function below;
   - `clock = { setTimeout, clearTimeout, setInterval, clearInterval }`,
     built from the globals.
 
 ```js
-function validSigkillGraceMs(requestedMs) {
+function sigkillGraceWithinItsDefault(requestedMs) {
   if (!Number.isInteger(requestedMs) || requestedMs <= 0) {
     throw new TypeError(
       `a SIGKILL grace must be a positive whole number of milliseconds, got ${JSON.stringify(requestedMs)} (${typeof requestedMs})`
@@ -535,6 +544,11 @@ function validSigkillGraceMs(requestedMs) {
 ```
 
 - `#after`, `#every` and `#clear` call `this.#options.clock.…`.
+- `tasks/test/unit.py`'s `_EXPECTED_DESIGN_AUTOMATION_SUITES` rises
+  21 → 22 for `supervision-clocks.test.js`, once the floor test
+  (`test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`)
+  has gone red. The case floor stays at 231, as PP-1107's user decision
+  set it, and is not lowered.
 - `ForkedDaemon` is built with
   `{ stateDir, env, handOffIdentity, clock, sigkillGraceMs }`.
   - `stop()` arms
@@ -549,7 +563,8 @@ function validSigkillGraceMs(requestedMs) {
 
 #### Automated Verification:
 
-- [ ] The clock fixture's tests fail first and then pass: `mise run test:unit:design-automation --filter "clock"`
+- [ ] The clock fixture's tests fail first and then pass: `mise run test:unit:design-automation --filter "manual clock|recording clock"`
+- [ ] The suite-floor test goes red at the new file and passes once the floor is 22: `mise run test:unit:tasks --filter "suite_floor"`
 - [ ] The supervisor tests fail before the production change and pass after; the characterisation test is pinned by its mutation instead: `mise run test:unit:design-automation --filter "a supervision's timing"`
 - [ ] The lane and the integration lane pass
 - [ ] No suite uses `mock.timers`: `grep -rn "mock.timers" skills/design/inventory-design/scripts/playwright` prints nothing
@@ -633,7 +648,7 @@ of them on a `manualClock`. `DEADLINE_MS`, `CASE_TIMEOUT_MS` and
 |---|---|---|---|
 | a daemon that never starts up is named in start-up at the deadline | `clock: manualClock()`. Once the fork is seen: `advanceBy(DEADLINE_MS − 1)`, `letPendingCallbacksRun()`, assert still pending, then `advanceBy(1)`. The child dies on SIGTERM, and the pid `eventually` stays real | `assertArrivedAtItsBound(afterMs, DEADLINE_MS)` → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" (one assertion becomes two) | delete `this.#pendingWaits.add(pendingWait)` |
 | a daemon that does not start within its start-up budget fails start-up at once | `startUpMs` 1000 → 200; the bound is against 200 | none | arm the start-up budget with `deadlineMs` |
-| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it | `clock: manualClock()`. The body awaits a gate the test opens after `advanceBy(DEADLINE_MS)`, then tries `startDaemon`. The 100 ms sleep for an unhandled rejection to surface stays | the bound → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" | `#refuseIfClosed` returns without throwing. Expect a timeout: on a manual clock the leaked fork never finishes starting up. It is reaped by `killSurvivors` from the case's pid log |
+| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it | `clock: manualClock()`. The body awaits a gate the test opens after `advanceBy(DEADLINE_MS)`, then tries `startDaemon`. The 100 ms sleep for an unhandled rejection to surface stays. `handOffIdentity` records each forked pid, and `t.after` reaps them | the bound → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" | `#refuseIfClosed` returns without throwing. Expect a timeout: on a manual clock the leaked fork never finishes starting up. `t.after` reaps it |
 | a daemon wedged in its shutdown neither delays the deadline nor survives it | `sigkillGraceMs: 500`. The case timeout and the death `eventually` replace their `5000 +` terms with `500 +`. Its close never settles, so the forced exit is never reached and the grace order cannot invert | none | delete the SIGKILL timer in `ForkedDaemon.stop` |
 | a daemon wedged in its shutdown takes its browser's processes with it when it is killed | as above | none | `#killWithItsBrowser` kills only the daemon (descendants loop removed); the browser group and its helper survive |
 
@@ -671,23 +686,21 @@ pass. Its hung-command deadline stays real.
 **File**: `L/__fixtures__/daemon-test-declaration/suite.js`
 
 - Add `sigkillGraceMs: 1000` to the config it passes to
-  `daemonTestsAgainst`.
-- Add `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300'` to its
-  `baseEnv`, so that every nested daemon's forced exit stays below the
-  SIGKILL grace.
-- The hung-command daemon now leaves through its forced exit at 300 ms
-  instead of 3000 ms. Nothing it asserts depends on the forced exit:
-  - its 3000 ms deadline;
-  - its `durationMs ≥ 2950` assertion;
-  - its pid checks.
-- The work item's exception for `suite.js` covers the SIGKILL grace. The
-  forced-exit grace is added alongside only to keep the grace order,
-  which the plan records.
+  `daemonTestsAgainst`. That is the only change, and it is the one the
+  work item's exception for `suite.js` allows.
+- The verification notes record why the grace order cannot invert for
+  the nested daemons. The wedged-close daemon never arms its forced
+  exit. The hung-command and cold daemons leave through `server.close`
+  once the supervisor destroys their requests (`agent: false`). Each
+  nested daemon's exit is checked during implementation, and the
+  result recorded.
 
 **File**: `L/daemon-test-declaration.test.js`
 
-- In the case, read the pid log in a `finally`. `killSurvivors` then
-  reaps the wedged daemon even if the nested run hangs.
+- `runDeclaredSuite` gains an `execFile` `timeout` below the case's
+  timeout. A hung nested run is then killed and the case's `finally` is
+  reached. The case reads the pid log there and `killSurvivors` reaps
+  the daemons.
 
 **Mutations:**
 
@@ -725,9 +738,11 @@ and scale down one load. No production code changes.
 **File**: `L/daemon.test.js`
 
 - **`withTmpDir` owns its forks.**
-  - `withTmpDir(fn)` passes `fn` a `forkDaemon` bound to its directory.
-    It registers each child together with an `exited` promise captured
-    at fork time.
+  - `withTmpDir(async ({ dir, forkDaemon }) => …)` passes the directory
+    and a `forkDaemon` bound to it. It registers each child together with
+    an `exited` promise captured at fork time. It resolves to the body's
+    value once teardown has passed (`recordedLaunchOptions` returns
+    through it).
   - Teardown runs once the body's outcome is known. For each child that
     has not exited, it sends SIGTERM and awaits `exited`. It then asserts
     that `process.kill(pid, 0)` throws `ESRCH`, and finally calls
@@ -747,6 +762,9 @@ and scale down one load. No production code changes.
 - **"idle timer shuts down daemon and writes server-stopped.json"**
   - `sleep(1500)` → `eventually`, as above.
   - Mutation: delete `armIdleTimer()` at listen.
+  - Raise its case timeout from 5000 to `2 * CONTENTION_ALLOWANCE_MS +
+    1000`. That covers start-up, the `eventually` and the new teardown,
+    so the red run fails with the `eventually` message and not a timeout.
 - **"Playwright's launch timeout is the acquisition budget left at the
   launch, plus one second"**
   - Load 1000 → 200. The budget stays at 2500, which keeps its slack
