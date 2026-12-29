@@ -123,7 +123,7 @@ function forkedDaemon(stateDir, idleMs, extraEnv) {
 }
 
 export async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, exercise) {
-  const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-lifetime-')));
+  const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'forked-daemon-')));
   prepareSlot(stateDir);
   const forkedAt = Date.now();
   const child = forkedDaemon(stateDir, idleMs, env);
