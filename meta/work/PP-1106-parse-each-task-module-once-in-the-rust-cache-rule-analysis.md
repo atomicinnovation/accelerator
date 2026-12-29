@@ -178,6 +178,22 @@ Out of scope:
 
 - None.
 
+## Decisions
+
+- 2026-12-29, the user decided (Q1, option A): "each distinct module source"
+  means distinct source text, so identical files share one parse. Facts
+  that depend on a module's path (its name, its place in the import graph,
+  a finding's `where`) stay keyed by path, apart from the per-source memos,
+  and a test pins each.
+- 2026-12-29, the user decided (Q2, option A): the wall-clock copy share
+  decides the >50% follow-up; the cProfile share is also recorded, as the
+  criterion asks.
+- 2026-12-29, the user decided (Q3, option A): ~80 MiB of retained syntax
+  trees is accepted; Phase 3 records the measured RSS change.
+- 2026-12-29, the user decided (Q4, option A): adopt the `per_source`
+  decorator and `forget_per_source_memos()` in
+  `tests/unit/tasks/module_syntax.py`.
+
 ## Dependencies
 
 - Blocked by: none

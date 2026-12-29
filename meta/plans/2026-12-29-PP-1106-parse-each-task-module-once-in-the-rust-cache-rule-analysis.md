@@ -402,6 +402,25 @@ def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
     ]
 ```
 
+Guard, passing on main and throughout — identical text at two paths is
+parsed once but reported at each path (the user's Q1 decision):
+
+```python
+def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
+    wf, minimal
+):
+    minimal.task("first.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+    minimal.task("second.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+
+    assert [
+        finding.where
+        for finding in rust_cache_findings(wf, minimal.repository)
+    ] == [
+        "tasks/first.py:1 passes --config profile.release.lto=true",
+        "tasks/second.py:1 passes --config profile.release.lto=true",
+    ]
+```
+
 Confirm each guard passes on main before step 4.
 
 #### 4. Green: facts memoised per source
@@ -442,7 +461,7 @@ computation exactly as now, so the memo holds only its result.
   `before-ids.txt`, three timing lines, one maximum RSS.
 - [ ] Each red test was seen failing first, and each guard passing on
   main.
-- [ ] `mise run test:unit:tasks --filter "module_syntax or every_fact or own_list or second_analysis or rewritten_in_place"`
+- [ ] `mise run test:unit:tasks --filter "module_syntax or every_fact or own_list or second_analysis or rewritten_in_place or two_paths"`
   passes.
 - [ ] `mise run test:unit:tasks` passes.
 - [ ] `mise run build-system:check` passes.
@@ -506,6 +525,18 @@ def test_each_further_import_form_reaches_its_module(
     _write(root, relative, source)
 
     assert reached in _imports(root, module)
+
+
+def test_identical_sources_in_two_packages_resolve_their_own_imports(root):
+    _write(root, "tasks/shared/build.py", "from . import paths\n")
+    _write(root, "tasks/test/build.py", "from . import paths\n")
+    _write(root, "tasks/test/paths.py")
+
+    shared, test = (
+        _imports(root, f"tasks.{package}.build") for package in ("shared", "test")
+    )
+    assert "tasks.shared.paths" in shared - test
+    assert "tasks.test.paths" in test - shared
 
 
 def test_an_import_graph_follows_a_module_rewritten_at_the_same_root(root):
@@ -637,7 +668,7 @@ Drop `import_graph.cache_clear()` from `parses`.
 
 - [ ] Each guard passes on main and each red test was seen failing before
   step 3.
-- [ ] `mise run test:unit:tasks --filter "further_import_form or same_root or as_parsed or copy_parses or reuses_the_trees or each_module_source_once or only_the_module_it_changed"` passes.
+- [ ] `mise run test:unit:tasks --filter "further_import_form or two_packages or same_root or as_parsed or copy_parses or reuses_the_trees or each_module_source_once or only_the_module_it_changed"` passes.
 - [ ] `mise run test:unit:tasks` passes.
 - [ ] `mise run build-system:check` passes.
 
@@ -797,7 +828,36 @@ this plan.
 
 None. Test-side code only.
 
+## References
+
+- Original work item: `meta/work/PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis.md`
+- Codebase research: `meta/research/codebase/2026-12-29-PP-1106-rust-cache-rule-analysis-parsing.md`
+- Memo observation idiom: `tests/unit/tasks/shared/test_cargo_metadata.py:50-66`
+- Cache reset idiom: `tests/unit/tasks/conftest.py:35-51`
+
 ## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+D1–D7 were made in the plan; each gains its `Decided in`, `Status`,
+`Enforced at` and `Pinned by` fields when the code enforcing it lands.
+
+### User decisions
+
+- 2026-12-29, the user decided (Q1, option A): "each distinct module source"
+  means distinct source text, so identical files share one parse. Facts
+  that depend on a module's path (its name, its place in the import graph,
+  a finding's `where`) stay keyed by path, apart from the per-source memos,
+  and a test pins each.
+- 2026-12-29, the user decided (Q2, option A): the wall-clock copy share
+  decides the >50% follow-up; the cProfile share is also recorded, as the
+  criterion asks.
+- 2026-12-29, the user decided (Q3, option A): ~80 MiB of retained syntax
+  trees is accepted; Phase 3 records the measured RSS change.
+- 2026-12-29, the user decided (Q4, option A): adopt the `per_source`
+  decorator and `forget_per_source_memos()` in
+  `tests/unit/tasks/module_syntax.py`.
 
 ### D1: Key every per-source memo on the source text
 
@@ -857,9 +917,3 @@ different questions, and the call graph is built once per session, so
 and `test_an_analysis_leaves_every_syntax_tree_as_parsed` fails if a later
 consumer changes one in place.
 
-## References
-
-- Original work item: `meta/work/PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis.md`
-- Codebase research: `meta/research/codebase/2026-12-29-PP-1106-rust-cache-rule-analysis-parsing.md`
-- Memo observation idiom: `tests/unit/tasks/shared/test_cargo_metadata.py:50-66`
-- Cache reset idiom: `tests/unit/tasks/conftest.py:35-51`
