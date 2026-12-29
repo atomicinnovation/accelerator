@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T18:07:39+00:00"
+last_updated: "2026-12-29T19:09:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -129,41 +129,41 @@ The boundary input below is a command that writes the bytes before and
 after the split as separate writes, so the `→` is split between two of
 invoke's reads.
 
-- [ ] Given the boundary input on stdout, when it runs through
+- [x] Given the boundary input on stdout, when it runs through
   `context.run` with its output captured, then `result.stdout` ends with
   `→` and holds no U+FFFD.
-- [ ] Given the boundary input on stdout, when it runs through
+- [x] Given the boundary input on stdout, when it runs through
   `context.run` with its output not hidden and written to a given
   `out_stream`, then the text written to that `out_stream` ends with `→` and
   holds no U+FFFD.
-- [ ] Given the boundary input on stderr, when it runs through
+- [x] Given the boundary input on stderr, when it runs through
   `context.run`, then `result.stderr` ends with `→` and holds no U+FFFD.
-- [ ] Given one command that writes 999 `a` then `→` on stdout and 999 `b`
+- [x] Given one command that writes 999 `a` then `→` on stdout and 999 `b`
   then `→` on stderr, when it runs through `context.run`, then
   `result.stdout` and `result.stderr` each end with `→` and hold no U+FFFD.
-- [ ] Given the boundary input run with `pty=True` and `fallback=False`, so
+- [x] Given the boundary input run with `pty=True` and `fallback=False`, so
   that a real pty is used, when it runs, then `result.stdout` ends with `→`
   and holds no U+FFFD.
-- [ ] Given each of the four boundary cases above run on invoke's stock
+- [x] Given each of the four boundary cases above run on invoke's stock
   `Local` runner, when it runs, then the observed output ends with
   `\ufffd\ufffd\ufffd`, which shows the input does straddle a read.
-- [ ] Given a command that writes 999 ASCII bytes, then `\xe2`, then `A`,
+- [x] Given a command that writes 999 ASCII bytes, then `\xe2`, then `A`,
   then 2000 ASCII bytes, then `\xff\xfe`, when it runs through
   `context.run`, then `result.stdout` equals `bytes.decode("utf-8",
   "replace")` of those bytes.
-- [ ] Given a command that writes 999 ASCII bytes then `\xe2\x86` and
+- [x] Given a command that writes 999 ASCII bytes then `\xe2\x86` and
   exits, when it runs through `context.run`, on stdout, on stderr and with
   `pty=True, fallback=False`, then the captured output and the text written
   to the matching stream are in each case the 999 ASCII bytes followed by
   exactly one U+FFFD.
-- [ ] Given a task registered in `tasks.ns` that runs the boundary input
+- [x] Given a task registered in `tasks.ns` that runs the boundary input
   with no runner argument, when invoke's `Program` runs that task over
   `tasks.ns` as `mise run` does, then `result.stdout` ends with `→`.
-- [ ] Given a Vitest verbose line whose `✓` status glyph reads
+- [x] Given a Vitest verbose line whose `✓` status glyph reads
   `\ufffd\ufffd\ufffd`, as in log copies saved before the fix, when
   `runner_report` reads it, then it names the test and counts it as passed,
   as it does for the intact line.
-- [ ] Neither the `tasks/notices.py` `_generated` docstring nor the
+- [x] Neither the `tasks/notices.py` `_generated` docstring nor the
   `tasks/shared/ci_timing/runner_reports.py` `runner_report` docstring
   gives invoke's chunked decode or mise as a reason, and the
   `runner_report` docstring says that log copies saved before the fix carry
