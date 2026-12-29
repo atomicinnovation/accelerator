@@ -1,3 +1,4 @@
+import ast
 import copy
 import dataclasses
 import shutil
@@ -18,6 +19,7 @@ from tasks.shared.cargo_cache_guard import (
 from tasks.shared.paths import REPO_ROOT, cli_member_manifests
 from tasks.shared.targets import TARGETS
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
+from tests.unit.tasks.module_syntax import syntax_tree
 from tests.unit.tasks.rust_cache_rules import (
     ADMITTED_PROFILE_OVERRIDES,
     CACHE_PINS_OUTPUT,
@@ -915,6 +917,23 @@ def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
         "tasks/first.py:1 passes --config profile.release.lto=true",
         "tasks/second.py:1 passes --config profile.release.lto=true",
     ]
+
+
+def test_an_analysis_leaves_every_syntax_tree_as_parsed(
+    wf, repository, parses
+):
+    sources = {source for _, source in task_modules(REPO_ROOT)}
+    dumped = {source: _dumped(syntax_tree(source)) for source in sources}
+
+    rust_cache_findings(wf, repository)
+
+    assert all(
+        _dumped(syntax_tree(source)) == dumped[source] for source in sources
+    )
+
+
+def _dumped(tree: ast.Module) -> str:
+    return ast.dump(tree, include_attributes=True)
 
 
 @pytest.mark.parametrize("source", FINGERPRINTED_CONFIG_SOURCES)

@@ -929,6 +929,11 @@ different questions, and the call graph is built once per session, so
 and `test_an_analysis_leaves_every_syntax_tree_as_parsed` fails if a later
 consumer changes one in place.
 
+- **Decided in**: plan
+- **Status**: active
+- **Enforced at**: `tests/unit/tasks/module_syntax.py` — `return ast.parse(source)`
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_an_analysis_leaves_every_syntax_tree_as_parsed`
+
 ### D8: A per-source memo takes exactly one source string
 
 - **Decided in**: implementation
