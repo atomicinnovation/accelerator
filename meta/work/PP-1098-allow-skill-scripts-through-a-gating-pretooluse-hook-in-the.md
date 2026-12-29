@@ -144,7 +144,10 @@ cannot override a rule a user wrote.
      Each comparison is casefolded. Nor does it reach the global git or jj
      configuration: `~/.gitconfig`, `~/.config/git/config`,
      `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, or anything under
-     `~/.config/jj/` or `$XDG_CONFIG_HOME/jj/`. Each is matched by its
+     `~/.config/jj/`, `$XDG_CONFIG_HOME/jj/` or
+     `~/Library/Application Support/jj/`, or `/opt/homebrew/etc/gitconfig`,
+     or a `config.toml` with an ancestor component `.jj` (which covers
+     `.jj/repo/config.toml` at any level). Each place is matched by its
      casefolded real path, so a file not yet written counts, and by file
      identity, of the place itself or, for one not yet written, of its
      nearest existing folder with the names below it. Every judged value's
@@ -697,6 +700,11 @@ code, the docs or a probe.
   characters with `-` and adding a short hash of the id, refuses only what
   cannot be made safe, and saves only plain basenames inside the screenshot
   folder (Requirement 8).
+- 2026-12-29: the coordinator decided, extending the user's D13, that the
+  gate also protects anything under `~/Library/Application Support/jj/`
+  and `/opt/homebrew/etc/gitconfig`, by casefolded real path and identity,
+  and `.jj/repo/config.toml` at any level of the project, by the rule for
+  `.git/config` (a casefolded `config.toml` with a `.jj` ancestor). (Requirement 2)
 
 ## References
 

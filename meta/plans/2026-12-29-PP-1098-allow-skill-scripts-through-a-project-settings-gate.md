@@ -1714,11 +1714,10 @@ them on 2026-12-29, and the Decision Log records each answer.
   the way, or, for the project's own, by identity. A path written straight
   to the folder a nested `.claude` symlink points at, without passing the
   link, is not refused, because the gate cannot list nested checkouts.
-- The protected set holds the files the user named. Others that run
-  commands remain outside it, for example jj's macOS configuration under
-  `~/Library/Application Support/jj/`, a repository's `.jj/repo/config.toml`,
-  and git's system configuration under another prefix, such as Homebrew's
-  `/opt/homebrew/etc/gitconfig`.
+- Other files that run commands remain outside the protected set, for
+  example git's system configuration under a prefix other than `/etc` and
+  Homebrew's, or a file a tool loads through an `include` or
+  `GIT_CONFIG_GLOBAL`.
 
 ## Testing Strategy
 
@@ -1874,6 +1873,11 @@ written; the numbered entries after them are kept by implement-plan.
   cannot be made safe is refused, and saved names stay plain basenames
   inside the screenshot folder (D36, which supersedes D24 for
   `check-page.js`).
+- 2026-12-29: the coordinator decided, extending the user's D13, that the
+  gate also protects anything under `~/Library/Application Support/jj/`
+  and `/opt/homebrew/etc/gitconfig`, by casefolded real path and identity,
+  and `.jj/repo/config.toml` at any level of the project, by the rule for
+  `.git/config` (a casefolded `config.toml` with a `.jj` ancestor).
 
 ### D1: Drive the gate as a subprocess under the pytest interpreter with `-I -S`
 
