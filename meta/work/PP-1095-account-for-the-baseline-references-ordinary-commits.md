@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1015", "work-item:PP-1027", "work-item:PP-1029"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T14:30:36+00:00"
+last_updated: "2026-12-29T17:14:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -198,23 +198,27 @@ with every ordinary commit that removes or renames a test. PP-1022's
 
 ## Open Questions
 
-- Pending the user (Q1): should CI-change commits that dropped references
-  get retrospective gate change entries (the default here)? The
-  alternative is narrowing PP-1049's CI-change definition. Moving the
-  baseline needs the same attribution, by Requirement 3. Narrowing the
-  definition would change a guarantee that every consumer under Blocks
-  relies on.
-- Pending the user (Q2): should the misread inventory entry be corrected in
-  the merged inventory (the default here)? The alternatives are recording
-  it under a new accounting kind, or moving it to a separate work item,
-  which would leave the first criterion waiting on that item.
+- Resolved (Q1): on 2026-12-29 (UTC) the user decided option A. PP-1049's
+  CI-change definition stays, and each of the 16 CI-change commits gets a
+  retrospective gate change entry carrying a dated note of the user's
+  decision. The 7 ordinary references go in the new record section. The
+  ledger's convention widens so that a gate change entry recorded after
+  its commit merged may carry the dated note, as one amended after its
+  merge may. The user approves the entries in the pull request.
+- Resolved (Q2): on 2026-12-29 (UTC) the user decided option A. A recorded
+  correction in the inventory's choices names the damaged identity, the
+  identity it stands for and the reason, and the generator applies it. The
+  choices format is bumped, and the inventory format only if its output
+  shape changes; every file the generator writes is regenerated and
+  committed, and `measure:baseline-inventory --check` stays exact. The root
+  cause, invoke's per-chunk decode, is a separate item.
 - Resolved: record in the repository rather than move the baseline (see
   Assumptions).
 
 ## Dependencies
 
-- Blocked by: the user's answers to Q1 and Q2, and the user's approval of
-  the retrospective gate change entries (Requirement 5).
+- Blocked by: the user's approval of the retrospective gate change
+  entries (Requirement 5).
 - Blocks: PP-1022's `measure:check-coverage` criterion. Every later gate
   change's coverage check also needs it: PP-1024, PP-1018's and PP-1031's
   evidence cases, and the stage loops' gate changes.

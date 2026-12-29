@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T16:01:53+00:00"
+last_updated: "2026-12-29T17:14:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -167,16 +167,16 @@ Domain names follow the ledger's language:
 
 No new code carries a comment.
 
-Assumptions (the pass-back defaults, pending the user):
+Assumptions (the pass-back answers, and the one default still pending the
+user):
 
-- Q1 option A: 16 retrospective gate change entries, one per CI-change
-  commit.
-- Q2 option A: a recorded correction of the misread identity in the
-  choices. If the user picks Q2 option B instead, Phase 3 is replaced as
-  described at its end, and Phases 1, 2 and 4 are unchanged.
-- Q3 default: `e94535710672` is recorded as ordinary, by PP-1049's
-  per-commit rule. If the user decides otherwise, its 4 references move
-  into `5129bdca62b4`'s retrospective entry in Phase 4.
+- Q1 option A, which the user decided on 2026-12-29: 16 retrospective gate
+  change entries, one per CI-change commit.
+- Q2 option A, which the user decided on 2026-12-29: a recorded correction
+  of the misread identity in the choices.
+- Q3 default, still open: `e94535710672` is recorded as ordinary, by
+  PP-1049's per-commit rule. If the user decides otherwise, its 4
+  references move into `5129bdca62b4`'s retrospective entry in Phase 4.
 
 ---
 
@@ -1072,6 +1072,21 @@ is negligible.
 Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
+
+- 2026-12-29 (UTC): the user decided Q1, option A. PP-1049's CI-change
+  definition stays. Each of the 16 CI-change commits gets a retrospective
+  gate change entry carrying a dated note of the user's decision, and the 7
+  ordinary references go in the new record section. The ledger's
+  convention widens so that a gate change entry recorded after its commit
+  merged may carry the dated note, as one amended after its merge may. The
+  entries land in Phase 4, and the user approves them in the pull request.
+- 2026-12-29 (UTC): the user decided Q2, option A. A recorded correction in
+  the inventory's choices names the damaged identity, the identity it
+  stands for and the reason, and the generator applies it. The choices
+  format is bumped, and the inventory format only if its output shape
+  changes. Every file the generator writes is regenerated and committed,
+  and `measure:baseline-inventory --check` stays exact. The root cause,
+  invoke's per-chunk decode, is a separate item, not fixed here.
 
 ### D1: One entry grammar, shared by every ledger section
 
