@@ -829,3 +829,42 @@ implementation began:
 - **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
   `layout = self.by_lane.get(reference.leaf, NoKnownLayout())`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_lane_absent_from_the_table_has_an_unknown_test_layout`
+
+### D3: Inject the test layouts into the judge through the composition root
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the judge find a reference's test file itself, as
+  PP-1095's `test_file_of` did
+- **Why**: the Rust layouts will read trees and manifests, which the judge
+  must not know of; the judge sees only a lookup's answer.
+- **Cost**: every caller of `judge_coverage` and `judge_named_commits`
+  passes one more argument.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/named_commits.py` —
+    `self.test_layouts.lookup(named.reference), changed`
+  - `tasks/shared/baseline_coverage/wiring.py` —
+    `def live_test_layouts() -> TestLayouts:`
+  - `tasks/measure.py` — `baseline_coverage_wiring.live_test_layouts(),`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_the_test_file_is_the_identitys_file_part_under_its_leafs_root`
+
+### D4: Reject a record in a lane with no known layout under the test-file rule
+
+- **Decided in**: plan, its remedy confirmed when the coordinator decided
+  Q3 on 2026-12-29
+- **Status**: active
+- **Alternatives**:
+  - a rule of its own for an unknown layout
+  - pointing the author at `--removed` and `--renamed`, which the rule does
+    not hold
+- **Why**: no commit can be shown to change a file the layout cannot name,
+  so the record breaks "changes the test file"; the report's rule names
+  stay as PP-1095 left them, and the remedy keeps the ledger honest rather
+  than advertising a route around the rule.
+- **Cost**: an author whose removal sits in such a lane must give the lane
+  a layout before recording it.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` —
+  `f"{lane} has an unknown test layout, so no commit can be "`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_in_a_lane_with_no_known_layout_is_rejected_saying_so`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_an_argument_in_a_lane_with_no_known_layout_is_still_accepted`

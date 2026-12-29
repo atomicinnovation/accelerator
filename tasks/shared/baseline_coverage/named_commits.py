@@ -8,6 +8,12 @@ from typing import Final
 from tasks.shared.baseline_coverage.commit_history import CommitHistory
 from tasks.shared.baseline_coverage.errors import UnreadableNamedCommitError
 from tasks.shared.baseline_coverage.runs import RunStandings
+from tasks.shared.baseline_coverage.test_layouts import (
+    CandidateTestFiles,
+    LaneWithoutLayout,
+    TestFileLookup,
+    TestLayouts,
+)
 from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
 from tasks.shared.ci_timing.baseline_inventory import (
     BaselineInventory,
@@ -20,26 +26,6 @@ from tasks.shared.ci_timing.record import CiRunRecord
 
 _CI_DIRECTORIES: Final = frozenset({".github", "tasks"})
 _CI_FILES: Final = frozenset({"mise.toml"})
-
-
-@dataclass(frozen=True, slots=True)
-class _TestFileLayout:
-    root: str
-    separator: str
-
-
-_PYTEST_AT_THE_ROOT: Final = _TestFileLayout(root="", separator="::")
-_TEST_FILE_LAYOUTS: Final = {
-    "test:unit:frontend": _TestFileLayout(
-        root="cli/visualiser/frontend/", separator=" > "
-    ),
-}
-
-
-def test_file_of(reference: TestReference) -> str:
-    layout = _TEST_FILE_LAYOUTS.get(reference.leaf, _PYTEST_AT_THE_ROOT)
-    file, _, _ = reference.test.name.partition(layout.separator)
-    return f"{layout.root}{file}"
 
 
 @unique
@@ -187,6 +173,30 @@ class NamedCommitJudgement:
         return None if self.broken is None else self.broken.reason
 
 
+def _not_changing_the_test_file(reason: str) -> BrokenRule:
+    return BrokenRule(NamedCommitRule.CHANGES_THE_TEST_FILE, reason)
+
+
+def _test_file_rule(
+    lookup: TestFileLookup, changed: Sequence[str]
+) -> BrokenRule | None:
+    match lookup:
+        case LaneWithoutLayout(lane=lane):
+            return _not_changing_the_test_file(
+                f"{lane} has an unknown test layout, so no commit can be "
+                f"shown to change the reference's test file; give the "
+                f"lane a test layout before recording its references"
+            )
+        case CandidateTestFiles(paths=(path,)) if path not in changed:
+            return _not_changing_the_test_file(
+                f"the recorded commit does not change {path}, the "
+                f"reference's test file; record the commit that removed or "
+                f"renamed the test"
+            )
+        case _:
+            return None
+
+
 def _is_ci_path(path: str) -> bool:
     return path in _CI_FILES or PurePosixPath(path).parts[0] in _CI_DIRECTORIES
 
@@ -201,6 +211,7 @@ class _NamedCommitJudge:
     not_counted: tuple[CiRunRecord, ...]
     baseline_commit: CommitSha
     history: CommitHistory
+    test_layouts: TestLayouts
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
         broken = self.broken_rule(named)
@@ -234,15 +245,11 @@ class _NamedCommitJudge:
                 f"the named commit is a CI change: it changes "
                 f"{', '.join(ci_paths)}; record a gate change instead",
             )
-        test_file = test_file_of(named.reference)
-        if isinstance(named.origin, FromRecord) and test_file not in changed:
-            return BrokenRule(
-                NamedCommitRule.CHANGES_THE_TEST_FILE,
-                f"the recorded commit does not change {test_file}, the "
-                f"reference's test file; record the commit that removed or "
-                f"renamed the test",
-            )
-        return None
+        if not isinstance(named.origin, FromRecord):
+            return None
+        return _test_file_rule(
+            self.test_layouts.lookup(named.reference), changed
+        )
 
     def _rule_for_a_commit_not_held(self) -> NamedCommitRule:
         if all(self.history.has_commit(run.head_sha) for run in self.counted):
@@ -279,6 +286,7 @@ def judge_named_commits(
     all_runs: Sequence[CiRunRecord],
     baseline_commit: CommitSha,
     history: CommitHistory,
+    test_layouts: TestLayouts,
 ) -> tuple[NamedCommitJudgement, ...]:
     counted = {
         attempt_id_of(run.record) for run in standings.counted_pipeline_runs
@@ -290,5 +298,6 @@ def judge_named_commits(
         ),
         baseline_commit=baseline_commit,
         history=history,
+        test_layouts=test_layouts,
     )
     return tuple(judge.judgement(commit) for commit in named)

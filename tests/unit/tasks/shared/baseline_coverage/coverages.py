@@ -23,6 +23,7 @@ from tasks.shared.baseline_coverage.named_commits import (
 from tasks.shared.baseline_coverage.ordinary_change_records import (
     OrdinaryChangeRecord,
 )
+from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import (
     JobConclusion,
@@ -287,6 +288,7 @@ def coverage_with_every_finding() -> Coverage:
         records,
         unread,
         baseline_history(),
+        repository_test_layouts(),
     )
 
 
@@ -402,4 +404,5 @@ def coverage_with_every_accounting() -> Coverage:
         FakeHistory(
             parents=history.parents, changed={LATER: ("tests/test_a.py",)}
         ),
+        repository_test_layouts(),
     )

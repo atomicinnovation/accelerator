@@ -26,6 +26,7 @@ from tasks.shared.baseline_coverage.observations import (
 from tasks.shared.baseline_coverage.ordinary_change_records import (
     OrdinaryChangeRecord,
 )
+from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.errors import RepeatedRunError
 from tasks.shared.ci_timing.record import (
@@ -148,6 +149,7 @@ def _coverage(
         records or _passing_runs(),
         unread,
         history or baseline_history(),
+        repository_test_layouts(),
     )
 
 

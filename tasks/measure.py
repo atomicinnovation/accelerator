@@ -4774,6 +4774,7 @@ def check_coverage(
             baseline_coverage_wiring.live_history(
                 Path(checkout) if checkout else REPO_ROOT
             ),
+            baseline_coverage_wiring.live_test_layouts(),
         )
         print(
             coverage_document_text(

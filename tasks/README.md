@@ -1906,14 +1906,22 @@ A commit is accepted only when the checkout holds it, the baseline commit
 does not already contain it, a counted pipeline run's commit contains it,
 and it is no CI change: its first-parent diff touches no path under
 `.github/` or `tasks/` and not the root `mise.toml`. A CI change goes
-through a gate change instead. A record is also held to one more rule, that
-it changes the test file: the first-parent diff touches the file before the
-identity's first `::`, or before its first ` > ` for `test:unit:frontend`,
-whose files sit under `cli/visualiser/frontend/`. A record is not applied,
-rather than rejected, when no counted run contains its commit yet, as when
-the checkout does not hold it; its reference is then judged by the runs.
-Any other broken rule rejects a record or an argument, and its reference is
-missing.
+through a gate change instead. A record is not applied, rather than
+rejected, when no counted run contains its commit yet, as when the checkout
+does not hold it; its reference is then judged by the runs. Any other
+broken rule rejects a record or an argument, and its reference is missing.
+
+A record, though not an argument, is also held to one more rule, that it
+changes the test file: the first-parent diff touches the file that held
+the reference's test, found from the test's identity by its lane's test
+layout. The pytest layout takes the identity's text before its first `::`,
+from the repository root, and is used by the pytest lanes; the Vitest
+layout takes the text before its first ` > `, under
+`cli/visualiser/frontend/`, and is used by `test:unit:frontend`. Every
+other lane has no known layout, and a record in one, or in a lane the
+table does not name, is rejected by "changes the test file" with a reason
+saying the lane has an unknown test layout. Each lane's layout is decided
+in `tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal
 or rename the check lists as missing, and records a reference that a CI

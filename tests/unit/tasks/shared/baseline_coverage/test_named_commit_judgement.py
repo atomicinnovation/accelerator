@@ -9,6 +9,7 @@ from tasks.shared.baseline_coverage.named_commits import (
     judge_named_commits,
 )
 from tasks.shared.baseline_coverage.runs import run_standings
+from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.baseline_coverage.wiring import live_history
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import NonQualifyingKind
@@ -80,13 +81,20 @@ def _recorded(commit, reference=REFERENCE):
     )
 
 
-def _judge(repository, baseline, named, *records, history=None):
+def _judge(
+    repository, baseline, named, *records, history=None, test_layouts=None
+):
     history = history or live_history(repository.root)
     baselined = inventory().model_copy(update={"baseline_commit": baseline})
     standings = run_standings(records, baselined, history)
-    return judge_named_commits([named], standings, records, baseline, history)[
-        0
-    ]
+    return judge_named_commits(
+        [named],
+        standings,
+        records,
+        baseline,
+        history,
+        test_layouts or repository_test_layouts(),
+    )[0]
 
 
 def test_a_commit_after_the_baseline_reached_by_a_counted_run_is_accepted(
@@ -282,6 +290,7 @@ def test_a_checkout_lacking_a_counted_head_breaks_the_holding_rule():
         [pipeline_run(20, PR, LATER)],
         BASELINE_COMMIT,
         checkout_without_the_head,
+        repository_test_layouts(),
     )
 
     assert judgement.verdict is REJECTED
@@ -487,6 +496,7 @@ def test_a_record_held_by_neither_the_checkout_nor_a_counted_head_is_rejected():
         [pipeline_run(20, PR, LATER)],
         BASELINE_COMMIT,
         checkout_without_the_head,
+        repository_test_layouts(),
     )
 
     assert judgement.verdict is REJECTED
@@ -531,3 +541,46 @@ def test_a_record_no_counted_run_contains_is_not_applied(repository, runs):
     assert judgement.verdict is NOT_APPLIED
     assert judgement.broken.rule is NamedCommitRule.REACHED_BY_A_COUNTED_RUN
     assert judgement.reason == "no counted run contains the recorded commit yet"
+
+
+@pytest.mark.parametrize(
+    "lane", ["test:unit:design-automation", "test:unit:no-such-lane"]
+)
+def test_a_record_in_a_lane_with_no_known_layout_is_rejected_saying_so(
+    repository, lane
+):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    removal = repository.commit({"src/x.py": "x"}, "remove a test")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal, reference(f"{lane}|ubuntu|a%20test")),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        f"{lane} has an unknown test layout, so no commit can be shown to "
+        "change the reference's test file; give the lane a test layout "
+        "before recording its references"
+    )
+
+
+def test_an_argument_in_a_lane_with_no_known_layout_is_still_accepted(
+    repository,
+):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    removal = repository.commit({"src/x.py": "x"}, "remove a test")
+    argument = NamedCommit(
+        kind=OrdinaryChange.REMOVED,
+        reference=reference("test:unit:design-automation|ubuntu|a%20test"),
+        commit=removal,
+    )
+
+    judgement = _judge(
+        repository, baseline, argument, pipeline_run(20, PR, removal)
+    )
+
+    assert judgement.verdict is ACCEPTED

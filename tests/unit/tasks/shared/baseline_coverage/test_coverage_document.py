@@ -15,6 +15,7 @@ from tasks.shared.baseline_coverage.coverage_report import coverage_report
 from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.gate_changes import GateChangeLedger
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
+from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import JobConclusion, Reported
 from tests.unit.tasks.shared.baseline_coverage.coverages import (
@@ -244,6 +245,7 @@ def test_a_counted_source_run_listed_apart_is_counted_once():
         ],
         (),
         baseline_history(),
+        repository_test_layouts(),
     )
 
     document = coverage_document(coverage, SOURCES, mapping=False)
