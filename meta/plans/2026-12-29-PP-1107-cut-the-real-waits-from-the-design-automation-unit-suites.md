@@ -443,14 +443,14 @@ process with `:315`.
 
 #### Automated Verification:
 
-- [ ] The argv test expects `--test-concurrency=21` and passes
-- [ ] Both files pass alone, each in under 13 s
-- [ ] The lane passes with 231 cases and 21 suites
+- [x] The argv test expects `--test-concurrency=21` and passes
+- [x] Both files pass alone, each in under 13 s
+- [x] The lane passes with 231 cases and 21 suites
 - [ ] 20 consecutive local lane runs pass; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] Moves plus import rewrites only
+- [x] Moves plus import rewrites only
 - [ ] Contention evidence passes; measurement and burst sizing recorded
 
 ---
@@ -790,6 +790,26 @@ commit) is still to be taken: it needs the commit pushed.
   nothing assigns to `process.env`.
 - Daemon pids are per case, read from the case's own pid log and killed
   by that case.
+- No module-level state is mutable: the fixture's module scope holds only
+  constants and functions, and so does each suite's.
+
+`supervised-daemon` split (`supervised-daemon.test.js`,
+`supervised-daemon-phases.test.js`, helpers in
+`__fixtures__/supervised-daemons.js`):
+
+- Each supervision's state and tmp dirs are `mkdtemp`s of its own, made
+  and removed by `superviseDaemons`; the browser-log and decoy cases make
+  and remove their own.
+- The decoy case assigns `ACCELERATOR_PLAYWRIGHT_STATE_DIR` and restores
+  it, as before the split, and stays in `supervised-daemon.test.js` with
+  the cases it ran beside; the phases suite reads no `process.env` of that
+  process. Every other env is a fresh object per fork.
+- The `unhandledRejection` listener of "a body that overruns with no
+  daemon wait pending…" stays in `supervised-daemon.test.js`; top-level
+  describes run one after another, so it was only ever live beside its own
+  describe's cases, and still is. The phases suite runs in a process of
+  its own, which the listener never sees.
+- Daemon pids are per case, collected and killed by that case.
 - No module-level state is mutable: the fixture's module scope holds only
   constants and functions, and so does each suite's.
 
@@ -1142,3 +1162,18 @@ added the test, so every commit passes ruff on its own.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export function supervisionAgainstTheFakeBrowser(options = {}) {`
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export const DEADLINE_MS = 6000;`
 - **Pinned by**: none: a module boundary
+
+### D15: Split `supervised-daemon`'s phases describe into a suite file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: nest the file's describes under one concurrent
+  `describe`
+- **Why**: each file runs in its own process, so the moved describe shares
+  no process state with the rest, keeps its full case names, and runs in
+  parallel at the lane's per-file concurrency; the process-wide
+  `unhandledRejection` listener stays beside only the cases it ran beside
+  before.
+- **Cost**: one more suite file, and the floor rises with it (D4).
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-phases.test.js` — `describe('a supervised daemon wait that does not complete names its phase', { concurrency: true }, () => {`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
