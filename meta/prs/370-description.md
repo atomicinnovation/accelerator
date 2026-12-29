@@ -14,7 +14,7 @@ pr_number: 370
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "1e59321b365c1ae02d670493b015d8b896d2347d"
 repository: "accelerator"
-last_updated: "2026-12-29T21:20:00+00:00"
+last_updated: "2026-12-29T21:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,7 +25,7 @@ schema_version: 1
 
 `measure:check-coverage` reported `Coverage: lost` with 312 baseline references missing over PR #358's runs, none of them touched by any gate change in progress. This PR accounts for every one of them in the repository, so the check reports `Coverage: holds` over the same three runs with no `--removed` or `--renamed` arguments. 304 were dropped by 16 CI-change commits and get retrospective gate change entries; 7 were renamed by 3 ordinary commits and go in a new ledger section the check now reads; 1 was a misread in the runner's log, corrected through the inventory's recorded choices.
 
-**Your approval is needed** for the 16 retrospective gate change entries (Requirement 5); see "Approving the retrospective gate change entries" below.
+On 2026-12-29 the user approved the 16 retrospective gate change entries as they are (option A), including the D26 judgement calls listed under "Approving the retrospective gate change entries" below.
 
 ## Changes
 
@@ -85,7 +85,7 @@ D26 reads a dropped test's successor from its commit's diff: a test whose def or
 - [x] Unit tests cover each record rule: malformed, baseline already contains the commit, checkout lacks it (record not applied, argument rejected), no counted run contains it, record and argument counted once, a reference recorded twice listed as malformed, an argument contradicting a record refused, per-OS scope, a CI-change record rejected naming its CI paths, and a CI change with no gate change entry still reported missing even when recorded as ordinary
 - [x] The generator keeps the arrow when fed the misread report
 - [x] `mise run fix && mise run check` and the full `mise run` exit 0
-- [ ] The user approves the 16 retrospective gate change entries
+- [x] The user approved the 16 retrospective gate change entries (2026-12-29, option A)
 
 ## Notes for Reviewers
 
