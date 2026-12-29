@@ -23,9 +23,14 @@ import export_commits
 import export_trees
 import extract_commits
 import extract_diff
-from build import commit_patches, commit_patches_dir, heads_dir
+from build import COMMIT_NAME, commit_patches, commit_patches_dir, heads_dir
 
 Compare = Callable[[str], dict]
+
+
+class NotACommitNameError(ValueError):
+    def __init__(self, head: str) -> None:
+        super().__init__(f"{head} is not a commit name")
 
 
 def recover(
@@ -36,6 +41,8 @@ def recover(
     files_of: export_commits.FilesOf,
 ) -> bool:
     """Keep the diff and commit patches at HEAD; say whether either was new."""
+    if not COMMIT_NAME.fullmatch(head):
+        raise NotACommitNameError(head)
     kept_diff = heads_dir(workspace) / f"{head}.json"
     kept_patches = commit_patches_dir(workspace) / f"{head}.json"
     if kept_diff.exists() and kept_patches.exists():
@@ -101,7 +108,11 @@ def main(argv: list[str]) -> None:
     fetch = export_trees.gh_fetch(repo)
     files_of = export_commits.gh_files_of(repo)
     for head in heads:
-        kept = recover(workspace, head, compare, fetch, files_of)
+        try:
+            kept = recover(workspace, head, compare, fetch, files_of)
+        except NotACommitNameError as refusal:
+            print(f"refused: {refusal}", file=sys.stderr)
+            continue
         print(f"{head[:12]}: {'recovered' if kept else 'already kept'}")
 
 

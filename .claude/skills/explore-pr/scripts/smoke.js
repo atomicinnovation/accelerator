@@ -1,4 +1,5 @@
-// Usage: node smoke.js PAGE.html [--shots DIR] [--chrome PATH]
+// Usage: node smoke.js PAGE.html [--shots DIR]
+// Set CHROME to choose the browser.
 //
 // Opens a built explore-pr page from file:// in headless Chrome, visits every
 // route the page registers and every chapter, and fails on any uncaught error,
@@ -164,10 +165,10 @@
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { shotPath } = require('../../diagram-kit/lib/browser.js');
 const { DRAWING_CHECKS, SELF_DRAWN_CHECKS, TRACING_CHECK } = require('../../diagram-kit/lib/page-checks.js');
 const { CALL_DEADLINE_MS, tilesOf, withinDeadline } = require('./capture.js');
 
@@ -178,14 +179,16 @@ const CHROME_CANDIDATES = [
 ];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const USAGE = 'usage: node smoke.js PAGE.html [--shots DIR]';
+
 function args(argv) {
-  const out = { page: null, shots: null, chrome: process.env.CHROME || null };
+  const out = { page: null, shots: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--shots') out.shots = argv[++i];
-    else if (argv[i] === '--chrome') out.chrome = argv[++i];
+    else if (argv[i].startsWith('--')) throw new Error(`unknown option ${argv[i]}\n${USAGE}`);
     else out.page = argv[i];
   }
-  if (!out.page) throw new Error('usage: node smoke.js PAGE.html [--shots DIR] [--chrome PATH]');
+  if (!out.page) throw new Error(USAGE);
   return out;
 }
 
@@ -2919,11 +2922,13 @@ iframe.held-size { width: 0; height: 0; }
     docs, log, write,
     use: (frame, name) => gateOf(frame).opened.then(() => (name === 'db' ? dbFor(frame) : name === 'user' ? owner : null)),
     answer: frame => gateOf(frame).open(),
-    boot(frame, src, held) {
+    boot(frame, hash, held, shifted) {
       const iframe = document.createElement('iframe');
       iframe.id = frame;
       iframe.className = held ? 'held-' + held : '';
-      iframe.src = src;
+      iframe.dataset.hash = hash;
+      if (shifted) iframe.dataset.shifted = 'yes';
+      iframe.srcdoc = window.__swapDeck;
       document.body.appendChild(iframe);
     },
     async swap(from, to, held) {
@@ -2944,10 +2949,11 @@ iframe.held-size { width: 0; height: 0; }
 })();
 </script></body></html>`;
 const SWAP_FRAME_SHIM = `(() => {
-  const asked = new URLSearchParams(location.search);
-  const frame = asked.get('frame');
+  const ownFrame = window.frameElement;
+  const frame = ownFrame.id;
   window.claude = { use: name => window.parent.__swapHost.use(frame, name) };
-  if (asked.get('shift')) document.addEventListener('DOMContentLoaded', () => {
+  history.replaceState(null, '', ownFrame.dataset.hash);
+  if (ownFrame.dataset.shifted) document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = '#main .view { padding-top: ${LAYOUT_SHIFTED_PX}px; }';
     document.head.appendChild(style);
@@ -2955,15 +2961,12 @@ const SWAP_FRAME_SHIM = `(() => {
 })()`;
 
 function swapHost(page) {
-  const deck = fs.readFileSync(page, 'utf8');
-  const served = (res, body) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(body); };
-  const server = http.createServer((req, res) => {
-    const { pathname } = new URL(req.url, 'http://host');
-    if (pathname === '/host.html') served(res, SWAP_HOST_PAGE);
-    else if (pathname === '/deck.html') served(res, deck.replace(/<head[^>]*>/i, opened => `${opened}<script>${SWAP_FRAME_SHIM}</script>`));
-    else { res.writeHead(404); res.end(); }
-  });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  const deck = fs.readFileSync(page, 'utf8').replace(/<head[^>]*>/i, opened => `${opened}<base href="about:srcdoc"><script>${SWAP_FRAME_SHIM}</script>`);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-swap-'));
+  const file = path.join(folder, 'host.html');
+  const deckSource = `<script>window.__swapDeck = ${JSON.stringify(deck).replace(/</g, '\\u003c')};</script>`;
+  fs.writeFileSync(file, SWAP_HOST_PAGE.replace('<body>', () => `<body>${deckSource}`));
+  return { url: pathToFileURL(file).href, close: () => fs.rmSync(folder, { recursive: true, force: true }) };
 }
 
 const SWAP_ORDERINGS = { afterTeardown: 'store answers after the old frame is torn down', whileHeld: 'store answers while the new frame is held hidden' };
@@ -2982,7 +2985,7 @@ async function swappedVersion(cdp, url, chapter, { held, ordering, shifted, unse
   const placeIn = frame => inHost(`const w = frame('${frame}').contentWindow; return { hash: w.location.hash, scrollY: Math.round(w.scrollY) };`);
   await cdp.send('Page.navigate', { url });
   await sleep(300);
-  await inHost(`host.boot('v1', 'deck.html?frame=v1#overview'); host.answer('v1');`);
+  await inHost(`host.boot('v1', '#overview'); host.answer('v1');`);
   await readyIn('v1');
   await sleep(800);
   await inHost(`frame('v1').contentWindow.location.hash = 'tour-${chapter}';`); await sleep(700);
@@ -2992,7 +2995,7 @@ async function swappedVersion(cdp, url, chapter, { held, ordering, shifted, unse
   const kept = await inHost(`return (host.docs.activity || {}).place || null;`);
   const anchor = kept && kept.anchor;
   const anchorLeftAt = anchor ? await anchorTopIn('v1', anchor) : null;
-  await inHost(`host.boot('v2', 'deck.html?frame=v2${shifted ? '&shift=1' : ''}' + frame('v1').contentWindow.location.hash, '${held}');`);
+  await inHost(`host.boot('v2', frame('v1').contentWindow.location.hash, '${held}', ${shifted});`);
   await readyIn('v2');
   if (ordering === 'whileHeld') { await inHost(`host.answer('v2');`); await sleep(800); }
   await inHost(`await host.swap('v1', 'v2', '${held}');`);
@@ -3028,13 +3031,12 @@ const SWAP_CHECKS = ['keptPassage', 'landedOnPassage', 'heldThroughLateShift', '
 async function versionSwapInHost(cdp, page) {
   const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
   if (!chapter) return { skipped: 'no chapter' };
-  const server = await swapHost(page);
-  const url = `http://127.0.0.1:${server.address().port}/host.html`;
+  const host = swapHost(page);
   const cases = [];
   try {
-    for (const each of SWAP_CASES) cases.push(await swappedVersion(cdp, url, chapter, each));
+    for (const each of SWAP_CASES) cases.push(await swappedVersion(cdp, host.url, chapter, each));
   } finally {
-    server.close();
+    host.close();
     await cdp.send('Page.navigate', { url: pathToFileURL(page).href + '#overview' });
     await sleep(300);
     for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
@@ -3187,26 +3189,32 @@ async function reloadProbe(cdp, page) {
   };
 }
 
-async function captureWholePage(cdp, file) {
+async function captureWholePage(cdp, directory, name) {
+  const file = shotPath(directory, name);
+  if (!file) return false;
   const { result: { cssContentSize: size } } = await cdp.send('Page.getLayoutMetrics');
   for (const tile of tilesOf(size)) {
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: tile.clip });
     fs.writeFileSync(`${file}${tile.name}.png`, Buffer.from(shot.result.data, 'base64'));
   }
+  return true;
 }
 
-async function captureViewport(cdp, file) {
+async function captureViewport(cdp, directory, name) {
+  const file = shotPath(directory, name);
+  if (!file) return false;
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(`${file}.png`, Buffer.from(shot.result.data, 'base64'));
+  return true;
 }
 
 async function main() {
   const options = args(process.argv.slice(2));
-  const chrome = findChrome(options.chrome);
+  const chrome = findChrome(process.env.CHROME);
   if (!chrome) { console.log(JSON.stringify({ skipped: 'no Chrome or Chromium found; set CHROME' })); return; }
   const page = path.resolve(options.page);
   const cdp = await devtools(chrome);
-  const report = { page, routes: {}, overflow: [], errors: cdp.errors };
+  const report = { page, routes: {}, overflow: [], refusedShots: [], errors: cdp.errors };
   try {
     await cdp.send('Runtime.enable');
     const viewport = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 500 });
@@ -3224,7 +3232,7 @@ async function main() {
       report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, standIns: document.querySelectorAll('.skeleton, [aria-busy="true"]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length, ${HEADINGS_OVER_NOTHING} })`);
       if (options.shots) {
         const capture = figureViews.includes(route) ? captureWholePage : captureViewport;
-        await capture(cdp, path.join(options.shots, route));
+        if (!(await capture(cdp, options.shots, route))) report.refusedShots.push(route);
       }
     }
     report.pending = await cdp.evaluate(PENDING_PROBE);
@@ -3307,7 +3315,7 @@ async function main() {
     if (options.shots) {
       await cdp.evaluate("location.hash = 'overview'");
       await sleep(500);
-      await captureViewport(cdp, path.join(options.shots, 'overview-phone'));
+      await captureViewport(cdp, options.shots, 'overview-phone');
     }
   } finally {
     await cdp.close();
@@ -3445,10 +3453,12 @@ async function main() {
   const returnMark = report.returnMark || {};
   const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.refusedShots.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
 }
 
-main().catch(error => { console.error(error); process.exitCode = 2; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 2; });
+
+module.exports = { captureViewport, captureWholePage, swapHost };

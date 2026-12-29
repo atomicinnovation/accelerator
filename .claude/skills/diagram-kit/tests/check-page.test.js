@@ -16,7 +16,7 @@ const needsChrome = { skip: chromePath() ? false : 'needs Chrome or Chromium' };
 function page(change = html => html) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-check-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(SPEC));
-  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html', '--notations', NOTATIONS], { cwd: dir, encoding: 'utf8' });
+  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html'], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: NOTATIONS } });
   assert.equal(built.status, 0, built.stderr);
   const file = path.join(dir, 'out.html');
   fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
@@ -59,6 +59,40 @@ test('the check can keep a picture of each diagram', needsChrome, () => {
   assert.ok(fs.statSync(path.join(shots, 'd1.png')).size > 1000);
 });
 
+test('a drawing whose id is not a plain file name gets its picture under a safe name in the shots directory', needsChrome, () => {
+  const shots = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-')), 'shots');
+  const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph="../escaped"')), '--shots', shots);
+
+  assert.equal(status, 0, JSON.stringify(report));
+  assert.equal(report.refusedShots, undefined);
+  assert.equal(fs.existsSync(path.join(shots, '..', 'escaped.png')), false);
+  const [picture, ...others] = fs.readdirSync(shots);
+  assert.deepEqual(others, []);
+  assert.match(picture, /^---escaped-[0-9a-f]{8}\.png$/);
+  assert.ok(fs.statSync(path.join(shots, picture)).size > 1000);
+});
+
+test('a drawing whose id holds a quote still gets its picture, under a safe name', needsChrome, () => {
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-'));
+  const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph="a&quot;b\'c`d"')), '--shots', shots);
+
+  assert.equal(status, 0, JSON.stringify(report));
+  const [picture, ...others] = fs.readdirSync(shots);
+  assert.deepEqual(others, []);
+  assert.match(picture, /^a-b-c-d-[0-9a-f]{8}\.png$/);
+  assert.ok(fs.statSync(path.join(shots, picture)).size > 1000);
+});
+
+test('a drawing whose id is empty is reported, and no picture is written for it', needsChrome, () => {
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-'));
+  const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph=""')), '--shots', shots);
+
+  assert.equal(status, 1);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.refusedShots, ['']);
+  assert.deepEqual(fs.readdirSync(shots), []);
+});
+
 const overwritten = html => html.replace(/(data-node="a"[^>]*><rect class="body"[^>]*\/>)(<text class="name"[^>]*>[^<]*<\/text>)/, '$1$2$2');
 
 test('one piece of a node\'s text written over another fails the check', needsChrome, () => {
@@ -71,7 +105,7 @@ const WORDS = { id: 'w1', kind: 'words', title: 'Two words', words: ['one', 'two
 function selfDrawnPage(change = html => html) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-check-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(WORDS));
-  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html', '--notations', NOTATIONS], { cwd: dir, encoding: 'utf8' });
+  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html'], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: NOTATIONS } });
   assert.equal(built.status, 0, built.stderr);
   const file = path.join(dir, 'out.html');
   fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));

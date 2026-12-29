@@ -10,9 +10,15 @@ the GitHub API through `gh`, so no local checkout of either revision is
 needed. The base is the merge base, so the result matches the diff GitHub
 shows. A renamed file's base body is written under its new name, so its
 diff shows what changed rather than a whole-file addition.
+
+No symlink at or below `WORKSPACE/base` or `WORKSPACE/head` is followed: a
+target reached through one is refused and reported on stderr, so a file's
+body is written only inside its own tree. Symlinks in the path to WORKSPACE
+itself are followed.
 """
 
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -73,9 +79,23 @@ def revisions(repo: str, number: str) -> tuple[str, str]:
     return compare.stdout.decode().strip(), refs["headRefOid"]
 
 
-def inside(root: Path, path: str) -> Path | None:
-    target = (root / path).resolve()
-    return target if target.is_relative_to(root.resolve()) else None
+def destination_in(workspace: Path, tree: str, path: str) -> Path | None:
+    """Return where PATH goes in WORKSPACE's TREE, unless it would leave it.
+
+    A symlink anywhere below WORKSPACE would steer the write, so none is
+    followed; WORKSPACE itself is resolved.
+    """
+    base = workspace.resolve()
+    root = Path(os.path.normpath(base / tree))
+    target = Path(os.path.normpath(root / path))
+    if target == root or not target.is_relative_to(root):
+        return None
+    below = [
+        place
+        for place in (target, *target.parents)
+        if place != base and place.is_relative_to(base)
+    ]
+    return None if any(place.is_symlink() for place in below) else target
 
 
 def fetches(entries: list[dict]) -> list[tuple[str, str, str]]:
@@ -96,14 +116,19 @@ def export(
     workspace: Path,
     base_ref: str,
     head_ref: str,
-) -> None:
-    """Write both trees and the changed-file list under WORKSPACE."""
+) -> list[tuple[str, str]]:
+    """Write both trees and the changed-file list under WORKSPACE.
+
+    Return each (side, path) refused because a symlink would steer it.
+    """
     refs = {"base": base_ref, "head": head_ref}
+    refused = []
 
     def write(job: tuple[str, str, str]) -> None:
         side, source, target = job
-        destination = inside(workspace / side, target)
+        destination = destination_in(workspace, side, target)
         if destination is None:
+            refused.append((side, target))
             return
         body = fetch(refs[side], source)
         if body is None:
@@ -122,13 +147,16 @@ def export(
         if e["status"] in MOVED
     }
     (listing.parent / "renames.json").write_text(json.dumps(renames))
+    return sorted(refused)
 
 
 def main(argv: list[str]) -> None:
     repo, number, workspace = argv[0], argv[1], Path(argv[2])
     base_ref, head_ref = revisions(repo, number)
     entries = pr_files(repo, number)
-    export(entries, gh_fetch(repo), workspace, base_ref, head_ref)
+    refused = export(entries, gh_fetch(repo), workspace, base_ref, head_ref)
+    for side, path in refused:
+        print(f"refused {side}/{path}: it leaves its tree", file=sys.stderr)
     print(
         f"{len(entries)} files at merge base {base_ref[:12]} "
         f"and head {head_ref[:12]}"

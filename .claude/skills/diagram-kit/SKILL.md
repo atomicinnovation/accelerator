@@ -58,7 +58,7 @@ Three things hold for every element of every notation:
 ```bash
 node ${CLAUDE_SKILL_DIR}/bin/diagram.js check SPEC.json
 node ${CLAUDE_SKILL_DIR}/bin/diagram.js layout SPEC.json --out SCENE.json
-node ${CLAUDE_SKILL_DIR}/bin/diagram.js render SPEC.json --out PAGE.html   # or DRAWING.svg
+node ${CLAUDE_SKILL_DIR}/bin/diagram.js render SPEC.json --out PAGE.html
 node ${CLAUDE_SKILL_DIR}/tools/check-page.js PAGE.html --shots DIR
 node --test "${CLAUDE_SKILL_DIR}/tests/*.test.js"
 ```
@@ -67,6 +67,7 @@ node --test "${CLAUDE_SKILL_DIR}/tests/*.test.js"
   Nothing is laid out or drawn from a spec that has a problem.
 - `render` to `.html` writes one page holding every diagram in the spec file,
   with the fonts embedded: it opens offline and asks nothing of the network.
+  `--out` may name a `.svg` file instead, for a spec of one diagram.
 - `check-page.js` opens a page in headless Chrome and reports, per drawing,
   text outside its box, boxes across each other, an arrow across a box that
   is not its own, and whether pressing a box traces its arrows. Run it on

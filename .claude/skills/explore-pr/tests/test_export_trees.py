@@ -113,3 +113,94 @@ def test_a_pull_request_with_no_renames_lists_none(tmp_path, script):
     export.export(ENTRIES[:3], fetch, tmp_path, "BASE", "HEAD")
 
     assert json.loads((tmp_path / "data/renames.json").read_text()) == {}
+
+
+def test_a_side_root_that_is_a_symlink_is_not_followed(tmp_path, script):
+    export = script("export_trees")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "head").symlink_to(elsewhere)
+    added = [{"filename": "a.py", "status": "added"}]
+
+    refused = export.export(added, lambda ref, path: b"x", workspace, "B", "H")
+
+    assert list(elsewhere.iterdir()) == []
+    assert refused == [("head", "a.py")]
+
+
+def test_a_symlink_below_a_side_root_is_not_followed(tmp_path, script):
+    export = script("export_trees")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    (workspace / "head").mkdir(parents=True)
+    (workspace / "head/a").symlink_to(elsewhere)
+    added = [{"filename": "a/b.py", "status": "added"}]
+
+    refused = export.export(added, lambda ref, path: b"x", workspace, "B", "H")
+
+    assert list(elsewhere.iterdir()) == []
+    assert refused == [("head", "a/b.py")]
+
+
+def test_an_existing_file_that_is_a_symlink_is_not_written_through(
+    tmp_path, script
+):
+    export = script("export_trees")
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"kept")
+    workspace = tmp_path / "ws"
+    (workspace / "head").mkdir(parents=True)
+    (workspace / "head/a.py").symlink_to(victim)
+    added = [{"filename": "a.py", "status": "added"}]
+
+    refused = export.export(added, lambda ref, path: b"x", workspace, "B", "H")
+
+    assert victim.read_bytes() == b"kept"
+    assert refused == [("head", "a.py")]
+
+
+def test_a_pull_requests_own_claude_files_are_exported(tmp_path, script):
+    export = script("export_trees")
+    path = ".claude/skills/s/scripts/a.py"
+    added = [{"filename": path, "status": "added"}]
+
+    refused = export.export(added, lambda ref, p: b"x", tmp_path, "B", "H")
+
+    assert (tmp_path / "head" / path).read_bytes() == b"x"
+    assert refused == []
+
+
+def test_a_workspace_reached_through_a_symlink_is_followed(tmp_path, script):
+    export = script("export_trees")
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "alias").symlink_to(real)
+    added = [{"filename": "a.py", "status": "added"}]
+
+    refused = export.export(
+        added, lambda ref, path: b"x", tmp_path / "alias", "B", "H"
+    )
+
+    assert (real / "head/a.py").read_bytes() == b"x"
+    assert refused == []
+
+
+def test_main_reports_each_refused_file(tmp_path, script, monkeypatch, capsys):
+    export = script("export_trees")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "head").symlink_to(elsewhere)
+    added = [{"filename": "a.py", "status": "added"}]
+    monkeypatch.setattr(export, "revisions", lambda repo, number: ("B", "H"))
+    monkeypatch.setattr(export, "pr_files", lambda repo, number: added)
+    monkeypatch.setattr(export, "gh_fetch", lambda repo: lambda ref, p: b"x")
+
+    export.main(["o/r", "7", str(workspace)])
+
+    assert "refused head/a.py: " in capsys.readouterr().err
+    assert list(elsewhere.iterdir()) == []

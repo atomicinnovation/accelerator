@@ -583,3 +583,17 @@ def test_a_line_too_long_to_read_is_cut_saying_how_much_is_left_out(script):
 
     assert shown.startswith(f"    7+ {'x' * module.LINE_CHARS}")
     assert shown.endswith(" ⋯ 4,600 more characters")
+
+
+def test_a_pass_id_that_is_not_a_plain_name_is_refused(tmp_path, script):
+    module = script("pass_bundle")
+    root = workspace(tmp_path / "ws", script)
+    (root / "briefs/bundle-x").mkdir(parents=True)
+
+    with pytest.raises(SystemExit):
+        module.main(
+            [str(root), "--pass", "x/../../escaped", "--chapters", "engine"]
+        )
+
+    assert not (tmp_path / "ws/escaped.json").exists()
+    assert not (tmp_path / "ws/escaped-1.md").exists()

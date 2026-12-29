@@ -18,7 +18,7 @@ const named = markup => entries(markup).map(entry => [entry.match(/class="dk-(us
 function run(specs, ...args) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-legend-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(specs));
-  return { dir, ...spawnSync('node', [CLI, ...args, '--notations', FIXTURES], { cwd: dir, encoding: 'utf8' }) };
+  return { dir, ...spawnSync('node', [CLI, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: FIXTURES } }) };
 }
 
 test('a legend is closed until it is asked for', async () => {

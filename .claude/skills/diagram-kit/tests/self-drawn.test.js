@@ -17,7 +17,7 @@ const kit = notations([words]);
 function run(specs, ...args) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-self-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(specs));
-  return { dir, ...spawnSync('node', [CLI, ...args, '--notations', FIXTURES], { cwd: dir, encoding: 'utf8' }) };
+  return { dir, ...spawnSync('node', [CLI, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: FIXTURES } }) };
 }
 
 test('a notation that draws itself is known as one', () => {

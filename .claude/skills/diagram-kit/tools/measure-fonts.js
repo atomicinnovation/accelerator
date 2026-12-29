@@ -1,15 +1,16 @@
-// Usage: node tools/measure-fonts.js [--chrome PATH]
+// Usage: node tools/measure-fonts.js
 //
 // Measures every character the vendored fonts cover, in headless Chrome, and
 // writes lib/font-metrics.js: the advance width of each character in ems, per
 // face. Layout runs without a browser, so this table is how it knows how wide
-// a label will be drawn. Run it again whenever a vendored font changes.
+// a label will be drawn. Run it again whenever a vendored font changes. Set
+// CHROME to choose the browser.
 
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { chromePath } = require('../lib/browser.js');
+const { requiredChrome } = require('../lib/browser.js');
 
 const KIT = path.resolve(__dirname, '..');
 const FACES = {
@@ -52,8 +53,9 @@ function compact(widths) {
 }
 
 function main(argv) {
-  const chrome = chromePath(argv.includes('--chrome') ? argv[argv.indexOf('--chrome') + 1] : undefined);
-  if (!chrome) throw new Error('Chrome or Chromium is needed to measure the fonts; pass --chrome PATH');
+  const unknown = argv.find(word => word.startsWith('--'));
+  if (unknown) { console.error(`unknown option ${unknown}\nusage: node tools/measure-fonts.js`); return 2; }
+  const chrome = requiredChrome('measure the fonts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-fonts-'));
   const page = path.join(dir, 'measure.html');
   fs.writeFileSync(page, measuringPage());
@@ -72,6 +74,7 @@ function main(argv) {
 `;
   fs.writeFileSync(path.join(KIT, 'lib/font-metrics.js'), module);
   console.log(`wrote lib/font-metrics.js: ${Object.entries(table).map(([face, { others }]) => `${face} ${Object.keys(others).length + 1} widths`).join(', ')}`);
+  return 0;
 }
 
-main(process.argv.slice(2));
+process.exitCode = main(process.argv.slice(2));

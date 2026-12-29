@@ -607,6 +607,14 @@ def concatenated(
     return rows
 
 
+def page_name(number: object) -> str:
+    """Name the standalone page after the pull request's number, if any."""
+    digits = str(number)
+    return (
+        f"explore-pr-{digits}.html" if digits.isdecimal() else "explore-pr.html"
+    )
+
+
 def pr_details(manifest: dict, diff: dict) -> dict:
     pr = dict(manifest.get("pr", {}))
     if pr.get("repo"):
@@ -5464,8 +5472,7 @@ def main(argv: list[str] | None = None) -> int:
         name: (ASSETS / path).read_text()
         for name, (_, path) in LIBRARIES.items()
     }
-    number = content["pr"].get("number")
-    out = args.out or workspace / f"explore-pr-{number}.html"
+    out = args.out or workspace / page_name(content["pr"].get("number"))
     out.write_text(
         standalone(
             page,

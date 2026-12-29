@@ -6,7 +6,9 @@ Writes `WORKSPACE/commits/<sha>/<path>` for every file a commit leaves
 behind, `WORKSPACE/commits/base/<path>` for each file as the pull request's
 first commit to touch it found it at the merge base, and
 `WORKSPACE/data/commit-list.json`, the commits in order with the files each
-one touches. Merge commits are listed but not exported.
+one touches. Merge commits are listed but not exported. As in
+export_trees.py, no symlink below WORKSPACE is followed, and a refused path
+is reported on stderr.
 """
 
 import json
@@ -17,7 +19,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from export_trees import WORKERS, Fetch, gh, gh_fetch, inside, revisions
+from export_trees import (
+    WORKERS,
+    Fetch,
+    destination_in,
+    gh,
+    gh_fetch,
+    revisions,
+)
 
 FilesOf = Callable[[str], list[dict]]
 ADDED = "added"
@@ -100,15 +109,20 @@ def export(
     fetch: Fetch,
     workspace: Path,
     base_ref: str,
-) -> None:
-    """Write every commit's files, their base bodies and the commit list."""
+) -> list[tuple[str, str]]:
+    """Write every commit's files, their base bodies and the commit list.
+
+    Return each (tree, path) refused because it would leave its tree.
+    """
     listed = listing(commits, files_of)
-    root = workspace / "commits"
+    refused = []
 
     def write(job: tuple[str, str, str]) -> None:
         folder, ref, path = job
-        destination = inside(root / folder, path)
+        tree = f"commits/{folder}"
+        destination = destination_in(workspace, tree, path)
         if destination is None:
+            refused.append((tree, path))
             return
         body = fetch(ref or base_ref, path)
         if body is None:
@@ -121,13 +135,18 @@ def export(
     out = workspace / "data/commit-list.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(listed, indent=1))
+    return sorted(refused)
 
 
 def main(argv: list[str]) -> None:
     repo, number, workspace = argv[0], argv[1], Path(argv[2])
     base_ref, _ = revisions(repo, number)
     commits = pr_commits(repo, number)
-    export(commits, gh_files_of(repo), gh_fetch(repo), workspace, base_ref)
+    refused = export(
+        commits, gh_files_of(repo), gh_fetch(repo), workspace, base_ref
+    )
+    for tree, path in refused:
+        print(f"refused {tree}/{path}: it leaves its tree", file=sys.stderr)
     merges = sum(len(c.get("parents", [])) > 1 for c in commits)
     print(f"{len(commits)} commits ({merges} merges) from {base_ref[:12]}")
 

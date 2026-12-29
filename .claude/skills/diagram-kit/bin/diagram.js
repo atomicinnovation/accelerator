@@ -13,8 +13,8 @@
 // problems, the laid-out scene, the legend and the remarks, and it fails
 // only if the file cannot be read.
 // `--legend` puts under each figure what its notation's symbols mean.
-// `--notations DIR` reads the draw-* skills under DIR instead of the ones
-// beside this kit.
+// DIAGRAM_KIT_NOTATIONS, when set, names the directory whose draw-* skills
+// are read instead of the ones beside this kit.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,20 +22,25 @@ const { kitWith, svgOf, standalonePage, standaloneSvg } = require('../lib/index.
 const { legendOf } = require('../lib/render.js');
 const { browserBundle } = require('../lib/bundle.js');
 
-const USAGE = 'usage: diagram.js check|layout|render|prepare SPEC.json [--out FILE] [--legend] [--notations DIR]\n       diagram.js bundle [--out FILE] [--notations DIR]';
+const USAGE = 'usage: diagram.js check|layout|render|prepare SPEC.json [--out FILE] [--legend]\n       diagram.js bundle [--out FILE]';
+
+class Refused extends Error {}
 
 function parsed(argv) {
-  const options = { positional: [] };
+  const options = { positional: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out') options.out = argv[++i];
-    else if (argv[i] === '--notations') options.notations = argv[++i];
     else if (argv[i] === '--legend') options.legend = true;
+    else if (argv[i].startsWith('--')) options.unknown.push(argv[i]);
     else options.positional.push(argv[i]);
   }
   return options;
 }
 
-class Refused extends Error {}
+function notationsDirectory() {
+  const chosen = process.env.DIAGRAM_KIT_NOTATIONS;
+  return chosen ? path.resolve(chosen) : undefined;
+}
 
 function diagramsIn(file) {
   let value;
@@ -61,14 +66,15 @@ async function prepared(kit, diagram, legend) {
 }
 
 async function main(argv) {
-  const { positional: [command, file], out, notations, legend } = parsed(argv);
+  const { positional: [command, file], unknown: [unknown], out, legend } = parsed(argv);
+  if (unknown) { console.error(`unknown option ${unknown}\n${USAGE}`); return 2; }
   if (command === 'bundle') {
-    const bundle = browserBundle(notations ? path.resolve(notations) : undefined);
+    const bundle = browserBundle(notationsDirectory());
     if (out) fs.writeFileSync(out, bundle); else process.stdout.write(bundle);
     return 0;
   }
   if (!['check', 'layout', 'render', 'prepare'].includes(command) || !file) { console.error(USAGE); return 2; }
-  const kit = kitWith(notations ? path.resolve(notations) : undefined);
+  const kit = kitWith(notationsDirectory());
   const diagrams = diagramsIn(file);
   if (command === 'prepare') {
     const each = [];

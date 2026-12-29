@@ -131,3 +131,66 @@ def test_a_commit_path_cannot_escape_its_tree(tmp_path, script):
     )
 
     assert not (tmp_path / "outside.rs").exists()
+
+
+def test_a_commit_tree_that_is_a_symlink_is_not_followed(tmp_path, script):
+    export = script("export_commits")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    (workspace / "commits").mkdir(parents=True)
+    (workspace / "commits/c1").symlink_to(elsewhere)
+    commits = [{**COMMITS[0], "sha": "c1"}]
+
+    refused = export.export(
+        commits,
+        lambda sha: [{"filename": "a.py", "status": "added"}],
+        lambda ref, path: b"x",
+        workspace,
+        "BASE",
+    )
+
+    assert list(elsewhere.iterdir()) == []
+    assert refused == [("commits/c1", "a.py")]
+
+
+def test_the_commits_folder_that_is_a_symlink_is_not_followed(tmp_path, script):
+    export = script("export_commits")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "commits").symlink_to(elsewhere)
+    commits = [{**COMMITS[0], "sha": "c1"}]
+
+    refused = export.export(
+        commits,
+        lambda sha: [{"filename": "a.py", "status": "added"}],
+        lambda ref, path: b"x",
+        workspace,
+        "BASE",
+    )
+
+    assert list(elsewhere.iterdir()) == []
+    assert refused == [("commits/c1", "a.py")]
+
+
+def test_main_reports_each_refused_file(tmp_path, script, monkeypatch, capsys):
+    export = script("export_commits")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    (workspace / "commits").mkdir(parents=True)
+    (workspace / "commits/c1").symlink_to(elsewhere)
+    added = [{"filename": "a.py", "status": "added"}]
+    monkeypatch.setattr(export, "revisions", lambda repo, number: ("B", "H"))
+    monkeypatch.setattr(
+        export, "pr_commits", lambda repo, number: [{**COMMITS[0], "sha": "c1"}]
+    )
+    monkeypatch.setattr(export, "gh_files_of", lambda repo: lambda sha: added)
+    monkeypatch.setattr(export, "gh_fetch", lambda repo: lambda ref, p: b"x")
+
+    export.main(["o/r", "7", str(workspace)])
+
+    assert "refused commits/c1/a.py: " in capsys.readouterr().err
+    assert list(elsewhere.iterdir()) == []

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 HEAD = "h1"
 COMPARISON = {
     "base": "BASE",
@@ -83,3 +85,43 @@ def test_recovering_leaves_the_workspace_trees_as_they_were(tmp_path, script):
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["data"]
     assert sorted(p.name for p in (tmp_path / "data").iterdir()) == ["heads"]
+
+
+def test_a_head_that_is_not_a_commit_name_is_refused(tmp_path, script):
+    recovered, asked = recovering(tmp_path, script)
+    (tmp_path / "data/heads/commits").mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="not a commit name"):
+        recovered("commits/../../escaped")
+
+    assert asked == []
+    assert not (tmp_path / "data/escaped.json").exists()
+
+
+def test_main_reports_a_refused_head_and_still_recovers_the_next(
+    tmp_path, script, monkeypatch, capsys
+):
+    recover = script("recover_head")
+    (tmp_path / "explore.json").write_text(json.dumps({"pr": {"number": 7}}))
+    monkeypatch.setattr(recover, "base_branch_of", lambda repo, number: "main")
+    monkeypatch.setattr(
+        recover, "gh_compare", lambda repo, base: lambda head: COMPARISON
+    )
+    monkeypatch.setattr(
+        recover.export_trees,
+        "gh_fetch",
+        lambda repo: lambda ref, path: BODIES.get((ref, path)),
+    )
+    monkeypatch.setattr(
+        recover.export_commits,
+        "gh_files_of",
+        lambda repo: lambda sha: FILES_OF.get(sha, []),
+    )
+
+    recover.main(["o/r", str(tmp_path), "../escaped", HEAD])
+
+    output = capsys.readouterr()
+    assert "refused: " in output.err
+    assert "../escaped" in output.err
+    assert output.out == f"{HEAD}: recovered\n"
+    assert (tmp_path / "data/heads/h1.json").exists()
