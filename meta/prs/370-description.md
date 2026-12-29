@@ -14,7 +14,7 @@ pr_number: 370
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "1e59321b365c1ae02d670493b015d8b896d2347d"
 repository: "accelerator"
-last_updated: "2026-12-29T20:40:00+00:00"
+last_updated: "2026-12-29T21:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -91,5 +91,5 @@ D26 reads a dropped test's successor from its commit's diff: a test whose def or
 
 - The coverage JSON document moved to `schema_version` 2, the inventory choices to format 3 and the inventory index to format 3; the committed inventory and fixtures are regenerated with them.
 - The root cause of the misread, invoke's per-chunk decode of the runner's log, is left to a separate item.
-- The first review (`meta/reviews/prs/370-review-1.md`) left two findings open for the user, since each would change a decision in the plan: the misread check's UTF-8 width test reads the span the wrong way round (D21: a 3-byte character in place of 2 U+FFFD, which a split after the second byte produces, is refused, and 1 byte in place of 3 is accepted), and the test-file rule reads every leaf but `test:unit:frontend` as pytest, so a record for a Rust or Playwright test is always rejected (D13).
+- The first review (`meta/reviews/prs/370-review-1.md`) found the misread check's UTF-8 width test inverted. On the coordinator's decision of 2026-12-29 (D29, superseding D21) a correction now needs a character at least as long in UTF-8 as its U+FFFD span: `→` split after its second byte, as 2 U+FFFD, is accepted, and one byte in place of 3 is refused. One finding stays open for the user: the test-file rule reads every leaf but `test:unit:frontend` as pytest, so a record for a Rust or Playwright test is always rejected (D13).
 - The rebase onto `main` conflicted only in the ledger, beside PP-1022's post-merge comparison notes from #369; both sides were kept.
