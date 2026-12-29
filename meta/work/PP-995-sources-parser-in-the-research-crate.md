@@ -79,7 +79,8 @@ The research crate has `enum Tier` with `Display` only. The eval tooling's
 - Let the line span cut the text it was read from around the section,
   returning the text before the span's lines and the text after them, with
   every line, its line ending included, unchanged. A caller replaces or
-  drops the section this way and never counts lines itself.
+  drops the section this way and never counts lines itself. The span
+  carries the text it was read from, so it cannot cut any other.
 - Return a source listed twice as two entries.
 - Attach each metadata block line to the entry above it, under the
   adjacency condition the line rules below give; a block line that fails
@@ -393,9 +394,9 @@ implementation of both to compare against.
   - `CitedSource` is an entry: title, URL, optional venue, block lines,
     and a `TierReading`, either `Parsed(TierText)` or `Rejected(String)`.
   - `UnreadLine` holds a line number and the line as written.
-  - `LineSpan` holds `start` and an exclusive `end`, and
-    `LineSpan::split(body)` returns the text before and after the
-    section.
+  - `LineSpan` borrows the body it was read from and holds `start` and an
+    exclusive `end`; `LineSpan::split()` returns that body's text before
+    and after the section. `SourcesSection` borrows the body through it.
   - `tier_text::TierText::parse(text)` is the tier-text parser; its base
     and `also` tiers are `sources::record::Tier`.
   - A private `lines` module holds the line rule, shared by the parser
@@ -490,6 +491,10 @@ implementation of both to compare against.
   entry nor `None found.` is undeclared empty, where it had been present,
   and a section with entries is populated, so each state's name says whether
   there are sources to show.
+- Decided with the author on 2026-12-29, after the second review of
+  PR #262: the line span borrows the body it was read from, and `split`
+  takes no body. A span given another body had returned a wrong cut with no
+  error.
 
 ## References
 

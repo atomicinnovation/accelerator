@@ -19,34 +19,34 @@ const BLOCK_LINE_OPENING: &str = "  - ";
 const KEY_SEPARATOR: &str = ": ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SourcesSection {
+pub enum SourcesSection<'body> {
     Absent,
     DeclaredEmpty {
-        span: LineSpan,
+        span: LineSpan<'body>,
         unread: Vec<UnreadLine>,
     },
     /// Neither a source nor `None found.`; `unread` may hold lines.
     UndeclaredEmpty {
-        span: LineSpan,
+        span: LineSpan<'body>,
         unread: Vec<UnreadLine>,
     },
     Populated {
-        span: LineSpan,
+        span: LineSpan<'body>,
         entries: Vec<CitedSource>,
         unread: Vec<UnreadLine>,
     },
 }
 
-impl SourcesSection {
+impl<'body> SourcesSection<'body> {
     /// Lines are numbered from 1 within `body`, frontmatter or not.
     #[must_use]
-    pub fn parse(body: &str) -> Self {
+    pub fn parse(body: &'body str) -> Self {
         let mut lines = lines::numbered(body);
         let Some(heading) = lines.find(|line| line.text == SOURCES_HEADING)
         else {
             return Self::Absent;
         };
-        let mut reading = SectionReading::opened_at(heading.number);
+        let mut reading = SectionReading::opened_at(heading.number, body);
         lines
             .take_while(|line| !closes_the_section(line.text))
             .for_each(|line| reading.read(&line));
@@ -74,7 +74,7 @@ impl SourcesSection {
     }
 
     #[must_use]
-    pub const fn span(&self) -> Option<LineSpan> {
+    pub const fn span(&self) -> Option<LineSpan<'body>> {
         match self {
             Self::DeclaredEmpty { span, .. }
             | Self::UndeclaredEmpty { span, .. }
@@ -90,7 +90,8 @@ fn closes_the_section(text: &str) -> bool {
         .any(|heading| text.starts_with(heading))
 }
 
-struct SectionReading {
+struct SectionReading<'body> {
+    body: &'body str,
     start: usize,
     last: usize,
     entries: Vec<CitedSource>,
@@ -127,9 +128,10 @@ impl SectionLine {
     }
 }
 
-impl SectionReading {
-    const fn opened_at(start: usize) -> Self {
+impl<'body> SectionReading<'body> {
+    const fn opened_at(start: usize, body: &'body str) -> Self {
         Self {
+            body,
             start,
             last: start,
             entries: Vec::new(),
@@ -175,8 +177,9 @@ impl SectionReading {
         self.adjacency = BlockAdjacency::Detached;
     }
 
-    fn closed(self) -> SourcesSection {
+    fn closed(self) -> SourcesSection<'body> {
         let span = LineSpan {
+            body: self.body,
             start: self.start,
             end: self.last + 1,
         };
@@ -322,12 +325,13 @@ pub struct UnreadLine {
 /// From the heading's line up to, not including, `end`, the first line after
 /// the section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LineSpan {
+pub struct LineSpan<'body> {
+    body: &'body str,
     start: usize,
     end: usize,
 }
 
-impl LineSpan {
+impl<'body> LineSpan<'body> {
     #[must_use]
     pub const fn start(self) -> usize {
         self.start
@@ -338,11 +342,11 @@ impl LineSpan {
         self.end
     }
 
-    /// `body` must be the text the span was read from.
+    /// The text before the section and the text after it, as written.
     #[must_use]
-    pub fn split(self, body: &str) -> (&str, &str) {
-        let before = &body[..lines::offset_of(body, self.start)];
-        let after = &body[lines::offset_of(body, self.end)..];
+    pub fn split(self) -> (&'body str, &'body str) {
+        let before = &self.body[..lines::offset_of(self.body, self.start)];
+        let after = &self.body[lines::offset_of(self.body, self.end)..];
         (before, after)
     }
 }

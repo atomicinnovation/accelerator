@@ -60,7 +60,7 @@ const TEN_LINES: [&str; 10] = [
     "More text.",
 ];
 
-fn span_read_from(body: &str) -> LineSpan {
+fn span_read_from(body: &str) -> LineSpan<'_> {
     SourcesSection::parse(body).span().expect(body)
 }
 
@@ -204,7 +204,8 @@ fn a_link_line_that_breaks_the_token_rules_is_unread() {
         "- [T](https://a.example/x_(y)) — tier-1",
         "- [T](https://a.example/a b) — tier-1",
     ] {
-        let parsed = SourcesSection::parse(&section(&[line]));
+        let body = section(&[line]);
+        let parsed = SourcesSection::parse(&body);
         assert!(parsed.entries().is_empty(), "{line}");
         assert_eq!(parsed.unread(), [unread(2, line)], "{line}");
     }
@@ -247,7 +248,8 @@ fn a_rejected_tier_keeps_its_entry_as_written() {
 #[test]
 fn a_source_listed_twice_is_two_entries() {
     let line = "- [T](https://a.example/) — tier-1";
-    let parsed = SourcesSection::parse(&section(&[line, line]));
+    let body = section(&[line, line]);
+    let parsed = SourcesSection::parse(&body);
     let expected = entry("T", "https://a.example/", "tier-1", None);
     assert_eq!(parsed.entries(), [expected.clone(), expected]);
 }
@@ -260,7 +262,7 @@ enum State {
     Populated,
 }
 
-const fn state_of(section: &SourcesSection) -> State {
+const fn state_of(section: &SourcesSection<'_>) -> State {
     match section {
         SourcesSection::Absent => State::Absent,
         SourcesSection::DeclaredEmpty { .. } => State::DeclaredEmpty,
@@ -462,9 +464,17 @@ fn a_crlf_document_reads_as_its_lf_twin() {
         "- [B](https://b.example/) — tier-2 — b.example",
         "## Next",
     ];
-    let lf = SourcesSection::parse(&lines.join("\n"));
-    let crlf = SourcesSection::parse(&lines.join("\r\n"));
-    assert_eq!(crlf, lf);
+    let lf_body = lines.join("\n");
+    let crlf_body = lines.join("\r\n");
+    let lf = SourcesSection::parse(&lf_body);
+    let crlf = SourcesSection::parse(&crlf_body);
+    assert_eq!(state_of(&crlf), state_of(&lf));
+    assert_eq!(crlf.entries(), lf.entries());
+    assert_eq!(crlf.unread(), lf.unread());
+    let bounds = |section: &SourcesSection<'_>| {
+        section.span().map(|span| (span.start(), span.end()))
+    };
+    assert_eq!(bounds(&crlf), bounds(&lf));
     assert_eq!(crlf.entries().len(), 2);
     assert!(crlf.unread().iter().all(|line| !line.text.contains('\r')));
 }
@@ -569,10 +579,8 @@ fn a_block_line_that_breaks_the_token_rules_is_unread() {
         " - doi: 10.1/x",
         "  - not a pair",
     ] {
-        let parsed = SourcesSection::parse(&section(&[
-            "- [T](https://a.example/) — tier-1",
-            block_line,
-        ]));
+        let body = section(&["- [T](https://a.example/) — tier-1", block_line]);
+        let parsed = SourcesSection::parse(&body);
         assert_eq!(
             parsed.entries(),
             [entry("T", "https://a.example/", "tier-1", None)],
@@ -595,11 +603,12 @@ fn blank_lines_do_not_separate_a_block_from_its_entry() {
 
 #[test]
 fn prose_separates_a_block_from_its_entry() {
-    let parsed = SourcesSection::parse(&section(&[
+    let body = section(&[
         "- [T](https://a.example/) — tier-1",
         "Some prose.",
         "  - doi: 10.1/x",
-    ]));
+    ]);
+    let parsed = SourcesSection::parse(&body);
     assert_eq!(
         parsed.entries(),
         [entry("T", "https://a.example/", "tier-1", None)]
@@ -612,11 +621,12 @@ fn prose_separates_a_block_from_its_entry() {
 
 #[test]
 fn an_unread_link_separates_a_block_from_the_entry_before_it() {
-    let parsed = SourcesSection::parse(&section(&[
+    let body = section(&[
         "- [A](https://a.example/) — tier-1",
         "- [B](https://b.example/)",
         "  - doi: 10.1/b",
-    ]));
+    ]);
+    let parsed = SourcesSection::parse(&body);
     assert_eq!(
         parsed.entries(),
         [entry("A", "https://a.example/", "tier-1", None)]
@@ -632,11 +642,12 @@ fn an_unread_link_separates_a_block_from_the_entry_before_it() {
 
 #[test]
 fn none_found_separates_a_block_from_its_entry() {
-    let parsed = SourcesSection::parse(&section(&[
+    let body = section(&[
         "- [T](https://a.example/) — tier-1",
         "None found.",
         "  - doi: 10.1/x",
-    ]));
+    ]);
+    let parsed = SourcesSection::parse(&body);
     assert_eq!(state_of(&parsed), State::Populated);
     assert_eq!(
         parsed.entries(),
@@ -650,7 +661,7 @@ fn splitting_at_the_section_gives_the_text_before_and_after_it() {
     for separator in ["\n", "\r\n"] {
         let body = TEN_LINES.join(separator);
         assert_eq!(
-            span_read_from(&body).split(&body),
+            span_read_from(&body).split(),
             (
                 [&TEN_LINES[..3], &[""]].concat().join(separator).as_str(),
                 TEN_LINES[7..].join(separator).as_str(),
@@ -661,22 +672,10 @@ fn splitting_at_the_section_gives_the_text_before_and_after_it() {
 
     for body in running_to_the_end() {
         assert_eq!(
-            span_read_from(&body).split(&body),
+            span_read_from(&body).split(),
             ("# Finding\n\nSome findings.\n", ""),
             "{body:?}"
         );
-    }
-}
-
-#[test]
-fn cutting_a_body_other_than_the_one_parsed_never_panics() {
-    let span = span_read_from(&TEN_LINES.join("\n"));
-    for other in ["", "short", "é\né\né\né\né\né\né\né\né", "ééé\r\nü"]
-    {
-        let (before, after) = span.split(other);
-        assert!(other.starts_with(before), "{other:?}");
-        assert!(other.ends_with(after), "{other:?}");
-        assert!(before.len() + after.len() <= other.len(), "{other:?}");
     }
 }
 
@@ -749,5 +748,5 @@ fn the_citing_once_worked_example_reads_as_three_cited_sources() {
 
     let span = parsed.span().expect(&body);
     assert_eq!((span.start(), span.end()), (5, 14));
-    assert_eq!(span.split(&body), (before, after));
+    assert_eq!(span.split(), (before, after));
 }

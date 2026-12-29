@@ -3024,31 +3024,31 @@ pub fn research::topic::sources_section::tier_text::TierText::fmt(&self, f: &mut
 impl core::fmt::Display for research::topic::sources_section::tier_text::TierText
 pub fn research::topic::sources_section::tier_text::TierText::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::sources_section::tier_text::TierText
-pub enum research::topic::sources_section::SourcesSection
+pub enum research::topic::sources_section::SourcesSection<'body>
 pub research::topic::sources_section::SourcesSection::Absent
 pub research::topic::sources_section::SourcesSection::DeclaredEmpty
-pub research::topic::sources_section::SourcesSection::DeclaredEmpty::span: research::topic::sources_section::LineSpan
+pub research::topic::sources_section::SourcesSection::DeclaredEmpty::span: research::topic::sources_section::LineSpan<'body>
 pub research::topic::sources_section::SourcesSection::DeclaredEmpty::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
 pub research::topic::sources_section::SourcesSection::Populated
 pub research::topic::sources_section::SourcesSection::Populated::entries: alloc::vec::Vec<research::topic::sources_section::CitedSource>
-pub research::topic::sources_section::SourcesSection::Populated::span: research::topic::sources_section::LineSpan
+pub research::topic::sources_section::SourcesSection::Populated::span: research::topic::sources_section::LineSpan<'body>
 pub research::topic::sources_section::SourcesSection::Populated::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
 pub research::topic::sources_section::SourcesSection::UndeclaredEmpty
-pub research::topic::sources_section::SourcesSection::UndeclaredEmpty::span: research::topic::sources_section::LineSpan
+pub research::topic::sources_section::SourcesSection::UndeclaredEmpty::span: research::topic::sources_section::LineSpan<'body>
 pub research::topic::sources_section::SourcesSection::UndeclaredEmpty::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
-impl research::topic::sources_section::SourcesSection
-pub fn research::topic::sources_section::SourcesSection::entries(&self) -> &[research::topic::sources_section::CitedSource]
-pub fn research::topic::sources_section::SourcesSection::parse(body: &str) -> Self
-pub const fn research::topic::sources_section::SourcesSection::span(&self) -> core::option::Option<research::topic::sources_section::LineSpan>
-pub fn research::topic::sources_section::SourcesSection::unread(&self) -> &[research::topic::sources_section::UnreadLine]
-impl core::clone::Clone for research::topic::sources_section::SourcesSection
-pub fn research::topic::sources_section::SourcesSection::clone(&self) -> research::topic::sources_section::SourcesSection
-impl core::cmp::Eq for research::topic::sources_section::SourcesSection
-impl core::cmp::PartialEq for research::topic::sources_section::SourcesSection
-pub fn research::topic::sources_section::SourcesSection::eq(&self, other: &research::topic::sources_section::SourcesSection) -> bool
-impl core::fmt::Debug for research::topic::sources_section::SourcesSection
-pub fn research::topic::sources_section::SourcesSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for research::topic::sources_section::SourcesSection
+impl<'body> research::topic::sources_section::SourcesSection<'body>
+pub fn research::topic::sources_section::SourcesSection<'body>::entries(&self) -> &[research::topic::sources_section::CitedSource]
+pub fn research::topic::sources_section::SourcesSection<'body>::parse(body: &'body str) -> Self
+pub const fn research::topic::sources_section::SourcesSection<'body>::span(&self) -> core::option::Option<research::topic::sources_section::LineSpan<'body>>
+pub fn research::topic::sources_section::SourcesSection<'body>::unread(&self) -> &[research::topic::sources_section::UnreadLine]
+impl<'body> core::clone::Clone for research::topic::sources_section::SourcesSection<'body>
+pub fn research::topic::sources_section::SourcesSection<'body>::clone(&self) -> research::topic::sources_section::SourcesSection<'body>
+impl<'body> core::cmp::Eq for research::topic::sources_section::SourcesSection<'body>
+impl<'body> core::cmp::PartialEq for research::topic::sources_section::SourcesSection<'body>
+pub fn research::topic::sources_section::SourcesSection<'body>::eq(&self, other: &research::topic::sources_section::SourcesSection<'body>) -> bool
+impl<'body> core::fmt::Debug for research::topic::sources_section::SourcesSection<'body>
+pub fn research::topic::sources_section::SourcesSection<'body>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'body> core::marker::StructuralPartialEq for research::topic::sources_section::SourcesSection<'body>
 pub enum research::topic::sources_section::TierReading
 pub research::topic::sources_section::TierReading::Parsed(research::topic::sources_section::tier_text::TierText)
 pub research::topic::sources_section::TierReading::Rejected(alloc::string::String)
@@ -3076,20 +3076,20 @@ pub fn research::topic::sources_section::CitedSource::eq(&self, other: &research
 impl core::fmt::Debug for research::topic::sources_section::CitedSource
 pub fn research::topic::sources_section::CitedSource::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::sources_section::CitedSource
-pub struct research::topic::sources_section::LineSpan
-impl research::topic::sources_section::LineSpan
-pub const fn research::topic::sources_section::LineSpan::end(self) -> usize
-pub fn research::topic::sources_section::LineSpan::split(self, body: &str) -> (&str, &str)
-pub const fn research::topic::sources_section::LineSpan::start(self) -> usize
-impl core::clone::Clone for research::topic::sources_section::LineSpan
-pub fn research::topic::sources_section::LineSpan::clone(&self) -> research::topic::sources_section::LineSpan
-impl core::cmp::Eq for research::topic::sources_section::LineSpan
-impl core::cmp::PartialEq for research::topic::sources_section::LineSpan
-pub fn research::topic::sources_section::LineSpan::eq(&self, other: &research::topic::sources_section::LineSpan) -> bool
-impl core::fmt::Debug for research::topic::sources_section::LineSpan
-pub fn research::topic::sources_section::LineSpan::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for research::topic::sources_section::LineSpan
-impl core::marker::StructuralPartialEq for research::topic::sources_section::LineSpan
+pub struct research::topic::sources_section::LineSpan<'body>
+impl<'body> research::topic::sources_section::LineSpan<'body>
+pub const fn research::topic::sources_section::LineSpan<'body>::end(self) -> usize
+pub fn research::topic::sources_section::LineSpan<'body>::split(self) -> (&'body str, &'body str)
+pub const fn research::topic::sources_section::LineSpan<'body>::start(self) -> usize
+impl<'body> core::clone::Clone for research::topic::sources_section::LineSpan<'body>
+pub fn research::topic::sources_section::LineSpan<'body>::clone(&self) -> research::topic::sources_section::LineSpan<'body>
+impl<'body> core::cmp::Eq for research::topic::sources_section::LineSpan<'body>
+impl<'body> core::cmp::PartialEq for research::topic::sources_section::LineSpan<'body>
+pub fn research::topic::sources_section::LineSpan<'body>::eq(&self, other: &research::topic::sources_section::LineSpan<'body>) -> bool
+impl<'body> core::fmt::Debug for research::topic::sources_section::LineSpan<'body>
+pub fn research::topic::sources_section::LineSpan<'body>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'body> core::marker::Copy for research::topic::sources_section::LineSpan<'body>
+impl<'body> core::marker::StructuralPartialEq for research::topic::sources_section::LineSpan<'body>
 pub struct research::topic::sources_section::MetadataPair
 pub research::topic::sources_section::MetadataPair::key: alloc::string::String
 pub research::topic::sources_section::MetadataPair::value: alloc::string::String
