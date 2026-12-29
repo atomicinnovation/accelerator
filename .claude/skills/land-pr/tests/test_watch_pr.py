@@ -438,24 +438,65 @@ def test_unknown_required_checks_fail_closed(watch, watch_pr):
     ]
 
 
-def test_a_base_that_requires_no_checks_has_every_check_block(watch, watch_pr):
+def test_a_base_that_requires_no_checks_merges_past_a_failing_check(
+    watch, watch_pr
+):
     github = FakeGitHub(
         [
             view(
                 [check("build"), check("docs", "FAILURE")],
                 merge_state="UNSTABLE",
-            )
+            ),
+            view(state="MERGED"),
         ],
         required=set(),
     )
 
     status, lines = watch(github, "--merge")
 
-    assert status == watch_pr.CHECKS_FAILED
-    assert github.merges == []
+    assert status == watch_pr.MERGED
+    assert github.merges == [("17", "merge", HEAD)]
     assert lines == [
-        "no checks required on main: treating every check as required",
-        "checks failing: docs",
+        "no checks required on main: not waiting for any check",
+        "optional checks failing: docs",
+        "merge requested",
+        "merged",
+    ]
+
+
+def test_a_base_that_requires_no_checks_does_not_wait_for_pending_checks(
+    watch, watch_pr
+):
+    github = FakeGitHub(
+        [view([check("build", status="IN_PROGRESS")], merge_state="UNSTABLE")],
+        required=set(),
+    )
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.READY
+    assert lines == [
+        "no checks required on main: not waiting for any check",
+        "ready to merge",
+    ]
+
+
+def test_an_optional_failure_is_reported_once(watch, watch_pr):
+    failing = view(
+        [check("build", status="IN_PROGRESS"), check("docs", "FAILURE")],
+        merge_state="UNSTABLE",
+    )
+    github = FakeGitHub(
+        [failing, failing, view([check("build"), check("docs", "FAILURE")])],
+        required={"build"},
+    )
+
+    _, lines = watch(github)
+
+    assert lines == [
+        "optional checks failing: docs",
+        "checks pending: build",
+        "ready to merge",
     ]
 
 

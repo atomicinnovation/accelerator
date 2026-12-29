@@ -183,8 +183,12 @@ number and the run's merge method, and alone decides whether to add
 Only the checks the base branch's protection and rulesets require block
 the merge; the watch reads that set from the forge and reports a failure
 of any other check once, without blocking and without ever rerunning it.
-If the required set cannot be read, or the base requires no check at all,
-it says so and treats every check as required. The watch prints one line
+When the base requires no check at all (an unprotected branch), the
+watch says so and waits for no check: it merges as soon as the forge lets
+it, while CI is still running or failing. Protect the base branch with
+required checks if merges must wait for CI. If the required set cannot be
+read, the watch says so and treats every check as required. The watch
+prints one line
 per change of state and exits with: 0 merged (or ready, without
 `--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
 with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch

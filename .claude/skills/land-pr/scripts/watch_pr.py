@@ -13,9 +13,10 @@ pattern, at most --max-reruns times. With --merge the head that passed is
 merged; without it the watch ends when the pull request is ready.
 
 Only the checks the base branch's protection and rulesets require block
-the merge; a failure of any other check is reported and does not block.
-When the required set cannot be read, or the base requires no check at
-all, every check is treated as required.
+the merge; a failure of any other check is reported once and does not
+block. When the base requires no check at all, nothing waits for any
+check. When the required set cannot be read, every check is treated as
+required.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
@@ -317,10 +318,8 @@ class Watch:
                 )
             elif not required:
                 self.reporter.say(
-                    f"no checks required on {base}: "
-                    "treating every check as required"
+                    f"no checks required on {base}: not waiting for any check"
                 )
-                required = None
             self.required_by_base[base] = required
         return self.required_by_base[base]
 

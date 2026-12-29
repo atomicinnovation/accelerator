@@ -29,6 +29,9 @@ only what it leaves open:
    risky scopes.
 4. **Merge authority** — may the coordinator merge once checks pass and
    any required approval is given? Name the merge method the project uses.
+   Only required checks hold a merge: if the base branch requires none,
+   say that merges will not wait for CI, and ask whether the user wants
+   the branch protected first.
 5. **Tick cadence** — how often the run ticks when nothing else wakes it.
    The recurring prompt is always `/orchestrate-work tick <run-id>`, so each
    tick re-invokes the skill and its script permissions apply. Set it up

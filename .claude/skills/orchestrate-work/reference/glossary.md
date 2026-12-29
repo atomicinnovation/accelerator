@@ -190,8 +190,10 @@ written; do not coin a synonym.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,
-  does not block, and is never rerun. When the required set cannot be
-  read, or the base requires no check at all, every check is required.
+  does not block, and is never rerun. When the base requires no check at
+  all, no check blocks: a merge then does not wait for CI, even while it
+  runs or fails. When the required set cannot be read, every check is
+  required.
 - **Transient failure** — a failed check the configuration names as safe
   to rerun, by check name or by a pattern in its failed log.
 - **Infrastructure failure** — a check that timed out, was cancelled or
