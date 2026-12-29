@@ -617,3 +617,27 @@ lose their quadratic seeding.
 - Research: `meta/research/codebase/2026-12-29-PP-1105-seed-the-request-limit-tests-ledger-in-one-write.md`
 - Record: `tasks/ci_experiment/api_requests.py:59-151`
 - Existing format helper: `tests/unit/tasks/ci_experiment/test_api_requests.py:39-47`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Record requests made through a test helper, not a bulk `reserve(n)`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a bulk `ApiRequestRecord.reserve(n)` in production code
+- **Why**: production reserves one request at a time, so a bulk reservation
+  would be production API only tests use. On 2026-12-29 the coordinator
+  decided this pass-back as an implementation choice within the user's
+  request: seeding goes through `requests_made.py` and
+  `World.record_requests_made(count)`.
+- **Cost**: the helper is coupled to the record's JSON format, and seeding
+  no longer exercises `reserve()`'s flock and pruning; its tests compare
+  the written record with real reservations to compensate.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/requests_made.py` —
+  `atomic_write_text(record_path, json.dumps({"requests": requests}))`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_requests_made.py::test_requests_made_are_recorded_as_reservations_at_that_moment`
