@@ -14,7 +14,7 @@ pr_number: 371
 tags: ["build-system", "invoke", "ci"]
 revision: "80b043cfe35a46402d0f23c75e4fbf2781ffbc52"
 repository: "accelerator"
-last_updated: "2026-12-29T19:59:31+00:00"
+last_updated: "2026-12-29T20:07:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,7 +31,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 
 - **`WholeCharacterRunner`** (`tasks/shared/streamed_output.py`): a subclass of invoke's `Local` runner whose `read_proc_output` decodes through an incremental decoder for the run's encoding, with `"replace"` errors. A read that holds only part of a character yields no text until the rest arrives, and a character cut off by the end of the stream is flushed as one U+FFFD rather than dropped. Each stream gets its own decoder, so stdout and stderr never share a partial character.
 - **Registered once on the namespace** (`tasks/__init__.py`): `ns.configure({"runners": {"local": WholeCharacterRunner}})`, so every task's `context.run` uses it with no change at any call site. The probe tests cover `tasks.ns` and the copy invoke's CLI builds with `Collection.from_module(tasks)`, at the root and in a sub-collection.
-- **A guard against bypassing it** (`tests/unit/tasks/test_task_namespace_runner.py`): an AST scan fails if any module under `tasks/` builds its own `Context`, calls `invoke.run`, or imports `run` from invoke, since each would run on the stock runner.
+- **A guard against bypassing it** (`tests/unit/tasks/test_task_namespace_runner.py`): an AST scan fails if any module under `tasks/` builds its own `Context`, calls `invoke.run`, or imports `run` from invoke, since each would run on the stock runner. The scanner, `runner_bypasses`, lives with the other source scanners in `tests/unit/tasks/task_source_scan.py`, resolves aliased imports, and has a snippet test for each form it catches and for forms it must not flag.
 - **A rule in `tasks/CLAUDE.md`**: every command runs through the task's `context`. It notes that collection-level configuration has invoke's lowest precedence, so a personal invoke config that sets `runners` overrides it. A test checks the rule names the runner the namespace registers.
 - **Docstrings**: `notices.py` `_generated` drops its paragraph on invoke's chunked decode; the generators keep writing to files. `runner_reports.py` `runner_report` no longer blames mise, and says that a saved log copy may carry U+FFFD in place of a split glyph. Its split-glyph tests now cover a glyph split after one byte (three U+FFFD) as well as after two (two U+FFFD).
 - **Work item, research, plan, reviews and validation** for PP-1104 under `meta/`, and PP-1104's Linear sync state.
@@ -50,6 +50,7 @@ The user's decisions of 2026-12-29 are recorded as dated lines in the work item:
 
 - [x] Subprocess tests run a command that writes the bytes before and after a split `→` as separate writes, through `context.run`, on stdout, stderr and a real pty (`pty=True, fallback=False`), checking both the captured and the streamed text. Each ends with `→` and holds no U+FFFD.
 - [x] One command splitting `→` on both stdout and stderr keeps each whole.
+- [x] The bypass scanner flags each way round the runner (`Context()`, `invoke.Context()`, an aliased `Context`, `invoke.run`, an aliased `invoke`, `from invoke import run`, aliased or not) and does not flag `context.run`, `subprocess.run`, a type import or another invoke call.
 - [x] Invalid bytes still decode as a whole-buffer `decode("utf-8", "replace")` would, and a character cut off by the end of a stream is exactly one U+FFFD, on stdout, stderr and a pty.
 - [x] The same cases on invoke's stock `Local` runner show the breakage (`���` for a split, `��` for a cut-off), which shows the inputs really do straddle a read.
 - [x] Output is decoded in the encoding the run names (a `latin-1` case).
@@ -63,4 +64,5 @@ The user's decisions of 2026-12-29 are recorded as dated lines in the work item:
 - **Precedence.** The runner is registered at collection level, invoke's lowest configuration precedence. A personal invoke config that sets `runners` overrides it; the `tasks/CLAUDE.md` rule says so.
 - **Stdin is out of scope.** Invoke's decoding of keyboard input in `Runner.handle_stdin` is unchanged; no task feeds multi-byte input through it.
 - **Saved logs are not corrected here.** The damaged ubuntu entry in `meta/measurements/PP-1014-baseline-inventory.md` is corrected by #370, and sealed log copies stay read-only.
+- **The first review is answered in follow-up commits.** The bypass guard moved into the shared scanners with snippet tests and alias resolution, the whole-split case now runs on every run path, and two test helpers were simplified. The findings on the rule's scope, a README section, an upper bound on invoke and the phrase checks on `tasks/CLAUDE.md` are left for a decision, with the reasons in their threads.
 - **The tests sleep between writes.** Each piece is flushed and followed by a 0.3 s sleep so the kernel delivers the pieces as separate reads, which the stock-runner tests confirm.
