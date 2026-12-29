@@ -13,7 +13,7 @@ pr_number: 365
 tags: []
 revision: "ed6bc89a52c3e0f52a8333aeda89e178515b5668"
 repository: "accelerator"
-last_updated: "2026-12-29T10:18:19+00:00"
+last_updated: "2026-12-29T10:55:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,21 +34,26 @@ document tests that pin it.
 - **`CLAUDE.md`**: a new "Conventions and gotchas" bullet. A `.claude/` script
   runs as `python3 <path>`, or directly through its `#!/usr/bin/env python3`
   shebang, in whichever form the skill's `allowed-tools` rule names. It runs
-  from a working directory inside the repository, and no skill document `cd`s
-  out first. There is no older-Python floor, and a `.claude/` `ruff.toml`
+  from a working directory inside the repository, and no skill document runs
+  `cd` at all, since a `cd` persists for later commands. The bullet names the
+  test command, `uv run pytest .claude/skills/<skill>/tests`. There is no older-Python floor, and a `.claude/` `ruff.toml`
   never sets a `target-version` below the root `pyproject.toml`'s.
 - **`explore-pr/SKILL.md`**: tells the model to "Run every script from a
-  working directory inside the repository". It also names `scripts/build.py`
-  as a bundled file rather than as a `{skill dir}/scripts/build.py` path,
-  which read like a command without `python3`. The file stays at its
+  working directory inside the repository", and so does each pass brief that
+  runs a script. Bundled files are named as "the skill's bundled
+  `scripts/build.py`" rather than as a `{skill dir}/scripts/build.py` path,
+  which reads like a command without `python3`. `SKILL.md` stays at its
   363-line cap.
 - **`explore-pr/tests/test_documents.py`**: tests run over `SKILL.md` and
   `reference/*.md`.
-  - Every `{skill dir}/scripts/*.py` command is written
+  - Every `{skill dir}/scripts/*.py` or `${CLAUDE_SKILL_DIR}/scripts/*.py`
+    command, read from the start of its line or code span, is exactly
     `python3 {skill dir}/scripts/…`, the form `Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)`
     grants.
-  - No line runs `cd`, whether inline, chained (`cd /tmp && …`) or on its own.
-  - `SKILL.md` states the rule.
+  - No line runs `cd`: inline, chained (`cd /tmp && …`, `true;cd /tmp`), in a
+    subshell, or bare.
+  - `SKILL.md` grants the rule in `allowed-tools` and states the
+    working-directory rule, as does every brief that runs a script.
   - Fixture tests show that the two helpers catch a bare script path and both
     `cd` shapes.
 - **`meta/`**: work item PP-1101, its review (COMMENT after one revision), and
@@ -69,7 +74,7 @@ document tests that pin it.
 ## Testing
 
 - [x] `uv run pytest .claude/skills/explore-pr/tests` from the repository
-  root: 920 passed on Python 3.14.4. The new command-form and directory tests
+  root: 922 passed on Python 3.14.4. The new command-form and directory tests
   failed before the `SKILL.md` change.
 - [x] `mise run fix && mise run check` exit 0.
 - [x] The tests that read `CLAUDE.md`,
