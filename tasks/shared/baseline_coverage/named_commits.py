@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from pathlib import PurePosixPath
 from typing import Final
@@ -22,6 +22,26 @@ _CI_DIRECTORIES: Final = frozenset({".github", "tasks"})
 _CI_FILES: Final = frozenset({"mise.toml"})
 
 
+@dataclass(frozen=True, slots=True)
+class _TestFileLayout:
+    root: str
+    separator: str
+
+
+_PYTEST_AT_THE_ROOT: Final = _TestFileLayout(root="", separator="::")
+_TEST_FILE_LAYOUTS: Final = {
+    "test:unit:frontend": _TestFileLayout(
+        root="cli/visualiser/frontend/", separator=" > "
+    ),
+}
+
+
+def test_file_of(reference: TestReference) -> str:
+    layout = _TEST_FILE_LAYOUTS.get(reference.leaf, _PYTEST_AT_THE_ROOT)
+    file, _, _ = reference.test.name.partition(layout.separator)
+    return f"{layout.root}{file}"
+
+
 @unique
 class OrdinaryChange(StrEnum):
     REMOVED = "removed"
@@ -29,10 +49,30 @@ class OrdinaryChange(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class FromArgument:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class FromRecord:
+    entry: str
+
+
+type NamedCommitOrigin = FromArgument | FromRecord
+
+
+@dataclass(frozen=True, slots=True)
 class NamedCommit:
     kind: OrdinaryChange
     reference: TestReference
     commit: CommitSha
+    origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)
+
+    def contradicts(self, other: NamedCommit) -> bool:
+        return self.reference == other.reference and (
+            self.kind,
+            self.commit,
+        ) != (other.kind, other.commit)
 
 
 def named_commit(
@@ -61,11 +101,90 @@ def named_commit(
     return NamedCommit(kind=kind, reference=reference, commit=commit)
 
 
+def _conflict_with_a_record(
+    argument: NamedCommit, recorded: NamedCommit, entry: str
+) -> UnreadableNamedCommitError:
+    return UnreadableNamedCommitError(
+        f"--{argument.kind} {argument.reference.text}={argument.commit} "
+        f"conflicts with the experiment ledger's record {entry!r}, which "
+        f"names it {recorded.kind} at {recorded.commit}; drop the argument, "
+        f"or correct the record"
+    )
+
+
+def named_commits_of(
+    arguments: Sequence[NamedCommit], recorded: Sequence[NamedCommit]
+) -> tuple[NamedCommit, ...]:
+    claimed = {argument.reference for argument in arguments}
+    for record in recorded:
+        if not isinstance(record.origin, FromRecord):
+            continue
+        for argument in arguments:
+            if argument.contradicts(record):
+                raise _conflict_with_a_record(
+                    argument, record, record.origin.entry
+                )
+    return (
+        *arguments,
+        *(record for record in recorded if record.reference not in claimed),
+    )
+
+
+@unique
+class NamedCommitRule(StrEnum):
+    HELD_BY_THE_CHECKOUT = "held by the checkout"
+    HELD_BEYOND_THE_COUNTED_RUNS = "held beyond the counted runs"
+    AFTER_THE_BASELINE = "after the baseline"
+    REACHED_BY_A_COUNTED_RUN = "reached by a counted run"
+    NO_CI_CHANGE = "no CI change"
+    CHANGES_THE_TEST_FILE = "changes the test file"
+
+
+@unique
+class NamedCommitVerdict(StrEnum):
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    NOT_APPLIED = "not applied"
+
+
+@dataclass(frozen=True, slots=True)
+class BrokenRule:
+    rule: NamedCommitRule
+    reason: str
+
+
+_BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT: Final = frozenset(
+    {
+        NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS,
+        NamedCommitRule.REACHED_BY_A_COUNTED_RUN,
+    }
+)
+
+
+def verdict_of(
+    broken: BrokenRule | None, origin: NamedCommitOrigin
+) -> NamedCommitVerdict:
+    if broken is None:
+        return NamedCommitVerdict.ACCEPTED
+    if (
+        isinstance(origin, FromRecord)
+        and broken.rule in _BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT
+    ):
+        return NamedCommitVerdict.NOT_APPLIED
+    return NamedCommitVerdict.REJECTED
+
+
 @dataclass(frozen=True, slots=True)
 class NamedCommitJudgement:
     named: NamedCommit
-    accepted: bool
-    reason: str | None
+    verdict: NamedCommitVerdict
+    broken: BrokenRule | None
+
+    @property
+    def reason(self) -> str | None:
+        if self.verdict is NamedCommitVerdict.NOT_APPLIED:
+            return "no counted run contains the recorded commit yet"
+        return None if self.broken is None else self.broken.reason
 
 
 def _is_ci_path(path: str) -> bool:
@@ -84,40 +203,64 @@ class _NamedCommitJudge:
     history: CommitHistory
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
-        reason = self._why_rejected(named.commit)
+        broken = self.broken_rule(named)
         return NamedCommitJudgement(
-            named, accepted=reason is None, reason=reason
+            named, verdict_of(broken, named.origin), broken
         )
 
-    def _why_rejected(self, commit: str) -> str | None:
+    def broken_rule(self, named: NamedCommit) -> BrokenRule | None:
+        commit = named.commit
         if not self.history.has_commit(commit):
-            return (
+            return BrokenRule(
+                self._rule_for_a_commit_not_held(),
                 "the checkout does not hold the named commit; fetch it, or "
-                "name a checkout that holds it with --checkout"
+                "name a checkout that holds it with --checkout",
             )
         if self.history.is_ancestor(commit, self.baseline_commit):
-            return (
+            return BrokenRule(
+                NamedCommitRule.AFTER_THE_BASELINE,
                 "the baseline commit already contains the named commit; name "
-                "the commit after the baseline that changed the test"
+                "the commit after the baseline that changed the test",
             )
         if not self._reaching(commit, self.counted):
-            reaching = self._reaching(commit, self.not_counted)
-            if not reaching:
-                return (
-                    "no run in the set contains the named commit; name a "
-                    "later run with --run"
-                )
-            runs = ", ".join(attempt_id_of(run) for run in reaching)
-            return (
-                f"only runs that do not count contain the named commit: "
-                f"{runs}; name a later run that counts with --run"
+            return BrokenRule(
+                NamedCommitRule.REACHED_BY_A_COUNTED_RUN,
+                self._why_no_counted_run_reaches(commit),
             )
-        if ci_paths := _ci_paths_among(self.history.changed_paths(commit)):
-            return (
+        changed = self.history.changed_paths(commit)
+        if ci_paths := _ci_paths_among(changed):
+            return BrokenRule(
+                NamedCommitRule.NO_CI_CHANGE,
                 f"the named commit is a CI change: it changes "
-                f"{', '.join(ci_paths)}; record a gate change instead"
+                f"{', '.join(ci_paths)}; record a gate change instead",
+            )
+        test_file = test_file_of(named.reference)
+        if isinstance(named.origin, FromRecord) and test_file not in changed:
+            return BrokenRule(
+                NamedCommitRule.CHANGES_THE_TEST_FILE,
+                f"the recorded commit does not change {test_file}, the "
+                f"reference's test file; record the commit that removed or "
+                f"renamed the test",
             )
         return None
+
+    def _rule_for_a_commit_not_held(self) -> NamedCommitRule:
+        if all(self.history.has_commit(run.head_sha) for run in self.counted):
+            return NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS
+        return NamedCommitRule.HELD_BY_THE_CHECKOUT
+
+    def _why_no_counted_run_reaches(self, commit: str) -> str:
+        reaching = self._reaching(commit, self.not_counted)
+        if not reaching:
+            return (
+                "no run in the set contains the named commit; name a later "
+                "run with --run"
+            )
+        runs = ", ".join(attempt_id_of(run) for run in reaching)
+        return (
+            f"only runs that do not count contain the named commit: {runs}; "
+            f"name a later run that counts with --run"
+        )
 
     def _reaching(
         self, commit: str, runs: Sequence[CiRunRecord]

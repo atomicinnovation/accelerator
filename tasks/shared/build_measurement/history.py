@@ -43,15 +43,17 @@ class JjHistory:
         )
 
     def changed_paths(self, commit: str) -> tuple[str, ...]:
-        return self._lines(
+        sources_and_targets = self._lines(
             "--ignore-working-copy",
             "diff",
             "--from",
             f"first_parent({commit})",
             "--to",
             commit,
-            "--name-only",
+            "-T",
+            'source.path() ++ "\\n" ++ target.path() ++ "\\n"',
         )
+        return tuple(dict.fromkeys(sources_and_targets))
 
     def working_copy_changes(self, commit: str) -> tuple[str, ...]:
         return self._lines("diff", "--from", commit, "--to", "@", "--name-only")

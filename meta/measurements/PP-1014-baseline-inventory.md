@@ -1,6 +1,6 @@
 # PP-1014 baseline inventory
 
-Inventory format version 2, index format version 2.
+Inventory format version 2, index format version 3.
 
 Generated, with the inventory file `PP-1014-baseline-inventory.json` and its per-leaf test files under `PP-1014-baseline-inventory/tests/`, by `mise run measure:baseline-inventory` from the saved copies and the recorded choices; never edit it by hand. With `--check` the task confirms that all of them still regenerate.
 
@@ -301,6 +301,12 @@ None.
 ### Contract bugs
 
 None.
+
+### Identities misread on the runner
+
+| Run | Leaf | OS | As read | As ran | Cause |
+|---|---|---|---|---|---|
+| 50716900970/1 | `test:unit:frontend` | ubuntu | `src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted ��� var(--tk-ddel)` | `src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted → var(--tk-ddel)` | invoke decoded the task's output in 1000-byte chunks on the runner, so `→` split across two chunks was read as three U+FFFD |
 
 ### API reads
 
@@ -1527,8 +1533,6 @@ No lane source run other than the baseline `main` run.
 | `test:unit:cli` | macos | `accelerator launch::outbound::resolve::filesystem::tests::a_volume_without_acl_support_has_no_access_acl` |
 | `test:unit:cli` | macos | `accelerator launch::outbound::resolve::filesystem::tests::only_read_only_grants_leave_a_directory_free_of_an_access_acl` |
 | `test:unit:cli` | macos | `lease unix::tests::apfs_locks_belong_to_the_open_file` |
-| `test:unit:frontend` | ubuntu | `src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted ��� var(--tk-ddel)` |
-| `test:unit:frontend` | macos | `src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted → var(--tk-ddel)` |
 | `test:unit:tasks` | ubuntu | `tests/unit/tasks/shared/shared_fixtures/test_runs.py::TestStartingARun::test_a_filesystem_without_hard_links_is_named[38]` |
 | `test:unit:tasks` | ubuntu | `tests/unit/tasks/test_limits.py::TestDescriptorLimitRaiseTo::test_no_raise_when_the_limit_already_suffices[-1--1]` |
 | `test:unit:tasks` | ubuntu | `tests/unit/tasks/test_limits.py::TestDescriptorLimitRaiseTo::test_no_raise_when_the_limit_already_suffices[1048576--1]` |

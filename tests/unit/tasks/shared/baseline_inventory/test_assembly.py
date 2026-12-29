@@ -61,6 +61,8 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     MACOS_ONLY_TEST,
     MAIN_HEAD,
     MAIN_RUN,
+    MISREAD_TEST,
+    MISREAD_TEST_AS_READ,
     OLDER_MAIN_RUN,
     PROBE_RUN,
     PULL_REQUEST_HEAD,
@@ -70,6 +72,7 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     UBUNTU_ONLY_TEST,
     digest_of,
     inventory_inputs,
+    misread_on_ubuntu,
     older_main_run,
     scenario_choices,
     scenario_runs,
@@ -141,6 +144,17 @@ def with_legs_that_differ(tmp_path_factory) -> AssembledInventory:
             tmp_path_factory.mktemp("copies"),
             scenario_choices(),
             scenario_runs(legs_differ=True),
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def with_a_misread_identity(tmp_path_factory) -> AssembledInventory:
+    return assemble(
+        inventory_inputs(
+            tmp_path_factory.mktemp("copies"),
+            scenario_choices(misread_identities=[misread_on_ubuntu()]),
+            scenario_runs(misread_on_ubuntu=True),
         )
     )
 
@@ -320,6 +334,19 @@ class TestTheAssembledInventory:
             ),
         )
 
+    def test_a_misread_identity_is_one_baseline_test_on_both_oses(
+        self, with_a_misread_identity
+    ):
+        oses = {
+            test.test.name: test.oses
+            for test in with_a_misread_identity.inventory.tests
+            if test.leaf == UNIT_TASKS
+        }
+
+        assert oses[f"test_lane.py::{MISREAD_TEST}"] == (UBUNTU, MACOS)
+        assert f"test_lane.py::{MISREAD_TEST_AS_READ}" not in oses
+        assert with_a_misread_identity.index.one_os_identities == ()
+
     def test_identities_found_in_only_some_legs_name_those_legs(
         self, with_legs_that_differ
     ):
@@ -483,6 +510,7 @@ class TestTheIndexLayout:
             "Ancestry",
             "Contract fixes",
             "Contract bugs",
+            "Identities misread on the runner",
             "API reads",
             "Busiest hour",
             "Copy digests",
@@ -911,6 +939,26 @@ class TestTheIndexShowsTheRecordedChoices:
             ("PP-1049", PULL_REQUEST_RUN, _code(UNIT_TASKS), "macos", summary),
             ("PP-1050", PULL_REQUEST_RUN, _code(UNIT_TASKS), "macos", summary),
         ]
+
+    def test_each_misread_identity_is_shown_with_its_cause(
+        self, with_a_misread_identity
+    ):
+        assert _table(
+            index_document(with_a_misread_identity),
+            "### Identities misread on the runner",
+        ) == [
+            (
+                MAIN_RUN,
+                _code(UNIT_TASKS),
+                "ubuntu",
+                _code(f"test_lane.py::{MISREAD_TEST_AS_READ}"),
+                _code(f"test_lane.py::{MISREAD_TEST}"),
+                "the log split a character across two decoded chunks",
+            )
+        ]
+
+    def test_no_misread_identity_is_said(self, document):
+        assert "### Identities misread on the runner\n\nNone.\n" in document
 
     def test_each_api_read_is_shown_with_its_span_count_and_fetch(
         self, document

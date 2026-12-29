@@ -158,6 +158,19 @@ def _malformed_entry() -> str:
     return "#### broken-gate: missing its fields\n\n- **Gate**: a gate\n"
 
 
+def _record_removing(
+    saved: SavedSet, *, commit: str | None = None, reference_text: str = ""
+) -> str:
+    commit = commit or saved.history.removing
+    removed = reference_text or reference(FIRST_PASSING, MACOS)
+    return (
+        f"#### {commit[:12]}: remove a passing test\n\n"
+        f"- **Commit**: {commit}\n"
+        f"- **Baseline references removed**:\n  - {removed}\n"
+        "- **Baseline references renamed**: none\n"
+    )
+
+
 def _renamed(saved: SavedSet) -> str:
     return f"{reference(FAILING, UBUNTU)}={saved.history.renaming}"
 
@@ -291,10 +304,10 @@ class TestCheckCoverageTask:
             "2 below 3",
             f"test:unit:tasks on macos in run {LATER_MAIN_RUN}: 2 below 3",
         ]
-        assert outcome.section("Malformed gate-change entries")
+        assert outcome.section("Malformed ledger entries")
         assert all(
-            entry.startswith("broken-gate: missing its fields: ")
-            for entry in outcome.section("Malformed gate-change entries")
+            entry.startswith("Gate changes: broken-gate: missing its fields: ")
+            for entry in outcome.section("Malformed ledger entries")
         )
         assert outcome.err == "API requests: 0\n"
 
@@ -333,7 +346,7 @@ class TestCheckCoverageTask:
         assert outcome.section("Named commits") == [
             f"removed {reference(FIRST_PASSING, MACOS)} at {NOT_HELD}: "
             "rejected, the checkout does not hold the named commit; fetch "
-            "it, or name a checkout that holds it with --checkout"
+            "it, or name a checkout that holds it with --checkout (argument)"
         ]
         assert reference(FIRST_PASSING, MACOS) in outcome.section(
             "Missing references"
@@ -398,7 +411,7 @@ class TestCheckCoverageTask:
         outcome = _check(saved, capsys, *BASELINE_SET, json=True)
 
         document = parse_coverage_document(outcome.out)
-        assert document.schema_version == 1
+        assert document.schema_version == 2
         assert document.holds
         assert document.mapping is None
 
@@ -434,6 +447,55 @@ class TestCheckCoverageTask:
         assert f"Gate-change ledger: {measurements / LEDGER_FILE_NAME}" in (
             outcome.out.splitlines()
         )
+
+    def test_a_recorded_removal_accounts_for_its_reference_with_no_argument(
+        self, saved, capsys
+    ):
+        saved.save(
+            *_later_pipeline_runs(
+                saved,
+                ubuntu=unit_tests_output(),
+                macos=unit_tests_output(dropped=FIRST_PASSING),
+            ),
+            saved.later_guard_run(),
+        )
+        saved.write_ledger(records=[_record_removing(saved)])
+
+        outcome = _check(
+            saved,
+            capsys,
+            LATER_MAIN_RUN,
+            LATER_PULL_REQUEST_RUN,
+            LATER_GUARD_RUN,
+            mapping=True,
+        )
+
+        assert outcome.section("Missing references") == []
+        assert outcome.section("Fallen lane counts") == []
+        removed = reference(FIRST_PASSING, MACOS)
+        heading = f"{saved.history.removing[:12]}: remove a passing test"
+        assert (
+            f"    {removed}: removed by a named commit\n"
+            f"      named commit: removed at {saved.history.removing}\n"
+            f"      recorded in: {heading}\n"
+        ) in outcome.out
+        assert outcome.section("Named commits") == [
+            f"removed {removed} at {saved.history.removing}: accepted "
+            f"(recorded in {heading})"
+        ]
+
+    def test_a_malformed_record_is_listed_and_exits_one(self, saved, capsys):
+        saved.write_ledger(
+            records=[_record_removing(saved, commit="0123456789ab")]
+        )
+
+        outcome = _check(saved, capsys, *BASELINE_SET)
+
+        assert outcome.code == 1
+        assert [
+            entry.split(": ")[0]
+            for entry in outcome.section("Malformed ledger entries")
+        ] == ["Ordinary removals and renames"]
 
 
 class TestCheckCoverageTaskReadingOnline:
@@ -508,6 +570,23 @@ class TestCheckCoverageTaskRefusals:
             UnreadableLedgerError,
             *BASELINE_SET,
             ledger=str(tmp_path / "absent.md"),
+        )
+
+    def test_an_argument_conflicting_with_a_record_is_refused_naming_it(
+        self, saved, capsys
+    ):
+        saved.write_ledger(records=[_record_removing(saved)])
+
+        refusal = _refusal(
+            saved,
+            capsys,
+            UnreadableNamedCommitError,
+            *BASELINE_SET,
+            removed=[_removed(saved, saved.history.renaming)],
+        )
+
+        assert f"{saved.history.removing[:12]}: remove a passing test" in str(
+            refusal.message
         )
 
     def test_a_malformed_removal_is_refused(self, saved, capsys):

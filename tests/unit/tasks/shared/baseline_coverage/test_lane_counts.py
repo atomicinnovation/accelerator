@@ -14,8 +14,11 @@ from tasks.shared.baseline_coverage.lane_counts import (
     fallen_lanes,
 )
 from tasks.shared.baseline_coverage.named_commits import (
+    BrokenRule,
     NamedCommit,
     NamedCommitJudgement,
+    NamedCommitRule,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import runs_shown
@@ -84,11 +87,11 @@ TWO_LANES = inventory(
         *(baseline_test(VISUALISER, name, UBUNTU) for name in VISUALISER_TESTS),
     ]
 )
-NO_GATE_CHANGES = GateChangeLedger(gate_changes=(), malformed=())
+NO_GATE_CHANGES = GateChangeLedger(gate_changes=())
 
 
 def _ledger(*changes):
-    return GateChangeLedger(gate_changes=tuple(changes), malformed=())
+    return GateChangeLedger(gate_changes=tuple(changes))
 
 
 def _change(entry=ENTRY, *, removals=(), replacements=(), lane_removals=()):
@@ -114,11 +117,16 @@ def _lane_removal(lane, extent, pipelines=(PR,)):
     return LaneRemoval(lane, extent, frozenset(pipelines), ENTRY)
 
 
-def _named(kind, of, *, accepted=True):
+def _named(kind, of, *, verdict=NamedCommitVerdict.ACCEPTED):
     return NamedCommitJudgement(
         NamedCommit(kind=kind, reference=of, commit=COMMIT),
-        accepted=accepted,
-        reason=None if accepted else "reachable from the baseline commit",
+        verdict=verdict,
+        broken=None
+        if verdict is NamedCommitVerdict.ACCEPTED
+        else BrokenRule(
+            NamedCommitRule.AFTER_THE_BASELINE,
+            "reachable from the baseline commit",
+        ),
     )
 
 
@@ -226,9 +234,12 @@ def test_a_replacement_that_is_a_baseline_reference_is_not_added():
     assert expected_count(TASKS_UBUNTU, PR, TWO_LANES, ledger, ()) == 10
 
 
-def test_a_rejected_removal_does_not_lower_the_expected_count():
+@pytest.mark.parametrize(
+    "verdict", [NamedCommitVerdict.REJECTED, NamedCommitVerdict.NOT_APPLIED]
+)
+def test_a_removal_not_accepted_does_not_lower_the_expected_count(verdict):
     named = [
-        _named(OrdinaryChange.REMOVED, _tasks(TASKS_TESTS[0]), accepted=False)
+        _named(OrdinaryChange.REMOVED, _tasks(TASKS_TESTS[0]), verdict=verdict)
     ]
 
     assert (

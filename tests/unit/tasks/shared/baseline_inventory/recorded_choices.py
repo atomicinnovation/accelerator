@@ -74,6 +74,16 @@ def api_read(
     }
 
 
+def misread_identity(**changes: Any) -> dict[str, Any]:
+    return {
+        "run": MAIN_RUN,
+        "lane": {"leaf": "test:unit:frontend", "os": "ubuntu"},
+        "as_read": "styles.test.ts > deleted \ufffd\ufffd\ufffd red",
+        "as_ran": "styles.test.ts > deleted \u2192 red",
+        "cause": "the log split the arrow across two decoded chunks",
+    } | changes
+
+
 def ci_run_read(run: str, **changes: Any) -> dict[str, Any]:
     fetch = {"requests_made": 30, "counted_by": "tool", "fetched": run}
     return api_read(f"measure:ci-run {run}", **(fetch | changes))
@@ -155,6 +165,7 @@ def choices_document(**overrides: Any) -> dict[str, Any]:
                 "summary": "the runner summary counts a rerun twice",
             }
         ],
+        "misread_identities": [],
         "contending_runs": [{"run": CONTENDING_RUN, "kind": "probe"}],
         "ancestry_markers": [
             merged_marker(OPENING_MARKER, MARKER_COMMIT),

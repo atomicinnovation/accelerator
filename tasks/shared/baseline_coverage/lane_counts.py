@@ -7,6 +7,7 @@ from tasks.shared.baseline_coverage.gate_changes import (
 )
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommitJudgement,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import (
@@ -61,7 +62,8 @@ def expected_count(
     removed_by_commit = {
         judgement.named.reference
         for judgement in named
-        if judgement.accepted and judgement.named.kind is OrdinaryChange.REMOVED
+        if judgement.verdict is NamedCommitVerdict.ACCEPTED
+        and judgement.named.kind is OrdinaryChange.REMOVED
     }
     gone = {
         reference

@@ -6,8 +6,11 @@ from tasks.shared.baseline_coverage.gate_changes import (
     ReferenceReplacement,
 )
 from tasks.shared.baseline_coverage.named_commits import (
+    BrokenRule,
     NamedCommit,
     NamedCommitJudgement,
+    NamedCommitRule,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import runs_shown
@@ -58,7 +61,7 @@ OTHER_NEW = reference(f"{TASKS}|ubuntu|{OTHER_NEW_TEST}")
 VISUALISER_UBUNTU = reference(f"{VISUALISER}|ubuntu|src/a.rs%20tests::a")
 
 INVENTORY = inventory()
-NO_GATE_CHANGES = GateChangeLedger(gate_changes=(), malformed=())
+NO_GATE_CHANGES = GateChangeLedger(gate_changes=())
 
 
 def _tests(os, *names, **options):
@@ -70,7 +73,7 @@ def _run(run_id, pipeline, *jobs, commit=LATER, **options):
 
 
 def _ledger(*changes):
-    return GateChangeLedger(gate_changes=tuple(changes), malformed=())
+    return GateChangeLedger(gate_changes=tuple(changes))
 
 
 def _change(entry=ENTRY, *, removals=(), replacements=()):
@@ -92,11 +95,13 @@ def _replacement(of, by, pipelines=EVERYWHERE, entry=ENTRY):
     return ReferenceReplacement(of, by, frozenset(pipelines), entry)
 
 
-def _named(kind, *, accepted=True, reason=None):
+def _named(kind, *, verdict=NamedCommitVerdict.ACCEPTED, reason=None):
     return NamedCommitJudgement(
         NamedCommit(kind=kind, reference=UBUNTU_A, commit=COMMIT),
-        accepted=accepted,
-        reason=reason,
+        verdict=verdict,
+        broken=None
+        if reason is None
+        else BrokenRule(NamedCommitRule.AFTER_THE_BASELINE, reason),
     )
 
 
@@ -342,7 +347,7 @@ def test_an_accepted_named_commit_accounts_for_the_reference():
 def test_a_rejected_named_commit_leaves_the_reference_missing_even_if_it_runs():
     rejected = _named(
         OrdinaryChange.REMOVED,
-        accepted=False,
+        verdict=NamedCommitVerdict.REJECTED,
         reason="reachable from the baseline commit",
     )
 
@@ -355,6 +360,23 @@ def test_a_rejected_named_commit_leaves_the_reference_missing_even_if_it_runs():
     assert judgement.accounting is Accounting.MISSING
     assert judgement.reasons == ("reachable from the baseline commit",)
     assert judgement.named_commit == rejected
+
+
+def test_a_named_commit_not_applied_leaves_the_reference_to_the_runs():
+    not_applied = _named(
+        OrdinaryChange.REMOVED,
+        verdict=NamedCommitVerdict.NOT_APPLIED,
+        reason="no counted run contains the recorded commit yet",
+    )
+
+    judgement = _judge(
+        _run(20, PR, _tests(UBUNTU, TEST_A)),
+        _run(21, MAIN, _tests(UBUNTU, TEST_A)),
+        named=[not_applied],
+    )[UBUNTU_A]
+
+    assert judgement.accounting is Accounting.STILL_RUNS
+    assert judgement.named_commit is None
 
 
 def test_a_reference_of_a_pull_request_only_lane_needs_no_main_run():
@@ -462,7 +484,7 @@ def test_a_pull_request_only_reference_replaced_everywhere_needs_no_main_run():
 def test_an_accepted_named_commit_outweighs_a_rejected_one():
     rejected = _named(
         OrdinaryChange.REMOVED,
-        accepted=False,
+        verdict=NamedCommitVerdict.REJECTED,
         reason="reachable from the baseline commit",
     )
     accepted = _named(OrdinaryChange.RENAMED)
@@ -477,7 +499,7 @@ def test_an_accepted_named_commit_outweighs_a_rejected_one():
 def test_a_rejected_named_commit_names_the_oses_its_test_was_found_on():
     rejected = _named(
         OrdinaryChange.REMOVED,
-        accepted=False,
+        verdict=NamedCommitVerdict.REJECTED,
         reason="reachable from the baseline commit",
     )
 

@@ -12,11 +12,13 @@ from tasks.shared.baseline_coverage.coverage_document import (
     parse_coverage_document,
 )
 from tasks.shared.baseline_coverage.coverage_report import coverage_report
+from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.gate_changes import GateChangeLedger
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import JobConclusion, Reported
 from tests.unit.tasks.shared.baseline_coverage.coverages import (
+    MACOS_A_DROPPED,
     SOURCES,
     coverage_with_every_accounting,
     coverage_with_every_finding,
@@ -97,7 +99,7 @@ def test_the_documents_mapping_accounts_as_the_text_mapping_does():
 
     document = coverage_document(coverage, SOURCES, mapping=True)
 
-    assert document.schema_version == 1
+    assert document.schema_version == 2
     assert document.mapping is not None
     assert [
         (each.reference, str(each.accounting))
@@ -113,8 +115,8 @@ def _document_items(document):
         "Runs counted": [run.run for run in document.runs_counted],
         "Runs listed apart": [run.run for run in document.runs_listed_apart],
         "Runs not read": [run.run for run in document.runs_not_read],
-        "Malformed gate-change entries": [
-            f"{entry.entry}: {entry.field}: {entry.problem}"
+        "Malformed ledger entries": [
+            f"{entry.section}: {entry.entry}: {entry.field}: {entry.problem}"
             for entry in document.malformed_entries
         ],
         "Named commits": [
@@ -167,7 +169,7 @@ def test_the_document_names_its_sources_and_tallies_the_losses():
         "missing_references": 2,
         "missing_checks": 3,
         "fallen_lane_counts": 4,
-        "malformed_entries": 1,
+        "malformed_entries": 2,
         "runs_not_read": 5,
     }
 
@@ -192,21 +194,39 @@ def test_the_document_round_trips_through_its_text(coverage):
     assert parse_coverage_document(text) == document
 
 
-def test_another_schema_version_is_refused():
+@pytest.mark.parametrize("version", [1, 3])
+def test_another_schema_version_is_refused(version):
     document = coverage_document(
         coverage_with_every_accounting(), SOURCES, mapping=True
     )
-    later = json.loads(coverage_document_text(document))
-    later["schema_version"] = 2
+    other = json.loads(coverage_document_text(document))
+    other["schema_version"] = version
 
     with pytest.raises(ValidationError):
-        parse_coverage_document(json.dumps(later))
+        parse_coverage_document(json.dumps(other))
+
+
+def test_each_named_commit_carries_its_verdict_and_origin():
+    document = coverage_document(
+        coverage_with_every_finding(), SOURCES, mapping=False
+    )
+
+    assert [
+        (named.verdict, named.origin.model_dump())
+        for named in document.named_commits
+    ] == [
+        ("not applied", {"kind": "record", "entry": MACOS_A_DROPPED}),
+        ("accepted", {"kind": "argument"}),
+        ("rejected", {"kind": "argument"}),
+    ]
 
 
 def test_a_counted_source_run_listed_apart_is_counted_once():
     coverage = judge_coverage(
         inventory(),
-        GateChangeLedger(gate_changes=(), malformed=()),
+        ExperimentLedger(
+            GateChangeLedger(gate_changes=()), ordinary_changes=(), malformed=()
+        ),
         (),
         [
             scheduled_run(

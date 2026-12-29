@@ -79,7 +79,7 @@ INVENTORY = inventory(
         )
     ],
 )
-NO_GATE_CHANGES = GateChangeLedger(gate_changes=(), malformed=())
+NO_GATE_CHANGES = GateChangeLedger(gate_changes=())
 
 
 def _checking(*tasks, name="Check", os=UBUNTU, **options):
@@ -106,7 +106,6 @@ def _ledger(*, removals=(), moves=()):
                 check_moves=tuple(moves),
             ),
         ),
-        malformed=(),
     )
 
 

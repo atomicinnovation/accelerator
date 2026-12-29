@@ -4,6 +4,8 @@
 the Docker end-to-end lane, and its image build, that the baseline did
 not. `main` run 103 was retried, and its second attempt is the baseline;
 its first, on 5 CPUs, is left out.
+Run 103/2's `ubuntu-latest` frontend leg reports one identity damaged,
+which the recorded choices correct.
 `main` run 107, the latest, failed its macOS measurement harness.
 Pull-request runs 102 and 106 also run the cli unit tests, which no `main`
 run does. Run 105, left out, ran its macOS unit tests on 5 CPUs, and run
@@ -347,8 +349,23 @@ def _unit_tests(
     )
 
 
+FRONTEND_TEST_AS_RAN: Final = "src/lane.test.ts > a lane > passes"
+FRONTEND_TEST_AS_READ: Final = "src/lane.test.ts > a lane \ufffd passes"
+
+
+def frontend_output_misread_on_the_runner() -> list[str]:
+    return [
+        line.replace(FRONTEND_TEST_AS_RAN, FRONTEND_TEST_AS_READ)
+        for line in runner_output("vitest-verbose.txt")
+    ]
+
+
 def _frontend(
-    timing: _Timing, job_id: int, os: str, leg: _FrontendLeg
+    timing: _Timing,
+    job_id: int,
+    os: str,
+    leg: _FrontendLeg,
+    output: Sequence[str] = (),
 ) -> SavedJob:
     return _job(
         timing,
@@ -367,7 +384,7 @@ def _frontend(
                 tasks=(
                     SavedTask(
                         "test:unit:frontend",
-                        output=runner_output("vitest-verbose.txt"),
+                        output=output or runner_output("vitest-verbose.txt"),
                     ),
                 ),
             ),
@@ -493,6 +510,7 @@ class _MainRun:
     run_started_at: str | None = None
     macos_cpus: int = 3
     ubuntu_unit_tests: Sequence[str] = ()
+    latest_frontend_output: Sequence[str] = ()
     end_to_end: bool = False
     harness_failed: bool = False
     lock_held: bool = False
@@ -527,7 +545,13 @@ class _MainRun:
                     cpus=self.macos_cpus,
                     output=unit_tests_output_with_a_macos_only_test(),
                 ),
-                _frontend(timing, 4, "ubuntu-latest", latest),
+                _frontend(
+                    timing,
+                    4,
+                    "ubuntu-latest",
+                    latest,
+                    output=self.latest_frontend_output,
+                ),
                 _frontend(timing, 5, "ubuntu-24.04-arm", self.arm),
                 _end_to_end(timing, 6)
                 if self.end_to_end
@@ -631,6 +655,7 @@ def baseline_main_run() -> SavedRun:
         ),
         latest_step_seconds=25,
         prerelease_step_seconds=60,
+        latest_frontend_output=frontend_output_misread_on_the_runner(),
         lock_held=True,
     ).saved()
 

@@ -2,7 +2,14 @@ import re
 
 import pytest
 
-from tasks.shared.ci_timing.baseline_inventory import CheckKey, TestReference
+from tasks.shared.baseline_coverage.experiment_ledger import (
+    parse_experiment_ledger,
+)
+from tasks.shared.ci_timing.baseline_inventory import (
+    CheckKey,
+    TestReference,
+    read_inventory,
+)
 from tasks.shared.sources import repo_root
 from tests.unit.tasks.ledger_templates import (
     FIELD,
@@ -13,7 +20,11 @@ from tests.unit.tasks.ledger_templates import (
     gate_change_fields,
     ledger_section,
     ledger_templates,
+    ordinary_change_example_entry,
+    template_examples,
 )
+
+INVENTORY = repo_root() / "meta/measurements/PP-1014-baseline-inventory.json"
 
 FIELDS_BY_KIND = {
     "Iteration": [
@@ -40,6 +51,11 @@ FIELDS_BY_KIND = {
         "Lanes removed from a pipeline",
         "Baseline checks removed",
         "Baseline checks moved",
+    ],
+    "Ordinary removal or rename": [
+        "Commit",
+        "Baseline references removed",
+        "Baseline references renamed",
     ],
     "Closure below target": [
         "Stage or loop",
@@ -104,6 +120,7 @@ GATE_CHANGE_LIST_FIELDS = list(GATE_CHANGE_SYNTAX_WORDS)
 RECORD_SECTIONS = [
     "Iterations",
     "Gate changes",
+    "Ordinary removals and renames",
     "Closures below target",
     "Abandoned children",
     "Runner speed calibrations",
@@ -163,9 +180,42 @@ def test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms():
         assert CheckKey.parse(check).text == check
 
 
+def test_the_ordinary_change_examples_name_tests_in_their_text_form():
+    examples = template_examples("Ordinary removal or rename")
+    for field in ("Baseline references removed", "Baseline references renamed"):
+        (example,) = examples[field]
+        assert TestReference.parse(example).text == example
+
+
+def _ordinary_change_records() -> list[str]:
+    section = ledger_section(
+        LEDGER.read_text(), "Ordinary removals and renames"
+    )
+    return section.split("\n#### ")[1:] or [
+        ordinary_change_example_entry("0" * 40).removeprefix("#### ")
+    ]
+
+
+def test_every_ordinary_change_record_has_its_kinds_fields_in_order():
+    for record in _ordinary_change_records():
+        fields = [match["name"] for match in FIELD.finditer(record)]
+        assert fields == FIELDS_BY_KIND["Ordinary removal or rename"], (
+            record.split("\n", 1)[0]
+        )
+
+
+def test_the_committed_ledger_reads_with_no_malformed_entry():
+    ledger = parse_experiment_ledger(
+        LEDGER.read_text(), read_inventory(INVENTORY), source=LEDGER
+    )
+
+    assert ledger.malformed == ()
+
+
 def test_the_opening_paragraph_names_every_kind_of_entry():
     opening = " ".join(LEDGER.read_text().split("\n## ", 1)[0].lower().split())
     for kind in (
+        "ordinary removal or rename",
         "runner speed calibration",
         "classifying measure search",
         "runner speed probe check",

@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -19,7 +20,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     LaneKey,
 )
 
-CHOICES_FORMAT_VERSION: Final = 2
+CHOICES_FORMAT_VERSION: Final = 3
 CHOICES_FILE_NAME: Final = "PP-1014-baseline-inventory-choices.json"
 
 type NonNegativeCount = Annotated[int, Field(ge=0)]
@@ -149,6 +150,74 @@ class ContractBug(RecordModel):
     summary: str
 
 
+_DAMAGED_SPAN: Final = re.compile("\ufffd+")
+
+
+def _in_place_of_each_damaged_span(
+    as_read: str, as_ran: str
+) -> tuple[str, ...] | None:
+    intact = (re.escape(part) for part in _DAMAGED_SPAN.split(as_read))
+    ran = re.fullmatch("(.*?)".join(intact), as_ran, re.DOTALL)
+    return None if ran is None else ran.groups()
+
+
+class MisreadIdentity(RecordModel):
+    run: AttemptId
+    lane: LaneKey
+    as_read: str
+    as_ran: str
+    cause: str
+
+    @model_validator(mode="after")
+    def differs_only_where_the_log_was_damaged(self) -> Self:
+        spans = _DAMAGED_SPAN.findall(self.as_read)
+        if not spans:
+            message = (
+                f"the misread identity {self.as_read!r} holds no U+FFFD, so "
+                f"the runner's log did not damage it; record only an "
+                f"identity whose log shows U+FFFD where a character ran"
+            )
+            raise ValueError(message)
+        if _DAMAGED_SPAN.search(self.as_ran):
+            message = (
+                f"as_ran holds U+FFFD: {self.as_ran!r}; record as as_ran "
+                f"the identity that ran, with no character damaged"
+            )
+            raise ValueError(message)
+        ran = _in_place_of_each_damaged_span(self.as_read, self.as_ran)
+        if ran is None:
+            message = (
+                f"as_ran {self.as_ran!r} differs from as_read outside its "
+                f"U+FFFD spans; record as as_ran the identity that ran, "
+                f"which differs from as_read only where the log was damaged"
+            )
+            raise ValueError(message)
+        for span, character in zip(spans, ran, strict=True):
+            self._refuse_a_character_its_span_cannot_stand_for(span, character)
+        return self
+
+    def _refuse_a_character_its_span_cannot_stand_for(
+        self, span: str, character: str
+    ) -> None:
+        if len(character) != 1:
+            message = (
+                f"as_ran {self.as_ran!r} gives {character!r} in place of a "
+                f"U+FFFD span of {self.as_read!r}; record exactly one "
+                f"character in place of each U+FFFD span"
+            )
+            raise ValueError(message)
+        width = len(character.encode())
+        if width < len(span):
+            bytes_ = "byte" if width == 1 else "bytes"
+            message = (
+                f"{character!r} takes {width} {bytes_} in UTF-8, fewer than "
+                f"its span of {len(span)} U+FFFD in {self.as_read!r}, each "
+                f"of which stands for at least one damaged byte; record the "
+                f"character that ran there"
+            )
+            raise ValueError(message)
+
+
 @unique
 class ContendingRunKind(StrEnum):
     EXPERIMENT = "experiment"
@@ -197,7 +266,7 @@ class RunAncestry(RecordModel):
 
 
 class RecordedChoices(RecordModel):
-    format_version: Literal[2] = CHOICES_FORMAT_VERSION
+    format_version: Literal[3] = CHOICES_FORMAT_VERSION
     repository: str
     window_opening: WindowOpening
     the_set: tuple[AttemptId, ...]
@@ -211,6 +280,7 @@ class RecordedChoices(RecordModel):
     pull_request_evidence: tuple[PullRequestEvidence, ...]
     contract_fixes: tuple[ContractFix, ...]
     contract_bugs: tuple[ContractBug, ...]
+    misread_identities: tuple[MisreadIdentity, ...]
     contending_runs: tuple[ContendingRun, ...]
     ancestry_markers: tuple[AncestryMarker, ...]
     ancestry: tuple[RunAncestry, ...]
@@ -227,6 +297,7 @@ class RecordedChoices(RecordModel):
         self._refuse_an_unvouched_window_opening()
         self._refuse_runs_left_out_before_an_unrecorded_marker()
         self._refuse_contract_fixes_of_no_merged_marker()
+        self._refuse_identities_corrected_twice()
         return self
 
     @property
@@ -252,6 +323,8 @@ class RecordedChoices(RecordModel):
             yield "contract_fixes", fix.caused_by
         for bug in self.contract_bugs:
             yield "contract_bugs", bug.run
+        for misread in self.misread_identities:
+            yield "misread_identities", misread.run
         for ancestry in self.ancestry:
             yield "ancestry", ancestry.run
         yield "window_opening", self.window_opening.opening_run
@@ -383,6 +456,19 @@ class RecordedChoices(RecordModel):
                     f"contract fix {fix.summary!r} names commit "
                     f"{fix.commit}, which is no merged marker's commit; "
                     f"record the fix's merge in ancestry_markers"
+                )
+
+    def _refuse_identities_corrected_twice(self) -> None:
+        corrected = Counter(
+            (misread.run, misread.lane, misread.as_read)
+            for misread in self.misread_identities
+        )
+        for (run, lane, as_read), times in corrected.items():
+            if times > 1:
+                raise IncompleteRecordedChoicesError(
+                    f"the misread identity {as_read!r} of run {run}, lane "
+                    f"{lane.leaf} on {lane.os}, is corrected {times} times; "
+                    f"record one correction of it"
                 )
 
 

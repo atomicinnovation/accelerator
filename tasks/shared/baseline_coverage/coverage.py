@@ -9,15 +9,14 @@ from tasks.shared.baseline_coverage.checks import (
     judge_checks,
 )
 from tasks.shared.baseline_coverage.commit_history import CommitHistory
-from tasks.shared.baseline_coverage.gate_changes import (
-    GateChangeLedger,
-    MalformedEntry,
-)
+from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.lane_counts import FallenLane, fallen_lanes
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     NamedCommitJudgement,
     judge_named_commits,
+    named_commits_of,
 )
 from tasks.shared.baseline_coverage.observations import (
     ReadingNotReported,
@@ -56,7 +55,7 @@ class Coverage:
     inventory: BaselineInventory
     standings: RunStandings
     unread: tuple[UnreadRun, ...]
-    malformed: tuple[MalformedEntry, ...]
+    malformed: tuple[MalformedLedgerEntry, ...]
     named_commits: tuple[NamedCommitJudgement, ...]
     references: tuple[ReferenceJudgement, ...]
     checks: tuple[CheckJudgement, ...]
@@ -105,27 +104,33 @@ def _refuse_repeated_attempts(records: Sequence[CiRunRecord]) -> None:
 
 def judge_coverage(
     inventory: BaselineInventory,
-    ledger: GateChangeLedger,
-    named: Sequence[NamedCommit],
+    ledger: ExperimentLedger,
+    arguments: Sequence[NamedCommit],
     records: Sequence[CiRunRecord],
     unread: Sequence[UnreadRun],
     history: CommitHistory,
 ) -> Coverage:
     _refuse_repeated_attempts(records)
+    named = named_commits_of(arguments, ledger.recorded_commits())
+    gate_changes = ledger.gate_changes
     standings = run_standings(records, inventory, history)
     named_commits = judge_named_commits(
         named, standings, records, inventory.baseline_commit, history
     )
-    shown = runs_shown(standings, expected_scheduled_checks(inventory, ledger))
+    shown = runs_shown(
+        standings, expected_scheduled_checks(inventory, gate_changes)
+    )
     return Coverage(
         inventory=inventory,
         standings=standings,
         unread=tuple(unread),
         malformed=ledger.malformed,
         named_commits=named_commits,
-        references=judge_references(inventory, ledger, named_commits, shown),
-        checks=judge_checks(inventory, ledger, shown),
-        fallen=fallen_lanes(inventory, ledger, named_commits, shown),
+        references=judge_references(
+            inventory, gate_changes, named_commits, shown
+        ),
+        checks=judge_checks(inventory, gate_changes, shown),
+        fallen=fallen_lanes(inventory, gate_changes, named_commits, shown),
         not_reported=_readings_not_reported(shown),
         checks_not_counted=shown.checks_not_counted,
     )

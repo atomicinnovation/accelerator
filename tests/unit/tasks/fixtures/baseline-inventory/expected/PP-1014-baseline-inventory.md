@@ -1,6 +1,6 @@
 # PP-1014 baseline inventory
 
-Inventory format version 2, index format version 2.
+Inventory format version 2, index format version 3.
 
 Generated, with the inventory file `PP-1014-baseline-inventory.json` and its per-leaf test files under `PP-1014-baseline-inventory/tests/`, by `mise run measure:baseline-inventory` from the saved copies and the recorded choices; never edit it by hand. With `--check` the task confirms that all of them still regenerate.
 
@@ -139,6 +139,12 @@ Each pull-request run's saved pull request, head branch and commit messages were
 | PP-1062 | 102/1 | `test:unit:tasks` | macos | pytest printed no summary line |
 | PP-1061 | 107/1 | `test:unit:tasks` | ubuntu | a passing test's line is missing from the verbose output |
 
+### Identities misread on the runner
+
+| Run | Leaf | OS | As read | As ran | Cause |
+|---|---|---|---|---|---|
+| 103/2 | `test:unit:frontend` | ubuntu | `src/lane.test.ts > a lane � passes` | `src/lane.test.ts > a lane > passes` | the runner's log replaced the '>' with U+FFFD |
+
 ### API reads
 
 | Started | Ended | Request | Outcome | Requests | Counted by | Fetched | Detail |
@@ -176,7 +182,7 @@ The busiest hour, from 2026-12-15T09:12:00Z, holds 187 requests of the 1,000 all
 |---|---|
 | 101/1 | `sha256:f44c8984cb67a3bb83099984934ba8363b2d25775803eec9e2600c04516317b6` |
 | 102/1 | `sha256:16e7d11770559907bad290b528c1114c59d6e389d07b7bfe8e2e1ae47048215d` |
-| 103/2 | `sha256:4b5516ce1c6ea7d8b31e09eece2702d987b56d93e978febaf31a9d867503caf5` |
+| 103/2 | `sha256:8046d7e57e6bdaa974ad6bc82bcbf2dcf4a7eafa622a9f078d170561437990e0` |
 | 106/1 | `sha256:66a58eaa68b2d26c3eb5fea1cc06d9febe1e98d0dbb8f1820307813a4ced84c3` |
 | 107/1 | `sha256:296ff98ead2e4fd3c6fb2ccc85fa8ade2aa5f13196f434d809dfe96a1333e8a3` |
 | 103/1 | `sha256:d2af917c8d8b99fedf5ddfaf415ad21283d70fd918bab645264fea2e7ecb7251` |

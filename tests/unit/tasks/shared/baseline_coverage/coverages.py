@@ -6,18 +6,22 @@ from tasks.shared.baseline_coverage.coverage import (
     UnreadRun,
     judge_coverage,
 )
+from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.gate_changes import (
     CheckMove,
     CheckRemoval,
     GateChange,
     GateChangeLedger,
-    MalformedEntry,
     ReferenceRemoval,
     ReferenceReplacement,
 )
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     OrdinaryChange,
+)
+from tasks.shared.baseline_coverage.ordinary_change_records import (
+    OrdinaryChangeRecord,
 )
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import (
@@ -29,6 +33,7 @@ from tests.unit.tasks.shared.baseline_coverage.histories import (
     BEFORE_BASELINE,
     LATER,
     NOT_HELD,
+    FakeHistory,
     baseline_history,
 )
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
@@ -86,6 +91,8 @@ SOURCES = CoverageSources(
 LINT_ON_MAIN_ONLY = "Gate change: lint on main only"
 AUDITS_ON_A_SCHEDULE = "Gate change: audit and package on a schedule"
 DOCS_LANE_DROPPED = "Gate change: drop the docs lane"
+MACOS_A_DROPPED = f"{NOT_HELD[:12]}: drop test_a on macos"
+MACOS_B_DROPPED = f"{LATER[:12]}: drop test_b on macos"
 
 _TESTS = (
     baseline_test(TASKS, TEST_A, UBUNTU, MACOS),
@@ -124,35 +131,55 @@ def _every_finding_inventory():
 
 
 def _every_finding_ledger():
-    return GateChangeLedger(
-        gate_changes=(
-            _gate_change(
-                LINT_ON_MAIN_ONLY,
-                check_removals=(
-                    CheckRemoval(LINT, frozenset({PR}), LINT_ON_MAIN_ONLY),
-                ),
-            ),
-            _gate_change(
-                AUDITS_ON_A_SCHEDULE,
-                check_moves=(
-                    CheckMove(
-                        AUDIT_ON_MACOS,
-                        POLICY_SCHEDULE,
-                        MACOS,
-                        AUDITS_ON_A_SCHEDULE,
+    return ExperimentLedger(
+        GateChangeLedger(
+            gate_changes=(
+                _gate_change(
+                    LINT_ON_MAIN_ONLY,
+                    check_removals=(
+                        CheckRemoval(LINT, frozenset({PR}), LINT_ON_MAIN_ONLY),
                     ),
-                    CheckMove(
-                        PACKAGE, POLICY_SCHEDULE, UBUNTU, AUDITS_ON_A_SCHEDULE
+                ),
+                _gate_change(
+                    AUDITS_ON_A_SCHEDULE,
+                    check_moves=(
+                        CheckMove(
+                            AUDIT_ON_MACOS,
+                            POLICY_SCHEDULE,
+                            MACOS,
+                            AUDITS_ON_A_SCHEDULE,
+                        ),
+                        CheckMove(
+                            PACKAGE,
+                            POLICY_SCHEDULE,
+                            UBUNTU,
+                            AUDITS_ON_A_SCHEDULE,
+                        ),
                     ),
                 ),
             ),
         ),
+        ordinary_changes=(
+            OrdinaryChangeRecord(
+                entry=MACOS_A_DROPPED,
+                commit=NOT_HELD,
+                removed=(MACOS_A,),
+                renamed=(),
+            ),
+        ),
         malformed=(
-            MalformedEntry(
+            MalformedLedgerEntry(
+                "Gate changes",
                 DOCS_LANE_DROPPED,
                 "Lanes removed from a pipeline",
                 "'test:unit:docs|windows on every run everywhere': 'windows' "
                 "is no operating system",
+            ),
+            MalformedLedgerEntry(
+                "Ordinary removals and renames",
+                "eeeeeeeeeeee: a record with no commit",
+                "Commit",
+                "field missing",
             ),
         ),
     )
@@ -282,40 +309,54 @@ TEST_B_DROPPED = "Gate change: drop test_b, format and the audit's job"
 
 
 def _every_accounting_ledger():
-    return GateChangeLedger(
-        gate_changes=(
-            _gate_change(
-                TEST_A_ON_MAIN_ONLY,
-                reference_removals=(
-                    ReferenceRemoval(
-                        UBUNTU_A, frozenset({PR}), TEST_A_ON_MAIN_ONLY
+    return ExperimentLedger(
+        GateChangeLedger(
+            gate_changes=(
+                _gate_change(
+                    TEST_A_ON_MAIN_ONLY,
+                    reference_removals=(
+                        ReferenceRemoval(
+                            UBUNTU_A, frozenset({PR}), TEST_A_ON_MAIN_ONLY
+                        ),
+                    ),
+                ),
+                _gate_change(
+                    TEST_A_SPLIT,
+                    reference_replacements=(
+                        ReferenceReplacement(
+                            MACOS_A,
+                            MACOS_A_FAST,
+                            frozenset({PR, MAIN}),
+                            TEST_A_SPLIT,
+                        ),
+                    ),
+                ),
+                _gate_change(
+                    TEST_B_DROPPED,
+                    reference_removals=(
+                        ReferenceRemoval(
+                            UBUNTU_B, frozenset({PR, MAIN}), TEST_B_DROPPED
+                        ),
+                    ),
+                    check_removals=(
+                        CheckRemoval(
+                            FORMAT, frozenset({PR, MAIN}), TEST_B_DROPPED
+                        ),
+                    ),
+                    check_moves=(
+                        CheckMove(
+                            AUDIT, RUNTIME_PIN_GUARD, UBUNTU, TEST_B_DROPPED
+                        ),
                     ),
                 ),
             ),
-            _gate_change(
-                TEST_A_SPLIT,
-                reference_replacements=(
-                    ReferenceReplacement(
-                        MACOS_A,
-                        MACOS_A_FAST,
-                        frozenset({PR, MAIN}),
-                        TEST_A_SPLIT,
-                    ),
-                ),
-            ),
-            _gate_change(
-                TEST_B_DROPPED,
-                reference_removals=(
-                    ReferenceRemoval(
-                        UBUNTU_B, frozenset({PR, MAIN}), TEST_B_DROPPED
-                    ),
-                ),
-                check_removals=(
-                    CheckRemoval(FORMAT, frozenset({PR, MAIN}), TEST_B_DROPPED),
-                ),
-                check_moves=(
-                    CheckMove(AUDIT, RUNTIME_PIN_GUARD, UBUNTU, TEST_B_DROPPED),
-                ),
+        ),
+        ordinary_changes=(
+            OrdinaryChangeRecord(
+                entry=MACOS_B_DROPPED,
+                commit=LATER,
+                removed=(MACOS_B,),
+                renamed=(),
             ),
         ),
         malformed=(),
@@ -350,15 +391,15 @@ def coverage_with_every_accounting() -> Coverage:
             jobs=[job("Audit", UBUNTU, tasks=["audit:check"])],
         ),
     ]
-    named = [
-        NamedCommit(OrdinaryChange.REMOVED, MACOS_B, LATER),
-        NamedCommit(OrdinaryChange.RENAMED, UBUNTU_V, LATER),
-    ]
+    named = [NamedCommit(OrdinaryChange.RENAMED, UBUNTU_V, LATER)]
+    history = baseline_history()
     return judge_coverage(
         _every_accounting_inventory(),
         _every_accounting_ledger(),
         named,
         records,
         (),
-        baseline_history(),
+        FakeHistory(
+            parents=history.parents, changed={LATER: ("tests/test_a.py",)}
+        ),
     )

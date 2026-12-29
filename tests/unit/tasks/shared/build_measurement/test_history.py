@@ -112,6 +112,16 @@ def test_a_committed_non_ascii_path_is_named_as_written(repository):
     assert history.changed_paths(code) == ("café.txt",)
 
 
+def test_a_committed_move_names_both_the_source_and_the_target(repository):
+    repo, history = repository
+    repo.commit({"tests/test_a.py": "a"}, "code")
+    move = repo.move("tests/test_a.py", "tests/moved/test_a.py", "move")
+    assert sorted(history.changed_paths(move)) == [
+        "tests/moved/test_a.py",
+        "tests/test_a.py",
+    ]
+
+
 def test_an_uncommitted_non_ascii_path_is_named_as_written(repository):
     repo, history = repository
     code = repo.commit({"a.txt": "a"}, "code")

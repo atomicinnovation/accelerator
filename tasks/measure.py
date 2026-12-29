@@ -59,10 +59,10 @@ from tasks.shared.baseline_coverage.coverage_document import (
 )
 from tasks.shared.baseline_coverage.coverage_report import coverage_report
 from tasks.shared.baseline_coverage.errors import NoRunsNamedError
-from tasks.shared.baseline_coverage.gate_changes import (
-    LEDGER_FILE_NAME,
-    read_gate_changes,
+from tasks.shared.baseline_coverage.experiment_ledger import (
+    read_experiment_ledger,
 )
+from tasks.shared.baseline_coverage.gate_changes import LEDGER_FILE_NAME
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     OrdinaryChange,
@@ -4687,20 +4687,23 @@ def _records_and_unread(
             "A baseline reference an ordinary commit removed: "
             "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
             "it holds |). The removal also lowers its lane's expected "
-            "count. Repeat for several."
+            "count. Repeat for several. Adds to the experiment ledger's "
+            "ordinary change records."
         ),
         "renamed": (
             "A baseline reference an ordinary commit renamed: "
             "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
             "it holds |). The lane's expected count stays, and its new "
-            "name is not checked. Repeat for several."
+            "name is not checked. Repeat for several. Adds to the "
+            "experiment ledger's ordinary change records."
         ),
         "inventory": (
             "The baseline inventory (default "
             "meta/measurements/PP-1014-baseline-inventory.json)."
         ),
         "ledger": (
-            "The experiment ledger whose gate changes apply (default "
+            "The experiment ledger whose gate changes and ordinary change "
+            "records apply (default "
             "meta/measurements/PP-1014-experiment-ledger.md)."
         ),
         "checkout": (
@@ -4738,10 +4741,10 @@ def check_coverage(
     """Check a set of CI runs still covers the PP-1014 baseline inventory.
 
     Rebuilds each run's record from its saved copy, fetching what a copy
-    lacks unless --offline, applies the ledger's gate changes and the
-    named ordinary removals and renames, and lists every baseline test
-    or check that no longer runs and every lane whose count fell. Exits
-    1 when coverage is lost.
+    lacks unless --offline, applies the ledger's gate changes, its ordinary
+    change records and the named ordinary removals and renames, and lists
+    every baseline test or check that no longer runs and every lane whose
+    count fell. Exits 1 when coverage is lost.
     """
     del context
     with counted_refusals() as transport:
@@ -4752,8 +4755,8 @@ def check_coverage(
             ledger=_measurement_path(ledger, LEDGER_FILE_NAME),
         )
         baseline = read_inventory(sources.inventory)
-        gate_changes = read_gate_changes(sources.ledger, baseline)
-        named = _named_commits(removed, renamed, baseline)
+        experiment_ledger = read_experiment_ledger(sources.ledger, baseline)
+        arguments = _named_commits(removed, renamed, baseline)
         records, unread = _records_and_unread(
             run,
             repository,
@@ -4764,8 +4767,8 @@ def check_coverage(
         )
         coverage = judge_coverage(
             baseline,
-            gate_changes,
-            named,
+            experiment_ledger,
+            arguments,
             records,
             unread,
             baseline_coverage_wiring.live_history(
