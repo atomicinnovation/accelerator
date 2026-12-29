@@ -23,8 +23,8 @@ schema_version: 1
 
 Records the sync baseline after a Linear sync run once PRs #347 to #351
 had merged. It pushed four items, resolved two conflicts and promoted two
-drafts. PP-1022 and `draft-pve89h` were left alone, as their changes are
-not on `main` yet.
+drafts. PP-1022 and `draft-pve89h` (promoted to PP-1100 on 2026-12-29) were left
+alone, as their changes are not on `main` yet.
 
 ## Changes
 

@@ -687,7 +687,7 @@ arms complete.
       `SPEED_GROUPING_TASK` still finds its figure; the design note names
       the probe as the classifying part, and the user accepted on
       2026-12-26 (the design note's decision 7) that no new calibration
-      is attempted until the sibling `draft-pve89h` moves the grouping to
+      is attempted until the sibling `PP-1100` moves the grouping to
       a compile-heavy figure.
 - [ ] After merge, the next 8 qualifying full-suite pull-request runs
       are compared within speed class, in runner cost and in job

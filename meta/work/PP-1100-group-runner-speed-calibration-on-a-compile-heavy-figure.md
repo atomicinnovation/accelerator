@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-pve89h"
+id: "PP-1100"
+external_id: "PP-1100"
+aliases: ["draft-pve89h"]
 title: "Group runner speed calibration on a compile-heavy figure"
 date: "2026-12-26T21:00:26+00:00"
 author: "Toby Clemson"
@@ -17,7 +19,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# draft-pve89h: Group runner speed calibration on a compile-heavy figure
+# PP-1100: Group runner speed calibration on a compile-heavy figure
 
 **Kind**: Task
 **Status**: Ready

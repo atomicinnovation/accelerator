@@ -1105,9 +1105,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   judged `e1-release-guard-ubuntu-without-lane` and
   `e1-release-guard-ubuntu-2` in both classes. A future calibration
   would group on a figure that no longer measures a compile, so a
-  sibling item, `draft-pve89h`, moves the grouping figure, and no
-  new calibration is attempted until it lands (accepted by the user on
-  2026-12-26, decision 7 below).
+  sibling item, `draft-pve89h` (promoted to PP-1100 on 2026-12-29), moves the
+  grouping figure, and no new calibration is attempted until it lands
+  (accepted by the user on 2026-12-26, decision 7 below).
 - Checks left exactly as before: the five-crate release check (task
   `test:integration:release-guard`, fixture `guarded_release_check` and
   test `test_a_release_build_with_test_loopback_does_not_compile` for
@@ -1221,8 +1221,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     all four launchers instead of inferring three.
   - Decision 7, calibration (2026-12-26): the committed ubuntu classes
     stay in force and the grouping figure moves to the sibling item
-    `draft-pve89h`, as recommended; placement reads only the
-    probe.
+    `draft-pve89h` (promoted to PP-1100 on 2026-12-29), as recommended;
+    placement reads only the probe.
   - Decision 8, the macro defining `TEST_LOOPBACK_MARKER` unnamed at the
     call site (2026-12-26): accepted as a residual, as recommended; the
     launcher's `tracing::warn!` needs the name and the seam's structural
@@ -1298,9 +1298,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   decision and why.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
-  binaries", which blocks PP-1022; and `draft-pve89h`, "Group
-  runner speed calibration on a compile-heavy figure", coordinated with
-  PP-1065, which does not, and which takes over PP-1022's calibration
+  binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on
+  2026-12-29), "Group runner speed calibration on a compile-heavy figure",
+  coordinated with PP-1065, which does not, and which takes over PP-1022's calibration
   criterion, so PP-1022 closes without waiting on it. Both are local drafts under provisional IDs:
   Linear was unreachable when they were raised, and `/sync-work-items`
   promotes them onto tracker keys, which replace these IDs here.

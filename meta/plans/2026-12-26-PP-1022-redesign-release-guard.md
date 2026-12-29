@@ -523,10 +523,10 @@ decision 4 to be solved fully together with decision 6.
 - [x] The sibling items raised under PP-1014, related to PP-1022, and
       reviewed to ready: `draft-r8d055`, "Share the test-loopback seam
       across the seamed binaries", which blocks PP-1022 (review 1, pass
-      2, COMMENT); and `draft-pve89h`, "Group runner speed calibration on
-      a compile-heavy figure", which does not block PP-1022 and takes
-      over its calibration criterion (review 1, pass 4, COMMENT). Both
-      named in the design note.
+      2, COMMENT); and `draft-pve89h` (promoted to PP-1100 on 2026-12-29),
+      "Group runner speed calibration on a compile-heavy figure", which
+      does not block PP-1022 and takes over its calibration criterion
+      (review 1, pass 4, COMMENT). Both named in the design note.
 - [x] Phase 4's TDD step and 5.2 amended from the seam item's review:
       the structural test's fixtures cover a missing `declare!`, a wrong
       infix and a marker static in a submodule, and the canary's

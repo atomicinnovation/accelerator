@@ -86,6 +86,6 @@ Whether PP-1088, PP-1089, PP-1090 and PP-1092 share one vocabulary for
 unattended runs is left to refinement; PP-1092's open questions say to settle
 it before any of them is planned.
 
-The run was targeted, so `draft-pve89h`, which is also in
-`meta/work/drafts/`, was left as a draft and not pushed. Only documentation
-and sync state change; no code is touched.
+The run was targeted, so `draft-pve89h` (promoted to PP-1100 on 2026-12-29),
+which is also in `meta/work/drafts/`, was left as a draft and not pushed. Only
+documentation and sync state change; no code is touched.
