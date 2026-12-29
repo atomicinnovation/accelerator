@@ -1872,3 +1872,21 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: none; a later catch-all that never re-raises is flagged.
 - **Enforced at**: `.claude/hooks/ruff.toml` — `"skill_script_gate.py" = ["INP001"]`
 - **Pinned by**: none; `mise run check` passes without the ignore.
+
+### D22: Choose the kit's notations through `DIAGRAM_KIT_NOTATIONS`, and refuse any unknown option
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep `--notations DIR`, which `require`s every `DIR/draw-*/notation.js`
+  - drop the option but keep ignoring words the script does not know
+- **Why**: the user's answer to Q5; an argument must never name code a
+  skill script loads, and the gate refuses an inline assignment prefix, so
+  a model cannot set the variable unprompted. A script that ignored
+  `--notations` would quietly draw with the kit's own notations instead of
+  saying the option is gone.
+- **Cost**: a caller that relied on an ignored extra option now exits 2.
+- **Enforced at**: `.claude/skills/diagram-kit/bin/diagram.js` — `const chosen = process.env.DIAGRAM_KIT_NOTATIONS;`
+- **Pinned by**:
+  - `.claude/skills/diagram-kit/tests/options.test.js::render refuses a notations directory named on the command line`
+  - `.claude/skills/diagram-kit/tests/options.test.js::the fixture notations are chosen through DIAGRAM_KIT_NOTATIONS`

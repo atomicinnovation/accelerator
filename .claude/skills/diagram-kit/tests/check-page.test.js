@@ -16,7 +16,7 @@ const needsChrome = { skip: chromePath() ? false : 'needs Chrome or Chromium' };
 function page(change = html => html) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-check-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(SPEC));
-  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html', '--notations', NOTATIONS], { cwd: dir, encoding: 'utf8' });
+  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html'], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: NOTATIONS } });
   assert.equal(built.status, 0, built.stderr);
   const file = path.join(dir, 'out.html');
   fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
@@ -71,7 +71,7 @@ const WORDS = { id: 'w1', kind: 'words', title: 'Two words', words: ['one', 'two
 function selfDrawnPage(change = html => html) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-check-'));
   fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(WORDS));
-  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html', '--notations', NOTATIONS], { cwd: dir, encoding: 'utf8' });
+  const built = spawnSync('node', [CLI, 'render', 'spec.json', '--out', 'out.html'], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: NOTATIONS } });
   assert.equal(built.status, 0, built.stderr);
   const file = path.join(dir, 'out.html');
   fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));

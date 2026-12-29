@@ -14,7 +14,7 @@ function workdir(spec = SPEC) {
   fs.writeFileSync(path.join(dir, 'spec.json'), typeof spec === 'string' ? spec : JSON.stringify(spec));
   return dir;
 }
-const run = (dir, ...args) => spawnSync('node', [CLI, ...args, '--notations', NOTATIONS], { cwd: dir, encoding: 'utf8' });
+const run = (dir, ...args) => spawnSync('node', [CLI, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIAGRAM_KIT_NOTATIONS: NOTATIONS } });
 
 test('checking a sound diagram succeeds quietly', () => {
   const result = run(workdir(), 'check', 'spec.json');

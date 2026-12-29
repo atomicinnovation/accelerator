@@ -59,7 +59,7 @@ test('the bundle needs nothing a browser lacks', () => {
 });
 
 test('the command line writes the bundle', () => {
-  const printed = spawnSync('node', [CLI, 'bundle', '--notations', FIXTURES], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const printed = spawnSync('node', [CLI, 'bundle'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, DIAGRAM_KIT_NOTATIONS: FIXTURES } });
 
   assert.equal(printed.status, 0, printed.stderr);
   assert.equal(printed.stdout, browserBundle(FIXTURES));
