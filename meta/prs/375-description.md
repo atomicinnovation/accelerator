@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/375"
 pr_number: 375
 tags: ["build-system", "design-automation", "performance", "tests"]
-revision: "ae2275afec383248e959ec687eed17559ecd5c79"
+revision: "fcfcf11beebbbd3d1682465417e37ed462ea08a3"
 repository: "accelerator"
-last_updated: "2026-12-29T23:42:08+00:00"
+last_updated: "2026-12-29T23:52:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -85,4 +85,5 @@ The burst stays under 2.5 s on each OS. At three times the per-daemon CPU, to al
 - **`browser-warm-up.test.js` takes 11.5 s run alone, not the plan's ≈8 s.** Its top-level describes run one after another, so the two new describes add their time. It stays below the slow-first-launch suite's 14.2 s.
 - **The pair case now trusts that no contended fast launch reaches 5 s** (D18), the same allowance every bound in these suites trusts.
 - **The entry point's mutation margin is at least 947 ms.** Its real load under the full lane measured 2–3 ms in five runs.
+- **The first review** (`meta/reviews/prs/375-review-1.md`, verdict COMMENT) led to three fixes. The lane's concurrency test now discovers more suites than the floor, so a concurrency taken from the floor constant fails it. The forked-daemon fixture's state dirs take a `forked-daemon-` prefix. The README states the burst threshold itself. Six findings change the design and wait on the user, so their threads stay open: a concurrency cap or lane ordering for the burst under co-tenancy, the pair case's threshold (D18), shared protocol commands (D14), a shared warm-up supervision helper (D19), and the pair case's describe wording.
 - **Still open on the item:** the CI criteria above and the post-merge observation (the next 20 `test-unit` jobs per OS).
