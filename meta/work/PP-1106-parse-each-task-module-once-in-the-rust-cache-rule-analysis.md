@@ -206,6 +206,11 @@ Out of scope:
   criterion is met by the existing comparison: 141 compared, 0 differ,
   independently of order, and identical in order too under
   `PYTHONHASHSEED=0`.
+- 2026-12-29, the user decided (the shared reset point, option A): the
+  per-root `call_graph` cache enrols in the same registry as the
+  per-source memos, so one `forget_per_source_memos()` call resets every
+  store; the helper keeps the name and signature chosen in Q4, and the
+  `parses` fixture no longer clears `call_graph` by hand.
 
 ## Dependencies
 
