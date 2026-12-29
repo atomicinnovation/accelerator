@@ -13,7 +13,7 @@ priority: "medium"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1022", "work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1065", "work-item:PP-1068"]
 tags: ["build-system", "performance", "design-automation", "tests"]
-last_updated: "2026-12-29T17:46:00+00:00"
+last_updated: "2026-12-29T18:43:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -258,6 +258,25 @@ Out of scope:
 
 - None. The classification is a deliverable (Requirement 2), not an
   open decision.
+
+## Decisions
+
+- 2026-12-29: the user decided that `supervised-daemon.test.js`'s
+  `DEADLINE_MS` and `daemon-lifetime.test.js`'s idle budgets count as
+  margins, so they are not shortened.
+- 2026-12-29: the coordinator decided to convert only
+  `browser-warm-up.test.js`'s three controllable cases; the other
+  controllable cases stay on real time, since splitting the slow files
+  reaches the goal.
+- 2026-12-29: the coordinator decided that about 70 daemons starting
+  together is a risk to watch in CI, recorded as such rather than
+  designed away.
+- 2026-12-29: the user decided that "the floors stay as they are" means
+  "are not weakened": `_EXPECTED_DESIGN_AUTOMATION_SUITES` rises with each
+  split (17 → 21) and the case floor stays at 231.
+- 2026-12-29: the user decided to add
+  `test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`,
+  so the suite floor equals the number of suite files in the tree.
 
 ## Dependencies
 

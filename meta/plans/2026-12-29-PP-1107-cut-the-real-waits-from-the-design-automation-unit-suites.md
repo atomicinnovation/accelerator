@@ -581,3 +581,90 @@ CI comparison.)
 - Research: `meta/research/codebase/2026-12-29-PP-1107-design-automation-unit-suite-real-waits.md`
 - PP-1080 plan: `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Lane: `tasks/test/unit.py:131-177`; argv tests: `tests/unit/tasks/test_cargo_and_node_lanes.py:583-662`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Count `DEADLINE_MS` and the idle budgets as margins
+
+2026-12-29: the user decided that `supervised-daemon.test.js`'s
+`DEADLINE_MS` and `daemon-lifetime.test.js`'s idle budgets count as
+margins; they are not shortened.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the loose reading, under which neither names the
+  allowance and about a dozen more cases are controllable
+- **Why**: each is the only guard on a phase completing under contention.
+- **Cost**: a few seconds stay in suites that no longer set the lane's
+  wall time once split.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `` `DEADLINE_MS` and `daemon-lifetime.test.js`'s idle budgets count as ``
+- **Pinned by**: none: a classification record
+
+### D2: Convert only `browser-warm-up`'s three controllable cases
+
+2026-12-29: the coordinator decided to convert only `browser-warm-up`'s
+three controllable cases; the other controllable cases stay on real time,
+since splitting reaches the goal.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a further phase or item converting the off-path
+  controllable cases for their own sake
+- **Why**: PP-1107's Requirement 4 converts only in the suite that sets
+  the lane's wall time; after the splits that is the slow-first-launch
+  suite.
+- **Cost**: per-suite local time stays where it is for `daemon-lifetime`,
+  `supervised-daemon`, `daemon` and `daemon-test-declaration`.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `` `browser-warm-up.test.js`'s three controllable cases; the other ``
+- **Pinned by**: none: a scope record
+
+### D3: Watch the larger start-up burst in CI as a risk
+
+2026-12-29: the coordinator decided that about 70 daemons starting
+together is a risk to watch in CI, recorded as such.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: cap the concurrency below the suite count up front
+- **Why**: the suites mostly sleep; the burst sizing, the per-phase
+  contention evidence, the final-code runs and the post-merge observation
+  test it, and a margin-bound failure reverts the phase.
+- **Cost**: a contention flake may surface only in CI, after a phase lands.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `together is a risk to watch in CI, recorded as such rather than`
+- **Pinned by**: none: a risk record
+
+### D4: The suite floor rises with each split; the case floor stays
+
+2026-12-29: the user decided that "the floors stay as they are" means
+"are not weakened": `_EXPECTED_DESIGN_AUTOMATION_SUITES` rises with each
+split (17 → 21) and the case floor stays at 231.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the suite floor at 17
+- **Why**: a split file that goes missing must fail the lane.
+- **Cost**: every split edits the floor in the same change.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `split (17 → 21) and the case floor stays at 231.`
+- **Pinned by**: none until the first split raises the floor
+
+### D5: The suite floor equals the number of suite files
+
+2026-12-29: the user decided to add
+`test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`
+(the suite floor equals the number of suite files).
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep only the refusal test, which pins the behaviour
+  but not the value
+- **Why**: raising the floor at each split then has a red step, and
+  nothing else pins its value.
+- **Cost**: the floor's convention changes from "at least, bumped by
+  hand" to "equal to the suites in the tree": adding a suite file means
+  bumping the floor in the same change.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `so the suite floor equals the number of suite files in the tree.`
+- **Pinned by**: none until Phase 2 adds the test
