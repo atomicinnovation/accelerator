@@ -164,15 +164,17 @@ class SkillScriptRun:
         self, places: ProtectedPlaces, cwd: Path
     ) -> bool:
         for value in self.argument_values():
-            resolved = resolved_against(cwd, value)
-            if places.reached_by(resolved):
-                return True
-            if ClaudeCodeFile.is_named_in(value, resolved):
-                return True
             if passes_a_link_named_like_claude(cwd / value):
                 return True
-            if SelfRunningFile.is_named_in(value, resolved):
+            resolved = Path(os.path.realpath(cwd / value))
+            joined = Path(os.path.normpath(cwd / value))
+            if places.reached_by(resolved) or places.spelt_in(joined):
                 return True
+            for reading in (resolved, joined):
+                if ClaudeCodeFile.is_named_in(value, reading):
+                    return True
+                if SelfRunningFile.is_named_in(value, reading):
+                    return True
         return False
 
     def argument_values(self) -> tuple[str, ...]:
@@ -230,10 +232,6 @@ def is_short_option(word: str) -> bool:
     return len(word) >= 2 and word[0] == "-" and word[1] != "-"
 
 
-def resolved_against(cwd: Path, value: str) -> Path:
-    return Path(os.path.realpath(cwd / value))
-
-
 @dataclass(frozen=True)
 class SkillScript:
     real_path: Path
@@ -279,15 +277,21 @@ def identity_of(path: Path) -> FileIdentity:
 class ProtectedPlace:
     path: Path
     with_everything_below: bool
-    identity: FileIdentity | None
+    existing_ancestor: FileIdentity | None
+    names_below_it: tuple[str, ...]
 
     @classmethod
     def at(cls, path: Path, *, with_everything_below: bool) -> ProtectedPlace:
         real_path = Path(os.path.realpath(path))
+        for ancestor in (real_path, *real_path.parents):
+            identity = existing_identity_of(ancestor)
+            if identity is not None:
+                break
         return cls(
             path=real_path,
             with_everything_below=with_everything_below,
-            identity=existing_identity_of(real_path),
+            existing_ancestor=identity,
+            names_below_it=casefolded_parts(real_path.relative_to(ancestor)),
         )
 
     def holds(self, resolved: Path) -> bool:
@@ -296,6 +300,15 @@ class ProtectedPlace:
         if self.with_everything_below:
             return spelling[: len(place)] == place
         return spelling == place
+
+    def holds_below(
+        self, identity: FileIdentity, names: tuple[str, ...]
+    ) -> bool:
+        if identity != self.existing_ancestor:
+            return False
+        if self.with_everything_below:
+            return names[: len(self.names_below_it)] == self.names_below_it
+        return names == self.names_below_it
 
 
 def casefolded_parts(path: Path) -> tuple[str, ...]:
@@ -323,9 +336,10 @@ class ProtectedPlaces:
         )
 
     def reached_by(self, resolved: Path) -> bool:
-        if any(place.holds(resolved) for place in self.places):
-            return True
-        return self.reached_by_identity(resolved)
+        return self.spelt_in(resolved) or self.reached_by_identity(resolved)
+
+    def spelt_in(self, path: Path) -> bool:
+        return any(place.holds(path) for place in self.places)
 
     def reached_by_identity(self, resolved: Path) -> bool:
         for ancestor in (resolved, *resolved.parents):
@@ -335,11 +349,8 @@ class ProtectedPlaces:
                 continue
             except OSError:
                 return True
-            if any(
-                place.identity == identity
-                and (place.with_everything_below or ancestor == resolved)
-                for place in self.places
-            ):
+            names = casefolded_parts(resolved.relative_to(ancestor))
+            if any(place.holds_below(identity, names) for place in self.places):
                 return True
         return False
 

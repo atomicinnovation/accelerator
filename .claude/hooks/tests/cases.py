@@ -857,7 +857,7 @@ PROTECTED_TREE_IDENTITY = (
             "an argument outside .claude beside a symlink loop",
             Link("{project}/loop", "{project}/loop"),
         ),
-        "a path through a symlink loop",
+        "a path through a symlink loop, which cannot be resolved or examined",
         "{project}/loop/x",
     ),
     replace(
@@ -1127,6 +1127,34 @@ OUTSIDE_THROUGH_AN_UNNAMED_LINK = outside_beside(
 )
 
 
+MOST_LINKS_FOLLOWED = 40
+
+
+def link_chain(length: int) -> tuple[Step, ...]:
+    return (
+        Directory("{project}/out"),
+        *(
+            Link(f"{{project}}/chain/link-{index}", f"link-{index + 1}")
+            for index in range(length - 1)
+        ),
+        Link(f"{{project}}/chain/link-{length - 1}", "{project}/out"),
+    )
+
+
+LINK_CHAIN_AT_THE_LIMIT = allowed_arguments(
+    "a path through a chain of as many links as the walk follows",
+    "{project}/chain/link-0/x",
+    layout=(*ALLOWED_BASELINE.layout, *link_chain(MOST_LINKS_FOLLOWED)),
+)
+
+
+LOCKED_FOLDER_OUTSIDE = outside_beside(
+    "an argument outside .claude beside a folder the gate cannot search",
+    Directory("{project}/locked/sub"),
+    Unsearchable("{project}/locked"),
+)
+
+
 CLAUDE_DIRECTORY_LINK_NAMED = (
     NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
     refused_arguments(
@@ -1169,7 +1197,45 @@ CLAUDE_DIRECTORY_LINK_NAMED = (
         "a path through a chain of links that passes a nested .claude symlink",
         "{project}/hop/s/scripts/planted.py",
     ),
+    refused_arguments(
+        NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
+        "a path that climbs out of a missing folder into a link to a nested "
+        ".claude symlink",
+        "{project}/missing/../workspaces/w/cfg/x",
+    ),
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a link that climbs to a link "
+            "to a nested .claude symlink",
+            NESTED_CLAUDE_TARGET,
+            NESTED_CLAUDE_LINK,
+            Link(
+                "{project}/workspaces/w/cfg", "{project}/workspaces/w/.claude"
+            ),
+            Link("{project}/out/up", "../workspaces/w/cfg"),
+        ),
+        "a path through a link whose target climbs to a nested .claude symlink",
+        "{project}/out/up/skills/x",
+    ),
     OUTSIDE_THROUGH_AN_UNNAMED_LINK,
+    LINK_CHAIN_AT_THE_LIMIT,
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a chain of one link more than "
+            "the walk follows",
+            *link_chain(MOST_LINKS_FOLLOWED + 1),
+        ),
+        "a path through a chain of one link more than the walk follows",
+        "{project}/chain/link-0/x",
+    ),
+    replace(
+        refused_arguments(
+            LOCKED_FOLDER_OUTSIDE,
+            "a path that climbs out of a folder the gate cannot search",
+            "{project}/locked/sub/../../meta/x",
+        ),
+        precondition=Precondition.NOT_ROOT,
+    ),
 )
 
 
@@ -1210,6 +1276,14 @@ HOME_CLAUDE_FILES = outside_beside(
 )
 
 
+HOME_CLAUDE_ELSEWHERE = outside_beside(
+    "an argument outside the home directory's .claude, a symlink elsewhere",
+    Directory("{home}/dotfiles/claude"),
+    Link("{home}/.claude", "{home}/dotfiles/claude"),
+    arguments="--out={home}/dotfiles/other",
+)
+
+
 CLAUDE_CODE_FILES = (
     NOTES_OUTSIDE,
     *(
@@ -1220,6 +1294,13 @@ CLAUDE_CODE_FILES = (
             "at the project's top": f"--out={{project}}/{spelling}",
             "in a folder of the project": f"--out={{project}}/meta/{spelling}",
             "named relatively": f"--out={spelling}",
+        }.items()
+    ),
+    *(
+        refused_arguments(NOTES_OUTSIDE, f".claude.json {where}", value)
+        for where, value in {
+            "in a folder of the project": "--out={project}/meta/.claude.json",
+            "named relatively": "--out=.claude.json",
         }.items()
     ),
     LINK_TO_PROJECT_CLAUDE_FILES,
@@ -1266,6 +1347,12 @@ CLAUDE_CODE_FILES = (
         "a hard link by another name to the home directory's .claude.json",
         "{home}/out/state-copy",
     ),
+    HOME_CLAUDE_ELSEWHERE,
+    refused_arguments(
+        HOME_CLAUDE_ELSEWHERE,
+        "a path inside the home directory's .claude, a symlink elsewhere",
+        "--out={home}/dotfiles/claude/settings.json",
+    ),
     refused_arguments(
         HOME_CLAUDE_FILES,
         "a path through a symlink by another name into the home directory's "
@@ -1293,6 +1380,21 @@ LINKS_TO_GLOBAL_CONFIGURATION = outside_beside(
     Link("{home}/out/gitconfig", "{home}/.gitconfig"),
     HardLink("{home}/out/gitconfig-copy", "{home}/.gitconfig"),
     Link("{home}/out/jj", "{home}/.config/jj"),
+)
+
+
+LINKED_CONFIG_FOLDER = outside_beside(
+    "a config file beside a ~/.config folder linked into dotfiles",
+    Directory("{home}/dotfiles/nvim"),
+    Link("{home}/.config/nvim", "{home}/dotfiles/nvim"),
+    arguments="--out={home}/.config/nvim/../other/config",
+)
+
+
+GIT_CONFIG_FOLDER_WITHOUT_ITS_FILE = outside_beside(
+    "another file in ~/.config/git, spelt through the data volume's firmlink",
+    Directory("{home}/.config/git"),
+    arguments="--out={data_volume_home}/.config/git/ignore",
 )
 
 
@@ -1332,6 +1434,35 @@ GLOBAL_CONFIGURATION = (
         LINKS_TO_GLOBAL_CONFIGURATION,
         "a path through a symlink by another name into ~/.config/jj",
         "{home}/out/jj/config.toml",
+    ),
+    *(
+        allowed_arguments(
+            f"a config file named under a {kind} XDG_CONFIG_HOME, which "
+            "is ignored",
+            "--out={gate_directory}/xdg/git/config",
+            environment={"XDG_CONFIG_HOME": value},
+        )
+        for kind, value in {"relative": "xdg", "empty": ""}.items()
+    ),
+    LINKED_CONFIG_FOLDER,
+    refused_arguments(
+        LINKED_CONFIG_FOLDER,
+        "~/.config/git/config named by climbing out of a linked ~/.config "
+        "folder, as a script's lexical join would",
+        "--out={home}/.config/nvim/../git/config",
+    ),
+    replace(
+        GIT_CONFIG_FOLDER_WITHOUT_ITS_FILE,
+        precondition=Precondition.FIRMLINKED,
+    ),
+    replace(
+        refused_arguments(
+            GIT_CONFIG_FOLDER_WITHOUT_ITS_FILE,
+            "~/.config/git/config not yet written, spelt through the data "
+            "volume's firmlink",
+            "--out={data_volume_home}/.config/git/config",
+        ),
+        precondition=Precondition.FIRMLINKED,
     ),
 )
 

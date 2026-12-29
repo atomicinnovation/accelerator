@@ -79,6 +79,7 @@ class SkillProject:
         self.other_directory = base / "other-project"
         self.spaced_directory = base / "skill project"
         self.home = base / "home"
+        self.gate_directory = base / "gate-working-directory"
         self.directory.mkdir()
         self.home.mkdir()
         self.unsearchable: list[Path] = []
@@ -113,6 +114,10 @@ class SkillProject:
             "spaced_project": self.spaced_directory,
             "alias": self.alias,
             "home": self.home,
+            "gate_directory": self.gate_directory,
+            "data_volume_home": Path(
+                FIRMLINKED_DATA_VOLUME + os.path.realpath(self.home)
+            ),
             "data_volume": self.data_volume_spelling,
         }
 
@@ -299,9 +304,8 @@ def gate_file() -> Path:
 
 @pytest.fixture
 def gate(skill_project, tmp_path) -> Gate:
-    own_directory = tmp_path / "gate-working-directory"
-    own_directory.mkdir()
-    return Gate(skill_project, own_directory)
+    skill_project.gate_directory.mkdir()
+    return Gate(skill_project, skill_project.gate_directory)
 
 
 @pytest.fixture
