@@ -3190,17 +3190,30 @@ async function reloadProbe(cdp, page) {
   };
 }
 
-async function captureWholePage(cdp, file) {
+const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;
+
+function shotPath(directory, name) {
+  const plain = typeof name === 'string' && PLAIN_FILE_NAME.test(name) && name !== '.' && name !== '..';
+  return plain ? path.join(directory, name) : null;
+}
+
+async function captureWholePage(cdp, directory, name) {
+  const file = shotPath(directory, name);
+  if (!file) return false;
   const { result: { cssContentSize: size } } = await cdp.send('Page.getLayoutMetrics');
   for (const tile of tilesOf(size)) {
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: tile.clip });
     fs.writeFileSync(`${file}${tile.name}.png`, Buffer.from(shot.result.data, 'base64'));
   }
+  return true;
 }
 
-async function captureViewport(cdp, file) {
+async function captureViewport(cdp, directory, name) {
+  const file = shotPath(directory, name);
+  if (!file) return false;
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(`${file}.png`, Buffer.from(shot.result.data, 'base64'));
+  return true;
 }
 
 async function main() {
@@ -3209,7 +3222,7 @@ async function main() {
   if (!chrome) { console.log(JSON.stringify({ skipped: 'no Chrome or Chromium found; set CHROME' })); return; }
   const page = path.resolve(options.page);
   const cdp = await devtools(chrome);
-  const report = { page, routes: {}, overflow: [], errors: cdp.errors };
+  const report = { page, routes: {}, overflow: [], refusedShots: [], errors: cdp.errors };
   try {
     await cdp.send('Runtime.enable');
     const viewport = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 500 });
@@ -3227,7 +3240,7 @@ async function main() {
       report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, standIns: document.querySelectorAll('.skeleton, [aria-busy="true"]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length, ${HEADINGS_OVER_NOTHING} })`);
       if (options.shots) {
         const capture = figureViews.includes(route) ? captureWholePage : captureViewport;
-        await capture(cdp, path.join(options.shots, route));
+        if (!(await capture(cdp, options.shots, route))) report.refusedShots.push(route);
       }
     }
     report.pending = await cdp.evaluate(PENDING_PROBE);
@@ -3310,7 +3323,7 @@ async function main() {
     if (options.shots) {
       await cdp.evaluate("location.hash = 'overview'");
       await sleep(500);
-      await captureViewport(cdp, path.join(options.shots, 'overview-phone'));
+      await captureViewport(cdp, options.shots, 'overview-phone');
     }
   } finally {
     await cdp.close();
@@ -3448,10 +3461,12 @@ async function main() {
   const returnMark = report.returnMark || {};
   const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.refusedShots.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
 }
 
-main().catch(error => { console.error(error); process.exitCode = 2; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 2; });
+
+module.exports = { shotPath };

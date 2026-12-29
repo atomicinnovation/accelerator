@@ -1925,9 +1925,12 @@ written; the numbered entries after them are kept by implement-plan.
   refused and reported, and the check fails, so nothing is silently renamed.
 - **Cost**: a drawing whose id holds any other character gets no picture,
   and its page fails the check.
-- **Enforced at**: `.claude/skills/diagram-kit/tools/check-page.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
+- **Enforced at**:
+  - `.claude/skills/diagram-kit/tools/check-page.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
+  - `.claude/skills/explore-pr/scripts/smoke.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::a drawing id that is not a plain file name names no picture`
+  - `.claude/skills/explore-pr/tests/smoke-options.test.js::a route built from a hostile chapter id names no picture`
   - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name is reported, and no picture is written for it`
 
 ### D25: Follow no symlink below the workspace when exporting a pull request's files
