@@ -11,10 +11,11 @@ status: "ready"
 kind: "task"
 priority: "medium"
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T20:59:19+00:00"
+last_updated: "2026-12-29T21:17:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1102", "work-item:PP-1109"]
+relates_to: ["work-item:PP-916", "work-item:PP-1097", "work-item:PP-1086", "work-item:PP-1087", "work-item:PP-1088", "work-item:PP-1089", "work-item:PP-1090", "work-item:PP-1091", "work-item:PP-1092", "work-item:PP-1093", "work-item:PP-1094"]
 ---
 # PP-1103: Trial the Orchestration Skills End to End
 
@@ -28,9 +29,9 @@ blocked_by: ["work-item:PP-1102", "work-item:PP-1109"]
 Run the five orchestration skills end to end on a small set of real work items
 in this repository, once three changes are on `main`: the skills as a first
 version (PP-1102), the skill-script gating hook (PP-1098), and the first round
-of user feedback (PP-1109). The trial has five purposes: it is the first
-time the five skills (`orchestrate-work`, the coordinator; `advance-work-item`,
-the step runner; `land-pr`; `report-progress`; `create-decision-journal`) run
+of user feedback (PP-1109). The trial has five purposes: it is the first time
+the five skills (`orchestrate-work`, the coordinator; `advance-work-item`, the
+step runner; `land-pr`; `report-progress`; `create-decision-journal`) run
 together; it checks in a live run the four rules the feedback added; it checks
 that the gating hook lets later-turn script calls run without a permission
 prompt; it exercises the run's continuity across a compaction and a hand-over;
@@ -42,11 +43,13 @@ below fails.
 ## Context
 
 The five skills are project skills in `.claude/skills/`; their terms (run,
-coordinator, compaction hook, hand-over, step report, decision journal, settled,
-scope resolution, set-up interview, state file, run directory, and, once PP-1098
-and PP-1109 land, gating hook, added item, deferral and draft sync) are
-defined in `.claude/skills/orchestrate-work/reference/glossary.md`, and their
-pipeline steps (`W1`, `W2` and the rest) in
+coordinator, compaction hook, gating hook, hand-over, step report, decision
+journal, settled, state file, run directory, and, once PP-1109 lands, added
+item, deferral and draft sync) are defined in
+`.claude/skills/orchestrate-work/reference/glossary.md`; scope resolution in
+`scheduling.md` ("Resolving the scope") and the set-up interview in
+`orchestrate-work/reference/set-up-interview.md`; and their pipeline steps
+(`W1`, `W2` and the rest) in
 `.claude/skills/advance-work-item/reference/steps.md`. Their scripts are unit
 tested, but no run has taken work items from the queue through to merged pull
 requests.
@@ -60,18 +63,18 @@ later-turn call, for every criterion, finding category and count here. Which
 skill grants a sibling skill's script is for the plan to decide, from the gating
 hook's documented scope.
 
-The skills' owner then gave a first round of feedback, which PP-1109 builds
-into the skills as four rules: (R1) work items change only through the
-accelerator work-item skills (`/create-work-item`, `/update-work-item`,
-`/refine-work-item`, `/sync-work-items`); (R2) an item with a draft ID (one
-starting `draft-`) is synced to the tracker before any branch, pull request or
-meta document is named after it; (R3) every decision put to the user (any
-coordinator or subagent output asking the user to choose or confirm, set-up
-interview questions included, Claude Code's permission prompts excluded) shows a
-summary of its target, the context, the problem, the options with their
-trade-offs and a recommendation; and (R4) every item added during the run is
-settled in it unless the user defers it to a future run. This trial is the first
-run that exercises those rules.
+The skills' owner then gave a first round of feedback, which PP-1109 builds into
+the skills as four rules: (R1) work items change only through the accelerator
+work-item skills (`/create-work-item`, `/update-work-item`, `/refine-work-item`,
+`/sync-work-items`); (R2) an item with a draft ID (one starting `draft-`) is
+synced to the tracker before any branch, pull request or meta document is named
+after it; (R3) every decision put to the user (any coordinator or subagent
+output asking the user to choose or confirm, set-up interview questions
+included, Claude Code's permission prompts excluded) shows a summary of its
+target, the context, the problem, the options with their trade-offs and a
+recommendation; and (R4) every item added during the run is settled in it unless
+the user defers it to a future run. This trial is the first run that exercises
+those rules.
 
 ## Requirements
 
@@ -96,8 +99,8 @@ run that exercises those rules.
   which settings sources and launch options the `permissions.allow` checks
   cover; what counts as a decision showing each of the five elements; and what
   signals a `report-progress` render's error. The plan is written after PP-1098
-  and PP-1109 have merged. The trial note follows the plan; a departure
-  from it is recorded as an external finding.
+  and PP-1109 have merged. The trial note follows the plan; a departure from it
+  is recorded as an external finding.
 - **Preconditions,** checked before the run starts, with their evidence recorded
   in the trial note; if any fails, the run does not start:
   - PP-1102, PP-1098 and PP-1109 are merged, and the trial workspace's
@@ -325,8 +328,8 @@ None. The owner chooses the starting items in the set-up interview.
 ## References
 
 - Related: PP-1098 (skill-script gating hook, branch
-  `PP-1098-skill-script-gate`), PP-1102 (the skills as a first version),
-  PP-1109 (the first round of user feedback), PP-916, PP-1097
+  `PP-1098-skill-script-gate`), PP-1102 (the skills as a first version), PP-1109
+  (the first round of user feedback), PP-916, PP-1097
 - Glossary: `.claude/skills/orchestrate-work/reference/glossary.md`
 
 ## Decision Log
