@@ -395,3 +395,67 @@ def test_the_reading_pass_brief_carries_the_registers_decisions():
     assert "content/design.json" in brief
     assert "carry" in brief
     assert "as the chapter's `abstractions` and `decisions`" not in brief
+
+
+SCRIPT_COMMAND = re.compile(r"(?:(\w+) )?\{skill dir\}/scripts/[\w-]+\.py")
+DIRECTORY_CHANGE = re.compile(r"(^|[\s`;&|(])cd\s")
+PERMITTED_SCRIPT_RULE = "  - Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)"
+
+
+def commands_the_rule_does_not_permit(text):
+    return [
+        found.group(0)
+        for found in SCRIPT_COMMAND.finditer(text)
+        if found.group(1) != "python3"
+    ]
+
+
+def directory_changes(text):
+    return [line for line in text.splitlines() if DIRECTORY_CHANGE.search(line)]
+
+
+def test_a_script_command_without_python3_is_one_the_rule_does_not_permit():
+    text = "Run `{skill dir}/scripts/build.py {workspace}` then\n"
+    text += "`python3 {skill dir}/scripts/passages.py {workspace}`."
+
+    assert commands_the_rule_does_not_permit(text) == [
+        "{skill dir}/scripts/build.py"
+    ]
+
+
+def test_a_cd_inline_chained_or_on_its_own_changes_the_directory():
+    lines = [
+        "Run `cd /tmp && python3 {skill dir}/scripts/build.py`.",
+        "cd /tmp",
+        "python3 {skill dir}/scripts/build.py {workspace}",
+        "A decade of code does not count.",
+    ]
+
+    assert directory_changes("\n".join(lines)) == lines[:2]
+
+
+def test_every_script_command_has_the_form_its_permission_rule_matches():
+    texts = [document.read_text() for document in DOCUMENTS]
+
+    assert PERMITTED_SCRIPT_RULE in (SKILL / "SKILL.md").read_text()
+    assert any(SCRIPT_COMMAND.search(text) for text in texts)
+    assert [
+        command
+        for text in texts
+        for command in commands_the_rule_does_not_permit(text)
+    ] == []
+
+
+def test_no_document_changes_the_working_directory():
+    assert [
+        f"{document.name}: {line.strip()}"
+        for document in DOCUMENTS
+        for line in directory_changes(document.read_text())
+    ] == []
+
+
+def test_scripts_run_from_a_working_directory_inside_the_repository():
+    skill = " ".join((SKILL / "SKILL.md").read_text().split())
+    rule = "Run every script from a working directory inside the repository"
+
+    assert rule in skill
