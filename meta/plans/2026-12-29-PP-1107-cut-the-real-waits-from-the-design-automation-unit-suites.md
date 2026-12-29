@@ -395,15 +395,15 @@ between files.
 
 #### Automated Verification:
 
-- [ ] The argv test expects `--test-concurrency=20` and passes
-- [ ] Both files pass alone; `browser-warm-up-slow-first-launch.test.js` runs alone in
+- [x] The argv test expects `--test-concurrency=20` and passes
+- [x] Both files pass alone; `browser-warm-up-slow-first-launch.test.js` runs alone in
       about 15 s
-- [ ] The lane passes with 231 cases and 20 suites
+- [x] The lane passes with 231 cases and 20 suites
 - [ ] 20 consecutive local lane runs pass; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] Moves plus import rewrites only; constants and bounds of `:76`,
+- [x] Moves plus import rewrites only; constants and bounds of `:76`,
       `:86`, `:156` untouched
 - [ ] Contention evidence passes; measurement recorded
 
@@ -774,6 +774,25 @@ commit) is still to be taken: it needs the commit pushed.
 - The moved describes run in processes of their own, so nothing of one
   file's process (listeners, timers, module state) reaches another.
 
+`browser-warm-up` split (`browser-warm-up.test.js`,
+`browser-warm-up-slow-first-launch.test.js`, helpers in
+`__fixtures__/warm-up-runner.js`):
+
+- Each slow-first-launch case makes its own `mkdtemp` marker dir through
+  `onARunnerWhoseFirstLaunchIsSlow` and removes it when the case ends, so
+  the first-launch marker is per case and cannot pass between files; the
+  never-returning-launch and entry-point cases make and remove their own
+  scratch dirs and pid logs.
+- Each supervision's state dirs are `mkdtemp`s of its own, made and
+  removed by `superviseDaemons`.
+- Env is passed as a fresh object per runtime resolution or spawn, built
+  from the case's own additions (and `process.env` for the entry point);
+  nothing assigns to `process.env`.
+- Daemon pids are per case, read from the case's own pid log and killed
+  by that case.
+- No module-level state is mutable: the fixture's module scope holds only
+  constants and functions, and so does each suite's.
+
 ### Phase 2: `daemon-lifetime` split
 
 Measured on `33b96b25` ("Split daemon-lifetime's describes into suite
@@ -1034,3 +1053,17 @@ added the test, so every commit passes ruff on its own.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export function fakeBrowserRuntime(env) {`
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export const CASE_TIMEOUT_MS = WARM_UP_DEADLINE_MS + FOLLOWING_TEST_DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;`
 - **Pinned by**: none: a module boundary
+
+### D13: Split `browser-warm-up`'s slow-first-launch describe into a suite file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: nest the file's describes under one concurrent
+  `describe`
+- **Why**: each file runs in its own process, so the moved describe shares
+  no process state with the rest, keeps its full case names, and runs in
+  parallel at the lane's per-file concurrency; the slow first launch no
+  longer waits on the other describes.
+- **Cost**: one more suite file, and the floor rises with it (D4).
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up-slow-first-launch.test.js` — `describe('a runner whose first Chromium launch is slow', { concurrency: true }, () => {`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
