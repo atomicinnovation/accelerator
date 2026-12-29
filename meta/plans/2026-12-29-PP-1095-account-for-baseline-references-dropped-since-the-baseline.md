@@ -1247,3 +1247,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   with its reason" holds only for arguments.
 - **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `and broken.rule in _BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_the_checkout_does_not_hold_is_not_applied`
+
+### D15: A test reads the committed ledger against the committed inventory
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on `measure:check-coverage` runs to catch a
+  malformed entry
+- **Why**: the coverage check needs saved runs and a checkout's history,
+  so it is run by hand; an offline test catches a malformed entry, or an
+  inventory change that strands one, in every lane run.
+- **Cost**: an edit to either file can fail an unrelated change's unit
+  tests until the ledger is put right.
+- **Enforced at**: `tests/unit/tasks/test_experiment_ledger.py` — `def test_the_committed_ledger_reads_with_no_malformed_entry():`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`

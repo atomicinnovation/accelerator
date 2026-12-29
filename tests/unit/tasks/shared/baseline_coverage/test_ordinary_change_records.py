@@ -13,6 +13,7 @@ from tasks.shared.baseline_coverage.ordinary_change_records import (
     OrdinaryChangeRecord,
     parse_ordinary_change_records,
 )
+from tests.unit.tasks.ledger_templates import ordinary_change_example_entry
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
     MACOS,
     TASKS,
@@ -352,3 +353,15 @@ def test_a_named_commit_from_a_record_makes_the_claim_an_argument_would():
     assert result.named_commits() == (
         NamedCommit(OrdinaryChange.REMOVED, reference(UBUNTU_ONE), SHA),
     )
+
+
+def test_the_templates_example_record_parses_with_no_malformed_entry():
+    (result,), malformed = parse_ordinary_change_records(
+        f"## {SECTION}\n\n{ordinary_change_example_entry(SHA)}\n## Next\n",
+        INVENTORY,
+        source=Path("ledger.md"),
+    )
+
+    assert malformed == ()
+    assert result.removed
+    assert result.renamed

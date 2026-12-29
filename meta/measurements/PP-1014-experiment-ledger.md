@@ -3,10 +3,11 @@
 Every iteration of every PP-1014 improvement loop is recorded here: its
 hypothesis, predicted saving and falsifier, the experiment's run IDs per
 arm, the decision with its measured saving and, for a merged change, the
-post-merge comparison. The ledger also records each gate change, each stage
-or loop closed below target, each child abandoned by the user's decision,
-each runner speed calibration, each classifying measure search and each
-runner speed probe check. The comparisons, measured savings and
+post-merge comparison. The ledger also records each gate change, each
+ordinary removal or rename of a baseline test, each stage or loop closed
+below target, each child abandoned by the user's decision, each runner
+speed calibration, each classifying measure search and each runner speed
+probe check. The comparisons, measured savings and
 calibrations come from PP-1020's CI timing tool; this ledger only records
 them.
 
@@ -23,11 +24,16 @@ or `measure:compare-ci` reports. The README's **Failed repetitions**
 holding a set-aside job beside landed repetitions.
 
 Append entries to the section for their kind, copying the kind's template
-below and filling in every field. In a Gate change entry, replace each
-list field's placeholder with nothing and its example with your items, one
-sub-bullet each on a single line however long, every test as its reference
-text and every check as its key text from `PP-1014-baseline-inventory.json`;
-or replace both with `none` after the colon. An Iteration entry may end
+below and filling in every field. In a Gate change or an Ordinary removal
+or rename entry, replace each list field's placeholder with nothing and its
+example with your items, one sub-bullet each on a single line however long,
+every test as its reference text and every check as its key text from
+`PP-1014-baseline-inventory.json`; or replace both with `none` after the
+colon. An Ordinary removal or rename entry names one ordinary commit, one
+that is no CI change, by its full SHA in its Commit field and by its first
+12 characters at the start of its heading, and lists the baseline
+references that commit removed or renamed, each OS's reference on its own.
+An Iteration entry may end
 with notes after its fields, as its template shows: the evidence its
 fields rest on, as a list. A Gate change entry amended after its pull
 request merged carries one dated note above its fields saying when, on
@@ -97,6 +103,20 @@ Notes: <optional; the evidence the fields rest on, as a list>
 - **Baseline checks moved**: <one item a line per destination, `<check
   key> to <pipeline or scheduled workflow file> on <os>`, or none>
   - ubuntu|task|lint:example to runtime-pin-guard.yml on ubuntu
+```
+
+### Ordinary removal or rename
+
+```markdown
+#### <12-character commit>: <commit subject>
+
+- **Commit**: <the commit's full 40-character SHA>
+- **Baseline references removed**: <one item a line, `<reference>`, or
+  none>
+  - test:unit:tasks|ubuntu|tests/unit/tasks/test_example.py::test_one
+- **Baseline references renamed**: <one item a line, `<reference>`, or
+  none>
+  - test:unit:tasks|ubuntu|tests/unit/tasks/test_example.py::test_two
 ```
 
 ### Closure below target
@@ -2359,6 +2379,8 @@ refused as ordinary renames since the merge commit is a CI change.
 - **Lanes removed from a pipeline**: none
 - **Baseline checks removed**: none
 - **Baseline checks moved**: none
+
+## Ordinary removals and renames
 
 ## Closures below target
 

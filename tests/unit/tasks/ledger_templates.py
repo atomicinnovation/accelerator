@@ -32,12 +32,8 @@ def ledger_templates() -> dict[str, str]:
     }
 
 
-def _gate_change_template() -> str:
-    return ledger_templates()["Gate change"]
-
-
-def gate_change_fields() -> dict[str, str]:
-    template = _gate_change_template()
+def _template_fields(kind: str) -> dict[str, str]:
+    template = ledger_templates()[kind]
     starts = [match.start() for match in FIELD.finditer(template)]
     bodies = [
         template[start:end]
@@ -46,11 +42,19 @@ def gate_change_fields() -> dict[str, str]:
     return {FIELD.match(body)["name"]: body for body in bodies}
 
 
-def gate_change_examples() -> dict[str, list[str]]:
+def template_examples(kind: str) -> dict[str, list[str]]:
     return {
         field: ITEM.findall(body)
-        for field, body in gate_change_fields().items()
+        for field, body in _template_fields(kind).items()
     }
+
+
+def gate_change_fields() -> dict[str, str]:
+    return _template_fields("Gate change")
+
+
+def gate_change_examples() -> dict[str, list[str]]:
+    return template_examples("Gate change")
 
 
 def _filled_in(field: str, body: str) -> str:
@@ -60,9 +64,27 @@ def _filled_in(field: str, body: str) -> str:
     return "".join([f"- **{field}**:\n", *(f"  - {e}\n" for e in examples)])
 
 
-def gate_change_example_entry() -> str:
-    template = _gate_change_template()
+def _example_entry(kind: str) -> str:
+    template = ledger_templates()[kind]
     heading = template[: FIELD.search(template).start()]
     return heading + "".join(
-        _filled_in(field, body) for field, body in gate_change_fields().items()
+        _filled_in(field, body)
+        for field, body in _template_fields(kind).items()
     )
+
+
+def gate_change_example_entry() -> str:
+    return _example_entry("Gate change")
+
+
+def ordinary_change_example_entry(commit: str) -> str:
+    entry = _example_entry("Ordinary removal or rename")
+    heading, _, fields = entry.partition("\n")
+    _, _, subject = heading.partition(": ")
+    filled = re.sub(
+        r"^- \*\*Commit\*\*:.*$",
+        f"- **Commit**: {commit}",
+        fields,
+        flags=re.MULTILINE,
+    )
+    return f"#### {commit[:12]}: {subject}\n{filled}"
