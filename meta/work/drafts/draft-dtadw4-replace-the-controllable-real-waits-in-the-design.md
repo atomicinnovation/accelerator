@@ -25,10 +25,12 @@ schema_version: 1
 ## Summary
 
 PP-1107 split the slow design-automation unit suites and shortened only
-`browser-warm-up`'s three controllable waits; about 19 more cases it
-classified as controllable still sleep in real time, because the daemons
-they exercise run in child processes and the daemon and supervisor fix
-several of their durations in code. This task lets the daemon and its
+`browser-warm-up`'s three controllable waits; 21 more cases it
+classified as controllable, and `daemon.test.js`'s pause after every
+forking case, still sleep in real time, because the daemons they
+exercise run in child processes and the daemon and supervisor hard-code
+several of their durations. Four more case parts are re-examined once
+those durations become injectable. This task lets the daemon and its
 supervisor take those durations from injected configuration (today's
 values as defaults), gives the supervisor's in-process timing a
 replaceable clock, and converts the controllable cases to injected time,
@@ -57,11 +59,23 @@ below are stable; line numbers are not used.
 timers) cannot reach a forked daemon, and mocking timers globally inside
 a `{ concurrency: true }` describe would freeze its siblings' real waits.
 The daemon (`lib/daemon.js`) already reads its idle budget, wall-clock
-budget and browser-acquisition budget from the environment, but fixes
-its 3000 ms forced exit after shutdown and its 2000 ms wall-clock grace.
-The supervisor (`supervised-daemon.js`) takes `deadlineMs` and
-`startUpMs` as options but fixes its 5000 ms SIGKILL grace and its
-25 ms start-up poll interval, and arms every timer on the real clock.
+budget and browser-acquisition budget from the environment, but
+hard-codes its 3000 ms forced exit after shutdown and its 2000 ms
+wall-clock grace. The supervisor (`supervised-daemon.js`) takes
+`deadlineMs` and `startUpMs` as options but hard-codes its 5000 ms
+SIGKILL grace and its 25 ms start-up poll interval, and arms every
+timer on the real clock.
+
+**Why now.** PP-1107 reached its lane-time goal without these cases
+(its decision D2), so the motive is the suites' own honesty and speed:
+a case that sleeps through a duration it does not assert on pays for
+it in every local run and in the window in which its forked daemons
+contend with the rest of the unit job, and a hard-coded duration means
+the case cannot say which wait it is about. PP-1107's research
+estimates per-case cuts from a few hundred milliseconds to about 5 s
+(the SIGKILL-grace parts); no lane wall-time target is set, because
+the slow-first-launch suite, which stays real, sets the lane's wall
+time.
 
 **What must not move.** PP-1080 fixed the daemon tests timing out in
 their cold starts on slow macOS runners; its cold-start tests are why
@@ -84,6 +98,13 @@ named timing constant that includes the allowance), *real-timing*,
 - *Replaceable clock*: the timer and time source the supervisor's
   in-process logic uses, passed per supervision, defaulting to the real
   one, so a case can advance it without touching any other case.
+- *Backstop*: the daemon's wall-clock timer, armed once a command's page
+  is ready, that answers and stops the daemon after the wall-clock
+  budget plus the wall-clock grace.
+- *Margin codes* (`WL-start-up`, `WL-idle`, `WL-seen`, `SD-deadline`,
+  `SD-bound`, `BW-following`, `BW-warm-up`): the margins PP-1107's plan
+  names in its "Classification" section, used here with the same
+  meaning.
 - *Injected time*: a converted case's wait set by an injected duration,
   a shortened fake delay or deadline, an advanced replaceable clock, or
   a poll on an observable event instead of a fixed sleep.
@@ -93,9 +114,11 @@ named timing constant that includes the allowance), *real-timing*,
 1. **Durations from injected configuration, production unchanged.**
    The daemon reads its forced-exit grace (today 3000 ms) and its
    wall-clock grace (today 2000 ms) from the environment, in the same
-   validated way it reads its browser-acquisition budget (`budgetFrom`).
+   validated way it reads its browser-acquisition budget (`budgetFrom`),
+   each capped at its default: an injected grace can only shorten it.
    `superviseDaemons` takes its SIGKILL grace (today 5000 ms) as an
-   option. With nothing injected, every duration is today's value; no
+   option, refusing a value that is not a positive integer, as
+   `daemonTestsAgainst` refuses a bad timeout. With nothing injected, every duration is today's value; no
    production caller (`run.js`, the warm-up entry point,
    `daemon-test-declaration.js`, the integration lane, the Rust
    launcher) passes a
@@ -157,8 +180,8 @@ named timing constant that includes the allowance), *real-timing*,
    `supervised-daemon.test.js`'s "a daemon wedged in its shutdown
    neither delays the deadline nor survives it" and "a daemon wedged in
    its shutdown takes its browser's processes with it when it is
-   killed" (their `DEADLINE_MS` part stays); and
-   `daemon-browser-acquisition.test.js`'s "a daemon stopped during a
+   killed" (only their SIGKILL-grace part; their `DEADLINE_MS` part
+   stays); and, whole, `daemon-browser-acquisition.test.js`'s "a daemon stopped during a
    slow launch closes the browser when it arrives, and exits" and "a
    daemon stopped while playwright-core loads launches no Chromium once
    the load ends" (PP-1107 called both margin-bound only because the
@@ -192,8 +215,10 @@ named timing constant that includes the allowance), *real-timing*,
    set, each case with the real-clock assertion that keeps it real.
 6. **Measure before and after.** Record, on one machine with one
    command, each touched suite's time run alone and each converted
-   case's TAP `duration_ms`, before the first change and after the last,
-   with the commits measured.
+   case's TAP `duration_ms` from that suite run alone, three runs on
+   each side (the median is compared), before the first change and
+   after the last, with the commits measured. The pause in
+   `daemon.test.js` is measured as that suite's run-alone time.
 
 Out of scope:
 
@@ -212,25 +237,41 @@ Out of scope:
       new tests that pin their defaults run, then the forced-exit grace is
       3000 ms, the wall-clock grace 2000 ms and the SIGKILL grace
       5000 ms, and each of those tests was seen to fail before its
-      production change was made.
+      production change was made, the failing run recorded in the
+      plan's verification notes.
 - [ ] Given an injected forced-exit or wall-clock grace that is not a
-      positive integer, or one above its ceiling, when the daemon starts,
-      then it warns and uses the default or the ceiling, as it does for
+      positive integer, when the daemon starts, then it warns and uses
+      the default; given one above its default (its ceiling), it warns
+      and uses the default; as it does for
       `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (`budgetFrom`).
+- [ ] Given a SIGKILL grace option that is not a positive integer, when
+      `superviseDaemons` is called, then it throws before forking any
+      daemon.
+- [ ] Given the supervisor, when its tests run, then a supervision given
+      no clock arms its timers on the real timers (a test pins it); no
+      suite uses `mock.timers`; diagnoses still stamp `Date.now()`; and
+      "a body that overruns with no daemon wait pending…" and "a daemon
+      that never starts up is named in start-up at the deadline" run with
+      `DEADLINE_MS` unchanged and finish, run alone, with a TAP
+      `duration_ms` below 1000 ms.
 - [ ] Given the diff, when every production caller of the daemon and of
       `superviseDaemons` is read (`run.js`, `browser-warm-up.js`,
       `run-browser-warm-up.js`, `daemon-test-declaration.js`,
       `daemon-runtime.test.js`, `test-run.js` and the Rust launcher in
       `cli/design-adapters/src/process.rs`), then none passes a new
       duration or a clock, and the launcher's `DAEMON_ENV_ALLOWLIST`
-      gains no variable.
+      gains no variable. Forwarding a caller's options unchanged through
+      `daemon-test-declaration.js`'s existing config spread is not
+      passing a new value.
 - [ ] Given each case Requirements 3 and 4 convert, when the production
       behaviour it pins is broken (the change undone or the condition
       inverted), then the case fails; the failing run is recorded per case
-      in the plan's verification notes. `daemon.test.js`'s pause after
-      every forking case pins no production behaviour; its replacement is
-      shown instead to wait for the forked daemon to exit (the case fails
-      when the wait is removed and a daemon outlives its directory).
+      in the plan's verification notes, naming the behaviour the case
+      pins and the exact mutation applied. `daemon.test.js`'s pause after
+      every forking case pins no production behaviour; its replacement
+      asserts the forked daemon's pid is gone (`process.kill(pid, 0)`
+      throws) before the directory is removed, and that assertion is seen
+      to fail with the wait removed.
 - [ ] Given each converted case, when its diff is read, then every margin
       PP-1107's classification names (`WL-start-up`, `WL-idle`, `WL-seen`,
       `SD-deadline`, `SD-bound`, `BW-following`, `BW-warm-up`) and every
@@ -238,14 +279,20 @@ Out of scope:
       phase is unchanged, any replaced bound still includes
       `CONTENTION_ALLOWANCE_MS`, the case has no fewer `assert` calls than
       before (a changed assertion is listed beside its replacement), and
-      the median of three TAP `duration_ms` readings after is below the
-      median of three before.
+      the median of three TAP `duration_ms` readings after, from its suite
+      run alone, is below the median of three before.
 - [ ] Given each case of Requirement 4, when the verification notes are
       read, then it is classified with its reason and is either converted
       or records why it stays real.
 - [ ] Given the named real-timing set, when the diff is read, then none of
-      its cases injects a duration or a clock, and no deadline, bound,
-      `DEADLINE_MS`, idle budget or allowance it uses has changed.
+      its cases injects a duration or a clock; the shared fixtures they
+      use (`forked-daemon.js`, `supervised-daemons.js`, `warm-up-runner.js`,
+      `daemon-test-declaration/suite.js`) gain no default for a new
+      duration or a clock; and no deadline, bound, `DEADLINE_MS`, idle
+      budget or allowance they use has changed.
+- [ ] Given the plan's verification notes, when they are read, then they
+      list each case of the named real-timing set with the assertion that
+      measures it on a real clock.
 - [ ] Given the lane after the change, when it runs, then it executes at
       least 231 cases across at least the suite floor in
       `tasks/test/unit.py` and skips none; neither floor is lowered; and
@@ -268,10 +315,21 @@ Out of scope:
 - Blocked by: PP-1107 (its splits move every file this item touches;
   implementation starts after it merges). This item's frontmatter
   reference to PP-1107 resolves on `main` only once PP-1107 merges; the
-  implementation rebases onto that `main` first.
+  implementation rebases onto that `main` first, then checks Requirements
+  3–5's case lists against PP-1107's merged classification and
+  verification notes: a case PP-1107 converted or re-classified before
+  merging is removed or re-examined before Requirement 3 starts.
 - Blocks: none.
 - Related: PP-1107 (the classification and layout this builds on);
-  PP-1080 (the cold-start fixes whose tests stay real).
+  PP-1080 (the cold-start fixes whose tests stay real). PP-1080 is still
+  open: if it changes a daemon duration, deadline, bound or the
+  supervisor's timing before this item merges, the case lists and the
+  named real-timing set are re-checked against the new values. A
+  failure in PP-1080's post-merge observation that lands while this
+  item is in review is judged against the code before this item, so
+  this item's timer changes cannot hide or cause it unnoticed.
+- External: GitHub-hosted Ubuntu and `macos-latest` runners and the
+  Actions budget, for the CI pass criterion.
 
 ## Assumptions
 
@@ -298,8 +356,14 @@ Out of scope:
   setup…", "a fast cold start's budget…", "a page setup that wedges is
   answered by the acquisition budget…") is treated as a margin: those
   cases lose only their extra sleeps and fake delays.
-- The scope is 21 cases plus `daemon.test.js`'s pause (Requirement 3)
-  and four case parts (Requirement 4), more than the brief's "about 19".
+- A change to the unit job's CPU load (such as `test:unit:tasks` under
+  pytest-xdist) or to the lane's concurrency after PP-1107's post-merge
+  observation, landing in this item's window, means the CI runs are
+  repeated and the measurements annotated.
+- The scope is 21 cases plus `daemon.test.js`'s pause (Requirement 3),
+  two whole cases and two SIGKILL-grace case parts (Requirement 4), more
+  than the "about 19" of the request that raised this item (the user,
+  2026-12-29), which counted PP-1107's research.
   The named real-timing set includes "without a warm-up, the slow first
   launch fails the following test in its cold start", which PP-1107
   classed margin-bound: it is a cold-start test and stays real either
@@ -344,21 +408,26 @@ Out of scope:
 
 - Kind is task: no user-visible behaviour changes. Priority medium,
   matching PP-1107.
-- No parent is set: PP-1107 sits under PP-1014 (CI speed), but this item
-  is framed by the user as test honesty and speed together; a reviewer
-  may prefer PP-1014.
+- No parent is set: PP-1107 sits under PP-1014 (CI speed), whose
+  measurement rules (`measure:compare-ci`, PP-1063's speed classes) judge
+  CI-duration targets; this item sets none, so only local measurement
+  applies and it is not tied to those rules.
+- The three seams (daemon graces, supervisor grace and clock,
+  `daemon.test.js` polling) stay one item: they share one before/after
+  measurement and one real-timing proof, and the plan gives each its
+  own phase, so each can be reverted alone.
 - Requirement 4 adds four case parts beyond the brief's "about 19"
   because their classification depended on the durations this item
   makes injectable; leaving them unexamined would leave PP-1107's
   reasoning stale.
 - `daemon-latest-request-record`'s backstop case stays wholly real,
   although PP-1107 called its fixed `sleep(lateBy + 1000)` controllable:
-  the brief's count excludes it and it belongs to the backstop proof.
+  the request's count excludes it and it belongs to the backstop proof.
 
 ## References
 
 - PP-1107: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
   (in the `opt-design-automation` workspace until merged)
-- PP-1107 research: `meta/research/codebase/2026-12-29-PP-1107-design-automation-unit-suite-real-waits.md`
-- PP-1107 plan (classification): `meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
+- PP-1107 research (in the same workspace until merged): `meta/research/codebase/2026-12-29-PP-1107-design-automation-unit-suite-real-waits.md`
+- PP-1107 plan (classification; in the same workspace until merged): `meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
 - PP-1080: `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
