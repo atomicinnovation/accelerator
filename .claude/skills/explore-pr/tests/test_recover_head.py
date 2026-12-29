@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 HEAD = "h1"
 COMPARISON = {
     "base": "BASE",
@@ -83,3 +85,14 @@ def test_recovering_leaves_the_workspace_trees_as_they_were(tmp_path, script):
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["data"]
     assert sorted(p.name for p in (tmp_path / "data").iterdir()) == ["heads"]
+
+
+def test_a_head_that_is_not_a_commit_name_is_refused(tmp_path, script):
+    recovered, asked = recovering(tmp_path, script)
+    (tmp_path / "data/heads/commits").mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="not a commit name"):
+        recovered("commits/../../escaped")
+
+    assert asked == []
+    assert not (tmp_path / "data/escaped.json").exists()

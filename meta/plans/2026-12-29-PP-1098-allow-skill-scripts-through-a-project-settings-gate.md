@@ -1973,3 +1973,17 @@ written; the numbered entries after them are kept by implement-plan.
   `explore-pr.html` rather than `explore-pr-None.html`.
 - **Enforced at**: `.claude/skills/explore-pr/scripts/build.py` — `def page_name(number: object) -> str:`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_shape.py::test_a_pull_request_number_that_is_not_a_whole_number_names_no_path`
+
+### D27: Refuse a head to recover that is not a commit name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the gate's argument check alone
+- **Why**: the audit found that `recover_head.py` wrote
+  `data/heads/<HEAD>.json` and `data/heads/commits/<HEAD>.json` with each
+  HEAD argument unchecked, and the gate judges an argument against the
+  payload's `cwd`, not against the folder the script joins it to. The
+  build already holds a head to `COMMIT_NAME`, so recovery now does too.
+- **Cost**: none; a head is a commit SHA.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/recover_head.py` — `if not COMMIT_NAME.fullmatch(head):`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_recover_head.py::test_a_head_that_is_not_a_commit_name_is_refused`
