@@ -393,6 +393,26 @@ def runner_report(runner: RunnerFormat, lines: Iterable[str]) -> RunnerReport:
     return _PARSERS[runner](lines)
 
 
+def _pytest_failing(lines: Iterable[str]) -> str | None:
+    started: str | None = None
+    for line in lines:
+        text = line.strip()
+        if (named := _PYTEST_SERIAL.fullmatch(text)) or (
+            named := _PYTEST_XDIST.fullmatch(text)
+        ):
+            if named["outcome"] == "FAILED":
+                return named["test"]
+        elif started is not None and (
+            finished := _PYTEST_FINISHED.fullmatch(text)
+        ):
+            if finished["outcome"] == "FAILED":
+                return started
+            started = None
+        elif begun := _PYTEST_STARTED.fullmatch(text):
+            started = begun["test"]
+    return None
+
+
 def _nextest_failing(lines: Iterable[str]) -> str | None:
     """Name the first test whose last try failed: a retry may pass."""
     passed: dict[str, bool] = {}
@@ -405,9 +425,6 @@ def _nextest_failing(lines: Iterable[str]) -> str | None:
 
 
 _LIBTEST_FAILURE_OUTPUT = re.compile(r"---- (?P<test>.+?) stdout ----")
-_PYTEST_SHORT_SUMMARY_FAILURE = re.compile(
-    r"FAILED (?P<test>\S+::\S.*?)(?: - .*)?"
-)
 _PLAYWRIGHT_FAILURE_HEADER = re.compile(
     rf"\d+\) (?P<project>\[[^\]]+\]){_IN}(?P<file>\S+?):\d+:\d+{_IN}"
     r"(?P<titles>.+?) ─+"
@@ -447,9 +464,7 @@ _FAILURE_SIGNALS: Mapping[
     RunnerFormat, Callable[[Iterable[str]], str | None]
 ] = MappingProxyType(
     {
-        RunnerFormat.PYTEST_VERBOSE: _first_named(
-            _PYTEST_SHORT_SUMMARY_FAILURE, lambda failed: failed["test"]
-        ),
+        RunnerFormat.PYTEST_VERBOSE: _pytest_failing,
         RunnerFormat.NEXTEST: _nextest_failing,
         RunnerFormat.LIBTEST: _first_named(
             _LIBTEST_FAILURE_OUTPUT, lambda failed: failed["test"]

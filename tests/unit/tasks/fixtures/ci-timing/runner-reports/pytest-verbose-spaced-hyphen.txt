@@ -1,0 +1,32 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /checkout/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/capture/py
+plugins: mock-3.15.1, xdist-3.8.0, anyio-4.14.2
+collecting ... collected 2 items
+
+test_lane.py::test_a_passing_test PASSED                                 [ 50%]
+test_lane.py::test_a_failing_test[1.2.3 - 1.4.0] FAILED                  [100%]
+
+=================================== FAILURES ===================================
+______________________ test_a_failing_test[1.2.3 - 1.4.0] ______________________
+
+given = '1.2.3 - 1.4.0'
+
+    @pytest.mark.parametrize("given", ["1.2.3 - 1.4.0"])
+    def test_a_failing_test(given):
+>       assert given == "1.2.3", "a range - not a version"
+E       AssertionError: a range - not a version
+E       assert '1.2.3 - 1.4.0' == '1.2.3'
+E         
+E         - 1.2.3
+E         + 1.2.3 - 1.4.0
+
+test_lane.py:10: AssertionError
+=========================== short test summary info ============================
+FAILED test_lane.py::test_a_failing_test[1.2.3 - 1.4.0] - AssertionError: a range - not a version
+assert '1.2.3 - 1.4.0' == '1.2.3'
+  
+  - 1.2.3
+  + 1.2.3 - 1.4.0
+========================= 1 failed, 1 passed in 0.02s ==========================

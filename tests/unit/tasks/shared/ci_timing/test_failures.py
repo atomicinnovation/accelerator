@@ -310,6 +310,38 @@ class TestEveryFailingTask:
         assert failure.failing_tasks == ()
 
 
+SPACED_HYPHEN_TEST = (
+    "tests/unit/tasks/test_vendor_pin_guard_npm_ranges.py"
+    "::test_syntax_beyond_the_feeds_subset_is_refused[1.2.3 - 1.4.0]"
+)
+
+
+class TestAFailingTestWhoseNodeIdHoldsASpacedHyphen:
+    def test_is_attributed_by_its_whole_node_id(self):
+        failure = attribute_failure(
+            [
+                _step(
+                    "Run unit tests",
+                    *_failing(
+                        "test:unit:tasks",
+                        f"{SPACED_HYPHEN_TEST} FAILED [100%]",
+                        f"FAILED {SPACED_HYPHEN_TEST} - assert False",
+                    ),
+                    failed=True,
+                )
+            ],
+            COMMITTED,
+        )
+
+        assert failure.test == Reported(value=SPACED_HYPHEN_TEST)
+        assert failure.failing_tasks == (
+            FailingTask(
+                task="test:unit:tasks",
+                test=Reported(value=SPACED_HYPHEN_TEST),
+            ),
+        )
+
+
 class TestALogOfTasksRunPastAFailure:
     def test_names_the_failing_task_once(self):
         failure = attribute_failure(lines_run_past_a_failure(), COMMITTED)

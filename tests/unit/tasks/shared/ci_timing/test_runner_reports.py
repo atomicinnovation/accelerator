@@ -6,6 +6,11 @@ mise prefix and colour removed:
 - ``pytest-verbose.txt`` and ``pytest-verbose-xdist.txt``: ``uv run pytest
   test_lane.py -v`` (and ``-n 2``) over a passing, a parametrised, a skipped
   and a failing test.
+- ``pytest-verbose-spaced-hyphen.txt`` and
+  ``pytest-verbose-xdist-spaced-hyphen.txt``: the same over a passing test and
+  a failing test whose node ID and message each hold a spaced hyphen, with
+  ``CI=true``, which keeps pytest from trimming the summary line's message to
+  the terminal's width.
 - ``nextest.txt``: ``cargo nextest run --retries 2 --status-level all
   --final-status-level all --no-fail-fast`` over a passing, an ignored, a
   failing and a flaky test, with the pinned ``cargo-nextest`` 0.9.138.
@@ -433,6 +438,7 @@ def test_output_without_a_summary_reports_no_count(runner):
 
 
 IN = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
+SPACED_HYPHEN_TEST = "test_lane.py::test_a_failing_test[1.2.3 - 1.4.0]"
 
 
 class TestTheFirstFailingTest:
@@ -455,6 +461,16 @@ class TestTheFirstFailingTest:
                 "pytest-verbose-xdist.txt",
                 "test_lane.py::test_a_failing_test",
             ),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose-spaced-hyphen.txt",
+                SPACED_HYPHEN_TEST,
+            ),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose-xdist-spaced-hyphen.txt",
+                SPACED_HYPHEN_TEST,
+            ),
             (RunnerFormat.TAP, "tap-describe.txt", "a daemon > fails loudly"),
             (
                 RunnerFormat.PLAYWRIGHT_LIST,
@@ -472,6 +488,60 @@ class TestTheFirstFailingTest:
         self, runner, fixture, test
     ):
         assert first_failing_test(runner, runner_output(fixture)) == test
+
+    def test_a_summary_line_without_a_message_names_the_whole_node_id(self):
+        assert (
+            first_failing_test(
+                RunnerFormat.PYTEST_VERBOSE,
+                [
+                    f"{SPACED_HYPHEN_TEST} FAILED [100%]",
+                    f"FAILED {SPACED_HYPHEN_TEST}",
+                ],
+            )
+            == SPACED_HYPHEN_TEST
+        )
+
+    def test_a_test_that_wrote_past_capture_is_named_whole(self):
+        assert (
+            first_failing_test(
+                RunnerFormat.PYTEST_VERBOSE,
+                [
+                    SPACED_HYPHEN_TEST,
+                    "written - past capture",
+                    "FAILED [100%]",
+                ],
+            )
+            == SPACED_HYPHEN_TEST
+        )
+
+    def test_is_the_first_of_several_pytest_failures(self):
+        assert (
+            first_failing_test(
+                RunnerFormat.PYTEST_VERBOSE,
+                [
+                    "test_lane.py::test_one FAILED [ 50%]",
+                    "[gw0] [100%] FAILED test_lane.py::test_two",
+                    "FAILED test_lane.py::test_one - assert 1 == 2",
+                    "FAILED test_lane.py::test_two - assert 1 == 2",
+                ],
+            )
+            == "test_lane.py::test_one"
+        )
+
+    def test_is_not_a_passing_test_that_wrote_past_capture(self):
+        assert (
+            first_failing_test(
+                RunnerFormat.PYTEST_VERBOSE,
+                [
+                    "test_lane.py::test_one",
+                    "written past capture",
+                    "PASSED [ 50%]",
+                    "test_lane.py::test_two FAILED [100%]",
+                    "FAILED test_lane.py::test_two - assert 1 == 2",
+                ],
+            )
+            == "test_lane.py::test_two"
+        )
 
     def test_a_flaky_test_that_passed_a_retry_is_not_the_failing_test(self):
         assert first_failing_test(

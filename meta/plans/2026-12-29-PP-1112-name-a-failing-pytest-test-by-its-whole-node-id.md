@@ -343,3 +343,41 @@ keep their truncated names.
 
 - Work item: `meta/work/PP-1112-ci-timing-tool-cuts-a-failing-pytest-id-short-at-a-spaced.md`
 - Research: `meta/research/codebase/2026-12-29-PP-1112-how-the-pytest-reader-names-a-failing-test.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Name a failing pytest test from its progress line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - resolve the summary line against the progress lines
+  - end the node ID at its parametrisation brackets in the summary line
+- **Why**: the outcome bounds the node ID on a progress line, whereas a
+  spaced hyphen on the summary line may belong to the node ID or precede the
+  message.
+- **Cost**: a log that holds a summary line but no progress line names no
+  failing test.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` — `def _pytest_failing(lines: Iterable[str]) -> str | None:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAFailingTestWhoseNodeIdHoldsASpacedHyphen::test_is_attributed_by_its_whole_node_id`
+
+### D2: Restore the real progress line to the two trimmed failure logs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fall back to the summary line when a log has no progress
+  line
+- **Why**: the jobs' full logs hold the progress line, and only the trimming
+  removed it. A fallback would keep the ambiguous signal for a log that no
+  pytest lane writes.
+- **Cost**: each excerpt is one line longer.
+- **Enforced at**:
+  - `tests/unit/tasks/fixtures/ci-timing/failures/test-integration-deny.log` — `test_no_ignore_entry_is_past_its_review_by_date FAILED [  2%]`
+  - `tests/unit/tasks/fixtures/ci-timing/failures/unmatched-pytest.log` — `test_keeps_a_run_whose_process_is_alive FAILED [ 14%]`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_failures.py::test_a_time_driven_policy_check_is_matched_naming_its_task`
+  - `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAnUnmatchedFailure::test_a_failing_pytest_lane_names_its_test_and_its_last_lines`
