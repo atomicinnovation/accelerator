@@ -867,6 +867,11 @@ changed one has new text. Paths, module names and packages are applied per
 root. Two modules with identical text share one parse (see the pass-back
 on the parse-count criterion's wording).
 
+- **Decided in**: plan
+- **Status**: active
+- **Enforced at**: `tests/unit/tasks/module_syntax.py` — `def syntax_tree(source: str) -> ast.Module:`
+- **Pinned by**: `tests/unit/tasks/test_module_syntax.py::test_a_source_is_parsed_once_however_often_its_tree_is_read`
+
 ### D2: Memos live beside their consumers and enrol through `per_source`
 
 `syntax_tree` (shared), the four scan-fact memos (in `task_source_scan`)
@@ -881,6 +886,11 @@ Declaring a per-source memo with `per_source` is a convention: a memo
 declared with plain `functools.cache` would not be reset, and nothing
 fails clearly — the parse-count tests would become order-dependent. The
 plan accepts that, as the memos are few and sit in two modules.
+
+- **Decided in**: plan
+- **Status**: active
+- **Enforced at**: `tests/unit/tasks/module_syntax.py` — `_SOURCE_MEMOS.append(memo.cache_clear)`
+- **Pinned by**: `tests/unit/tasks/test_module_syntax.py::test_forgetting_per_source_memos_forgets_every_one`
 
 ### D3: `import_graph` goes; `call_graph` keeps its cache
 
@@ -917,3 +927,16 @@ different questions, and the call graph is built once per session, so
 and `test_an_analysis_leaves_every_syntax_tree_as_parsed` fails if a later
 consumer changes one in place.
 
+### D8: A per-source memo takes exactly one source string
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `ParamSpec`-generic `per_source[**P, R]`, as the plan
+  sketched
+- **Why**: every memo it enrols is keyed on one module's source text; the
+  narrower signature says so, and pyrefly rejects a memo with any other
+  shape.
+- **Cost**: a future memo keyed on more than the source needs a new
+  decorator or a widened signature.
+- **Enforced at**: `tests/unit/tasks/module_syntax.py` — `def per_source[R](function: Callable[[str], R]) -> Callable[[str], R]:`
+- **Pinned by**: `tests/unit/tasks/test_module_syntax.py::test_forgetting_per_source_memos_forgets_every_one`

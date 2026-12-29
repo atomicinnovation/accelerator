@@ -1,4 +1,6 @@
+import ast
 import os
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -7,7 +9,9 @@ from tasks.shared import cargo, cargo_metadata, frontend_dist
 from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
+from tests.unit.tasks.module_syntax import forget_per_source_memos
 from tests.unit.tasks.stub_gh import StubGh
+from tests.unit.tasks.task_call_graph import call_graph, import_graph
 
 
 @pytest.fixture
@@ -85,3 +89,19 @@ def stub_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> StubGh:
     stub = StubGh.on_path_in(tmp_path / "stub-gh")
     monkeypatch.setenv("PATH", f"{stub.directory}:{os.environ['PATH']}")
     return stub
+
+
+@pytest.fixture
+def parses(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
+    forget_per_source_memos()
+    call_graph.cache_clear()
+    import_graph.cache_clear()
+    counted: Counter[str] = Counter()
+    real_parse = ast.parse
+
+    def counting_parse(source, *args, **kwargs):
+        counted[source] += 1
+        return real_parse(source, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", counting_parse)
+    return counted
