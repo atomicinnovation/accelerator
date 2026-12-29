@@ -14,10 +14,12 @@ merged; without it the watch ends when the pull request is ready.
 
 Only the checks the base branch's protection and rulesets require block
 the merge; a failure of any other check is reported and does not block.
-When the required set cannot be read, every check is treated as required.
+When the required set cannot be read, or the base requires no check at
+all, every check is treated as required.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
-3 branch needs updating, 4 closed, 5 timed out, 6 changes requested.
+3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
+7 the watch itself failed.
 """
 
 import argparse
@@ -40,6 +42,14 @@ NEEDS_UPDATE = 3
 CLOSED = 4
 TIMED_OUT = 5
 CHANGES_REQUESTED = 6
+WATCH_ERROR = 7
+WATCH_FAULTS = (
+    OSError,
+    subprocess.SubprocessError,
+    ValueError,
+    LookupError,
+    TypeError,
+)
 
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED = {
@@ -239,10 +249,9 @@ class Reporter:
         self.last = line
         print(line, flush=True)
         if self.events:
+            entry = re.sub(r"[\t\r\n]+", " ", f"PR #{self.pr} {line}")
             with self.events.open("a") as log:
-                log.write(
-                    f"{self.stamp()}\t{self.subject}\tPR #{self.pr} {line}\n"
-                )
+                log.write(f"{self.stamp()}\t{self.subject}\t{entry}\n")
 
 
 class Watch:
@@ -302,11 +311,17 @@ class Watch:
     def required_checks(self, base: str) -> set[str] | None:
         if base not in self.required_by_base:
             required = self.github.required_checks(base)
-            self.required_by_base[base] = required
             if required is None:
                 self.reporter.say(
                     "required checks unknown: treating every check as required"
                 )
+            elif not required:
+                self.reporter.say(
+                    f"no checks required on {base}: "
+                    "treating every check as required"
+                )
+                required = None
+            self.required_by_base[base] = required
         return self.required_by_base[base]
 
     def report_optional_failures(self, failures: list[Check]) -> None:
@@ -440,12 +455,16 @@ def main(
 ) -> int:
     args = parse_arguments(argv)
     reporter = Reporter(args.pr, args.events, args.subject, stamp)
-    return Watch(
-        args,
-        github or GitHub(args.repo),
-        clock or SystemClock(),
-        reporter,
-    ).run()
+    try:
+        return Watch(
+            args,
+            github or GitHub(args.repo),
+            clock or SystemClock(),
+            reporter,
+        ).run()
+    except WATCH_FAULTS as error:
+        reporter.say(f"watch error: {error}")
+        return WATCH_ERROR
 
 
 if __name__ == "__main__":

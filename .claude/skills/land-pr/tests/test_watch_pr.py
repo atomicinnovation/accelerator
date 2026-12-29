@@ -344,6 +344,24 @@ def test_state_changes_are_appended_to_the_events_log(watch, tmp_path):
     )
 
 
+def test_a_reported_line_stays_one_events_log_line(watch, tmp_path):
+    events = tmp_path / "events.log"
+
+    watch(
+        FakeGitHub(
+            [view([check("build\tx\nforged", "FAILURE")])],
+            required=None,
+        ),
+        "--events",
+        str(events),
+    )
+
+    assert "forged" in events.read_text()
+    assert all(
+        line.count("\t") == 2 for line in events.read_text().splitlines()
+    )
+
+
 def test_an_unreachable_host_is_retried(watch, watch_pr):
     github = FakeGitHub([view(state="MERGED")])
     github.outages = 1
@@ -418,6 +436,40 @@ def test_unknown_required_checks_fail_closed(watch, watch_pr):
         "required checks unknown: treating every check as required",
         "checks failing: docs",
     ]
+
+
+def test_a_base_that_requires_no_checks_has_every_check_block(watch, watch_pr):
+    github = FakeGitHub(
+        [
+            view(
+                [check("build"), check("docs", "FAILURE")],
+                merge_state="UNSTABLE",
+            )
+        ],
+        required=set(),
+    )
+
+    status, lines = watch(github, "--merge")
+
+    assert status == watch_pr.CHECKS_FAILED
+    assert github.merges == []
+    assert lines == [
+        "no checks required on main: treating every check as required",
+        "checks failing: docs",
+    ]
+
+
+def test_an_unexpected_error_ends_the_watch_with_its_own_status(
+    watch, watch_pr
+):
+    class BrokenGitHub(FakeGitHub):
+        def view(self, pr):
+            raise ValueError("unexpected answer")
+
+    status, lines = watch(BrokenGitHub([view([check("build")])]))
+
+    assert status == watch_pr.WATCH_ERROR
+    assert lines == ["watch error: unexpected answer"]
 
 
 def test_required_checks_join_branch_protection_and_rulesets(watch_pr):
