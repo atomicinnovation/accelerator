@@ -10,12 +10,18 @@ const CANDIDATES = [
 ];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function chromePath(preferred = process.env.CHROME) {
-  for (const candidate of [preferred, ...CANDIDATES].filter(Boolean)) {
+function chromePath({ environment = process.env, candidates = CANDIDATES } = {}) {
+  for (const candidate of [environment.CHROME, ...candidates].filter(Boolean)) {
     if (candidate.includes('/')) { if (fs.existsSync(candidate)) return candidate; continue; }
     try { return execFileSync('which', [candidate], { encoding: 'utf8' }).trim(); } catch { /* not on PATH */ }
   }
   return null;
+}
+
+function requiredChrome(purpose, choices) {
+  const chrome = chromePath(choices);
+  if (!chrome) throw new Error(`Chrome or Chromium is needed to ${purpose}; set CHROME to its path`);
+  return chrome;
 }
 
 async function headlessPage(chrome) {
@@ -52,4 +58,4 @@ async function headlessPage(chrome) {
   return { send, evaluate, errors, close, pause };
 }
 
-module.exports = { chromePath, headlessPage };
+module.exports = { chromePath, requiredChrome, headlessPage };

@@ -1890,3 +1890,23 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::render refuses a notations directory named on the command line`
   - `.claude/skills/diagram-kit/tests/options.test.js::the fixture notations are chosen through DIAGRAM_KIT_NOTATIONS`
+
+### D23: Choose the kit's browser only from `CHROME` and a fixed candidate list
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `--chrome PATH`, which `spawn`s whatever program
+  the argument names
+- **Why**: the user's answer to Q5; a skill script must never run a program
+  from a path named by its arguments, and `CHROME` still lets a contributor
+  choose the browser. The candidate list is a parameter, so the missing-browser
+  report is tested without depending on the machine.
+- **Cost**: a caller that passed `--chrome` must set `CHROME` instead.
+- **Enforced at**:
+  - `.claude/skills/diagram-kit/lib/browser.js` — `function chromePath({ environment = process.env, candidates = CANDIDATES } = {}) {`
+  - `.claude/skills/diagram-kit/tools/check-page.js` — `try { chrome = requiredChrome('check a page'); }`
+  - `.claude/skills/diagram-kit/tools/measure-fonts.js` — `const unknown = argv.find(word => word.startsWith('--'));`
+- **Pinned by**:
+  - `.claude/skills/diagram-kit/tests/options.test.js::check-page refuses a browser named on the command line`
+  - `.claude/skills/diagram-kit/tests/options.test.js::measure-fonts refuses a browser named on the command line`
+  - `.claude/skills/diagram-kit/tests/options.test.js::with no browser among the candidates and no CHROME, the error says to set CHROME`
