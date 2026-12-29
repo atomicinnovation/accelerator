@@ -775,16 +775,17 @@ this plan.
 
 #### Automated Verification:
 
-- [ ] The comparison prints `0 differ` and exits 0.
-- [ ] Median after ≤ 40% of median before.
+- [x] The comparison prints `0 differ` and exits 0.
+- [x] Median after ≤ 40% of median before.
 - [ ] `mise run` (the default task) exits 0.
 
 #### Manual Verification:
 
-- [ ] The `## Measurements` section holds every figure above.
-- [ ] If the copy share exceeds 50%, a follow-up work item is drafted.
-- [ ] If the timing target is missed, the shortfall and the copy share go
-  back for a decision; the item is not closed.
+- [x] The `## Measurements` section holds every figure above.
+- [x] If the copy share exceeds 50%, a follow-up work item is drafted
+  (neither share exceeds 50%, so none is needed).
+- [x] If the timing target is missed, the shortfall and the copy share go
+  back for a decision; the item is not closed (the target is met).
 
 ---
 
@@ -1026,3 +1027,57 @@ consumer changes one in place.
   104.94 s (6.28), 112.02 s (13.72), 96.47 s (12.42); median 104.94 s.
 - Maximum RSS, one run: 164,659,200 bytes (157 MiB). Its wall time is
   void: the load rose to 76 during it.
+
+### After (Phase 2 head `a7b14379`, same `tasks/` revision as the base)
+
+- Findings, compared independently of order (D10): `before.json` against
+  `after.json` (random seed), 141 tests compared, 0 differ.
+  `before-seed0.json` against `after-seed0.json` (`PYTHONHASHSEED=0`),
+  compared exactly: 141 tests compared, 0 differ in order or content.
+  `before.json` against `after.json` compared exactly: the eight
+  multi-task cases differ in order only, none in content.
+- The order of findings on the base is itself hash-seed dependent: two
+  runs of the unchanged base with different seeds order those eight cases
+  differently. So "in the same order" holds for a fixed seed, before and
+  after alike, and for no ordering across seeds even on the base.
+- Timing, `@before-ids.txt` (141 tests), each run started only with the
+  1-minute load below 16, load before each run: 8.71 s (11.89), 8.67 s
+  (9.55), 8.66 s (8.54); median 8.67 s, 8.3% of the 104.94 s before.
+- Full file including the seven new tests (148): 17.22 s (load 8.28);
+  the new cold-memo parse-count tests account for the difference.
+- `--durations=15` of the median run: no setup line reaches the top 15.
+
+  ```text
+  1.78s call  test_the_workflow_and_tasks_break_no_rust_cache_rule
+  0.16s call  test_each_fixture_reports_only_the_rule_it_breaks[a-mise-env-table]
+  0.15s call  ...[a-profile-config-in-an-argument-list]
+  0.15s call  ...[a-dict-literal-key]
+  0.15s call  ...[a-setdefault]
+  0.15s call  ...[an-environ-item]
+  0.15s call  ...[the-canary-command-overriding-another-profile-key]
+  0.15s call  ...[a-target-rustflags-variable]
+  0.15s call  ...[a-dict-keyword]
+  0.15s call  ...[the-environment-form-beside-the-canary-command]
+  0.15s call  ...[a-build-environment-merge-outside-test-unit-cli]
+  0.15s call  ...[a-profile-variable]
+  0.14s call  ...[a-build-environment-merge-in-shared-code]
+  0.13s call  ...[a-mise-task-env-table]
+  0.13s call  ...[a-module-defining-no-task]
+  ```
+
+- Maximum RSS, one run over `@before-ids.txt` (load 6.87): 225,689,600
+  bytes (215 MiB), up 61,030,400 bytes (58 MiB) from 157 MiB, within the
+  ~80 MiB accepted (Q3).
+- Copying tests: 17, found by recording which tests call
+  `shutil.copytree` — the fifteen copying `RULE_FIXTURES` cases,
+  `test_a_copied_repository_carries_the_cli_manifests` and
+  `test_an_analysis_of_a_copy_parses_only_the_module_it_changed`.
+  `test_a_cargo_variable_in_a_job_env_block_breaks_no_rule` edits the
+  workflow only and copies nothing.
+- Copy share, wall clock (decides the follow-up, Q2): outermost
+  `shutil.copytree` calls over the copying tests' call time, two runs:
+  0.979 s of 4.133 s (23.7%) and 1.028 s of 4.191 s (24.5%). Below 50%:
+  no follow-up. Without the one test that first analyses the real
+  repository (1.93 s), the share is about 42%.
+- Copy share, cProfile: `shutil.copytree` cumulative 1.086 s of 9.998 s
+  summed test-function cumulative time, 10.9%. Below 50%.
