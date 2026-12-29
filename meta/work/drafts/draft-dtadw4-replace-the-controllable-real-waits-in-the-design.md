@@ -5,7 +5,7 @@ title: "Replace the controllable real waits in the design-automation unit suites
 date: "2026-12-29T23:12:46+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "task"
 priority: "medium"
 blocked_by: ["work-item:PP-1107"]
@@ -18,7 +18,7 @@ schema_version: 1
 # draft-dtadw4: Replace the controllable real waits in the design-automation unit suites with injected time
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -29,8 +29,9 @@ PP-1107 split the slow design-automation unit suites and shortened only
 classified as controllable, and `daemon.test.js`'s pause after every
 forking case, still sleep in real time, because the daemons they
 exercise run in child processes and the daemon and supervisor hard-code
-several of their durations. Four more case parts are re-examined once
-those durations become injectable. This task lets the daemon and its
+several of their durations (the 21 count the SIGKILL-grace part of
+the declared-test case as one). Two more cases and two more case parts
+are re-examined once those durations become injectable. This task lets the daemon and its
 supervisor take those durations from injected configuration (today's
 values as defaults), gives the supervisor's in-process timing a
 replaceable clock, and converts the controllable cases to injected time,
@@ -117,7 +118,8 @@ named timing constant that includes the allowance), *real-timing*,
    validated way it reads its browser-acquisition budget (`budgetFrom`),
    each capped at its default: an injected grace can only shorten it.
    `superviseDaemons` takes its SIGKILL grace (today 5000 ms) as an
-   option, refusing a value that is not a positive integer, as
+   option, capped at its default like the daemon's graces and refusing a
+   value that is not a positive integer, as
    `daemonTestsAgainst` refuses a bad timeout. With nothing injected, every duration is today's value; no
    production caller (`run.js`, the warm-up entry point,
    `daemon-test-declaration.js`, the integration lane, the Rust
@@ -185,7 +187,7 @@ named timing constant that includes the allowance), *real-timing*,
    slow launch closes the browser when it arrives, and exits" and "a
    daemon stopped while playwright-core loads launches no Chromium once
    the load ends" (PP-1107 called both margin-bound only because the
-   forced exit was fixed). A case that stays real records why.
+   forced exit was hard-coded). A case that stays real records why.
 5. **Keep a named real-timing set.** These cases stay on the real clock
    with the real production durations, and no deadline, bound or margin
    they use is changed:
@@ -246,7 +248,7 @@ Out of scope:
       `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (`budgetFrom`).
 - [ ] Given a SIGKILL grace option that is not a positive integer, when
       `superviseDaemons` is called, then it throws before forking any
-      daemon.
+      daemon; given one above 5000 ms, the supervisor uses 5000 ms.
 - [ ] Given the supervisor, when its tests run, then a supervision given
       no clock arms its timers on the real timers (a test pins it); no
       suite uses `mock.timers`; diagnoses still stamp `Date.now()`; and
@@ -254,10 +256,11 @@ Out of scope:
       that never starts up is named in start-up at the deadline" run with
       `DEADLINE_MS` unchanged and finish, run alone, with a TAP
       `duration_ms` below 1000 ms.
-- [ ] Given the diff, when every production caller of the daemon and of
-      `superviseDaemons` is read (`run.js`, `browser-warm-up.js`,
-      `run-browser-warm-up.js`, `daemon-test-declaration.js`,
-      `daemon-runtime.test.js`, `test-run.js` and the Rust launcher in
+- [ ] Given the diff, when every caller of the daemon and of
+      `superviseDaemons` outside the unit suites is read (the production
+      callers `run.js`, `browser-warm-up.js`, `run-browser-warm-up.js`,
+      `daemon-test-declaration.js`, the integration-lane callers
+      `daemon-runtime.test.js` and `test-run.js`, and the Rust launcher in
       `cli/design-adapters/src/process.rs`), then none passes a new
       duration or a clock, and the launcher's `DAEMON_ENV_ALLOWLIST`
       gains no variable. Forwarding a caller's options unchanged through
@@ -416,7 +419,7 @@ Out of scope:
   `daemon.test.js` polling) stay one item: they share one before/after
   measurement and one real-timing proof, and the plan gives each its
   own phase, so each can be reverted alone.
-- Requirement 4 adds four case parts beyond the brief's "about 19"
+- Requirement 4 adds two cases and two case parts beyond the request's "about 19"
   because their classification depended on the durations this item
   makes injectable; leaving them unexamined would leave PP-1107's
   reasoning stale.
