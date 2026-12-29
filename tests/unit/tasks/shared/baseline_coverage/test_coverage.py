@@ -15,6 +15,7 @@ from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     FromArgument,
     NamedCommit,
+    NamedCommitRule,
     NamedCommitVerdict,
     OrdinaryChange,
 )
@@ -417,12 +418,16 @@ def test_a_record_for_one_os_does_not_account_for_the_other():
     }
 
 
-def test_a_ci_change_with_neither_an_entry_nor_a_record_leaves_it_missing():
+def test_a_ci_change_with_no_gate_change_entry_leaves_it_missing_if_recorded():
     coverage = _coverage(
         *_runs_without_test_a(ubuntu_tests=[TEST_B]),
+        ledger=_ledger(_record(removed=[UBUNTU_A])),
         history=_changing("tests/test_a.py", "tasks/a.py"),
     )
 
+    (named,) = coverage.named_commits
+    assert named.verdict is NamedCommitVerdict.REJECTED
+    assert named.broken.rule is NamedCommitRule.NO_CI_CHANGE
     assert _accounting_of(coverage, UBUNTU_A) is Accounting.MISSING
     assert not coverage.holds
 
