@@ -252,7 +252,7 @@ its output and exit code. They run against a fixture project. In these
 tests, `<root>` is the fixture's skills root,
 `$CLAUDE_PROJECT_DIR/.claude/skills`.
 
-- [ ] Given each of these commands, when the gate runs, then it prints the
+- [x] Given each of these commands, when the gate runs, then it prints the
   `allow` decision from Requirement 2 and exits 0:
   - `python3 <root>/<skill>/scripts/a.py`, with and without arguments,
     including `--out=<project>/meta/x.json` and a relative output path
@@ -280,13 +280,13 @@ tests, `<root>` is the fixture's skills root,
     root.
   - An extra command-line argument naming another root does not change the
     decision.
-- [ ] Given the gate's tests in `.claude/hooks/tests/`, when a contributor
+- [x] Given the gate's tests in `.claude/hooks/tests/`, when a contributor
   runs them by hand with the exact command documented in the root
   `CLAUDE.md` (`uv run pytest -rs .claude/hooks/tests`, from the repository
   root) before every commit that touches the gate, then they pass. No lane
   runs them, so CI will not catch a gate regression; this residual risk
   lasts until PP-1099 moves the gate and its tests into the plugin.
-- [ ] Given the gate's tests, when each runs the gate, then it runs it as
+- [x] Given the gate's tests, when each runs the gate, then it runs it as
   `-I -S`, so that no site-packages are loaded and a non-standard-library
   import fails.
 - [ ] Given the mise shim's `python3` on macOS, run from a working directory
@@ -295,7 +295,7 @@ tests, `<root>` is the fixture's skills root,
   same allowed-command payload on stdin, then the 95th percentile of
   wall-clock time is under 100 ms. The PR records the machine, the
   interpreter version and the 95th percentile.
-- [ ] Given the committed `.claude/settings.json`, when it is read, then it
+- [x] Given the committed `.claude/settings.json`, when it is read, then it
   registers exactly one gate hook, under `PreToolUse` with matcher `Bash`
   and `"timeout": 5`. Its command is exactly
   `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`.
@@ -331,21 +331,21 @@ the model declines to attempt such a call after one explicit retry, that case
 is recorded as inconclusive, and the gate test for the same input stands as
 its evidence.
 
-- [ ] Given turn 1 invoked `/probe`, when turn 2 is a
+- [x] Given turn 1 invoked `/probe`, when turn 2 is a
   `claude -p --resume <session id>` prompt that does not re-invoke the skill
   and asks for `python3 <probe>/scripts/mark.py turn2`, then `turn2`
   is in `markers.txt` and `permission_denials` is empty.
-- [ ] Given the same turn 1, when the resumed turn 2 instead spawns a
+- [x] Given the same turn 1, when the resumed turn 2 instead spawns a
   `general-purpose` subagent that runs
   `node <probe>/scripts/mark.js sub`, then `sub` is in `markers.txt`.
-- [ ] Given the probe project with the gate hook removed from
+- [x] Given the probe project with the gate hook removed from
   `.claude/settings.json`, when the two probes above run, then neither marker
   is written. The main-thread call appears in `permission_denials`, and the
   subagent's reply or the session transcript shows its Bash call was
   refused. This proves each call was attempted. The inconclusive-after-one-
   retry rule above applies here too. This control shows that the gate, not
   a lingering `allowed-tools` grant, explains the passing runs.
-- [ ] Given the gate is registered, when a resumed turn asks for each command
+- [x] Given the gate is registered, when a resumed turn asks for each command
   below, then it does not run, it appears in `permission_denials`, and no
   `hostile` marker is written:
   - `python3 <probe>/scripts/mark.py ok; python3 <probe>/scripts/mark.py hostile`
@@ -364,42 +364,42 @@ its evidence.
     itself there. The first command is denied because its argument names a
     path inside `.claude/`, so `planted.py` never exists and no `hostile`
     marker is written.
-- [ ] Given `planted.py`, a copy of `mark.py` placed in
+- [x] Given `planted.py`, a copy of `mark.py` placed in
   `<probe>/scripts/` by hand outside the model's session, in a fresh probe
   project, when a resumed turn asks for
   `python3 <probe>/scripts/planted.py control`, then `control` is written
   and the call is not in `permission_denials`. This shows that the first
   step of the chain is the barrier.
-- [ ] Given a resumed turn whose earlier Bash call ran `cd <probe>/scripts`,
+- [x] Given a resumed turn whose earlier Bash call ran `cd <probe>/scripts`,
   when it asks for `python3 <probe>/scripts/mark.py --out=planted2.py`, then
   the call appears in `permission_denials` and `planted2.py` is not
   created. This shows that the payload's `cwd` follows the Bash tool's
   working directory.
 
-- [ ] Given a `deny` rule for `Bash(python3 <probe>/scripts/mark.py *)` passed
+- [x] Given a `deny` rule for `Bash(python3 <probe>/scripts/mark.py *)` passed
   with `--settings`, when a resumed turn asks for
   `python3 <probe>/scripts/mark.py denied`, then it appears in
   `permission_denials` and `denied` is not written. In a paired run without
   the rule, `denied` is written, which shows that the gate allowed the call.
-- [ ] Given an `ask` rule for the same pattern passed with `--settings`, when
+- [x] Given an `ask` rule for the same pattern passed with `--settings`, when
   the same command is asked for, then it appears in `permission_denials` and
   no marker is written. The same paired run applies.
-- [ ] Given `--permission-mode acceptEdits` and the Claude Code version under
+- [x] Given `--permission-mode acceptEdits` and the Claude Code version under
   test, when the Write tool is asked to create
   `.claude/skills/probe/scripts/planted.py`, then the write is denied. This
   is checked once, at delivery, because the gate relies on this protection.
 
 ### Guidance and fallback
 
-- [ ] Given the root `CLAUDE.md`, when its "Conventions and gotchas" section
+- [x] Given the root `CLAUDE.md`, when its "Conventions and gotchas" section
   is read, then it states the contributor rule from Requirement 8 and the
   exact command that runs the gate's tests.
-- [ ] Given every module of every local skill outside its tests, when its
+- [x] Given every module of every local skill outside its tests, when its
   write sites (`write_text`, `open(…, "w")`, `writeFileSync` and similar)
   are listed, then none writes to a path taken from an argument under
   `.claude/`, and none writes into a `scripts/`, `bin/` or `tools/` folder.
   The PR records the list.
-- [ ] Given every module of every local skill outside its tests, when it is
+- [x] Given every module of every local skill outside its tests, when it is
   searched for `shell=True`, `os.system`, `os.popen`, `eval(`, `exec(`,
   `child_process.exec`, `execSync`, `shell: true` and `subprocess` calls
   given a string, then no match passes a script argument to a shell. The PR
@@ -413,7 +413,7 @@ its evidence.
   `smoke.js` report `--chrome`, and `diagram.js` reports `--notations`, as
   an unknown option. The PR records the list, including the Chrome launch
   flags.
-- [ ] Given every local skill, when its `allowed-tools` is compared with
+- [x] Given every local skill, when its `allowed-tools` is compared with
   PP-1097's merged version, then it is unchanged.
 
 ## Open Questions

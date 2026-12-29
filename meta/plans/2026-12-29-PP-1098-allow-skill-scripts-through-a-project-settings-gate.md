@@ -5,7 +5,7 @@ title: "Allow Skill Scripts Through a Project-Settings PreToolUse Gate Implement
 date: "2026-12-29T00:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1098"
 parent: "work-item:PP-1098"
 derived_from: ["codebase-research:2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live"]
