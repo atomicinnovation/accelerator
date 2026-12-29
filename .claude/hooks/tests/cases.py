@@ -1098,6 +1098,72 @@ DIRECT_RUN_ARGUMENTS = (
 )
 
 
+NESTED_CLAUDE_LINK = Link("{project}/workspaces/w/.claude", "settings")
+NESTED_CLAUDE_TARGET = Directory("{project}/workspaces/w/settings/skills")
+
+
+NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME = outside_beside(
+    "an argument outside .claude beside a nested .claude symlink and a "
+    "link to it by another name",
+    NESTED_CLAUDE_TARGET,
+    NESTED_CLAUDE_LINK,
+    Link("{project}/workspaces/w/cfg", "{project}/workspaces/w/.claude"),
+)
+
+
+OUTSIDE_THROUGH_AN_UNNAMED_LINK = outside_beside(
+    "a path through a symlink by another name to a folder outside .claude",
+    Link("{project}/out-link", "{project}/out"),
+    arguments="{project}/out-link/x",
+)
+
+
+CLAUDE_DIRECTORY_LINK_NAMED = (
+    NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
+    refused_arguments(
+        NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
+        "a path through a link to a nested .claude symlink",
+        "{project}/workspaces/w/cfg/skills/s/scripts/planted.py",
+    ),
+    refused_arguments(
+        NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
+        "an --out= value through a link to a nested .claude symlink",
+        "--out={project}/workspaces/w/cfg/skills/s/scripts/planted.py",
+    ),
+    refused_arguments(
+        NESTED_CLAUDE_REACHED_BY_ANOTHER_NAME,
+        "a relative path through a link to a nested .claude symlink",
+        "workspaces/w/cfg/x",
+    ),
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a nested .CLAUDE symlink and "
+            "a link to it",
+            NESTED_CLAUDE_TARGET,
+            Link("{project}/workspaces/w/.CLAUDE", "settings"),
+            Link("{project}/workspaces/w/cfg", ".CLAUDE"),
+        ),
+        "a path through a link to a nested .CLAUDE symlink",
+        "{project}/workspaces/w/cfg/skills/x",
+    ),
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a chain of links through a "
+            "nested .claude symlink",
+            NESTED_CLAUDE_TARGET,
+            NESTED_CLAUDE_LINK,
+            Link(
+                "{project}/workspaces/w/cfg", "{project}/workspaces/w/.claude"
+            ),
+            Link("{project}/hop", "workspaces/w/cfg/skills"),
+        ),
+        "a path through a chain of links that passes a nested .claude symlink",
+        "{project}/hop/s/scripts/planted.py",
+    ),
+    OUTSIDE_THROUGH_AN_UNNAMED_LINK,
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *DIRECT_RUN_ARGUMENTS,
     *CLAUDE_DIRECTORY_NAMED,
@@ -1105,6 +1171,7 @@ PROTECTED_TREE_ARGUMENTS = (
     *PROTECTED_TREE_IDENTITY,
     *CLAUDE_DIRECTORY_IN_A_VALUE,
     *SELF_RUNNING_FILES,
+    *CLAUDE_DIRECTORY_LINK_NAMED,
 )
 
 

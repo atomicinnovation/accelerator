@@ -10,6 +10,7 @@ from pathlib import Path
 SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
 GATED_FOLDERS = frozenset({"scripts", "bin", "tools"})
 CLAUDE_DIRECTORY = ".claude"
+MOST_LINKS_FOLLOWED = 40
 LIST_SEPARATORS = frozenset(":,")
 GIT_DIRECTORY = ".git"
 SITE_CUSTOMIZATIONS = frozenset({"sitecustomize.py", "usercustomize.py"})
@@ -127,6 +128,8 @@ class SkillScriptRun:
         for value in self.argument_values():
             resolved = resolved_against(cwd, value)
             if tree.contains(resolved) or tree.is_named_in(value, resolved):
+                return True
+            if passes_a_link_named_like_claude(cwd / value):
                 return True
             if SelfRunningFile.is_named_in(value, resolved):
                 return True
@@ -263,6 +266,38 @@ class ProtectedTree:
             part.casefold() == CLAUDE_DIRECTORY
             for part in (*value.split("/"), *resolved.parts)
         )
+
+
+def passes_a_link_named_like_claude(path: Path) -> bool:
+    pending = list(reversed(path.parts))
+    reached = Path(pending.pop())
+    links_followed = 0
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            reached = reached.parent
+            continue
+        candidate = reached / part
+        try:
+            mode = candidate.lstat().st_mode
+        except FileNotFoundError, NotADirectoryError:
+            reached = candidate
+            continue
+        except OSError:
+            return True
+        if not stat.S_ISLNK(mode):
+            reached = candidate
+            continue
+        if part.casefold() == CLAUDE_DIRECTORY:
+            return True
+        links_followed += 1
+        if links_followed > MOST_LINKS_FOLLOWED:
+            return True
+        target = candidate.readlink()
+        if target.is_absolute():
+            reached = Path(target.anchor)
+        pending.extend(reversed(target.relative_to(target.anchor).parts))
+    return False
 
 
 class SelfRunningFile:
