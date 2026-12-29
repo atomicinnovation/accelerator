@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T17:54:30+00:00"
+last_updated: "2026-12-29T18:09:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -167,16 +167,14 @@ Domain names follow the ledger's language:
 
 No new code carries a comment.
 
-Assumptions (the pass-back answers, and the one default still pending the
-user):
+Assumptions (the pass-back answers):
 
 - Q1 option A, which the user decided on 2026-12-29: 16 retrospective gate
   change entries, one per CI-change commit.
 - Q2 option A, which the user decided on 2026-12-29: a recorded correction
   of the misread identity in the choices.
-- Q3 default, still open: `e94535710672` is recorded as ordinary, by
-  PP-1049's per-commit rule. If the user decides otherwise, its 4
-  references move into `5129bdca62b4`'s retrospective entry in Phase 4.
+- Q3 option A, which the user decided on 2026-12-29: `e94535710672` is
+  recorded as ordinary, by PP-1049's per-commit rule.
 
 ---
 
@@ -1106,6 +1104,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   changes. Every file the generator writes is regenerated and committed,
   and `measure:baseline-inventory --check` stays exact. The root cause,
   invoke's per-chunk decode, is a separate item, not fixed here.
+- 2026-12-29 (UTC): the user decided Q3, option A. `e94535710672`'s 4
+  references are recorded as ordinary, in a record of their own, by
+  PP-1049's per-commit rule, though its pull request #322 also holds the
+  CI change `5129bdca62b4`.
+- 2026-12-29 (UTC): the user decided the criterion's wording (decision 15,
+  option A). The work item's criterion is reworded so that a ledger record
+  whose commit the checkout lacks is reported "not applied" with its
+  reason, and a `--removed` or `--renamed` argument naming such a commit
+  is refused with its reason, as D14 implements.
 
 ### D1: One entry grammar, shared by every ledger section
 

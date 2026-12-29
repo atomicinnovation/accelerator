@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1015", "work-item:PP-1027", "work-item:PP-1029"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T17:14:45+00:00"
+last_updated: "2026-12-29T18:09:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -178,9 +178,12 @@ with every ordinary commit that removes or renames a test. PP-1022's
       it the misread report and shows the arrow kept.
 - [ ] Each of the following is shown by a test:
       - given a record that does not parse, it is listed as malformed;
-      - given a record whose commit the checkout does not hold or the
-        baseline already contains, it is refused with its reason, and the
-        reference stays missing;
+      - given a record whose commit the baseline already contains, it is
+        refused with its reason, and the reference stays missing;
+      - given a record whose commit the checkout does not hold, it is
+        reported "not applied" with its reason; given a `--removed` or
+        `--renamed` argument naming such a commit, it is refused with its
+        reason, and the reference stays missing;
       - given a record whose commit no counted run contains, it is listed
         as not applied, and the reference is judged by the runs;
       - given the same reference and commit both recorded and passed as an
@@ -212,6 +215,15 @@ with every ordinary commit that removes or renames a test. PP-1022's
   shape changes; every file the generator writes is regenerated and
   committed, and `measure:baseline-inventory --check` stays exact. The root
   cause, invoke's per-chunk decode, is a separate item.
+- Resolved (Q3): on 2026-12-29 (UTC) the user decided option A.
+  `e94535710672`'s 4 references are recorded as ordinary, by PP-1049's
+  per-commit rule, though its pull request #322 also holds the CI change
+  `5129bdca62b4`.
+- Resolved (criterion wording, decision 15): on 2026-12-29 (UTC) the user
+  decided option A. A ledger record whose commit the checkout lacks is
+  reported "not applied" with its reason, and a `--removed` or `--renamed`
+  argument naming such a commit is refused with its reason; the criterion
+  above is reworded to say so.
 - Resolved: record in the repository rather than move the baseline (see
   Assumptions).
 
