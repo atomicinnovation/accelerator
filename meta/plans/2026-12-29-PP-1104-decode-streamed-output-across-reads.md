@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1104-invoke-streamed-output-deco
 tags: ["build-system", "invoke", "ci"]
 revision: "fbc7696aa298935ba19bb3acd1a3584eea0a127c"
 repository: "accelerator"
-last_updated: "2026-12-29T19:10:02+00:00"
+last_updated: "2026-12-29T22:14:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -744,7 +744,10 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D10: Record the runner rule in `tasks/CLAUDE.md`
 
 - **Decided in**: plan; on 2026-12-29 the user decided to add the bullet as
-  planned
+  planned, and later on 2026-12-29 the user decided, answering PR #371's
+  review, to narrow it to commands run through invoke: they go through the
+  task's `context`, code never builds its own `Context` or calls
+  `invoke.run`, and direct `subprocess` use stays allowed
 - **Status**: active
 - **Alternatives**: leave `tasks/CLAUDE.md` unchanged and rely on the
   namespace test

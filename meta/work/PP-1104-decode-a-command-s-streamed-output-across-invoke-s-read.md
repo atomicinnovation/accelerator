@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T20:30:15+00:00"
+last_updated: "2026-12-29T22:14:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -266,6 +266,10 @@ invoke's reads.
   straddles a read through invoke's read size and the kernel's chunking.
 - 2026-12-29: the user decided to add the `tasks/CLAUDE.md` rule that every
   command runs through the task's `context`.
+- 2026-12-29: answering PR #371's review, the user decided to narrow that
+  rule to commands run through invoke: they go through the task's
+  `context`, code never builds its own `Context` or calls `invoke.run`, and
+  direct `subprocess` use stays allowed.
 - 2026-12-29: following the user's decision on the boundary input, the
   coordinator reworded the invalid-bytes and cut-off criteria the same way,
   as writing the bytes before and after the split as separate writes.
