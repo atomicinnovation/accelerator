@@ -13,7 +13,7 @@ priority: "medium"
 blocks: ["work-item:PP-1103"]
 relates_to: ["work-item:PP-1097", "work-item:PP-1101", "work-item:PP-1086", "work-item:PP-1093"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T17:08:03+00:00"
+last_updated: "2026-12-29T17:30:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -214,6 +214,12 @@ None.
   halts the run with `halt settings-changed <paths>`, and the coordinator
   tells the user. Settings changes the user makes go through the
   coordinator, which updates both.
+- On 2026-12-29 the coordinator extended the user's decision on settings,
+  within its intent that a step subagent cannot write the coordinator's
+  run state: `run_state.py` refuses any change outside `items/` (the
+  waits register, the journal fields, `coordinator_session_id`, the run
+  id, the tick counts, the reporting time) unless the call names the
+  coordinator, and `tick` and `claim` need `--as coordinator` too.
 - On 2026-12-29 the user decided that the watch follows the required-check
   rule literally: only required checks block a merge, and when the base
   requires no check the watch waits for none, so merges on an unprotected
