@@ -1031,3 +1031,66 @@ is negligible.
   (the regeneration and format rules).
 - Experiment ledger: `meta/measurements/PP-1014-experiment-ledger.md`.
 - Similar implementation: `tasks/shared/baseline_coverage/gate_changes.py:401-567`.
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: One entry grammar, shared by every ledger section
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: copy the gate change grammar into the record parser
+- **Why**: both sections follow the same field and item rules, so a fix to
+  one must reach the other.
+- **Cost**: `gate_changes.py` now reads its entries through a generic
+  `EntryReading[H]`, a little less direct than before.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/ledger_entries.py` — `class EntryReading[H]:`
+  - `tasks/shared/baseline_coverage/gate_changes.py` — `class GateChangeHoldings:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_a_malformed_field_is_named_and_the_others_still_parse`
+
+### D2: A malformed ledger entry names its section first
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add `section` as the last field, as a plain append
+- **Why**: a malformed entry reads from the outside in: section, entry,
+  field, problem.
+- **Cost**: every positional constructor of the entry changed.
+- **Enforced at**: `tasks/shared/baseline_coverage/ledger_entries.py` — `class MalformedLedgerEntry:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_a_missing_fields_problem_is_that_it_is_missing`
+
+### D3: The grammar's line patterns stay private to the shared module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: publish `FIELD_LINE`, `ITEM_LINE`, `ENTRY_HEADING`,
+  `TOP_LEVEL_BULLET`, `NONE` and `is_unindented`, as the plan's table names
+  them
+- **Why**: only `entry_lines`, `shape_problem` and `entries_of` use them, so
+  no other module needs them. The reference reader is named
+  `reference_written_as` rather than `test_reference`, so a test module that
+  imports it is not collected as a test.
+- **Cost**: none beyond departing from the plan's table.
+- **Enforced at**: `tasks/shared/baseline_coverage/ledger_entries.py` — `def reference_written_as(text: str) -> TestReference:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_every_malformed_item_is_quoted`
+
+### D4: The gate change ledger keeps its malformed entries until the coverage judge takes the experiment ledger
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: drop `GateChangeLedger.malformed` now, as the plan's
+  Phase 1 says, and give `judge_coverage` and `read_gate_changes` a
+  separate malformed argument for one phase
+- **Why**: `judge_coverage` still reads `ledger.malformed` from the gate
+  change ledger until Phase 2 hands it the experiment ledger, and the real
+  ledger has no ordinary records section to read until then. Dropping the
+  field now would change every test that builds a `GateChangeLedger` twice,
+  once now and once in Phase 2.
+- **Cost**: for one phase, `ExperimentLedger.malformed` repeats the gate
+  change ledger's malformed entries. Phase 2 removes the field.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `    malformed: tuple[MalformedLedgerEntry, ...]`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_malformed_entry_and_a_run_not_read_are_carried_and_lose_coverage`

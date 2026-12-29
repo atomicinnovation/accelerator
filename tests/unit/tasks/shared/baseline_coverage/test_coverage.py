@@ -8,9 +8,9 @@ from tasks.shared.baseline_coverage.gate_changes import (
     CheckMove,
     GateChange,
     GateChangeLedger,
-    MalformedEntry,
 )
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     OrdinaryChange,
@@ -151,7 +151,11 @@ def _missing(judgements):
         ),
         pytest.param(
             lambda _: {
-                "malformed": (MalformedEntry(ENTRY, "Gate", "field missing"),)
+                "malformed": (
+                    MalformedLedgerEntry(
+                        "Gate changes", ENTRY, "Gate", "field missing"
+                    ),
+                )
             },
             id="a malformed entry",
         ),
@@ -258,7 +262,9 @@ def test_a_rejected_removal_does_not_lower_the_expected_count():
 
 
 def test_a_malformed_entry_and_a_run_not_read_are_carried_and_lose_coverage():
-    malformed = MalformedEntry(ENTRY, "Gate", "field missing")
+    malformed = MalformedLedgerEntry(
+        "Gate changes", ENTRY, "Gate", "field missing"
+    )
     unread = UnreadRun("22/1", "no saved copy")
 
     coverage = _coverage(

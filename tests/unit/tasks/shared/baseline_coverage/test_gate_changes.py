@@ -11,12 +11,12 @@ from tasks.shared.baseline_coverage.gate_changes import (
     GateChangeLedger,
     LaneRemoval,
     LaneRemovalExtent,
-    MalformedEntry,
     ReferenceRemoval,
     ReferenceReplacement,
     parse_gate_changes,
     read_gate_changes,
 )
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tests.unit.tasks.ledger_templates import gate_change_example_entry
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
@@ -415,7 +415,11 @@ def test_a_malformed_field_is_named_and_the_others_still_parse(
     )
 
     (malformed,) = result.malformed
-    assert (malformed.entry, malformed.field) == (heading, field)
+    assert (malformed.section, malformed.entry, malformed.field) == (
+        "Gate changes",
+        heading,
+        field,
+    )
     assert problem in malformed.problem
     (change,) = result.gate_changes
     if field != LANES_REMOVED:
@@ -432,7 +436,9 @@ def test_a_missing_fields_problem_is_that_it_is_missing():
     result = parsed(entry("gate-a: no gate", omit=["Gate"]))
 
     assert result.malformed == (
-        MalformedEntry("gate-a: no gate", "Gate", "field missing"),
+        MalformedLedgerEntry(
+            "Gate changes", "gate-a: no gate", "Gate", "field missing"
+        ),
     )
 
 
@@ -522,7 +528,8 @@ def test_text_after_an_entrys_fields_is_reported_as_outside_them(
     result = parsed(entry(heading, {CHECKS_MOVED: last_field}) + f"\n{text}\n")
 
     assert result.malformed == (
-        MalformedEntry(
+        MalformedLedgerEntry(
+            "Gate changes",
             heading,
             "text outside its fields",
             f"`{text}` follows the entry's fields; move it above the first "

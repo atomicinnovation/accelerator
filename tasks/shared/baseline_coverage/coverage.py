@@ -9,11 +9,9 @@ from tasks.shared.baseline_coverage.checks import (
     judge_checks,
 )
 from tasks.shared.baseline_coverage.commit_history import CommitHistory
-from tasks.shared.baseline_coverage.gate_changes import (
-    GateChangeLedger,
-    MalformedEntry,
-)
+from tasks.shared.baseline_coverage.gate_changes import GateChangeLedger
 from tasks.shared.baseline_coverage.lane_counts import FallenLane, fallen_lanes
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     NamedCommitJudgement,
@@ -56,7 +54,7 @@ class Coverage:
     inventory: BaselineInventory
     standings: RunStandings
     unread: tuple[UnreadRun, ...]
-    malformed: tuple[MalformedEntry, ...]
+    malformed: tuple[MalformedLedgerEntry, ...]
     named_commits: tuple[NamedCommitJudgement, ...]
     references: tuple[ReferenceJudgement, ...]
     checks: tuple[CheckJudgement, ...]

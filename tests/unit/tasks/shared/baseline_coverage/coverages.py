@@ -11,10 +11,10 @@ from tasks.shared.baseline_coverage.gate_changes import (
     CheckRemoval,
     GateChange,
     GateChangeLedger,
-    MalformedEntry,
     ReferenceRemoval,
     ReferenceReplacement,
 )
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     OrdinaryChange,
@@ -148,7 +148,8 @@ def _every_finding_ledger():
             ),
         ),
         malformed=(
-            MalformedEntry(
+            MalformedLedgerEntry(
+                "Gate changes",
                 DOCS_LANE_DROPPED,
                 "Lanes removed from a pipeline",
                 "'test:unit:docs|windows on every run everywhere': 'windows' "
