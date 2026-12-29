@@ -15,10 +15,10 @@ entry from ``gh api repos/atomicinnovation/accelerator/actions/jobs/<id>``:
   1, 52, 451 and 602-681);
 - ``test-integration-deny``: job 129161486043 of run 42617669584, whose
   ``test:integration:deny`` found advisory ignores past their review-by date
-  (lines 1, 53, 151, 155, 296, 423, 499, 683 and 978-1050);
+  (lines 1, 53, 151, 155, 296, 423, 499, 683, 708 and 978-1050);
 - ``unmatched-pytest``: job 155511337851 of run 50403277214, whose
-  ``test:unit:tasks`` failed a test (lines 1, 53, 182, 186, 364, 523, 791 and
-  9689-9796).
+  ``test:unit:tasks`` failed a test (lines 1, 53, 182, 186, 364, 523, 791,
+  2370 and 9689-9796).
 
 The saved copy ``copies/experiment-failed-repetition`` is run 52134378830,
 an experiment repetition whose job 161208653022 failed in
@@ -241,7 +241,11 @@ def _two_lanes_failing() -> FailureAttribution:
         [
             _step(
                 "Run integration tests",
-                *_failing(ENTRYPOINT, f"FAILED {ENTRYPOINT_TEST} - timed out"),
+                *_failing(
+                    ENTRYPOINT,
+                    f"{ENTRYPOINT_TEST} FAILED [100%]",
+                    f"FAILED {ENTRYPOINT_TEST} - timed out",
+                ),
                 *_failing(DESIGN_AUTOMATION, f"not ok 1 - {REFUSED_CLICK}"),
                 failed=True,
             )

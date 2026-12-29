@@ -6,6 +6,7 @@
 2026-11-09T12:34:18.9888543Z ##[group]Run sudo apt-get install --yes zsh
 2026-11-09T12:34:34.4248510Z ##[group]Run mise run test:integration
 2026-11-09T12:35:04.9116491Z [34m[2m[test:integration:deny][0m [1m$ invoke test.integration.deny[0m
+2026-11-09T12:35:08.8632988Z [34m[2m[test:integration:deny][0m tests/integration/deny/test_advisory_ignores.py::test_no_ignore_entry_is_past_its_review_by_date FAILED [  2%]
 2026-11-09T12:36:07.0928084Z [34m[2m[test:integration:deny][0m =================================== FAILURES ===================================
 2026-11-09T12:36:07.1008496Z [34m[2m[test:integration:deny][0m _______________ test_no_ignore_entry_is_past_its_review_by_date ________________
 2026-11-09T12:36:07.1050313Z [34m[2m[test:integration:deny][0m 

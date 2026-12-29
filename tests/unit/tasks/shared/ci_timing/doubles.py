@@ -758,6 +758,7 @@ def lines_run_past_a_failure() -> tuple[StepLines, ...]:
     texts = (
         f"{entrypoint} $ invoke test.integration.entrypoint",
         f"{release_guard} $ invoke test.integration.release_guard",
+        f"{entrypoint} {ENTRYPOINT_TEST} FAILED [100%]",
         f"{entrypoint} FAILED {ENTRYPOINT_TEST} - timed out",
         f"{entrypoint} exited with status 1",
         f"{entrypoint} \x1b[31mERROR\x1b[0m task failed",
