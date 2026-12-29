@@ -25,9 +25,11 @@ from . import (
 from . import eval as eval_
 from . import format as format_  # `format` shadows a builtin; alias the import
 from .ci_experiment import commands as ci_experiment_commands
+from .shared.streamed_output import WholeCharacterRunner
 from .vendor import commands as vendor_commands
 
 ns = Collection()
+ns.configure({"runners": {"local": WholeCharacterRunner}})
 
 ns_prerelease = Collection("prerelease")
 ns_prerelease.add_task(release.prerelease, default=True)

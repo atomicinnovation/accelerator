@@ -707,3 +707,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_character_split_across_two_reads`
   - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_split_character_on_every_run_path`
   - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_cut_off_character_on_every_run_path`
+
+### D8: Register the runner once, on the root task namespace
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - pass `runner=` at each `context.run` call site
+  - build a configured `Context` in a shared helper
+- **Why**: invoke merges a collection's configuration down the collection
+  path and keeps it in the copy `Collection.from_module` builds for its CLI,
+  so one `ns.configure` reaches every task, at the root and nested, with no
+  call site to forget.
+- **Cost**: collection-level configuration has invoke's lowest precedence,
+  so a personal invoke config that sets `runners` replaces the runner.
+- **Enforced at**: `tasks/__init__.py` —
+  `ns.configure({"runners": {"local": WholeCharacterRunner}})`
+- **Pinned by**:
+  `tests/unit/tasks/test_task_namespace_runner.py::test_a_task_in_the_namespace_captures_a_split_character_whole`
