@@ -1,0 +1,367 @@
+---
+type: "work-item"
+id: "PP-1109"
+external_id: "PP-1109"
+aliases: ["draft-8nw3ds"]
+title: "Apply the First Round of User Feedback to the Orchestration Skills"
+date: "2026-12-29T19:55:57+00:00"
+author: "Toby Clemson"
+producer: "create-work-item"
+status: "ready"
+kind: "story"
+priority: "medium"
+blocks: ["work-item:PP-1103"]
+relates_to: ["work-item:PP-1102", "work-item:PP-1092", "work-item:PP-1090", "work-item:PP-1086", "work-item:PP-1093"]
+tags: ["skills", "orchestration"]
+last_updated: "2026-12-29T20:13:40+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+# PP-1109: Apply the First Round of User Feedback to the Orchestration Skills
+
+**Kind**: Story
+**Status**: Ready
+**Priority**: Medium
+**Author**: Toby Clemson
+
+## Summary
+
+As the owner of the orchestration skills, I want the four rules from my first
+round of feedback built into them, so that every run changes work items only
+through the accelerator work-item skills, never raises a pull request, branch or
+meta document under an item's draft ID, puts every decision to the user with the
+same complete framing, and finishes every item it adds to the backlog unless the
+user defers it to a future run.
+
+The skills are `orchestrate-work`, `advance-work-item`, `land-pr`,
+`report-progress` and `create-decision-journal`, in `.claude/skills/`, as landed
+by PP-1102. Their terms (run, coordinator, brief, step, waits register,
+hand-over, settled, decision journal) are defined in
+`.claude/skills/orchestrate-work/reference/glossary.md`.
+
+## Context
+
+The skills landed as a first version without an end-to-end run. Reading them,
+the skills' owner gave four pieces of feedback:
+
+1. Work items are created with `/create-work-item`, changed with
+   `/update-work-item`, refined and split with `/refine-work-item`, and synced
+   with `/sync-work-items`: always the accelerator work-item skills, never a
+   hand edit of a file in `meta/work/`. The pipeline table in
+   `advance-work-item/reference/steps.md` names these skills for some steps, but
+   other changes the run makes to items name no skill: the changes `W3` and `W4`
+   apply to the item, a follow-up split off for a long external wait
+   (`orchestrate-work/reference/scheduling.md`, "Long external waits", which
+   marks it `blocked` and later `ready`), a new item found on the way (same
+   file, "New work found on the way"), and the status set to `done` at `W14
+   Clean up`.
+2. No pull request is raised against an item that has a draft ID. When
+   `work.id_pattern` is `{tracker}` (the tracker owns every item's ID; see
+   `/create-work-item`), an item no tracker has confirmed has a provisional ID
+   starting `draft-` and lives in `meta/work/drafts/`. It is synced to the
+   tracker first, so that it carries its tracker key before any branch, pull
+   request title or meta document (research, plan, review, step report or PR
+   description) is named after it. Today the pipeline syncs only at `W13`, after
+   `W12 Land`, so an item created in the run reaches `/raise-pr` with its draft
+   ID.
+3. Every decision put to the user shows at least a summary of the target of the
+   decision (the work item, plan, pull request or other subject), the context,
+   the problem and the recommendation or recommendations, plus anything else
+   that helps the user decide. The decision protocol in the glossary and the
+   coordinator's "How to ask for any decision" cover context, options,
+   trade-offs and a recommendation, but not the target summary or the problem
+   statement.
+4. In the feedback's words: every work item added to the backlog during a
+   session is completed in that session, unless the user explicitly defers it to
+   a future session. Today an item split off at `W2`, or a new item found on the
+   way, can be left in the waits register or listed as "split off" in the
+   closing journal entry while the run counts as finished.
+
+## Requirements
+
+- **Work-item skills only.** Every instruction in the five skills that creates,
+  changes, refines, splits, syncs or closes a work item names the accelerator
+  work-item skill that does it, and states that a file in `meta/work/` is never
+  edited by hand. The expected skill for each:
+  - `W1` and "New work found on the way": `/create-work-item`;
+  - `W2` splits and the follow-up item of "Long external waits":
+    `/refine-work-item`;
+  - `W3`'s agreed stress-test changes, `W4`'s review fixes and its `ready`
+    work-item status, the follow-up's `blocked` and `ready` work-item status,
+    `W11`'s criterion ticks and `done` work-item status, and `W14`'s `done`
+    work-item status: `/update-work-item`;
+  - `W1.1` (below) and `W13`: `/sync-work-items`.
+  Here "work-item status" is the `status` field in the item's frontmatter. The
+  run item status in the run state (the glossary's `ready`, `blocked`, `landed`,
+  `done` and the rest) is a separate record, changed only through
+  `run_state.py`; where both change, as for the follow-up, the instruction names
+  both. The rule is added to the coordinator's "Rules for the whole run"
+  (section 7 of `orchestrate-work/SKILL.md`) and to the rules every brief in
+  `orchestrate-work/reference/briefs.md` carries. Skills that only read an item
+  (list, review, stress-test) are not affected.
+- **Tracker key before anything is named after the item.** The rule applies to
+  an item whose ID starts `draft-`, whatever its `status` field says; such IDs
+  exist only when `work.id_pattern` is `{tracker}` and a tracker integration is
+  configured.
+  - A new pipeline step, `W1.1 Sync draft`, runs a targeted `/sync-work-items`
+    push of that one item, so it takes its tracker key. It comes immediately
+    after `W1` when the run creates the item; otherwise it is the first step of
+    the plan of an item `W2` splits off or of an item already in scope with a
+    draft ID. It comes before every step that names a branch, a pull request or
+    a meta document after the item (`W5` onward).
+  - `W1.1` is dispatched to `/advance-work-item` like `W1`; the coordinator's
+    dispatch list and the step plan in `scheduling.md` include it. The step ID
+    `W1.1` keeps it among the preparation steps `W1`–`W4` that `run_state.py`
+    releases without waiting on dependencies.
+  - After `W1.1`, the coordinator re-keys the item in the run state: its
+    `items/<id>` record and every `depends_on`, `stacked_on` and wait that names
+    the draft ID move to the tracker key, through a `run_state.py` command
+    written test-first. The coordinator's handling of a `W1.1` result runs it
+    before dispatching the item's next step. The command records the draft ID on
+    the re-keyed item. Repeating a re-key already applied (the draft ID absent,
+    and the tracker key's item recording that draft ID) exits 0 and changes
+    nothing; any other absent draft ID, or a tracker key already held by another
+    item, exits non-zero and changes nothing.
+  - `W1.1` commits the promotion (the move of the item's file from
+    `meta/work/drafts/` onto its tracker key, keeping the draft ID as an alias)
+    on the base branch the item's branch is created from, before `W5`. A sync
+    that stops for the user or meets a conflict it cannot resolve is passed back
+    to the coordinator with `needs-user`, as at `W13`.
+  - `W13 Sync` stays, as the sync of the item's final state after landing.
+  - `land-pr`'s `L1 Raise` raises no pull request for an item whose ID starts
+    `draft-`, and returns `needs-user` naming the item and the targeted sync it
+    needs.
+  - An item without a draft ID is unaffected.
+- **Complete decision framing.** The decision protocol requires at least: a
+  summary of the decision's target, the context, the problem, the options with
+  their trade-offs, and the recommendation or recommendations, plus any other
+  information that helps the decision. Each document that defines or restates it
+  lists all of these explicitly: the glossary's "Decision protocol", the
+  coordinator's "How to ask for any decision",
+  `orchestrate-work/reference/involvement-levels.md`,
+  `orchestrate-work/reference/set-up-interview.md`,
+  `orchestrate-work/reference/briefs.md`, `land-pr`'s "Decisions" section, and
+  the "Live mode" section of `advance-work-item/SKILL.md`. The
+  `advance-work-item/templates/questions.md` template, which subagents write
+  questions with, has a field for each of the five required elements and one for
+  other helpful information.
+- **Finish what the run adds.** The feedback's "session" means the run,
+  including the fresh sessions it hands over to; "a future session" means a
+  future run. Elsewhere in this item "session" means one Claude Code session. A
+  hand-over passes the obligation to finish added items to the session that
+  takes over the run; the hand-over does not end the obligation.
+  - Every item added to the backlog during the run joins its scope and
+    dependency graph once added. Items come from three sources, each with the
+    user's agreement as today: created when the scope is resolved, split off at
+    `W2`, or found on the way; all three are added items, recorded and reported
+    as added. A proposed item the user declines is never added, so the rule does
+    not apply to it.
+  - A run is finished when every item in it, whether in scope from the start or
+    added during the run, is settled (`landed` or `done`, as the glossary
+    defines settled) or explicitly deferred by the user to a future run. This
+    replaces "every item is settled" as the glossary's finished flow state; no
+    other state counts. Deferring an item that others depend on is put to the
+    user, through the decision protocol, together with its dependents, which the
+    user defers too or the coordinator re-plans as the user decides. An item
+    whose step result reports `needs-user`, `blocked` or `failed` is not
+    finished: the coordinator puts it to the user, who answers or defers it.
+  - A deferral is the user's decision, recorded in the decision journal as an
+    ordinary entry naming the item, the user's words deferring it and the
+    reason. `create-decision-journal`'s template does not change.
+  - The run state records, for each item, whether the run added it and whether
+    the user deferred it; `run_state.py` and `render_progress.py` are changed
+    test-first so the record holds both and the progress report shows them.
+  This changes:
+  - "Resolving the scope" and "New work found on the way" in `scheduling.md`: an
+    agreed new item joins the run's scope and graph;
+  - "Long external waits" and the waits register: a wait that cannot end within
+    the run is put to the user as a decision (keep the run open and wait, or
+    defer the follow-up item that carries the wait; the parent item that
+    delivers the change is still settled in the run), never carried over
+    silently;
+  - `W2` in `steps.md`: an item split off joins the run's scope and graph;
+  - the places where an item is added or deferred each name the `run_state.py`
+    command that records it;
+  - the hand-over template (`orchestrate-work/templates/hand-over.md`) and
+    `orchestrate-work/reference/recovery-and-hand-over.md`: the hand-over lists
+    the items added during the run, each with its state and any deferral, and
+    says the session that takes over the run must finish them;
+  - "Finishing the run" in the coordinator and the glossary's "finished" flow
+    state: as above; the closing journal entry lists the items the run added,
+    with their outcome or deferral, in place of "what was split off".
+- **No contradictions left.** No passage in the five skills still counts a run
+  as finished with an item neither settled nor deferred, syncs an item with a
+  draft ID only at `W13`, or describes the decision protocol without the target
+  summary and the problem.
+- **Glossary.** Add or update the entries for: draft ID, draft sync (`W1.1`),
+  added item, deferral, decision protocol, finished (flow state) and hand-over.
+
+### Out of scope
+
+- Changing the core work-item skills themselves.
+- Changing `create-decision-journal`'s template.
+- The result-block format (PP-1090) and the involvement setting for the core
+  skills (PP-1092).
+- Moving the skills into the plugin.
+
+## Acceptance Criteria
+
+These criteria are checked by reading the skills' documents and running the
+scripts' tests; PP-1103 checks the same rules in a live run.
+
+- [ ] Given the five skills' documents, when the instructions for `W1`, `W1.1`,
+  `W2` splits, the changes `W3` and `W4` apply, the follow-up item of "Long
+  external waits", "New work found on the way", `W11`, `W13` and `W14` are read,
+  then each names the skill the Requirements map it to, and the follow-up's
+  `blocked` and `ready` instructions name both `run_state.py` and
+  `/update-work-item`; and section 7 of `orchestrate-work/SKILL.md` and the
+  rules every brief in `briefs.md` carries state that a file in `meta/work/` is
+  never edited by hand.
+- [ ] Given the pipeline table in `steps.md`, the step plan in `scheduling.md`
+  and the coordinator's dispatch list, when they are read, then `W1.1 Sync
+  draft` is a targeted `/sync-work-items` push of one item with a draft ID,
+  dispatched to `/advance-work-item`; it comes immediately after `W1` for an
+  item the run creates, and is the first step for an item `W2` splits off and
+  for an in-scope item with a draft ID; it comes before `W5`; `W13` remains
+  after `W12`; and an item without a draft ID has no `W1.1`.
+- [ ] Given `run_state.py`'s tests, when they run, then the re-key command moves
+  an item's record and every `depends_on`, `stacked_on` and wait naming its
+  draft ID to its tracker key; repeating an applied re-key exits 0 and changes
+  nothing; the re-keyed item records its draft ID; re-keying any other absent
+  draft ID, or onto a key held by another item, exits non-zero and changes
+  nothing; an item recorded as added, with dependencies, is dispatchable once
+  they are settled, like an item in scope from the start; a dependent of a
+  deferred item is not dispatchable; and, as a regression pin, `W1.1` is
+  released as a preparation step regardless of dependencies.
+- [ ] Given the coordinator's handling of a `W1.1` result, when it is read, then
+  it runs the re-key command before dispatching the item's next step; and given
+  each place an item is added or deferred, then it names the `run_state.py`
+  command that records it.
+- [ ] Given `W1.1` in `steps.md`, when it is read, then the promotion is
+  committed on the base the item's branch is created from, before `W5`, and a
+  sync that stops for the user or meets a conflict it cannot resolve is passed
+  back with `needs-user`, as at `W13`.
+- [ ] Given `land-pr`'s `L1 Raise`, when it is read, then it instructs that for
+  an item whose ID starts `draft-` no pull request is raised and `needs-user` is
+  returned naming the item and the targeted sync it needs.
+- [ ] Given each of the glossary's "Decision protocol", the coordinator's "How
+  to ask for any decision", `involvement-levels.md`, `set-up-interview.md`,
+  `briefs.md`, `land-pr`'s "Decisions" section and `advance-work-item`'s "Live
+  mode", when it is read, then it lists the summary of the decision's target,
+  the context, the problem, the options with their trade-offs and the
+  recommendation or recommendations, and invites any other helpful information;
+  and `questions.md` has a field for each of the five and one for other helpful
+  information.
+- [ ] Given "Resolving the scope" and "New work found on the way" in
+  `scheduling.md`, when they are read, then an item the user agrees to add joins
+  the run's scope and graph, and a declined proposal is not added; given `W2`,
+  then an item split off joins the run's scope and graph; and given "Long
+  external waits" and the waits register, then a wait that cannot end within the
+  run is put to the user as a decision between waiting and deferring the
+  follow-up item, and is never carried over silently; the parent item that
+  delivers the change is still settled in the run, whichever the user chooses.
+- [ ] Given the hand-over template and `recovery-and-hand-over.md`, then the
+  hand-over lists the items added during the run, each with its state and any
+  deferral, and states that the session that takes over the run must finish
+  them.
+- [ ] Given "Finishing the run" and the glossary's "finished" flow state, when
+  they are read, then a run is finished only when every item in it is settled or
+  deferred by the user; an item returning `needs-user`, `blocked` or `failed` is
+  put to the user, not counted as finished; deferring an item with dependents
+  puts them to the user in the same decision; a deferral is recorded in the
+  decision journal naming the item, the user's words deferring it and the
+  reason; and the closing journal entry lists the added items with their outcome
+  or deferral.
+- [ ] Given `run_state.py`'s and `render_progress.py`'s tests, when they run,
+  then the run state records that an item was added and that it was deferred,
+  and the progress report lists the added items in their own group, each with
+  its state; any item the user deferred, added or not, is marked "deferred"; a
+  run whose items are each settled or deferred reports `finished`; and a run
+  with an item neither settled nor deferred does not.
+- [ ] Given the five skills' documents, when they are searched for "finished",
+  "complete", "split off", "carried over", "waits register", `W13`, `draft-`,
+  `meta/work/`, `status`, "blocked", "ready", "done", "mark", "set", "tick",
+  "close" and "decision", and every hit in the five skills' documents is read
+  with its whole paragraph, then no passage (a) counts a run finished with an
+  item neither settled nor deferred, (b) makes `W13` the only sync of an item
+  with a draft ID, (c) states the decision protocol without the target summary
+  and the problem, or (d) describes a change to a work item without naming the
+  work-item skill that makes it.
+- [ ] Given the glossary, then: draft ID is an ID starting `draft-`, which
+  exists only when `work.id_pattern` is `{tracker}`; draft sync is `W1.1`, a
+  targeted `/sync-work-items` push; an added item is one the run added with the
+  user's agreement; a deferral is the user's explicit decision, journalled, to
+  leave an item to a future run; the decision protocol lists the five elements;
+  finished means every item is settled or deferred; and a hand-over carries the
+  obligation to finish added items.
+- [ ] Given the change, when `mise run check` runs from the repository root and
+  the skills' script tests run as `orchestrate-work/reference/contributing.md`
+  says, then both pass.
+
+## Open Questions
+
+None.
+
+## Dependencies
+
+- Blocked by: none. PP-1102 (the skills as a first version) is merged.
+- Blocks: PP-1103 (the end-to-end trial), which checks these rules in a live
+  run.
+- Coordinates with: PP-1098 (skill-script gating hook, on the unmerged branch
+  `PP-1098-skill-script-gate`, so not linked in the frontmatter) also edits the
+  coordinator and the glossary; whichever merges second reconciles the wording.
+  PP-1086 (journal document type) will replace `create-decision-journal`'s
+  template; deferrals are ordinary entries, so they carry over unchanged.
+  PP-1093 (merge helper for sync-state files): promoting drafts at `W1.1` makes
+  conflicts on the tracker's sync-state file between parallel items more
+  frequent; `land-pr`'s `merge_state_file.py` is the mitigation until then.
+  PP-1090 and PP-1092 change the core skills these skills call, not these rules.
+- External: the configured tracker integration and `/sync-work-items`' targeted
+  push (`--target`) and draft promotion, which `W1.1` relies on without
+  changing. While the tracker is unreachable, a new item's pipeline stops at
+  `W1.1`.
+
+## Assumptions
+
+- The feedback's "session" means the run, including the sessions it hands over
+  to, because a hand-over continues the same run and the feedback's intent is
+  that work added is not left behind.
+- An item that must wait on something outside the run (a release, a date,
+  another team) still needs the user's explicit deferral to be left unfinished.
+
+## Technical Notes
+
+- `/sync-work-items` already supports a targeted push of one item and promotes
+  drafts onto their tracker keys, keeping the draft ID as an alias.
+- `run_state.py` classifies steps with `W(\d+)(?:\.\d+)?`; `W1` to `W4` are
+  preparation steps. `W1.1` matches and counts as preparation.
+- The briefs in `orchestrate-work/reference/briefs.md` carry the coordinator's
+  rules to subagents.
+
+## Drafting Notes
+
+- One story rather than four: one owner, one trial (PP-1103) that checks all
+  four rules together, and the rules share the coordinator, the glossary,
+  `scheduling.md` and `steps.md`. The rules can land as separate commits in the
+  order listed, the largest last.
+- "Options with their trade-offs" stays in the decision framing: the feedback
+  names a minimum set and today's protocol already has options.
+- The draft sync is placed right after creation, not just before `L1`, because
+  research and plan documents are named after the item before any pull request
+  exists.
+- The new step is `W1.1` so that existing step numbers keep their meaning and
+  `run_state.py` already treats it as preparation.
+- "Settled" (`landed` or `done`) is kept as the finished state for added items,
+  so the run need not wait for `W13` and `W14` of an item that has landed.
+- The feedback's "and so on" is read as every work-item skill that changes an
+  item; read-only skills are not affected.
+
+## References
+
+- Related: PP-1102 (the orchestration skills as a first version), PP-1103
+  (end-to-end trial), PP-1086, PP-1090, PP-1092, PP-1098
+- Skills: `.claude/skills/orchestrate-work/`,
+  `.claude/skills/advance-work-item/`, `.claude/skills/land-pr/`,
+  `.claude/skills/report-progress/`, `.claude/skills/create-decision-journal/`
+- Work-item skills: `/create-work-item`, `/update-work-item`,
+  `/refine-work-item`, `/sync-work-items`
