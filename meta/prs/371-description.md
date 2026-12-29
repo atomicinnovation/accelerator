@@ -12,16 +12,14 @@ relates_to: ["work-item:PP-1095", "work-item:PP-1045"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/371"
 pr_number: 371
 tags: ["build-system", "invoke", "ci"]
-revision: "80b043cfe35a46402d0f23c75e4fbf2781ffbc52"
+revision: "66a27e7d9b46e7ebc2fabd890f5545905e6d5727"
 repository: "accelerator"
-last_updated: "2026-12-29T22:16:00+00:00"
+last_updated: "2026-12-29T23:31:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 # [PP-1104] Decode a command's streamed output whole across invoke's reads
-
-> **Merge order: merge this PR only after PP-1095's PR #370.** That PR carries the correction of the inventory entry this defect damaged, which the user decided lands before or with this fix. The coordinator sequences the merges.
 
 ## Summary
 
@@ -34,6 +32,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 - **A guard against bypassing it** (`tests/unit/tasks/test_task_namespace_runner.py`): an AST scan fails if any module under `tasks/` builds its own `Context`, calls `invoke.run`, or imports `run` from invoke, since each would run on the stock runner. The scanner, `runner_bypasses`, lives with the other source scanners in `tests/unit/tasks/task_source_scan.py`, resolves aliased imports, and has a snippet test for each form it catches and for forms it must not flag.
 - **A rule in `tasks/CLAUDE.md`**: every command run through invoke goes through the task's `context`, and code in `tasks/` never builds its own `Context` or calls `invoke.run`. Direct `subprocess` use stays allowed, since it does not decode each read on its own. The rule notes that collection-level configuration has invoke's lowest precedence, so a personal invoke config that sets `runners` overrides it. A test checks the rule names the runner the namespace registers.
 - **Docstrings**: `notices.py` `_generated` drops its paragraph on invoke's chunked decode; the generators keep writing to files. `runner_reports.py` `runner_report` no longer blames mise, and says that a saved log copy may carry U+FFFD in place of a split glyph. Its split-glyph tests now cover a glyph split after one byte (three U+FFFD) as well as after two (two U+FFFD).
+- **Invoke bounded to its tested major** (`pyproject.toml`): `invoke>=3.0.3,<4`, in place of `invoke>=2.2.1`. The floor is the locked version the runner was tested against, and the ceiling is the next major, because the runner overrides invoke's internal `Runner.read_proc_output`. `uv.lock` still locks invoke 3.0.3; only its recorded specifier changed.
 - **Work item, research, plan, reviews and validation** for PP-1104 under `meta/`, and PP-1104's Linear sync state.
 
 ## Context
@@ -44,7 +43,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 - Validation: `meta/validations/2026-12-29-PP-1104-decode-streamed-output-across-reads-validation.md` (result: pass)
 - PP-1045's merged record of the cause is left untouched, as the user decided; PP-1104 records the true cause and links back to it.
 
-The user's decisions of 2026-12-29 are recorded as dated lines in the work item: leave PP-1045's record as it is; land the inventory correction (PP-1095) before or with this fix; word the boundary input as writing the bytes before and after the split as separate writes; add the `tasks/CLAUDE.md` rule. Following the third decision, the coordinator reworded the invalid-bytes, cut-off and both-streams criteria the same way, each recorded as a dated line.
+The user's decisions of 2026-12-29 are recorded as dated lines in the work item: leave PP-1045's record as it is; land the inventory correction (PP-1095) before or with this fix; word the boundary input as writing the bytes before and after the split as separate writes; add the `tasks/CLAUDE.md` rule; narrow that rule to commands run through invoke; bound invoke as `>=3.0.3,<4`. Following the third decision, the coordinator reworded the invalid-bytes, cut-off and both-streams criteria the same way, each recorded as a dated line.
 
 ## Testing
 
@@ -55,14 +54,15 @@ The user's decisions of 2026-12-29 are recorded as dated lines in the work item:
 - [x] The same cases on invoke's stock `Local` runner show the breakage (`���` for a split, `��` for a cut-off), which shows the inputs really do straddle a read.
 - [x] Output is decoded in the encoding the run names (a `latin-1` case).
 - [x] A task registered in `tasks.ns`, run through invoke's `Program` as `mise run` does, captures the split character whole.
-- [x] `mise run fix && mise run check` exit 0, and the bare `mise run` exits 0 (`test:unit:tasks`: 13114 passed, 1 skipped).
+- [x] On the head rebased onto `main` after #370, `mise run fix && mise run check` exit 0 and the full `test:unit:tasks` lane passes (13261 passed, 1 skipped). The bare `mise run` exited 0 before the rebase.
+- [x] `measure:baseline-inventory --check` passes against the sealed copies, with #370's corrected `→` entry intact.
 - [ ] After the merge: fetch the logs of both `test-unit` legs (ubuntu and macOS) of the first `main` run and confirm the `code-syntax.test.ts` line for `.hljs-diff-deleted → var(--tk-ddel)` holds the `→` intact. This is the one criterion left open; it corroborates the fix, and any other U+FFFD found there goes in a separate work item.
 
 ## Notes for Reviewers
 
-- **Merge after #370.** See the note at the top.
+- **#370 has merged.** Its correction of the damaged inventory entry is on `main`, and this branch is rebased onto it, so the merge order the user decided is met.
 - **Precedence.** The runner is registered at collection level, invoke's lowest configuration precedence. A personal invoke config that sets `runners` overrides it; the `tasks/CLAUDE.md` rule says so.
 - **Stdin is out of scope.** Invoke's decoding of keyboard input in `Runner.handle_stdin` is unchanged; no task feeds multi-byte input through it.
-- **Saved logs are not corrected here.** The damaged ubuntu entry in `meta/measurements/PP-1014-baseline-inventory.md` is corrected by #370, and sealed log copies stay read-only.
-- **The first review is answered in follow-up commits.** The bypass guard moved into the shared scanners with snippet tests and alias resolution, the whole-split case now runs on every run path, and two test helpers were simplified. Moving the rule's detail into a README section and dropping the phrase checks on `tasks/CLAUDE.md` were declined, with the reasons in their threads. The user decided to narrow the rule to commands run through invoke, as recorded in the plan's D10 and in the work item. An upper bound on invoke is still waiting on the user, and its thread stays open.
+- **Saved logs are not corrected here.** The damaged ubuntu entry in `meta/measurements/PP-1014-baseline-inventory.md` was corrected by #370, and sealed log copies stay read-only.
+- **The first review is answered in follow-up commits.** The bypass guard moved into the shared scanners with snippet tests and alias resolution, the whole-split case now runs on every run path, and two test helpers were simplified. Moving the rule's detail into a README section and dropping the phrase checks on `tasks/CLAUDE.md` were declined, with the reasons in their threads. The user decided to narrow the rule to commands run through invoke, as recorded in the plan's D10 and in the work item. The user decided to bound invoke as `>=3.0.3,<4`, recorded as the plan's D16 and in the work item, and that thread is resolved.
 - **The tests sleep between writes.** Each piece is flushed and followed by a 0.3 s sleep so the kernel delivers the pieces as separate reads, which the stock-runner tests confirm.
