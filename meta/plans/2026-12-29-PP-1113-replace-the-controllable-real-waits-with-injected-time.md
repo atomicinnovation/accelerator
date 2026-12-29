@@ -637,7 +637,10 @@ The file stays sequential (its `console.error` patching needs it).
     - "without a warm-up…": the deadline at `FOLLOWING_TEST_DEADLINE_MS`;
     - "a warm-up whose launch never returns…": the rejection between
       `deadlineMs − 50` and `+ allowance`;
-    - the two backstop cases: `shutdown_began ≥ sentAt + 3000 − 50`;
+    - "a command that ignores its timeout still stops the daemon at its
+      own backstop…": `shutdown_began ≥ sentAt + 3000 − 50`;
+    - "the backstop's answer is the one recorded…": the recorded answer
+      is the backstop's, at the wall clock plus the default grace;
     - "a launch that outlasts its budget…": the sleep to `sentAt +
       budget + grace + 50`;
     - "a daemon stopped during a launch that never returns…":
