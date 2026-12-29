@@ -951,11 +951,52 @@ Silent, each a single change to an allowed case:
 
 #### Automated Verification:
 
-- [ ] Red first: each new silent case fails against the Phase 3 gate.
-- [ ] `uv run pytest -rs .claude/hooks/tests` passes from the repository
+- [x] Red first: each new silent case fails against the Phase 3 gate.
+- [x] `uv run pytest -rs .claude/hooks/tests` passes from the repository
   root.
   The case-variant test is not skipped on macOS.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run build-system:check` passes.
+
+Done 2026-12-29: 235 tests pass with no skip (22 `malformed_input` cases
+and the NUL-`cwd` test, 81 `plain_command` cases, 47 `skill_script_run`
+cases and three allow-reason tests, and 81 `protected_tree_arguments`
+cases), and `mise run fix` and `mise run check` exit 0. The firmlink and
+case-insensitive cases ran, not skipped, on macOS 26.3 APFS. The phase
+landed as six commits, one per concept: the `.claude` name, the resolved
+path, file identity, the split-out values, self-running files, and the
+catch-all. Every new silent case was red against the Phase 3 gate. Within
+the phase, each rule was shown to be demanded by its own cases, and each
+commit names the cases that were red first and the regression guards.
+
+Speed, measured on 2026-12-29 on an Apple M4 Max, macOS 26.3, through the
+mise shim `/Users/tobyclemson/.local/share/mise/shims/python3` (Python
+3.14.4) from a working directory inside the repository: 5 warm-up runs,
+then 100 fresh `python3 -I -S <gate>` processes with one allowed payload
+whose arguments exercise the argument check
+(`--out=<project>/meta/x.json -vo out/y,z:w`). The 95th percentile was
+40.0 ms (median 39.4 ms), under the 100 ms budget. The same runs through
+the repository's `.venv` interpreter, bypassing the shim, took 22.9 ms at
+the 95th percentile, so the shim costs about 17 ms a call.
+
+Deviations:
+
+- `BLE001` is not added to the gate's ruff ignores, because ruff does not
+  report a blind `except` that can re-raise (D21).
+- `ProtectedTree.of` has no guard of its own: the script check has already
+  examined the skills root, so an `OSError` there can only be a race, and
+  the catch-all turns it into silence.
+- An argument below a regular file (`<project>/out/a.txt/x`) is an added
+  allowed case. It demands that `NotADirectoryError`, like
+  `FileNotFoundError`, moves the identity walk to the parent (D17).
+- A nested checkout's `.claude/` is refused by the name rule, raw or
+  resolved, not by identity, as the plan's `ProtectedTree` defines it: the
+  gate cannot enumerate nested checkouts.
+- `link,b`, listed with the self-running files, names `.claude`, so it
+  sits with the split-out value cases.
+- `SkillProject` gains the `{data_volume}` placeholder, and `Precondition`
+  gains `CASE_INSENSITIVE` and `FIRMLINKED`, each checked on the fixture
+  project before its layout is built. `Gate.run` returns the raw process
+  result, for the NUL-`cwd` test's raising run.
 
 ---
 
