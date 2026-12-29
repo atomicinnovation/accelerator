@@ -1711,7 +1711,24 @@ written; the numbered entries after them are kept by implement-plan.
   `.claude/` directories that this project's tree does not contain.
 - **Cost**: an argument naming any `.claude` component, such as another
   project's settings, prompts instead of running unprompted.
-- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `part.casefold() == CLAUDE_DIRECTORY for part in value.split("/")`
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `part.casefold() == CLAUDE_DIRECTORY`
 - **Pinned by**:
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a case variant of .claude]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a nested checkout's .claude]`
+
+### D15: Resolve each argument against the payload's `cwd`, non-strictly
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - resolve against the gate's own working directory
+  - judge only the raw argument
+- **Why**: the Phase 1 probe showed the payload's `cwd` follows the Bash
+  tool's `cd`, so it is where a relative argument will land; non-strict
+  `os.path.realpath` follows symlinks and `..` in the parts that exist and
+  keeps a missing tail, which a script may be about to create.
+- **Cost**: none beyond a `realpath` per judged value.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `return os.path.realpath(cwd / value)`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a relative argument with cwd in a skill folder]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a missing path under a symlinked parent inside .claude]`

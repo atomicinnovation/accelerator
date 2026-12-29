@@ -117,10 +117,15 @@ class SkillScriptRun:
         script, *arguments = rest
         return cls(form=form, script=script, arguments=tuple(arguments))
 
-    def reaches_protected_tree(self) -> bool:
+    def reaches_protected_tree(self, cwd: Path) -> bool:
         return any(
-            ProtectedTree.is_named_in(argument) for argument in self.arguments
+            ProtectedTree.is_named_in(argument, resolved_against(cwd, argument))
+            for argument in self.arguments
         )
+
+
+def resolved_against(cwd: Path, value: str) -> str:
+    return os.path.realpath(cwd / value)
 
 
 @dataclass(frozen=True)
@@ -158,9 +163,11 @@ class SkillScript:
 
 class ProtectedTree:
     @staticmethod
-    def is_named_in(value: str) -> bool:
+    def is_named_in(value: str, resolved: str) -> bool:
         return any(
-            part.casefold() == CLAUDE_DIRECTORY for part in value.split("/")
+            part.casefold() == CLAUDE_DIRECTORY
+            for path in (value, resolved)
+            for part in path.split("/")
         )
 
 
@@ -189,7 +196,7 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     run = SkillScriptRun.from_words(command.words)
     if run is None or not project.vouches_for(run):
         return None
-    if run.reaches_protected_tree():
+    if run.reaches_protected_tree(payload.cwd):
         return None
     return allow_decision(run)
 

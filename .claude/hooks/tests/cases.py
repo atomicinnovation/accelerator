@@ -718,7 +718,73 @@ CLAUDE_DIRECTORY_NAMED = (
 )
 
 
-PROTECTED_TREE_ARGUMENTS = (*CLAUDE_DIRECTORY_NAMED,)
+def outside_beside(
+    name: str, *links: Link, arguments: str = "{project}/meta/x"
+) -> GateCase:
+    return allowed_arguments(
+        name, arguments, layout=(*ALLOWED_BASELINE.layout, *links)
+    )
+
+
+LINK_TO_CLAUDE = Link("{project}/link", "{project}/.claude")
+
+
+OUTSIDE_BESIDE_LINK_TO_CLAUDE = outside_beside(
+    "an argument outside .claude beside a symlink to it", LINK_TO_CLAUDE
+)
+
+
+RELATIVE_ARGUMENT = allowed_arguments(
+    "a relative argument resolved against cwd outside .claude", "planted.py"
+)
+
+
+OPTION_VALUE = allowed_arguments("an option value", "--pass 3")
+
+
+CLAUDE_DIRECTORY_RESOLVED = (
+    OUTSIDE_BESIDE_LINK_TO_CLAUDE,
+    refused_arguments(
+        OUTSIDE_BESIDE_LINK_TO_CLAUDE,
+        "a path through a symlink to .claude",
+        "{project}/link/x",
+    ),
+    refused_arguments(
+        outside_beside(
+            "a missing path outside .claude beside a symlink into it",
+            Link("{project}/via", "{project}/.claude/skills/s"),
+            arguments="{project}/meta/new/file",
+        ),
+        "a missing path under a symlinked parent inside .claude",
+        "{project}/via/new/file",
+    ),
+    RELATIVE_ARGUMENT,
+    refused_from(
+        RELATIVE_ARGUMENT,
+        "a relative argument with cwd in a skill folder",
+        Change("cwd", "{root}/s/scripts"),
+    ),
+    OPTION_VALUE,
+    refused_from(
+        OPTION_VALUE,
+        "an option value with cwd in a skill folder",
+        Change("cwd", "{root}/s/scripts"),
+    ),
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a dangling symlink",
+            Link("{project}/dangling", "{project}/nowhere/.claude"),
+        ),
+        "a path through a dangling symlink to a .claude directory",
+        "{project}/dangling/x",
+    ),
+)
+
+
+PROTECTED_TREE_ARGUMENTS = (
+    *CLAUDE_DIRECTORY_NAMED,
+    *CLAUDE_DIRECTORY_RESOLVED,
+)
 
 
 GROUPS: dict[str, tuple[GateCase, ...]] = {
