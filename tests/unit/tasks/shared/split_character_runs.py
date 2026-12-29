@@ -59,8 +59,11 @@ class RunOutput:
 @dataclass(frozen=True)
 class RunPath:
     stream: Literal["stdout", "stderr"]
-    stream_option: Literal["out_stream", "err_stream"]
     pty: bool = False
+
+    @property
+    def stream_option(self) -> Literal["out_stream", "err_stream"]:
+        return "out_stream" if self.stream == "stdout" else "err_stream"
 
     def run(
         self,
@@ -88,9 +91,9 @@ class RunPath:
 RUN_PATHS = pytest.mark.parametrize(
     "run_path",
     [
-        RunPath("stdout", "out_stream"),
-        RunPath("stderr", "err_stream"),
-        RunPath("stdout", "out_stream", pty=True),
+        RunPath("stdout"),
+        RunPath("stderr"),
+        RunPath("stdout", pty=True),
     ],
     ids=["stdout", "stderr", "pty"],
 )
@@ -104,7 +107,7 @@ def a_utf8_runner(runner: type[Runner] = WholeCharacterRunner) -> Runner:
 
 def replaying(runner: Runner, reads: Sequence[bytes]) -> Iterator[str]:
     replayed = iter(reads)
-    return runner.read_proc_output(lambda _size: next(replayed))
+    return runner.read_proc_output(lambda _size: next(replayed, b""))
 
 
 def a_runner_replaying(
