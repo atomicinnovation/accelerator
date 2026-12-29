@@ -19,6 +19,8 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     MISREAD_TEST,
     MISREAD_TEST_AS_READ,
     PULL_REQUEST_RUN,
+    SECOND_MISREAD_TEST,
+    SECOND_MISREAD_TEST_AS_READ,
     WORKFLOW,
     copied_runs,
     main_run,
@@ -223,3 +225,41 @@ def test_a_misread_identity_whose_leg_reports_what_ran_is_refused(tmp_path):
     assert f"run {MAIN_RUN}" in message
     assert "test:unit:tasks on ubuntu" in message
     assert "already reports" in message
+
+
+def test_every_misread_identity_of_one_run_is_read_as_it_ran(tmp_path):
+    second = misread_on_ubuntu(
+        as_read=f"test_lane.py::{SECOND_MISREAD_TEST_AS_READ}",
+        as_ran=f"test_lane.py::{SECOND_MISREAD_TEST}",
+    )
+
+    copied = copied_runs(
+        tmp_path,
+        scenario_choices(misread_identities=[misread_on_ubuntu(), second]),
+        scenario_runs(
+            misread_on_ubuntu=True,
+            also_misread_on_ubuntu={
+                SECOND_MISREAD_TEST: SECOND_MISREAD_TEST_AS_READ
+            },
+        ),
+    )
+
+    ubuntu = _names_in(
+        copied.records[MAIN_RUN], "test:unit:tasks", OperatingSystem.UBUNTU
+    )
+    assert f"test_lane.py::{MISREAD_TEST}" in ubuntu
+    assert f"test_lane.py::{SECOND_MISREAD_TEST}" in ubuntu
+    assert ubuntu == _names_in(
+        copied.records[MAIN_RUN], "test:unit:tasks", OperatingSystem.MACOS
+    )
+
+
+def test_a_misread_identity_another_leaf_reports_is_refused(tmp_path):
+    with pytest.raises(IncompleteRecordedChoicesError) as refused:
+        _with_a_misread_identity(
+            tmp_path, lane={"leaf": "test:unit:frontend", "os": "ubuntu"}
+        )
+
+    message = str(refused.value)
+    assert "test:unit:frontend on ubuntu" in message
+    assert "reports no identity" in message

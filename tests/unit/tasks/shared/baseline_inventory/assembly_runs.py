@@ -147,6 +147,8 @@ ARM_ONLY_TEST = "test_an_arm_only_test"
 MACOS_ONLY_TEST = "test_a_macos_only_test"
 MISREAD_TEST = "test_a_passing_test[2]"
 MISREAD_TEST_AS_READ = "test_a_passing_test[\ufffd]"
+SECOND_MISREAD_TEST = "test_a_failing_test"
+SECOND_MISREAD_TEST_AS_READ = "test_a_failing_tes\ufffd"
 
 
 def _check_cli(job_id: int, *, also_ran: Sequence[SavedTask] = ()) -> SavedJob:
@@ -268,14 +270,14 @@ def _unit_test_jobs(
     frontend: bool,
     legs_differ: bool,
     misread_on_ubuntu: bool = False,
+    also_misread_on_ubuntu: Mapping[str, str] | None = None,
 ) -> tuple[SavedJob, ...]:
+    misread = {MISREAD_TEST: MISREAD_TEST_AS_READ} if misread_on_ubuntu else {}
     ubuntu = _unit_tests(
         2,
         "ubuntu-latest",
         frontend=frontend,
-        renamed={MISREAD_TEST: MISREAD_TEST_AS_READ}
-        if misread_on_ubuntu
-        else None,
+        renamed={**misread, **(also_misread_on_ubuntu or {})} or None,
     )
     if not legs_differ:
         return (ubuntu, _unit_tests(3, "macos-latest", cpus=macos_cpus))
@@ -306,6 +308,7 @@ def main_run(
     check_cli_also_ran: Sequence[SavedTask] = (),
     harness_macos_cpus: int | None = None,
     misread_on_ubuntu: bool = False,
+    also_misread_on_ubuntu: Mapping[str, str] | None = None,
 ) -> SavedRun:
     workflow = WORKFLOW_WITH_AN_ARM_LEG if legs_differ else WORKFLOW
     if harness_macos_cpus is not None:
@@ -323,6 +326,7 @@ def main_run(
                 frontend=frontend,
                 legs_differ=legs_differ,
                 misread_on_ubuntu=misread_on_ubuntu,
+                also_misread_on_ubuntu=also_misread_on_ubuntu,
             ),
             _harness(4, macos_cpus=harness_macos_cpus),
             _gate(5),
@@ -644,12 +648,14 @@ def scenario_runs(
     legs_differ: bool = False,
     harness_macos_cpus: int | None = None,
     misread_on_ubuntu: bool = False,
+    also_misread_on_ubuntu: Mapping[str, str] | None = None,
 ) -> tuple[SavedRun, ...]:
     return (
         main_run(
             legs_differ=legs_differ,
             harness_macos_cpus=harness_macos_cpus,
             misread_on_ubuntu=misread_on_ubuntu,
+            also_misread_on_ubuntu=also_misread_on_ubuntu,
         ),
         pull_request_run(frontend=frontend, legs_differ=legs_differ),
         guard_run(),
