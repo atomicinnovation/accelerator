@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1097", "work-item:PP-1099"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/368"
 pr_number: 368
 tags: ["permissions", "skills", "hooks"]
-revision: "fbcec6b335c2f7663bd8deca79017383bed5848a"
+revision: "7c640355ec6b6bb12bbe560cbdbd122a8e1e4c20"
 repository: "accelerator"
-last_updated: "2026-12-29T15:35:39+00:00"
+last_updated: "2026-12-29T15:51:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,17 +33,17 @@ A skill's `allowed-tools` grant lasts only for the turn that invokes the skill, 
   - the raw command holds none of ``; | & $ ` > < ( ) { } \``, newline, CR, NUL, `* ? [ ] ~`, `#` or `^`, and splits under POSIX quoting;
   - no first word is an assignment and no word starts with `=`;
   - the script is absolute and its real path is a direct child of a skill's `scripts/`, `bin/` or `tools/`, a regular file, and executable in the direct form;
-  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`). Relative values resolve non-strictly against the payload's `cwd`.
+  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece, applied again to each value they give, so `--dirs=.claude,x` is judged piece by piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`). Relative values resolve non-strictly against the payload's `cwd`.
 
   Anything else, including malformed input and any unexpected error, gives no output and exit 0. It never exits 2 and never returns `deny` or `ask`.
 - **Registration** (`.claude/settings.json`): one `PreToolUse` hook, matcher `Bash`, `"timeout": 5`, command `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`, so a missing gate file fails open to normal prompting.
-- **Gate tests** (`.claude/hooks/tests/`, 240 tests). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
+- **Gate tests** (`.claude/hooks/tests/`, 249 tests, including a direct run's arguments). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
 - **Contributor rule** in the root `CLAUDE.md` "Conventions and gotchas": a skill script never passes its arguments to a shell, `eval` or a string-built subprocess; never loads or runs code from an argument-named path (an argument-named page only in headless Chrome with its default sandbox and file-origin isolation, whose returned values never form a file path); never writes under `.claude/` to an argument-taken path or into a gated folder. A test pins the text.
 - **Skill script fixes** that bring every local skill module under that rule:
   - `--chrome` is removed from `check-page.js`, `measure-fonts.js` and `smoke.js`; `CHROME` and a fixed candidate list choose the browser.
   - `--notations` is removed from `diagram.js`; `DIAGRAM_KIT_NOTATIONS` replaces it.
   - Each of these four scripts refuses an unknown option.
-  - `check-page.js` and `smoke.js` refuse a page-supplied screenshot name or route that is not a plain basename.
+  - `check-page.js` and `smoke.js` refuse a page-supplied screenshot name or route that is not a plain basename, through one guard, `shotPath` in `diagram-kit/lib/browser.js`.
   - `export_trees.py` (and `export_commits.py`) follow no symlink at or below the workspace.
   - `build.py` names the standalone page from `pr.number` only when it is a whole number.
   - `recover_head.py` refuses a head that is not a commit name.
@@ -61,9 +61,9 @@ A skill's `allowed-tools` grant lasts only for the turn that invokes the skill, 
 
 ## Testing
 
-- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 240 passed, none skipped (re-run after the rebase onto `main`)
-- [x] The skills' own suites, run by hand: `node --test` 403 diagram-kit, 593 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 933 tests, none skipped
-- [x] `mise run fix && mise run check` exit 0 after the rebase onto `main`; the bare `mise run` exited 0 before it
+- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 249 passed, none skipped
+- [x] The skills' own suites, run by hand: `node --test` 403 diagram-kit, 597 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 936 tests, none skipped
+- [x] `mise run fix && mise run check` exit 0 after the rebase onto `main` and after the review fixes; the bare `mise run` exited 0 before the rebase
 - [x] Every test was red before the code it covers
 - [x] The 20 headless probes and the Phase 1 `cwd` probe below, each meeting its expected result
 - [ ] In an interactive session in this repository, a later turn of `explore-pr` runs `python3 ${CLAUDE_SKILL_DIR}/scripts/…` without a prompt. **Waiting on the user**: it needs an interactive session
@@ -84,6 +84,9 @@ These work-item criteria are left open. Each is waiting on a decision or check b
 - No lane runs the gate's tests, so CI will not catch a gate regression. A change that breaks the allow only costs prompts, but one that widens it would merge unnoticed unless a contributor ran the tests by hand. This lasts until PP-1099.
 - A gated script's output arguments may still name a path outside the protected tree, for example `.git/hooks/` or `.venv/`. The gate refuses the known files that run with no executable bit. Others remain: an already-executable `.git/hooks/` file, a shell start-up file, `.git/config.worktree`, a plain `.git` file's `gitdir:` line, or a file a tool later loads by name. That exposure used to last for the invoking turn and now lasts for every turn and subagent. The user's recorded option C accepts this.
 - A file swapped between the gate's check and the exec is an accepted risk.
+- Containment compares the identities of the `.claude` and skills-root directories only. A hard link outside the tree to a gated script is not caught, so a write through it would change a script that runs unprompted. It needs such a hard link to exist first, which neither git nor a gated script makes.
+- The self-running files the gate refuses include a repository's `.git/…/config` but not git's global config (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`), which carry the same command-running keys. The gated scripts write only JSON, HTML or their own output formats there, which git would reject as config.
+- Claude Code's own files outside `.claude/` (`CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `~/.claude.json`) are not protected: a gated script whose output argument names one can overwrite it unprompted. Whether the gate should refuse these is waiting on the user (raised in review 1).
 - The gate relies on Claude Code's command wrapper turning off zsh's `MAGIC_EQUAL_SUBST` (`key==python3` would expand) and `RC_QUOTES` (`'a''.py'` would become `a'.py`). Neither is a practical bypass today, and the probes below record the wrapper's `setopt` line.
 - `check-page.js` and `smoke.js` open an argument-named HTML page in headless Chrome. A page placed outside `.claude/` (for example an attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`) runs its JavaScript in Chrome's sandbox, unprompted, which allows network beacons. `file://` origin isolation limits file reads. Values the page returns are refused unless they are plain basenames, before they form a path.
 
