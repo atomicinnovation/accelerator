@@ -93,7 +93,8 @@ These facts come from the codebase research document
   once under a CPython 3.9 interpreter as `-I -S`.
 - The root `CLAUDE.md` "Conventions and gotchas" section states the
   contributor rule and names the gate and its tests.
-- The three browser-launching scripts no longer take `--chrome`.
+- The three browser-launching scripts no longer take `--chrome`, and
+  `diagram.js` no longer takes `--notations`.
 - The PR description records the `cwd` probe, the headless probes, the speed
   measurement and the script audit.
 
@@ -135,10 +136,10 @@ bare `mise run`.
   commands, auto mode or managed policy.
 - No committed probe harness; the headless probes are run by hand.
 - No running of the existing `.claude/skills/*/tests` suites in a lane.
-- No type-checking of the gate with pyrefly. pyrefly's include set is pinned
-  to `tasks/**` by `tests/unit/tasks/test_python_coverage.py:44-47,86-89`.
-  The gate's behaviour is pinned instead by subprocess tests under two
-  interpreters.
+- No type-checking of the gate with pyrefly. pyrefly checks against
+  `python-version = "3.14"` (`pyproject.toml:133`), so it cannot vouch for
+  the 3.9 floor. The subprocess tests under both interpreters stand in for
+  it.
 - No protection of paths outside `.claude/` (such as `.git/` or `.venv/`)
   from a gated script's output arguments. This is the user's recorded
   option C, and it is listed as a residual risk below.
@@ -172,13 +173,13 @@ The gate is one module with a small domain vocabulary:
 
   An `OSError` while examining it means the script does not hold.
 - `ProtectedTree`: the project's configuration directory and its skills
-  root, held as `(st_dev, st_ino)` identities. `holds(value, cwd)` is true
-  when either of these is true:
-  - the value, or its non-strictly resolved path, has a `/`-separated
-    component that casefolds to `.claude`;
-  - the value, resolved non-strictly against `cwd`, is or lies below one of
-    the protected directories, judged by identity on its existing
-    ancestors.
+  root, held as `(st_dev, st_ino)` identities. `contains(resolved)` is true
+  when the resolved path is or lies below one of them, judged by identity on
+  its existing ancestors.
+- `names_a_configuration(value, resolved)`: the value or its non-strictly
+  resolved path has a `/`-separated component that casefolds to `.claude`.
+- `SkillScriptRun.reaches_configuration(tree, cwd)`: true when any judged
+  value is contained by the tree or names a configuration.
 - `allow_decision(run)`: the `hookSpecificOutput` document. Its reason names
   the skill script.
 
@@ -191,21 +192,28 @@ NUL byte, which `os.path.realpath` rejects.
 The code uses `pathlib.Path` for joining, `stat()` and `is_absolute()`, to
 satisfy the `PTH` rules. It keeps `os.path.realpath` for non-strict
 resolution, because the work item names its semantics and they are the same
-on 3.9 and 3.14. The final import set is `json`, `os`, `shlex`, `stat` and
-`sys`, plus `pathlib`. The assignment check uses
+on 3.9 and 3.14. The final import set is `dataclasses`, `enum`, `json`, `os`, `pathlib`,
+`shlex`, `stat` and `sys`. Nothing from Python 3.10 or later is used, such
+as `dataclass(slots=True)`, `kw_only` or `match`. The assignment check uses
 `word.partition("=")[0].isidentifier()` rather than `re`.
 
 Test cases are declared as data. `cases.py` in the test directory holds
 named `GateCase` records:
 
-- the project layout steps;
+- the project layout steps, as plain tuples such as
+  `("script", skill, folder, name, executable)`, `("link", path, target)`,
+  `("directory", path)` and `("unsearchable", path)`;
 - the command;
 - `cwd`;
-- environment overrides;
+- environment overrides, including an aliased project directory;
+- extra command-line arguments;
+- a precondition such as `case_insensitive`, `firmlinked` or `not_root`;
 - the expected verdict.
 
-The tests parametrise over these records. The cases are the specification
-that draft-hc80jz ports to the plugin gate.
+Every gate decision is a `GateCase`. Only the registration, contributor-rule
+and runtime tests sit outside the table. The cases are the specification
+that draft-hc80jz ports to the plugin gate. This directory is deleted once
+the plugin gate's tests cover every `GateCase`.
 
 Tests come first in every phase. A refusal test only demands code when the
 gate would otherwise allow its input. Each phase therefore writes its
@@ -327,8 +335,8 @@ Requirement 5.
 
 **Directory**: `tests/unit/tasks/skill_script_gate/`, with no `__init__.py`.
 This directory sits in the invoke-tasks lane by design: it is the only
-existing lane that runs in `default` and CI. When draft-hc80jz ports the
-cases to the plugin gate, the directory moves with them.
+existing lane that runs in `default` and CI. It is deleted once the plugin
+gate's tests (draft-hc80jz) cover every `GateCase`.
 
 **File**: `tests/unit/tasks/skill_script_gate/conftest.py`
 
@@ -339,12 +347,12 @@ cases to the plugin gate, the directory moves with them.
 - A session fixture `python_floor` returns the path of a CPython 3.9
   interpreter.
   - It runs `uv python find --no-project cpython@3.9`.
-  - If that finds nothing, it runs `uv python install cpython@3.9` and finds
-    again.
+  - If that finds nothing, it runs `uv python install --no-bin cpython@3.9`
+    and finds again, so nothing is added to the user's `PATH`.
   - If there is still no interpreter, it calls `pytest.fail` with a message
     that starts "the Python 3.9 floor interpreter could not be provisioned",
-    quotes uv's output, and names the offline remedy
-    `uv python install cpython@3.9`.
+    quotes uv's output, and names the remedy
+    `uv python install --no-bin cpython@3.9`.
   - It never skips.
 - A fixture `gate_interpreter` is parametrised with ids `pinned` and
   `floor`. `pinned` is `[sys.executable, "-I"]`. `floor` is
@@ -363,6 +371,8 @@ cases to the plugin gate, the directory moves with them.
   `consider(payload: str | dict, environment=…, extra_arguments=())`.
   - It runs the interpreter on `GATE` with the payload on stdin and
     `CLAUDE_PROJECT_DIR` set to the project, unless overridden.
+  - It gives the subprocess a 10 s timeout, so a hang fails only its own
+    test.
   - It asserts the exit status is 0 and stderr is empty.
   - It returns a `GateVerdict`.
     - `GateVerdict.allowed` is true only when stdout parses to exactly
@@ -380,7 +390,9 @@ refusal case names the single change it makes to its baseline.
 
 **File**: `tests/unit/tasks/skill_script_gate/test_skill_script_run.py`
 
-- The first test: `python3 <root>/s/scripts/a.py` is allowed.
+- The first test: `python3 <root>/s/scripts/a.py` is allowed, and its
+  `permissionDecisionReason` contains the script's path. Phase 3 adds the
+  same reason assertion for one `node` case and one direct case.
 
 **File**: `tests/unit/tasks/skill_script_gate/test_malformed_input.py`
 
@@ -394,8 +406,9 @@ interpreters:
   error" payload, met here by a guard);
 - `tool_input.command` missing or not a string;
 - `cwd` missing, not a string, empty, or relative (`.`);
-- `cwd` holding a NUL byte, which reaches the catch-all through
-  `os.path.realpath`'s `ValueError`;
+- `cwd` holding a NUL byte, with a baseline that has the relative argument
+  `x`. The identity walk's `Path.stat()` raises `ValueError` on both
+  interpreters, and that reaches the catch-all;
 - `CLAUDE_PROJECT_DIR` unset, empty, relative, or naming a directory that
   does not exist;
 - with an allowed payload, an extra command-line argument naming another
@@ -592,10 +605,13 @@ silent when any judged value names the protected tree.
 
 The judged values of an argument word are:
 
+- the word itself, always;
 - the part after the first `=`, for a word containing `=`;
 - the part after the first two characters, for a word that starts with a
   single `-` followed by a character other than `-`;
-- the word itself, otherwise.
+- the part from the first `/`, for a word containing `/` that does not start
+  with it. This covers clustered short options, `key:/path` lists and
+  `file://` URLs.
 
 Allowed, with `cwd` the project:
 
@@ -618,6 +634,11 @@ Silent, each a single change to an allowed case:
 - `--out=<project>/.claude/x` and `key=<project>/.claude/x`;
 - `a=b=<project>/.claude/x`;
 - `-o<project>/.claude/x` and `-vo<project>/.claude/x`;
+- `-vo<project>/link/x`, where `link` points to `.claude`, which is
+  refused through the suffix from the first `/`;
+- a positional `<project>/.claude/skills/s/scripts/p=q.py`;
+- a positional `<project>/.claude/skills/a=/..`, which `export_trees.py`
+  would resolve into `.claude/skills/head/`;
 - `--out=<project>/meta/../.claude/x`, a `..` path that climbs back in;
 - a symlink `<project>/link` to `<project>/.claude`, named as
   `<project>/link/x`;
@@ -634,34 +655,45 @@ Silent, each a single change to an allowed case:
 - a symlink `<project>/up` to `<project>/.CLAUDE`, named as `<project>/up/x`,
   where the filesystem is case-insensitive (refused through the resolved
   path's component);
-- `--out=<project>/.CLAUDE/skills/s/scripts/planted.py`. The test calls
-  `pytest.skip` with "the filesystem is case-sensitive" when
-  `(project / ".CLAUDE").exists()` is false. It runs on CI's `macos-latest`
-  leg;
-- `--out=/System/Volumes/Data<real project>/.claude/x`, a firmlink
-  spelling. The test calls `pytest.skip` with "no firmlinked data volume"
-  when that path does not exist.
+- `--out=<project>/.CLAUDE/skills/s/scripts/planted.py`, on every
+  filesystem. On a case-sensitive filesystem only the casefold rule refuses
+  it;
+- a dangling symlink `<project>/dangling` to `<project>/nowhere/.claude`,
+  named as `<project>/dangling/x`. Only the resolved path's component rule
+  refuses it;
+- `.claude` as a symlink to `<project>/cfg`, with an argument
+  `<project>/cfg/settings.json`. Only the configuration's identity refuses
+  it, beside an allowed baseline `<project>/other/settings.json` on the same
+  layout;
+- `/System/Volumes/Data<real project>/elsewhere/skills/s/scripts/planted.py`,
+  with the skills root a symlink to `<project>/elsewhere/skills`. This is a
+  firmlink spelling that only identity refuses. The test calls
+  `pytest.skip` with "no firmlinked data volume" when that path does not
+  exist;
+- the same `elsewhere/skills` argument named through `linked_alias()`.
 
-If Phase 1 took the "does not follow" branch, these cases become silent:
-
-- the allowed relative cases `out/x.json`, `--pass 3 --chapters 1,2` and
-  `-v`;
-- `a=b=<project>/meta/x`.
-
-`--out=<project>/meta/x.json` and the two sibling cases stay allowed,
-because each of their judged values is absolute.
+If Phase 1 took the "does not follow" branch, the gate is silent unless
+every argument word starts with `/` and every value after a first `=` starts
+with `/`. Every allowed case above with an argument then becomes silent
+except a bare absolute positional such as `<project>/meta/x.json`, which is
+added as an allowed case for that branch. This is option A of the
+passed-back Q3.
 
 #### 2. Gate
 
 - `ProtectedTree.of(project)` holds the `(st_dev, st_ino)` of
   `project.configuration` and `project.skills_root`.
-- `ProtectedTree.holds(value, cwd)` is true when either of these is true:
-  - any `/`-separated component of `value`, or of its resolved path,
-    casefolds to `.claude`;
-  - the resolved path (`os.path.realpath`, non-strict, of `value` joined to
-    `cwd` when it is relative), or any of its existing ancestors, has the
-    identity of a protected directory. The walk goes from the deepest
-    existing ancestor up to `/`.
+- `ProtectedTree.contains(resolved)` is the identity walk: the resolved
+  path (`os.path.realpath`, non-strict, of the value joined to `cwd` when it
+  is relative), or any of its existing ancestors, has the identity of a
+  protected directory. The walk goes from the deepest existing ancestor up
+  to `/`.
+- `names_a_configuration(value, resolved)` is the name rule: any
+  `/`-separated component of either casefolds to `.claude`. It also
+  protects other checkouts' configurations that this project's tree does
+  not contain.
+- `SkillScriptRun.reaches_configuration(tree, cwd)` composes the two over
+  every judged value.
 - `SkillScriptRun.argument_values()` yields the judged values defined above.
 
 ### Success Criteria:
@@ -697,7 +729,7 @@ This phase covers six things:
 - `.claude/settings.json` parses as JSON. Its `hooks.PreToolUse` holds
   exactly one entry whose hook runs the gate, and that entry's `matcher` is
   `Bash`. Its single hook has `"type": "command"` and a numeric `timeout`.
-  Its `command` is the gate invocation `python3 -I
+  Its `command` is the gate invocation `python3 -I -S
   "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py"`, followed only
   by `|| true`.
 - The registered path, with `$CLAUDE_PROJECT_DIR` replaced by the
@@ -728,7 +760,7 @@ This phase covers six things:
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py\" || true",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py\" || true",
             "timeout": 5
           }
         ]
@@ -739,8 +771,9 @@ This phase covers six things:
 ```
 
 `|| true` keeps a missing gate file from blocking every Bash call, because
-CPython exits 2 when it cannot open its script. The gate itself always
-exits 0.
+CPython exits 2 when it cannot open its script. The gate itself always exits
+0. `-S` stops a `.pth` file planted in the interpreter's site-packages from
+running inside the gate. The floor tests already run the gate that way.
 
 #### 3. Contributor rule
 
@@ -752,7 +785,8 @@ wrapped at 80 columns:
 >   own `scripts/`, `bin/` and `tools/` files run without a prompt in every
 >   turn and subagent, so a skill script must never pass its arguments to a
 >   shell, to `eval`, or to a subprocess built from a string, and must never
->   run an executable named by its arguments. It must never write under
+>   load or run code or an executable from a path named by its arguments.
+>   It must never write under
 >   `.claude/` to a path taken from its arguments, or into any skill's
 >   `scripts/`, `bin/` or `tools/` folder. The gate needs `python3` 3.9 or
 >   later on `PATH`; without it, Bash calls simply prompt.
@@ -760,7 +794,7 @@ wrapped at 80 columns:
 The test pins the text from "a skill script must never pass" through
 "`tools/` folder".
 
-#### 4. The browser executable
+#### 4. Code and executables named by arguments
 
 **Files**: `.claude/skills/diagram-kit/tools/check-page.js`,
 `.claude/skills/diagram-kit/tools/measure-fonts.js`,
@@ -774,6 +808,13 @@ The test pins the text from "a skill script must never pass" through
   - in `.claude/skills/diagram-kit/tests/`, a test that `check-page.js` and
     `measure-fonts.js` report `--chrome` as an unknown option;
   - in `.claude/skills/explore-pr/tests/`, the same for `smoke.js`.
+- In `.claude/skills/diagram-kit/bin/diagram.js`, remove the
+  `--notations DIR` option, which `require`s every `DIR/draw-*/notation.js`.
+  The kit's tests that need fixture notations (for example
+  `tests/bundle.test.js:62`) pass the directory through a
+  `DIAGRAM_KIT_NOTATIONS` environment variable instead. The gate refuses an
+  inline assignment prefix, so a model cannot set it unprompted. Test
+  first: `diagram.js` reports `--notations` as an unknown option.
 - Run these suites by hand with `node --test`. No lane runs them, as for
   every other skill test.
 
@@ -788,11 +829,14 @@ using ripgrep's own globbing:
 - Process launches:
   `rg -n --glob '!**/tests/**' --glob '!**/evals/**' 'shell=True|os\.system|os\.popen|eval\(|exec\(|subprocess|child_process|execSync|execFile|spawn|shell: true' .claude/skills`.
   For each site, note where the program word and arguments come from.
+- Code loading:
+  `rg -n --glob '!**/tests/**' --glob '!**/evals/**' 'require\(|import\(|runpy|importlib|__import__|exec\(open|spec_from_file_location' .claude/skills`.
+  For each dynamic site, note where the path comes from.
 - None may:
   - write under `.claude/` to a path taken from an argument;
   - write into a `scripts/`, `bin/` or `tools/` folder;
   - pass an argument to a shell;
-  - run an executable named by an argument.
+  - load or run code, or an executable, from a path named by an argument.
 
   Fix any other breach test-first in the same way as `--chrome`.
 
@@ -800,7 +844,7 @@ using ripgrep's own globbing:
 
 Use a scratch script in the session scratchpad, on macOS:
 
-- run `/usr/bin/python3 -I <gate>` 5 times as warm-up, then 100 times;
+- run `/usr/bin/python3 -I -S <gate>` 5 times as warm-up, then 100 times;
 - start each run as a fresh process, with the same allowed-command payload
   on stdin, against a scratch probe project;
 - print the 95th percentile of wall-clock time.
@@ -884,8 +928,8 @@ user are in
 - Q2: where the 3.9 interpreter comes from;
 - Q3: the wording of the fallback;
 - Q4: argument-shape hardening;
-- Q5: `--chrome`;
-- Q6: `|| true` in the registered command.
+- Q5: `--chrome` and `--notations`;
+- Q6: `-S` and `|| true` in the registered command.
 
 The plan applies each recommendation.
 
@@ -899,8 +943,8 @@ The plan applies each recommendation.
 - No gated script defines a short option or requires a non-built-in Node
   module. Neither the short-option rule nor Node's parent-directory
   `node_modules` lookup changes any current command.
-- No skill body passes an argument with a `.claude` component, or
-  `--chrome`.
+- No skill body passes an argument with a `.claude` component,
+  `--chrome` or `--notations`.
 - Shell syntax the refused characters do not cover is harmless for an
   allowed command:
   - `#` only drops words;
@@ -935,14 +979,17 @@ The plan applies each recommendation.
   and `[floor]` (CPython 3.9, `-I -S`).
 - Every silent case is one named change to an allowed baseline, and the
   baseline is asserted allowed in the same test.
-- Expect about 150 cases each way. At roughly 40 ms per process this adds
-  about 12 s to `test:unit:tasks`.
+- Expect about 170 cases, each running a baseline and a case process under
+  two interpreters: about 680 processes. At roughly 40 ms each, this adds
+  about 27 s to the serial `test:unit:tasks`.
 - The lane now needs the network on its first run on a machine where uv
   knows no 3.9 interpreter. Ubuntu runners always need it. The fixture's
   failure message says so and names the remedy.
-- Add a row to `tasks/README.md`'s "Running a subset of tests" table, or a
-  sentence under it, saying that `test:unit:tasks` may download a CPython
-  3.9 interpreter.
+- Add one bullet under "System prerequisites" in `tasks/README.md`. It says
+  that `test:unit:tasks` needs a CPython 3.9 that uv can find, that uv
+  downloads one on first use, and that
+  `uv python install --no-bin cpython@3.9` is the remedy. CI's Ubuntu leg
+  downloads it on every run, an accepted cost under Q2.
 
 ### Integration Tests:
 
