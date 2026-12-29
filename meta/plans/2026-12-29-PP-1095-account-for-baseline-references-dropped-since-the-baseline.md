@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T17:14:45+00:00"
+last_updated: "2026-12-29T17:54:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -867,18 +867,37 @@ and is not implemented here.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or choices or measure"` passes.
-- [ ] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check` exits 0.
-- [ ] `! grep -q $'\uFFFD' 'meta/measurements/PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json'` exits 0.
-- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or choices or measure"` passes.
+- [x] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check` exits 0.
+- [x] `! grep -q $'\uFFFD' 'meta/measurements/PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json'` exits 0.
+- [x] `mise run measure:check-coverage -- --run 52288254054/1 --run
       52295065038/3 --run 52339719958/1` reports `missing references 311`,
       and the frontend reference is not among them.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] The frontend test file holds one entry for the identity, on both
+- [x] The frontend test file holds one entry for the identity, on both
       OSes. The index lists the correction with its cause.
+
+#### Deviations, as implemented:
+
+- The follow-up work item for invoke's per-chunk decode is not raised
+  here: on the user's decision of 2026-12-29 another agent handles the root
+  cause as a separate item.
+- A correction is refused when the leg that misread the identity also
+  reports the identity it stands for, not when any leg of the lane does
+  (D23).
+- The index lists the misread identities in the Runs section, after the
+  contract bugs (D25), and the index format probe now includes one, so
+  version 3's digest covers the table's rendering.
+- A misread identity whose `as_ran` still holds U+FFFD is refused too
+  (D21).
+- The README states the index format version, which it did not before, and
+  its docs test pins it.
+- `format-1-references.toml`'s `[real]` pin is pinned again, as its failure
+  message says to for an inventory recorded again: the count stays 45555,
+  and the digest changes with the one corrected reference.
 
 **If the user chooses Q2 option B instead**, replace this phase with a
 coverage-side rule, tested first in `observations.py` and `references.py`.
