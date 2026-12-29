@@ -92,11 +92,19 @@ RUN_PATHS = pytest.mark.parametrize(
 )
 
 
+def a_utf8_runner(runner: type[Runner] = WholeCharacterRunner) -> Runner:
+    utf8_runner = runner(Context())
+    utf8_runner.encoding = "utf-8"
+    return utf8_runner
+
+
+def replaying(runner: Runner, reads: Sequence[bytes]) -> Iterator[str]:
+    replayed = iter(reads)
+    return runner.read_proc_output(lambda _size: next(replayed))
+
+
 def a_runner_replaying(
     reads: Sequence[bytes],
     runner: type[Runner] = WholeCharacterRunner,
 ) -> Iterator[str]:
-    replayed = iter(reads)
-    replaying = runner(Context())
-    replaying.encoding = "utf-8"
-    return replaying.read_proc_output(lambda _size: next(replayed))
+    return replaying(a_utf8_runner(runner), reads)

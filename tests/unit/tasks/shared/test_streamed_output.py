@@ -11,6 +11,8 @@ from tests.unit.tasks.shared.split_character_runs import (
     a_command_writing,
     a_context_running_whole_characters,
     a_runner_replaying,
+    a_utf8_runner,
+    replaying,
     a_terminal_stdout,
 )
 
@@ -77,3 +79,33 @@ def test_a_read_holding_only_part_of_a_character_yields_no_text():
     pieces = a_runner_replaying([b"\xe2", b"\x86", b"\x92", b""])
 
     assert list(pieces) == ["→"]
+
+
+def test_each_stream_keeps_its_own_partial_character():
+    runner = a_utf8_runner()
+    stdout = replaying(runner, [b"a\xe2", b"\x86\x92", b""])
+    stderr = replaying(runner, [b"b\xe2", b"\x9c\x93", b""])
+
+    interleaved = [next(stdout), next(stderr), next(stdout), next(stderr)]
+
+    assert interleaved == ["a", "b", "→", "✓"]
+
+
+def test_invalid_bytes_decode_as_a_whole_buffer_decode_would():
+    pieces = (b"before \xe2", b"A after \xff\xfe")
+
+    result = a_context_running_whole_characters().run(
+        a_command_writing(stdout=pieces), hide=True, encoding="utf-8"
+    )
+
+    assert result.stdout == b"".join(pieces).decode("utf-8", "replace")
+
+
+def test_output_is_decoded_in_the_encoding_the_run_names():
+    result = a_context_running_whole_characters().run(
+        a_command_writing(stdout=(b"caf", b"\xe9")),
+        hide=True,
+        encoding="latin-1",
+    )
+
+    assert result.stdout == "café"

@@ -607,7 +607,10 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/streamed_output.py` —
   `decoder = codecs.getincrementaldecoder(self.encoding)("replace")`
 - **Pinned by**:
-  `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_split_across_two_reads_is_captured_whole`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_split_across_two_reads_is_captured_whole`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_each_stream_keeps_its_own_partial_character`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_invalid_bytes_decode_as_a_whole_buffer_decode_would`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_output_is_decoded_in_the_encoding_the_run_names`
 
 ### D2: Split the character between reads with two writes and a pause
 
