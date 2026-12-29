@@ -216,32 +216,32 @@ def _module_name(relative: Path) -> str:
 
 
 @dataclasses.dataclass(frozen=True)
-class ModuleImport:
+class _ModuleImport:
     names: tuple[str, ...]
 
 
 @dataclasses.dataclass(frozen=True)
-class FromImport:
+class _FromImport:
     module: str | None
     level: int
     names: tuple[str, ...]
 
 
-type ImportStatement = ModuleImport | FromImport
+type _ImportStatement = _ModuleImport | _FromImport
 
 
 @per_source
-def _import_statements(source: str) -> tuple[ImportStatement, ...]:
-    statements: list[ImportStatement] = []
+def _import_statements(source: str) -> tuple[_ImportStatement, ...]:
+    statements: list[_ImportStatement] = []
     for node in ast.walk(syntax_tree(source)):
         match node:
             case ast.Import(names=names):
                 statements.append(
-                    ModuleImport(tuple(alias.name for alias in names))
+                    _ModuleImport(tuple(alias.name for alias in names))
                 )
             case ast.ImportFrom(module=named, names=names, level=level):
                 statements.append(
-                    FromImport(
+                    _FromImport(
                         named, level, tuple(alias.name for alias in names)
                     )
                 )
@@ -256,10 +256,10 @@ def _imported(
     )
     for statement in _import_statements(path.read_text()):
         match statement:
-            case ModuleImport(names=names):
+            case _ModuleImport(names=names):
                 for name in names:
                     yield from _with_packages(name, modules)
-            case FromImport(module=named, level=level, names=names):
+            case _FromImport(module=named, level=level, names=names):
                 base = _absolute(named, level, package)
                 yield from _with_packages(base, modules)
                 for name in names:
