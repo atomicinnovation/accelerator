@@ -82,9 +82,9 @@ take them from `reference/contract/`), and both are enforced by the build.
 
 ## What you build
 
-One page, built by `scripts/build.py` from a workspace of JSON content.
-`{skill dir}/reference/page.md` lists each view and every bundled script and
-asset; read it when you need more than the steps below name.
+One page, built by the skill's bundled `scripts/build.py` from a workspace of
+JSON content. `reference/page.md` lists each view and every bundled script
+and asset; read it when you need more than the steps below name.
 
 ## Initial response
 

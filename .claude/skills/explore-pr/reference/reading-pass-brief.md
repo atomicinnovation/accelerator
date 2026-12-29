@@ -251,6 +251,8 @@ unverified. Of a lockfile, a generated file or one over 20,000 lines the
 page holds only the five lines either side of each change, so a passage
 elsewhere in it is a warning.
 
+Run every script from a working directory inside the repository.
+
 **Before you finish**, run `python3 {skill dir}/scripts/build.py {workspace}
 --check --about {your chapter ids}` and fix every warning it prints: every
 changed line of your production files must be in exactly one passage. Use

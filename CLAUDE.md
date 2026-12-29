@@ -152,7 +152,9 @@ These are non-negotiable. They override convenience.
   `#!/usr/bin/env python3` shebang — whichever form the skill's
   `allowed-tools` rule names — from a working directory inside the
   repository. The mise shim picks the interpreter by directory: outside the
-  repository the same command gets whatever other Python is on `PATH`, so no
-  skill document may `cd` out first. There is no older-Python floor; a
-  `.claude/` `ruff.toml` extends the root `pyproject.toml` and never sets a
-  lower `target-version`.
+  repository the same command gets whatever other Python is on `PATH`. A `cd`
+  persists for every later command, so no skill document runs `cd` at all.
+  There is no older-Python floor; a `.claude/` `ruff.toml` extends the root
+  `pyproject.toml` and never sets a lower `target-version`. A skill's tests
+  run with `uv run pytest .claude/skills/<skill>/tests` from the repository
+  root; no `mise run` lane covers them.
