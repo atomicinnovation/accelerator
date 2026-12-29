@@ -1245,3 +1245,22 @@ added the test, so every commit passes ruff on its own.
 - **Cost**: one more suite file, and the floor rises with it (D4).
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-phases.test.js` — `describe('a supervised daemon wait that does not complete names its phase', { concurrency: true }, () => {`
 - **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
+
+### D16: The warm-up fixture owns every runner's marker dir and the following test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - give each new runner its own marker-dir helper in the suite that uses
+    it
+  - keep `followingTest` in the slow-first-launch suite and repeat it in
+    `browser-warm-up.test.js`
+- **Why**: the three runners differ only in their first launch and their
+  load, so one `onARunner` makes and removes the marker dir for all of
+  them; `followingTest` gains its second suite when the load case moves.
+- **Cost**: `onARunner` stays private, so a runner with other delays is a
+  new named wrapper in the fixture.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `async function onARunner({ firstLaunchMs, importMs }, exercise) {`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export async function followingTest(resolveRuntime) {`
+- **Pinned by**: none: a module boundary

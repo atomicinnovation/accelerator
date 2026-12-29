@@ -1,8 +1,5 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
 
 import { warmUpBrowser } from '../browser-warm-up.js';
 import { PHASES } from '../request-phase-diagnosis.js';
@@ -11,8 +8,8 @@ import { CONTENTION_ALLOWANCE_MS } from './__fixtures__/test-timing.js';
 import {
   atLeast,
   CASE_TIMEOUT_MS,
-  fakeBrowserRuntime,
-  FOLLOWING_TEST_DEADLINE_MS,
+  followingTest,
+  onARunnerWhoseFirstLaunchIsSlow,
   PER_PROCESS_LOAD_MS,
   SLOW_FIRST_LAUNCH_MS,
   WARM_UP_DEADLINE_MS,
@@ -20,41 +17,6 @@ import {
 
 const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
 const BLANK_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
-
-async function onARunnerWhoseFirstLaunchIsSlow(exercise) {
-  const markerDir = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
-  try {
-    return await exercise(
-      fakeBrowserRuntime({
-        FAKE_PLAYWRIGHT_MARKER_DIR: markerDir,
-        FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS: String(SLOW_FIRST_LAUNCH_MS),
-        FAKE_PLAYWRIGHT_IMPORT_MS: String(PER_PROCESS_LOAD_MS),
-      })
-    );
-  } finally {
-    rmSync(markerDir, { recursive: true, force: true });
-  }
-}
-
-async function followingTest(resolveRuntime) {
-  let coldStart = null;
-  const answer = await superviseDaemons(
-    {
-      deadlineMs: FOLLOWING_TEST_DEADLINE_MS,
-      token: TEST_TOKEN,
-      tmpPrefix: 'browser-warm-up-',
-      resolveRuntime,
-      onColdStart: paid => {
-        coldStart = paid;
-      },
-    },
-    async daemons => {
-      const daemon = await daemons.startDaemon();
-      return daemon.send({ protocol: 1, command: 'evaluate', expression: '1 + 1' });
-    }
-  );
-  return { answer, coldStart };
-}
 
 describe('a runner whose first Chromium launch is slow', { concurrency: true }, () => {
   test('without a warm-up, the slow first launch fails the following test in its cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
