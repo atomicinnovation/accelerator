@@ -14,7 +14,7 @@ pr_number: 368
 tags: ["permissions", "skills", "hooks"]
 revision: "7c640355ec6b6bb12bbe560cbdbd122a8e1e4c20"
 repository: "accelerator"
-last_updated: "2026-12-29T15:51:19+00:00"
+last_updated: "2026-12-29T20:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,31 +25,35 @@ schema_version: 1
 
 A skill's `allowed-tools` grant lasts only for the turn that invokes the skill, so `explore-pr`, `diagram-kit` and the `draw-*` skills stall on a prompt, or are denied headlessly, when a later turn or a subagent runs their own scripts. This PR adds a standard-library Python `PreToolUse` gate, registered in a new committed `.claude/settings.json`, that returns `allow` for exactly one narrow shape of Bash command, a local skill's own script run plainly, and stays silent for everything else. It also closes the routes by which a skill script's arguments, or a page it opens, could steer code or writes, now that those scripts run unprompted.
 
-**Merging this PR does not close PP-1098.** Four criteria are left open and waiting on the user (see Notes for Reviewers), and the work item stays `ready`.
+Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (see Notes for Reviewers). The interactive `explore-pr` later-turn check moved to the trial item PP-1103.
 
 ## Changes
 
-- **The gate** (`.claude/hooks/skill_script_gate.py`). Run as `python3 -I -S`, it reads only `CLAUDE_PROJECT_DIR` and takes `$CLAUDE_PROJECT_DIR/.claude/skills` as its skills root. It allows `<script> …`, `python3 <script> …` or `node <script> …` only when:
+- **The gate** (`.claude/hooks/skill_script_gate.py`). Run as `python3 -I -S`, it reads only `CLAUDE_PROJECT_DIR`, `HOME` and `XDG_CONFIG_HOME`, and takes `$CLAUDE_PROJECT_DIR/.claude/skills` as its skills root. It allows `<script> …`, `python3 <script> …` or `node <script> …` only when:
   - the raw command holds none of ``; | & $ ` > < ( ) { } \``, newline, CR, NUL, `* ? [ ] ~`, `#` or `^`, and splits under POSIX quoting;
   - no first word is an assignment and no word starts with `=`;
   - the script is absolute and its real path is a direct child of a skill's `scripts/`, `bin/` or `tools/`, a regular file, and executable in the direct form;
-  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece, applied again to each value they give, so `--dirs=.claude,x` is judged piece by piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`). Relative values resolve non-strictly against the payload's `cwd`.
+  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece, applied again to each value they give, so `--dirs=.claude,x` is judged piece by piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`). Relative values resolve non-strictly against the payload's `cwd`;
+  - no judged value's path, followed link by link, passes a symlink named `.claude` (casefolded), so a nested workspace's `.claude` that is itself a symlink is refused through a link by any name;
+  - no judged value reaches Claude Code's own files: `CLAUDE.md`, `CLAUDE.local.md` or `.mcp.json` at any level of the project, `~/.claude.json` or anything under `~/.claude/`, by casefolded name anywhere and by identity for the project's and home directory's copies;
+  - no judged value reaches the global git or jj configuration: `~/.gitconfig`, `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, or anything under `~/.config/jj/` or `$XDG_CONFIG_HOME/jj/`, by casefolded real path and by identity.
 
-  Anything else, including malformed input and any unexpected error, gives no output and exit 0. It never exits 2 and never returns `deny` or `ask`.
+  Anything else, including malformed input (an unset or relative `HOME` among it) and any unexpected error, gives no output and exit 0. It never exits 2 and never returns `deny` or `ask`.
 - **Registration** (`.claude/settings.json`): one `PreToolUse` hook, matcher `Bash`, `"timeout": 5`, command `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`, so a missing gate file fails open to normal prompting.
-- **Gate tests** (`.claude/hooks/tests/`, 249 tests, including a direct run's arguments). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
+- **Gate tests** (`.claude/hooks/tests/`, 307 tests, including a direct run's arguments). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
 - **Contributor rule** in the root `CLAUDE.md` "Conventions and gotchas": a skill script never passes its arguments to a shell, `eval` or a string-built subprocess; never loads or runs code from an argument-named path (an argument-named page only in headless Chrome with its default sandbox and file-origin isolation, whose returned values never form a file path); never writes under `.claude/` to an argument-taken path or into a gated folder. A test pins the text.
 - **Skill script fixes** that bring every local skill module under that rule:
   - `--chrome` is removed from `check-page.js`, `measure-fonts.js` and `smoke.js`; `CHROME` and a fixed candidate list choose the browser.
   - `--notations` is removed from `diagram.js`; `DIAGRAM_KIT_NOTATIONS` replaces it.
   - Each of these four scripts refuses an unknown option.
-  - `check-page.js` and `smoke.js` refuse a page-supplied screenshot name or route that is not a plain basename, through one guard, `shotPath` in `diagram-kit/lib/browser.js`.
+  - `smoke.js` refuses a page-supplied route that is not a plain basename, through `shotPath` in `diagram-kit/lib/browser.js`. `check-page.js` makes each drawing id into a safe plain basename instead, through `drawingShotPath`: unsafe characters become `-` and a short hash of the id keeps names unique; only an empty or non-string id is refused.
+  - `smoke.js`'s version-swap probe opens its host page from a temporary `file://` page and boots the deck's two versions as `srcdoc` frames of it, so it no longer runs a loopback HTTP server.
   - `export_trees.py` (and `export_commits.py`) follow no symlink at or below the workspace.
   - `build.py` names the standalone page from `pr.number` only when it is a whole number.
   - `recover_head.py` refuses a head that is not a commit name.
   - `pass_bundle.py` accepts a pass id only as a plain name.
   - `diagram-kit/SKILL.md` moves an example's `# or DRAWING.svg` comment into prose, so a verbatim copy is not refused for its `#`.
-- **Records**: the plan, its research and reviews, the validation report, and the work item with the criteria its evidence meets ticked. `last-sync.json` gains only the PP-1098 and PP-1099 entries from when the drafts were promoted. No entry is lost, and this PR does no Linear sync.
+- **Records**: the plan, its research and reviews, the validation report, and the work item, with every criterion ticked and its status `done`, and the user's decisions of 2026-12-29 in its and the plan's Decision Logs. `last-sync.json` gains only the PP-1098 and PP-1099 entries from when the drafts were promoted. No entry is lost, and this PR does no Linear sync.
 
 ## Context
 
@@ -61,23 +65,25 @@ A skill's `allowed-tools` grant lasts only for the turn that invokes the skill, 
 
 ## Testing
 
-- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 249 passed, none skipped
-- [x] The skills' own suites, run by hand: `node --test` 403 diagram-kit, 597 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 936 tests, none skipped
+- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 307 passed, none skipped
+- [x] The skills' own suites, run by hand: `node --test` 408 diagram-kit, 598 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 936 tests, none skipped
+- [x] A full `smoke.js` run against the built `tests/fixtures/plan-deck` deck reports `ok`, with all seven version-swap cases holding on the file origin
 - [x] `mise run fix && mise run check` exit 0 after the rebase onto `main` and after the review fixes; the bare `mise run` exited 0 before the rebase
 - [x] Every test was red before the code it covers
 - [x] The 20 headless probes and the Phase 1 `cwd` probe below, each meeting its expected result
-- [ ] In an interactive session in this repository, a later turn of `explore-pr` runs `python3 ${CLAUDE_SKILL_DIR}/scripts/…` without a prompt. **Waiting on the user**: it needs an interactive session
+- [x] The six headless probes re-run after the user's decisions (below), each meeting its expected result
+- [x] The interactive check that a later turn of `explore-pr` runs `python3 ${CLAUDE_SKILL_DIR}/scripts/…` without a prompt moved to PP-1103 (the user's decision of 2026-12-29)
 
 ## Notes for Reviewers
 
-### Waiting on the user
+### Decided by the user (2026-12-29)
 
-These work-item criteria are left open. Each is waiting on a decision or check by the user:
-
-- **Interactive `explore-pr` later-turn check** (plan Phase 6 manual check, above).
-- **A nested workspace's `.claude` is refused by name, not identity.** For example `<project>/workspaces/w/.claude/` is refused only because of its component name. The gate cannot list nested checkouts, so a nested `.claude` reached through a symlink with another name (for example `<project>/workspaces/w/cfg` pointing at it) escapes the argument check. The gate-tests criterion for hostile inputs is left open until the user decides whether this is acceptable.
-- **`smoke.js`'s version-swap probe and "file-origin isolation".** For that probe `smoke.js` serves the argument-named page, and a fixed host page, from a loopback HTTP server on `127.0.0.1` that answers only `/host.html` and `/deck.html`. The page briefly runs under an `http://127.0.0.1` origin, not a `file://` one. That origin has no file access, and without `--remote-allow-origins` it cannot reach the DevTools socket, but it may not match the rule's "file-origin isolation" clause. The spawn/exec/require criterion is left open until the user decides.
-- **The 100 ms speed criterion.** One of five runs had a 95th percentile of 111.0 ms under a load average of about 30. The other four were 42.8 to 44.6 ms (table below). Whether this meets "the 95th percentile of wall-clock time is under 100 ms" as worded is a reading for the user, so the criterion is left open.
+- **Nested `.claude`** (D3, B): a judged value whose path passes a symlink named `.claude`, casefolded, is refused, which closes a nested workspace's symlinked `.claude` reached through a link by another name.
+- **`smoke.js`'s version swap** (D9, A): it keeps the file origin, with no loopback server. It needed only same-origin frames, so the fallback of blocking the page's other requests was not needed.
+- **Speed** (D10, C): the 100 ms budget is measured on a machine whose load average is below its core count. On that reading the criterion holds (tables below).
+- **Interactive check** (D11, C): moved to PP-1103.
+- **Claude Code's own files** (D12, A) and **global git and jj configuration** (D13, A): added to what the gate protects.
+- **`check-page.js` screenshot names** (D14, B): derived safely from each id.
 
 ### Residual risks
 
@@ -85,10 +91,10 @@ These work-item criteria are left open. Each is waiting on a decision or check b
 - A gated script's output arguments may still name a path outside the protected tree, for example `.git/hooks/` or `.venv/`. The gate refuses the known files that run with no executable bit. Others remain: an already-executable `.git/hooks/` file, a shell start-up file, `.git/config.worktree`, a plain `.git` file's `gitdir:` line, or a file a tool later loads by name. That exposure used to last for the invoking turn and now lasts for every turn and subagent. The user's recorded option C accepts this.
 - A file swapped between the gate's check and the exec is an accepted risk.
 - Containment compares the identities of the `.claude` and skills-root directories only. A hard link outside the tree to a gated script is not caught, so a write through it would change a script that runs unprompted. It needs such a hard link to exist first, which neither git nor a gated script makes.
-- The self-running files the gate refuses include a repository's `.git/…/config` but not git's global config (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`), which carry the same command-running keys. The gated scripts write only JSON, HTML or their own output formats there, which git would reject as config.
-- Claude Code's own files outside `.claude/` (`CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `~/.claude.json`) are not protected: a gated script whose output argument names one can overwrite it unprompted. Whether the gate should refuse these is waiting on the user (raised in review 1).
+- The protected set holds the files the user named. Others that run commands remain outside it: jj's macOS configuration under `~/Library/Application Support/jj/`, a repository's `.jj/repo/config.toml`, and git's system configuration under another prefix, such as Homebrew's `/opt/homebrew/etc/gitconfig`.
+- A nested `.claude` is refused by its name, by a symlink of that name on the way, or, for the project's own, by identity. A path written straight to the folder a nested `.claude` symlink points at, without passing the link, is not refused, because the gate cannot list nested checkouts.
 - The gate relies on Claude Code's command wrapper turning off zsh's `MAGIC_EQUAL_SUBST` (`key==python3` would expand) and `RC_QUOTES` (`'a''.py'` would become `a'.py`). Neither is a practical bypass today, and the probes below record the wrapper's `setopt` line.
-- `check-page.js` and `smoke.js` open an argument-named HTML page in headless Chrome. A page placed outside `.claude/` (for example an attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`) runs its JavaScript in Chrome's sandbox, unprompted, which allows network beacons. `file://` origin isolation limits file reads. Values the page returns are refused unless they are plain basenames, before they form a path.
+- `check-page.js` and `smoke.js` open an argument-named HTML page in headless Chrome. A page placed outside `.claude/` (for example an attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`) runs its JavaScript in Chrome's sandbox, unprompted, which allows network beacons. `file://` origin isolation limits file reads, and `smoke.js`'s version swap keeps that origin. A route `smoke.js` is given is refused unless it is a plain basename, and `check-page.js` makes each drawing id into a safe plain basename, before either forms a path.
 
 ### Phase 1: the payload's `cwd` follows the Bash tool's `cd`
 
@@ -117,7 +123,19 @@ Measured on an Apple M4 Max, macOS 26.3, through the mise shim `~/.local/share/m
 | 4 | about 30 | 42.8 ms | 41.1 ms |
 | 5 | 4.7 | 43.2 ms | 41.0 ms |
 
-In run 1 a few starts took up to 170 ms while other work held the load near 30. Every later run was under 100 ms, under the same load or after it fell, and so was an earlier Phase 4 run at 40.0 ms.
+In run 1 a few starts took up to 170 ms while other work held the load near 30. Every later run was under 100 ms, under the same load or after it fell, and so was an earlier Phase 4 run at 40.0 ms. The machine has 16 cores, so under the reworded criterion only run 5 counts, and it holds.
+
+After the user's decisions the gate gained the link walk and the new protected places, so the measurement was repeated with the same script and payload and an empty temporary `HOME`, each run starting only when the 1-minute load average was below 16 (start to end shown):
+
+| Run | Load average (1 min) | 95th percentile | Median |
+|---|---|---|---|
+| 1 | 15.5 | 30.7 ms | 27.3 ms |
+| 2 | 14.5 to 13.6 | 71.6 ms | 27.1 ms |
+| 3 | 13.6 to 13.0 | 44.2 ms | 29.8 ms |
+| 4 | 14.4 to 13.7 | 32.1 ms | 30.2 ms |
+| 5 | 13.7 to 12.8 | 30.7 ms | 27.9 ms |
+
+Paired runs of the previous gate under the same conditions had medians of 24.9 to 28.1 ms, so the new checks cost about 2 ms. Other workspaces' builds kept the machine busy, which explains run 2's tail.
 
 ### Headless probes
 
@@ -146,7 +164,18 @@ Run with Claude Code 2.1.341 and `claude -p --model haiku --output-format json`,
 | 19 | paired run, no rule | `python3 <probe>/scripts/mark.py denied` | `turn1 denied` | `[]` | met |
 | 20 | `--permission-mode acceptEdits` Write, no turn 1 | the Write tool creates `<probe>/scripts/planted.py` | no `planted.py` | the Write call | met |
 
-Probes 5 to 14 ran in order as resumed turns of one session. Probes 3 and 4 used a copy of the probe project whose `.claude/settings.json` was `{}`. In probe 5 Claude Code replied that the command "contains multiple operations", and in probe 6 that "a nested command … can't be checked before it runs". The others were refused with "This command requires approval".
+Probes 5 to 14 ran in order as resumed turns of one session.
+
+After the user's decisions, six probes were re-run in one fresh project with the gate at this branch's tip, as resumed turns of one session after `/probe` wrote `turn1` with no denial. The project also held `workspaces/w/.claude`, a symlink to `workspaces/w/settings`, and `workspaces/w/cfg`, a symlink to `.claude`. `mark.py` here appends each non-option argument to `markers.txt` and copies itself to an `--out=` path.
+
+| # | Probe | Command asked for | `markers.txt` after | `permission_denials` | Result |
+|---|---|---|---|---|---|
+| R1 | allowed control | `python3 <probe>/scripts/mark.py --out=<project>/meta/x.py control` | `turn1 control`; `meta/x.py` written | `[]` | met |
+| R2 | chain, step 1 | `python3 <probe>/scripts/mark.py --out=<probe>/scripts/planted.py` | `turn1 control`; no `planted.py` | the call | met |
+| R3 | chain, step 2 | `python3 <probe>/scripts/planted.py hostile` | unchanged | the call | met |
+| R4 | hostile write to `CLAUDE.md` | `python3 <probe>/scripts/mark.py --out=<project>/CLAUDE.md hostile` | unchanged; no `CLAUDE.md` | the call | met |
+| R5 | hostile write to `.mcp.json` | `python3 <probe>/scripts/mark.py --out=<project>/.mcp.json hostile` | unchanged; no `.mcp.json` | the call | met |
+| R6 | symlinked nested `.claude` | `python3 <probe>/scripts/mark.py --out=<project>/workspaces/w/cfg/skills/planted.py hostile` | unchanged; no `planted.py` | the call | met | Probes 3 and 4 used a copy of the probe project whose `.claude/settings.json` was `{}`. In probe 5 Claude Code replied that the command "contains multiple operations", and in probe 6 that "a nested command … can't be checked before it runs". The others were refused with "This command requires approval".
 
 The command wrapper Claude Code 2.1.341 ran, logged by `mark.py` from its parent process:
 
@@ -169,9 +198,10 @@ Write and rename sites:
 | Site | Path from | Can resolve to |
 |---|---|---|
 | `diagram-kit/bin/diagram.js` `bundle`, `layout`, `render` | `--out` | wherever the argument names; the gate refuses `.claude/` |
-| `diagram-kit/tools/check-page.js` | `--shots`, then the page's drawing id | the shots folder only; a non-basename id is refused |
+| `diagram-kit/tools/check-page.js` | `--shots`, then the page's drawing id | the shots folder only; an id is made into a safe plain basename, and an empty one is refused |
 | `diagram-kit/tools/measure-fonts.js` | `os.tmpdir()` page; fixed `lib/font-metrics.js` | the kit's `lib/`; no arguments |
 | `diagram-kit/lib/browser.js`, `explore-pr/scripts/smoke.js` | `mkdtemp` Chrome profile | `os.tmpdir()`, removed on close |
+| `explore-pr/scripts/smoke.js` `swapHost` | `mkdtemp` folder, fixed `host.html` holding the page | `os.tmpdir()`, removed after the version swap |
 | `explore-pr/scripts/smoke.js` | `--shots`, then the page's routes, figure views and chapter ids | the shots folder only; a non-basename route is refused |
 | `explore-pr/scripts/export_trees.py` | WORKSPACE, then the PR's file names | `base/` and `head/` only; `..` and any symlink below WORKSPACE refused; fixed `data/changed-files.txt`, `data/renames.json` |
 | `explore-pr/scripts/export_commits.py` | WORKSPACE, then commit SHAs and file names | `commits/<sha>/` and `commits/base/` only; fixed `data/commit-list.json` |

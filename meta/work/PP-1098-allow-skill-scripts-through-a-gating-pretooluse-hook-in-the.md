@@ -7,14 +7,14 @@ title: "Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Sett
 date: "2026-12-28T23:36:56+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1099"]
 relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010", "work-item:PP-1101"]
 blocked_by: ["work-item:PP-1097"]
 tags: ["permissions", "skills", "hooks"]
-last_updated: "2026-12-29T16:00:00+00:00"
+last_updated: "2026-12-29T20:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -83,6 +83,8 @@ cannot override a rule a user wrote.
    file `.claude/hooks/skill_script_gate.py` with `python3 -I -S`. Planning
    may rename the file. The gate reads `CLAUDE_PROJECT_DIR` from its environment
    and takes `$CLAUDE_PROJECT_DIR/.claude/skills` as its skills root. It
+   also reads `HOME`, and `XDG_CONFIG_HOME` when it is absolute, to find
+   the user's own Claude Code, git and jj configuration. It
    takes no root argument, so the command line cannot point the root
    elsewhere.
 2. **Allowed shapes.** The gate returns
@@ -125,11 +127,26 @@ cannot override a rule a user wrote.
      stops arguments
      from directing a gated script to write into a skill folder, which
      would let a second gated command run the file it wrote.
+   - No judged value's path, followed link by link, passes a symlink whose
+     name casefolds to `.claude`, wherever that symlink lies. This covers a
+     nested workspace's `.claude` that is itself a symlink, reached through
+     a link with another name, without listing nested checkouts.
+   - No judged value reaches Claude Code's own files outside the project's
+     `.claude/`: `CLAUDE.md`, `CLAUDE.local.md` or `.mcp.json` at any level
+     of the project, `~/.claude.json`, or anything under `~/.claude/`. The
+     rules for `.claude/` apply: non-strict resolution against `cwd`, file
+     identity for the project's and the home directory's copies, and a
+     casefolded name in any component of the raw or resolved value.
    - No judged value, raw or resolved, has a basename that names a file
      run without an executable bit: one that ends in `.pth`, that is
      `sitecustomize.py` or `usercustomize.py`, or that is `config` with an
      ancestor component `.git` (which covers `.git/modules/<m>/config`).
-     Each comparison is casefolded.
+     Each comparison is casefolded. Nor does it reach the global git or jj
+     configuration: `~/.gitconfig`, `~/.config/git/config`,
+     `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, or anything under
+     `~/.config/jj/` or `$XDG_CONFIG_HOME/jj/`. Each is matched by its
+     casefolded real path, so a file not yet written counts, and by file
+     identity.
 3. **Single plain command.** The raw command string is refused if it contains
    any of these:
    - `;`, `|` or `&` (which also covers `&&` and `||`);
@@ -152,7 +169,8 @@ cannot override a rule a user wrote.
    exits 0, so normal permission rules and prompting apply. That covers
    non-Bash tools, refused commands and paths outside the three folders. It
    also covers malformed input: input that is not JSON, missing or
-   non-string fields, an unset or non-existent project directory, a script
+   non-string fields, an unset or non-existent project directory, an unset,
+   empty or relative `HOME`, a script
    path that exists but cannot be examined (for example, a permission error
    on a parent directory), a missing or non-string `cwd` (whatever the
    arguments), and any unexpected error. The gate never exits 2 and
@@ -163,7 +181,7 @@ cannot override a rule a user wrote.
    run with isolated mode and without `site` (`python3 -I -S`) and is not a
    new shell script, because the surviving-shell set is closed.
 6. **Speed.** One gate call completes within 100 ms at the 95th percentile on
-   a contributor's machine.
+   a contributor's machine whose load average is below its CPU core count.
 7. **Tests first.** The gate's parsing and path decisions are covered by
    tests written before the code. The tests live beside the gate in
    `.claude/hooks/tests/`. No lane runs them: they are run by hand, with the
@@ -195,7 +213,19 @@ cannot override a rule a user wrote.
    - arguments whose basename is a sink that runs without an executable
      bit: `x.pth` (and `x.PTH`), `sitecustomize.py`, `usercustomize.py`,
      and `<project>/.git/config`, both directly and through a symlink;
-   - a `#` or `^` anywhere in the command, and a word starting with `=`.
+   - a `#` or `^` anywhere in the command, and a word starting with `=`;
+   - a path through a link, by another name, to a nested `.claude` that is
+     itself a symlink, also as an `--out=` value, relatively, through a
+     chain of links, and spelt `.CLAUDE`;
+   - `CLAUDE.md`, `CLAUDE.local.md` and `.mcp.json`, in any case, at the
+     project's top, in a folder of it and relatively, and the project's
+     copies reached through a symlink or a hard link by another name;
+   - `~/.claude.json` (also spelt `.CLAUDE.JSON`, and through a symlink or
+     a hard link), and a path under `~/.claude/`, also through a symlink;
+   - `~/.gitconfig` (also through a symlink or a hard link),
+     `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config`,
+     `/etc/gitconfig`, and paths under `~/.config/jj/` and
+     `$XDG_CONFIG_HOME/jj/`, also through a symlink.
 8. **Contributor rule.** A rule is recorded in the "Conventions and gotchas"
    section of the root `CLAUDE.md`, which every session that writes a local
    skill reads: "a skill script must never pass its arguments to a shell, to
@@ -215,8 +245,12 @@ cannot override a rule a user wrote.
    through `DIAGRAM_KIT_NOTATIONS`). Each of these scripts refuses an
    unknown option. It also includes the writes that page or PR content can
    steer:
-   - `check-page.js` and `smoke.js` refuse and report any page-supplied
-     screenshot name that is not a plain basename;
+   - `smoke.js` refuses and reports any page-supplied screenshot name that
+     is not a plain basename. `check-page.js` derives a safe plain basename
+     from each drawing id instead: each unsafe character becomes `-`, and a
+     short hash of the id keeps names unique. It refuses only an id it
+     cannot make safe, and every name it saves stays a plain basename inside
+     the screenshot folder;
    - `export_trees.py` follows no symlink at or below a side root, so a
      PR's file body cannot be carried into a skill folder or onto an
      existing file elsewhere.
@@ -228,9 +262,11 @@ cannot override a rule a user wrote.
    the default sandbox and file-origin isolation: each launch uses only
    flags from a named allow-list, and none of `--no-sandbox`,
    `--allow-file-access-from-files`, `--remote-allow-origins`,
-   `--disable-web-security` or `--disable-site-isolation-trials`. The
-   page's JavaScript still runs, unprompted, and this is recorded as a
-   residual risk in the plan.
+   `--disable-web-security` or `--disable-site-isolation-trials`.
+   `smoke.js`'s version-swap probe keeps the page on a `file://` origin
+   too: its host page is a temporary file, and the page's two versions are
+   frames of it, with no server. The page's JavaScript still runs,
+   unprompted, and this is recorded as a residual risk in the plan.
 9. **Fallback kept.** Each local skill keeps its `allowed-tools` rules
    unchanged.
 
@@ -269,7 +305,7 @@ tests, `<root>` is the fixture's skills root,
   - `CLAUDE_PROJECT_DIR` reached through a symlinked directory, as macOS's
     `/tmp` is a symlink to `/private/tmp`, with the command naming the script
     through that symlinked path.
-- [ ] Given each malformed case in Requirement 4 and each hostile input in
+- [x] Given each malformed case in Requirement 4 and each hostile input in
   Requirement 7, when the gate runs, then it prints nothing and exits 0.
   - Every refused character in Requirement 3 is tested, both on its own and
     inside quotes.
@@ -289,12 +325,14 @@ tests, `<root>` is the fixture's skills root,
 - [x] Given the gate's tests, when each runs the gate, then it runs it as
   `-I -S`, so that no site-packages are loaded and a non-standard-library
   import fails.
-- [ ] Given the mise shim's `python3` on macOS, run from a working directory
-  inside the repository, after 5 warm-up runs that are discarded, when
+- [x] Given the mise shim's `python3` on macOS, run from a working directory
+  inside the repository, on a machine whose load average is below its CPU
+  core count, after 5 warm-up runs that are discarded, when
   `python3 -I -S <gate>` is started as a fresh process 100 times with the
   same allowed-command payload on stdin, then the 95th percentile of
   wall-clock time is under 100 ms. The PR records the machine, the
-  interpreter version and the 95th percentile.
+  interpreter version, the load average and the 95th percentile of each
+  run.
 - [x] Given the committed `.claude/settings.json`, when it is read, then it
   registers exactly one gate hook, under `PreToolUse` with matcher `Bash`
   and `"timeout": 5`. Its command is exactly
@@ -404,7 +442,7 @@ its evidence.
   `child_process.exec`, `execSync`, `shell: true` and `subprocess` calls
   given a string, then no match passes a script argument to a shell. The PR
   records the search and its result.
-- [ ] Given every module of every local skill outside its tests, when every
+- [x] Given every module of every local skill outside its tests, when every
   spawn, exec, `require` and `import` site is listed, then none loads or
   runs code or a program from a path named by an argument, except that an
   argument-named page may be opened only in headless Chrome with its
@@ -624,6 +662,38 @@ code, the docs or a probe.
 - 2026-12-29: the user decided (Q10, option B) not to add a CODEOWNERS
   entry or a required reviewer. The hand-run rule in `CLAUDE.md` stands,
   and CI still will not catch a gate regression.
+- 2026-12-29: the user decided (D3, option B) that the gate also stays
+  silent for any judged value whose path passes a symlink named `.claude`
+  (casefolded), anywhere along the path, which closes the nested-workspace
+  case without listing checkouts (Requirement 2). Its time cost is
+  measured and recorded in the PR.
+- 2026-12-29: the user decided (D9, option A) that `smoke.js`'s
+  version-swap probe keeps the page on its file origin, with no loopback
+  HTTP server (Requirement 8). The probe needs only same-origin frames, not
+  caching or service workers, so the fallback of blocking the page's other
+  requests was not needed.
+- 2026-12-29: the user decided (D10, option C) to reword the speed
+  requirement and criterion: the 100 ms budget at the 95th percentile is
+  measured on a machine whose load average is below its CPU core count.
+  The five runs are recorded, and the criterion is judged as holding: the
+  111 ms run was under a load average of about 30.
+- 2026-12-29: the user decided (D11, option C) that the interactive
+  `explore-pr` later-turn check moves to the trial item PP-1103, so it is
+  closed in this item's plan.
+- 2026-12-29: the user decided (D12, option A) that the protected set also
+  takes any argument resolving to `CLAUDE.md`, `CLAUDE.local.md` or
+  `.mcp.json` at any level of the project, or to `~/.claude.json` or
+  anything under `~/.claude/`, with the resolution, identity and case rules
+  of `.claude/` (Requirement 2).
+- 2026-12-29: the user decided (D13, option A) that the self-running files
+  also take `~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`,
+  `~/.config/git/config`, `/etc/gitconfig`, and anything under
+  `~/.config/jj/` and `$XDG_CONFIG_HOME/jj/` (Requirement 2).
+- 2026-12-29: the user decided (D14, option B) that `check-page.js` derives
+  a safe screenshot file name from each drawing id, replacing unsafe
+  characters with `-` and adding a short hash of the id, refuses only what
+  cannot be made safe, and saves only plain basenames inside the screenshot
+  folder (Requirement 8).
 
 ## References
 

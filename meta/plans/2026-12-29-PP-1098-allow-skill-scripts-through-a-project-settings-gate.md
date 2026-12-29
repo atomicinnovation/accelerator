@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1098-where-the-skill-script-gate
 tags: ["permissions", "skills", "hooks", "python", "testing"]
 revision: "2158a381e24bf232ba1c1502a29e9bdbc3dab19f"
 repository: "accelerator"
-last_updated: "2026-12-29T16:00:00+00:00"
+last_updated: "2026-12-29T20:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1266,14 +1266,15 @@ None uses `--no-sandbox`, `--allow-file-access-from-files`,
 `--remote-allow-origins`, `--disable-web-security` or
 `--disable-site-isolation-trials`. `check-page.js` and `smoke.js` open the
 argument-named page with `Page.navigate` to its `file://` URL. For its
-version-swap probe `smoke.js` also serves that page's text, and a fixed host
-page, from a loopback HTTP server on `127.0.0.1` that answers only
-`/host.html` and `/deck.html`; the page then runs under an
-`http://127.0.0.1` origin, which still has no file access, and without
-`--remote-allow-origins` it cannot reach the DevTools socket. Values the
-page returns form a file path only as a screenshot name, held to a plain
-basename (D24); the rest go into the JSON report or back into the page. The
-page's JavaScript runs unprompted, a residual risk already listed.
+version-swap probe `smoke.js` writes the page's text into a fixed host
+page in a fresh temporary folder, opens that host from its `file://` URL,
+and boots the page's two versions as `srcdoc` frames of it, so the page
+keeps a file origin throughout (D35; until the user's D9 answer it was
+served from a loopback HTTP server). Values the page returns form a file
+path only as a screenshot name: a route `smoke.js` holds to a plain
+basename (D24), and a drawing id `check-page.js` makes into a safe plain
+basename (D36). The rest go into the JSON report or back into the page.
+The page's JavaScript runs unprompted, a residual risk already listed.
 
 ---
 
@@ -1443,9 +1444,10 @@ Apply the work item's inconclusive-after-one-retry rule.
   - every probe, with each expected result met or marked inconclusive
     under the work item's rule;
   - the residual risks below.
-- [ ] In an interactive session in this repository, a later turn of
+- [x] In an interactive session in this repository, a later turn of
   `explore-pr` runs `python3 ${CLAUDE_SKILL_DIR}/scripts/…` without a
-  prompt.
+  prompt. Moved to the trial item PP-1103 by the user's decision of
+  2026-12-29 (D11), so it is closed here.
 
 Done 2026-12-29: `uv run pytest -rs .claude/hooks/tests` passes 240 with
 no skip (the 235 from Phase 4, three registration tests and two
@@ -1482,6 +1484,24 @@ project, and asserted each printed an allow.
 Run 1 ran while other work held the machine's load average near 30, and a
 few starts took up to 170 ms; every later run, under the same load or
 after it fell, was under the 100 ms budget, as was Phase 4's 40.0 ms.
+
+The user's D10 answer measures the budget on a machine whose load average
+is below its CPU core count (16 here), so only run 5 counts above, and the
+criterion holds. After D3, D12 and D13 the measurement was repeated on
+2026-12-29 with the same script, interpreter and payload, and an empty
+temporary `HOME`, starting each run only when the 1-minute load average
+was below 16:
+
+| Run | Load average (1 min) | 95th percentile | Median |
+|---|---|---|---|
+| 1 | 15.5 | 30.7 ms | 27.3 ms |
+| 2 | 14.5 to 13.6 | 71.6 ms | 27.1 ms |
+| 3 | 13.6 to 13.0 | 44.2 ms | 29.8 ms |
+| 4 | 14.4 to 13.7 | 32.1 ms | 30.2 ms |
+| 5 | 13.7 to 12.8 | 30.7 ms | 27.9 ms |
+
+The load average is given at the start and end of each run. Other
+workspaces' builds kept the machine busy, which explains run 2's tail.
 
 ### Headless probes (ready for the PR description)
 
@@ -1576,18 +1596,15 @@ Deviations:
 
 ### Open with the user
 
-These two points are recorded, not decided:
+The user decided both points on 2026-12-29 (see the Decision Log):
 
-- A nested workspace's `.claude/` (for example
-  `<project>/workspaces/w/.claude/`) is refused by name, not by identity, as
-  Phase 4 recorded: the gate cannot enumerate nested checkouts. A nested
-  `.claude` reached through a symlink with another name, for example
-  `<project>/workspaces/w/cfg` linked to it, therefore escapes the check.
-- For its version-swap probe `smoke.js` serves the argument-named page from
-  a loopback HTTP server on `127.0.0.1`, so the page briefly runs under an
-  `http://127.0.0.1` origin rather than a `file://` one. That may not match
-  the contributor rule's "file-origin isolation" clause, as Phase 5's audit
-  records.
+- A nested workspace's `.claude/` that is itself a symlink, reached through
+  a link with another name, is now refused: the gate follows each judged
+  value's path link by link and stays silent when it passes a symlink
+  named `.claude`, casefolded (D3).
+- `smoke.js`'s version-swap probe now opens its host page from a temporary
+  `file://` page and boots the deck's two versions as frames of it, with
+  no server, so the page keeps its file origin (D9).
 
 ---
 
@@ -1687,11 +1704,21 @@ them on 2026-12-29, and the Decision Log records each answer.
   headless Chrome. A page placed outside `.claude/` (for example an
   attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`)
   then runs its JavaScript in Chrome's sandbox, unprompted. That allows
-  network beacons. `file://` origin isolation limits file reads. The
-  contributor rule requires the default sandbox and that isolation, and the
-  Phase 5 audit checks the launch flags. Values the
-  page returns are refused unless they are plain basenames, before they
-  form a path (Phase 5).
+  network beacons. `file://` origin isolation limits file reads, and the
+  version-swap probe keeps that origin too. The contributor rule requires
+  the default sandbox and that isolation, and the Phase 5 audit checks the
+  launch flags. A route `smoke.js` is given is refused unless it is a plain
+  basename, and `check-page.js` makes each drawing id into a safe plain
+  basename, before either forms a path (Phase 5).
+- A nested `.claude` is refused by its name, by a symlink of that name on
+  the way, or, for the project's own, by identity. A path written straight
+  to the folder a nested `.claude` symlink points at, without passing the
+  link, is not refused, because the gate cannot list nested checkouts.
+- The protected set holds the files the user named. Others that run
+  commands remain outside it, for example jj's macOS configuration under
+  `~/Library/Application Support/jj/`, a repository's `.jj/repo/config.toml`,
+  and git's system configuration under another prefix, such as Homebrew's
+  `/opt/homebrew/etc/gitconfig`.
 
 ## Testing Strategy
 
@@ -1816,6 +1843,37 @@ written; the numbered entries after them are kept by implement-plan.
   entry or a required reviewer, and to rely on the hand-run rule in
   `CLAUDE.md`. The residual risk that CI does not catch a gate regression
   stays.
+- 2026-12-29: the user decided (D3, option B) that the gate also stays
+  silent for any judged value whose path passes a symlink named `.claude`
+  (casefolded), anywhere along the path. This closes the nested-workspace
+  case without listing checkouts. Its time cost is measured (D32).
+- 2026-12-29: the user decided (D9, option A) that `smoke.js`'s
+  version-swap probe keeps the file origin, with no loopback HTTP server.
+  The probe needs same-origin frames only, not caching or service workers,
+  so fallback B (blocking the page's other requests) was not needed (D35).
+- 2026-12-29: the user decided (D10, option C) to reword the speed
+  criterion: the 95th-percentile budget of 100 ms is measured on a machine
+  whose load average is below its CPU core count. The five runs are
+  recorded, and the criterion is judged as holding, because the 111 ms run
+  was under a load average of about 30.
+- 2026-12-29: the user decided (D11, option C) that the interactive
+  `explore-pr` later-turn check moves to the trial item PP-1103. It is
+  marked as moved in Phase 6 and closed here.
+- 2026-12-29: the user decided (D12, option A) that the protected set also
+  takes any argument resolving to `CLAUDE.md`, `CLAUDE.local.md` or
+  `.mcp.json` at any level of the project, or to `~/.claude.json` or
+  anything under `~/.claude/`, with the resolution, identity and case rules
+  of `.claude/` (D33).
+- 2026-12-29: the user decided (D13, option A) that the self-running files
+  also take `~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`,
+  `~/.config/git/config`, `/etc/gitconfig`, and anything under
+  `~/.config/jj/` and `$XDG_CONFIG_HOME/jj/` (D34).
+- 2026-12-29: the user decided (D14, option B) that `check-page.js` derives
+  a safe screenshot file name from each element id: unsafe characters
+  become `-`, a short hash of the original id keeps names unique, only what
+  cannot be made safe is refused, and saved names stay plain basenames
+  inside the screenshot folder (D36, which supersedes D24 for
+  `check-page.js`).
 
 ### D1: Drive the gate as a subprocess under the pytest interpreter with `-I -S`
 
@@ -2177,7 +2235,7 @@ written; the numbered entries after them are kept by implement-plan.
 ### D24: Name a page's screenshots only by a plain basename the page supplies
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: active for `smoke.js`; superseded by D36 for `check-page.js`
 - **Alternatives**: sanitise the name (for example by replacing `/`), or
   write under the page-supplied name as before
 - **Why**: a screenshot's name comes from the page's own drawing id, so a
@@ -2191,7 +2249,6 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::a drawing id that is not a plain file name names no picture`
   - `.claude/skills/explore-pr/tests/smoke-options.test.js::a route built from a hostile chapter id names no picture`
-  - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name is reported, and no picture is written for it`
 
 ### D25: Follow no symlink below the workspace when exporting a pull request's files
 
@@ -2312,3 +2369,92 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/hooks/tests/test_contributor_rule.py::test_the_root_guidance_states_the_skill_script_rule`
   - `.claude/hooks/tests/test_contributor_rule.py::test_the_root_guidance_names_the_command_that_runs_the_gate_tests`
+
+### D32: Follow a judged value's path link by link to find a symlink named `.claude`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: compare only the real path's components, which never
+  show a link's own name
+- **Why**: the user's D3 answer judges the links a path passes, so the gate
+  walks the absolute value as `realpath` does, reading each link and
+  queueing its target. A link named `.claude`, casefolded, more than 40
+  links, or a component it cannot examine, stays silent.
+- **Cost**: one `lstat` per component of each judged value. With D33 and
+  D34 in place too, paired runs of the PR's timing payload under a load
+  average of 12.8 to 15.5 (16 cores) put the gate's median at 27.1 to
+  30.2 ms, against 24.9 to 28.1 ms before: about 2 ms more.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def passes_a_link_named_like_claude(path: Path) -> bool:`
+- **Pinned by**: `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path through a link to a nested .claude symlink]` and its siblings in `CLAUDE_DIRECTORY_LINK_NAMED`
+
+### D33: Protect Claude Code's own files by casefolded name anywhere, and by identity at the project's top and in the home directory
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: protect only the project's top-level copies by identity
+- **Why**: "at any level of the project" cannot be listed, so the name rule
+  that already guards `.claude` (any component, raw or resolved,
+  casefolded) takes `claude.md`, `claude.local.md`, `.mcp.json` and
+  `.claude.json` too, wherever they lie. Identity adds the project's and
+  the home directory's existing copies, so a hard link by another name is
+  refused.
+- **Cost**: a file of one of those names outside the project is refused
+  too, and so prompts.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def claude_code_configuration(` and `CLAUDE_CODE_NAMES`
+- **Pinned by**: `.claude/hooks/tests/test_protected_tree_arguments.py`, the `CLAUDE_CODE_FILES` cases
+
+### D34: Read the home directory from `HOME`, and stay silent without an absolute one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fall back to the password database's home directory
+- **Why**: Claude Code, git and jj find the user's configuration through
+  `HOME`, and Claude Code always sets it; an unset or relative `HOME` is
+  treated as malformed, as an unset `CLAUDE_PROJECT_DIR` is, so no test
+  needs the real home directory. `XDG_CONFIG_HOME` counts only when
+  absolute, as the XDG specification says. The global git and jj places
+  are matched by casefolded real path, so a file not yet written counts,
+  and by identity.
+- **Cost**: a session without `HOME` gets no allow from the gate.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `class User:` and `def self_running_configuration(`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[HOME is unset]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py`, the `GLOBAL_CONFIGURATION` cases
+
+### D35: Boot the version-swap frames from `srcdoc` under a temporary host file
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: two `file://` frames of a copied deck, which Chrome
+  treats as cross-origin to the host, so the host could not reach them
+- **Why**: an `srcdoc` frame takes its host page's origin, so the host
+  page, written to a fresh temporary folder and opened as `file://`, can
+  drive both versions as the HTTP server let it. Each frame reads its name,
+  the address to start on and the layout shift from its own frame element,
+  and sets the address with `history.replaceState`. Each frame's
+  `<base href="about:srcdoc">` keeps a fragment-only address, such as the
+  deck's own `history.replaceState(…, place.hash)`, on the frame's own
+  URL; without it the fragment resolves against the host's file and
+  Chrome refuses the change.
+- **Cost**: the host page holds the whole deck as a string, and a frame's
+  address is `about:srcdoc` with a fragment, not `deck.html`.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/smoke.js` — `function swapHost(page) {`
+- **Pinned by**: `.claude/skills/explore-pr/tests/smoke-options.test.js::the version-swap host opens the page from a file, served by no server`, and the version-swap cases of a full `smoke.js` run
+
+### D36: Make each drawing id into a safe picture name in `check-page.js`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep refusing an id that is not a plain basename (D24)
+- **Why**: the user's D14 answer. An id that is a plain basename of at most
+  100 characters and does not start with `.` keeps its name; any other is
+  made safe by turning each character outside `[A-Za-z0-9_.-]` into `-`,
+  turning leading dots into `-`, cutting it to 91 characters and adding
+  `-` and the first 8 hex digits of its SHA-256. Only an empty or
+  non-string id is refused. The id reaches the page's selector through
+  `JSON.stringify` and `CSS.escape`, since any id now gets a picture.
+- **Cost**: a made-safe name does not show its id exactly.
+- **Enforced at**: `.claude/skills/diagram-kit/lib/browser.js` — `function drawingShotPath(directory, id) {`
+- **Pinned by**:
+  - `.claude/skills/diagram-kit/tests/options.test.js::a drawing whose id is not a plain file name gets a safe name inside the shots directory`
+  - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name gets its picture under a safe name in the shots directory`
