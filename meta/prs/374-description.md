@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1022"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/374"
 pr_number: 374
 tags: ["build-system", "testing", "performance", "rust-cache-rules"]
-revision: "fddb70d9882b7c9219cc7fad3914b61fd19f5cae"
+revision: "81b61836c6d8"
 repository: "accelerator"
-last_updated: "2026-12-29T22:19:07+00:00"
+last_updated: "2026-12-29T22:40:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -51,7 +51,7 @@ The user's answers to the plan's four questions: "each distinct module source" m
 - [x] Findings snapshot over the real repository, every `RULE_FIXTURES` case, `test_a_cargo_variable_in_a_job_env_block_breaks_no_rule` and every `MinimalRepository` case (141 tests), on the same `tasks/` revision: compared independently of order, 0 of 141 differ; with `PYTHONHASHSEED=0` on both sides, compared exactly, 0 of 141 differ in order or content. Compared exactly across random seeds, eight multi-task cases differ in order only, as they also do between two runs of the unchanged base.
 - [x] `mise run fix && mise run check`: exit 0, after rebasing onto `main`.
 - [x] `mise run test:unit:tasks`: 13100 passed, 1 skipped, after rebasing onto `main`.
-- [x] `mise run` (the default task): exit 0 in 747.60 s, before the rebase.
+- [x] `mise run` (the default task): exit 0 in 723.68 s on the head after the review response (13100 passed, 1 skipped in `test:unit:tasks`); before the rebase it exited 0 in 747.60 s.
 
 ## Notes for Reviewers
 
@@ -59,4 +59,5 @@ The user's answers to the plan's four questions: "each distinct module source" m
 - The memos are keyed on source text alone, so identical files share one parse, while a finding's `where`, a module's name and its place in the graphs stay keyed by path. `test_identical_modules_at_two_paths_are_each_reported_where_they_are` pins this.
 - The syntax trees are shared across every rule and test, so a rule that changed a tree in place would corrupt every later analysis. `test_an_analysis_leaves_every_syntax_tree_as_parsed` guards against that.
 - The memos live for the test session. Tests that count parses use the `parses` fixture, which starts from empty memos.
+- **Review response.** The first review (`meta/reviews/prs/374-review-1.md`) led to four small changes. The forgetting test now registers two memos, the registry is renamed `_MEMO_FORGETTERS`, the import statement values are private, and `_package_of` names the package that relative imports resolve against. One thread stays open for the user: whether the per-root `call_graph` cache should share one forgetting point with the per-source memos, which would change the adopted `forget_per_source_memos()` API.
 - The plan listed `test_a_cargo_variable_in_a_job_env_block_breaks_no_rule` among the copying tests; it edits the workflow only. The 17 copying tests were found by recording which tests call `shutil.copytree`.
