@@ -22,6 +22,26 @@ _CI_DIRECTORIES: Final = frozenset({".github", "tasks"})
 _CI_FILES: Final = frozenset({"mise.toml"})
 
 
+@dataclass(frozen=True, slots=True)
+class _TestFileLayout:
+    root: str
+    separator: str
+
+
+_PYTEST_AT_THE_ROOT: Final = _TestFileLayout(root="", separator="::")
+_TEST_FILE_LAYOUTS: Final = {
+    "test:unit:frontend": _TestFileLayout(
+        root="cli/visualiser/frontend/", separator=" > "
+    ),
+}
+
+
+def test_file_of(reference: TestReference) -> str:
+    layout = _TEST_FILE_LAYOUTS.get(reference.leaf, _PYTEST_AT_THE_ROOT)
+    file, _, _ = reference.test.name.partition(layout.separator)
+    return f"{layout.root}{file}"
+
+
 @unique
 class OrdinaryChange(StrEnum):
     REMOVED = "removed"
@@ -82,6 +102,7 @@ class NamedCommitRule(StrEnum):
     AFTER_THE_BASELINE = "after the baseline"
     REACHED_BY_A_COUNTED_RUN = "reached by a counted run"
     NO_CI_CHANGE = "no CI change"
+    CHANGES_THE_TEST_FILE = "changes the test file"
 
 
 @unique
@@ -129,10 +150,11 @@ class _NamedCommitJudge:
     history: CommitHistory
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
-        broken = self.broken_rule(named.commit)
+        broken = self.broken_rule(named)
         return NamedCommitJudgement(named, verdict_of(broken), broken)
 
-    def broken_rule(self, commit: str) -> BrokenRule | None:
+    def broken_rule(self, named: NamedCommit) -> BrokenRule | None:
+        commit = named.commit
         if not self.history.has_commit(commit):
             return BrokenRule(
                 self._rule_for_a_commit_not_held(),
@@ -150,11 +172,20 @@ class _NamedCommitJudge:
                 NamedCommitRule.REACHED_BY_A_COUNTED_RUN,
                 self._why_no_counted_run_reaches(commit),
             )
-        if ci_paths := _ci_paths_among(self.history.changed_paths(commit)):
+        changed = self.history.changed_paths(commit)
+        if ci_paths := _ci_paths_among(changed):
             return BrokenRule(
                 NamedCommitRule.NO_CI_CHANGE,
                 f"the named commit is a CI change: it changes "
                 f"{', '.join(ci_paths)}; record a gate change instead",
+            )
+        test_file = test_file_of(named.reference)
+        if isinstance(named.origin, FromRecord) and test_file not in changed:
+            return BrokenRule(
+                NamedCommitRule.CHANGES_THE_TEST_FILE,
+                f"the recorded commit does not change {test_file}, the "
+                f"reference's test file; record the commit that removed or "
+                f"renamed the test",
             )
         return None
 

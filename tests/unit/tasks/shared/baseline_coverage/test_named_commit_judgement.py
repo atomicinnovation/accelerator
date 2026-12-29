@@ -1,6 +1,7 @@
 import pytest
 
 from tasks.shared.baseline_coverage.named_commits import (
+    FromRecord,
     NamedCommit,
     NamedCommitRule,
     NamedCommitVerdict,
@@ -67,6 +68,15 @@ class _RecordingHistory:
 
 def _removed(commit, kind=OrdinaryChange.REMOVED):
     return NamedCommit(kind=kind, reference=REFERENCE, commit=commit)
+
+
+def _recorded(commit, reference=REFERENCE):
+    return NamedCommit(
+        kind=OrdinaryChange.REMOVED,
+        reference=reference,
+        commit=commit,
+        origin=FromRecord("a1b2c3d4e5f6: remove a test"),
+    )
 
 
 def _judge(repository, baseline, named, *records, history=None):
@@ -320,3 +330,130 @@ def test_a_run_not_held_is_never_asked_about_when_no_counted_run_reaches(
     assert NOT_HELD not in {
         commit for pair in history.ancestry_asked for commit in pair
     }
+
+
+def test_a_record_at_an_ordinary_commit_changing_its_test_file_is_accepted(
+    repository,
+):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    removal = repository.commit({"tests/test_a.py": "b"}, "remove a test")
+
+    judgement = _judge(
+        repository, baseline, _recorded(removal), pipeline_run(20, PR, removal)
+    )
+
+    assert judgement.verdict is ACCEPTED
+
+
+def test_a_record_at_a_commit_not_changing_its_test_file_is_rejected(
+    repository,
+):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    removal = repository.commit({"src/x.py": "x"}, "change something else")
+
+    judgement = _judge(
+        repository, baseline, _recorded(removal), pipeline_run(20, PR, removal)
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        "the recorded commit does not change tests/test_a.py, the "
+        "reference's test file; record the commit that removed or renamed "
+        "the test"
+    )
+
+
+def test_a_record_at_a_ci_change_is_rejected_naming_the_ci_paths(repository):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    removal = repository.commit(
+        {"tests/test_a.py": "b", "tasks/a.py": "a"}, "ci"
+    )
+
+    judgement = _judge(
+        repository, baseline, _recorded(removal), pipeline_run(20, PR, removal)
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.NO_CI_CHANGE
+    assert "tasks/a.py" in judgement.reason
+
+
+def test_a_record_the_baseline_contains_is_rejected(repository):
+    removal = repository.commit({"tests/test_a.py": "a"}, "remove a test")
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+
+    judgement = _judge(
+        repository, baseline, _recorded(removal), pipeline_run(20, PR, baseline)
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.AFTER_THE_BASELINE
+
+
+def test_a_commit_moving_the_test_file_changes_it(repository):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    move = repository.move("tests/test_a.py", "tests/moved/test_a.py", "move")
+
+    judgement = _judge(
+        repository, baseline, _recorded(move), pipeline_run(20, PR, move)
+    )
+
+    assert judgement.verdict is ACCEPTED
+
+
+@pytest.mark.parametrize(
+    ("recorded", "changed", "verdict"),
+    [
+        pytest.param(
+            f"{TASKS}|ubuntu|tests/unit/test_a.py::test_a[x]",
+            "tests/unit/test_a.py",
+            NamedCommitVerdict.ACCEPTED,
+            id="a pytest identity",
+        ),
+        pytest.param(
+            "test:unit:frontend|ubuntu|src/a.test.ts%20>%20a%20suite%20>%20a%20test",
+            "cli/visualiser/frontend/src/a.test.ts",
+            NamedCommitVerdict.ACCEPTED,
+            id="a vitest identity under the frontend root",
+        ),
+        pytest.param(
+            "test:unit:frontend|ubuntu|src/a.test.ts%20>%20a%20suite%20>%20a%20test",
+            "src/a.test.ts",
+            NamedCommitVerdict.REJECTED,
+            id="a vitest file at the repository root",
+        ),
+        pytest.param(
+            f"{TASKS}|ubuntu|tests/unit/test_a.py::test_a",
+            "tests/other/test_a.py",
+            NamedCommitVerdict.REJECTED,
+            id="a same-named file in another directory",
+        ),
+        pytest.param(
+            f"{TASKS}|ubuntu|tests/unit/test_a.py::test_a[a::b%20>%20c]",
+            "tests/unit/test_a.py",
+            NamedCommitVerdict.ACCEPTED,
+            id="a parametrisation holding both separators",
+        ),
+        pytest.param(
+            "test:unit:frontend|ubuntu|src/a.test.ts%20>%20it::works%20>%20b",
+            "cli/visualiser/frontend/src/a.test.ts",
+            NamedCommitVerdict.ACCEPTED,
+            id="a vitest title holding both separators",
+        ),
+    ],
+)
+def test_the_test_file_is_the_identitys_file_part_under_its_leafs_root(
+    repository, recorded, changed, verdict
+):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    removal = repository.commit({changed: "changed"}, "remove a test")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal, reference(recorded)),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is verdict

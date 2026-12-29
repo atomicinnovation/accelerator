@@ -1200,3 +1200,34 @@ append-only; a changed decision is a new entry that supersedes the old.
   deduplicated.
 - **Enforced at**: `tasks/shared/build_measurement/history.py` — `'source.path() ++ "\\n" ++ target.path() ++ "\\n"',`
 - **Pinned by**: `tests/unit/tasks/shared/build_measurement/test_history.py::test_a_committed_move_names_both_the_source_and_the_target`
+
+### D12: A recorded commit must change the reference's test file; an argument need not
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold arguments to the rule too; hold neither
+- **Why**: a record stays in the repository and applies to every later
+  check, so a mistyped commit must not quietly account for a test it never
+  touched. An argument is passed by hand for one check, and PP-1049's
+  rules for it stay as they are.
+- **Cost**: a record whose commit removed the test by changing another
+  file, such as a shared fixture, is rejected and must be passed as an
+  argument instead.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `if isinstance(named.origin, FromRecord) and test_file not in changed:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_at_a_commit_not_changing_its_test_file_is_rejected`
+
+### D13: A reference's test file is read by its leaf's layout, pytest at the repository root unless the leaf is listed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: choose the separator by which of `::` and ` > ` comes
+  first in the identity; list a layout for every leaf
+- **Why**: an identity's parametrisation or title can hold either
+  separator, so only the leaf says which runner named it. Only
+  `test:unit:frontend` runs Vitest under a root of its own; every other
+  leaf with a file part is pytest at the root.
+- **Cost**: a record for a leaf whose identities name no file, such as the
+  Rust and Playwright leaves, is always rejected under "changes the test
+  file", so those removals are passed as arguments.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `def test_file_of(reference: TestReference) -> str:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_the_test_file_is_the_identitys_file_part_under_its_leafs_root`
