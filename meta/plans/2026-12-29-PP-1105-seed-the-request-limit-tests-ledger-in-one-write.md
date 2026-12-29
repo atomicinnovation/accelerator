@@ -666,3 +666,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_requests_made.py::test_a_world_refuses_requests_made_past_the_hours_limit`
   - `tests/unit/tasks/ci_experiment/test_requests_made.py::test_a_world_admits_requests_made_up_to_the_hours_limit`
+
+### D3: Isolate the state home through one tested helper that takes the caller's `MonkeyPatch`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leave the autouse fixture's `setenv` inline and repeat it in the
+    module-scoped rehearsal fixture
+  - have the helper make and undo its own `MonkeyPatch`
+- **Why**: the rehearsal is set up before function-scoped autouse
+  fixtures, so it needs the same isolation; one definition keeps the two
+  from drifting. On 2026-12-29 the coordinator decided that the conftest
+  autouse calls the shared helper too. Taking the caller's `MonkeyPatch`
+  keeps one undo stack, so the isolation is undone in order with any other
+  change a test makes to `XDG_STATE_HOME`.
+- **Cost**: a one-line helper with its own test module.
+- **Enforced at**:
+  - `tests/unit/tasks/ci_experiment/state_home.py` —
+    `environment.setenv("XDG_STATE_HOME", str(directory))`
+  - `tests/unit/tasks/ci_experiment/conftest.py` —
+    `return isolated_state_home(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_state_home.py::test_harness_state_lives_under_the_isolated_state_home`
+  - `tests/unit/tasks/ci_experiment/test_state_home.py::test_the_isolation_is_undone_with_the_environment_it_was_made_in`
