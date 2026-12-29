@@ -691,17 +691,22 @@ measure the time, memory and copy share, and run the full default task.
 
 #### 1. Findings comparison
 
-Run the Phase 1 recorder again into `after.json`, with the same fixed
-hash seed (D9) and on the same `tasks/`
+Run the Phase 1 recorder again into `after.json`, on the same `tasks/`
 revision as `before.json` (if `main` moved and touched `tasks/**/*.py` or
 the three helper modules, retake every baseline on the new base first),
-then:
+then compare each call's findings in an order that does not depend on the
+hash seed (D10):
 
 ```bash
 mise exec -- uv run python - "$PP1106_SCRATCH/before.json" \
   "$PP1106_SCRATCH/after.json" <<'EOF'
 import json, sys
-before, after = (json.load(open(p)) for p in sys.argv[1:])
+def seed_independent(calls):
+    return [[name, sorted(map(tuple, findings))] for name, findings in calls]
+before, after = (
+    {n: seed_independent(calls) for n, calls in json.load(open(p)).items()}
+    for p in sys.argv[1:]
+)
 changed = [n for n in before if after.get(n) != before[n]]
 print(f"{len(before)} tests compared, {len(changed)} differ")
 for n in changed: print(n)
@@ -709,8 +714,10 @@ sys.exit(bool(changed))
 EOF
 ```
 
-Every test in `before.json` must be present in `after.json` with an
-identical list (the new tests appear only in `after.json`).
+Every test in `before.json` must be present in `after.json` with the
+same findings for each call (the new tests appear only in `after.json`).
+Taking both snapshots with `PYTHONHASHSEED=0` and comparing them exactly
+as well is an extra check, not the proof.
 
 #### 2. Timing
 
@@ -860,6 +867,11 @@ D1–D7 were made in the plan; each gains its `Decided in`, `Status`,
 - 2026-12-29, the user decided (Q4, option A): adopt the `per_source`
   decorator and `forget_per_source_memos()` in
   `tests/unit/tasks/module_syntax.py`.
+- 2026-12-29, the coordinator decided (on D9): the before/after findings
+  snapshot must not depend on the hash seed. Findings are compared
+  order-independently, so the proof holds for every seed; a
+  `PYTHONHASHSEED=0` run stays only as an extra check. The rules' own
+  output order is not changed.
 
 ### D1: Key every per-source memo on the source text
 
@@ -965,7 +977,7 @@ consumer changes one in place.
 ### D9: The findings snapshot is taken with a fixed hash seed
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D10
 - **Alternatives**: sort the setters of a fingerprint-variable finding in
   `rust_cache_rules`; compare each call's findings as a multiset
 - **Why**: a module defining several tasks yields one finding per task in
@@ -981,6 +993,24 @@ consumer changes one in place.
 - **Enforced at**: the recorder commands in Phase 1 step 0 and Phase 3
   step 1 — `PYTHONHASHSEED=0`
 - **Pinned by**: the Phase 3 comparison, which compares every list exactly
+
+### D10: Compare the findings snapshots independently of their order
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D9
+- **Alternatives**:
+  - fix `PYTHONHASHSEED` and compare every list exactly, as D9 chose
+  - sort the setters of a fingerprint-variable finding in
+    `rust_cache_rules`
+- **Why**: the coordinator decided the proof must hold for every hash
+  seed. Sorting each call's findings before comparing removes the seed's
+  only effect, the order of a multi-task module's findings, without
+  changing what the rules emit, an order no existing test relies on.
+- **Cost**: the comparison no longer proves the findings come out in the
+  same order; a reordering of different rules' findings would pass.
+- **Enforced at**: the Phase 3 step 1 comparison — `def seed_independent(calls):`
+- **Pinned by**: the Phase 3 comparison, which must print `0 differ`
 
 ## Measurements
 
