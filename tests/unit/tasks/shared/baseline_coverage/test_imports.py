@@ -61,3 +61,29 @@ def test_nothing_is_imported_from_tasks_outside_the_shared_package(module):
         if (imported == "tasks" or imported.startswith("tasks."))
         and not imported.startswith("tasks.shared.")
     }
+
+
+_LEDGER_SECTIONS = ("gate_changes", "ordinary_change_records")
+
+
+@pytest.mark.parametrize("section", _LEDGER_SECTIONS)
+def test_a_ledger_section_reads_through_the_shared_grammar_alone(section):
+    imported = _imported_modules(section)
+
+    assert f"{_PACKAGE}.ledger_entries" in imported
+    assert (
+        not {
+            f"{_PACKAGE}.{other}"
+            for other in _LEDGER_SECTIONS
+            if other != section
+        }
+        & imported
+    )
+    assert f"{_PACKAGE}.experiment_ledger" not in imported
+
+
+def test_the_grammar_knows_no_section():
+    assert not {
+        f"{_PACKAGE}.{module}"
+        for module in (*_LEDGER_SECTIONS, "experiment_ledger")
+    } & _imported_modules("ledger_entries")

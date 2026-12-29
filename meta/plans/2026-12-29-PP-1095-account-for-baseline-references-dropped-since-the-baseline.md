@@ -385,14 +385,29 @@ Tests, each red first:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "baseline_coverage"` passes.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run test:unit:tasks --filter "baseline_coverage"` passes.
+- [x] `mise run build-system:check` passes.
 
 #### Manual Verification:
 
-- [ ] `jj diff` shows that `test_gate_changes.py` changed only as listed
+- [x] `jj diff` shows that `test_gate_changes.py` changed only as listed
       above, and that `gate_changes.py` imports `ledger_entries` but not
       the reverse.
+
+#### Deviations, as implemented:
+
+- `GateChangeLedger` keeps its `malformed` field, and `parse_gate_changes`
+  still returns the ledger alone, until Phase 2 hands `judge_coverage` the
+  experiment ledger (D4). Phase 2 drops the field, and changes every test
+  that builds a `GateChangeLedger`.
+- The grammar's line patterns and `is_unindented` stay private to
+  `ledger_entries.py`, and `test_reference` is `reference_written_as`
+  (D3). `EntryReading` gains a public `report`, which the record parser
+  uses for its commit and duplicate problems.
+- `test_imports.py` gains two tests that pin the one-way dependencies
+  between the grammar, the two section parsers and the experiment ledger.
+- Parser test 9 (the template's example record) waits for Phase 2's
+  template. Test 1's record stands in for it until then.
 
 ---
 
@@ -1144,3 +1159,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: which recording counts depends on the section's order.
 - **Enforced at**: `tasks/shared/baseline_coverage/ordinary_change_records.py` — `is already recorded in {earlier!r}; "`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py::test_a_reference_recorded_in_two_records_is_malformed_where_it_repeats`
+
+### D9: The experiment ledger, not either section, rules on a reference recorded in both
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the record parser read the gate changes; leave the
+  overlap to the coverage judge
+- **Why**: the rule spans both sections, so it belongs to the one reading
+  that holds them, and neither section parser needs to know of the other.
+- **Cost**: a reference recorded in both is caught only when the whole
+  ledger is read.
+- **Enforced at**: `tasks/shared/baseline_coverage/experiment_ledger.py` — `class ExperimentLedger:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_imports.py::test_a_ledger_section_reads_through_the_shared_grammar_alone`
+
+### D10: A record clashes with a gate change only where the gate change covers every pipeline the reference ran in
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: any gate change item naming the reference makes the
+  record malformed
+- **Why**: a gate change scoped to some pipelines leaves the reference to
+  be judged by runs, or by a record, in the others.
+- **Cost**: a reference can be named both by a scoped gate change and by a
+  record, and a reader must check the scope to see why that is allowed.
+- **Enforced at**: `tasks/shared/baseline_coverage/experiment_ledger.py` — `if not items or not ran_in <= covered:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_experiment_ledger_reading.py::test_a_gate_change_in_only_some_of_a_references_pipelines_leaves_it`
