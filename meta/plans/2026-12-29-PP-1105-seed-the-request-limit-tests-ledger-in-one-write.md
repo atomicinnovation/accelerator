@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1105-seed-the-request-limit-test
 tags: ["build-system", "tests", "performance", "ci-experiment"]
 revision: "fc31f8c8"
 repository: "accelerator"
-last_updated: "2026-12-29T17:58:00+00:00"
+last_updated: "2026-12-29T18:10:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -407,25 +407,32 @@ def _limit_reached_on_push(world: World) -> None:
 
 #### Automated Verification
 
-- [ ] Helper tests pass:
+- [x] Helper tests pass:
       `mise run test:unit:tasks --filter "test_requests_made"`
-- [ ] Every `test_push.py` test passes:
+- [x] Every `test_push.py` test passes:
       `mise run test:unit:tasks --filter "test_push"`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] One-off spy: a scratch script that wraps
+- [x] One-off spy: a scratch script that wraps
       `ApiRequestRecord.reserve` and `requests_made.atomic_write_text`
       with counters and calls `World(tmp).record_requests_made(n)` for
       `n` of 1 and 1,000 reports 0 reservations and 1 write each time.
-- [ ] Boundary mutations still bite: with `reserve()` changed to
+- [x] Boundary mutations still bite: with `reserve()` changed to
       `if len(requests) > self._limit:`,
       `test_one_request_past_the_limit_pushes_nothing` fails; with
       `if len(requests) >= self._limit - 1:`,
       `test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
       fails. Restore the file after each; `jj diff` shows no change to
       `tasks/`.
+
+Phase 1 results (2026-12-29): the 12 helper tests and 274 `test_push`
+tests passed; the spy reported 0 reservations and 1 write for both 1 and
+1,000 requests; each boundary mutation failed only its own test. The two
+request-limit tests summed 0.83 s in one run at a load average of about
+44, before the Phase 2 rehearsal fixture. `mise run check` exited 0 and the full
+`test:unit:tasks` lane passed 13,091 tests (1 skipped) in 1,162 s.
 
 ---
 
