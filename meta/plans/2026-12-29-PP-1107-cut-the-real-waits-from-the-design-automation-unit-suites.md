@@ -832,7 +832,7 @@ split (17 → 21) and the case floor stays at 231.
 - **Why**: a split file that goes missing must fail the lane.
 - **Cost**: every split edits the floor in the same change.
 - **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `split (17 → 21) and the case floor stays at 231.`
-- **Pinned by**: none until the first split raises the floor
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
 
 ### D5: The suite floor equals the number of suite files
 
@@ -872,3 +872,46 @@ discovers, computed from the discovered list rather than written down.
   - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_a_design_automation_lane_runs_its_command_with_its_runner_options`
   - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_a_design_automation_filter_comes_before_the_first_suite`
   - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once`
+
+### D7: Split `daemon-lifetime`'s last two describes into suite files
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: nest the file's describes under one concurrent
+  `describe`
+- **Why**: each file runs in its own process, so the moved describes share
+  no process state with the rest, keep their full case names, and run in
+  parallel at the lane's per-file concurrency.
+- **Cost**: two more suite files, and the floor rises with them (D4).
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-latest-request-record.test.js` — `describe('the record of the latest request', { concurrency: true }, () => {`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `describe('a bounded browser acquisition', { concurrency: true }, () => {`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
+
+### D8: The forked-daemon fixture exports only what the suites import
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: export `forkedDaemon`, `post` and the other request
+  helpers too, as the plan's list of the fixture's contents reads
+- **Why**: no suite calls them; they are how `withDaemon` forks and talks
+  to its daemon, so they stay private to the fixture, and every export has
+  at least two importers.
+- **Cost**: a suite that later needs one directly exports it first.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `function forkedDaemon(stateDir, idleMs, extraEnv) {`
+- **Pinned by**: none: a module boundary
+
+### D9: The fixture and `daemon-lifetime` each keep their own token
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: export the token from the fixture
+- **Why**: the fixture's token is the one `withDaemon` hands its daemon
+  and sends; `daemon-lifetime`'s parent-gone case hands its own daemon a
+  token through its forking parent and never sends one, so neither depends
+  on the other's.
+- **Cost**: the same literal appears in two files.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js` — `const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';`
+- **Pinned by**: none
