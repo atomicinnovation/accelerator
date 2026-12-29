@@ -169,6 +169,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { shotPath } = require('../../diagram-kit/lib/browser.js');
 const { DRAWING_CHECKS, SELF_DRAWN_CHECKS, TRACING_CHECK } = require('../../diagram-kit/lib/page-checks.js');
 const { CALL_DEADLINE_MS, tilesOf, withinDeadline } = require('./capture.js');
 
@@ -3190,13 +3191,6 @@ async function reloadProbe(cdp, page) {
   };
 }
 
-const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;
-
-function shotPath(directory, name) {
-  const plain = typeof name === 'string' && PLAIN_FILE_NAME.test(name) && name !== '.' && name !== '..';
-  return plain ? path.join(directory, name) : null;
-}
-
 async function captureWholePage(cdp, directory, name) {
   const file = shotPath(directory, name);
   if (!file) return false;
@@ -3469,4 +3463,4 @@ async function main() {
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 2; });
 
-module.exports = { shotPath };
+module.exports = { captureViewport, captureWholePage };

@@ -5,8 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { requiredChrome } = require('../lib/browser.js');
-const { shotPath } = require('../tools/check-page.js');
+const { requiredChrome, shotPath } = require('../lib/browser.js');
 
 const CLI = path.join(__dirname, '..', 'bin', 'diagram.js');
 const CHECK = path.join(__dirname, '..', 'tools', 'check-page.js');

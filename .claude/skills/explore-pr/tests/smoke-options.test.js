@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const SMOKE = path.join(__dirname, '..', 'scripts', 'smoke.js');
-const { shotPath } = require(SMOKE);
+const { shotPath } = require('../../diagram-kit/lib/browser.js');
 
 test('smoke refuses a browser named on the command line', () => {
   const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-smoke-options-')), 'page.html');
@@ -34,3 +34,33 @@ test('a route that is not a plain file name names no picture', () => {
     assert.equal(shotPath('/shots', route), null, String(route));
   }
 });
+
+function recordingDevtools() {
+  const sent = [];
+  const png = Buffer.from('png').toString('base64');
+  const replies = {
+    'Page.getLayoutMetrics': { result: { cssContentSize: { width: 100, height: 100 } } },
+    'Page.captureScreenshot': { result: { data: png } },
+  };
+  return { sent, send: async method => { sent.push(method); return replies[method]; } };
+}
+
+for (const capture of ['captureViewport', 'captureWholePage']) {
+  test(`${capture} takes no picture for a hostile route and writes nothing`, async () => {
+    const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-smoke-shots-'));
+    const cdp = recordingDevtools();
+
+    assert.equal(await require(SMOKE)[capture](cdp, shots, '../escaped'), false);
+    assert.deepEqual(cdp.sent, []);
+    assert.deepEqual(fs.readdirSync(shots), []);
+    assert.deepEqual(fs.readdirSync(path.dirname(shots)).filter(name => name.startsWith('escaped')), []);
+  });
+
+  test(`${capture} writes a plain route's picture inside the shots directory`, async () => {
+    const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-smoke-shots-'));
+
+    assert.equal(await require(SMOKE)[capture](recordingDevtools(), shots, 'overview'), true);
+    assert.ok(fs.readdirSync(shots).every(name => name.startsWith('overview') && name.endsWith('.png')));
+    assert.ok(fs.readdirSync(shots).length > 0);
+  });
+}

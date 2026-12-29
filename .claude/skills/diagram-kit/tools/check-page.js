@@ -10,17 +10,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { requiredChrome, headlessPage } = require('../lib/browser.js');
+const { requiredChrome, headlessPage, shotPath } = require('../lib/browser.js');
 const { DRAWING_CHECKS, SELF_DRAWN_CHECKS, TRACING_CHECK } = require('../lib/page-checks.js');
 
 const USAGE = 'usage: node tools/check-page.js PAGE.html [--shots DIR]';
-const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;
-
-function shotPath(directory, name) {
-  const plain = typeof name === 'string' && PLAIN_FILE_NAME.test(name) && name !== '.' && name !== '..';
-  return plain ? path.join(directory, name) : null;
-}
-
 async function main(argv) {
   const options = { page: null, shots: null };
   for (let i = 0; i < argv.length; i++) {
@@ -65,4 +58,3 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then(status => { process.exitCode = status; });
 
-module.exports = { shotPath };

@@ -58,4 +58,11 @@ async function headlessPage(chrome) {
   return { send, evaluate, errors, close, pause };
 }
 
-module.exports = { chromePath, requiredChrome, headlessPage };
+const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;
+
+function shotPath(directory, name) {
+  const plain = typeof name === 'string' && PLAIN_FILE_NAME.test(name) && name !== '.' && name !== '..';
+  return plain ? path.join(directory, name) : null;
+}
+
+module.exports = { chromePath, requiredChrome, headlessPage, shotPath };
