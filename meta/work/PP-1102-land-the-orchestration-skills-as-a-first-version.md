@@ -7,20 +7,20 @@ title: "Land the Orchestration Skills as a First Version"
 date: "2026-12-29T13:47:51+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:draft-b5rn2k"]
 relates_to: ["work-item:PP-1097", "work-item:PP-1101", "work-item:PP-1086", "work-item:PP-1093"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T13:47:51+00:00"
+last_updated: "2026-12-29T14:08:05+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1102: Land the Orchestration Skills as a First Version
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -107,55 +107,55 @@ Three limits are known and accepted for a first version:
 
 ## Acceptance Criteria
 
-- [ ] Given `main` after the merge, when `.claude/skills/` is listed, then it
+- [x] Given `main` after the merge, when `.claude/skills/` is listed, then it
   holds `orchestrate-work`, `advance-work-item`, `land-pr`,
   `report-progress` and `create-decision-journal`, each with a `SKILL.md`
   whose frontmatter `name` equals the directory name, and every
   `reference/` or `templates/` path the five skills' documents name resolves
   to a file in the change.
-- [ ] Given each of the six scripts (`run_state.py`, `now.py`,
+- [x] Given each of the six scripts (`run_state.py`, `now.py`,
   `compact_hook.py`, `watch_pr.py`, `merge_state_file.py`,
   `render_progress.py`), when it is inspected, then it starts with
   `#!/usr/bin/env python3`, is tracked executable (`0755`), and imports only
   the standard library or a sibling script.
-- [ ] Given every command a skill's `SKILL.md` or `reference/*.md` tells the
+- [x] Given every command a skill's `SKILL.md` or `reference/*.md` tells the
   model to run one of those scripts with, then the `allowed-tools` of that
   same skill holds a `Bash(${CLAUDE_SKILL_DIR}/...)` rule whose prefix,
   with `*` spanning `/`, matches the command as written.
-- [ ] Given the repository root and the mise-declared Python, when
+- [x] Given the repository root and the mise-declared Python, when
   `uv run pytest .claude/skills/orchestrate-work/tests
   .claude/skills/land-pr/tests .claude/skills/report-progress/tests` runs,
   then every test passes, and each of the six scripts has its own
   `tests/test_<script>.py` module from which pytest collects at least one
   test.
-- [ ] Given `compact_hook.py`, when its tests run, then they show that the
+- [x] Given `compact_hook.py`, when its tests run, then they show that the
   session that claimed an open run is told that run's id; that any other
   session, a closed run, or a project with no runs gets no output and exit
   0; and that hook input that is not JSON gives no output and exit 0.
-- [ ] Given `orchestrate-work/reference/contributing.md`, when it is read,
+- [x] Given `orchestrate-work/reference/contributing.md`, when it is read,
   then it gives that test command and says no repository lane runs the
   tests until the skills move into the plugin.
-- [ ] Given `orchestrate-work/reference/glossary.md`, then it has an entry
+- [x] Given `orchestrate-work/reference/glossary.md`, then it has an entry
   for each of: run, coordinator, tick, dispatch, brief, step, step report,
   result block, watch, compaction hook, gating hook, hand-over, involvement
   level, decision journal, journal PR, merge authority, parallelism budget
   and reporting cadence.
-- [ ] Given the change, when its diff is inspected, then neither
+- [x] Given the change, when its diff is inspected, then neither
   `.claude/settings.json` changes nor a `.claude/settings.local.json` is
   added (the local file is untracked), and the
   set-up interview in `orchestrate-work/reference/set-up-interview.md` asks
   whether to install the compaction hook, names both settings files as
   destinations, and writes it only once the user confirms.
-- [ ] Given the coordinator's `SKILL.md`, when it is read, then it states
+- [x] Given the coordinator's `SKILL.md`, when it is read, then it states
   that script calls in turns that did not invoke the skill prompt until the
   gating hook is installed.
-- [ ] Given each `ruff.toml` under the five skills, then it extends the root
+- [x] Given each `ruff.toml` under the five skills, then it extends the root
   `pyproject.toml` and sets no `target-version`.
-- [ ] Given the five skills' files, when they are searched, then no line
+- [x] Given the five skills' files, when they are searched, then no line
   holds the token `cd` followed by whitespace after the start of a line,
   whitespace, a backtick, `;`, `&`, `|` or `(`; and no comment or docstring
   matches `\bPP-\d+\b`, `\bADR-?\d+\b` or `\b[Pp]hase \d+\b`.
-- [ ] Given the change, when `mise run check` and the bare `mise run` run
+- [x] Given the change, when `mise run check` and the bare `mise run` run
   from the repository root, then both exit 0.
 
 ## Open Questions
