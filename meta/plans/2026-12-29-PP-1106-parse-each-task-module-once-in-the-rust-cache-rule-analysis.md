@@ -9,10 +9,11 @@ status: "draft"
 work_item_id: "work-item:PP-1106"
 parent: "work-item:PP-1106"
 derived_from: ["codebase-research:2026-12-29-PP-1106-rust-cache-rule-analysis-parsing"]
+reviewer: "Toby Clemson"
 tags: ["build-system", "testing", "performance", "rust-cache-rules"]
 revision: "1ebaba84295812369a7e129e0832ef9d470dede8"
 repository: "accelerator"
-last_updated: "2026-12-29T17:41:32+00:00"
+last_updated: "2026-12-29T17:57:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -106,12 +107,13 @@ and the timing medians in Phase 3.
 
 Two code phases, each mergeable alone, then a verification phase:
 
-1. One parse per source in the source scan: a shared, memoised syntax
-   tree, and the scan facts memoised per source. This alone removes the
+1. One parse per source in the source scan: a per-source memo
+   (`per_source`), a shared syntax tree, and the scan facts memoised per
+   source. This alone removes the
    cost of every call after the first over the same modules.
 2. The import graph and call graph take their trees and import statements
-   from the same per-source memos, and the import graph is assembled per
-   call (no per-root cache) and once per `rust_cache_findings` call. This
+   from the same per-source memos, and the import graph is assembled once
+   per `rust_cache_findings` call with no per-root cache. This
    removes the re-parse of every copied root and closes the same-root
    staleness.
 3. Show the verdicts unchanged and the time saved.
@@ -208,67 +210,39 @@ for run in 1 2 3; do
 done
 ```
 
-Keep the full `--durations=15` output of the median run.
+Keep the full `--durations=15` output of the median run, and the test IDs
+the timing runs over:
 
-#### 1. Red: a source is parsed once however often its tree is read
-
-**File**: `tests/unit/tasks/test_module_syntax.py` (new)
-
-```python
-import ast
-
-from tests.unit.tasks.module_syntax import syntax_tree
-
-
-def test_a_source_is_parsed_once_however_often_its_tree_is_read(
-    monkeypatch,
-):
-    syntax_tree.cache_clear()
-    parsed = []
-    real_parse = ast.parse
-
-    def counting_parse(source, *args, **kwargs):
-        parsed.append(source)
-        return real_parse(source, *args, **kwargs)
-
-    monkeypatch.setattr(ast, "parse", counting_parse)
-
-    first = syntax_tree("x = 1\n")
-    second = syntax_tree("x = 1\n")
-
-    assert first is second
-    assert parsed == ["x = 1\n"]
+```bash
+mise exec -- uv run pytest tests/unit/tasks/test_rust_cache_workflow.py \
+  --collect-only -q | grep '::' > "$PP1106_SCRATCH/before-ids.txt"
 ```
 
-Red: the module does not exist.
+Some IDs contain spaces and quotes (the third-party-crate cases), so the
+timing runs pass this file to pytest as an argument file (`@path`, pytest
+≥ 8.2; the pin is 9.0.3), never through `$(cat ...)`.
 
-#### 2. Green: the shared syntax tree
+**Memory baseline.** One run under `/usr/bin/time -l` (macOS; `-v` on
+Linux), recording the maximum resident set size.
 
-**File**: `tests/unit/tasks/module_syntax.py` (new)
+#### 1. Red: the per-source memo and the shared syntax tree
 
-```python
-import ast
-import functools
+The two tests in `test_module_syntax.py` below (1b) fail on their own
+import of the missing module. The fixture (1a) is added to `conftest.py`
+together with the module in step 2, so the red is these two tests, not a
+collection error across the directory.
 
+**1a. File**: `tests/unit/tasks/conftest.py` (added in step 2)
 
-@functools.cache
-def syntax_tree(source: str) -> ast.Module:
-    return ast.parse(source)
-```
-
-#### 3. A parse-counting fixture
-
-**File**: `tests/unit/tasks/conftest.py`
-
-A `parses` fixture: forgets every per-source memo and the call graph,
-counts `ast.parse` calls by source text, and returns the counter.
+A `parses` fixture forgets every per-source memo and the per-root graph
+caches, counts `ast.parse` calls by source text, and returns the counter.
 
 ```python
 @pytest.fixture
 def parses(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
-    syntax_tree.cache_clear()
-    scanned_source.cache_clear()
+    forget_per_source_memos()
     call_graph.cache_clear()
+    import_graph.cache_clear()
     counted: Counter[str] = Counter()
     real_parse = ast.parse
 
@@ -280,10 +254,72 @@ def parses(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
     return counted
 ```
 
-(`scanned_source` arrives in step 5; add its line then. Phase 2 adds
-`import_statements`.)
+Phase 2 removes `import_graph` and its line here.
 
-#### 4. Red: every fact of a source comes from one parse
+**1b. File**: `tests/unit/tasks/test_module_syntax.py` (new)
+
+```python
+def test_a_source_is_parsed_once_however_often_its_tree_is_read(parses):
+    first = syntax_tree("x = 1\n")
+    second = syntax_tree("x = 1\n")
+
+    assert first is second
+    assert parses == Counter({"x = 1\n": 1})
+
+
+def test_forgetting_per_source_memos_forgets_every_one(monkeypatch):
+    monkeypatch.setattr(module_syntax, "_SOURCE_MEMOS", [])
+    computed = []
+
+    @per_source
+    def length(source: str) -> int:
+        computed.append(source)
+        return len(source)
+
+    length("x")
+    forget_per_source_memos()
+    length("x")
+
+    assert computed == ["x", "x"]
+```
+
+Red: the module does not exist. The registry is swapped for the test so
+the throwaway memo does not stay enrolled for the session.
+
+#### 2. Green: the per-source memo and the shared syntax tree
+
+**File**: `tests/unit/tasks/module_syntax.py` (new)
+
+`per_source` is `functools.cache` that also enrols the memo, so
+`forget_per_source_memos` resets every memo keyed on source text without a
+fixture having to name them.
+
+```python
+_SOURCE_MEMOS: list[Callable[[], None]] = []
+
+
+def per_source[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+    memo = functools.cache(function)
+    _SOURCE_MEMOS.append(memo.cache_clear)
+    return memo
+
+
+def forget_per_source_memos() -> None:
+    for forget in _SOURCE_MEMOS:
+        forget()
+
+
+@per_source
+def syntax_tree(source: str) -> ast.Module:
+    return ast.parse(source)
+```
+
+(The exact typing is the implementer's to settle with pyrefly; the
+behaviour is the two tests above.)
+
+Add the `parses` fixture (1a) to `conftest.py` now.
+
+#### 3. Red: every fact of a source comes from one parse; guards
 
 **File**: `tests/unit/tasks/test_task_source_scan.py`
 
@@ -300,65 +336,38 @@ def test_every_fact_of_a_source_comes_from_one_parse(parses):
     assert parses == Counter({source: 1})
 ```
 
-Red: eight parses. Also add the guard, which passes today and must keep
-passing:
+Red: eight parses. Guard, parametrised over all four scan functions, with
+a source that yields at least one fact for each; it passes on main and
+must keep passing:
 
 ```python
-def test_a_scan_hands_each_caller_its_own_list():
-    source = 'env = {"RUSTFLAGS": ""}\n'
-    environment_assignments(source).clear()
+SOURCE_WITH_EVERY_FACT = (
+    'env = {"RUSTFLAGS": ""}\n'
+    "parse_build_environment(text)\n"
+    'run("cargo build --config profile.release.lto=true")\n'
+)
 
-    assert [a.variable for a in environment_assignments(source)] == [
-        "RUSTFLAGS"
-    ]
+
+@pytest.mark.parametrize(
+    "scan",
+    [
+        environment_assignments,
+        build_environment_merges,
+        cargo_invocations,
+        config_overrides,
+    ],
+)
+def test_a_scan_hands_each_caller_its_own_list(scan):
+    expected = scan(SOURCE_WITH_EVERY_FACT)
+    scan(SOURCE_WITH_EVERY_FACT).clear()
+
+    assert expected
+    assert scan(SOURCE_WITH_EVERY_FACT) == expected
 ```
-
-#### 5. Green: facts memoised per source
-
-**File**: `tests/unit/tasks/task_source_scan.py`
-
-A frozen `ScannedSource` holds a source's facts as cached properties,
-computed from `syntax_tree(self.source)`; `scanned_source(source)` is the
-per-source memo. The four public functions keep their signatures and
-return a fresh `list` from the cached tuple.
-
-```python
-@dataclasses.dataclass(frozen=True)
-class ScannedSource:
-    source: str
-
-    @functools.cached_property
-    def environment_assignments(self) -> tuple[EnvironmentAssignment, ...]:
-        tree = syntax_tree(self.source)
-        constants = _module_string_constants(tree)
-        return tuple(
-            EnvironmentAssignment(variable, node.lineno)
-            for node, name in _assigned_names(tree)
-            if (variable := _string_value(name, constants)) is not None
-        )
-
-    # build_environment_merges, cargo_invocations, config_overrides
-    # move here the same way, each reading syntax_tree(self.source)
-
-
-@functools.cache
-def scanned_source(source: str) -> ScannedSource:
-    return ScannedSource(source)
-
-
-def environment_assignments(source: str) -> list[EnvironmentAssignment]:
-    return list(scanned_source(source).environment_assignments)
-```
-
-`config_overrides` builds its `read` set per computation exactly as now,
-so the memo holds only its result.
-
-#### 6. Red, then green: a second analysis of the repository parses nothing
 
 **File**: `tests/unit/tasks/test_rust_cache_workflow.py`
 
-Write before step 5 (it is red on main: 1,530 parses), and it goes green
-with step 5:
+Red on main (1,530 parses on the second call):
 
 ```python
 def test_a_second_analysis_of_the_repository_parses_no_module(
@@ -372,41 +381,69 @@ def test_a_second_analysis_of_the_repository_parses_no_module(
     assert parses == Counter()
 ```
 
-Guard, written before step 5 and passing throughout — a module rewritten
-in place is analysed afresh:
+Guard, passing on main and throughout — a module rewritten in place is
+analysed afresh:
 
 ```python
 def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
     minimal.task("late.py", "")
     assert rust_cache_findings(wf, minimal.repository) == []
 
-    minimal.task("late.py", PROFILE_CONFIG_SOURCE)
+    minimal.task("late.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
 
     assert [
         (finding.rule, finding.where)
         for finding in rust_cache_findings(wf, minimal.repository)
-    ] == [(Rule.FINGERPRINTED_CONFIG_IN_TASK, "tasks/late.py:1")]
+    ] == [
+        (
+            Rule.FINGERPRINTED_CONFIG_IN_TASK,
+            "tasks/late.py:1 passes --config profile.release.lto=true",
+        )
+    ]
 ```
 
-with, beside the existing `FINGERPRINTED_SETTINGS`:
+Confirm each guard passes on main before step 4.
+
+#### 4. Green: facts memoised per source
+
+**File**: `tests/unit/tasks/task_source_scan.py`
+
+Each public scan function delegates to a private `@per_source` function
+that computes the facts from `syntax_tree(source)` and returns a tuple;
+the public function returns a fresh `list` of it.
 
 ```python
-PROFILE_CONFIG_SOURCE = (
-    'ARGS = CargoCommand(("zigbuild",), ("--release", "--config", '
-    f"{FINGERPRINTED_SETTINGS['profile']!r}))"
-)
+def environment_assignments(source: str) -> list[EnvironmentAssignment]:
+    return list(_environment_assignments(source))
+
+
+@per_source
+def _environment_assignments(
+    source: str,
+) -> tuple[EnvironmentAssignment, ...]:
+    tree = syntax_tree(source)
+    constants = _module_string_constants(tree)
+    return tuple(
+        EnvironmentAssignment(variable, node.lineno)
+        for node, name in _assigned_names(tree)
+        if (variable := _string_value(name, constants)) is not None
+    )
 ```
 
-the same shape as the `a-profile-config-in-an-argument-tuple` case.
+`build_environment_merges`, `cargo_invocations` and `config_overrides`
+follow the same shape. `config_overrides` builds its `read` set per
+computation exactly as now, so the memo holds only its result.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Baseline captured: `$PP1106_SCRATCH/before.json` and three timing
-  lines exist, taken before any change.
+- [ ] Baseline captured before any change: `before.json`,
+  `before-ids.txt`, three timing lines, one maximum RSS.
+- [ ] Each red test was seen failing first, and each guard passing on
+  main.
 - [ ] `mise run test:unit:tasks --filter "module_syntax or every_fact or own_list or second_analysis or rewritten_in_place"`
-  passes, and each red test was seen failing first.
+  passes.
 - [ ] `mise run test:unit:tasks` passes.
 - [ ] `mise run build-system:check` passes.
 
@@ -423,13 +460,88 @@ the same shape as the `a-profile-config-in-an-argument-tuple` case.
 
 The import graph resolves memoised per-source import statements against
 the root's modules, and the call graph takes its trees from
-`syntax_tree`. `import_graph` loses its per-root cache and is built once
-per `rust_cache_findings` call. A copied repository then parses only the
-modules it changed.
+`syntax_tree`. `rust_cache_findings` builds `ImportGraph.of(root)` once
+per call, and the uncached-in-effect `import_graph` wrapper goes. A copied
+repository then parses only the modules it changed.
 
 ### Changes Required:
 
-#### 1. Red: the graphs of a copied root parse nothing new
+#### 1. Guards: every import form, same-root rewrites, unchanged trees
+
+**File**: `tests/unit/tasks/test_task_call_graph.py`
+
+Pass on main and must keep passing (they pin what `_imported` yields for
+the forms the existing tests leave out):
+
+```python
+@pytest.mark.parametrize(
+    ("relative", "source", "module", "reached"),
+    [
+        pytest.param(
+            "tasks/build.py",
+            "def run():\n    import tasks.measure\n",
+            "tasks.build",
+            "tasks.measure",
+            id="import-inside-a-function",
+        ),
+        pytest.param(
+            "tasks/build.py",
+            "from . import measure\n",
+            "tasks.build",
+            "tasks.measure",
+            id="bare-relative-from",
+        ),
+        pytest.param(
+            "tasks/test/__init__.py",
+            "from .. import measure\n",
+            "tasks.test",
+            "tasks.measure",
+            id="relative-from-a-package-init",
+        ),
+    ],
+)
+def test_each_further_import_form_reaches_its_module(
+    root, relative, source, module, reached
+):
+    _write(root, relative, source)
+
+    assert reached in _imports(root, module)
+
+
+def test_an_import_graph_follows_a_module_rewritten_at_the_same_root(root):
+    _write(root, "tasks/build.py", "")
+    assert "tasks.measure" not in _imports(root, "tasks.build")
+
+    _write(root, "tasks/build.py", "from tasks import measure\n")
+
+    assert "tasks.measure" in _imports(root, "tasks.build")
+```
+
+**File**: `tests/unit/tasks/test_rust_cache_workflow.py`
+
+```python
+def test_an_analysis_leaves_every_syntax_tree_as_parsed(
+    wf, repository, parses
+):
+    sources = {source for _, source in task_modules(REPO_ROOT)}
+    dumped = {source: _dumped(syntax_tree(source)) for source in sources}
+
+    rust_cache_findings(wf, repository)
+
+    assert all(
+        _dumped(syntax_tree(source)) == dumped[source] for source in sources
+    )
+
+
+def _dumped(tree: ast.Module) -> str:
+    return ast.dump(tree, include_attributes=True)
+```
+
+It takes `parses` so the trees are freshly parsed before the snapshot.
+Record its duration in the Phase 3 full-file run; if it costs more than a
+few seconds, compare a hash per module instead.
+
+#### 2. Red: the graphs of a copied root parse nothing new
 
 **File**: `tests/unit/tasks/test_task_call_graph.py`
 
@@ -456,24 +568,11 @@ def test_the_call_graph_reuses_the_trees_the_import_graph_parsed(
     CallGraph.of(cargo_root)
 
     assert parses == Counter()
-
-
-def test_the_import_graph_of_a_root_follows_a_module_rewritten_there(root):
-    _write(root, "tasks/build.py", "")
-    assert "tasks.measure" not in import_graph(root).modules_imported_by(
-        "tasks.build"
-    )
-
-    _write(root, "tasks/build.py", "from tasks import measure\n")
-
-    assert "tasks.measure" in import_graph(root).modules_imported_by(
-        "tasks.build"
-    )
 ```
 
-The existing `root` fixture is `tmp_path` itself; the copy's `tasks/`
-sits under `tmp_path / "copy"`, outside `root / "tasks"`. Red: the first
-two parse every module again; the third is served the cached graph.
+The `root` fixture is `tmp_path` itself; the copy's `tasks/` sits under
+`tmp_path / "copy"`, outside `root / "tasks"`. Red: both parse every
+module again.
 
 **File**: `tests/unit/tasks/test_rust_cache_workflow.py`
 
@@ -490,9 +589,9 @@ def test_an_analysis_of_a_copy_parses_only_the_module_it_changed(
     wf, repository, tmp_path, parses
 ):
     rust_cache_findings(wf, repository)
-    broken_wf, copied = _appended_to_a_task_module(PROFILE_CONFIG_SOURCE)(
-        wf, repository, tmp_path
-    )
+    broken_wf, copied = _appended_to_a_task_module(
+        PROFILE_CONFIG_IN_AN_ARGUMENT_LIST
+    )(wf, repository, tmp_path)
     changed = (copied.root / "tasks/build.py").read_text()
     parses.clear()
 
@@ -503,40 +602,42 @@ def test_an_analysis_of_a_copy_parses_only_the_module_it_changed(
     assert all(f.where.startswith("tasks/build.py:") for f in findings)
 ```
 
-Red after Phase 1: each source is parsed three times (scan, `_Namespace`,
-`_imported`), and the copy re-parses all 383.
+Red after Phase 1: more than one parse per source (the scan,
+`_Namespace` and `_imported` each parse), and the copy re-parses every
+module.
 
-#### 2. Green: per-source import statements and shared trees
+#### 3. Green: per-source import statements and shared trees
 
 **File**: `tests/unit/tasks/task_call_graph.py`
 
 - `_Namespace.of(module, path)` reads `syntax_tree(path.read_text())`.
-- A frozen `ImportStatement` value per `ast.Import` / `ast.ImportFrom`
-  node found by `ast.walk` (the names imported, the `from` module and its
-  level), and `import_statements(source)`, `functools.cache`d, returning
-  the tuple from `syntax_tree(source)`.
-- `_imported(module, path, modules)` resolves
-  `import_statements(path.read_text())` with `_absolute` and
-  `_with_packages`, yielding exactly what it yields today.
-- `import_graph(root)` keeps its name and returns `ImportGraph.of(root)`
-  without a cache. `call_graph(root)` keeps its cache: it is only built
-  for the real repository, which no test rewrites.
-- The `parses` fixture also calls `import_statements.cache_clear()`.
-
-#### 3. Refactor: one import graph per call
+- Two frozen value types, one per import form, as a union in the style of
+  `Word`: `ModuleImport(names)` for `import a.b` and
+  `FromImport(module, level, names)` for `from x import y`.
+  `_import_statements(source)` is `@per_source`, walks `syntax_tree(source)`
+  with `ast.walk` exactly as `_imported` does today, and returns the tuple.
+- `_imported(module, path, modules)` matches on the two types and resolves
+  them with `_absolute` and `_with_packages`, yielding exactly what it
+  yields today.
+- `import_graph` is removed; `call_graph(root)` keeps its cache (D3).
+- `_bindings` keeps reading `tree.body` directly (D6).
 
 **File**: `tests/unit/tasks/rust_cache_rules.py`
 
-`rust_cache_findings` builds `import_graph(repository.root)` once and
-passes it to `_unscanned_module_findings(job, graph)`, instead of each
-cached job building it.
+`rust_cache_findings` builds `ImportGraph.of(repository.root)` once and
+passes it to `_unscanned_module_findings(job, graph)`.
+
+**File**: `tests/unit/tasks/conftest.py`
+
+Drop `import_graph.cache_clear()` from `parses`.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Each new test was seen failing before step 2.
-- [ ] `mise run test:unit:tasks --filter "copy_parses or reuses_the_trees or rewritten_there or each_module_source_once or only_the_module_it_changed"` passes.
+- [ ] Each guard passes on main and each red test was seen failing before
+  step 3.
+- [ ] `mise run test:unit:tasks --filter "further_import_form or same_root or as_parsed or copy_parses or reuses_the_trees or each_module_source_once or only_the_module_it_changed"` passes.
 - [ ] `mise run test:unit:tasks` passes.
 - [ ] `mise run build-system:check` passes.
 
@@ -552,7 +653,7 @@ cached job building it.
 ### Overview
 
 No production change. Compare every findings list with the snapshot,
-measure the time and the copy share, and run the full default task.
+measure the time, memory and copy share, and run the full default task.
 
 ### Changes Required:
 
@@ -560,11 +661,12 @@ measure the time and the copy share, and run the full default task.
 
 Run the Phase 1 recorder again into `after.json`, on the same `tasks/`
 revision as `before.json` (if `main` moved and touched `tasks/**/*.py` or
-the three helper modules, retake `before.json` on the new base first),
+the three helper modules, retake every baseline on the new base first),
 then:
 
 ```bash
-python3 - "$PP1106_SCRATCH/before.json" "$PP1106_SCRATCH/after.json" <<'EOF'
+mise exec -- uv run python - "$PP1106_SCRATCH/before.json" \
+  "$PP1106_SCRATCH/after.json" <<'EOF'
 import json, sys
 before, after = (json.load(open(p)) for p in sys.argv[1:])
 changed = [n for n in before if after.get(n) != before[n]]
@@ -579,18 +681,36 @@ identical list (the new tests appear only in `after.json`).
 
 #### 2. Timing
 
-Three runs as in Phase 1 step 0; the median after must be at most 40% of
-the median before. Record all six figures and the after `--durations=15`
-listing.
+Three runs over the same test IDs as before, so the new cold-memo tests do
+not bias the figure:
 
-#### 3. Copy share
+```bash
+for run in 1 2 3; do
+  mise exec -- uv run pytest @"$PP1106_SCRATCH/before-ids.txt" \
+    --durations=15 -p no:cacheprovider | tail -1
+done
+```
+
+The median after must be at most 40% of the median before. Record all six
+figures, the after `--durations=15` listing (setup and call lines), and,
+for information, one full-file run including the new tests.
+
+#### 3. Memory
+
+One run under `/usr/bin/time -l` as in the baseline; record the maximum
+RSS before and after. The retained syntax trees are expected to add tens
+of MiB (about 80 MiB for one copy of the real trees, much of which the
+cached call graph already holds through its function nodes, plus about
+1 MiB per copied `tasks/build.py` variant).
+
+#### 4. Copy share
 
 List the tests that copy (`test_each_fixture_reports_only_the_rule_it_breaks`
 cases built on `_appended_to_a_task_module` or `_rewritten_mise_toml`,
 `test_a_cargo_variable_in_a_job_env_block_breaks_no_rule`,
 `test_a_copied_repository_carries_the_cli_manifests`, and
 `test_an_analysis_of_a_copy_parses_only_the_module_it_changed`) and run
-them once under cProfile:
+them once under cProfile, as the work item names:
 
 ```bash
 mise exec -- uv run python -m cProfile -o "$PP1106_SCRATCH/copying.prof" \
@@ -599,13 +719,17 @@ mise exec -- uv run python -m cProfile -o "$PP1106_SCRATCH/copying.prof" \
 ```
 
 The copy share is the cumulative time in `shutil.copytree` over the summed
-cumulative time of those test functions (`pstats`). Record it and whether
-it exceeds 50%.
+cumulative time of those test functions (`pstats`). Because cProfile
+inflates call-dense Python more than file copying, also record the same
+share in wall-clock time, from a throwaway plugin that sums
+`time.perf_counter()` around `shutil.copytree` and around each copying
+test's call. Record both and whether each exceeds 50%.
 
-#### 4. Record
+#### 5. Record
 
-Put the comparison result, the six timings, the durations listing and the
-copy share in a `## Measurements` section at the end of this plan.
+Put the comparison result, the timings, the durations listing, the memory
+figures and both copy shares in a `## Measurements` section at the end of
+this plan.
 
 ### Success Criteria:
 
@@ -628,16 +752,17 @@ copy share in a `## Measurements` section at the end of this plan.
 
 ### Unit Tests:
 
-- `test_module_syntax.py`: one parse per source text.
-- `test_task_source_scan.py`: all four facts from one parse; each caller
-  gets its own list.
-- `test_task_call_graph.py`: a copied root parses nothing new; the call
-  graph reuses the import graph's trees; the import graph follows a
-  module rewritten at the same root.
+- `test_module_syntax.py`: one parse per source text; forgetting parsed
+  sources resets every per-source memo.
+- `test_task_source_scan.py`: all four facts from one parse; each scan
+  hands each caller its own list.
+- `test_task_call_graph.py`: every further import form still reaches its
+  module; a rewrite at the same root is followed; a copied root parses
+  nothing new; the call graph reuses the import graph's trees.
 - `test_rust_cache_workflow.py`: one analysis parses each module source
   once; a second analysis parses none; a copy parses only the changed
   module and still reports its breakage; a module rewritten in place is
-  analysed afresh.
+  analysed afresh; an analysis leaves every shared tree as parsed.
 - Every existing test, unchanged, as the equivalence safety net, plus the
   findings snapshot for exact rule and `where` equality.
 
@@ -653,13 +778,20 @@ copy share in a `## Measurements` section at the end of this plan.
 
 ## Performance Considerations
 
-- The memos are unbounded `functools.cache`s keyed on source text: about
-  383 real sources plus one variant per copying fixture and the literal
-  test sources, a few MB in all.
-- The reuse is per process. If `test:unit:tasks` is later run under xdist,
-  each worker parses each source once.
-- `ImportGraph.of` still reads every file of a root per call (milliseconds);
-  reading is what keeps the memo honest when a file changes.
+- The memos are unbounded and keyed on source text. The syntax trees
+  dominate: about 80 MiB for one copy of the real `tasks/` trees and about
+  1 MiB per copied `build.py` variant (a throwaway `tracemalloc` probe on
+  2026-12-29: 78.5 MiB for the distinct real sources, 33.7 MiB for 40
+  variants). The cached call graph already keeps much of the real trees
+  alive through its function nodes. Phase 3 records the RSS change.
+- The reuse is per process. Under xdist, each worker would parse each
+  source once and hold its own trees.
+- Each call still reads every task file (four passes, milliseconds each);
+  reading is what keeps the memo honest when a file changes. Reading the
+  sources once per call is a possible follow-up if Phase 3 shows it.
+- After the change, per-test setup (`yaml.safe_load` of the workflow,
+  `copy.deepcopy`) may be most of what is left; Phase 3's setup/call
+  durations show it.
 
 ## Migration Notes
 
@@ -675,22 +807,30 @@ changed one has new text. Paths, module names and packages are applied per
 root. Two modules with identical text share one parse (see the pass-back
 on the parse-count criterion's wording).
 
-### D2: One memo per concern, not one aggregate object
+### D2: Memos live beside their consumers and enrol through `per_source`
 
-`syntax_tree` (shared), `scanned_source` (scan facts) and
-`import_statements` (graph input) each live beside the code that consumes
-them, so the scan module does not learn about imports and the graph module
-does not learn about cargo. The `parses` fixture names all three plus
-`call_graph`; a memo it missed would leave some source unparsed in the
-one-analysis test, which then fails, so a forgotten memo cannot make the
-test pass vacuously.
+`syntax_tree` (shared), the four scan-fact memos (in `task_source_scan`)
+and `_import_statements` (in `task_call_graph`) each live beside the code
+that consumes them, so the scan module does not learn about imports and
+the graph module does not learn about cargo. Each is a module-level
+`functools.cache`, the codebase's established memo idiom, enrolled by
+`per_source` so that `forget_per_source_memos()` resets all of them. The
+`parses` fixture therefore never lists per-source memos by hand; it names
+only the per-root `call_graph` (and, until Phase 2, `import_graph`).
+Declaring a per-source memo with `per_source` is a convention: a memo
+declared with plain `functools.cache` would not be reset, and nothing
+fails clearly — the parse-count tests would become order-dependent. The
+plan accepts that, as the memos are few and sit in two modules.
 
-### D3: `import_graph` is no longer cached per root
+### D3: `import_graph` goes; `call_graph` keeps its cache
 
-With import statements memoised, assembling a graph costs milliseconds,
-and a per-root cache would serve a stale graph after a same-root rewrite.
-It is built once per `rust_cache_findings` call instead. `call_graph`
-keeps its cache: it is only built for the real repository.
+With import statements memoised, assembling an import graph costs
+milliseconds, and the per-root cache served a stale graph after a
+same-root rewrite. `rust_cache_findings` builds `ImportGraph.of` once per
+call. `call_graph(root)` keeps its per-root cache: its callers
+(`_task_reaches`, `test_build.py:1154`) only ever pass the real
+repository, which no test rewrites, and removing it would change
+`test_build.py`'s call.
 
 ### D4: The findings snapshot is a temporary comparison
 
@@ -702,7 +842,20 @@ revision and its result is recorded here.
 
 Callers compare against list literals; returning the cached tuple would
 break `==`. Each call returns a fresh list from the cached tuple, which
-the "own list" guard pins.
+the "own list" guard pins for all four functions.
+
+### D6: `_bindings` keeps reading top-level imports from the tree
+
+The call graph's bindings are top-level and alias-aware, and the import
+graph's statements are every import anywhere, alias-blind. They answer
+different questions, and the call graph is built once per session, so
+`_bindings` stays on `tree.body` rather than sharing the import values.
+
+### D7: Shared trees are guarded, not frozen
+
+`ast` nodes cannot be made immutable. Every consumer only reads them today,
+and `test_an_analysis_leaves_every_syntax_tree_as_parsed` fails if a later
+consumer changes one in place.
 
 ## References
 
