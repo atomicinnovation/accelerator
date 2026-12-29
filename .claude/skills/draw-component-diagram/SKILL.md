@@ -10,6 +10,8 @@ description: Draw a UML component diagram — components and the subsystems
 argument-hint: "[what to draw, e.g. the launcher's components]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a component diagram

@@ -9,6 +9,8 @@ description: Draw a UML object diagram — particular instances with their
 argument-hint: "[what to draw, e.g. the claims directory after two installs]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw an object diagram

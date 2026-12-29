@@ -10,6 +10,8 @@ description: Draw a UML activity diagram — actions joined by control flows,
 argument-hint: "[what to draw, e.g. what a cold start does]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw an activity diagram

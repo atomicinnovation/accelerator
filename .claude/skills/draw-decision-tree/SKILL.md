@@ -8,6 +8,8 @@ description: Draw a decision tree — questions, the answers that branch from
 argument-hint: "[what to draw, e.g. how prune decides whether to keep a tree]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a decision tree

@@ -8,6 +8,8 @@ description: Draw a timeline — an axis, linear or logarithmic, with
 argument-hint: "[what to draw, e.g. how long a claim protects a version]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a timeline

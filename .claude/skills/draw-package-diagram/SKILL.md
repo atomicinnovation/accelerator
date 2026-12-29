@@ -9,6 +9,8 @@ description: Draw a UML package diagram — packages nested as the source is
 argument-hint: "[what to draw, e.g. the packages under src/launch]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a package diagram

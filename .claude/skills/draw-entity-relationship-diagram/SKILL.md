@@ -9,6 +9,8 @@ description: Draw an entity-relationship diagram in crow's foot notation —
 argument-hint: "[what to draw, e.g. the tables the sync migration touches]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw an entity-relationship diagram

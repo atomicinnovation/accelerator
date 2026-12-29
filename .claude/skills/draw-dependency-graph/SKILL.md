@@ -9,6 +9,8 @@ description: Draw a dependency graph — modules, packages or crates as nested
 argument-hint: "[what to draw, e.g. the crates under cli/]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a dependency graph

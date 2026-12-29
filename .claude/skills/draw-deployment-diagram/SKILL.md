@@ -10,6 +10,8 @@ description: Draw a UML deployment diagram — devices and execution
 argument-hint: "[what to draw, e.g. where the launcher and its cache live]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a deployment diagram

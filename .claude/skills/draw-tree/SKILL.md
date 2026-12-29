@@ -9,6 +9,8 @@ description: Draw a tree — files, directories, keys or modules as an
 argument-hint: "[what to draw, e.g. what a prune leaves in the cache]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a tree
