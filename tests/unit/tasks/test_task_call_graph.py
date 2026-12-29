@@ -46,6 +46,40 @@ def test_each_import_form_reaches_its_module(root, source):
     assert "tasks.measure" in _imports(root, "tasks.build")
 
 
+@pytest.mark.parametrize(
+    ("relative", "source", "module", "reached"),
+    [
+        pytest.param(
+            "tasks/build.py",
+            "def run():\n    import tasks.measure\n",
+            "tasks.build",
+            "tasks.measure",
+            id="import-inside-a-function",
+        ),
+        pytest.param(
+            "tasks/build.py",
+            "from . import measure\n",
+            "tasks.build",
+            "tasks.measure",
+            id="bare-relative-from",
+        ),
+        pytest.param(
+            "tasks/test/__init__.py",
+            "from .. import measure\n",
+            "tasks.test",
+            "tasks.measure",
+            id="relative-from-a-package-init",
+        ),
+    ],
+)
+def test_each_further_import_form_reaches_its_module(
+    root, relative, source, module, reached
+):
+    _write(root, relative, source)
+
+    assert reached in _imports(root, module)
+
+
 def test_a_relative_import_resolves_against_its_package(root):
     _write(root, "tasks/test/cli.py", "from .filters import run\n")
     _write(root, "tasks/test/filters.py", "from ..measure import x\n")
@@ -59,6 +93,27 @@ def test_a_relative_import_resolves_against_its_package(root):
 def test_imports_are_followed_transitively(root):
     _write(root, "tasks/build.py", "from tasks.shared import dev_builds\n")
     _write(root, "tasks/shared/dev_builds.py", "import tasks.measure\n")
+
+    assert "tasks.measure" in _imports(root, "tasks.build")
+
+
+def test_identical_sources_in_two_packages_resolve_their_own_imports(root):
+    _write(root, "tasks/shared/build.py", "from . import paths\n")
+    _write(root, "tasks/test/build.py", "from . import paths\n")
+    _write(root, "tasks/test/paths.py")
+
+    shared, test = (
+        _imports(root, f"tasks.{package}.build") for package in ("shared", "test")
+    )
+    assert "tasks.shared.paths" in shared - test
+    assert "tasks.test.paths" in test - shared
+
+
+def test_an_import_graph_follows_a_module_rewritten_at_the_same_root(root):
+    _write(root, "tasks/build.py", "")
+    assert "tasks.measure" not in _imports(root, "tasks.build")
+
+    _write(root, "tasks/build.py", "from tasks import measure\n")
 
     assert "tasks.measure" in _imports(root, "tasks.build")
 
