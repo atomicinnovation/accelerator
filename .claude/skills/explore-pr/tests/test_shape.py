@@ -358,3 +358,29 @@ def test_a_field_given_as_null_is_treated_as_absent(tmp_path, script):
 
     assert model["chapters"][0]["risks"] == [{"level": "low", "text": "t"}]
     assert warnings == []
+
+
+def test_a_pull_request_number_that_is_not_a_whole_number_names_no_path(
+    tmp_path, script
+):
+    root = workspace(tmp_path / "ws", files=[])
+    (root / "explore-pr-1").mkdir()
+    manifest = json.loads((root / "explore.json").read_text())
+    manifest["pr"]["number"] = "1/../../escaped"
+    (root / "explore.json").write_text(json.dumps(manifest))
+
+    script("build").main([str(root)])
+
+    assert not (tmp_path / "escaped.html").exists()
+    assert (root / "explore-pr.html").exists()
+
+
+def test_a_pull_request_number_given_as_digits_names_the_page(tmp_path, script):
+    root = workspace(tmp_path, files=[])
+    manifest = json.loads((root / "explore.json").read_text())
+    manifest["pr"]["number"] = "42"
+    (root / "explore.json").write_text(json.dumps(manifest))
+
+    script("build").main([str(root)])
+
+    assert (root / "explore-pr-42.html").exists()

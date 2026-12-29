@@ -1956,3 +1956,20 @@ written; the numbered entries after them are kept by implement-plan.
   - `.claude/skills/explore-pr/tests/test_export_trees.py::test_a_symlink_below_a_side_root_is_not_followed`
   - `.claude/skills/explore-pr/tests/test_export_trees.py::test_a_pull_requests_own_claude_files_are_exported`
   - `.claude/skills/explore-pr/tests/test_export_commits.py::test_a_commit_tree_that_is_a_symlink_is_not_followed`
+
+### D26: Name the standalone page from the pull request's number only when it is one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - fail the build when `pr.number` is not a whole number
+  - keep `explore-pr-{number}.html` for any value, as before
+- **Why**: the audit found that `build.py` built its default output path
+  from `pr.number` in the workspace manifest, which the session writes from
+  pull request data, so a value holding `/` and `..` could place the page
+  outside the workspace. Falling back to `explore-pr.html` keeps every
+  build working.
+- **Cost**: a manifest without a numeric `pr.number` writes
+  `explore-pr.html` rather than `explore-pr-None.html`.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/build.py` — `def page_name(number: object) -> str:`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_shape.py::test_a_pull_request_number_that_is_not_a_whole_number_names_no_path`
