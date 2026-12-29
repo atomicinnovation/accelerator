@@ -1130,6 +1130,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   whose commit the checkout lacks is reported "not applied" with its
   reason, and a `--removed` or `--renamed` argument naming such a commit
   is refused with its reason, as D14 implements.
+- 2026-12-29 (UTC): the user decided the baseline-move criterion, option
+  A. The work item's "If the baseline moves…" criterion is marked not
+  applicable, its text unchanged: the baseline did not move. The
+  references were recorded instead, by the user's decision 6 (option A of
+  Q1). The condition did not arise.
 
 ### D1: One entry grammar, shared by every ledger section
 

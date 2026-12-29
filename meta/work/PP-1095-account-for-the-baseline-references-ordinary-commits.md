@@ -7,21 +7,21 @@ title: "Account for the baseline references ordinary commits removed or renamed"
 date: "2026-12-28T18:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1015", "work-item:PP-1027", "work-item:PP-1029"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T19:18:19+00:00"
+last_updated: "2026-12-29T19:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1095: Account for the baseline references ordinary commits removed or renamed
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -158,10 +158,13 @@ with every ordinary commit that removes or renames a test. PP-1022's
       renames whose commit is a CI change, when the coverage check runs,
       then it refuses the entry, naming the CI paths, and still reports the
       reference missing (a test shows it).
-- [ ] If the baseline moves, given the old baseline and the new baseline
+- [x] If the baseline moves, given the old baseline and the new baseline
       commit, the coverage check against the old baseline reports `holds`
       at the new commit, each dropped reference attributed to an ordinary
       commit or a gate change entry.
+      Not applicable, by the user's decision of 2026-12-29 (UTC): the
+      baseline did not move. The references were recorded instead, by the
+      user's decision 6 (option A of Q1). The condition did not arise.
 - [x] Given each of the 311 references that commits dropped, the commit
       accounting for it is named in the repository, in one ordinary record
       or one retrospective gate change entry, and in no more than one.
@@ -226,6 +229,11 @@ with every ordinary commit that removes or renames a test. PP-1022's
   above is reworded to say so.
 - Resolved: record in the repository rather than move the baseline (see
   Assumptions).
+- Resolved (baseline-move criterion): on 2026-12-29 (UTC) the user
+  decided option A. The criterion "If the baseline moves…" is not
+  applicable, its text unchanged: the baseline did not move. The
+  references were recorded instead, by the user's decision 6 (option A of
+  Q1). The condition did not arise.
 
 ## Dependencies
 
