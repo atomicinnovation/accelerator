@@ -16657,16 +16657,8 @@
         "name": "src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted → var(--tk-ddel)"
       },
       "oses": [
+        "ubuntu",
         "macos"
-      ]
-    },
-    {
-      "test": {
-        "pass_label": null,
-        "name": "src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted ��� var(--tk-ddel)"
-      },
-      "oses": [
-        "ubuntu"
       ]
     },
     {

@@ -2309,7 +2309,15 @@
   ],
   "contract_fixes": [],
   "contract_bugs": [],
-  "misread_identities": [],
+  "misread_identities": [
+    {
+      "run": "50716900970/1",
+      "lane": {"leaf": "test:unit:frontend", "os": "ubuntu"},
+      "as_read": "src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted \ufffd\ufffd\ufffd var(--tk-ddel)",
+      "as_ran": "src/styles/code-syntax.test.ts > code-syntax.global.css > .hljs-diff-deleted → var(--tk-ddel)",
+      "cause": "invoke decoded the task's output in 1000-byte chunks on the runner, so `→` split across two chunks was read as three U+FFFD"
+    }
+  ],
   "contending_runs": [
     {
       "run": "50765005041/1",

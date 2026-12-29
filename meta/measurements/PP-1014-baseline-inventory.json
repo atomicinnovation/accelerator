@@ -188,7 +188,7 @@
     {
       "leaf": "test:unit:frontend",
       "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json",
-      "digest": "sha256:9c81d6e5276f0dea4b906ff849a5267aa59bdd6b4d6a934023284b8f89706672"
+      "digest": "sha256:5600078a732f1c437bfee5885bfe79c7f6efbe3ec9d47dfd863f4b79eda59d3e"
     },
     {
       "leaf": "test:unit:frontend-licenses",
