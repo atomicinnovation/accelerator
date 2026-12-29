@@ -179,7 +179,7 @@ glossary, the per-script test floor and the PP-1101 obligations.
 - 🔵 **Dependency**: PP-1098 not in `relates_to` — not linkable: it has no
   file on `main`, so the link would dangle; named in References instead
 - 🔵 **Testability**: Behaviour of five scripts only covered by their tests —
-  accepted for a first version; the trial (draft-b5rn2k) exercises them
+  accepted for a first version; the trial (PP-1103) exercises them
 - 🔵 **Scope**: Kind story versus task — kept as story
 
 ### Assessment

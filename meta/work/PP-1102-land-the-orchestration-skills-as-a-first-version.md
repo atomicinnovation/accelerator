@@ -10,7 +10,7 @@ producer: "create-work-item"
 status: "done"
 kind: "story"
 priority: "medium"
-blocks: ["work-item:draft-b5rn2k"]
+blocks: ["work-item:PP-1103"]
 relates_to: ["work-item:PP-1097", "work-item:PP-1101", "work-item:PP-1086", "work-item:PP-1093"]
 tags: ["skills", "orchestration"]
 last_updated: "2026-12-29T14:08:05+00:00"
@@ -65,7 +65,7 @@ Three limits are known and accepted for a first version:
   hand until the skills move into the plugin, whose test lanes then cover
   them. CI runs only ruff over them.
 - The skills have not yet run end to end. A trial follows PP-1098, as a
-  separate work item (draft-b5rn2k).
+  separate work item (PP-1103).
 
 ## Requirements
 
@@ -101,7 +101,7 @@ Three limits are known and accepted for a first version:
 ### Out of scope
 
 - The gating hook itself (PP-1098).
-- An end-to-end trial (draft-b5rn2k).
+- An end-to-end trial (PP-1103).
 - Moving the skills into the plugin, and a test lane for them.
 - Committing the compaction hook to either settings file.
 
@@ -166,7 +166,7 @@ None.
 
 - Blocked by: none. PP-1097 and PP-1101 are merged prerequisites this change
   meets.
-- Blocks: draft-b5rn2k (the end-to-end trial), which is also blocked by
+- Blocks: PP-1103 (the end-to-end trial), which is also blocked by
   PP-1098.
 - Coordinates with: PP-1098. Its gating hook is needed for unprompted
   later-turn script calls outside auto mode, not for landing these skills.
@@ -215,4 +215,4 @@ None.
   scripts), PP-1101 (local skill scripts on the mise-declared Python),
   PP-1098 (skill-script gating hook, on an unmerged branch, so not linked
   in the frontmatter), PP-1086 to PP-1094 (orchestration
-  follow-ups), draft-b5rn2k (end-to-end trial)
+  follow-ups), PP-1103 (end-to-end trial)

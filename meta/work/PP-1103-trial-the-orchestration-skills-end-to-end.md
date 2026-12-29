@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-b5rn2k"
+id: "PP-1103"
+external_id: "PP-1103"
+aliases: ["draft-b5rn2k"]
 title: "Trial the Orchestration Skills End to End"
 date: "2026-12-29T13:48:43+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-29T13:48:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-b5rn2k: Trial the Orchestration Skills End to End
+# PP-1103: Trial the Orchestration Skills End to End
 
 **Kind**: Task
 **Status**: Draft
