@@ -15,3 +15,4 @@ class WholeCharacterRunner(Local):
         decoder = codecs.getincrementaldecoder(self.encoding)("replace")
         while chunk := reader(self.read_chunk_size):
             yield decoder.decode(chunk)
+        yield decoder.decode(b"", final=True)

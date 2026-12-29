@@ -642,3 +642,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/streamed_output.py` —
   `def read_proc_output(`
 - **Pinned by**: `mise run types:build-system:check`
+
+### D4: Flush the decoder when the stream ends
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: drop the bytes of a character the stream cut off
+- **Why**: a whole-buffer `decode(encoding, "replace")` turns a sequence
+  still incomplete at the end into one U+FFFD, and output must not lose
+  bytes silently.
+- **Cost**: none beyond one more decode call per stream.
+- **Enforced at**: `tasks/shared/streamed_output.py` — `final=True`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`
+
+### D5: Each run path observes both its captured and its streamed text
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: four run paths, with captured and streamed stdout as
+  separate cases, as the plan's table lists them
+- **Why**: every path runs unhidden into its own stream, so one stdout case
+  shows both the captured and the streamed text, as the work item's
+  end-of-stream criterion asks for each of stdout, stderr and a pty.
+- **Cost**: none; the captured and streamed stdout paths stay covered.
+- **Enforced at**: `tests/unit/tasks/shared/split_character_runs.py` —
+  `class RunOutput:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`

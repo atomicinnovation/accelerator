@@ -3,7 +3,11 @@ import io
 import pytest
 
 from tests.unit.tasks.shared.split_character_runs import (
+    CUT_OFF_ARROW,
+    RUN_PATHS,
     SPLIT_ARROW,
+    RunOutput,
+    RunPath,
     a_command_writing,
     a_context_running_whole_characters,
     a_terminal_stdout,
@@ -53,3 +57,16 @@ def test_a_character_split_across_two_pty_reads_is_captured_whole(
     )
 
     assert result.stdout == "before →"
+
+
+@RUN_PATHS
+def test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement(
+    run_path: RunPath, monkeypatch: pytest.MonkeyPatch
+):
+    output = run_path.run(
+        a_context_running_whole_characters(), CUT_OFF_ARROW, monkeypatch
+    )
+
+    assert output == RunOutput(
+        captured="before \ufffd", streamed="before \ufffd"
+    )
