@@ -64,6 +64,16 @@ def test_a_character_split_across_two_pty_reads_is_captured_whole(
     assert result.stdout == "before →"
 
 
+def test_one_command_splitting_a_character_on_both_streams_keeps_each_whole():
+    result = a_context_running_whole_characters().run(
+        a_command_writing(stdout=SPLIT_ARROW, stderr=SPLIT_ARROW),
+        hide=True,
+        encoding="utf-8",
+    )
+
+    assert (result.stdout, result.stderr) == ("before →", "before →")
+
+
 @RUN_PATHS
 def test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement(
     run_path: RunPath, monkeypatch: pytest.MonkeyPatch
@@ -139,3 +149,14 @@ def test_the_stock_runner_breaks_a_cut_off_character_on_every_run_path(
 
     broken = "before \ufffd\ufffd"
     assert output == RunOutput(captured=broken, streamed=broken)
+
+
+def test_the_stock_runner_breaks_a_character_split_on_both_streams():
+    result = a_stock_context().run(
+        a_command_writing(stdout=SPLIT_ARROW, stderr=SPLIT_ARROW),
+        hide=True,
+        encoding="utf-8",
+    )
+
+    broken = "before \ufffd\ufffd\ufffd"
+    assert (result.stdout, result.stderr) == (broken, broken)
