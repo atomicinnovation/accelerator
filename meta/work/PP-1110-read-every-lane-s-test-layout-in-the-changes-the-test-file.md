@@ -113,12 +113,13 @@ Requirements:
    | Binary | Root files | Module directory |
    |---|---|---|
    | `<crate>` (library) | `src/lib.rs` | `src/` |
-   | `<crate>::bin/<name>` | `src/main.rs`, with modules under `src/`; or `src/bin/<name>.rs` or `src/bin/<name>/main.rs`, with modules under `src/bin/<name>/` | the union of both |
-   | `<crate>::<name>` (integration test) | `tests/<name>.rs`, `tests/<name>/main.rs` | `tests/<name>/` |
+   | `<crate>::bin/<name>` | `src/main.rs`, `src/bin/<name>.rs`, `src/bin/<name>/main.rs` | each root file's own directory |
+   | `<crate>::<name>` (integration test) | `tests/<name>.rs`, `tests/<name>/main.rs` | each root file's own directory |
 
-   The test's files are the root files and, for each module on the module
-   path, the module's file `<dir>/<m1>/…/<mj>.rs` or
-   `<dir>/<m1>/…/<mj>/mod.rs`. The record is accepted when its commit
+   As in Rust, a root file's modules sit in its own directory. The test's
+   files are the root files and, for each module on the module path, the
+   module's file `<dir>/<m1>/…/<mj>.rs` or `<dir>/<m1>/…/<mj>/mod.rs`,
+   for each root file's directory `<dir>`. The record is accepted when its commit
    changes any one of them. For
    `accelerator config_command::core::context::tests::<test>` (crate
    `accelerator` at `cli/launcher`) they are, in full:
@@ -232,6 +233,8 @@ Requirements:
   runner whose log the inventory read its ids from.
 - Lane ids by lane are recorded in
   `meta/measurements/PP-1014-baseline-inventory/tests/`.
+- Codebase research:
+  `meta/research/codebase/2026-12-29-PP-1110-test-id-layouts-of-the-repositorys-lanes.md`.
 
 ## Drafting Notes
 
