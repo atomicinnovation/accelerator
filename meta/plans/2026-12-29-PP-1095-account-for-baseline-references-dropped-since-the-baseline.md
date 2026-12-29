@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T14:58:03+00:00"
+last_updated: "2026-12-29T16:01:53+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -705,16 +705,36 @@ inventory`, 1811-1913) and
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "baseline_coverage or experiment_ledger or measure"` passes.
-- [ ] `mise run build-system:check` passes.
-- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
+- [x] `mise run test:unit:tasks --filter "baseline_coverage or experiment_ledger or measure"` passes.
+- [x] `mise run build-system:check` passes.
+- [x] `mise run measure:check-coverage -- --run 52288254054/1 --run
       52295065038/3 --run 52339719958/1` still reports `missing references
       312` and no malformed entry.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] The README paragraph reads correctly against the ledger template.
+- [x] The README paragraph reads correctly against the ledger template.
+
+#### Deviations, as implemented:
+
+- The ledger's opening conventions do not yet say that a Gate change entry
+  recorded after its commit merged carries a dated note. That widens a
+  convention the user accepted, and it rests on Q1, which the user has not
+  answered. It lands with Phase 4's entries, or not at all if the user
+  declines the note.
+- A record whose commit the checkout lacks is always not applied, never
+  rejected: a counted run's head is always held, so the "held by the
+  checkout" branch is reached only when the standings and the judge read
+  different histories (D14). The work item's criterion that such a record
+  "is refused with its reason" therefore holds only for arguments.
+- A reference's test file is found by its leaf's layout (D13), so a record
+  for a Rust or Playwright leaf is always rejected under "changes the test
+  file".
+- jj's `changed_paths` now names both sides of a move (D11); jj's
+  name-only diff omitted the source.
+- The document's malformed entry is `MalformedEntry` (D19), and the
+  report's "Gate-change ledger:" line keeps its name.
 
 ---
 
