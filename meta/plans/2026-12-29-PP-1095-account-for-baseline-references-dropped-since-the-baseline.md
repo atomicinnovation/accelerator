@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T18:09:56+00:00"
+last_updated: "2026-12-29T19:17:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -987,21 +987,21 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "experiment_ledger"` passes,
+- [x] `mise run test:unit:tasks --filter "experiment_ledger"` passes,
       including the real-ledger guard and the record-shape test over the
       three records.
-- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
+- [x] `mise run measure:check-coverage -- --run 52288254054/1 --run
       52295065038/3 --run 52339719958/1` exits 0 and prints `Coverage:
       holds`. Its named commits list 7 accepted, each recorded in its
       record.
-- [ ] The same with `--mapping` shows no `missing` reference. Each of the
+- [x] The same with `--mapping` shows no `missing` reference. Each of the
       304 lists an `entry:` heading that names its commit, and each of the
       7 lists `recorded in:`.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] The scratch-workspace check confirms each entry and record. Its
+- [x] The scratch-workspace check confirms each entry and record. Its
       summary is recorded in the iteration note.
   - The commit's first-parent diff touches a CI path for each entry, and
     none for each record.
@@ -1009,10 +1009,27 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
     first parent but not at the commit.
   - Every replacement and every renamed reference's successor is
     collected at `d66ee540`.
-- [ ] No reference appears in two entries, or in both a record and an
+- [x] No reference appears in two entries, or in both a record and an
       entry.
 - [ ] The user has approved the 16 entries and Q3. The dated notes give
       that decision.
+
+#### Deviations, as implemented:
+
+- The entries and records were generated from pytest collections in a
+  scratch jj workspace: at each of the 19 commits, at its first parent and
+  at `d66ee540`, over every test file the commit touches and every file a
+  missing reference names. A dropped test's successor was read from the
+  commit's diff (D26). Of the 304 references the 16 entries account for,
+  62 are removed and 242 replaced; `20ff4f86fc5d`'s 76 split tests are
+  each replaced by their `[per speed class]` and `[pooled]` ids.
+- Every one of the 7 ordinary references is a rename, so the 3 records
+  list no removal.
+- The retrospective entries' convention is widened in the ledger's
+  opening paragraph, which also gives their heading and scope (D27).
+- The user's approval of the entries' content is given in the pull
+  request, so that item stays open here; the dated notes give the
+  decisions of Q1 and Q3.
 
 ---
 
@@ -1459,3 +1476,55 @@ append-only; a changed decision is a new entry that supersedes the old.
   section.
 - **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` — `    _misread_identities(document, choices)`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexLayout::test_the_runs_section_lists_the_recorded_choices_in_order`
+
+### D26: A dropped test's successor is the test its commit rewrote it into, followed to `d66ee540`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - count any test at `d66ee540` with a similar name as a successor
+  - record every dropped reference as removed
+  - map a rewritten test to every test its commit added to the file
+- **Why**: a successor is the same test under a new name or new
+  parameter ids, which only the commit's diff shows: a test whose def or
+  parameter the diff rewrites in place, its body kept or adapted, has a
+  successor, followed through later in-place rewrites to its id at
+  `d66ee540`; a test the diff deletes, or whose cases it replaces with new
+  data, has none and is removed.
+- **Cost**: the reading is a judgement per test, made once and recorded
+  in the entries; a test whose function survives with wholly new cases,
+  such as `8b0b6d6ddd99`'s 4, counts as removed.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `test:unit:tasks|ubuntu|tests/unit/tasks/ci_experiment/test_budget.py::test_the_daily_limits_clear_at_utc_midnight[runs] by`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`
+
+### D27: A gate change entry recorded after its commit merged carries a dated note, names its commit in its heading and scopes its items everywhere
+
+- **Decided in**: plan (the user's decision of 2026-12-29, Q1 option A)
+- **Status**: active
+- **Alternatives**:
+  - narrow the CI-change definition (Q1 B)
+  - one entry per pull request (Q1 C)
+  - record the entries with no note, leaving the decision to the plan
+- **Why**: the CI-change definition stays, so each CI change that dropped
+  a baseline reference needs its own gate change entry, and a reader of
+  an entry written after the merge must see when and on whose decision it
+  was written, as for an entry amended after its merge.
+- **Cost**: 16 entries for build-tooling commits that changed no gate,
+  and a widened convention.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `request merged, or recorded after its commit merged, carries one dated`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`
+
+### D28: An ordinary commit inside a CI-change pull request is recorded as ordinary
+
+- **Decided in**: plan (the user's decision of 2026-12-29, Q3 option A)
+- **Status**: active
+- **Alternatives**:
+  - list its references in its pull request's CI-change entry (Q3 B)
+  - flag a record whose commit shares a pull request with a CI change (Q3 C)
+- **Why**: PP-1049 judges commit by commit, and an entry may list only the
+  references its own commit dropped.
+- **Cost**: `e94535710672`'s removals of the gate guard's tests are
+  judged as ordinary renames, though their pull request #322 changed a
+  gate.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### e94535710672: Guard the gate's tools step against removal and reordering`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`

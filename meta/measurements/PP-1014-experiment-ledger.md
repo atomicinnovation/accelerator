@@ -2014,6 +2014,47 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   - The merge-to-prerelease comparison stays open. It needs 8 qualifying
     `main` runs after the merge that each cut a prerelease, and only 3
     have so far (`v1.24.0-pre.146` to `-148`).
+- Post-merge, `measure:check-coverage` again (2026-12-29, UTC), over the
+  same three runs with no `--removed` or `--renamed`, once PP-1095 landed:
+  `Coverage: holds`, with no missing reference or check, no fallen lane
+  count, no malformed ledger entry and no run not read, and its 7 named
+  commits all accepted, each recorded in its ledger record. The earlier claim that
+  all 312 were removed or renamed by ordinary commits was wrong: a trace
+  of every commit in `5682cc35..d66ee540` that touches an affected test
+  file, collecting pytest ids at the commit and at its first parent,
+  found that 16 CI-change commits dropped 304 of them, 3 ordinary commits
+  dropped 7, and the one `test:unit:frontend` reference was misread from
+  a log the runner damaged. The 304 are accounted for by the 16
+  retrospective entries under Gate changes, the 7 by the 3 records under
+  Ordinary removals and renames, and the frontend reference by the
+  inventory's recorded misread identity; `--mapping` names each one's
+  entry, record or run. Each entry and record was checked in a scratch
+  workspace: its commit's first-parent diff touches a CI path (`.github/`,
+  `tasks/` or the root `mise.toml`) for each entry and none for each
+  record, its listed references equal the baseline references collected
+  at its first parent but not at it, and every replacement, and every
+  renamed reference's successor, is collected at `d66ee540`. No reference
+  appears twice. Per commit, as CI path, then baseline references dropped
+  and references listed (removed plus replaced or renamed):
+  - `97e6d2869c70`: CI path; 4 and 4 (0 plus 4);
+  - `c555f401140b`: CI path; 12 and 12 (6 plus 6);
+  - `5129bdca62b4`: CI path; 4 and 4 (0 plus 4);
+  - `e94535710672`: no CI path; 4 and 4 (0 plus 4 renamed);
+  - `e09b9fdfae28`: CI path; 4 and 4 (0 plus 4);
+  - `1a9b6e5a68dc`: CI path; 22 and 22 (10 plus 12);
+  - `9d7fa9426531`: CI path; 2 and 2 (0 plus 2);
+  - `8b0b6d6ddd99`: CI path; 8 and 8 (8 plus 0);
+  - `7803472d8c21`: CI path; 10 and 10 (2 plus 8);
+  - `e3b520d32a01`: CI path; 4 and 4 (4 plus 0);
+  - `f62118f57738`: no CI path; 2 and 2 (0 plus 2 renamed);
+  - `fbbaf691b962`: no CI path; 1 and 1 (0 plus 1 renamed);
+  - `20ff4f86fc5d`: CI path; 160 and 160 (0 plus 160);
+  - `546182dbed8f`: CI path; 6 and 6 (0 plus 6);
+  - `08dbe9101818`: CI path; 4 and 4 (0 plus 4);
+  - `4730306f4f71`: CI path; 44 and 44 (32 plus 12);
+  - `a9691d30f6a8`: CI path; 2 and 2 (0 plus 2);
+  - `cd9d0a6bf41b`: CI path; 6 and 6 (0 plus 6);
+  - `7306b004f0d1`: CI path; 12 and 12 (0 plus 12).
 - Post-merge, the success lines of the canary scan and the two
   build-stamp checks print with `flush=True`, so their timestamps in
   prereleases 2 and 3 are exact rather than lagging to the next cargo
