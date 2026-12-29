@@ -10,6 +10,16 @@ from pathlib import Path
 SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
 GATED_FOLDERS = frozenset({"scripts", "bin", "tools"})
 CLAUDE_DIRECTORY = ".claude"
+CLAUDE_CODE_PROJECT_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".mcp.json")
+CLAUDE_CODE_USER_STATE = ".claude.json"
+CLAUDE_CODE_NAMES = frozenset(
+    name.casefold()
+    for name in (
+        CLAUDE_DIRECTORY,
+        *CLAUDE_CODE_PROJECT_FILES,
+        CLAUDE_CODE_USER_STATE,
+    )
+)
 MOST_LINKS_FOLLOWED = 40
 LIST_SEPARATORS = frozenset(":,")
 GIT_DIRECTORY = ".git"
@@ -18,6 +28,7 @@ SITE_CUSTOMIZATIONS = frozenset({"sitecustomize.py", "usercustomize.py"})
 
 @dataclass(frozen=True)
 class Project:
+    directory: Path
     claude_directory: Path
     skills_root: Path
 
@@ -28,6 +39,7 @@ class Project:
             return None
         claude_directory = directory / CLAUDE_DIRECTORY
         return cls(
+            directory=Path(os.path.realpath(directory)),
             claude_directory=Path(os.path.realpath(claude_directory)),
             skills_root=Path(os.path.realpath(claude_directory / "skills")),
         )
@@ -35,6 +47,24 @@ class Project:
     def vouches_for(self, run: SkillScriptRun) -> bool:
         script = SkillScript.located(run.script, self.skills_root)
         return script is not None and script.runs_as(run.form)
+
+
+@dataclass(frozen=True)
+class User:
+    home: Path
+
+    @classmethod
+    def from_environment(cls, environment: dict[str, str]) -> User | None:
+        home = absolute_or_none(environment.get("HOME"))
+        if home is None:
+            return None
+        return cls(home=home)
+
+
+def absolute_or_none(value: str | None) -> Path | None:
+    if not value or not Path(value).is_absolute():
+        return None
+    return Path(value)
 
 
 @dataclass(frozen=True)
@@ -124,10 +154,14 @@ class SkillScriptRun:
         script, *arguments = rest
         return cls(form=form, script=script, arguments=tuple(arguments))
 
-    def has_a_hazardous_argument(self, tree: ProtectedTree, cwd: Path) -> bool:
+    def has_a_hazardous_argument(
+        self, places: ProtectedPlaces, cwd: Path
+    ) -> bool:
         for value in self.argument_values():
             resolved = resolved_against(cwd, value)
-            if tree.contains(resolved) or tree.is_named_in(value, resolved):
+            if places.reached_by(resolved):
+                return True
+            if ClaudeCodeFile.is_named_in(value, resolved):
                 return True
             if passes_a_link_named_like_claude(cwd / value):
                 return True
@@ -236,34 +270,78 @@ def identity_of(path: Path) -> FileIdentity:
 
 
 @dataclass(frozen=True)
-class ProtectedTree:
-    identities: frozenset[FileIdentity]
+class ProtectedPlace:
+    with_everything_below: bool
+    identity: FileIdentity | None
 
     @classmethod
-    def of(cls, project: Project) -> ProtectedTree:
+    def at(cls, path: Path, *, with_everything_below: bool) -> ProtectedPlace:
         return cls(
-            frozenset(
-                identity_of(directory)
-                for directory in (project.claude_directory, project.skills_root)
-            )
+            with_everything_below=with_everything_below,
+            identity=existing_identity_of(path),
         )
 
-    def contains(self, resolved: Path) -> bool:
-        for place in (resolved, *resolved.parents):
+
+def existing_identity_of(path: Path) -> FileIdentity | None:
+    try:
+        return identity_of(path)
+    except OSError:
+        return None
+
+
+@dataclass(frozen=True)
+class ProtectedPlaces:
+    places: tuple[ProtectedPlace, ...]
+
+    @classmethod
+    def of(cls, project: Project, user: User) -> ProtectedPlaces:
+        return cls(claude_code_configuration(project, user))
+
+    def reached_by(self, resolved: Path) -> bool:
+        for ancestor in (resolved, *resolved.parents):
             try:
-                identity = identity_of(place)
+                identity = identity_of(ancestor)
             except FileNotFoundError, NotADirectoryError:
                 continue
             except OSError:
                 return True
-            if identity in self.identities:
+            if any(
+                place.identity == identity
+                and (place.with_everything_below or ancestor == resolved)
+                for place in self.places
+            ):
                 return True
         return False
 
+
+def protected_folder(path: Path) -> ProtectedPlace:
+    return ProtectedPlace.at(path, with_everything_below=True)
+
+
+def protected_file(path: Path) -> ProtectedPlace:
+    return ProtectedPlace.at(path, with_everything_below=False)
+
+
+def claude_code_configuration(
+    project: Project, user: User
+) -> tuple[ProtectedPlace, ...]:
+    return (
+        protected_folder(project.claude_directory),
+        protected_folder(project.skills_root),
+        *(
+            protected_file(project.directory / name)
+            for name in CLAUDE_CODE_PROJECT_FILES
+        ),
+        protected_folder(user.home / CLAUDE_DIRECTORY),
+        protected_file(user.home / CLAUDE_CODE_USER_STATE),
+    )
+
+
+class ClaudeCodeFile:
     @staticmethod
     def is_named_in(value: str, resolved: Path) -> bool:
         return any(
-            part.casefold() == CLAUDE_DIRECTORY
+            part.casefold() in CLAUDE_CODE_NAMES
             for part in (*value.split("/"), *resolved.parts)
         )
 
@@ -334,7 +412,10 @@ def allow_decision(run: SkillScriptRun) -> str:
 def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     payload = HookPayload.parse(payload_text)
     project = Project.from_environment(environment)
-    if payload is None or project is None or not payload.is_bash_command:
+    user = User.from_environment(environment)
+    if payload is None or project is None or user is None:
+        return None
+    if not payload.is_bash_command:
         return None
     command = PlainCommand.parse(payload.command)
     if command is None:
@@ -342,7 +423,8 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     run = SkillScriptRun.from_words(command.words)
     if run is None or not project.vouches_for(run):
         return None
-    if run.has_a_hazardous_argument(ProtectedTree.of(project), payload.cwd):
+    places = ProtectedPlaces.of(project, user)
+    if run.has_a_hazardous_argument(places, payload.cwd):
         return None
     return allow_decision(run)
 

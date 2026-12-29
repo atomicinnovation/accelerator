@@ -78,7 +78,9 @@ class SkillProject:
         self.directory = base / "project"
         self.other_directory = base / "other-project"
         self.spaced_directory = base / "skill project"
+        self.home = base / "home"
         self.directory.mkdir()
+        self.home.mkdir()
         self.unsearchable: list[Path] = []
         self.alias = self.linked_alias(base / "alias")
 
@@ -110,6 +112,7 @@ class SkillProject:
             "other_project": self.other_directory,
             "spaced_project": self.spaced_directory,
             "alias": self.alias,
+            "home": self.home,
             "data_volume": self.data_volume_spelling,
         }
 
@@ -137,6 +140,12 @@ class SkillProject:
         link = Path(self.substitute(path))
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(self.substitute(target))
+        return link
+
+    def add_hardlink(self, path: str, target: str) -> Path:
+        link = Path(self.substitute(path))
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.hardlink_to(self.substitute(target))
         return link
 
     def add_directory(self, path: str) -> Path:
@@ -245,6 +254,7 @@ class Gate:
     def _environment(self, overrides: Mapping[str, str | None]) -> dict:
         environment = {
             "CLAUDE_PROJECT_DIR": str(self.project.directory),
+            "HOME": str(self.project.home),
             "SKILL_SCRIPT_GATE_RAISE": "1",
         }
         for name, value in overrides.items():

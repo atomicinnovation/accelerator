@@ -75,6 +75,7 @@ def test_the_registered_command_fails_open_without_the_gate_file(
     payload = gate.bash(f"python3 '{script}'", cwd=project)
     environment = {
         "CLAUDE_PROJECT_DIR": str(project),
+        "HOME": str(skill_project.home),
         "PATH": os.pathsep.join(
             [str(Path(sys.executable).parent), os.environ["PATH"]]
         ),

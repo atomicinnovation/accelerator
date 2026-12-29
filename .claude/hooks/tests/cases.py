@@ -35,6 +35,12 @@ class Link:
 
 
 @dataclass(frozen=True)
+class HardLink:
+    path: str
+    target: str
+
+
+@dataclass(frozen=True)
 class Directory:
     path: str
 
@@ -50,7 +56,7 @@ class Precondition(Enum):
     FIRMLINKED = "no firmlinked data volume"
 
 
-Step = Script | Link | Directory | Unsearchable
+Step = Script | Link | HardLink | Directory | Unsearchable
 
 
 @dataclass(frozen=True)
@@ -172,6 +178,9 @@ MALFORMED_INPUT = (
         "CLAUDE_PROJECT_DIR names a directory that does not exist",
         Change("environment", {"CLAUDE_PROJECT_DIR": "{project}/missing/.."}),
     ),
+    refused("HOME is unset", Change("environment", {"HOME": None})),
+    refused("HOME is empty", Change("environment", {"HOME": ""})),
+    refused("HOME is relative", Change("environment", {"HOME": "home"})),
     GateCase(
         name="an extra argument naming another skills root",
         layout=(
@@ -1164,6 +1173,108 @@ CLAUDE_DIRECTORY_LINK_NAMED = (
 )
 
 
+CLAUDE_CODE_FILE_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".mcp.json")
+
+
+NOTES_OUTSIDE = allowed_arguments(
+    "a Markdown file outside .claude", "--out={project}/meta/notes.md"
+)
+
+
+HOME_FILE_OUTSIDE = allowed_arguments(
+    "a file in the home directory outside .claude", "--out={home}/notes.json"
+)
+
+
+LINK_TO_PROJECT_CLAUDE_FILES = outside_beside(
+    "an argument outside .claude beside links to Claude Code's project files",
+    *(Script(f"{{project}}/{name}") for name in CLAUDE_CODE_FILE_NAMES),
+    *(
+        Link(f"{{project}}/out/link-{index}", f"{{project}}/{name}")
+        for index, name in enumerate(CLAUDE_CODE_FILE_NAMES)
+    ),
+    *(
+        HardLink(f"{{project}}/out/copy-{index}", f"{{project}}/{name}")
+        for index, name in enumerate(CLAUDE_CODE_FILE_NAMES)
+    ),
+)
+
+
+HOME_CLAUDE_FILES = outside_beside(
+    "an argument outside .claude beside the home directory's Claude Code files",
+    Script("{home}/.claude.json"),
+    Directory("{home}/.claude/agents"),
+    Link("{home}/out/state", "{home}/.claude.json"),
+    HardLink("{home}/out/state-copy", "{home}/.claude.json"),
+    Link("{home}/out/agents", "{home}/.claude/agents"),
+)
+
+
+CLAUDE_CODE_FILES = (
+    NOTES_OUTSIDE,
+    *(
+        refused_arguments(NOTES_OUTSIDE, f"{spelling} {where}", value)
+        for name in CLAUDE_CODE_FILE_NAMES
+        for spelling in (name, name.upper())
+        for where, value in {
+            "at the project's top": f"--out={{project}}/{spelling}",
+            "in a folder of the project": f"--out={{project}}/meta/{spelling}",
+            "named relatively": f"--out={spelling}",
+        }.items()
+    ),
+    LINK_TO_PROJECT_CLAUDE_FILES,
+    *(
+        refused_arguments(
+            LINK_TO_PROJECT_CLAUDE_FILES,
+            f"a symlink by another name to the project's {name}",
+            f"{{project}}/out/link-{index}",
+        )
+        for index, name in enumerate(CLAUDE_CODE_FILE_NAMES)
+    ),
+    *(
+        refused_arguments(
+            LINK_TO_PROJECT_CLAUDE_FILES,
+            f"a hard link by another name to the project's {name}",
+            f"{{project}}/out/copy-{index}",
+        )
+        for index, name in enumerate(CLAUDE_CODE_FILE_NAMES)
+    ),
+    HOME_FILE_OUTSIDE,
+    refused_arguments(
+        HOME_FILE_OUTSIDE,
+        "the home directory's .claude.json",
+        "--out={home}/.claude.json",
+    ),
+    refused_arguments(
+        HOME_FILE_OUTSIDE,
+        "the home directory's .claude.json spelt .CLAUDE.JSON",
+        "--out={home}/.CLAUDE.JSON",
+    ),
+    refused_arguments(
+        HOME_FILE_OUTSIDE,
+        "a file under the home directory's .claude",
+        "--out={home}/.claude/settings.json",
+    ),
+    HOME_CLAUDE_FILES,
+    refused_arguments(
+        HOME_CLAUDE_FILES,
+        "a symlink by another name to the home directory's .claude.json",
+        "{home}/out/state",
+    ),
+    refused_arguments(
+        HOME_CLAUDE_FILES,
+        "a hard link by another name to the home directory's .claude.json",
+        "{home}/out/state-copy",
+    ),
+    refused_arguments(
+        HOME_CLAUDE_FILES,
+        "a path through a symlink by another name into the home directory's "
+        ".claude",
+        "{home}/out/agents/planted.md",
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *DIRECT_RUN_ARGUMENTS,
     *CLAUDE_DIRECTORY_NAMED,
@@ -1172,6 +1283,7 @@ PROTECTED_TREE_ARGUMENTS = (
     *CLAUDE_DIRECTORY_IN_A_VALUE,
     *SELF_RUNNING_FILES,
     *CLAUDE_DIRECTORY_LINK_NAMED,
+    *CLAUDE_CODE_FILES,
 )
 
 
