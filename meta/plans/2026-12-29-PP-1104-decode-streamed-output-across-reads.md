@@ -835,3 +835,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_streamed_output.py::test_one_command_splitting_a_character_on_both_streams_keeps_each_whole`
   - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_character_split_on_both_streams`
+
+### D16: Bound invoke to its tested major version
+
+- **Decided in**: review; on 2026-12-29 the user decided, answering PR
+  #371's review, to declare `invoke>=3.0.3,<4`
+- **Status**: active
+- **Alternatives**:
+  - keep `invoke>=2.2.1` with no upper bound and rely on the boundary tests
+    to fail a bump
+  - pin invoke exactly
+- **Why**: the runner overrides invoke's internal `Runner.read_proc_output`,
+  so the floor is the locked version the fix was tested against and the
+  ceiling is the next major, where that internal may change.
+- **Cost**: moving to invoke 4 takes a deliberate edit of the bound.
+- **Enforced at**: `pyproject.toml` — `"invoke>=3.0.3,<4",`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_character_split_across_two_reads`

@@ -276,6 +276,10 @@ invoke's reads.
 - 2026-12-29: following the user's decision on the boundary input, the
   coordinator reworded the both-streams criterion the same way, as one
   command writing the boundary input on both stdout and stderr.
+- 2026-12-29: answering PR #371's review, the user decided to bound invoke
+  as `invoke>=3.0.3,<4`: the floor is the locked version the fix was tested
+  against, the ceiling the next major, since the fix overrides invoke's
+  internal `Runner.read_proc_output`.
 
 ## References
 
