@@ -186,3 +186,21 @@ def test_a_workspace_reached_through_a_symlink_is_followed(tmp_path, script):
 
     assert (real / "head/a.py").read_bytes() == b"x"
     assert refused == []
+
+
+def test_main_reports_each_refused_file(tmp_path, script, monkeypatch, capsys):
+    export = script("export_trees")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "head").symlink_to(elsewhere)
+    added = [{"filename": "a.py", "status": "added"}]
+    monkeypatch.setattr(export, "revisions", lambda repo, number: ("B", "H"))
+    monkeypatch.setattr(export, "pr_files", lambda repo, number: added)
+    monkeypatch.setattr(export, "gh_fetch", lambda repo: lambda ref, p: b"x")
+
+    export.main(["o/r", "7", str(workspace)])
+
+    assert "refused head/a.py: " in capsys.readouterr().err
+    assert list(elsewhere.iterdir()) == []
