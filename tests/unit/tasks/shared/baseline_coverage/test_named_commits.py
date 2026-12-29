@@ -2,6 +2,8 @@ import pytest
 
 from tasks.shared.baseline_coverage.errors import UnreadableNamedCommitError
 from tasks.shared.baseline_coverage.named_commits import (
+    FromArgument,
+    FromRecord,
     NamedCommit,
     OrdinaryChange,
     named_commit,
@@ -33,6 +35,26 @@ def test_a_named_commit_names_its_kind_reference_and_commit(kind):
     assert named_commit(
         kind, f"{_REFERENCE}={_COMMIT}", _inventory()
     ) == NamedCommit(kind=kind, reference=reference(_REFERENCE), commit=_COMMIT)
+
+
+def test_a_named_commit_from_an_argument_says_so():
+    named = named_commit(
+        OrdinaryChange.REMOVED, f"{_REFERENCE}={_COMMIT}", _inventory()
+    )
+
+    assert named.origin == FromArgument()
+
+
+def test_named_commits_making_the_same_claim_are_equal_whatever_their_origin():
+    claim = {
+        "kind": OrdinaryChange.REMOVED,
+        "reference": reference(_REFERENCE),
+        "commit": _COMMIT,
+    }
+
+    assert NamedCommit(**claim, origin=FromRecord("a record")) == NamedCommit(
+        **claim, origin=FromArgument()
+    )
 
 
 def test_a_reference_holding_an_equals_sign_splits_at_the_last_one():

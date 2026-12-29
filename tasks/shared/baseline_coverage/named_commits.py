@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from pathlib import PurePosixPath
 from typing import Final
@@ -29,10 +29,24 @@ class OrdinaryChange(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class FromArgument:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class FromRecord:
+    entry: str
+
+
+type NamedCommitOrigin = FromArgument | FromRecord
+
+
+@dataclass(frozen=True, slots=True)
 class NamedCommit:
     kind: OrdinaryChange
     reference: TestReference
     commit: CommitSha
+    origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)
 
 
 def named_commit(

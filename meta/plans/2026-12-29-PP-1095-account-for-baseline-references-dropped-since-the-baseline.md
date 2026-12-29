@@ -1094,3 +1094,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   change ledger's malformed entries. Phase 2 removes the field.
 - **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `    malformed: tuple[MalformedLedgerEntry, ...]`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_malformed_entry_and_a_run_not_read_are_carried_and_lose_coverage`
+
+### D5: A named commit's origin does not take part in its equality
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare the origin too, and match claims by a separate
+  key
+- **Why**: an argument and a record that make the same claim are the same
+  claim, and every existing constructor keeps working through the
+  argument default.
+- **Cost**: two named commits can be equal while saying different things
+  about where they came from.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_named_commits_making_the_same_claim_are_equal_whatever_their_origin`
