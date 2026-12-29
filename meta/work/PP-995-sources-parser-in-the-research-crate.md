@@ -130,12 +130,16 @@ space breaks a match.
   `## Sources` heading starts no second section. A deeper heading inside the
   section is an unread line.
 - A line is an **entry** when it reads `- [title](url) — ` followed by
-  text. The title is one or more characters and may itself hold brackets:
-  it ends at the last `](` for which the rest of the line still reads as an
-  entry, so a `](` later in the line, in the venue, does not end it. The
-  URL is one or more characters, none of them a `)` or whitespace. The tier text is the text up to the next ` — ` or the end of the
-  line, taken exactly, with no trimming. Anything after that ` — ` is the
-  venue, which may itself contain ` — `; nothing after it means no venue.
+  text. The title is one or more characters and may itself hold brackets,
+  so a line may hold several `](` from which the rest still reads as an
+  entry. The title ends at the last of them whose tier text parses. If none
+  has tier text that parses, it ends at the first of them. A link in the
+  venue therefore does not end the title, whether the tier is parsed or
+  rejected, unless tier text that parses follows that link. The
+  URL is one or more characters, none of them a `)` or whitespace. The tier
+  text is the text up to the next ` — ` or the end of the line, taken
+  exactly, with no trimming. Anything after that ` — ` is the venue, which
+  may itself contain ` — `; nothing after it means no venue.
 - A line is a **block line** when it reads two spaces, `- `, a key, `: `,
   and a value. The key is a lowercase letter followed by any number of
   lowercase letters, digits, and underscores (`[a-z][a-z0-9_]*`), and ends
@@ -274,6 +278,12 @@ space breaks a match.
 - [ ] Given `- [T](https://a.example/) — tier-2 — see [x](https://b.example/)`,
       then one entry is returned with title `T`, URL `https://a.example/`,
       and venue `see [x](https://b.example/)`.
+- [ ] Given
+      `- [T](https://a.example/) — tier-2 — see [x](https://b.example/) — p. 4`,
+      then one entry is returned with title `T`, URL `https://a.example/`,
+      base `tier-2`, and venue `see [x](https://b.example/) — p. 4`; given
+      the same line with `tier-4`, then the entry differs only in carrying
+      `tier-4` as written in place of a parsed tier.
 - [ ] Given a document with CRLF line endings holding a Sources section of
       two entries, a block line, and a line of prose, then its entries,
       unread lines, section state, and line span equal those of the same
@@ -467,6 +477,11 @@ implementation of both to compare against.
   the line span cuts the text around the section with `split` alone and
   no longer removes it. PP-1000, the only consumer, renders the structured
   Sources in place, and no other story needs the section gone.
+- Decided with the author on 2026-12-29, after the second review of
+  PR #262: tier text decides where a title ends. The last `](` whose tier
+  text parses ends it, and the first `](` that reads as an entry ends it
+  when none does. The earlier rule, the last `](` that reads as an entry,
+  took a link in the venue for the entry's own.
 
 ## References
 
