@@ -1,13 +1,13 @@
 ---
 type: "codebase-research"
-id: "2026-12-29-draft-8te7rb-where-the-skill-script-gate-and-its-tests-live"
+id: "2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live"
 title: "Where the skill script gate and its tests can live"
 date: "2026-12-29T00:22:20+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-8te7rb"
-parent: "work-item:draft-8te7rb"
+work_item_id: "PP-1098"
+parent: "work-item:PP-1098"
 topic: "Where the skill script gate and its tests can live"
 tags: ["research", "codebase", "hooks", "permissions", "skills", "test-lanes", "python"]
 revision: "ec6b560bbfa7d800ca768bfdf05ac2210593c88a"
@@ -27,7 +27,7 @@ schema_version: 1
 
 ## Research Question
 
-For draft-8te7rb, where can the project-settings `PreToolUse` gate
+For PP-1098, where can the project-settings `PreToolUse` gate
 (`.claude/hooks/skill_script_gate.py`) and its tests live, given the root
 `CLAUDE.md` rules: the closed "surviving thin shell" set, pytest importlib
 conventions, and which test lanes run what? Can an existing lane run the

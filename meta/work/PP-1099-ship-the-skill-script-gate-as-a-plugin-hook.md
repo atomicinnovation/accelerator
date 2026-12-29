@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-hc80jz"
+id: "PP-1099"
+external_id: "PP-1099"
+aliases: ["draft-hc80jz"]
 title: "Ship the Skill Script Gate as a Plugin Hook"
 date: "2026-12-28T23:37:33+00:00"
 author: "Toby Clemson"
@@ -8,14 +10,14 @@ producer: "create-work-item"
 status: "draft"
 kind: "story"
 priority: "medium"
-blocked_by: ["work-item:draft-8te7rb"]
+blocked_by: ["work-item:PP-1098"]
 relates_to: ["work-item:PP-916", "work-item:PP-1087", "work-item:PP-1088", "work-item:PP-1089", "work-item:PP-1090", "work-item:PP-1091"]
 tags: ["permissions", "skills", "hooks"]
 last_updated: "2026-12-28T23:37:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-hc80jz: Ship the Skill Script Gate as a Plugin Hook
+# PP-1099: Ship the Skill Script Gate as a Plugin Hook
 
 **Kind**: Story
 **Status**: Draft
@@ -36,7 +38,7 @@ with the same rules as the project-settings gate.
 
 ## Context
 
-The project-settings gate (draft-8te7rb) covers only this repository's local
+The project-settings gate (PP-1098) covers only this repository's local
 skills in `.claude/skills/`. The orchestration skills are planned to move into
 the plugin, where a skill's `allowed-tools` grant still lapses after the
 invoking turn. Plugins cannot ship `permissions.allow`. The 2026-12-28
@@ -82,7 +84,7 @@ from the plugin reverses that stance.
 
 ## Dependencies
 
-- Blocked by: draft-8te7rb (the project-settings gate and its rules).
+- Blocked by: PP-1098 (the project-settings gate and its rules).
 - Blocked by: the move of the orchestration skills into the plugin.
 
 ## Assumptions
@@ -106,4 +108,4 @@ from the plugin reverses that stance.
 ## References
 
 - Research: `~/.local/share/accelerator/coordinator/skill-design/grant-scope-research.md`
-- Related: draft-8te7rb, PP-916, PP-1087, PP-1088, PP-1089, PP-1090, PP-1091
+- Related: PP-1098, PP-916, PP-1087, PP-1088, PP-1089, PP-1090, PP-1091

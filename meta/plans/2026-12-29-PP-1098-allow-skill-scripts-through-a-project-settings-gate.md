@@ -1,14 +1,14 @@
 ---
 type: "plan"
-id: "2026-12-29-draft-8te7rb-allow-skill-scripts-through-a-project-settings-gate"
+id: "2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate"
 title: "Allow Skill Scripts Through a Project-Settings PreToolUse Gate Implementation Plan"
 date: "2026-12-29T00:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "draft"
-work_item_id: "work-item:draft-8te7rb"
-parent: "work-item:draft-8te7rb"
-derived_from: ["codebase-research:2026-12-29-draft-8te7rb-where-the-skill-script-gate-and-its-tests-live"]
+work_item_id: "work-item:PP-1098"
+parent: "work-item:PP-1098"
+derived_from: ["codebase-research:2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live"]
 tags: ["permissions", "skills", "hooks", "python", "testing"]
 revision: "2158a381e24bf232ba1c1502a29e9bdbc3dab19f"
 repository: "accelerator"
@@ -37,7 +37,7 @@ interpreter and a Python 3.9 interpreter run as `-I -S`.
 ## Current State Analysis
 
 These facts come from the codebase research document
-`meta/research/codebase/2026-12-29-draft-8te7rb-where-the-skill-script-gate-and-its-tests-live.md`.
+`meta/research/codebase/2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live.md`.
 
 - No `.claude/settings.json` and no `.claude/hooks/` exist. `.gitignore:15-16`
   ignores only `.claude/scheduled_tasks.lock` and
@@ -81,7 +81,7 @@ These facts come from the codebase research document
 
 - `.claude/hooks/skill_script_gate.py` implements Requirements 2 to 5 of the
   work item
-  `meta/work/drafts/draft-8te7rb-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`.
+  `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`.
   Two things are stricter than Requirement 2 states:
   - inside-`.claude/` is decided by file identity;
   - any `.claude` path component is refused.
@@ -131,7 +131,7 @@ bare `mise run`.
 - No new mise task, test lane, CI job or CI matrix entry.
 - No change to the mise `python` pin.
 - No change to any skill's `allowed-tools`.
-- No plugin-level gate in `hooks/hooks.json`; that is work item draft-hc80jz.
+- No plugin-level gate in `hooks/hooks.json`; that is work item PP-1099.
 - No coverage of `diagram-kit`'s `node --test` command, `accelerator` CLI
   commands, auto mode or managed policy.
 - No committed probe harness; the headless probes are run by hand.
@@ -212,7 +212,7 @@ named `GateCase` records:
 
 Every gate decision is a `GateCase`. Only the registration, contributor-rule
 and runtime tests sit outside the table. The cases are the specification
-that draft-hc80jz ports to the plugin gate. This directory is deleted once
+that PP-1099 ports to the plugin gate. This directory is deleted once
 the plugin gate's tests cover every `GateCase`.
 
 Tests come first in every phase. A refusal test only demands code when the
@@ -249,12 +249,15 @@ interpreter forms, and the "allowed-tools unchanged" baseline exists.
 
 #### Automated Verification:
 
-- [ ] `grep -c 'Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/\*)' .claude/skills/explore-pr/SKILL.md`
+- [x] `grep -c 'Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/\*)' .claude/skills/explore-pr/SKILL.md`
   prints 1.
 
 #### Manual Verification:
 
-- [ ] `jj log` shows the item's commits on top of the PP-1097 merge.
+- [x] `jj log` shows the item's commits on top of the PP-1097 merge.
+
+Done 2026-12-29: rebased onto `main@origin` at `67616a3f`, which
+contains the PP-1097 merge (PR #363), with no conflicts.
 
 ---
 
@@ -336,7 +339,7 @@ Requirement 5.
 **Directory**: `tests/unit/tasks/skill_script_gate/`, with no `__init__.py`.
 This directory sits in the invoke-tasks lane by design: it is the only
 existing lane that runs in `default` and CI. It is deleted once the plugin
-gate's tests (draft-hc80jz) cover every `GateCase`.
+gate's tests (PP-1099) cover every `GateCase`.
 
 **File**: `tests/unit/tasks/skill_script_gate/conftest.py`
 
@@ -1039,15 +1042,15 @@ None. `.claude/settings.json` is new. A contributor's
 
 ## References
 
-- Work item: `meta/work/drafts/draft-8te7rb-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`
-- Work item review: `meta/reviews/work/draft-8te7rb-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1.md`
-- Codebase research: `meta/research/codebase/2026-12-29-draft-8te7rb-where-the-skill-script-gate-and-its-tests-live.md`
-- Plan review: `meta/reviews/plans/2026-12-29-draft-8te7rb-allow-skill-scripts-through-a-project-settings-gate-review-1.md`
+- Work item: `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`
+- Work item review: `meta/reviews/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1.md`
+- Codebase research: `meta/research/codebase/2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live.md`
+- Plan review: `meta/reviews/plans/2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-1.md`
 - External research note (grant-scope probes and the reference gate):
   `~/.local/share/accelerator/coordinator/skill-design/grant-scope-research.md`
 - Pass-back questions note:
   `~/.local/share/accelerator/coordinator/skill-design/gate-plan-questions.md`
-- Follow-up work item: `meta/work/drafts/draft-hc80jz-ship-the-skill-script-gate-as-a-plugin-hook.md`
+- Follow-up work item: `meta/work/PP-1099-ship-the-skill-script-gate-as-a-plugin-hook.md`
 - Merged pull request: PP-1097, PR #363 (merge commit `53b6f803`)
 - Nested ruff config precedent: `.claude/skills/explore-pr/ruff.toml`
 - Hand-run headless probe precedent: `tasks/probe/claude_permissions.py`

@@ -1,12 +1,12 @@
 ---
 type: "plan-review"
-id: "2026-12-29-draft-8te7rb-allow-skill-scripts-through-a-project-settings-gate-review-1"
+id: "2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate-review-1"
 title: "Plan Review: Allow Skill Scripts Through a Project-Settings PreToolUse Gate Implementation Plan"
 date: "2026-12-29T00:40:41+00:00"
 author: "Toby Clemson"
 producer: "review-plan"
 status: "complete"
-target: "plan:2026-12-29-draft-8te7rb-allow-skill-scripts-through-a-project-settings-gate"
+target: "plan:2026-12-29-PP-1098-allow-skill-scripts-through-a-project-settings-gate"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "security", "standards", "portability"]

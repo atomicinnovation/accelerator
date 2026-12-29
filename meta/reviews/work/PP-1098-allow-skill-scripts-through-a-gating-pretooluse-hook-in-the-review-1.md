@@ -1,13 +1,13 @@
 ---
 type: "work-item-review"
-id: "draft-8te7rb-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1"
+id: "PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the-review-1"
 title: "Work Item Review: Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Settings"
 date: "2026-12-28T23:42:13+00:00"
 author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
-target: "work-item:draft-8te7rb"
-work_item_id: "draft-8te7rb"
+target: "work-item:PP-1098"
+work_item_id: "PP-1098"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
@@ -46,7 +46,7 @@ gate depends on are not recorded as a dependency.
   are probes, and the permission mode for each probe. The control does not
   cover the subagent probe. The deny and ask probes cannot tell an override
   from a silent gate.
-- **What carries over to draft-hc80jz** (flagged by: scope, dependency,
+- **What carries over to PP-1099** (flagged by: scope, dependency,
   completeness) — It is not stated whether the follow-up reuses the
   specification, the tests or the code.
 - **Frontmatter links** (flagged by: completeness, dependency) — PP-129 is
@@ -98,7 +98,7 @@ gate depends on are not recorded as a dependency.
 - 🔵 **Completeness**: Requirements 1 and 5 and the direct form have no
   criterion (Acceptance Criteria)
 - 🔵 **Dependency**: Merge ordering with PP-1097 is ambiguous (Dependencies)
-- 🔵 **Dependency**: The artefact handed to draft-hc80jz is not identified
+- 🔵 **Dependency**: The artefact handed to PP-1099 is not identified
   (Dependencies)
 - 🔵 **Dependency**: The probes need an authenticated Claude Code and the
   model service (Acceptance Criteria)
@@ -162,7 +162,7 @@ gate depends on are not recorded as a dependency.
 2. **Record Claude Code as an external dependency, with the behaviours the
    gate relies on** (addresses: Claude Code dependency, probe credentials)
 3. **State the merge ordering with PP-1097 and the artefact handed to
-   draft-hc80jz** (addresses: merge ordering, hand-off, follow-up reuse)
+   PP-1099** (addresses: merge ordering, hand-off, follow-up reuse)
 4. **Name the gate file and say how it receives its root. Tighten the
    referents in Requirements 2, 4 and 8.** (addresses: root, file location,
    interpreter spelling, unreadable file, rule location)

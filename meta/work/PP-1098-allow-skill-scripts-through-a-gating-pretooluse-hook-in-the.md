@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-8te7rb"
+id: "PP-1098"
+external_id: "PP-1098"
+aliases: ["draft-8te7rb"]
 title: "Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Settings"
 date: "2026-12-28T23:36:56+00:00"
 author: "Toby Clemson"
@@ -8,14 +10,14 @@ producer: "create-work-item"
 status: "ready"
 kind: "story"
 priority: "medium"
-blocks: ["work-item:draft-hc80jz"]
+blocks: ["work-item:PP-1099"]
 relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010"]
 tags: ["permissions", "skills", "hooks"]
 last_updated: "2026-12-29T00:17:13+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-8te7rb: Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Settings
+# PP-1098: Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Settings
 
 **Kind**: Story
 **Status**: Ready
@@ -356,7 +358,7 @@ None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
   "unchanged `allowed-tools`" is PP-1097's merged version. PP-1097 is not in
   the frontmatter, because its work item is not yet on `main`, and the link
   is added when it merges.
-- Blocks: draft-hc80jz (ship the skill script gate as a plugin hook). That
+- Blocks: PP-1099 (ship the skill script gate as a plugin hook). That
   item takes Requirements 2 to 4 as its specification and ports the gate's
   test cases, both the allowed and the hostile ones. It does not reuse the
   Python code, because the plugin gate is a `cli/` Rust sub-binary.
