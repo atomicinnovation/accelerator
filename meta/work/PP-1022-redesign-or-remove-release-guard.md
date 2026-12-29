@@ -652,7 +652,9 @@ arms complete.
       sides. The median path ends at the macOS unit tests on both sides
       in ubuntu's fast class: 1272 s before, 1539 s after. In the slow
       class it is 785 s before, ending at the macOS integration tests,
-      and 986.5 s over the 2 runs after, too thin to judge. In the
+      and 986.5 s over the 2 runs after, too thin to judge. In macOS's
+      one class, which is every run, it is 1115.5 s before and 1503.5 s
+      after, ending at the macOS unit tests on both sides. In the
       judged classes `test-integration`'s after median stays below the
       slowest required job outside it: ubuntu fast 260 s against
       `Run unit tests (ubuntu-latest)`'s 847 s, and macOS 608 s against
@@ -685,7 +687,10 @@ arms complete.
       PP-1095's research: this note first said all 312 were removed or
       renamed by ordinary commits. In fact 16 CI-change commits dropped
       304 of them, 3 ordinary commits dropped 7, and 1, a
-      `test:unit:frontend` name, is a misread in the CI log. On the
+      `test:unit:frontend` name, is a misread in the CI log. The
+      research is
+      `meta/research/codebase/2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline.md`,
+      which lands with PP-1095's change. On the
       user's decision of 2026-12-28 (option A), PP-1095 records
       them or moves the baseline forward, so the tool can report
       `holds`. No pull-request run on a post-merge base had run yet.
@@ -715,11 +720,24 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open only on the merge-to-prerelease comparison. That comparison
-      needs 8 qualifying `main` runs after the merge that each cut a
-      prerelease, and only 3 have so far.
+      Open on the merge-to-prerelease comparison, and on two readings
+      that wait on the user. The merge-to-prerelease comparison needs 8
+      qualifying `main` runs after the merge that each cut a prerelease,
+      and only 3 have so far. The first three post-merge prereleases,
+      each judged against the 22 s falsifier on the separately timed
+      release-path work, do not fire it: prerelease 1
+      (`v1.24.0-pre.146`) read at most 15.6 s as defined, from
+      block-buffered log lines (22.6 s measured as 5.6 was, a window
+      that also holds work there before the change; see the ledger);
+      prerelease 2 (`v1.24.0-pre.147`), the first with the success lines
+      flushed and so timed exactly, took 5.6 s as defined (13.9 s
+      measured as 5.6 was), and prerelease 3 (`v1.24.0-pre.148`) 4.6 s
+      (12.9 s), every new release-path check passing in all three.
+
       The pull-request comparison is recorded on 2026-12-29 in
-      `release-guard-canary-ubuntu`'s notes:
+      `release-guard-canary-ubuntu`'s notes. On the user's decision 1
+      below, its before side is the fresh baseline rather than the 8
+      runs before merge this criterion names.
       - 2026-12-29 (UTC): the user decided that the before side is the
         12-run fresh baseline, with PR #358's own run 52288254054 left
         out (option B). The user signed off on the result: "the change
@@ -749,16 +767,13 @@ arms complete.
         because the net effect is a large saving, about 80 s per run in
         ubuntu's fast class and 179 s on macOS. Follow-up items for the
         unit-test optimisations are being raised.
-      The first three post-merge
-      prereleases, each judged against the 22 s falsifier on the
-      separately timed release-path work, do not fire it: prerelease 1
-      (`v1.24.0-pre.146`) read at most 15.6 s as defined, from
-      block-buffered log lines (22.6 s measured as 5.6 was, a window
-      that also holds work there before the change; see the ledger);
-      prerelease 2 (`v1.24.0-pre.147`), the first with the success
-      lines flushed and so timed exactly, took 5.6 s as defined (13.9 s
-      measured as 5.6 was), and prerelease 3 (`v1.24.0-pre.148`) 4.6 s
-      (12.9 s), every new release-path check passing in all three.
+      - Waiting on the user, two readings. First, whether four flagged
+        macOS tasks the regression analysis does not cover are noise:
+        `test:e2e:visualiser`, `test:integration:visualiser`,
+        `test:unit:frontend` and `build:frontend`, each with the same
+        test count on both sides. Second, whether #358's own 284 added
+        tests, about 21 s on ubuntu and 30 s on macOS, are a shortfall,
+        since neither decision 2 nor 2b names them.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.

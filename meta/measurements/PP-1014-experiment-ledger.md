@@ -877,12 +877,16 @@ Notes:
   comparison stays open. It needs 8 qualifying `main` runs after the
   merge that each cut a prerelease, and only 3 have so far. The 22 s
   falsifier over those three does not fire
-- **Status**: open, on the merge-to-prerelease comparison only. The
-  user's decisions of 2026-12-26, the user's final approval of
-  2026-12-27, the user's approval of PR #358 for merge of 2026-12-28 and
-  the user's decisions of 2026-12-29 on the pull-request comparison are
-  recorded in the design note below. The experiment's verdict is
-  recorded; the pull request is Phase 7 of the PP-1022 plan
+- **Status**: open, on the merge-to-prerelease comparison and on two
+  readings that wait on the user (see "Post-merge, the pull-request
+  comparison" below): whether four flagged macOS tasks the regression
+  analysis does not cover are noise, and whether #358's own added-test
+  time is a shortfall. The user's decisions of 2026-12-26, the user's
+  final approval of 2026-12-27, the user's approval of PR #358 for merge
+  of 2026-12-28 and the user's decisions of 2026-12-29 on the
+  pull-request comparison are recorded in the design note below. The
+  experiment's verdict is recorded; the pull request is Phase 7 of the
+  PP-1022 plan
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 
@@ -1297,7 +1301,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   Corrected on 2026-12-29 (UTC), from PP-1095's research: not all 312
   came from ordinary commits. 16 CI-change commits dropped 304 of them,
   3 ordinary commits dropped 7, and 1, a `test:unit:frontend` name, is a
-  misread in the CI log.
+  misread in the CI log. The research is
+  `meta/research/codebase/2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline.md`,
+  which lands with PP-1095's change.
 - 2026-12-28 (UTC): the user decided to accept the stand-in evidence
   for the asset-scan criterion (option A): the same 135 asset names on
   both releases, the scan's code path unchanged by PR #358, and no
@@ -1818,15 +1824,15 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   8 added as replacements to a scratch copy of the gate change entry,
   the same runs report 312 missing references, none of them in this
   item's lane or renamed by PR #358, all dropped since the inventory's
-  baseline commit `5682cc35`, and the run names none of them. This note first said all 312 were removed
-  or renamed by ordinary commits. Corrected on 2026-12-29 (UTC), from
-  PP-1095's research: 16 CI-change commits dropped 304 of them, 3
-  ordinary commits dropped 7, and 1, a `test:unit:frontend` name, is a
-  misread in the CI log. No pull-request run of `main.yml` had
-  started after the merge, so no run on a post-merge pull-request base
-  is counted yet. On the user's decision of 2026-12-28 (option A) the
-  gate change entry now lists the 8 renames; re-run over the same three
-  runs, the tool reports `Coverage: lost (missing references 312,
+  baseline commit `5682cc35`, and the run names none of them. This note
+  first said all 312 were removed or renamed by ordinary commits.
+  Corrected on 2026-12-29 (UTC), from PP-1095's research: 16 CI-change
+  commits dropped 304 of them, 3 ordinary commits dropped 7, and 1, a
+  `test:unit:frontend` name, is a misread in the CI log. No pull-request
+  run of `main.yml` had started after the merge, so no run on a
+  post-merge pull-request base is counted yet. On the user's decision of
+  2026-12-28 (option A) the gate change entry now lists the 8 renames;
+  re-run over the same three runs, the tool reports `Coverage: lost (missing references 312,
   missing checks 0, fallen lane counts 0, malformed entries 0, runs not
   read 0)`, and none of the 312 is in the release-guard lane or was
   removed or renamed by PR #358 (none was on `main` just before the merge
@@ -1873,7 +1879,10 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
       also ending at the macOS unit tests.
     - slow: 785 s before, ending at the macOS integration tests; 986.5 s
       over the 2 runs after, too thin.
-    - every run: 1115.5 s before, 1503.5 s after.
+    - every run, which is also macOS's one class: 1115.5 s before and
+      1503.5 s after, each the mean of two runs ending at the macOS unit
+      tests.
+
     The path rose with the macOS unit job's `test:unit:tasks` (below),
     not with the job under test. `test-integration` ends the path only
     in the re-run attempt 52357375576/4.
@@ -1889,25 +1898,31 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     2 of 2026-12-29. The figures come from the regression analysis of
     2026-12-29, which read the saved logs, the runners' summary lines,
     per-test times from the `pytest -v` timestamps, and the tests
-    collected at each merge on `main`:
+    collected at each merge on `main`. That analysis is not committed;
+    this item carries its figures. `measure:compare-ci` reports each
+    class's verdict as "rejected" on these task regressions, and each
+    is judged below:
     - ubuntu `test:unit:tasks`, fast class: 698.86 s to 792.59 s, with
-      11,980 tests before and 13,077 after. About 76 s of the 94 s rise
-      is tests added by other pull requests (#357 +281, #361 +64, #347
-      +31 and others) and #358's own +284. The other old tests got about
-      21 s faster. About 45 s is the existing `test_rust_cache_workflow.py`
-      cases, made about 60% slower by #358's new rust-cache rules: the
-      shortfall below. In the slow class the per-test time is flat (80.4
-      to 81.0 ms).
+      11,980 tests before and 13,077 after, a median rise of 94 s. The
+      summed per-test times rise by about 100 s, and split three ways.
+      About 76 s is added tests. About 55 s of that is other pull
+      requests' tests (#357 +281, #361 +64, #347 +31 and others), and
+      about 21 s is #358's own +284 (see the shortfall below). About
+      45 s is the existing `test_rust_cache_workflow.py` cases, made
+      about 60% slower by #358's new rust-cache rules: the shortfall
+      below. The other old tests got about 21 s faster. In the slow
+      class the per-test time is flat (80.4 to 81.0 ms).
     - ubuntu and macOS `test:unit:design-automation`: 10.96 s to 41.52 s
       on ubuntu and 11.76 s to 52.19 s on macOS, with 118 tests before
       and 231 after. This is growth from #345, #350, #351 and #354, the
       daemon flake work. Their 36 new top-level tests wait in real time,
       62 s summed. Not a shortfall.
-    - ubuntu `test:unit:frontend-licenses`: 21.65 s to 25.36 s, with the
-      same 4 tests and the frontend unchanged. The cause is contention:
-      the longer design-automation lane now spans its whole window. The
-      after median is inside the before range of 19.1–26.0 s. Not a
-      shortfall.
+    - ubuntu and macOS `test:unit:frontend-licenses`: 21.65 s to
+      25.36 s on ubuntu and 19.30 s to 23.03 s on macOS, with the same 4
+      tests and the frontend unchanged. The cause is contention: the
+      longer design-automation lane now spans its whole window. Each
+      after median is inside its before range, 19.1–26.0 s on ubuntu
+      and 13.2–37.2 s on macOS. Not a shortfall.
     - ubuntu `deps:install:docs-playwright`: 23.03 s to 25.90 s in the
       fast class, 21.17 s to 20.48 s in the slow. Every run makes the
       same downloads, so this is network variance. One after run fetched
@@ -1915,7 +1930,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     - macOS `test:unit:tasks`: 1240.4 s to 1468.9 s, with 12,336 tests
       before and 13,077 after. It carries the unit job from 1309 s to
       1541 s, above the before side's 1511 s maximum. About 100 s is
-      added tests. About 101 s is old tests made slower:
+      added tests, about 30 s of them #358's own. About 101 s is old
+      tests made slower:
       `test_rust_cache_workflow.py` +67 s (#358, the shortfall below)
       and `ci_experiment/test_vcs.py` +24 s (#357's measured-lane
       trailers). The rest is pooled-macOS variance.
@@ -1926,15 +1942,18 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
       sides), `test:integration:eval-fixtures` (34.9 s to 46.7 s, 193
       both) and `test:integration:design-automation` (104.2 s to
       120.3 s, 39 both). No commit in the window touches their tests or
-      their subject code. The rise is a step inside the after side, in
-      #362 to #366, which change only `meta/` and `.claude/skills/`. It
+      their subject code. The rise is a step inside the after side:
+      hooks from #362 on, eval-fixtures from #363 on. #362 to #366
+      change only records, state and agent instructions (`meta/`,
+      `.accelerator/state/`, `.claude/skills/` and, in #365,
+      `CLAUDE.md`). It
       shows in start-up before pytest as well as in pytest. The cause is
       runner and scheduling contention, and two of the slow after runs
       had the slowest macOS speed probes. Not shortfalls.
     - Not in the regression analysis, so checked against test counts
       here from the same saved logs. In each the test count is the same
-      on both sides, and every after value lies inside the before
-      side's range:
+      on both sides, every after median lies inside the before range,
+      and every after value is at or below the before side's maximum:
       - macOS `test:e2e:visualiser`: 225.4 s to 255.6 s, 355 tests
       - macOS `test:integration:visualiser`: 210.3 s to 229.2 s, 146
         tests
@@ -1950,10 +1969,16 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     1.2 s slower on ubuntu and 1.7 s slower on macOS. That is about
     +45 s per run in ubuntu's fast class and +67 s on macOS. Every case
     re-parses and re-walks every task module, and #358's rules added
-    more of that work to each case. The revert this shortfall calls for is declined by the
-    user's decision, because the net effect is a large saving: about
-    80 s per run in ubuntu's fast class and 179 s on macOS. Follow-up
-    items for the unit-test optimisations are being raised.
+    more of that work to each case. The user declined the revert this
+    shortfall calls for, because the net effect is a large saving:
+    about 80 s per run in ubuntu's fast class and 179 s on macOS.
+    Follow-up items for the unit-test optimisations are being raised.
+  - Awaiting the user's decision: #358's own 284 added tests cost about
+    21 s per run in ubuntu's fast class and about 30 s on macOS.
+    Decision 2 exempts other pull requests' test growth, and decision
+    2b names only the slowdown of the existing rust-cache tests, so
+    neither covers this time. Whether it is a shortfall, or falls under
+    decision 2b, waits on the user.
   - The merge-to-prerelease comparison stays open. It needs 8 qualifying
     `main` runs after the merge that each cut a prerelease, and only 3
     have so far (`v1.24.0-pre.146` to `-148`).
@@ -2188,11 +2213,13 @@ Notes:
   on 2026-12-29. The merge-to-prerelease comparison stays open. It needs
   8 qualifying `main` runs after the merge that each cut a prerelease,
   and only 3 have so far
-- **Status**: open, on the merge-to-prerelease comparison only. The
-  experiment's verdict is recorded, with the user's decision of
-  2026-12-28 on the three task regressions, and so is the pull-request
-  comparison, with the user's decisions of 2026-12-29 (notes below).
-  The pull request is Phase 7 of the PP-1022 plan
+- **Status**: open, on the merge-to-prerelease comparison and on the two
+  readings that wait on the user, recorded in
+  `release-guard-canary-ubuntu`'s "Post-merge, the pull-request
+  comparison" item. The experiment's verdict is recorded, with the
+  user's decision of 2026-12-28 on the three task regressions, and so is
+  the pull-request comparison, with the user's decisions of 2026-12-29
+  (notes below). The pull request is Phase 7 of the PP-1022 plan
 
 Notes:
 

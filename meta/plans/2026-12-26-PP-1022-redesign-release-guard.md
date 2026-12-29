@@ -2580,10 +2580,14 @@ first run.
         own slowdown of the existing rust-cache rule tests, and the
         user declined its revert (D46). Recorded in
         `release-guard-canary-ubuntu`'s notes in the ledger.
-      - Open: `measure:check-coverage`, waiting on PP-1095, and the
-        merge-to-prerelease comparison. That comparison needs 8
-        qualifying `main` runs after the merge that each cut a
-        prerelease, and only 3 have so far.
+      - Open: `measure:check-coverage`, waiting on PP-1095; the
+        merge-to-prerelease comparison, which needs 8 qualifying `main`
+        runs after the merge that each cut a prerelease, and only 3
+        have so far; and two readings that wait on the user, recorded
+        in the ledger: whether four flagged macOS tasks the regression
+        analysis does not cover are noise, and whether #358's own
+        added-test time, about 21 s on ubuntu and 30 s on macOS, is a
+        shortfall.
 
 ### Success Criteria
 
@@ -3164,7 +3168,6 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: pass all 312 as `--removed` or `--renamed` arguments in PP-1022's run; close the criterion on the 312 being unrelated
 - **Why**: every gate change would meet the same 312, and more with each ordinary commit, so recording them or moving the baseline belongs to the coverage tooling, not to one gate change.
-- **Corrected**: on 2026-12-29 (UTC), from PP-1095's research, not all 312 are ordinary: 16 CI-change commits dropped 304 of them, 3 ordinary commits dropped 7, and 1, a `test:unit:frontend` name, is a misread in the CI log.
 - **Cost**: PP-1022's `measure:check-coverage` criterion stays open until PP-1095 lands, as well as until a pull-request run on a post-merge base is counted.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Open, waiting on PP-1095`
 - **Pinned by**: none: a work item record
@@ -3205,7 +3208,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: count every task the comparison flags as a regression; set the flagged tasks aside as runner noise without checking them
 - **Why**: the regression analysis of 2026-12-29 traced each rise. Some are other pull requests' test growth, such as `test:unit:design-automation` and `test:integration:entrypoint`. Some are contention or noise: `test:unit:frontend-licenses`, `deps:install:docs-playwright`, and macOS's `test:integration:hooks`, `test:integration:eval-fixtures` and `test:integration:design-automation`. None of these is a shortfall.
-- **Cost**: four flagged macOS tasks the analysis did not cover (`test:e2e:visualiser`, `test:integration:visualiser`, `test:unit:frontend` and `build:frontend`) are checked in the ledger, with the same test counts on both sides. Whether they are noise waits on the user's confirmation.
+- **Cost**: each rise's cause rests on an analysis that is not committed; the ledger item carries its figures.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Task regressions, checked against test counts`
 - **Pinned by**: none: a ledger record
 
@@ -3218,3 +3221,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the unit job keeps the slowdown until the follow-up items for the unit-test optimisations land.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Shortfall, on the user's decision 2b of 2026-12-29`
 - **Pinned by**: none: a ledger record
+
+### D47: Correct D41's premise
+
+- **Decided in**: plan (a correction of D41's premise on 2026-12-29, not a new user decision, from PP-1095's research, `meta/research/codebase/2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline.md`, which lands with PP-1095's change)
+- **Status**: active
+- **Alternatives**: edit D41 in place
+- **Why**: not all 312 are ordinary. 16 CI-change commits dropped 304 of them, 3 ordinary commits dropped 7, and 1, a `test:unit:frontend` name, is a misread in the CI log. None of them is in the release-guard lane or from PR #358. D41 is not revisited here: how the CI-change removals are accounted for is the question PP-1095 puts to the user.
+- **Cost**: D41's title and Why keep their original wording, which this entry corrects.
+- **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Corrected on 2026-12-29 (UTC), from`
+- **Pinned by**: none: a work item record
