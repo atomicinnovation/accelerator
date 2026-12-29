@@ -337,7 +337,7 @@ about 10.8 s (9.8 + <1).
 - `tests/unit/tasks/test_cargo_and_node_lanes.py`, first:
   `test_the_unit_design_automation_lane_refuses_fewer_suites_than_its_floor`
   (a fake playwright root with one suite fewer than the floor), and
-  `test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`
+  `test_the_unit_design_automation_suite_floor_counts_every_suite_file`
   (`unit._EXPECTED_DESIGN_AUTOMATION_SUITES == len(_UNIT_SUITES)`), which
   goes red at the split.
 - `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_SUITES` 17 → 19.
@@ -850,7 +850,7 @@ split (17 → 21) and the case floor stays at 231.
   hand" to "equal to the suites in the tree": adding a suite file means
   bumping the floor in the same change.
 - **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `so the suite floor equals the number of suite files in the tree.`
-- **Pinned by**: none until Phase 2 adds the test
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
 
 ### D6: Start every suite file the lane discovers at once
 

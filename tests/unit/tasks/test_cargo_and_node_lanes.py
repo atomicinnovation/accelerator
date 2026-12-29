@@ -702,6 +702,25 @@ def test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once(
     )
 
 
+def test_the_unit_design_automation_lane_refuses_fewer_suites_than_its_floor(
+    context, monkeypatch, tmp_path
+):
+    lib = tmp_path / PLAYWRIGHT_DIR / "lib"
+    lib.mkdir(parents=True)
+    for number in range(unit._EXPECTED_DESIGN_AUTOMATION_SUITES - 1):
+        (lib / f"suite-{number}.test.js").write_text("test('t', () => {});\n")
+    monkeypatch.setattr(unit, "repo_root", lambda: tmp_path)
+
+    with pytest.raises(Exit, match="a suite has gone missing"):
+        unit.design_automation(context)
+
+    context.run.assert_not_called()
+
+
+def test_the_unit_design_automation_suite_floor_counts_every_suite_file():
+    assert len(_UNIT_SUITES) == unit._EXPECTED_DESIGN_AUTOMATION_SUITES
+
+
 @pytest.mark.usefixtures("runtime_trees")
 @pytest.mark.parametrize("mise_task", sorted(_DESIGN_AUTOMATION_LANES))
 def test_a_filtered_design_automation_run_skips_its_floors_and_says_so(
