@@ -22,3 +22,9 @@
   The dev builds alone wrap it in
   `run_cargo_retrying_an_unexecutable_build_script`, which retries once
   on a build script the kernel would not execute.
+- Every command runs through the task's `context`, whose runner,
+  `WholeCharacterRunner` in `tasks/shared/streamed_output.py` registered on
+  `tasks.ns`, never splits a character of the command's output. Code in
+  `tasks/` never builds a `Context` or calls `invoke.run`, which would run on
+  invoke's stock runner. Collection-level configuration has invoke's lowest
+  precedence, so a personal invoke config that sets `runners` overrides it.

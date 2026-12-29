@@ -7,6 +7,7 @@ from invoke import Collection, Context, Program, task
 
 import tasks
 from tasks.shared.sources import repo_root
+from tasks.shared.streamed_output import WholeCharacterRunner
 from tests.unit.tasks.shared.split_character_runs import (
     SPLIT_ARROW,
     a_command_writing,
@@ -95,3 +96,28 @@ def test_no_task_module_builds_its_own_context_or_calls_invoke_run():
     assert [
         bypass for module in task_modules for bypass in runner_bypasses(module)
     ] == []
+
+
+BUILD_SYSTEM_RULES = repo_root() / "tasks/CLAUDE.md"
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        "`WholeCharacterRunner`",
+        "`tasks/shared/streamed_output.py`",
+        "`tasks.ns`",
+        "`context`",
+        "`Context`",
+        "`invoke.run`",
+        "lowest precedence",
+    ],
+)
+def test_the_build_system_rules_name_the_runner_commands_run_through(
+    named: str,
+):
+    assert named in " ".join(BUILD_SYSTEM_RULES.read_text().split())
+
+
+def test_the_runner_the_rules_name_is_the_one_the_namespace_registers():
+    assert tasks.ns.configuration()["runners"]["local"] is WholeCharacterRunner

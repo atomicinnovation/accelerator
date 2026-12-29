@@ -740,3 +740,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def runner_bypasses(module: Path) -> Iterator[str]:`
 - **Pinned by**:
   `tests/unit/tasks/test_task_namespace_runner.py::test_no_task_module_builds_its_own_context_or_calls_invoke_run`
+
+### D10: Record the runner rule in `tasks/CLAUDE.md`
+
+- **Decided in**: plan; on 2026-12-29 the user decided to add the bullet as
+  planned
+- **Status**: active
+- **Alternatives**: leave `tasks/CLAUDE.md` unchanged and rely on the
+  namespace test
+- **Why**: without the rule a future helper that builds its own `Context`
+  silently regains the defect, and the build system's other rules of this
+  kind, such as `run_cargo`, are recorded there.
+- **Cost**: one more rule to keep true; a test reads it for the names it
+  states.
+- **Enforced at**: `tasks/CLAUDE.md` —
+  `- Every command runs through the task's \`context\`, whose runner,`
+- **Pinned by**:
+  `tests/unit/tasks/test_task_namespace_runner.py::test_the_build_system_rules_name_the_runner_commands_run_through`
