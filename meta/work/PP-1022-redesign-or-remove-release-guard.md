@@ -703,16 +703,17 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open: waits for the 8 qualifying runs after merge, and for the
-      first three post-merge prereleases, each judged against the 22 s
-      falsifier on the separately timed release-path work; prerelease 1
-      (`v1.24.0-pre.146`) took 15.6 s, read as defined from
+      Open: waits for the 8 qualifying runs after merge and the
+      merge-to-prerelease comparison. The first three post-merge
+      prereleases, each judged against the 22 s falsifier on the
+      separately timed release-path work, do not fire it: prerelease 1
+      (`v1.24.0-pre.146`) took at most 15.6 s, read as defined from
       block-buffered log lines (22.6 s measured as 5.6 was, a window
       that also holds work there before the change; see the ledger);
       prerelease 2 (`v1.24.0-pre.147`), the first with the success
       lines flushed and so timed exactly, took 5.6 s as defined (13.9 s
-      measured as 5.6 was), under the bound, every new release-path
-      check passing; prerelease 3 is to come.
+      measured as 5.6 was), and prerelease 3 (`v1.24.0-pre.148`) 4.6 s
+      (12.9 s), every new release-path check passing in all three.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.

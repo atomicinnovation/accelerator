@@ -2520,6 +2520,25 @@ first run.
         the rise in the shipped cross-compiles, not the new work.
         Recorded in `release-guard-canary-ubuntu`'s notes in the
         ledger.
+      - Prerelease 3 of 3 (2026-12-29): PR #365 merged as `d586e6c2`,
+        nothing on the release path; `main` run 52505697574, attempt 1,
+        job 162457197326 "Create prerelease" succeeded, cutting
+        `v1.24.0-pre.148`. Its log shows the canary scan seeing the
+        marker on all four triples, the host launcher check
+        (`accelerator-darwin-arm64 reports
+        2026-12-29T11:52:09.170353000Z`) and the four-launcher check
+        passing, and `assert_staged_launchers_built_from` passing
+        silently. The separately timed work, read as defined, is 4.6 s,
+        under the 22 s bound; measured as 5.6 was it is 12.9 s. Both
+        fell from prerelease 2 (5.6 and 13.9 s) by about 1.1 s, nearly
+        all of it in the canary builds (3.82 → 2.79 s).
+        `prerelease:prepare` took 1193 s against 1458 s in prerelease 2,
+        the fall in the shipped cross-compiles. Recorded in
+        `release-guard-canary-ubuntu`'s notes in the ledger.
+      - The 22 s falsifier over the three (2026-12-29): read as defined,
+        15.6 s (an upper bound, from buffered timestamps), 5.6 s and
+        4.6 s; none exceeds the bound, so it does not fire, and every
+        new release-path check passed in all three.
       - The asset scan (2026-12-28): `v1.24.0-pre.145` and
         `v1.24.0-pre.146` attach the same 135 assets, both scan
         `_CLI_RELEASE_BINARIES` on all four triples, and none of either
@@ -2541,9 +2560,8 @@ first run.
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
-      - Open: prerelease 3 against the 22 s falsifier, the
-        pull-request comparison over the next 8 qualifying runs, and
-        the merge-to-prerelease comparison.
+      - Open: the pull-request comparison over the next 8 qualifying
+        runs, and the merge-to-prerelease comparison.
 
 ### Success Criteria
 

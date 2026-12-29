@@ -94,8 +94,10 @@ moved to `1.24.0-pre.145`
   - [x] The first post-merge prerelease log shows the host launcher check,
         the four-launcher build-stamp check and the cross-compiled canary
         scan on all four triples
-  - [ ] The separately timed release-path work stays within 22 s in each
-        of the first three post-merge prereleases
+  - [x] The separately timed release-path work stays within 22 s in each
+        of the first three post-merge prereleases: 15.6 s (an upper
+        bound, from buffered timestamps), 5.6 s and 4.6 s, read as
+        defined (2026-12-29)
   - [ ] The pull-request comparison over 8 runs each side, and the
         merge-to-prerelease comparison over 8 `main` runs each side
 
