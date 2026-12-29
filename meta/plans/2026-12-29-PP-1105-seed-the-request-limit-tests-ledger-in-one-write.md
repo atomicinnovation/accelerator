@@ -5,7 +5,7 @@ title: "Seed the Request-Limit Tests' Ledger in One Write Implementation Plan"
 date: "2026-12-29T17:39:48+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1105"
 parent: "work-item:PP-1105"
 derived_from: ["codebase-research:2026-12-29-PP-1105-seed-the-request-limit-tests-ledger-in-one-write"]
@@ -553,7 +553,7 @@ and have both tests take `requests_a_first_push_makes` in place of
       first) in one `uv run pytest` call; mise's `--filter` cannot order
       tests.
 - [x] Build-system checks pass: `mise run build-system:check`
-- [ ] The full local CI mirror passes: `mise run`
+- [x] The full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
@@ -573,7 +573,8 @@ and have both tests take `requests_a_first_push_makes` in place of
 Phase 2 results (2026-12-29): the 2 state-home tests and 1,687
 `ci_experiment` tests (1 skipped) passed; each request-limit test passed
 alone and in reverse order; `--setup-show` showed the module fixture set
-up once; each boundary mutation failed only its own test. As the
+up once; each boundary mutation failed only its own test; `mise run`
+exited 0 with 13,093 `test:unit:tasks` tests passed (1 skipped). As the
 coordinator decided, the measurement took three runs a side after one
 warm-up each, interleaved, each started only with the one-minute load
 average below 16:
