@@ -11,10 +11,10 @@ status: "ready"
 kind: "task"
 priority: "medium"
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T21:17:15+00:00"
+last_updated: "2026-12-29T22:21:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
-blocked_by: ["work-item:PP-1102", "work-item:PP-1109"]
+blocked_by: ["work-item:PP-1102", "work-item:PP-1109", "work-item:PP-1098"]
 relates_to: ["work-item:PP-916", "work-item:PP-1097", "work-item:PP-1086", "work-item:PP-1087", "work-item:PP-1088", "work-item:PP-1089", "work-item:PP-1090", "work-item:PP-1091", "work-item:PP-1092", "work-item:PP-1093", "work-item:PP-1094"]
 ---
 # PP-1103: Trial the Orchestration Skills End to End
@@ -33,12 +33,12 @@ of user feedback (PP-1109). The trial has five purposes: it is the first time
 the five skills (`orchestrate-work`, the coordinator; `advance-work-item`, the
 step runner; `land-pr`; `report-progress`; `create-decision-journal`) run
 together; it checks in a live run the four rules the feedback added; it checks
-that the gating hook lets later-turn script calls run without a permission
-prompt; it exercises the run's continuity across a compaction and a hand-over;
-and it exercises the progress reports. A departure from the feedback rules, or
-from the skills' rules generally, is a finding to record, since the trial's job
-is to find such breaks; the trial is incomplete only when a gate's condition
-below fails.
+that the gating hook lets later-turn script calls, and a later turn's
+`explore-pr` script call, run without a permission prompt; it exercises the
+run's continuity across a compaction and a hand-over; and it exercises the
+progress reports. A departure from the feedback rules, or from the skills' rules
+generally, is a finding to record, since the trial's job is to find such breaks;
+the trial is incomplete only when a gate's condition below fails.
 
 ## Context
 
@@ -61,7 +61,8 @@ skills. This item calls such a call, made while its session is in the `default`
 permission mode, a *later-turn call*; a call made in any other mode is not a
 later-turn call, for every criterion, finding category and count here. Which
 skill grants a sibling skill's script is for the plan to decide, from the gating
-hook's documented scope.
+hook's documented scope; where that scope is silent, a script is granted by its
+own skill.
 
 The skills' owner then gave a first round of feedback, which PP-1109 builds into
 the skills as four rules: (R1) work items change only through the accelerator
@@ -72,9 +73,11 @@ after it; (R3) every decision put to the user (any coordinator or subagent
 output asking the user to choose or confirm, set-up interview questions
 included, Claude Code's permission prompts excluded) shows a summary of its
 target, the context, the problem, the options with their trade-offs and a
-recommendation; and (R4) every item added during the run is settled in it unless
-the user defers it to a future run. This trial is the first run that exercises
-those rules.
+recommendation, where the target summary is enough for the user to switch back
+to that task from the run's other parallel work without opening any file, not
+just a work item or pull request number; and (R4) every item added during the
+run is settled in it unless the user defers it to a future run. This trial is
+the first run that exercises those rules.
 
 ## Requirements
 
@@ -97,10 +100,12 @@ those rules.
   compaction and the hand-over are timed; how each draft-ID item's sync is
   ordered against its branches' creation and its meta documents' first writes;
   which settings sources and launch options the `permissions.allow` checks
-  cover; what counts as a decision showing each of the five elements; and what
-  signals a `report-progress` render's error. The plan is written after PP-1098
-  and PP-1109 have merged. The trial note follows the plan; a departure from it
-  is recorded as an external finding.
+  cover; how the `explore-pr` check is run and recorded; what counts as a
+  decision showing each of the five elements and the target summary's four
+  parts, and how the owner records, as each decision is answered, whether they
+  had to open a file to answer it; and what signals a `report-progress` render's
+  error. The plan is written after PP-1098 and PP-1109 have merged. The trial
+  note follows the plan; a departure from it is recorded as an external finding.
 - **Preconditions,** checked before the run starts, with their evidence recorded
   in the trial note; if any fails, the run does not start:
   - PP-1102, PP-1098 and PP-1109 are merged, and the trial workspace's
@@ -117,10 +122,21 @@ those rules.
     sessions' starting modes are recorded as evidence, and only calls made while
     a session is in that mode count for the gating-hook criteria), and no
     `permissions.allow` entry covers the five skills' scripts;
-  - a dry check in a throwaway session shows that a later-turn script call
-    prompts with the gating hook disabled and runs unprompted with it enabled,
-    and the hook's allow decision for that call is visible in a transcript entry
-    or the hook's log (the note records where);
+  - a dry check in a throwaway session, in the `default` permission mode,
+    shows:
+    - that a later-turn script call of one of the five skills prompts with the
+      gating hook disabled and runs without a permission prompt with it
+      enabled, the hook's allow decision for it visible in a transcript entry
+      or the hook's log (the note records where);
+    - with the hook enabled, whether a later turn's call to an `explore-pr`
+      script (`python3 ${CLAUDE_SKILL_DIR}/scripts/…`, the script named by
+      the plan) prompted, and where the hook's allow decision for it is
+      visible; this result is assessed by the `explore-pr` gate below, not by
+      this precondition, so it does not stop the run starting;
+
+    no call in the dry-check session enters the reconciled counts or, apart
+    from a prompt on the `explore-pr` call (a defect against the gating
+    hook), the findings;
   - the trial workspace's `.claude/settings.local.json` has no `SessionStart`
     `compact` hook (its contents recorded).
 - **The run.** The owner starts `/orchestrate-work` in a dedicated jj workspace
@@ -154,12 +170,15 @@ those rules.
   - *defect*: one of the five skills or the gating hook does the wrong thing,
     including a prompt on any later-turn call to a script of the five skills,
     whether or not the hook's documented scope covers it (a call outside that
-    scope is a defect against the hook's scope); with a work item;
+    scope is a defect against the hook's scope), or a prompt for an
+    `accelerator` command made in the turn that invoked the skill granting it;
+    with a work item;
   - *friction*: a skill works but needlessly slows the run or the user; with a
     work item;
-  - *known limitation*: a prompt for an `accelerator` command that PP-916 (a
-    skill's grant lasting only the turn that invoked it) already tracks; citing
-    PP-916, with no new work item;
+  - *known limitation*: a prompt for an `accelerator` command (not a script of
+    the five skills) made in a later turn than the one that invoked the skill
+    granting it, which is what PP-916 (a skill's grant lasting only the turn
+    that invoked it) tracks; citing PP-916, with no new work item;
   - *external finding*: a cause outside the skills and the hook, such as the
     time-box running out or an outage; with no work item.
 
@@ -181,9 +200,10 @@ those rules.
 - **Trial note** in `meta/notes/`, with sections for what ran, what failed,
   which calls raised permission prompts, and what changed in the skills, and
   with the precondition evidence, the table of writes to `meta/work/`, the table
-  of decisions, the reconciled counts of later-turn calls (unprompted and
-  prompted), and each observation below classified as held, departed (with its
-  finding) or not exercised (with the reason).
+  of decisions, the reconciled counts of later-turn calls (run without a
+  permission prompt, and prompted), the `explore-pr` check's result, and each
+  observation below classified as held, departed (with its finding) or not
+  exercised (with the reason).
 - **Review.** Once the note is drafted, the operator starts a fresh session in
   the development workspace, where the note lives, and gives it the note and the
   evidence to review; the operator resolves each point it raises, by correcting
@@ -217,7 +237,9 @@ observations: each holds, or each departure is recorded as a finding.
 - [ ] *Gate.* Given the run, then it was started through the set-up interview,
   which installed the compaction hook in `.claude/settings.local.json`, and it
   ended with every item settled or deferred by the owner, each deferral shown by
-  the owner's message in the transcript.
+  the owner's message in the transcript and by the `deferred` run item status
+  in the final copy of the state file, and the final `report-progress` render
+  shows the run `finished`.
 - [ ] *Gate.* Given the run, then at least one item's pull request was merged by
   `land-pr`, as the transcript of the `land-pr` invocation shows.
 - [ ] *Gate.* Given the item created at scope resolution, then it started with a
@@ -263,9 +285,22 @@ observations: each holds, or each departure is recorded as a finding.
   meta document was named after it, other than its own file, its run-state
   record and its `W1` and `W1.1` step reports, and each such branch, pull
   request and meta document uses its tracker key.
-- [ ] (R3) Given the table of decisions, then every decision put to the owner
-  showed a summary of its target, the context, the problem, the options with
-  their trade-offs and a recommendation.
+- [ ] (R3) Given the table of decisions, then every decision put to the owner:
+  - showed a summary of its target, the context, the problem, the options with
+    their trade-offs and a recommendation;
+  - had a target summary that was more than a key, number or title and gave,
+    for an item: what it is for and why it exists; where it sits in the run
+    (what depends on it, what it waits for, its current step); what happened
+    on it recently that led to the decision; and the artefact the decision
+    touches, with enough of its content quoted or paraphrased that the owner
+    need not open it (for a decision about the run, the same of the run);
+  - was answered, as the owner recorded when answering it, without opening
+    any file.
+
+  The table also marks each decision on an item that had no decision or step
+  report put to the owner in the two hours before it: the context switches
+  the target summary exists for. The note reports these separately, as
+  exercised or not; that report does not change R3's classification.
 - [ ] (R4) Given every item the run added, other than one deferred only after
   the owner's message saying the time is up, then each was settled, or the
   coordinator put it to the owner unprompted (before that message) and the
@@ -277,10 +312,11 @@ observations: each holds, or each departure is recorded as a finding.
   workspace over the trial, then every change is an allowed fix, and the trial
   note lists the steps that ran before each; and the operator has filed the
   fixes work item, blocked by this one, or the note says no fix was made.
-- [ ] Given the PP-1098 gate installed, in a normal interactive session in
-  default permission mode (not auto mode), when an `explore-pr` script call
-  (`python3 ${CLAUDE_SKILL_DIR}/scripts/…`) is made in a later turn than
-  the one that invoked the skill, then it runs without a permission prompt.
+- [ ] *Gate.* Given the dry-check session's transcript and the hook's log, as
+  the trial note records them, then a call to an `explore-pr` script, made in
+  the `default` permission mode with the gating hook enabled and in a later turn
+  than the one that invoked `explore-pr`, ran without a permission prompt, with
+  the hook's allow decision for it visible in the transcript or the hook's log.
 
 ## Open Questions
 
@@ -288,12 +324,10 @@ None. The owner chooses the starting items in the set-up interview.
 
 ## Dependencies
 
-- Blocked by: PP-1098 (skill-script gating hook, on the unmerged branch
-  `PP-1098-skill-script-gate`, so not linked in the frontmatter; it is added to
-  `blocked_by` once its work item reaches `main`), PP-1102 (the orchestration
-  skills as a first version, merged) and PP-1109 (the first round of user
-  feedback, applied to the skills). PP-1098 and PP-1109 both edit the
-  coordinator and the glossary; whichever merges second reconciles the wording.
+- Blocked by: PP-1098 (skill-script gating hook, merged), PP-1102 (the
+  orchestration skills as a first version, merged) and PP-1109 (the first round
+  of user feedback, applied to the skills). PP-1098 and PP-1109 both edit the
+  coordinator and the glossary; PP-1109 reconciles the wording.
 - Blocks: the move of the skills into the plugin (not yet a work item; if a
   re-run work item is filed, the move waits for it too), and the fixes work item
   and any re-run work item the operator files, each created blocked by this one.
@@ -327,15 +361,14 @@ None. The owner chooses the starting items in the set-up interview.
 
 ## References
 
-- Related: PP-1098 (skill-script gating hook, branch
-  `PP-1098-skill-script-gate`), PP-1102 (the skills as a first version), PP-1109
-  (the first round of user feedback), PP-916, PP-1097
+- Related: PP-1098 (skill-script gating hook), PP-1102 (the skills as a first
+  version), PP-1109 (the first round of user feedback), PP-916, PP-1097
 - Glossary: `.claude/skills/orchestrate-work/reference/glossary.md`
 
 ## Decision Log
 
 - 2026-12-29: the user decided (PP-1098's D11, option C) that PP-1098's
-  interactive check, that a later turn's `explore-pr` script call runs
-  without a prompt in default permission mode with the gate installed,
-  moves to this trial, so it is an acceptance criterion here. See the
-  Decision Log of `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`.
+  interactive check, that a later turn's `explore-pr` script call runs without a
+  prompt in default permission mode with the gate installed, moves to this
+  trial, so it is an acceptance criterion here. See the Decision Log of
+  `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`.
