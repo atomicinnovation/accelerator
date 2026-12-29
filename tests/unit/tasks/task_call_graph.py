@@ -7,7 +7,11 @@ from typing import Self
 
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.mise_task_graph import invoke_body
-from tests.unit.tasks.module_syntax import per_source, syntax_tree
+from tests.unit.tasks.module_syntax import (
+    forgotten_with_per_source_memos,
+    per_source,
+    syntax_tree,
+)
 
 _PACKAGE = "tasks"
 
@@ -97,6 +101,7 @@ class CallGraph:
         return False
 
 
+@forgotten_with_per_source_memos
 @functools.cache
 def call_graph(root: Path) -> CallGraph:
     return CallGraph.of(root)

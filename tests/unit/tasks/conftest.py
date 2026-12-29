@@ -11,7 +11,6 @@ from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
 from tests.unit.tasks.module_syntax import forget_per_source_memos
 from tests.unit.tasks.stub_gh import StubGh
-from tests.unit.tasks.task_call_graph import call_graph
 
 
 @pytest.fixture
@@ -94,7 +93,6 @@ def stub_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> StubGh:
 @pytest.fixture
 def parses(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
     forget_per_source_memos()
-    call_graph.cache_clear()
     counted: Counter[str] = Counter()
     real_parse = ast.parse
 

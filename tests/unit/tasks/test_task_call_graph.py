@@ -5,11 +5,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.tasks.module_syntax import forget_per_source_memos, syntax_tree
 from tests.unit.tasks.task_call_graph import (
     RUN_CARGO,
     CallGraph,
     Function,
     ImportGraph,
+    call_graph,
     reaches_run_cargo,
 )
 
@@ -305,6 +307,16 @@ def test_the_call_graph_reuses_the_trees_the_import_graph_parsed(
     CallGraph.of(cargo_root)
 
     assert parses == Counter()
+
+
+def test_forgetting_per_source_memos_forgets_the_call_graphs_too(cargo_root):
+    graph = call_graph(cargo_root)
+    tree = syntax_tree("x = 1\n")
+
+    forget_per_source_memos()
+
+    assert call_graph(cargo_root) is not graph
+    assert syntax_tree("x = 1\n") is not tree
 
 
 @pytest.mark.parametrize("task", ["prerelease:prepare", "release:prepare"])
