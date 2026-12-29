@@ -687,7 +687,6 @@ def test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once(
     for number in range(suite_count):
         (lib / f"suite-{number}.test.js").write_text("test('t', () => {});\n")
     monkeypatch.setattr(unit, "repo_root", lambda: tmp_path)
-    monkeypatch.setattr(unit, "_EXPECTED_DESIGN_AUTOMATION_SUITES", suite_count)
     context.run.return_value = Result(
         stdout=_tap(
             ["t"] * unit._EXPECTED_DESIGN_AUTOMATION_CASES,
