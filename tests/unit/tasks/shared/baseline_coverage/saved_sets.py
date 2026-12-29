@@ -150,7 +150,7 @@ def _history(checkout: Path) -> History:
             {"tests/test_lane.py": "renamed\n"}, "rename the failing test"
         ),
         removing=repository.commit(
-            {"tests/test_lane.py": "removed\n"}, "remove a passing test"
+            {"test_lane.py": "removed\n"}, "remove a passing test"
         ),
         ci_change=repository.commit(
             {"tasks/lanes.py": "changed\n"}, "change how the lanes run"
@@ -159,10 +159,14 @@ def _history(checkout: Path) -> History:
     )
 
 
-def ledger_text(*entries: str) -> str:
+def ledger_text(*entries: str, records: Sequence[str] = ()) -> str:
     return (
         "# PP-1014 experiment ledger\n\n"
-        "## Gate changes\n\n" + "\n".join(entries) + "\n## Closures\n"
+        "## Gate changes\n\n"
+        + "\n".join(entries)
+        + "\n## Ordinary removals and renames\n\n"
+        + "\n".join(records)
+        + "\n## Closures\n"
     )
 
 
@@ -223,8 +227,8 @@ class SavedSet:
             ),
         )
 
-    def write_ledger(self, *entries: str) -> None:
-        self.ledger.write_text(ledger_text(*entries))
+    def write_ledger(self, *entries: str, records: Sequence[str] = ()) -> None:
+        self.ledger.write_text(ledger_text(*entries, records=records))
 
 
 def saved_set(root: Path, *, copies: Path | None = None) -> SavedSet:

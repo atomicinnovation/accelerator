@@ -61,7 +61,7 @@ OTHER_NEW = reference(f"{TASKS}|ubuntu|{OTHER_NEW_TEST}")
 VISUALISER_UBUNTU = reference(f"{VISUALISER}|ubuntu|src/a.rs%20tests::a")
 
 INVENTORY = inventory()
-NO_GATE_CHANGES = GateChangeLedger(gate_changes=(), malformed=())
+NO_GATE_CHANGES = GateChangeLedger(gate_changes=())
 
 
 def _tests(os, *names, **options):
@@ -73,7 +73,7 @@ def _run(run_id, pipeline, *jobs, commit=LATER, **options):
 
 
 def _ledger(*changes):
-    return GateChangeLedger(gate_changes=tuple(changes), malformed=())
+    return GateChangeLedger(gate_changes=tuple(changes))
 
 
 def _change(entry=ENTRY, *, removals=(), replacements=()):

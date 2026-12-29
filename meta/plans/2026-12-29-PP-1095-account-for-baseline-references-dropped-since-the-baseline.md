@@ -1096,7 +1096,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D4: The gate change ledger keeps its malformed entries until the coverage judge takes the experiment ledger
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D17
 - **Alternatives**: drop `GateChangeLedger.malformed` now, as the plan's
   Phase 1 says, and give `judge_coverage` and `read_gate_changes` a
   separate malformed argument for one phase
@@ -1261,3 +1261,33 @@ append-only; a changed decision is a new entry that supersedes the old.
   tests until the ledger is put right.
 - **Enforced at**: `tests/unit/tasks/test_experiment_ledger.py` — `def test_the_committed_ledger_reads_with_no_malformed_entry():`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`
+
+### D16: An argument making a recorded claim counts once, as the argument; one contradicting a record is refused
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the record win; judge both and keep the accepted
+  one, as two arguments are
+- **Why**: an operator who passes the claim a record already makes has
+  asked for the argument's stricter judgement, and an operator who passes
+  another commit or kind for a recorded reference has found the record
+  wrong, which the ledger should be corrected for rather than outvoted.
+- **Cost**: an argument cannot override a wrong record for one run; the
+  record must be fixed first.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `def named_commits_of(`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_an_argument_conflicting_with_a_record_is_refused_naming_it`
+
+### D17: Only the experiment ledger holds malformed entries
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D4
+- **Alternatives**: keep `GateChangeLedger.malformed` beside the
+  experiment ledger's
+- **Why**: the coverage judge now takes the experiment ledger, which
+  gathers both sections' malformed entries and its own overlap findings,
+  so a second copy on the gate change ledger could only drift from it.
+- **Cost**: `parse_gate_changes` returns a pair, which its tests
+  destructure.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `) -> tuple[GateChangeLedger, tuple[MalformedLedgerEntry, ...]]:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_malformed_record_loses_coverage`

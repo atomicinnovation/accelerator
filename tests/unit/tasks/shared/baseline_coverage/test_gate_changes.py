@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from tasks.shared.baseline_coverage.errors import UnreadableLedgerError
 from tasks.shared.baseline_coverage.gate_changes import (
     CheckMove,
     CheckRemoval,
@@ -14,7 +13,6 @@ from tasks.shared.baseline_coverage.gate_changes import (
     ReferenceRemoval,
     ReferenceReplacement,
     parse_gate_changes,
-    read_gate_changes,
 )
 from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
@@ -128,7 +126,9 @@ def ledger(*entries: str) -> str:
     )
 
 
-def parsed(*entries: str) -> GateChangeLedger:
+def parsed(
+    *entries: str,
+) -> tuple[GateChangeLedger, tuple[MalformedLedgerEntry, ...]]:
     return parse_gate_changes(
         ledger(*entries), INVENTORY, source=Path("ledger.md")
     )
@@ -138,7 +138,7 @@ FULL = "gate-a: replace the integration lane"
 
 
 def test_a_full_entry_parses_into_its_gate_change():
-    result = parsed(
+    result, malformed = parsed(
         entry(
             FULL,
             {
@@ -166,59 +166,67 @@ def test_a_full_entry_parses_into_its_gate_change():
         )
     )
 
-    assert result == GateChangeLedger(
-        gate_changes=(
-            GateChange(
-                entry=FULL,
-                reference_removals=(
-                    ReferenceRemoval(reference(UBUNTU_ONE), BOTH, FULL),
-                    ReferenceRemoval(reference(MACOS_ONE), {PR}, FULL),
-                ),
-                reference_replacements=(
-                    ReferenceReplacement(
-                        reference(INTEGRATION_ONE),
-                        reference(UBUNTU_NEW),
-                        BOTH,
-                        FULL,
+    assert (result, malformed) == (
+        GateChangeLedger(
+            gate_changes=(
+                GateChange(
+                    entry=FULL,
+                    reference_removals=(
+                        ReferenceRemoval(reference(UBUNTU_ONE), BOTH, FULL),
+                        ReferenceRemoval(reference(MACOS_ONE), {PR}, FULL),
                     ),
-                    ReferenceReplacement(
-                        reference(MACOS_TWO), reference(UBUNTU_NEW), BOTH, FULL
+                    reference_replacements=(
+                        ReferenceReplacement(
+                            reference(INTEGRATION_ONE),
+                            reference(UBUNTU_NEW),
+                            BOTH,
+                            FULL,
+                        ),
+                        ReferenceReplacement(
+                            reference(MACOS_TWO),
+                            reference(UBUNTU_NEW),
+                            BOTH,
+                            FULL,
+                        ),
                     ),
-                ),
-                lane_removals=(
-                    LaneRemoval(
-                        lane_key(TASKS, MACOS),
-                        LaneRemovalExtent.SOME_RUNS,
-                        {PR},
-                        FULL,
+                    lane_removals=(
+                        LaneRemoval(
+                            lane_key(TASKS, MACOS),
+                            LaneRemovalExtent.SOME_RUNS,
+                            {PR},
+                            FULL,
+                        ),
+                        LaneRemoval(
+                            lane_key(INTEGRATION, UBUNTU),
+                            LaneRemovalExtent.EVERY_RUN,
+                            BOTH,
+                            FULL,
+                        ),
                     ),
-                    LaneRemoval(
-                        lane_key(INTEGRATION, UBUNTU),
-                        LaneRemovalExtent.EVERY_RUN,
-                        BOTH,
-                        FULL,
+                    check_removals=(
+                        CheckRemoval(check_key(LINT_EXAMPLE), {PR}, FULL),
+                        CheckRemoval(
+                            check_key(LINT_CHECK), {PR, RUNTIME_PIN_GUARD}, FULL
+                        ),
                     ),
-                ),
-                check_removals=(
-                    CheckRemoval(check_key(LINT_EXAMPLE), {PR}, FULL),
-                    CheckRemoval(
-                        check_key(LINT_CHECK), {PR, RUNTIME_PIN_GUARD}, FULL
+                    check_moves=(
+                        CheckMove(
+                            check_key(LINT_EXAMPLE),
+                            RUNTIME_PIN_GUARD,
+                            UBUNTU,
+                            FULL,
+                        ),
+                        CheckMove(check_key(LINT_EXAMPLE), MAIN, MACOS, FULL),
                     ),
-                ),
-                check_moves=(
-                    CheckMove(
-                        check_key(LINT_EXAMPLE), RUNTIME_PIN_GUARD, UBUNTU, FULL
-                    ),
-                    CheckMove(check_key(LINT_EXAMPLE), MAIN, MACOS, FULL),
                 ),
             ),
         ),
-        malformed=(),
+        (),
     )
 
 
 def test_a_ledger_with_two_entries_gives_both_by_heading():
-    result = parsed(entry("gate-a: first"), entry("gate-b: second"))
+    result, _ = parsed(entry("gate-a: first"), entry("gate-b: second"))
 
     assert [change.entry for change in result.gate_changes] == [
         "gate-a: first",
@@ -227,21 +235,23 @@ def test_a_ledger_with_two_entries_gives_both_by_heading():
 
 
 def test_an_entry_with_every_field_none_maps_nothing():
-    (change,) = parsed(entry("gate-a: nothing")).gate_changes
+    (change,) = parsed(entry("gate-a: nothing"))[0].gate_changes
 
     assert change == GateChange("gate-a: nothing", (), (), (), (), ())
 
 
 def test_only_the_gate_changes_section_holds_entries():
-    assert [change.entry for change in parsed().gate_changes] == []
+    assert [change.entry for change in parsed()[0].gate_changes] == []
 
 
 def test_the_template_example_parses_with_no_malformed_finding():
     text = f"## Gate changes\n\n{gate_change_example_entry()}\n## Next\n"
 
-    result = parse_gate_changes(text, INVENTORY, source=Path("ledger.md"))
+    result, malformed = parse_gate_changes(
+        text, INVENTORY, source=Path("ledger.md")
+    )
 
-    assert result.malformed == ()
+    assert malformed == ()
     (change,) = result.gate_changes
     assert change.reference_removals
     assert change.reference_replacements
@@ -410,17 +420,17 @@ def test_a_malformed_field_is_named_and_the_others_still_parse(
     fields = {LANES_REMOVED: [_KEPT_LANE], CHECKS_REMOVED: [_KEPT_CHECK]}
     if value is not None:
         fields[field] = value
-    result = parsed(
+    result, malformed = parsed(
         entry(heading, fields, omit=[field] if value is None else [])
     )
 
-    (malformed,) = result.malformed
-    assert (malformed.section, malformed.entry, malformed.field) == (
+    (finding,) = malformed
+    assert (finding.section, finding.entry, finding.field) == (
         "Gate changes",
         heading,
         field,
     )
-    assert problem in malformed.problem
+    assert problem in finding.problem
     (change,) = result.gate_changes
     if field != LANES_REMOVED:
         assert [r.lane for r in change.lane_removals] == [
@@ -433,9 +443,9 @@ def test_a_malformed_field_is_named_and_the_others_still_parse(
 
 
 def test_a_missing_fields_problem_is_that_it_is_missing():
-    result = parsed(entry("gate-a: no gate", omit=["Gate"]))
+    _, malformed = parsed(entry("gate-a: no gate", omit=["Gate"]))
 
-    assert result.malformed == (
+    assert malformed == (
         MalformedLedgerEntry(
             "Gate changes", "gate-a: no gate", "Gate", "field missing"
         ),
@@ -451,14 +461,14 @@ def test_a_missing_fields_problem_is_that_it_is_missing():
     ],
 )
 def test_every_malformed_item_is_quoted(field, item):
-    result = parsed(entry("gate-a: malformed", {field: item}))
+    _, malformed = parsed(entry("gate-a: malformed", {field: item}))
 
-    (malformed,) = result.malformed
-    assert f"`{item[0]}`" in malformed.problem
+    (finding,) = malformed
+    assert f"`{item[0]}`" in finding.problem
 
 
 def test_the_well_formed_items_of_a_malformed_field_still_apply():
-    result = parsed(
+    result, malformed = parsed(
         entry(
             "gate-a: partly",
             {
@@ -470,7 +480,7 @@ def test_the_well_formed_items_of_a_malformed_field_still_apply():
         )
     )
 
-    assert len(result.malformed) == 1
+    assert len(malformed) == 1
     (change,) = result.gate_changes
     assert [r.reference for r in change.reference_removals] == [
         reference(MACOS_ONE)
@@ -478,21 +488,21 @@ def test_the_well_formed_items_of_a_malformed_field_still_apply():
 
 
 def test_an_item_continued_onto_a_second_line_is_not_applied():
-    result = parsed(
+    result, malformed = parsed(
         entry(
             "gate-a: continued",
             {REFERENCES_REMOVED: f"\n  - {UBUNTU_ONE} in\n    pull request"},
         )
     )
 
-    (malformed,) = result.malformed
-    assert f"`{UBUNTU_ONE} in`" in malformed.problem
+    (finding,) = malformed
+    assert f"`{UBUNTU_ONE} in`" in finding.problem
     (change,) = result.gate_changes
     assert change.reference_removals == ()
 
 
 def test_an_item_with_trailing_spaces_applies_as_written_without_them():
-    result = parsed(
+    result, malformed = parsed(
         entry(
             "gate-a: trailing spaces",
             {
@@ -504,7 +514,7 @@ def test_an_item_with_trailing_spaces_applies_as_written_without_them():
         )
     )
 
-    assert result.malformed == ()
+    assert malformed == ()
     (change,) = result.gate_changes
     assert change.reference_removals == (
         ReferenceRemoval(
@@ -525,9 +535,11 @@ def test_text_after_an_entrys_fields_is_reported_as_outside_them(
     last_field, text
 ):
     heading = "gate-a: with a note"
-    result = parsed(entry(heading, {CHECKS_MOVED: last_field}) + f"\n{text}\n")
+    result, malformed = parsed(
+        entry(heading, {CHECKS_MOVED: last_field}) + f"\n{text}\n"
+    )
 
-    assert result.malformed == (
+    assert malformed == (
         MalformedLedgerEntry(
             "Gate changes",
             heading,
@@ -544,7 +556,7 @@ def test_text_after_an_entrys_fields_is_reported_as_outside_them(
 def test_everywhere_for_a_check_is_every_place_it_ran_at_the_baseline():
     (change,) = parsed(
         entry("gate-a: checks", {CHECKS_REMOVED: [f"{LINT_CHECK} everywhere"]})
-    ).gate_changes
+    )[0].gate_changes
 
     assert change.check_removals[0].places == {PR, RUNTIME_PIN_GUARD}
 
@@ -559,7 +571,7 @@ def test_a_check_may_be_removed_from_a_scheduled_workflow():
                 ]
             },
         )
-    ).gate_changes
+    )[0].gate_changes
 
     assert change.check_removals[0].places == {RUNTIME_PIN_GUARD, POLICY}
 
@@ -585,10 +597,11 @@ def _scoped_entry(heading: str, scope: str, replacement: str) -> str:
 
 
 def _two_scoped_entries() -> GateChangeLedger:
-    return parsed(
+    result, _ = parsed(
         _scoped_entry(_PULL_REQUESTS, "in pull request", UBUNTU_NEW),
         _scoped_entry(_MAIN, "in push to main", _OTHER_NEW),
     )
+    return result
 
 
 def test_each_query_gives_every_entrys_items_naming_their_entries():
@@ -606,7 +619,7 @@ def test_each_query_gives_every_entrys_items_naming_their_entries():
 
 
 def test_the_lane_queries_give_every_entrys_items_in_a_shared_pipeline():
-    result = parsed(
+    result, _ = parsed(
         _scoped_entry(_PULL_REQUESTS, "everywhere", UBUNTU_NEW),
         _scoped_entry(_MAIN, "in pull request", _OTHER_NEW),
     )
@@ -647,34 +660,3 @@ def test_lane_queries_give_only_the_items_scoped_to_the_pipeline(
     assert result.replacements_into(_INTO_LANE, pipeline) == {
         reference(replacement)
     }
-
-
-def test_a_ledger_is_read_from_its_file(tmp_path):
-    path = tmp_path / "ledger.md"
-    path.write_text(ledger(entry("gate-a: from a file")))
-
-    result = read_gate_changes(path, INVENTORY)
-
-    assert [change.entry for change in result.gate_changes] == [
-        "gate-a: from a file"
-    ]
-
-
-def test_a_missing_ledger_is_refused_naming_it(tmp_path):
-    path = tmp_path / "ledger.md"
-
-    with pytest.raises(UnreadableLedgerError, match=str(path)) as refused:
-        read_gate_changes(path, INVENTORY)
-
-    assert "; " in str(refused.value)
-
-
-def test_a_ledger_with_no_gate_changes_section_is_refused_naming_it(tmp_path):
-    path = tmp_path / "ledger.md"
-    path.write_text("# A ledger\n\n## Iterations\n")
-
-    with pytest.raises(UnreadableLedgerError, match=str(path)) as refused:
-        read_gate_changes(path, INVENTORY)
-
-    assert "## Gate changes" in str(refused.value)
-    assert "; " in str(refused.value)

@@ -95,6 +95,35 @@ def named_commit(
     return NamedCommit(kind=kind, reference=reference, commit=commit)
 
 
+def _conflict_with_a_record(
+    argument: NamedCommit, recorded: NamedCommit, entry: str
+) -> UnreadableNamedCommitError:
+    return UnreadableNamedCommitError(
+        f"--{argument.kind} {argument.reference.text}={argument.commit} "
+        f"conflicts with the experiment ledger's record {entry!r}, which "
+        f"names it {recorded.kind} at {recorded.commit}; drop the argument, "
+        f"or correct the record"
+    )
+
+
+def named_commits_of(
+    arguments: Sequence[NamedCommit], recorded: Sequence[NamedCommit]
+) -> tuple[NamedCommit, ...]:
+    claimed = {argument.reference for argument in arguments}
+    for record in recorded:
+        if not isinstance(record.origin, FromRecord):
+            continue
+        for argument in arguments:
+            if argument.reference == record.reference and argument != record:
+                raise _conflict_with_a_record(
+                    argument, record, record.origin.entry
+                )
+    return (
+        *arguments,
+        *(record for record in recorded if record.reference not in claimed),
+    )
+
+
 @unique
 class NamedCommitRule(StrEnum):
     HELD_BY_THE_CHECKOUT = "held by the checkout"

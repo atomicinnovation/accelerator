@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import unquote
 
-from tasks.shared.baseline_coverage.errors import UnreadableLedgerError
 from tasks.shared.baseline_coverage.ledger_entries import (
     EntryReading,
     InventoryHoldings,
@@ -108,7 +107,6 @@ class GateChange:
 @dataclass(frozen=True, slots=True)
 class GateChangeLedger:
     gate_changes: tuple[GateChange, ...]
-    malformed: tuple[MalformedLedgerEntry, ...]
 
     def removals_of(
         self, reference: TestReference
@@ -380,24 +378,11 @@ def _gate_change(
 
 def parse_gate_changes(
     text: str, inventory: BaselineInventory, *, source: Path
-) -> GateChangeLedger:
+) -> tuple[GateChangeLedger, tuple[MalformedLedgerEntry, ...]]:
     baseline = GateChangeHoldings.of(inventory)
     malformed: list[MalformedLedgerEntry] = []
     changes = tuple(
         _gate_change(entry, body, baseline, malformed)
         for entry, body in entries_of(section_body(text, GATE_CHANGES, source))
     )
-    return GateChangeLedger(changes, tuple(malformed))
-
-
-def read_gate_changes(
-    path: Path, inventory: BaselineInventory
-) -> GateChangeLedger:
-    try:
-        text = path.read_text()
-    except OSError as error:
-        raise UnreadableLedgerError(
-            f"{path} could not be read: {error.strerror}; name the experiment "
-            f"ledger with --ledger"
-        ) from error
-    return parse_gate_changes(text, inventory, source=path)
+    return GateChangeLedger(changes), tuple(malformed)

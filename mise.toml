@@ -538,7 +538,7 @@ run = "invoke measure.baseline-inventory"
 # inventory, reading GitHub and the local history.
 # See tasks/README.md#the-measure-namespace.
 [tasks."measure:check-coverage"]
-description = "Check named CI runs still cover the PP-1014 baseline inventory, applying the ledger's gate changes (network unless --offline, gh auth)"
+description = "Check named CI runs still cover the PP-1014 baseline inventory, applying the ledger's gate changes and ordinary change records (network unless --offline, gh auth)"
 depends = ["deps:install:python"]
 run = "invoke measure.check-coverage"
 

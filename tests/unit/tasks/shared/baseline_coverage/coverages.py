@@ -6,6 +6,7 @@ from tasks.shared.baseline_coverage.coverage import (
     UnreadRun,
     judge_coverage,
 )
+from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.gate_changes import (
     CheckMove,
     CheckRemoval,
@@ -124,29 +125,35 @@ def _every_finding_inventory():
 
 
 def _every_finding_ledger():
-    return GateChangeLedger(
-        gate_changes=(
-            _gate_change(
-                LINT_ON_MAIN_ONLY,
-                check_removals=(
-                    CheckRemoval(LINT, frozenset({PR}), LINT_ON_MAIN_ONLY),
-                ),
-            ),
-            _gate_change(
-                AUDITS_ON_A_SCHEDULE,
-                check_moves=(
-                    CheckMove(
-                        AUDIT_ON_MACOS,
-                        POLICY_SCHEDULE,
-                        MACOS,
-                        AUDITS_ON_A_SCHEDULE,
+    return ExperimentLedger(
+        GateChangeLedger(
+            gate_changes=(
+                _gate_change(
+                    LINT_ON_MAIN_ONLY,
+                    check_removals=(
+                        CheckRemoval(LINT, frozenset({PR}), LINT_ON_MAIN_ONLY),
                     ),
-                    CheckMove(
-                        PACKAGE, POLICY_SCHEDULE, UBUNTU, AUDITS_ON_A_SCHEDULE
+                ),
+                _gate_change(
+                    AUDITS_ON_A_SCHEDULE,
+                    check_moves=(
+                        CheckMove(
+                            AUDIT_ON_MACOS,
+                            POLICY_SCHEDULE,
+                            MACOS,
+                            AUDITS_ON_A_SCHEDULE,
+                        ),
+                        CheckMove(
+                            PACKAGE,
+                            POLICY_SCHEDULE,
+                            UBUNTU,
+                            AUDITS_ON_A_SCHEDULE,
+                        ),
                     ),
                 ),
             ),
         ),
+        ordinary_changes=(),
         malformed=(
             MalformedLedgerEntry(
                 "Gate changes",
@@ -283,42 +290,49 @@ TEST_B_DROPPED = "Gate change: drop test_b, format and the audit's job"
 
 
 def _every_accounting_ledger():
-    return GateChangeLedger(
-        gate_changes=(
-            _gate_change(
-                TEST_A_ON_MAIN_ONLY,
-                reference_removals=(
-                    ReferenceRemoval(
-                        UBUNTU_A, frozenset({PR}), TEST_A_ON_MAIN_ONLY
+    return ExperimentLedger(
+        GateChangeLedger(
+            gate_changes=(
+                _gate_change(
+                    TEST_A_ON_MAIN_ONLY,
+                    reference_removals=(
+                        ReferenceRemoval(
+                            UBUNTU_A, frozenset({PR}), TEST_A_ON_MAIN_ONLY
+                        ),
                     ),
                 ),
-            ),
-            _gate_change(
-                TEST_A_SPLIT,
-                reference_replacements=(
-                    ReferenceReplacement(
-                        MACOS_A,
-                        MACOS_A_FAST,
-                        frozenset({PR, MAIN}),
-                        TEST_A_SPLIT,
+                _gate_change(
+                    TEST_A_SPLIT,
+                    reference_replacements=(
+                        ReferenceReplacement(
+                            MACOS_A,
+                            MACOS_A_FAST,
+                            frozenset({PR, MAIN}),
+                            TEST_A_SPLIT,
+                        ),
                     ),
                 ),
-            ),
-            _gate_change(
-                TEST_B_DROPPED,
-                reference_removals=(
-                    ReferenceRemoval(
-                        UBUNTU_B, frozenset({PR, MAIN}), TEST_B_DROPPED
+                _gate_change(
+                    TEST_B_DROPPED,
+                    reference_removals=(
+                        ReferenceRemoval(
+                            UBUNTU_B, frozenset({PR, MAIN}), TEST_B_DROPPED
+                        ),
                     ),
-                ),
-                check_removals=(
-                    CheckRemoval(FORMAT, frozenset({PR, MAIN}), TEST_B_DROPPED),
-                ),
-                check_moves=(
-                    CheckMove(AUDIT, RUNTIME_PIN_GUARD, UBUNTU, TEST_B_DROPPED),
+                    check_removals=(
+                        CheckRemoval(
+                            FORMAT, frozenset({PR, MAIN}), TEST_B_DROPPED
+                        ),
+                    ),
+                    check_moves=(
+                        CheckMove(
+                            AUDIT, RUNTIME_PIN_GUARD, UBUNTU, TEST_B_DROPPED
+                        ),
+                    ),
                 ),
             ),
         ),
+        ordinary_changes=(),
         malformed=(),
     )
 

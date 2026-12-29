@@ -158,6 +158,19 @@ def _malformed_entry() -> str:
     return "#### broken-gate: missing its fields\n\n- **Gate**: a gate\n"
 
 
+def _record_removing(
+    saved: SavedSet, *, commit: str | None = None, reference_text: str = ""
+) -> str:
+    commit = commit or saved.history.removing
+    removed = reference_text or reference(FIRST_PASSING, MACOS)
+    return (
+        f"#### {commit[:12]}: remove a passing test\n\n"
+        f"- **Commit**: {commit}\n"
+        f"- **Baseline references removed**:\n  - {removed}\n"
+        "- **Baseline references renamed**: none\n"
+    )
+
+
 def _renamed(saved: SavedSet) -> str:
     return f"{reference(FAILING, UBUNTU)}={saved.history.renaming}"
 
@@ -508,6 +521,60 @@ class TestCheckCoverageTaskRefusals:
             UnreadableLedgerError,
             *BASELINE_SET,
             ledger=str(tmp_path / "absent.md"),
+        )
+
+    def test_a_recorded_removal_accounts_for_its_reference_with_no_argument(
+        self, saved, capsys
+    ):
+        saved.save(
+            *_later_pipeline_runs(
+                saved,
+                ubuntu=unit_tests_output(),
+                macos=unit_tests_output(dropped=FIRST_PASSING),
+            ),
+            saved.later_guard_run(),
+        )
+        saved.write_ledger(records=[_record_removing(saved)])
+
+        outcome = _check(
+            saved,
+            capsys,
+            LATER_MAIN_RUN,
+            LATER_PULL_REQUEST_RUN,
+            LATER_GUARD_RUN,
+            mapping=True,
+        )
+
+        assert outcome.section("Missing references") == []
+        assert outcome.section("Fallen lane counts") == []
+        removed = reference(FIRST_PASSING, MACOS)
+        assert f"    {removed}: removed by a named commit\n" in outcome.out
+
+    def test_a_malformed_record_is_listed_and_exits_one(self, saved, capsys):
+        saved.write_ledger(
+            records=[_record_removing(saved, commit="0123456789ab")]
+        )
+
+        outcome = _check(saved, capsys, *BASELINE_SET)
+
+        assert outcome.code == 1
+        assert outcome.section("Malformed gate-change entries")
+
+    def test_an_argument_conflicting_with_a_record_is_refused_naming_it(
+        self, saved, capsys
+    ):
+        saved.write_ledger(records=[_record_removing(saved)])
+
+        refusal = _refusal(
+            saved,
+            capsys,
+            UnreadableNamedCommitError,
+            *BASELINE_SET,
+            removed=[_removed(saved, saved.history.renaming)],
+        )
+
+        assert f"{saved.history.removing[:12]}: remove a passing test" in str(
+            refusal.message
         )
 
     def test_a_malformed_removal_is_refused(self, saved, capsys):

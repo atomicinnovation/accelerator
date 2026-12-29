@@ -87,11 +87,11 @@ TWO_LANES = inventory(
         *(baseline_test(VISUALISER, name, UBUNTU) for name in VISUALISER_TESTS),
     ]
 )
-NO_GATE_CHANGES = GateChangeLedger(gate_changes=(), malformed=())
+NO_GATE_CHANGES = GateChangeLedger(gate_changes=())
 
 
 def _ledger(*changes):
-    return GateChangeLedger(gate_changes=tuple(changes), malformed=())
+    return GateChangeLedger(gate_changes=tuple(changes))
 
 
 def _change(entry=ENTRY, *, removals=(), replacements=(), lane_removals=()):

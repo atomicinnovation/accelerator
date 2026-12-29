@@ -101,11 +101,13 @@ class _GateChangeAccounting:
 def parse_experiment_ledger(
     text: str, inventory: BaselineInventory, *, source: Path
 ) -> ExperimentLedger:
-    gate_changes = parse_gate_changes(text, inventory, source=source)
+    gate_changes, gate_changes_malformed = parse_gate_changes(
+        text, inventory, source=source
+    )
     records, records_malformed = parse_ordinary_change_records(
         text, inventory, source=source
     )
-    malformed = [*gate_changes.malformed, *records_malformed]
+    malformed = [*gate_changes_malformed, *records_malformed]
     ordinary_changes = _GateChangeAccounting(
         gate_changes, inventory
     ).records_beside_it(records, malformed)

@@ -12,6 +12,7 @@ from tasks.shared.baseline_coverage.coverage_document import (
     parse_coverage_document,
 )
 from tasks.shared.baseline_coverage.coverage_report import coverage_report
+from tasks.shared.baseline_coverage.experiment_ledger import ExperimentLedger
 from tasks.shared.baseline_coverage.gate_changes import GateChangeLedger
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
@@ -206,7 +207,9 @@ def test_another_schema_version_is_refused():
 def test_a_counted_source_run_listed_apart_is_counted_once():
     coverage = judge_coverage(
         inventory(),
-        GateChangeLedger(gate_changes=(), malformed=()),
+        ExperimentLedger(
+            GateChangeLedger(gate_changes=()), ordinary_changes=(), malformed=()
+        ),
         (),
         [
             scheduled_run(
