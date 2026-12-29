@@ -25,8 +25,12 @@ pub enum SourcesSection {
         span: LineSpan,
         unread: Vec<UnreadLine>,
     },
-    /// The heading without `None found.`; `entries` may be empty.
-    Present {
+    /// Neither a source nor `None found.`; `unread` may hold lines.
+    UndeclaredEmpty {
+        span: LineSpan,
+        unread: Vec<UnreadLine>,
+    },
+    Populated {
         span: LineSpan,
         entries: Vec<CitedSource>,
         unread: Vec<UnreadLine>,
@@ -52,16 +56,19 @@ impl SourcesSection {
     #[must_use]
     pub fn entries(&self) -> &[CitedSource] {
         match self {
-            Self::Present { entries, .. } => entries,
-            Self::Absent | Self::DeclaredEmpty { .. } => &[],
+            Self::Populated { entries, .. } => entries,
+            Self::Absent
+            | Self::DeclaredEmpty { .. }
+            | Self::UndeclaredEmpty { .. } => &[],
         }
     }
 
     #[must_use]
     pub fn unread(&self) -> &[UnreadLine] {
         match self {
-            Self::Present { unread, .. }
-            | Self::DeclaredEmpty { unread, .. } => unread,
+            Self::DeclaredEmpty { unread, .. }
+            | Self::UndeclaredEmpty { unread, .. }
+            | Self::Populated { unread, .. } => unread,
             Self::Absent => &[],
         }
     }
@@ -69,9 +76,9 @@ impl SourcesSection {
     #[must_use]
     pub const fn span(&self) -> Option<LineSpan> {
         match self {
-            Self::Present { span, .. } | Self::DeclaredEmpty { span, .. } => {
-                Some(*span)
-            }
+            Self::DeclaredEmpty { span, .. }
+            | Self::UndeclaredEmpty { span, .. }
+            | Self::Populated { span, .. } => Some(*span),
             Self::Absent => None,
         }
     }
@@ -173,17 +180,18 @@ impl SectionReading {
             start: self.start,
             end: self.last + 1,
         };
-        if self.entries.is_empty() && self.declares_none_found {
-            SourcesSection::DeclaredEmpty {
-                span,
-                unread: self.unread,
-            }
-        } else {
-            SourcesSection::Present {
+        let unread = self.unread;
+        if !self.entries.is_empty() {
+            return SourcesSection::Populated {
                 span,
                 entries: self.entries,
-                unread: self.unread,
-            }
+                unread,
+            };
+        }
+        if self.declares_none_found {
+            SourcesSection::DeclaredEmpty { span, unread }
+        } else {
+            SourcesSection::UndeclaredEmpty { span, unread }
         }
     }
 }

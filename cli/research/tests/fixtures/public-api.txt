@@ -3029,10 +3029,13 @@ pub research::topic::sources_section::SourcesSection::Absent
 pub research::topic::sources_section::SourcesSection::DeclaredEmpty
 pub research::topic::sources_section::SourcesSection::DeclaredEmpty::span: research::topic::sources_section::LineSpan
 pub research::topic::sources_section::SourcesSection::DeclaredEmpty::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
-pub research::topic::sources_section::SourcesSection::Present
-pub research::topic::sources_section::SourcesSection::Present::entries: alloc::vec::Vec<research::topic::sources_section::CitedSource>
-pub research::topic::sources_section::SourcesSection::Present::span: research::topic::sources_section::LineSpan
-pub research::topic::sources_section::SourcesSection::Present::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
+pub research::topic::sources_section::SourcesSection::Populated
+pub research::topic::sources_section::SourcesSection::Populated::entries: alloc::vec::Vec<research::topic::sources_section::CitedSource>
+pub research::topic::sources_section::SourcesSection::Populated::span: research::topic::sources_section::LineSpan
+pub research::topic::sources_section::SourcesSection::Populated::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
+pub research::topic::sources_section::SourcesSection::UndeclaredEmpty
+pub research::topic::sources_section::SourcesSection::UndeclaredEmpty::span: research::topic::sources_section::LineSpan
+pub research::topic::sources_section::SourcesSection::UndeclaredEmpty::unread: alloc::vec::Vec<research::topic::sources_section::UnreadLine>
 impl research::topic::sources_section::SourcesSection
 pub fn research::topic::sources_section::SourcesSection::entries(&self) -> &[research::topic::sources_section::CitedSource]
 pub fn research::topic::sources_section::SourcesSection::parse(body: &str) -> Self

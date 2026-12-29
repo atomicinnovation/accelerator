@@ -256,19 +256,21 @@ fn a_source_listed_twice_is_two_entries() {
 enum State {
     Absent,
     DeclaredEmpty,
-    Present,
+    UndeclaredEmpty,
+    Populated,
 }
 
 const fn state_of(section: &SourcesSection) -> State {
     match section {
         SourcesSection::Absent => State::Absent,
         SourcesSection::DeclaredEmpty { .. } => State::DeclaredEmpty,
-        SourcesSection::Present { .. } => State::Present,
+        SourcesSection::UndeclaredEmpty { .. } => State::UndeclaredEmpty,
+        SourcesSection::Populated { .. } => State::Populated,
     }
 }
 
 #[test]
-fn the_section_state_is_absent_declared_empty_or_present() {
+fn the_section_state_says_whether_it_lists_sources_or_declares_none() {
     let one_entry = "- [T](https://a.example/) — tier-1";
     for (body, state, entry_count, unread_lines) in [
         (
@@ -278,10 +280,10 @@ fn the_section_state_is_absent_declared_empty_or_present() {
             vec![],
         ),
         (section(&["None found."]), State::DeclaredEmpty, 0, vec![]),
-        (section(&[one_entry]), State::Present, 1, vec![]),
+        (section(&[one_entry]), State::Populated, 1, vec![]),
         (
             section(&["None found.", one_entry]),
-            State::Present,
+            State::Populated,
             1,
             vec![],
         ),
@@ -293,19 +295,19 @@ fn the_section_state_is_absent_declared_empty_or_present() {
         ),
         (
             section(&[" None found."]),
-            State::Present,
+            State::UndeclaredEmpty,
             0,
             vec![unread(2, " None found.")],
         ),
         (
             "# Finding\n## Sources\n## Next\n".to_owned(),
-            State::Present,
+            State::UndeclaredEmpty,
             0,
             vec![],
         ),
         (
             "# Finding\n## Sources\n".to_owned(),
-            State::Present,
+            State::UndeclaredEmpty,
             0,
             vec![],
         ),
@@ -635,7 +637,7 @@ fn none_found_separates_a_block_from_its_entry() {
         "None found.",
         "  - doi: 10.1/x",
     ]));
-    assert_eq!(state_of(&parsed), State::Present);
+    assert_eq!(state_of(&parsed), State::Populated);
     assert_eq!(
         parsed.entries(),
         [entry("T", "https://a.example/", "tier-1", None)]
@@ -742,7 +744,7 @@ fn the_citing_once_worked_example_reads_as_three_cited_sources() {
         )
     });
     assert_eq!(retracted.collect::<Vec<_>>(), [false, true, false]);
-    assert_eq!(state_of(&parsed), State::Present);
+    assert_eq!(state_of(&parsed), State::Populated);
     assert!(parsed.unread().is_empty());
 
     let span = parsed.span().expect(&body);

@@ -67,8 +67,10 @@ The research crate has `enum Tier` with `Display` only. The eval tooling's
   as key-value pairs in written order, and one of two things for its tier:
   a **parsed tier text**, or the rejected tier text as written.
 - Report the section's state with the entries: **absent** when the document
-  has no Sources section, **declared empty** when the section holds a
-  `None found.` line and no entry, and **present** otherwise.
+  has no Sources section, **populated** when the section holds at least one
+  entry, **declared empty** when it holds a `None found.` line and no entry,
+  and **undeclared empty** when it holds neither. Either empty state may
+  come with unread lines.
 - Report the section's **line span** with the entries, whenever the
   section is not absent: the line of the `## Sources` heading and the line
   after the section's last line. Lines are numbered from 1 within the text
@@ -193,7 +195,7 @@ space breaks a match.
       returned and the section is reported declared empty; given a document
       with no Sources section, then no entries are returned and the section
       is reported absent; given a section with one entry, then it is
-      reported present.
+      reported populated.
 - [ ] Given a Sources section listing the same title and URL twice, then two
       entries are returned.
 - [ ] Given three entries whose second reads `— tier-4 —`, then three
@@ -203,7 +205,7 @@ space breaks a match.
       two entries, and before the next heading, then both entries are
       returned and no unread line is reported.
 - [ ] Given a Sources section holding `None found.` and one entry, then the
-      entry is returned, the section is reported present, and no unread line
+      entry is returned, the section is reported populated, and no unread line
       is reported.
 - [ ] Given `- [T](https://a.example/)` with nothing after the link, then no
       entry is returned for it and it is reported as an unread line.
@@ -305,12 +307,12 @@ space breaks a match.
 - [ ] Given a line of prose in a Sources section ending `\r\r\n`, then the
       reported unread line ends in exactly one carriage return.
 - [ ] Given a `## Sources` heading with nothing under it, then the section
-      is reported present, with no entries and no unread lines.
+      is reported undeclared empty, with no entries and no unread lines.
 - [ ] Given a Sources section holding `None found.` and a line of prose,
       then the section is reported declared empty and the prose is the one
       unread line; given a section holding only ` None found.`, with a
       leading space, then that line is unread and the section is reported
-      present.
+      undeclared empty.
 - [ ] Given an entry, a blank line, a line of two spaces, then
       `  - doi: 10.1/x`, then the entry carries the `doi` pair and no unread
       line is reported.
@@ -384,9 +386,10 @@ implementation of both to compare against.
 
 - Module and types, in `research::topic::sources_section`:
   - `SourcesSection::parse(body)` returns a `SourcesSection`, an enum of
-    `Absent`, `DeclaredEmpty { span, unread }`, and
-    `Present { span, entries, unread }`, so a span exists only with a
-    section.
+    `Absent`, `DeclaredEmpty { span, unread }`,
+    `UndeclaredEmpty { span, unread }`, and
+    `Populated { span, entries, unread }`, so a span exists only with a
+    section and entries only with a populated one.
   - `CitedSource` is an entry: title, URL, optional venue, block lines,
     and a `TierReading`, either `Parsed(TierText)` or `Rejected(String)`.
   - `UnreadLine` holds a line number and the line as written.
@@ -482,6 +485,11 @@ implementation of both to compare against.
   text parses ends it, and the first `](` that reads as an entry ends it
   when none does. The earlier rule, the last `](` that reads as an entry,
   took a link in the venue for the entry's own.
+- Decided with the author on 2026-12-29, after the second review of
+  PR #262: the section has four states, not three. A section with neither an
+  entry nor `None found.` is undeclared empty, where it had been present,
+  and a section with entries is populated, so each state's name says whether
+  there are sources to show.
 
 ## References
 

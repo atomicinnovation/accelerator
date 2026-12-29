@@ -60,8 +60,9 @@ further tiers a merged source was cited at. The Sources parser
 (PP-995) defines the terms used below: a **rejected tier** is tier
 text it could not parse, an **unread line** is a Sources line that is
 neither an entry nor a metadata line, and the section's **state** is
-absent, declared empty, or present. A **source profile** is where a
-finding's sources came from: `web`, `openalex`, or `arxiv`.
+absent, declared empty, undeclared empty, or populated. A **source
+profile** is where a finding's sources came from: `web`, `openalex`, or
+`arxiv`.
 
 ## Requirements
 
@@ -92,15 +93,15 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
   reading "No sources found.", shows when the section is declared empty or
   has neither entries nor unread lines.
 
-  | Section state  | Entries | Unread lines | Shows                        |
-  |----------------|---------|--------------|------------------------------|
-  | Absent         | —       | —            | Nothing, no heading          |
-  | Declared empty | none    | none         | Heading, empty state         |
-  | Declared empty | none    | some         | Heading, empty state, notice |
-  | Present        | some    | none         | Heading, entries             |
-  | Present        | some    | some         | Heading, entries, notice     |
-  | Present        | none    | some         | Heading, notice              |
-  | Present        | none    | none         | Heading, empty state         |
+  | Section state    | Entries | Unread lines | Shows                        |
+  |------------------|---------|--------------|------------------------------|
+  | Absent           | —       | —            | Nothing, no heading          |
+  | Declared empty   | none    | none         | Heading, empty state         |
+  | Declared empty   | none    | some         | Heading, empty state, notice |
+  | Undeclared empty | none    | none         | Heading, empty state         |
+  | Undeclared empty | none    | some         | Heading, notice              |
+  | Populated        | some    | none         | Heading, entries             |
+  | Populated        | some    | some         | Heading, entries, notice     |
 - Show every entry the parser returns, so a source listed twice shows
   twice.
 - Show an entry's metadata within that entry: every key and value, in
@@ -299,8 +300,9 @@ shared `LibraryDocView`, with three baselines taken in the set page.
 - `MarkdownRenderer` renders a document body today
   (`cli/visualiser/frontend/src/components/MarkdownRenderer/MarkdownRenderer.tsx`).
 - The Sources parser is `research::topic::sources_section`:
-  `SourcesSection::parse(body)` returns `Absent`, `DeclaredEmpty`, or
-  `Present`, the last two carrying the `LineSpan`; entries are
+  `SourcesSection::parse(body)` returns `Absent`, `DeclaredEmpty`,
+  `UndeclaredEmpty`, or `Populated`, the last three carrying the
+  `LineSpan`; entries are
   `CitedSource`s, each tier a `TierReading`. The span's line numbers count
   lines of the string passed in, not of the file.
 - The visualiser server does not depend on `research` today
