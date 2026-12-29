@@ -902,3 +902,20 @@ implementation began:
 - **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` —
   `assert_never(lookup)`
 - **Pinned by**: the `build-system` type check
+
+### D7: Read a Playwright identity with the separator its reader joins it with
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold a separate copy of the separator in the layout
+- **Why**: the lane log reader builds the identities the layout splits, so
+  one constant keeps the two from drifting apart.
+- **Cost**: the layouts depend on the lane log reader's module.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/test_layouts.py` —
+    `match identity.split(PLAYWRIGHT_TITLE_SEPARATOR):`
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `PLAYWRIGHT_TITLE_SEPARATOR = " `
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_playwright_identity_names_its_spec_under_the_frontend`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_inventory_identity_in_a_lane_with_a_layout_fits_it`

@@ -299,8 +299,8 @@ def _tap(lines: Iterable[str]) -> RunnerReport:
     return reader.report()
 
 
-_PLAYWRIGHT_TITLE_SEPARATOR = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
-_IN = _PLAYWRIGHT_TITLE_SEPARATOR
+PLAYWRIGHT_TITLE_SEPARATOR = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
+_IN = PLAYWRIGHT_TITLE_SEPARATOR
 _PLAYWRIGHT_TEST = re.compile(
     rf"(?P<status>\S+) +\d+ (?P<project>\[[^\]]+\]){_IN}"
     rf"(?P<file>\S+?):\d+:\d+{_IN}"
@@ -323,7 +323,7 @@ def _playwright_list(lines: Iterable[str]) -> RunnerReport:
         if (test := _PLAYWRIGHT_TEST.fullmatch(text)) is not None:
             if test["duration"] is not None:
                 tally.ran(
-                    _PLAYWRIGHT_TITLE_SEPARATOR.join(
+                    PLAYWRIGHT_TITLE_SEPARATOR.join(
                         (test["project"], test["file"], test["titles"])
                     ),
                     passed=test["status"] != _PLAYWRIGHT_FAILED,
@@ -490,7 +490,7 @@ _FAILURE_SIGNALS: Mapping[
         RunnerFormat.TAP: _tap_failing,
         RunnerFormat.PLAYWRIGHT_LIST: _first_named(
             _PLAYWRIGHT_FAILURE_HEADER,
-            lambda failed: _PLAYWRIGHT_TITLE_SEPARATOR.join(
+            lambda failed: PLAYWRIGHT_TITLE_SEPARATOR.join(
                 (failed["project"], failed["file"], failed["titles"])
             ),
         ),

@@ -4,6 +4,9 @@ from types import MappingProxyType
 from typing import ClassVar, Final, Protocol
 
 from tasks.shared.ci_timing.baseline_inventory import TestReference
+from tasks.shared.ci_timing.runner_reports import PLAYWRIGHT_TITLE_SEPARATOR
+
+_FRONTEND: Final = "cli/visualiser/frontend/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,10 +78,22 @@ class FileBeforeSeparator:
         return CandidateTestFiles((f"{self.root}{file}",))
 
 
+@dataclass(frozen=True, slots=True)
+class PlaywrightSpecFile:
+    root: str
+    name: str = "Playwright"
+
+    def candidate_files(self, identity: str) -> LayoutAnswer:
+        match identity.split(PLAYWRIGHT_TITLE_SEPARATOR):
+            case [_project, spec, _first_title, *_titles]:
+                return CandidateTestFiles((f"{self.root}{spec}",))
+            case _:
+                return DoesNotFit("it names no project, spec and title")
+
+
 PYTEST: Final = FileBeforeSeparator("pytest", root="", separator="::")
-VITEST: Final = FileBeforeSeparator(
-    "Vitest", root="cli/visualiser/frontend/", separator=" > "
-)
+VITEST: Final = FileBeforeSeparator("Vitest", root=_FRONTEND, separator=" > ")
+PLAYWRIGHT: Final = PlaywrightSpecFile(root=_FRONTEND)
 
 _PYTEST_LANES: Final = (
     "test:unit:tasks",
@@ -97,6 +112,10 @@ _PYTEST_LANES: Final = (
     "test:integration:deny",
     "test:integration:pup",
 )
+_PLAYWRIGHT_LANES: Final = (
+    "test:e2e:visualiser",
+    "test:e2e:visualiser:docker",
+)
 _LANES_WITH_NO_KNOWN_LAYOUT: Final = (
     "test:unit:cli",
     "test:unit:visualiser",
@@ -105,8 +124,6 @@ _LANES_WITH_NO_KNOWN_LAYOUT: Final = (
     "test:integration:design-automation",
     "test:integration:fixture-size",
     "test:integration:measure",
-    "test:e2e:visualiser",
-    "test:e2e:visualiser:docker",
 )
 
 
@@ -116,6 +133,7 @@ def repository_test_layouts() -> TestLayouts:
             {
                 **dict.fromkeys(_PYTEST_LANES, PYTEST),
                 "test:unit:frontend": VITEST,
+                **dict.fromkeys(_PLAYWRIGHT_LANES, PLAYWRIGHT),
                 **dict.fromkeys(_LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
             }
         )

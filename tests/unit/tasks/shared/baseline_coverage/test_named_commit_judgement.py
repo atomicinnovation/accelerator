@@ -11,7 +11,7 @@ from tasks.shared.baseline_coverage.named_commits import (
 from tasks.shared.baseline_coverage.runs import run_standings
 from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.baseline_coverage.wiring import live_history
-from tasks.shared.ci_timing.baseline_inventory import Pipeline
+from tasks.shared.ci_timing.baseline_inventory import Pipeline, escaped_field
 from tasks.shared.ci_timing.record import NonQualifyingKind
 from tests.unit.tasks.shared.baseline_coverage.histories import (
     BEFORE_BASELINE,
@@ -24,6 +24,7 @@ from tests.unit.tasks.shared.baseline_coverage.inventories import (
     RUNTIME_PIN_GUARD,
     TASKS,
     inventory,
+    playwright_identity,
     reference,
 )
 from tests.unit.tasks.shared.baseline_coverage.records import (
@@ -72,13 +73,18 @@ def _removed(commit, kind=OrdinaryChange.REMOVED):
     return NamedCommit(kind=kind, reference=REFERENCE, commit=commit)
 
 
-def _recorded(commit, reference=REFERENCE):
+def _recorded(commit, reference=REFERENCE, kind=OrdinaryChange.REMOVED):
     return NamedCommit(
-        kind=OrdinaryChange.REMOVED,
+        kind=kind,
         reference=reference,
         commit=commit,
         origin=FromRecord("a1b2c3d4e5f6: remove a test"),
     )
+
+
+def _playwright_reference(lane, *fields):
+    identity = escaped_field(playwright_identity(*fields))
+    return reference(f"{lane}|ubuntu|{identity}")
 
 
 def _judge(
@@ -605,3 +611,101 @@ def test_an_argument_in_a_lane_with_no_known_layout_is_still_accepted(
     )
 
     assert judgement.verdict is ACCEPTED
+
+
+@pytest.mark.parametrize("kind", OrdinaryChange)
+@pytest.mark.parametrize(
+    ("lane", "spec"),
+    [
+        ("test:e2e:visualiser", "e2e/cross-refs.spec.ts"),
+        (
+            "test:e2e:visualiser:docker",
+            "tests/visual-regression/tokens.spec.ts",
+        ),
+    ],
+)
+def test_a_playwright_record_is_held_to_its_spec_under_the_frontend(
+    repository, lane, spec, kind
+):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    at_the_root = repository.commit({spec: "a"}, "change a namesake")
+    under_the_frontend = repository.commit(
+        {f"cli/visualiser/frontend/{spec}": "a"}, "change the spec"
+    )
+    recorded = _playwright_reference(lane, "[chromium]", spec, "a", "b")
+    run = pipeline_run(20, PR, under_the_frontend)
+
+    accepted = _judge(
+        repository, baseline, _recorded(under_the_frontend, recorded, kind), run
+    )
+    rejected = _judge(
+        repository, baseline, _recorded(at_the_root, recorded, kind), run
+    )
+
+    assert accepted.verdict is ACCEPTED
+    assert rejected.verdict is REJECTED
+    assert rejected.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert rejected.reason == (
+        f"the recorded commit does not change cli/visualiser/frontend/{spec}, "
+        "the reference's test file; record the commit that removed or renamed "
+        "the test"
+    )
+
+
+def test_a_rename_changing_only_the_replacements_spec_is_rejected(repository):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    rename = repository.commit(
+        {"cli/visualiser/frontend/e2e/navigation.spec.ts": "a"}, "rename a test"
+    )
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(
+            rename,
+            _playwright_reference(
+                "test:e2e:visualiser",
+                "[chromium]",
+                "e2e/cross-refs.spec.ts",
+                "a",
+            ),
+            OrdinaryChange.RENAMED,
+        ),
+        pipeline_run(20, PR, rename),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert (
+        "does not change cli/visualiser/frontend/e2e/cross-refs.spec.ts,"
+        in judgement.reason
+    )
+
+
+def test_a_playwright_record_with_no_title_is_rejected(repository):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    removal = repository.commit(
+        {"cli/visualiser/frontend/e2e/a.spec.ts": "a"}, "remove a test"
+    )
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(
+            removal,
+            _playwright_reference(
+                "test:e2e:visualiser",
+                "[chromium]",
+                "e2e/a.spec.ts",
+            ),
+        ),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        "the reference's identity does not fit the Playwright layout of "
+        "test:e2e:visualiser: it names no project, spec and title; correct "
+        "the record"
+    )

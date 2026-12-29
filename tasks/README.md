@@ -1914,16 +1914,22 @@ broken rule rejects a record or an argument, and its reference is missing.
 A record, though not an argument, is also held to one more rule, that it
 changes the test file: the first-parent diff touches the file that held
 the reference's test, found from the test's identity by its lane's test
-layout. The pytest layout takes the identity's text before its first `::`,
-from the repository root, and is used by the pytest lanes; the Vitest
-layout takes the text before its first ` > `, under
-`cli/visualiser/frontend/`, and is used by `test:unit:frontend`. Every
-other lane has no known layout, and a record in one, or in a lane the
-table does not name, is rejected by "changes the test file" with a reason
-saying the lane has an unknown test layout. A record whose identity does
-not fit its lane's layout, such as a pytest identity with no `::`, is
-rejected by the same rule with a reason saying what the identity lacks.
-Each lane's layout is decided in
+layout:
+
+- The pytest layout, used by the pytest lanes, takes the identity's text
+  before its first `::`, from the repository root.
+- The Vitest layout, used by `test:unit:frontend`, takes the text before
+  the first ` > `, under `cli/visualiser/frontend/`.
+- The Playwright layout, used by the Playwright lanes, takes the spec, the
+  second ` › ` field of `[<project>] › <spec> › <titles>`, under
+  `cli/visualiser/frontend/`.
+
+Every other lane has no known layout, and a record in one, or in a lane
+the table does not name, is rejected by "changes the test file" with a
+reason saying the lane has an unknown test layout. A record whose identity
+does not fit its lane's layout, such as a pytest identity with no `::` or a
+Playwright one with no title, is rejected by the same rule with a reason
+saying what the identity lacks. Each lane's layout is decided in
 `tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal

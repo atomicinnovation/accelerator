@@ -7,9 +7,17 @@ from tasks.shared.baseline_coverage.test_layouts import (
     UnfitTestIdentity,
     repository_test_layouts,
 )
-from tasks.shared.ci_timing.baseline_inventory import escaped_field
+from tasks.shared.ci_timing.baseline_inventory import (
+    INVENTORY_FILE_NAME,
+    escaped_field,
+    read_inventory,
+)
 from tasks.shared.ci_timing.lanes import LANE_RUNNERS
-from tests.unit.tasks.shared.baseline_coverage.inventories import reference
+from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
+from tests.unit.tasks.shared.baseline_coverage.inventories import (
+    playwright_identity,
+    reference,
+)
 
 PYTEST_LANES = (
     "test:unit:tasks",
@@ -28,20 +36,20 @@ PYTEST_LANES = (
     "test:integration:deny",
     "test:integration:pup",
 )
+PLAYWRIGHT_LANES = ("test:e2e:visualiser", "test:e2e:visualiser:docker")
 LANES_WITH_NO_KNOWN_LAYOUT = (
     "test:unit:design-automation",
     "test:integration:design-automation",
     "test:integration:fixture-size",
     "test:integration:measure",
     "test:unit:cli",
-    "test:e2e:visualiser",
-    "test:e2e:visualiser:docker",
     "test:unit:visualiser",
     "test:integration:visualiser",
 )
 DECIDED_LAYOUTS = {
     **dict.fromkeys(PYTEST_LANES, "pytest"),
     "test:unit:frontend": "Vitest",
+    **dict.fromkeys(PLAYWRIGHT_LANES, "Playwright"),
     **dict.fromkeys(LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
 }
 
@@ -63,6 +71,43 @@ def test_a_vitest_identity_names_its_file_under_the_frontend():
     assert _lookup(
         "test:unit:frontend", "src/a.test.ts > a suite > it::works"
     ) == CandidateTestFiles(("cli/visualiser/frontend/src/a.test.ts",))
+
+
+@pytest.mark.parametrize(
+    ("lane", "identity", "spec"),
+    [
+        (
+            "test:e2e:visualiser",
+            playwright_identity(
+                "[chromium]", "e2e/cross-refs.spec.ts", "a", "b"
+            ),
+            "cli/visualiser/frontend/e2e/cross-refs.spec.ts",
+        ),
+        (
+            "test:e2e:visualiser:docker",
+            playwright_identity(
+                "[visual-regression]",
+                "tests/visual-regression/tokens.spec.ts",
+                "c",
+            ),
+            "cli/visualiser/frontend/tests/visual-regression/tokens.spec.ts",
+        ),
+    ],
+    ids=PLAYWRIGHT_LANES,
+)
+def test_a_playwright_identity_names_its_spec_under_the_frontend(
+    lane, identity, spec
+):
+    assert _lookup(lane, identity) == CandidateTestFiles((spec,))
+
+
+@pytest.mark.parametrize("lane", PLAYWRIGHT_LANES)
+def test_a_playwright_identity_with_no_title_does_not_fit(lane):
+    assert _lookup(
+        lane, playwright_identity("[chromium]", "e2e/a.spec.ts")
+    ) == UnfitTestIdentity(
+        "Playwright", lane, "it names no project, spec and title"
+    )
 
 
 @pytest.mark.parametrize(
@@ -109,3 +154,18 @@ def test_each_lane_has_its_decided_test_layout():
         lane: layout if isinstance(layout, NoKnownLayout) else layout.name
         for lane, layout in decided.items()
     } == DECIDED_LAYOUTS
+
+
+def test_every_inventory_identity_in_a_lane_with_a_layout_fits_it():
+    inventory = read_inventory(
+        REPO_ROOT / MEASUREMENTS_RELATIVE / INVENTORY_FILE_NAME
+    )
+    layouts = repository_test_layouts()
+
+    lookups = [
+        layouts.lookup(sourced.reference) for sourced in inventory.references()
+    ]
+
+    assert [
+        lookup for lookup in lookups if isinstance(lookup, UnfitTestIdentity)
+    ] == []
