@@ -239,11 +239,36 @@ PLAIN_COMMAND = (
         "a trailing comment",
         Change("command", "python3 {root}/s/scripts/a.py # note"),
     ),
+    refused_command(
+        "an unterminated single quote", "python3 {root}/s/scripts/a.py 'x"
+    ),
+    refused_command(
+        "an unterminated double quote", 'python3 {root}/s/scripts/a.py "x'
+    ),
+    refused_command("an empty program word", "'' {root}/s/scripts/a.py x"),
+    refused_command("a command of only spaces", "   "),
+)
+
+
+SPACED_SKILLS_ROOT = "{spaced_project}/.claude/skills"
+
+
+SKILL_SCRIPT_RUN = (
+    ALLOWED_BASELINE,
+    GateCase(
+        name="a quoted script path with a space",
+        layout=(Script(SPACED_SKILLS_ROOT + "/s/scripts/a.py"),),
+        baseline=Invocation(
+            command=f"python3 '{SPACED_SKILLS_ROOT}/s/scripts/a.py'",
+            environment={"CLAUDE_PROJECT_DIR": "{spaced_project}"},
+        ),
+        expect=Outcome.ALLOWED,
+    ),
 )
 
 
 GROUPS: dict[str, tuple[GateCase, ...]] = {
     "malformed_input": MALFORMED_INPUT,
     "plain_command": PLAIN_COMMAND,
-    "skill_script_run": (ALLOWED_BASELINE,),
+    "skill_script_run": SKILL_SCRIPT_RUN,
 }

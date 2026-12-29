@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,7 +64,13 @@ class PlainCommand:
     def parse(cls, command: str) -> PlainCommand | None:
         if not SHELL_SYNTAX.isdisjoint(command):
             return None
-        return cls(words=tuple(command.split()))
+        try:
+            words = shlex.split(command, posix=True)
+        except ValueError:
+            return None
+        if not words or not words[0]:
+            return None
+        return cls(words=tuple(words))
 
 
 def allow_decision(script: str) -> str:

@@ -75,6 +75,7 @@ class SkillProject:
     def __init__(self, base: Path):
         self.directory = base / "project"
         self.other_directory = base / "other-project"
+        self.spaced_directory = base / "skill project"
         self.directory.mkdir()
 
     @property
@@ -97,6 +98,7 @@ class SkillProject:
             "project": self.directory,
             "root": self.skills_root,
             "other_project": self.other_directory,
+            "spaced_project": self.spaced_directory,
         }
 
     def build(self, layout):
