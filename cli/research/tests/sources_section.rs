@@ -150,13 +150,36 @@ fn a_venue_may_hold_a_markdown_link_and_the_separator() {
 }
 
 #[test]
+fn a_venue_may_hold_a_markdown_link_when_the_tier_is_rejected() {
+    for (line, rejected, venue) in [
+        (
+            "- [T](https://a.example/) — tier-4 — see [x](https://b.example/) \
+             — p. 4",
+            "tier-4",
+            Some("see [x](https://b.example/) — p. 4"),
+        ),
+        (
+            "- [T](https://a.example/) — see [x](https://b.example/) — p. 4",
+            "see [x](https://b.example/)",
+            Some("p. 4"),
+        ),
+    ] {
+        assert_eq!(
+            only_entry(&section(&[line])),
+            entry("T", "https://a.example/", rejected, venue),
+            "{line}"
+        );
+    }
+}
+
+#[test]
 fn a_title_may_hold_brackets() {
     let body = section(&["- [A [draft]](https://a.example/) — tier-1"]);
     assert_eq!(only_entry(&body).title, "A [draft]");
 }
 
 #[test]
-fn the_title_ends_at_the_last_link_close_that_still_reads_as_an_entry() {
+fn the_title_ends_at_the_last_link_close_followed_by_tier_text() {
     let body = section(&[
         "- [A](https://x.example/) — tier-1 — v](https://a.example/) — tier-2",
     ]);
