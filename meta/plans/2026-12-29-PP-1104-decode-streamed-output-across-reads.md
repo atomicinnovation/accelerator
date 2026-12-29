@@ -670,3 +670,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   `class RunOutput:`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`
+
+### D6: Never yield an empty piece of text
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: yield whatever each decode returns, as invoke's stock
+  runner does
+- **Why**: a read holding only part of a character decodes to nothing, and
+  an empty piece would reach the streamed output, the capture buffer and
+  the watchers as a write of nothing.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/streamed_output.py` —
+  `if text := decoder.decode(chunk):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_a_read_holding_only_part_of_a_character_yields_no_text`

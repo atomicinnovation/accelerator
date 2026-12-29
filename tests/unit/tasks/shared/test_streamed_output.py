@@ -10,6 +10,7 @@ from tests.unit.tasks.shared.split_character_runs import (
     RunPath,
     a_command_writing,
     a_context_running_whole_characters,
+    a_runner_replaying,
     a_terminal_stdout,
 )
 
@@ -70,3 +71,9 @@ def test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement(
     assert output == RunOutput(
         captured="before \ufffd", streamed="before \ufffd"
     )
+
+
+def test_a_read_holding_only_part_of_a_character_yields_no_text():
+    pieces = a_runner_replaying([b"\xe2", b"\x86", b"\x92", b""])
+
+    assert list(pieces) == ["→"]

@@ -1,12 +1,13 @@
 import io
 import shlex
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 import pytest
 from invoke import Config, Context
+from invoke.runners import Runner
 
 from tasks.shared.streamed_output import WholeCharacterRunner
 
@@ -89,3 +90,13 @@ RUN_PATHS = pytest.mark.parametrize(
     ],
     ids=["stdout", "stderr", "pty"],
 )
+
+
+def a_runner_replaying(
+    reads: Sequence[bytes],
+    runner: type[Runner] = WholeCharacterRunner,
+) -> Iterator[str]:
+    replayed = iter(reads)
+    replaying = runner(Context())
+    replaying.encoding = "utf-8"
+    return replaying.read_proc_output(lambda _size: next(replayed))

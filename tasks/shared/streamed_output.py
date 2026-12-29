@@ -14,5 +14,7 @@ class WholeCharacterRunner(Local):
     ) -> Generator[str]:
         decoder = codecs.getincrementaldecoder(self.encoding)("replace")
         while chunk := reader(self.read_chunk_size):
-            yield decoder.decode(chunk)
-        yield decoder.decode(b"", final=True)
+            if text := decoder.decode(chunk):
+                yield text
+        if tail := decoder.decode(b"", final=True):
+            yield tail
