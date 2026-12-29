@@ -1878,6 +1878,12 @@ written; the numbered entries after them are kept by implement-plan.
   and `/opt/homebrew/etc/gitconfig`, by casefolded real path and identity,
   and `.jj/repo/config.toml` at any level of the project, by the rule for
   `.git/config` (a casefolded `config.toml` with a `.jj` ancestor).
+- 2026-12-29: the user decided (option A) to reword the contributor rule's
+  headless-Chrome clause to "values the page returns never form a file
+  path, except as a made-safe plain file name inside the script's own
+  output folder", in the `CLAUDE.md` bullet and its pinned text,
+  Requirement 8 and its criterion, so the rule matches `check-page.js`'s
+  made-safe drawing names (D14).
 
 ### D1: Drive the gate as a subprocess under the pytest interpreter with `-I -S`
 

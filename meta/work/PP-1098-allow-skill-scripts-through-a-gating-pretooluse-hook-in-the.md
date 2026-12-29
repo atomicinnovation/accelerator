@@ -239,7 +239,8 @@ cannot override a rule a user wrote.
    run code or a program from a path named by its arguments; an
    argument-named page may be opened only in headless Chrome with its
    default sandbox and file-origin isolation, and values the page returns
-   never form a file path. It must never write under `.claude/` to a path
+   never form a file path, except as a made-safe plain file name inside the
+   script's own output folder. It must never write under `.claude/` to a path
    taken from its arguments, or into any skill's `scripts/`, `bin/` or
    `tools/` folder". Every module of every
    local skill, outside its tests, is checked against the rule, and any
@@ -453,7 +454,8 @@ its evidence.
   runs code or a program from a path named by an argument, except that an
   argument-named page may be opened only in headless Chrome with its
   default sandbox and file-origin isolation, and values the page returns
-  never form a file path. `check-page.js`, `measure-fonts.js` and
+  never form a file path, except as a made-safe plain file name inside the
+  script's own output folder. `check-page.js`, `measure-fonts.js` and
   `smoke.js` report `--chrome`, and `diagram.js` reports `--notations`, as
   an unknown option. The PR records the list, including the Chrome launch
   flags.
@@ -705,6 +707,12 @@ code, the docs or a probe.
   and `/opt/homebrew/etc/gitconfig`, by casefolded real path and identity,
   and `.jj/repo/config.toml` at any level of the project, by the rule for
   `.git/config` (a casefolded `config.toml` with a `.jj` ancestor). (Requirement 2)
+- 2026-12-29: the user decided (option A) to reword the contributor rule's
+  headless-Chrome clause to "values the page returns never form a file
+  path, except as a made-safe plain file name inside the script's own
+  output folder", in the `CLAUDE.md` bullet and its pinned text,
+  Requirement 8 and its criterion, so the rule matches `check-page.js`'s
+  made-safe drawing names (D14).
 
 ## References
 

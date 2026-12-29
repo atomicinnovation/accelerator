@@ -8,9 +8,10 @@ CONTRIBUTOR_RULE = (
     " or a program from a path named by its arguments; an argument-named"
     " page may be opened only in headless Chrome with its default sandbox"
     " and file-origin isolation, and values the page returns never form a"
-    " file path. It must never write under `.claude/` to a path taken from"
-    " its arguments, or into any skill's `scripts/`, `bin/` or `tools/`"
-    " folder"
+    " file path, except as a made-safe plain file name inside the script's"
+    " own output folder. It must never write under `.claude/` to a path"
+    " taken from its arguments, or into any skill's `scripts/`, `bin/` or"
+    " `tools/` folder"
 )
 HAND_RUN_COMMAND = "`uv run pytest -rs .claude/hooks/tests`"
 

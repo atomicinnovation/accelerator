@@ -165,8 +165,9 @@ These are non-negotiable. They override convenience.
   from a string, and must never load or run code or a program from a path
   named by its arguments; an argument-named page may be opened only in
   headless Chrome with its default sandbox and file-origin isolation, and
-  values the page returns never form a file path. It must never write
-  under `.claude/` to a path taken from its arguments, or into any skill's
+  values the page returns never form a file path, except as a made-safe
+  plain file name inside the script's own output folder. It must never
+  write under `.claude/` to a path taken from its arguments, or into any skill's
   `scripts/`, `bin/` or `tools/` folder. The gate's tests run with
   `uv run pytest -rs .claude/hooks/tests` from the repository root before
   every commit that touches the gate; no `mise run` lane covers them. If
