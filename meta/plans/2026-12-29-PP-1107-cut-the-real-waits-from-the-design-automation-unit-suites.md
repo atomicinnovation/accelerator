@@ -1015,3 +1015,22 @@ added the test, so every commit passes ruff on its own.
   by its earlier name.
 - **Enforced at**: `tests/unit/tasks/test_cargo_and_node_lanes.py` — `def test_the_unit_design_automation_suite_floor_counts_every_suite_file():`
 - **Pinned by**: none: a naming record
+
+### D12: The warm-up fixture holds the timing chain and the runtime resolver
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - repeat the timing constants in each warm-up suite
+  - move `onARunnerWhoseFirstLaunchIsSlow` and `followingTest` into the
+    fixture now
+- **Why**: both warm-up suites time their cases by the same chain of
+  constants and tell a slow launch by the same tolerance; the helpers with
+  one user stay with their describe until a second user needs them.
+- **Cost**: the derived constants are read in a file apart from the cases
+  they bound; `DAEMON_START_UP_MS` stays private to the fixture, since no
+  suite reads it.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export function fakeBrowserRuntime(env) {`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export const CASE_TIMEOUT_MS = WARM_UP_DEADLINE_MS + FOLLOWING_TEST_DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;`
+- **Pinned by**: none: a module boundary

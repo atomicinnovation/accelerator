@@ -15,13 +15,16 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import {
+  atLeast,
+  CASE_TIMEOUT_MS,
+  fakeBrowserRuntime,
+  FOLLOWING_TEST_DEADLINE_MS,
+  PER_PROCESS_LOAD_MS,
+  SLOW_FIRST_LAUNCH_MS,
+  WARM_UP_DEADLINE_MS,
+} from './__fixtures__/warm-up-runner.js';
 
-const PER_PROCESS_LOAD_MS = 1000;
-const DAEMON_START_UP_MS = 1000;
-const FOLLOWING_TEST_DEADLINE_MS = PER_PROCESS_LOAD_MS + DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS;
-const SLOW_FIRST_LAUNCH_MS = FOLLOWING_TEST_DEADLINE_MS + CONTENTION_ALLOWANCE_MS;
-const WARM_UP_DEADLINE_MS = PER_PROCESS_LOAD_MS + SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS;
-const CASE_TIMEOUT_MS = WARM_UP_DEADLINE_MS + FOLLOWING_TEST_DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;
 const ENTRY_POINT_FIRST_LAUNCH_MS = 2000;
 const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
 const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
@@ -29,15 +32,11 @@ const BLANK_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
 const REPORTED_COLD_START =
   /^design-automation: Chromium warm-up: cold start (\d+)ms \(playwright-core load (\d+)ms, launch (\d+)ms, page setup (\d+)ms\)$/m;
 
-function againstTheFakeBrowser(env) {
-  return () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE, ...env });
-}
-
 async function onARunnerWhoseFirstLaunchIsSlow(exercise) {
   const markerDir = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
   try {
     return await exercise(
-      againstTheFakeBrowser({
+      fakeBrowserRuntime({
         FAKE_PLAYWRIGHT_MARKER_DIR: markerDir,
         FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS: String(SLOW_FIRST_LAUNCH_MS),
         FAKE_PLAYWRIGHT_IMPORT_MS: String(PER_PROCESS_LOAD_MS),
@@ -66,10 +65,6 @@ async function followingTest(resolveRuntime) {
     }
   );
   return { answer, coldStart };
-}
-
-function atLeast(actualMs, expectedMs) {
-  return actualMs >= expectedMs - TIMER_GRANULARITY_MS;
 }
 
 describe('a runner whose first Chromium launch is slow', { concurrency: true }, () => {
@@ -161,7 +156,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
     try {
       await assert.rejects(
         warmUpBrowser({
-          resolveRuntime: againstTheFakeBrowser({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
+          resolveRuntime: fakeBrowserRuntime({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
           deadlineMs,
         }),
         failure => {
