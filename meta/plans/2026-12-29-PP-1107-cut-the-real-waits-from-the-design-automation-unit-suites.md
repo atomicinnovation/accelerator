@@ -173,8 +173,9 @@ they do not reproduce the runners' contention. The contention evidence
 comes from CI.
 
 **Contention evidence** for every phase: at least 2 CI `test-unit` jobs per
-OS on the phase's commit, recorded with run IDs; a job failing in another
-lane is recorded and replaced. A failure of a margin-bound case reverts
+OS on the pull request's head, which contains the flag and every phase,
+recorded with run IDs (D21); a job failing in another lane is recorded and
+replaced. A failure of a margin-bound case reverts
 that phase; no margin is shortened.
 
 ---
@@ -283,7 +284,7 @@ against the figure recorded after Phase 4.
 
 On the commit that changes only the flag: 20 local lane runs in a row
 (`for i in $(seq 20); do mise run test:unit:design-automation || break; done`)
-and the phase's contention evidence. If a run fails in this lane, search
+and the contention evidence from the pull request's head (D21). If a run fails in this lane, search
 between the suite count and today's default of 3, bisecting; a setting
 passes only with the same 20 local runs and CI evidence, and the boundary is
 pinned by a recorded failing run at the value just above the one kept. A
@@ -303,7 +304,8 @@ constraint beside `_EXPECTED_DESIGN_AUTOMATION_SUITES`, test first.
 
 #### Manual Verification:
 
-- [ ] The contention evidence (≥2 CI `test-unit` jobs per OS) passes
+- [ ] The contention evidence (≥2 CI `test-unit` jobs per OS on the pull
+      request's head, which contains the flag) passes
 - [x] Baseline, after-Phase-1 measurement and burst sizing are recorded
 
 ---
@@ -527,7 +529,8 @@ following test's deadline (`:76`, `:86`).
 
 ### Repeated runs:
 
-- 20 local runs per phase; ≥2 CI `test-unit` jobs per OS per phase;
+- 20 local runs per phase; ≥2 CI `test-unit` jobs per OS on the pull
+  request's head, which contains every phase;
   5 final-code jobs per OS; PP-1107's 20-job post-merge observation per OS.
 
 The lasting guards are the argv tests (the flag) and the suite-floor tests
@@ -752,8 +755,9 @@ On `92791b1b` ("Start every design-automation unit suite at once"), 20
 (4.9–14.8); run 12 ended at a load of 19.7. No run failed, so no lower
 setting was searched for.
 
-The contention evidence (at least 2 CI `test-unit` jobs per OS on that
-commit) is still to be taken: it needs the commit pushed.
+The contention evidence for the flag comes from the pull request's own CI
+runs (D21): at least 2 `test-unit` jobs per OS on its head, which contains
+the flag.
 
 ### Shared state
 
@@ -859,8 +863,7 @@ only lines of the old file not found verbatim in the four new files are
 `recordWarnings`, which moved out of order with its only describe into
 `daemon-latest-request-record.test.js`.
 
-The contention evidence (at least 2 CI `test-unit` jobs per OS on
-`33b96b25`) needs the commits pushed and is still to be taken.
+The contention evidence comes from the pull request's own CI runs (D21).
 
 ### Phase 3: `browser-warm-up` split
 
@@ -913,8 +916,7 @@ resolver unchanged, renaming `againstTheFakeBrowser` to
 `fakeBrowserRuntime`; the constants and bounds of `:76`, `:86` and `:156`
 are untouched.
 
-The contention evidence (at least 2 CI `test-unit` jobs per OS on
-`61b76af6`) needs the commits pushed and is still to be taken.
+The contention evidence comes from the pull request's own CI runs (D21).
 
 ### Phase 4: `supervised-daemon` split
 
@@ -981,8 +983,8 @@ suites), at loads of 7.0 to 7.3:
   Ubuntu, 4.27 s macOS), so the contention evidence (D3) is what settles
   it on the runners.
 
-The contention evidence (at least 2 CI `test-unit` jobs per OS on
-`ffa387d9`) needs the commits pushed and is still to be taken.
+The contention evidence, and with it the burst under the runners' slower
+cores, comes from the pull request's own CI runs (D21).
 
 (Still to fill in: Mutation runs; measurements from Phase 5 on;
 Final-code runs; CI comparison.)
@@ -1326,3 +1328,23 @@ added the test, so every commit passes ruff on its own.
   load pass the case.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `const ENTRY_POINT_FIRST_LAUNCH_MS = 1000;`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon`
+
+### D21: The pull request's own CI runs are the contention evidence
+
+2026-12-29: the user decided that the CI-evidence criteria (Phase 1's "at
+least 2 `test-unit` jobs per OS" on the flag's commit, and the burst check
+under the runners' slower cores, D3) read as "at least 2 `test-unit` jobs
+per OS on the pull request's head, which contains the flag"; the pull
+request's own CI runs supply the evidence for the concurrency and the
+burst, and the pull request does not merge if they show trouble.
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: push each phase's commit on its own and take 2 jobs per
+  OS on each, as the criteria first read
+- **Why**: nothing was pushed until every phase was done, and the head
+  carries the flag and the largest burst together, so its jobs test both.
+- **Cost**: a failure on the head no longer names the phase that caused
+  it; a revert is chosen by reading the failing case's suite.
+- **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `- 2026-12-29: the user decided that the CI-evidence criteria`
+- **Pinned by**: none: a criteria record

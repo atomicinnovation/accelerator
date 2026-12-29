@@ -138,9 +138,10 @@ runner.
    lane's wall time is set by its slowest suite. If the repeated runs
    (Acceptance Criteria) fail at that setting, use the highest setting
    that passed and record why. The setting is chosen from the
-   *concurrency runs*, made before Requirement 4 starts on the commit
-   that changes only the concurrency: 20 local runs and at least 2 CI
-   `test-unit` jobs per OS, recorded in the verification notes. The
+   *concurrency runs*: 20 local runs, made before Requirement 4 starts on
+   the commit that changes only the concurrency, and at least 2 CI
+   `test-unit` jobs per OS on the pull request's head, which contains
+   it, recorded in the verification notes. The
    *final-code runs* (Acceptance Criteria) may lower it afterwards, and
    then record why. The suite and case floors in
    `tasks/test/unit.py` (17 suites, 231 cases) and the zero-skip rule
@@ -218,9 +219,10 @@ Out of scope:
       and the failing runs that ruled out a higher one.
 - [ ] Given the commit that changes only `--test-concurrency`, when
       the verification notes are read, then they record the
-      concurrency runs (20 passing local runs and at least 2 passing CI
-      `test-unit` jobs per OS) against that commit, before the first
-      conversion commit.
+      concurrency runs: 20 passing local runs against that commit,
+      before the first conversion commit, and at least 2 passing CI
+      `test-unit` jobs per OS on the pull request's head, which
+      contains it.
 - [ ] Given the final code (concurrency and every conversion
       applied), when the lane runs 20 times in a row locally, and in at
       least 5 CI `test-unit` jobs on each of Ubuntu and macOS
@@ -277,6 +279,13 @@ Out of scope:
 - 2026-12-29: the user decided to add
   `test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`,
   so the suite floor equals the number of suite files in the tree.
+- 2026-12-29: the user decided that the CI-evidence criteria (at least
+  2 `test-unit` jobs per OS on the concurrency commit, and the start-up
+  burst under the runners' slower cores) read as "at least 2
+  `test-unit` jobs per OS on the pull request's head, which contains
+  the flag": the pull request's own CI runs supply the evidence for the
+  concurrency and the burst, and it does not merge if they show
+  trouble.
 
 ## Dependencies
 
