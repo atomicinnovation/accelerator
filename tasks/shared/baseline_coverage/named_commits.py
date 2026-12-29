@@ -68,6 +68,12 @@ class NamedCommit:
     commit: CommitSha
     origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)
 
+    def contradicts(self, other: NamedCommit) -> bool:
+        return self.reference == other.reference and (
+            self.kind,
+            self.commit,
+        ) != (other.kind, other.commit)
+
 
 def named_commit(
     kind: OrdinaryChange, argument: str, inventory: BaselineInventory
@@ -114,7 +120,7 @@ def named_commits_of(
         if not isinstance(record.origin, FromRecord):
             continue
         for argument in arguments:
-            if argument.reference == record.reference and argument != record:
+            if argument.contradicts(record):
                 raise _conflict_with_a_record(
                     argument, record, record.origin.entry
                 )
