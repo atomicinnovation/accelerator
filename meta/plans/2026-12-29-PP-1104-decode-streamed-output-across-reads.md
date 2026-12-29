@@ -5,14 +5,14 @@ title: "Decode a Command's Streamed Output Across Invoke's Read Boundaries Imple
 date: "2026-12-29T17:24:56+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1104"
 parent: "work-item:PP-1104"
 derived_from: ["codebase-research:2026-12-29-PP-1104-invoke-streamed-output-decoding"]
 tags: ["build-system", "invoke", "ci"]
 revision: "fbc7696aa298935ba19bb3acd1a3584eea0a127c"
 repository: "accelerator"
-last_updated: "2026-12-29T18:07:58+00:00"
+last_updated: "2026-12-29T19:10:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -438,14 +438,14 @@ arrival, and it fails the day a helper would bypass the namespace's runner.
 
 #### Automated Verification:
 
-- [ ] The namespace test passes: `mise run test:unit:tasks --filter "task_namespace_runner"`
-- [ ] The whole tasks suite passes: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
-- [ ] The full local CI mirror is green: `mise run`
+- [x] The namespace test passes: `mise run test:unit:tasks --filter "task_namespace_runner"`
+- [x] The whole tasks suite passes: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
+- [x] The full local CI mirror is green: `mise run`
 
 #### Manual Verification:
 
-- [ ] `mise run test:unit:frontend` shows Vitest's `✓` marks intact, and the
+- [x] `mise run test:unit:frontend` shows Vitest's `✓` marks intact, and the
   `→` in `.hljs-diff-deleted → var(--tk-ddel)` intact too
 
 ---
@@ -502,10 +502,10 @@ not red tests.
 
 #### Automated Verification:
 
-- [ ] The runner report tests pass: `mise run test:unit:tasks --filter "status_glyph_was_split"`
-- [ ] Neither docstring blames invoke's reads or mise:
+- [x] The runner report tests pass: `mise run test:unit:tasks --filter "status_glyph_was_split"`
+- [x] Neither docstring blames invoke's reads or mise:
   `grep -rnE "1000-byte|mise can split" tasks/` returns nothing
-- [ ] The full local CI mirror is green: `mise run`
+- [x] The full local CI mirror is green: `mise run`
 
 #### Manual Verification:
 
@@ -816,3 +816,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   — `GLYPH_SPLIT_AFTER_ONE_BYTE = "\N{REPLACEMENT CHARACTER}" * 3`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_line_whose_status_glyph_was_split_still_names_its_test`
+
+### D15: Run one command splitting a character on both streams end to end
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the replay at invoke's seam alone, as the plan's
+  test list does
+- **Why**: the work item's criteria ask for one command writing to both
+  streams through `context.run`, and for the stock runner breaking it; the
+  replay shows the decoders kept apart but runs no command.
+- **Cost**: one more pair of subprocess runs, about 1.2 s each.
+- **Enforced at**: `tests/unit/tasks/shared/test_streamed_output.py` —
+  `def test_one_command_splitting_a_character_on_both_streams_keeps_each_whole():`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_one_command_splitting_a_character_on_both_streams_keeps_each_whole`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_character_split_on_both_streams`
