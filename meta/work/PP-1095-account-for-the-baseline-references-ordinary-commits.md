@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1015", "work-item:PP-1027", "work-item:PP-1029"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T19:40:00+00:00"
+last_updated: "2026-12-29T21:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -237,8 +237,8 @@ with every ordinary commit that removes or renames a test. PP-1022's
 
 ## Dependencies
 
-- Blocked by: the user's approval of the retrospective gate change
-  entries (Requirement 5).
+- Blocked by: nothing. The user approved the retrospective gate change
+  entries (Requirement 5) on 2026-12-29 (UTC).
 - Blocks: PP-1022's `measure:check-coverage` criterion. Every later gate
   change's coverage check also needs it: PP-1024, PP-1018's and PP-1031's
   evidence cases, and the stage loops' gate changes.

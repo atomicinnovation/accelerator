@@ -1375,6 +1375,10 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   rust-cache rule tests and the new tests. PP-1106, "Parse each task
   module once in the rust-cache rule analysis", is the follow-up that
   speeds up both.
+- 2026-12-29 (UTC): the user approved PP-1095's 16 retrospective gate
+  change entries as they are (option A), including the D26 judgement
+  calls: `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
+  re-parametrised cases recorded as removed.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on

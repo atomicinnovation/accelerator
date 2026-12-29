@@ -1011,7 +1011,7 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
     collected at `d66ee540`.
 - [x] No reference appears in two entries, or in both a record and an
       entry.
-- [ ] The user has approved the 16 entries and Q3. The dated notes give
+- [x] The user has approved the 16 entries and Q3. The dated notes give
       that decision.
 
 #### Deviations, as implemented:
@@ -1142,6 +1142,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   be at least as long in UTF-8 as the span: `→` split after its second
   byte, as 2 U+FFFD, is accepted, and one byte in place of 3 U+FFFD is
   refused. D29 supersedes D21.
+- 2026-12-29 (UTC): the user approved the 16 retrospective gate change
+  entries as they are (option A), including the D26 judgement calls:
+  `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
+  re-parametrised cases recorded as removed.
 
 ### D1: One entry grammar, shared by every ledger section
 
