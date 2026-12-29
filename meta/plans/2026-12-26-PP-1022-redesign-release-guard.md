@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-28T12:00:00+00:00"
+last_updated: "2026-12-29T13:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2560,8 +2560,9 @@ first run.
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
-      - Open: the pull-request comparison over the next 8 qualifying
-        runs, and the merge-to-prerelease comparison.
+      - Open: `measure:check-coverage`, waiting on PP-1095, the
+        pull-request comparison over the next 8 qualifying runs, and
+        the merge-to-prerelease comparison.
 
 ### Success Criteria
 

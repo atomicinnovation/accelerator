@@ -1581,7 +1581,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     01:05:27.498, and the four-launcher check `build stamp: all 4
     staged launchers in window` at 01:05:28.845;
   - the timings are exact: each scan line lands 21–69 ms after its
-    canary's own cargo cache guard lines and 2.7–3.4 s before the next
+    canary's `Finished` line and 2.7–3.4 s before the next
     triple's first `Compiling` line, the two launcher lines carry
     timestamps of their own, and the 6.7 s of pre-existing work after
     them (`_assert_assembled_matches_pins`, the debug archives and the
@@ -1615,7 +1615,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     `Finished in 1443.07s` for the task), against 18 min 41 s in
     prerelease 1 and 21 min 01 s and 20 min 21 s in the warm
     prereleases before the merge (`v1.24.0-pre.145`,
-    `v1.24.0-pre.143`). The 332 s rise over prerelease 1 is in the
+    `v1.24.0-pre.143`). The task's 332 s rise over prerelease 1 (1443 s
+    against 1111 s) is in the
     shipped builds: the four CLI cross-compiles took 867 s against
     632 s and the four server cross-compiles 482 s against 404 s,
     313 s together, with the same 256 `Compiling` lines and no
@@ -1669,8 +1670,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     Against prerelease 2 the as-defined reading fell by 1.08 s (5.64 →
     4.56 s) and the 5.6-style one by 1.05 s (13.90 → 12.85 s); the
     canary builds fell by 1.03 s (3.82 → 2.79 s) and the launcher
-    checks by 0.34 s (1.65 → 1.31 s), while the four gaps from a
-    canary's `Finished` line to its scan rose by about 0.07 s each;
+    checks by 0.35 s (1.65 → 1.31 s), while the four gaps from a
+    canary's `Finished` line to its scan rose by 0.30 s together
+    (0.03–0.11 s each);
   - the time from each shipped launcher cross-compile's `Finished`
     line to the next shipped build's first line or the task's end is
     26.2 s (4.59, 5.56, 5.15, 10.86 s), against 29.7 s in prerelease
@@ -1699,8 +1701,12 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   work took 15.6 s (`v1.24.0-pre.146`), 5.6 s (`v1.24.0-pre.147`) and
   4.6 s (`v1.24.0-pre.148`). Prerelease 1's figure was read from
   block-buffered success lines, whose timestamps lag their printing, so
-  its true as-defined value is at most 15.6 s; prereleases 2 and 3 are
-  exact. None exceeds 22 s, so the merge-to-prerelease falsifier does
+  its as-defined reading is at most 15.6 s; prereleases 2 and 3 are
+  exact. The as-defined reading omits each canary command's start-up;
+  counting the whole silent gap before each canary build, which also
+  holds the shipped binaries' staging checks, prereleases 2 and 3 read
+  at most 14.3 s (2.36, 1.57, 2.29 and 2.43 s added) and 12.7 s (2.02,
+  1.86, 2.06 and 2.18 s added). None exceeds 22 s, so the merge-to-prerelease falsifier does
   not fire, and every new release-path check passed in all three.
   Measured as 5.6 was, a window that also holds pre-existing work, the
   three read 22.6, 13.9 and 12.9 s, prerelease 1's 0.6 s over the bound
@@ -2003,7 +2009,8 @@ Notes:
 - **Post-merge comparison**: pending: the next 8 qualifying full-suite
   pull-request runs after the merge, and the merge-to-prerelease
   comparison, have not yet run. macOS's post-merge evidence so far (its
-  named run and prerelease 1) is in `release-guard-canary-ubuntu`'s
+  named run, the three post-merge prereleases and the 22 s falsifier
+  verdict) is in `release-guard-canary-ubuntu`'s
   notes
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull

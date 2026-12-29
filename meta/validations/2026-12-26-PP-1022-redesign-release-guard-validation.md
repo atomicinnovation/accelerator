@@ -9,7 +9,7 @@ status: "complete"
 result: "partial"
 target: "plan:2026-12-26-PP-1022-redesign-release-guard"
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
-last_updated: "2026-12-28T18:10:00+00:00"
+last_updated: "2026-12-29T13:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,9 +30,9 @@ over the arms) cannot run, since the tool counts no experiment run, and the
 mapping was checked by hand on every candidate repetition
 ⚠️ Phase 7: Pull-request ready - Implemented: the user approved PR #358,
 which merged on 2026-12-28 as `d66ee540`; of the follow-through after
-merge, the named runs per OS and prerelease 1 are recorded, and the
-coverage check, the asset scan's acceptance, prereleases 2 and 3 and the
-post-merge comparisons are pending
+merge, the named runs per OS and the three post-merge prereleases are
+recorded, none firing the 22 s falsifier, and the coverage check, the
+asset scan's acceptance and the post-merge comparisons are pending
 
 ### Automated Verification Results
 
@@ -95,9 +95,7 @@ moved to `1.24.0-pre.145`
         the four-launcher build-stamp check and the cross-compiled canary
         scan on all four triples
   - [x] The separately timed release-path work stays within 22 s in each
-        of the first three post-merge prereleases: 15.6 s (an upper
-        bound, from buffered timestamps), 5.6 s and 4.6 s, read as
-        defined (2026-12-29)
+        of the first three post-merge prereleases
   - [ ] The pull-request comparison over 8 runs each side, and the
         merge-to-prerelease comparison over 8 `main` runs each side
 
