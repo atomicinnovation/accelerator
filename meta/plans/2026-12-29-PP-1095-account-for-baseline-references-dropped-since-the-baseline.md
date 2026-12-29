@@ -5,7 +5,7 @@ title: "Account for the Baseline References Dropped Since the Baseline Implement
 date: "2026-12-29T14:42:54+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1095"
 parent: "work-item:PP-1095"
 derived_from: ["codebase-research:2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline"]
@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T19:17:36+00:00"
+last_updated: "2026-12-29T19:18:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---

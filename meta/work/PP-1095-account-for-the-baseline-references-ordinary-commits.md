@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1015", "work-item:PP-1027", "work-item:PP-1029"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T18:09:56+00:00"
+last_updated: "2026-12-29T19:18:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -146,15 +146,15 @@ with every ordinary commit that removes or renames a test. PP-1022's
 
 ## Acceptance Criteria
 
-- [ ] Given the runs 52288254054/1, 52295065038/3 and 52339719958/1, and
+- [x] Given the runs 52288254054/1, 52295065038/3 and 52339719958/1, and
       the ledger with PR #358's amended gate change entry, when
       `measure:check-coverage` runs over them with no `--removed` or
       `--renamed` arguments, then it reports `Coverage: holds` with
       `missing references 0`, and it refuses no recorded entry.
-- [ ] Given a CI change that removes or renames a baseline reference with
+- [x] Given a CI change that removes or renames a baseline reference with
       no gate change entry for it, when the coverage check runs, then the
       reference is still reported missing (a test shows it).
-- [ ] Given an entry in the ledger's record of ordinary removals and
+- [x] Given an entry in the ledger's record of ordinary removals and
       renames whose commit is a CI change, when the coverage check runs,
       then it refuses the entry, naming the CI paths, and still reports the
       reference missing (a test shows it).
@@ -162,21 +162,21 @@ with every ordinary commit that removes or renames a test. PP-1022's
       commit, the coverage check against the old baseline reports `holds`
       at the new commit, each dropped reference attributed to an ordinary
       commit or a gate change entry.
-- [ ] Given each of the 311 references that commits dropped, the commit
+- [x] Given each of the 311 references that commits dropped, the commit
       accounting for it is named in the repository, in one ordinary record
       or one retrospective gate change entry, and in no more than one.
       `measure:check-coverage --mapping` over the three runs shows how each
       is accounted for.
-- [ ] Given each retrospective gate change entry, the commit it names is a
+- [x] Given each retrospective gate change entry, the commit it names is a
       CI change. The references the entry lists equal the baseline
       references whose test ids are collected at the commit's first parent
       but not at the commit. Each replacement it gives is found in the
       counted runs.
-- [ ] The ubuntu inventory entry for `code-syntax.test.ts > … >
+- [x] The ubuntu inventory entry for `code-syntax.test.ts > … >
       .hljs-diff-deleted → var(--tk-ddel)` reads U+2192, as the macOS entry
       does. If the generator produced the U+FFFD characters, a test feeds
       it the misread report and shows the arrow kept.
-- [ ] Each of the following is shown by a test:
+- [x] Each of the following is shown by a test:
       - given a record that does not parse, it is listed as malformed;
       - given a record whose commit the baseline already contains, it is
         refused with its reason, and the reference stays missing;
@@ -191,13 +191,13 @@ with every ordinary commit that removes or renames a test. PP-1022's
       - given the same reference with two different commits, it is refused;
       - given a record for one OS's reference, it does not account for the
         other OS's reference.
-- [ ] `tasks/README.md`'s coverage section covers:
+- [x] `tasks/README.md`'s coverage section covers:
       - the ledger section's name and item format;
       - that records are per OS;
       - how records combine with `--removed` and `--renamed`;
       - that a gate change's author records, in the same change, any
         ordinary removals and renames the check lists.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
