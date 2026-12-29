@@ -1906,8 +1906,10 @@ written; the numbered entries after them are kept by implement-plan.
   - `.claude/skills/diagram-kit/lib/browser.js` — `function chromePath({ environment = process.env, candidates = CANDIDATES } = {}) {`
   - `.claude/skills/diagram-kit/tools/check-page.js` — `try { chrome = requiredChrome('check a page'); }`
   - `.claude/skills/diagram-kit/tools/measure-fonts.js` — `const unknown = argv.find(word => word.startsWith('--'));`
+  - `.claude/skills/explore-pr/scripts/smoke.js` — `const chrome = findChrome(process.env.CHROME);`
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::check-page refuses a browser named on the command line`
+  - `.claude/skills/explore-pr/tests/smoke-options.test.js::smoke refuses a browser named on the command line`
   - `.claude/skills/diagram-kit/tests/options.test.js::measure-fonts refuses a browser named on the command line`
   - `.claude/skills/diagram-kit/tests/options.test.js::with no browser among the candidates and no CHROME, the error says to set CHROME`
 

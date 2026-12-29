@@ -1,4 +1,5 @@
-// Usage: node smoke.js PAGE.html [--shots DIR] [--chrome PATH]
+// Usage: node smoke.js PAGE.html [--shots DIR]
+// Set CHROME to choose the browser.
 //
 // Opens a built explore-pr page from file:// in headless Chrome, visits every
 // route the page registers and every chapter, and fails on any uncaught error,
@@ -178,14 +179,16 @@ const CHROME_CANDIDATES = [
 ];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const USAGE = 'usage: node smoke.js PAGE.html [--shots DIR]';
+
 function args(argv) {
-  const out = { page: null, shots: null, chrome: process.env.CHROME || null };
+  const out = { page: null, shots: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--shots') out.shots = argv[++i];
-    else if (argv[i] === '--chrome') out.chrome = argv[++i];
+    else if (argv[i].startsWith('--')) throw new Error(`unknown option ${argv[i]}\n${USAGE}`);
     else out.page = argv[i];
   }
-  if (!out.page) throw new Error('usage: node smoke.js PAGE.html [--shots DIR] [--chrome PATH]');
+  if (!out.page) throw new Error(USAGE);
   return out;
 }
 
@@ -3202,7 +3205,7 @@ async function captureViewport(cdp, file) {
 
 async function main() {
   const options = args(process.argv.slice(2));
-  const chrome = findChrome(options.chrome);
+  const chrome = findChrome(process.env.CHROME);
   if (!chrome) { console.log(JSON.stringify({ skipped: 'no Chrome or Chromium found; set CHROME' })); return; }
   const page = path.resolve(options.page);
   const cdp = await devtools(chrome);
