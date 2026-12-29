@@ -187,9 +187,10 @@ def pytest_sessionfinish(session):
         json.dump(RECORDED, out, indent=1, sort_keys=True)
 ```
 
-Run it:
+Run it with the hash seed fixed (see D9):
 
 ```bash
+PYTHONHASHSEED=0 \
 PYTHONPATH="$PP1106_SCRATCH" PP1106_FINDINGS="$PP1106_SCRATCH/before.json" \
   mise exec -- uv run pytest tests/unit/tasks/test_rust_cache_workflow.py \
   -p pp1106_findings_recorder -q
@@ -457,19 +458,19 @@ computation exactly as now, so the memo holds only its result.
 
 #### Automated Verification:
 
-- [ ] Baseline captured before any change: `before.json`,
+- [x] Baseline captured before any change: `before.json`,
   `before-ids.txt`, three timing lines, one maximum RSS.
-- [ ] Each red test was seen failing first, and each guard passing on
+- [x] Each red test was seen failing first, and each guard passing on
   main.
-- [ ] `mise run test:unit:tasks --filter "module_syntax or every_fact or own_list or second_analysis or rewritten_in_place or two_paths"`
+- [x] `mise run test:unit:tasks --filter "module_syntax or every_fact or own_list or second_analysis or rewritten_in_place or two_paths"`
   passes.
-- [ ] `mise run test:unit:tasks` passes.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run test:unit:tasks` passes.
+- [x] `mise run build-system:check` passes.
 
 #### Manual Verification:
 
-- [ ] No existing assertion in the five named test files changed.
-- [ ] No comment added to the code.
+- [x] No existing assertion in the five named test files changed.
+- [x] No comment added to the code.
 
 ---
 
@@ -690,7 +691,8 @@ measure the time, memory and copy share, and run the full default task.
 
 #### 1. Findings comparison
 
-Run the Phase 1 recorder again into `after.json`, on the same `tasks/`
+Run the Phase 1 recorder again into `after.json`, with the same fixed
+hash seed (D9) and on the same `tasks/`
 revision as `before.json` (if `main` moved and touched `tasks/**/*.py` or
 the three helper modules, retake every baseline on the new base first),
 then:
@@ -940,3 +942,38 @@ consumer changes one in place.
   decorator or a widened signature.
 - **Enforced at**: `tests/unit/tasks/module_syntax.py` — `def per_source[R](function: Callable[[str], R]) -> Callable[[str], R]:`
 - **Pinned by**: `tests/unit/tasks/test_module_syntax.py::test_forgetting_per_source_memos_forgets_every_one`
+
+### D9: The findings snapshot is taken with a fixed hash seed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: sort the setters of a fingerprint-variable finding in
+  `rust_cache_rules`; compare each call's findings as a multiset
+- **Why**: a module defining several tasks yields one finding per task in
+  the iteration order of a `frozenset` of task names, which follows the
+  process's string hash seed. Two baseline runs on the unchanged base
+  differed in that order in eight `RULE_FIXTURES` cases, with identical
+  findings. The existing tests compare those cases as a set of rules, so
+  the order is not part of the rules' contract, and sorting it would change
+  what the rules emit. Fixing `PYTHONHASHSEED` makes the snapshot
+  reproducible, so the exact list comparison stays exact.
+- **Cost**: the snapshot proves the order only for one seed; any other
+  seed may order those findings differently, before and after alike.
+- **Enforced at**: the recorder commands in Phase 1 step 0 and Phase 3
+  step 1 — `PYTHONHASHSEED=0`
+- **Pinned by**: the Phase 3 comparison, which compares every list exactly
+
+## Measurements
+
+### Baseline (base `81fa8cb7`)
+
+- Findings: `before.json` (141 tests), taken with `PYTHONHASHSEED=0`;
+  retaken on the base and identical. Two runs with random seeds differed
+  only in the order of the eight multi-task cases (D9).
+- Phase 1 against the base, both with `PYTHONHASHSEED=0`: 141 tests
+  compared, 0 differ. With random seeds, the same eight cases differ in
+  order only and none in content.
+- Timing, `@before-ids.txt` (141 tests), 1-minute load before each run:
+  104.94 s (6.28), 112.02 s (13.72), 96.47 s (12.42); median 104.94 s.
+- Maximum RSS, one run: 164,659,200 bytes (157 MiB). Its wall time is
+  void: the load rose to 76 during it.
