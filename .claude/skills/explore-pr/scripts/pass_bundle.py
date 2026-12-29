@@ -48,6 +48,7 @@ LISTING_ORDER = {TESTS_LAYER: 1, RECORDS_LAYER: 2}
 PRODUCTION_PART, TESTS_PART = "production", "tests"
 MINUS = "\u2212"
 HEADING = re.compile(r"^#{1,4} ")
+PASS_ID = re.compile(r"[0-9A-Za-z_-]+")
 OWN_HEADING_LEVELS = "##"
 
 
@@ -750,10 +751,18 @@ def ids_in(given: list[str]) -> list[str]:
     ]
 
 
+def pass_id(given: str) -> str:
+    """Accept a pass id only as a plain name, since it names the files."""
+    if not PASS_ID.fullmatch(given):
+        message = f"{given!r} is not a plain name"
+        raise argparse.ArgumentTypeError(message)
+    return given
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("workspace", type=Path)
-    parser.add_argument("--pass", dest="pass_id", required=True)
+    parser.add_argument("--pass", dest="pass_id", type=pass_id, required=True)
     parser.add_argument("--chapters", action="append", required=True)
     parser.add_argument("--files", nargs="*", action="extend", default=[])
     parser.add_argument("--part", choices=[PRODUCTION_PART, TESTS_PART])

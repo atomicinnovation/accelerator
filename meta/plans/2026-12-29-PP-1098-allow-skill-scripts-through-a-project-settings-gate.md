@@ -1987,3 +1987,18 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: none; a head is a commit SHA.
 - **Enforced at**: `.claude/skills/explore-pr/scripts/recover_head.py` — `if not COMMIT_NAME.fullmatch(head):`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_recover_head.py::test_a_head_that_is_not_a_commit_name_is_refused`
+
+### D28: Accept a reading pass's id only as a plain name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the gate's argument check alone, as for
+  `recover_head.py` before D27
+- **Why**: the audit found that `pass_bundle.py` joined its `--pass`
+  argument, unchecked, into `briefs/bundle-<pass>-<n>.md` and
+  `briefs/bundle-<pass>.json`, a folder the gate does not judge the
+  argument against.
+- **Cost**: a pass id with any character outside `[0-9A-Za-z_-]` is
+  refused with a usage error.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/pass_bundle.py` — `PASS_ID = re.compile(r"[0-9A-Za-z_-]+")`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_pass_bundle.py::test_a_pass_id_that_is_not_a_plain_name_is_refused`
