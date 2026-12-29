@@ -14,6 +14,7 @@ CLAUDE_DIRECTORY = ".claude"
 
 @dataclass(frozen=True)
 class Project:
+    claude_directory: Path
     skills_root: Path
 
     @classmethod
@@ -21,8 +22,10 @@ class Project:
         directory = Path(environment.get("CLAUDE_PROJECT_DIR", ""))
         if not directory.is_absolute() or not directory.is_dir():
             return None
+        claude_directory = directory / CLAUDE_DIRECTORY
         return cls(
-            skills_root=Path(os.path.realpath(directory / ".claude" / "skills"))
+            claude_directory=Path(os.path.realpath(claude_directory)),
+            skills_root=Path(os.path.realpath(claude_directory / "skills")),
         )
 
     def vouches_for(self, run: SkillScriptRun) -> bool:
@@ -117,15 +120,16 @@ class SkillScriptRun:
         script, *arguments = rest
         return cls(form=form, script=script, arguments=tuple(arguments))
 
-    def reaches_protected_tree(self, cwd: Path) -> bool:
-        return any(
-            ProtectedTree.is_named_in(argument, resolved_against(cwd, argument))
-            for argument in self.arguments
-        )
+    def reaches_protected_tree(self, tree: ProtectedTree, cwd: Path) -> bool:
+        for argument in self.arguments:
+            resolved = resolved_against(cwd, argument)
+            if tree.contains(resolved) or tree.is_named_in(argument, resolved):
+                return True
+        return False
 
 
-def resolved_against(cwd: Path, value: str) -> str:
-    return os.path.realpath(cwd / value)
+def resolved_against(cwd: Path, value: str) -> Path:
+    return Path(os.path.realpath(cwd / value))
 
 
 @dataclass(frozen=True)
@@ -161,13 +165,44 @@ class SkillScript:
         return stat.S_ISREG(mode)
 
 
+FileIdentity = tuple[int, int]
+
+
+def identity_of(path: Path) -> FileIdentity:
+    status = path.stat()
+    return (status.st_dev, status.st_ino)
+
+
+@dataclass(frozen=True)
 class ProtectedTree:
+    identities: frozenset[FileIdentity]
+
+    @classmethod
+    def of(cls, project: Project) -> ProtectedTree:
+        return cls(
+            frozenset(
+                identity_of(directory)
+                for directory in (project.claude_directory, project.skills_root)
+            )
+        )
+
+    def contains(self, resolved: Path) -> bool:
+        for place in (resolved, *resolved.parents):
+            try:
+                identity = identity_of(place)
+            except FileNotFoundError, NotADirectoryError:
+                continue
+            except OSError:
+                return True
+            if identity in self.identities:
+                return True
+        return False
+
     @staticmethod
-    def is_named_in(value: str, resolved: str) -> bool:
+    def is_named_in(value: str, resolved: Path) -> bool:
         return any(
             part.casefold() == CLAUDE_DIRECTORY
-            for path in (value, resolved)
-            for part in path.split("/")
+            for part in (*value.split("/"), *resolved.parts)
         )
 
 
@@ -196,7 +231,7 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     run = SkillScriptRun.from_words(command.words)
     if run is None or not project.vouches_for(run):
         return None
-    if run.reaches_protected_tree(payload.cwd):
+    if run.reaches_protected_tree(ProtectedTree.of(project), payload.cwd):
         return None
     return allow_decision(run)
 

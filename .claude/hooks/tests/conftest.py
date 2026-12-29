@@ -13,6 +13,7 @@ TESTS = Path(__file__).resolve().parent
 GATE = TESTS.parent / "skill_script_gate.py"
 GATE_INTERPRETER = [sys.executable, "-I", "-S"]
 GATE_TIMEOUT_SECONDS = 10
+FIRMLINKED_DATA_VOLUME = "/System/Volumes/Data"
 
 
 def _load_cases():
@@ -109,7 +110,16 @@ class SkillProject:
             "other_project": self.other_directory,
             "spaced_project": self.spaced_directory,
             "alias": self.alias,
+            "data_volume": self.data_volume_spelling,
         }
+
+    @property
+    def data_volume_spelling(self) -> Path:
+        return Path(FIRMLINKED_DATA_VOLUME + os.path.realpath(self.directory))
+
+    @property
+    def is_case_insensitive(self) -> bool:
+        return (self.directory.parent / self.directory.name.upper()).exists()
 
     def build(self, layout):
         for step in layout:
@@ -250,8 +260,17 @@ def skill_project(tmp_path):
     project.restore_search_permission()
 
 
-def skip_unless_met(precondition):
-    if precondition is cases.Precondition.NOT_ROOT and os.geteuid() == 0:
+def skip_unless_met(precondition, project: SkillProject):
+    unmet = {
+        cases.Precondition.NOT_ROOT: lambda: os.geteuid() == 0,
+        cases.Precondition.CASE_INSENSITIVE: lambda: (
+            not project.is_case_insensitive
+        ),
+        cases.Precondition.FIRMLINKED: lambda: (
+            not project.data_volume_spelling.is_dir()
+        ),
+    }
+    if precondition is not None and unmet[precondition]():
         pytest.skip(precondition.value)
 
 
@@ -274,7 +293,7 @@ def judge(skill_project, gate):
         )
 
     def judge_case(gate_case) -> Judgement:
-        skip_unless_met(gate_case.precondition)
+        skip_unless_met(gate_case.precondition, skill_project)
         skill_project.build(gate_case.layout)
         return Judgement(
             baseline=consider(gate_case.baseline),

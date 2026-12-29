@@ -46,6 +46,8 @@ class Unsearchable:
 
 class Precondition(Enum):
     NOT_ROOT = "search permission is not enforced for root"
+    CASE_INSENSITIVE = "the filesystem is case-sensitive"
+    FIRMLINKED = "no firmlinked data volume"
 
 
 Step = Script | Link | Directory | Unsearchable
@@ -781,9 +783,92 @@ CLAUDE_DIRECTORY_RESOLVED = (
 )
 
 
+CLAUDE_DIRECTORY_ELSEWHERE = allowed_arguments(
+    "an argument outside a .claude that is a symlink elsewhere",
+    "{project}/other/settings.json",
+    layout=(
+        Script("{project}/cfg/skills/s/scripts/a.py"),
+        Link("{project}/.claude", "{project}/cfg"),
+    ),
+)
+
+
+SKILLS_ROOT_ELSEWHERE = allowed_arguments(
+    "an argument outside a skills root that is a symlink elsewhere",
+    "{project}/elsewhere/x",
+    layout=(
+        Script("{project}/elsewhere/skills/s/scripts/a.py"),
+        Directory("{project}/.claude"),
+        Link("{root}", "{project}/elsewhere/skills"),
+    ),
+)
+
+
+def skills_root_elsewhere_spelt(name: str, spelling: str) -> GateCase:
+    return refused_arguments(
+        SKILLS_ROOT_ELSEWHERE,
+        name,
+        f"{spelling}/elsewhere/skills/s/scripts/planted.py",
+    )
+
+
+BELOW_A_REGULAR_FILE = allowed_arguments(
+    "a path below a regular file outside .claude",
+    "{project}/out/a.txt/x",
+    layout=(*ALLOWED_BASELINE.layout, Script("{project}/out/a.txt")),
+)
+
+
+PROTECTED_TREE_IDENTITY = (
+    CLAUDE_DIRECTORY_ELSEWHERE,
+    refused_arguments(
+        CLAUDE_DIRECTORY_ELSEWHERE,
+        "a path inside a .claude that is a symlink elsewhere",
+        "{project}/cfg/settings.json",
+    ),
+    SKILLS_ROOT_ELSEWHERE,
+    skills_root_elsewhere_spelt(
+        "a path inside a skills root that is a symlink elsewhere", "{project}"
+    ),
+    skills_root_elsewhere_spelt(
+        "a path inside a skills root elsewhere, through a linked alias",
+        "{alias}",
+    ),
+    replace(
+        skills_root_elsewhere_spelt(
+            "a path inside a skills root elsewhere, spelt through the data "
+            "volume's firmlink",
+            "{data_volume}",
+        ),
+        precondition=Precondition.FIRMLINKED,
+    ),
+    BELOW_A_REGULAR_FILE,
+    refused_arguments(
+        outside_beside(
+            "an argument outside .claude beside a symlink loop",
+            Link("{project}/loop", "{project}/loop"),
+        ),
+        "a path through a symlink loop",
+        "{project}/loop/x",
+    ),
+    replace(
+        refused_arguments(
+            outside_beside(
+                "an argument outside .claude beside a symlink to .CLAUDE",
+                Link("{project}/up", "{project}/.CLAUDE"),
+            ),
+            "a path through a symlink to a case variant of .claude",
+            "{project}/up/x",
+        ),
+        precondition=Precondition.CASE_INSENSITIVE,
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *CLAUDE_DIRECTORY_NAMED,
     *CLAUDE_DIRECTORY_RESOLVED,
+    *PROTECTED_TREE_IDENTITY,
 )
 
 

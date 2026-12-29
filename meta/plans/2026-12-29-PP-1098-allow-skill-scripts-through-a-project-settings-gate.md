@@ -1728,7 +1728,40 @@ written; the numbered entries after them are kept by implement-plan.
   `os.path.realpath` follows symlinks and `..` in the parts that exist and
   keeps a missing tail, which a script may be about to create.
 - **Cost**: none beyond a `realpath` per judged value.
-- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `return os.path.realpath(cwd / value)`
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `return Path(os.path.realpath(cwd / value))`
 - **Pinned by**:
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a relative argument with cwd in a skill folder]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a missing path under a symlinked parent inside .claude]`
+
+### D16: Judge "inside" by the file identity of `.claude` and the skills root
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare real-path strings by prefix
+- **Why**: the user's answer to Q4; on macOS a string comparison misses a
+  firmlinked spelling (`/System/Volumes/Data/...`) and a case variant, and
+  a `.claude` or skills root that is itself a symlink elsewhere. The walk
+  compares `(st_dev, st_ino)` of the resolved value and each existing
+  ancestor with those of the project's `.claude` and skills root.
+- **Cost**: one `stat` per ancestor of every judged value.
+- **Enforced at**:
+  - `.claude/hooks/skill_script_gate.py` — `for place in (resolved, *resolved.parents):`
+  - `.claude/hooks/skill_script_gate.py` — `for directory in (project.claude_directory, project.skills_root)`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path inside a .claude that is a symlink elsewhere]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path inside a skills root elsewhere, spelt through the data volume's firmlink]`
+
+### D17: An ancestor that cannot be examined counts as reaching the tree
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every `OSError` as a missing component
+- **Why**: a filesystem error must never turn into an allow; only
+  `FileNotFoundError` and `NotADirectoryError` say a component does not
+  exist, so only they move the walk up to the parent.
+- **Cost**: an argument through a symlink loop or an unsearchable directory
+  prompts.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `except FileNotFoundError, NotADirectoryError:`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path through a symlink loop]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path below a regular file outside .claude]`
