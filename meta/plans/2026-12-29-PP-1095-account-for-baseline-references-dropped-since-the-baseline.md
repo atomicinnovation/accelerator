@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-invent
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "54ffd674590da2638945b204436d9b33792b3ebb"
 repository: "accelerator"
-last_updated: "2026-12-29T14:42:54+00:00"
+last_updated: "2026-12-29T14:58:03+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -35,7 +35,9 @@ This plan makes the repository account for all 312:
 
 - **A ledger record of ordinary removals and renames.** This is a new
   section of the experiment ledger. The coverage check reads it and judges
-  it exactly as it judges `--removed` and `--renamed`.
+  it by the rules for `--removed` and `--renamed`, plus one more: the
+  commit must change the reference's test file. A record that no counted
+  run reaches yet is "not applied" rather than rejected.
 - **A recorded correction of a misread identity** in the inventory's
   recorded choices, applied when the inventory is regenerated.
 - **Ledger content:** 3 ordinary records, and 16 retrospective gate change
@@ -131,8 +133,10 @@ entry. `--mapping` accounts for each reference in one of three ways:
   the user worded them, and are not exercised.
 - Fixing invoke's per-chunk decode in CI. That is the root cause of the
   misread identity, and a follow-up work item is raised for it in Phase 3.
-- Changing the inventory's format version. Its JSON shape does not change.
-  Only the recorded choices change format.
+- Holding `--removed`/`--renamed` arguments to the new "changes the test
+  file" rule. Only ledger records are held to it.
+- Changing the inventory JSON's format version. Its shape does not change.
+  The recorded choices and the index change format, to 3 each.
 - Changing how `--removed` and `--renamed` arguments are judged among
   themselves. PP-1049's D26 stays.
 - Matching a renamed test's new identity for ordinary renames. PP-1049
@@ -148,10 +152,12 @@ green after each.
 
 Phases 1 and 2 build the tooling, with the new ledger section left empty.
 Phase 3 corrects the inventory. Phase 4 adds the ledger content, and lands
-only once the user has approved the retrospective gate change entries.
+only once the user has approved its entries.
 
 Domain names follow the ledger's language:
 
+- the **experiment ledger** is the one document the coverage check reads,
+  with two accounting sections;
 - an **ordinary change record** is one `####` entry of
   `## Ordinary removals and renames`;
 - the **origin** of a named commit is the argument or the record it came
@@ -164,21 +170,28 @@ No new code carries a comment.
 Assumptions (the pass-back defaults, pending the user):
 
 - Q1 option A: 16 retrospective gate change entries, one per CI-change
-  commit, each with a dated note giving the user's decision.
+  commit.
 - Q2 option A: a recorded correction of the misread identity in the
   choices. If the user picks Q2 option B instead, Phase 3 is replaced as
   described at its end, and Phases 1, 2 and 4 are unchanged.
+- Q3 default: `e94535710672` is recorded as ordinary, by PP-1049's
+  per-commit rule. If the user decides otherwise, its 4 references move
+  into `5129bdca62b4`'s retrospective entry in Phase 4.
 
 ---
 
-## Phase 1: Share the ledger entry grammar and read ordinary change records
+## Phase 1: Share the ledger entry grammar and read the experiment ledger once
 
 ### Overview
 
-Move the entry grammar out of `gate_changes.py` into a module of its own,
-without changing behaviour. Then add a parser for
-`## Ordinary removals and renames` that yields ordinary change records and
-malformed entries. Nothing calls the parser yet.
+First, move the entry grammar out of `gate_changes.py` into a module of its
+own, under public names, without changing behaviour. Then add:
+
+- a parser for `## Ordinary removals and renames`;
+- an `ExperimentLedger`, read once, that holds both sections and owns the
+  rules that span them.
+
+Nothing outside the package uses either yet.
 
 ### Changes Required:
 
@@ -186,39 +199,62 @@ malformed entries. Nothing calls the parser yet.
 
 **File**: `tasks/shared/baseline_coverage/ledger_entries.py` (new).
 
-**Changes**: move these out of `gate_changes.py` unchanged:
+**Changes**: move the following from `gate_changes.py`, renamed to public
+names:
 
-- `_FIELD_LINE`, `_ITEM_LINE`, `_ENTRY_HEADING`;
-- `_ItemLines`, `_FieldLines`, `_EntryLines`, `_lines_of`;
-- `_shape_problem`;
-- the item-reading half of `_EntryReading`;
-- `MalformedEntry`.
+| From (`gate_changes.py`) | To (`ledger_entries.py`) |
+|---|---|
+| `_FIELD_LINE`, `_ITEM_LINE`, `_ENTRY_HEADING` | `FIELD_LINE`, `ITEM_LINE`, `ENTRY_HEADING` |
+| `_TOP_LEVEL_BULLET`, `_NONE` | `TOP_LEVEL_BULLET`, `NONE` |
+| `FIELD_MISSING`, `OUTSIDE_THE_FIELDS` | the same names |
+| `_ItemLines`, `_FieldLines`, `_EntryLines` | `ItemLines`, `FieldLines`, `EntryLines` |
+| `_lines_of`, `_is_unindented` | `entry_lines`, `is_unindented` |
+| `_shape_problem` | `shape_problem` |
+| `_UnreadableItemError` | `UnreadableItemError` |
+| `_InventoryHoldings` and its `reference` lookup | `InventoryHoldings` |
+| `_EntryReading` (`require`, `items`, `_item`, `report_outside`) | `EntryReading[H]`, generic in its holdings: readers are `Callable[[str, H, str], T]` |
+| `_test_reference` | `test_reference` |
+| `MalformedEntry` | `MalformedLedgerEntry`, which gains `section: str` |
+| `_gate_changes_section` | `section_body(text, heading, source)` |
 
-The section slicing becomes `ledger_section(text, heading, source)`,
-returning the section body or raising `UnreadableLedgerError` with the
-existing message shape. `entries_of(section)` yields `(heading, body)`
-pairs.
+`entries_of(section_body)` yields `(heading, body)` pairs.
 
-`gate_changes.py` imports these. `MalformedEntry` stays importable from
-`gate_changes` through a re-export only if a caller outside the package
-imports it from there; otherwise its callers' imports are updated.
+`InventoryHoldings` keeps `reference` in the shared module. The lane and
+check lookups stay in `gate_changes.py`, as a `GateChangeHoldings` that
+wraps it. Gate change readers use `EntryReading[GateChangeHoldings]`, and
+record readers use `EntryReading[InventoryHoldings]`.
 
-The existing `test_gate_changes.py` stays green, unchanged, and is the
-safety net. Add `tests/unit/tasks/shared/baseline_coverage/test_imports.py`
-entries if that test lists the package's modules.
+`MalformedLedgerEntry.section` has no default. The two positional
+constructors in `test_gate_changes.py` (lines 435 and 525) gain it.
+
+`parse_gate_changes` returns `(GateChangeLedger, malformed)`, and
+`GateChangeLedger` loses its `malformed` field. So `ExperimentLedger` is
+the only place that holds malformed entries.
+
+Importers are updated: `coverage.py`, `coverages.py`, `test_coverage.py`
+and `test_gate_changes.py`. Only their imports change, and there is no
+re-export. `test_imports.py` finds modules by glob, so its existing rules
+cover the new modules with no edit.
+
+`test_gate_changes.py` stays green. Only its imports, the
+`MalformedLedgerEntry` name and section, and the destructuring of
+`parse_gate_changes`'s result change. A test pins that a gate change's
+malformed entry has `section == "Gate changes"`.
 
 #### 2. Ordinary change records
 
-**File**: `tasks/shared/baseline_coverage/ordinary_changes.py` (new).
-**Tests**: `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py`
-(new), written first.
+**Files**:
+
+- `tasks/shared/baseline_coverage/ordinary_change_records.py` (new);
+- `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py`
+  (new, written first).
 
 **The section.**
 
 ```markdown
 ## Ordinary removals and renames
 
-#### e94535710672: guard the gate's tools step against removal and reordering
+#### e94535710672: Guard the gate's tools step against removal and reordering
 
 - **Commit**: e94535710672...
 - **Baseline references removed**:
@@ -239,29 +275,38 @@ class OrdinaryChangeRecord:
     def named_commits(self) -> tuple[NamedCommit, ...]: ...
 
 
-@dataclass(frozen=True, slots=True)
-class OrdinaryChangeRecords:
-    records: tuple[OrdinaryChangeRecord, ...]
-    malformed: tuple[MalformedEntry, ...]
-
-    def named_commits(self) -> tuple[NamedCommit, ...]: ...
-
-
 def parse_ordinary_change_records(
-    text: str,
-    inventory: BaselineInventory,
-    gate_changes: GateChangeLedger,
-    *,
-    source: Path,
-) -> OrdinaryChangeRecords: ...
+    text: str, inventory: BaselineInventory, *, source: Path
+) -> tuple[tuple[OrdinaryChangeRecord, ...], tuple[MalformedLedgerEntry, ...]]: ...
 ```
 
-**`NamedCommit` gains an origin** (`named_commits.py`). The origin is
-`FromArgument` (`--removed` or `--renamed`) or `FromRecord(entry)`.
-`named_commit()` gives `FromArgument`, and
-`OrdinaryChangeRecord.named_commits()` gives `FromRecord(self.entry)`.
+**`NamedCommit` gains an origin** (`named_commits.py`):
 
-Tests, each red first:
+```python
+@dataclass(frozen=True, slots=True)
+class FromArgument: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FromRecord:
+    entry: str
+
+
+type NamedCommitOrigin = FromArgument | FromRecord
+
+
+@dataclass(frozen=True, slots=True)
+class NamedCommit:
+    kind: OrdinaryChange
+    reference: TestReference
+    commit: CommitSha
+    origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)
+```
+
+Equality stays on the claim (kind, reference and commit). The default
+keeps every existing constructor working.
+
+Parser tests, each red first:
 
 1. A record with a commit and removed and renamed items yields one
    `NamedCommit` per item, of the matching kind, with origin
@@ -270,25 +315,71 @@ Tests, each red first:
 3. A missing section refuses with `UnreadableLedgerError`. The message
    names `## Ordinary removals and renames` and says to restore the section
    or name the ledger with `--ledger`.
-4. Each of the following is a `MalformedEntry`, and the record's other
-   items still apply. The problems name the remedy, as the gate change
-   problems do.
+4. Whole-record problems make the record malformed, and it yields no named
+   commit:
    - a missing `Commit` field;
    - a commit that is not a full 40-character lower-case SHA;
+   - a heading that does not begin with a prefix of at least 12
+     characters of its `Commit`.
+5. Item problems make only that item malformed, and the record's other
+   items still apply:
    - a reference the inventory does not hold;
    - an item continued onto a second line;
-   - text after the fields;
    - a field that is neither `none` nor items.
-5. A reference named in two records, or twice in one, is malformed on its
-   later appearance, whether the commits are the same or differ. The
-   problem names the earlier heading.
-6. A reference that a gate change entry removes or replaces is malformed in
-   the record. The problem names the gate change entry, since a gate change
-   already accounts for it.
-7. A record for one OS's reference yields no `NamedCommit` for the other
-   OS's reference.
+6. Text after the fields is malformed, with `section ==
+   "Ordinary removals and renames"`.
+7. A reference named in two records, or twice in one, is malformed on its
+   later appearance, whatever its commits. The problem names the earlier
+   heading.
 8. Reference text uses PP-1051's text form. An identity holding `|`, `=` or
    an escaped newline round-trips.
+9. The ledger template's example record parses with no malformed entry
+   (via `tests/unit/tasks/ledger_templates.py`, once Phase 2 adds the
+   template; until then, a fixture record).
+
+#### 3. The experiment ledger, read once
+
+**Files**:
+
+- `tasks/shared/baseline_coverage/experiment_ledger.py` (new);
+- `tests/unit/tasks/shared/baseline_coverage/test_experiment_ledger_reading.py`
+  (new, written first).
+
+```python
+@dataclass(frozen=True, slots=True)
+class ExperimentLedger:
+    gate_changes: GateChangeLedger
+    ordinary_changes: tuple[OrdinaryChangeRecord, ...]
+    malformed: tuple[MalformedLedgerEntry, ...]
+
+    def recorded_commits(self) -> tuple[NamedCommit, ...]: ...
+
+
+def parse_experiment_ledger(
+    text: str, inventory: BaselineInventory, *, source: Path
+) -> ExperimentLedger: ...
+
+
+def read_experiment_ledger(
+    path: Path, inventory: BaselineInventory
+) -> ExperimentLedger: ...
+```
+
+The module's dependencies point one way: `experiment_ledger` imports both
+section parsers, and neither section parser imports the other.
+
+Tests, each red first:
+
+1. Both sections are parsed from one read, and `malformed` holds both
+   sections' entries.
+2. A record is malformed when the reference it names is removed or replaced
+   by gate change items covering every one of the reference's baseline
+   pipelines. The problem names the gate change entry. The overlapping item
+   yields no `NamedCommit`, and `recorded_commits()` omits it. A gate change
+   scoped to only some of those pipelines leaves the record well-formed.
+3. An unreadable file refuses, naming the path. `read_gate_changes` and its
+   reader tests stay until Phase 2 switches the task over. Phase 2 then
+   deletes both.
 
 ### Success Criteria:
 
@@ -299,9 +390,9 @@ Tests, each red first:
 
 #### Manual Verification:
 
-- [ ] `gate_changes.py` holds only gate-change-specific parsing, and
-      `jj diff` review shows no behaviour change in
-      `test_gate_changes.py`.
+- [ ] `jj diff` shows that `test_gate_changes.py` changed only as listed
+      above, and that `gate_changes.py` imports `ledger_entries` but not
+      the reverse.
 
 ---
 
@@ -309,130 +400,220 @@ Tests, each red first:
 
 ### Overview
 
-`check_coverage` reads the records and merges them with the arguments. A
-record's commit that no counted run contains is "not applied", not refused.
-The report and the JSON document show each named commit's origin. The real
-ledger gets its template and an empty section, and `tasks/README.md`
-documents the record.
+`judge_coverage` takes the experiment ledger and the arguments. It merges
+the ledger's recorded commits with the arguments, and collects every
+malformed ledger entry. Records are held to one more rule than arguments:
+the commit must change the reference's test file. A record whose commit no
+counted run contains is "not applied", not rejected.
+
+The changes also cover:
+
+- the report and the JSON document, which show each commit's origin;
+- the real ledger, which gets its template, an empty section and a guard
+  test;
+- `tasks/README.md`, which documents the record.
 
 ### Changes Required:
 
-#### 1. Merging arguments with records
+#### 1. The judge's rules, typed
 
 **File**: `tasks/shared/baseline_coverage/named_commits.py`.
-**Tests**: `test_named_commits.py` and `test_coverage.py`, written first.
-
-Add `named_commits_of(arguments, records)`:
-
-- An argument identical to a record (same kind, reference and commit) is
-  dropped, so it counts once.
-- An argument naming a recorded reference with a different commit or kind
-  refuses with `UnreadableNamedCommitError`. The message names the
-  record's heading and says to remove the argument or correct the record.
-- Arguments that conflict only with each other keep D26's rule.
-
-#### 2. A verdict that separates "not applied" from "refused"
-
-**File**: `named_commits.py`.
-
-`NamedCommitJudgement` keeps `named` and `reason`. Its `accepted: bool`
-becomes a verdict:
+**Tests**: `test_named_commit_judgement.py`, written first, against real jj
+and git repositories.
 
 ```python
 @unique
+class NamedCommitRule(StrEnum):
+    HELD_BY_THE_CHECKOUT = "held by the checkout"
+    HELD_BEYOND_THE_COUNTED_RUNS = "held beyond the counted runs"
+    AFTER_THE_BASELINE = "after the baseline"
+    REACHED_BY_A_COUNTED_RUN = "reached by a counted run"
+    NO_CI_CHANGE = "no CI change"
+    CHANGES_THE_TEST_FILE = "changes the test file"
+
+
+@unique
 class NamedCommitVerdict(StrEnum):
     ACCEPTED = "accepted"
-    REFUSED = "refused"
+    REJECTED = "rejected"
     NOT_APPLIED = "not applied"
+
+
+@dataclass(frozen=True, slots=True)
+class BrokenRule:
+    rule: NamedCommitRule
+    reason: str
 ```
 
-The verdict depends on the origin:
+**The judge.**
 
-| Rule that fails | `FromArgument` | `FromRecord` |
+- `_NamedCommitJudge.broken_rule(named) -> BrokenRule | None` replaces
+  `_why_rejected`. It checks the rules in the existing order.
+  `CHANGES_THE_TEST_FILE` is checked only for `FromRecord`, after
+  `NO_CI_CHANGE`.
+- The test file is the identity's file part: the text before the first
+  `::` for pytest, or before the first ` > ` for Vitest. It is resolved to a
+  repository path by the leaf's test root: `cli/visualiser/frontend/` for
+  `test:unit:frontend`, and the repository root otherwise. That mapping
+  lives beside the rule as a named table, and a leaf missing from it is the
+  repository root. The resolved path must equal a path in the commit's
+  first-parent diff.
+- A single function, `verdict_of(broken: BrokenRule | None, origin)`, maps
+  the rule and the origin to a verdict:
+
+| Broken rule | `FromArgument` | `FromRecord` |
 |---|---|---|
-| checkout does not hold the commit | refused | refused |
-| baseline contains the commit | refused | refused |
-| no counted run contains the commit | refused, as today | not applied, with the existing reason text |
-| the commit is a CI change | refused | refused |
+| none | accepted | accepted |
+| held beyond the counted runs (the checkout lacks the commit but holds every counted run's head) | rejected | not applied |
+| held by the checkout (the checkout lacks the commit and some counted run's head) | rejected | rejected |
+| after the baseline | rejected | rejected |
+| reached by a counted run (both branches) | rejected, as today | not applied |
+| no CI change | rejected | rejected |
+| changes the test file | n/a | rejected |
 
-**File**: `references.py`. `_named_by_reference` ignores a `NOT_APPLIED`
-judgement, so its reference is judged by the runs. `lane_counts.py`
-subtracts only `ACCEPTED` removals, as today.
+**`NamedCommitJudgement`.** It becomes `(named, verdict, broken:
+BrokenRule | None)`, and `reason` is derived from `broken`.
+
+**Wording.**
+
+- A not-applied judgement words its reason without a remedy: "no counted
+  run contains the recorded commit yet".
+- A rejected one keeps today's remedy text.
+- The verb stays "rejected", so "refusal" keeps its README meaning of a
+  refused invocation.
 
 Tests, each red first:
 
-1. A recorded removal at an ordinary commit that a counted run contains is
-   accepted. Its reference accounts as `removed by a named commit`, and
-   its lane's expected count falls by one.
-2. A recorded rename is accepted, and the lane's expected count stays.
-3. A recorded entry whose commit is a CI change is refused, naming the CI
-   paths. Its reference stays missing.
-4. A recorded entry the checkout does not hold, or one the baseline
-   contains, is refused with its reason. Its reference stays missing.
-5. A recorded entry that no counted run contains is not applied. Its
-   reference still runs in those runs and accounts as `still runs`.
-6. An argument that no counted run contains is still refused, as today.
-7. A CI change that removes a baseline reference, with no gate change entry
-   and no record for it, leaves the reference missing.
-8. The same reference and commit, both recorded and passed as an argument,
-   appears once in the named commits.
+1. A record at an ordinary commit that changes the reference's test file,
+   in a counted run, is accepted.
+2. A record at an ordinary commit that does not change the reference's test
+   file is rejected under `CHANGES_THE_TEST_FILE`, naming the file.
+3. A record at a CI change is rejected, naming the CI paths.
+4. A record the baseline contains is rejected.
+5. A record the checkout lacks is not applied when every counted head is
+   held, and rejected otherwise.
+6. A record that no counted run contains is not applied. This is
+   parametrised over both branches: no run in the set reaches it, and only
+   runs that do not count reach it.
+7. An argument in each of those situations is rejected, as today. The
+   argument is not held to `CHANGES_THE_TEST_FILE`.
+8. The file part, parametrised over:
+   - a pytest identity;
+   - a Vitest identity resolved through the frontend root;
+   - a same-named file in another directory, which does not match;
+   - an identity whose parametrisation holds `::` or ` > `.
+9. A commit that moves the test file satisfies the rule in both jj and git.
+   If jj's name-only diff omits the source path, `changed_paths` lists both
+   sides of a move, which is tested first in the history adapters.
 
-Tests 3 and 4 run against the real jj and git repositories in
-`test_named_commit_judgement.py`.
+#### 2. Merging arguments with the ledger's records
+
+**File**: `tasks/shared/baseline_coverage/coverage.py`.
+**Tests**: `test_coverage.py`, written first.
+
+`judge_coverage(inventory, ledger: ExperimentLedger, arguments:
+Sequence[NamedCommit], records, unread, history)` does the following:
+
+- it sets `Coverage.malformed` to `ledger.malformed`;
+- it merges with `named_commits_of(arguments, ledger.recorded_commits())`,
+  which lives in `named_commits.py` and takes two `Sequence[NamedCommit]`,
+  so no import cycle arises:
+  - an argument equal to a record (the same claim) is kept and the record
+    dropped, so it counts once and keeps the argument's stricter verdict;
+  - an argument naming a recorded reference with a different commit or kind
+    refuses with `UnreadableNamedCommitError`, naming the record's heading
+    (read from its `FromRecord` origin);
+  - arguments that conflict only with each other keep D26's rule.
+
+**References and lane counts.**
+
+- `references.py`: `_named_by_reference` ignores `NOT_APPLIED`.
+- `lane_counts.py`: only `ACCEPTED` removals are subtracted.
+
+Tests, each red first:
+
+1. A recorded removal that is accepted accounts as `removed by a named
+   commit`, and its lane's expected count falls by one.
+2. A recorded rename that is accepted leaves the expected count.
+3. A recorded removal that is not applied accounts as `still runs`, and
+   leaves the lane's expected count at its baseline value.
+4. A recorded removal that is rejected leaves the reference missing, and
+   leaves the expected count at its baseline value.
+5. A recorded ubuntu removal accounts for the ubuntu reference only. The
+   macOS reference stays missing, and only the ubuntu lane's expected count
+   falls.
+6. A CI change that removes a baseline reference, with no gate change entry
+   and no record, leaves it missing.
+7. A malformed ledger entry from either section fails `holds`.
+8. An argument equal to a record appears once in the named commits, with
+   origin `FromArgument`. When no counted run reaches its commit, it is
+   rejected.
+9. `named_commits_of` (in `test_named_commits.py`):
+   - a different commit refuses, naming the heading;
+   - a different kind refuses, naming the heading;
+   - two conflicting arguments with no record keep D26's rule.
 
 #### 3. Wiring the task
 
-**File**: `tasks/measure.py` (`check_coverage`).
+**Files**: `tasks/measure.py` (`check_coverage`) and `mise.toml`.
 
 **Changes**:
 
-- After `read_gate_changes`, read the records with
-  `read_ordinary_change_records(path, inventory, gate_changes)`.
-- Pass `named_commits_of(arguments, records)` to `judge_coverage`.
-- Add the records' malformed entries to the coverage's malformed entries,
-  so that any malformed record fails `holds`.
-- The help text for `--removed`, `--renamed` and `--ledger` says that the
-  ledger's records also apply.
+- `check_coverage` calls `read_experiment_ledger` in place of
+  `read_gate_changes`, and passes the ledger and the arguments to
+  `judge_coverage`. The task only reads and prints.
+- `read_gate_changes` and its reader tests are deleted, since nothing else
+  calls it.
+- The help for `--removed`, `--renamed` and `--ledger`, and the
+  `measure:check-coverage` description in `mise.toml` (line 541), say that
+  the ledger's ordinary change records also apply.
 
-**Tests**: `test_check_coverage_task.py`, written first, using `saved_sets.py`.
+**Tests**: `test_check_coverage_task.py`, written first, over `saved_sets.py`.
 
-- `ledger_text` gains the new section, and `SavedSet.write_ledger` takes
-  ordinary change records.
+- `ledger_text` gains the section, and `SavedSet.write_ledger` takes
+  records.
 - A recorded removal at `History.removing` accounts for its reference with
   no argument.
-- A malformed record exits 1, and the report lists it under the malformed
-  entries.
+- A malformed record exits 1, and the report lists it under "Malformed
+  ledger entries".
 - An argument that conflicts with a record exits 1, naming the record.
 
 #### 4. Report and document
 
-**Files**: `coverage_report.py`, `coverage_document.py`.
-**Tests**: `test_coverage_report.py`, `test_coverage_document.py` and the
-golden report fixtures, written first.
+**Files**: `coverage_report.py` and `coverage_document.py`.
+**Tests**: `test_coverage_report.py`, `test_coverage_document.py`, the
+fixtures `coverages.py`, `report-every-finding.txt` and
+`report-every-accounting-with-mapping.txt`. All written or updated first.
 
 **Text report.**
 
 - Each "Named commits" line reads `<kind> <reference> at <commit>:
-  accepted|refused, <reason>|not applied, <reason>`.
-- The line then gives the origin: `(argument)` or `(recorded in <heading>)`.
-- `--mapping` adds `recorded in: <heading>` under
-  `named commit: <kind> at <commit>`.
+  <verdict>[, <reason>] (argument | recorded in <heading>)`.
+- `--mapping` adds `recorded in: <heading>` under `named commit:`.
+- The heading "Malformed gate-change entries" becomes "Malformed ledger
+  entries", and each line names its section.
 
-**JSON document.**
+**JSON document** (`schema_version` 2):
 
-- `NamedCommitEntry` replaces `accepted: bool` with `verdict` and adds
-  `recorded_in: str | None`.
-- `schema_version` becomes 2, since the document's shape changes.
+- `NamedCommitEntry` replaces `accepted` with `verdict` and adds `origin`:
+  `{"kind": "argument"}` or `{"kind": "record", "entry": "<heading>"}`.
+- `MalformedGateChange` becomes `MalformedLedgerEntry`, with `section`.
 - `parse_coverage_document` reads version 2 only.
-- The fixtures `coverages.py`, `report-every-finding.txt` and
-  `report-every-accounting-with-mapping.txt` are updated.
 
-#### 5. The experiment ledger and its test
+**Existing tests that change meaning:**
+
+- `test_a_removal_at_a_commit_not_held_is_missing_as_not_held` keeps
+  `rejected, …`.
+- `test_json_prints_the_versioned_document` and the document tests assert
+  `schema_version == 2`.
+- `test_another_schema_version_is_refused` refuses both 1 and 3.
+
+#### 5. The experiment ledger and its tests
 
 **Files**: `meta/measurements/PP-1014-experiment-ledger.md` and
-`tests/unit/tasks/test_experiment_ledger.py` (test first).
+`tests/unit/tasks/test_experiment_ledger.py` (tests first).
 
-**The test.**
+**The test file.**
 
 - `FIELDS_BY_KIND` gains `"Ordinary removal or rename": ["Commit",
   "Baseline references removed", "Baseline references renamed"]` after
@@ -440,46 +621,70 @@ golden report fixtures, written first.
 - `RECORD_SECTIONS` gains `"Ordinary removals and renames"` after
   `"Gate changes"`.
 - The opening-paragraph tuple gains `"ordinary removal or rename"`.
-- A new test checks every record of the section against its template's
-  fields, following the pattern of the classifying measure search
-  (245-263).
+- The new template's example items parse as reference text.
+- A record-shape test checks every record of the section against the
+  template, and runs over the template's example while the section is
+  empty.
+- **The real-ledger guard.** `parse_experiment_ledger` over the committed
+  ledger and the committed inventory has no malformed entry. This test runs
+  offline and from now on guards every edit to either file.
 
 **The ledger.**
 
-- Add a `### Ordinary removal or rename` template after `### Gate change`,
-  with one example item per list field.
-- Add an empty `## Ordinary removals and renames` section after
+- A `### Ordinary removal or rename` template, after `### Gate change`.
+- An empty `## Ordinary removals and renames` section, after
   `## Gate changes`.
-- Extend the opening paragraph's list of kinds and its conventions. A
-  record names an ordinary commit and the references it removed or
-  renamed. A Gate change entry *recorded* after its commit merged carries
-  the same dated note as an amended one.
+- The opening paragraph's conventions say that:
+  - the item rules ("one sub-bullet each on a single line, … or `none`")
+    apply to both kinds;
+  - a record names an ordinary commit, in its `Commit` field and as the
+    prefix of its heading, together with the references it removed or
+    renamed;
+  - a Gate change entry recorded after its commit merged is headed `<leaf>
+    at <12-character commit>: <commit subject>`, carries one dated note
+    above its fields, and scopes its items to every pipeline the reference
+    ran in.
 
 #### 6. Documentation
 
-**File**: `tasks/README.md`, `##### Coverage against the baseline inventory`
-(1811-1913).
+**Files**: `tasks/README.md` (`##### Coverage against the baseline
+inventory`, 1811-1913) and
+`tests/unit/tasks/test_measure.py::TestMeasureNamespaceDocs::test_the_coverage_check_is_documented`
+(the test first).
 
-**Changes**:
+**The pinned strings.**
+
+- New pins: `## Ordinary removals and renames`, `not applied` and
+  "`schema_version` 2".
+- These must survive the rewrite: `--removed
+  '<leaf>|<os>|<identity>=<commit>'`, "A removal also lowers its lane's
+  expected count; a rename does not", and "nothing checks that the new name
+  runs".
+
+**The prose.**
 
 - The "It reads four things" sentence names both of the ledger's sections.
-- The **Ordinary removals and renames.** paragraph covers:
-  - the section's name and its record format;
-  - that records are per OS;
-  - that a record applies with no argument;
-  - that a record is judged by the same four rules, except that a record
-    no counted run reaches is not applied;
-  - how arguments combine with records (identical counts once; a conflict
-    is refused);
-  - that a reference a gate change entry accounts for cannot also be
-    recorded;
-  - that a gate change's author records, in the same change, any ordinary
-    removals and renames the check lists, and records CI-change drops as
-    gate change entries.
-- **The report.** documents the verdicts, the origin, and
-  `schema_version` 2.
-
-The `--removed '<leaf>|<os>|<identity>=<commit>'` string stays.
+- The **Ordinary removals and renames.** paragraph does the following:
+  - it points at the ledger's "Ordinary removal or rename" template for the
+    item syntax, as the Gate changes paragraph does;
+  - it says that records are per OS and apply with no argument;
+  - it says that a record is judged by the four rules plus "changes the
+    test file";
+  - it says that a record no counted run reaches, or one the checkout lacks
+    while holding every counted head, is not applied;
+  - it explains that an argument equal to a record counts once, as the
+    argument, and that an argument conflicting with a record is refused;
+  - it says that a reference whose every baseline pipeline a gate change
+    entry accounts for cannot also be recorded;
+  - it says that a gate change's author records, in the same change, any
+    ordinary drop the check lists, and records CI-change drops as gate
+    change entries.
+- **The report.** names the verdicts, the origin, "Malformed ledger
+  entries" and `schema_version` 2. The exit sentence adds two points: an
+  argument that conflicts with a record is refused, and a not-applied
+  record alone leaves the exit status at 0.
+- Every invocation is written as `mise run measure:check-coverage -- --run
+  …`.
 
 ### Success Criteria:
 
@@ -487,10 +692,9 @@ The `--removed '<leaf>|<os>|<identity>=<commit>'` string stays.
 
 - [ ] `mise run test:unit:tasks --filter "baseline_coverage or experiment_ledger or measure"` passes.
 - [ ] `mise run build-system:check` passes.
-- [ ] Over the three runs, `mise run measure:check-coverage --run
-      52288254054/1 --run 52295065038/3 --run 52339719958/1` still reports
-      `missing references 312` and no malformed entry. The empty section
-      changes nothing.
+- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
+      52295065038/3 --run 52339719958/1` still reports `missing references
+      312` and no malformed entry.
 - [ ] `mise run` exits 0.
 
 #### Manual Verification:
@@ -503,10 +707,11 @@ The `--removed '<leaf>|<os>|<identity>=<commit>'` string stays.
 
 ### Overview
 
-Add a recorded choice for an identity that the runner's log damaged. The
-generator applies it to the run and lane it names. The choices format goes
-from 2 to 3. The committed inventory is then regenerated, so the ubuntu
-entry reads `→`.
+Add a recorded choice for an identity the runner's log damaged. The
+generator applies it to the source run's records before any view is
+derived. The choices format goes from 2 to 3, and the index format from 2
+to 3. The inventory JSON stays at format 2. The committed inventory is
+regenerated, and its diff is bounded.
 
 ### Changes Required:
 
@@ -514,7 +719,7 @@ entry reads `→`.
 
 **File**: `tasks/shared/baseline_inventory/choices.py`.
 **Tests**: `tests/unit/tasks/shared/baseline_inventory/test_choices.py` and
-the builders in `recorded_choices.py`, written first.
+`recorded_choices.py`, written first.
 
 ```python
 class MisreadIdentity(RecordModel):
@@ -528,55 +733,94 @@ class MisreadIdentity(RecordModel):
 `RecordedChoices` gains `misread_identities: tuple[MisreadIdentity, ...]`,
 and `CHOICES_FORMAT_VERSION` becomes 3 (`Literal[3]`).
 
-The validators refuse:
+The validators refuse each of the following, naming the remedy, and each
+has its own test:
 
-- a misread identity whose run is in no list (via `_named_runs`);
-- an `as_read` holding no U+FFFD;
-- an `as_ran` that does not equal `as_read` with each run of U+FFFD
-  replaced by some non-empty text, so a correction cannot rename a test;
-- two corrections of the same `as_read` in the same run and lane.
+- a misread identity whose run is in no list (added to `_named_runs`);
+- an `as_read` with no U+FFFD;
+- an `as_ran` that differs from `as_read` outside its U+FFFD runs;
+- an `as_ran` that does not replace each U+FFFD run with exactly one
+  character whose UTF-8 encoding is no longer than the run;
+- an `as_ran` that is empty where a run stood;
+- two corrections of one `as_read` in one run and lane;
+- a format-2 choices file, refused as another format version.
 
-Each refusal names its remedy.
-
-#### 2. Applying the correction
+#### 2. Applying the correction at the run-record boundary
 
 **Files**:
 
-- `tasks/shared/baseline_inventory/tests_and_lanes.py`, where executed
-  tests become baseline tests;
-- `assembly.py`, which passes `choices.misread_identities` as it passes
-  `contract_bugs` (`:302`);
-- `index_document.py`, which adds a table "Identities misread on the
-  runner" (run, lane, as read, as ran, cause).
+- `tasks/shared/baseline_inventory/copied_runs.py`;
+- a new `tasks/shared/baseline_inventory/misread_identities.py`
+  (`records_as_they_ran(records, misread_identities)`).
 
-**Tests**, written first:
+**Changes**: `CopiedRuns.read` applies `records_as_they_ran` to `records`
+once, before `the_set` is taken and before `derive_runs` is called
+(`copied_runs.py:98-100`). So every consumer sees the corrected records:
 
-- `tests/unit/tasks/shared/baseline_inventory/`: a run whose lane reports
-  the damaged identity yields a baseline test under the identity that ran,
-  on that OS only.
+- `DerivedRuns` and `lane_sources`;
+- `baseline_tests`, `baseline_lanes`, `one_os_identities` and
+  `identities_in_some_legs`;
+- `runner_labels.py` and `window.py`;
+- `_NamedRuns.of`, `pipeline_lanes` and `lane_counts_by_run`.
+
+`assembly.py` changes only to hand the misread identities to the index.
+
+`index_document.py` renders an "Identities misread on the runner" table
+(run, lane, as read, as ran, cause).
+
+**Tests**, written first, at the `copied_runs` and `derived_runs` boundary:
+
+- A run whose ubuntu lane reports the damaged identity, while macOS reports
+  the true one, yields one baseline test with the true identity on both
+  OSes. It leaves no one-OS row for either spelling.
 - A correction whose `as_read` the run's lane does not report is refused,
   naming the run and the lane.
-- The regeneration fixture (`tests/unit/tasks/fixtures/baseline-inventory/`)
-  gains a damaged identity and its correction.
+- A correction whose `as_ran` the lane already reports is refused.
+- An `index_document` test covers the new table, and the table's
+  nothing-to-list paragraph.
+- **The index format.**
+  - `INDEX_FORMAT_VERSION` becomes 3, and the pinned tuple in
+    `test_baseline_inventory_task.py:533` becomes `(2, 3)`.
+  - Version 3's probe digest is added to
+    `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml`, and
+    version 2's digest is kept unedited.
+- **The regeneration fixture**, refreshed by the documented procedure:
+  - update `inventory_fixture.py` to give a damaged identity and its
+    correction;
+  - run `uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture`;
+  - then regenerate `expected/` with `measure:baseline-inventory` over the
+    fixture's copies and choices.
 
 #### 3. Documentation and the committed records
 
+**Tests**:
+`test_measure.py::TestMeasureNamespaceDocs::test_the_baseline_inventory_choices_format_is_documented`
+is changed first, to pin "`format_version` 3" and `misread_identities`.
+
 **Files**:
 
-- `tasks/README.md` (the recorded choices paragraph, about 1615-1628): says
-  `format_version` 3, and names the misread identities field and why it
-  exists.
+- `tasks/README.md`:
+  - the recorded choices paragraph (about 1615-1628) says `format_version`
+    3, names `misread_identities`, and explains why the field exists;
+  - the index description (about 1769) lists the misread identities;
+  - the index format version is given as 3.
 - `meta/measurements/PP-1014-baseline-inventory-choices.json`: gains
-  `format_version: 3` and one misread identity for run 50716900970/1,
-  lane `test:unit:frontend|ubuntu`. The cause it records is "invoke
-  decoded the task's output in 1000-byte chunks on the runner, so `→` split
-  across two chunks was read as three U+FFFD".
-- The inventory, regenerated with
-  `mise run measure:baseline-inventory -- --copies
-  ~/.local/share/accelerator/pp-1014-baseline/copies`. Every file it writes
-  is committed: the frontend test file, `test_files`' digest for
-  `test:unit:frontend`, and the index `.md`, including its
-  one-OS-identities table.
+  `format_version: 3` and one misread identity for run 50716900970/1, lane
+  `test:unit:frontend|ubuntu`. Its cause reads "invoke decoded the task's
+  output in 1000-byte chunks on the runner, so `→` split across two chunks
+  was read as three U+FFFD".
+- **The committed inventory**, regenerated in this order:
+  1. Before any change, confirm `mise run measure:baseline-inventory --
+     --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
+     exits 0.
+  2. After the change, regenerate with the same `--copies` and no
+     `--check`.
+  3. Confirm that `jj --config snapshot.max-new-file-size=32MiB diff
+     --stat meta/measurements/` touches only these: the choices file; the
+     inventory JSON (its `test:unit:frontend` digest); the frontend test
+     file; and the index `.md`. Stop if anything else changed.
+  4. Commit with `jj --config snapshot.max-new-file-size=32MiB`, as must
+     every jj command that snapshots the regenerated files.
 
 #### 4. The follow-up work item
 
@@ -588,24 +832,25 @@ and is not implemented here.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or choices"` passes.
-- [ ] `mise run measure:baseline-inventory -- --check` exits 0.
-- [ ] `grep -c $'�' meta/measurements/PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json` prints 0.
-- [ ] Over the three runs, the coverage check reports `missing references
-      311`, and the frontend reference is no longer missing.
+- [ ] `mise run test:unit:tasks --filter "baseline_inventory or choices or measure"` passes.
+- [ ] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check` exits 0.
+- [ ] `! grep -q $'\uFFFD' 'meta/measurements/PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json'` exits 0.
+- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
+      52295065038/3 --run 52339719958/1` reports `missing references 311`,
+      and the frontend reference is not among them.
 - [ ] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] The ubuntu and macOS frontend entries name the same identity, and the
-      index lists the correction with its cause.
+- [ ] The frontend test file holds one entry for the identity, on both
+      OSes. The index lists the correction with its cause.
 
 **If the user chooses Q2 option B instead**, replace this phase with a
-coverage-side rule, tested first in `observations.py`/`references.py`. An
-inventory identity holding U+FFFD is sighted by a run identity equal to it
-outside its U+FFFD runs, each run standing for non-empty text. The
-inventory is left alone, and the work item's AC7 is reworded with the
-user's approval.
+coverage-side rule, tested first in `observations.py` and `references.py`.
+An inventory identity holding U+FFFD is sighted by a run identity that
+equals it outside its U+FFFD runs, each run standing for exactly one
+character no longer in UTF-8 than the run. The inventory is left alone,
+and the work item's AC7 is reworded with the user's approval.
 
 ---
 
@@ -614,27 +859,26 @@ user's approval.
 ### Overview
 
 Write the 3 ordinary change records and the 16 retrospective gate change
-entries. Then confirm that the coverage check holds over the three runs.
-This phase lands only after the user has approved the entries (Q1 and
-Requirement 5).
+entries. Then confirm that the coverage check holds over the three runs,
+and record the verification. This phase lands only after the user has
+approved the entries (Q1, Q3 and Requirement 5).
 
 ### Changes Required:
 
 #### 1. Deriving each commit's references
 
-Use the research appendix for the dropped references of each commit. For
-each CI-change commit, work out which references it removed and which it
-replaced:
+Start from the research appendix's dropped references per commit. For each
+commit, collect pytest ids at the commit, at its first parent and at
+`d66ee540`, in a scratch jj workspace, as the research did. Then classify
+each dropped id:
 
-- Collect pytest ids at the commit and at its first parent, as the research
-  did.
-- A dropped id that the commit renamed or split is replaced. Its
-  replacement is the id at `d66ee540` that the renamed test became. Follow
-  later commits that renamed it again.
-- A dropped id with no successor is removed.
+- **Replaced or renamed:** the commit renamed or split the id, and at least
+  one successor is collected at `d66ee540`. The replacements, or for a
+  record the rename, are the surviving successors only, followed through
+  later renames to their id at `d66ee540`.
+- **Removed:** no successor survives to `d66ee540`.
 
-Every reference is per OS, so each identity is written once for ubuntu and
-once for macOS.
+Every reference is written once per OS.
 
 #### 2. Ordinary change records
 
@@ -643,30 +887,35 @@ once for macOS.
 
 Three records:
 
-- `e94535710672` (4 references);
+- `e94535710672` (4 references, per Q3's default);
 - `f62118f57738` (2);
 - `fbbaf691b962` (1).
 
-Each record is headed `#### <12-character commit>: <commit subject>`, and
-lists its references as removed or renamed by the derivation above.
+Each record is headed `#### <12-character commit>: <commit subject>`, with
+its full SHA in `Commit`. Its references are listed as removed or renamed,
+by the derivation above.
 
 #### 3. Retrospective gate change entries
 
 **File**: the same ledger, `## Gate changes`, after PR #358's entry.
 
 There are 16 entries, one per CI-change commit in the research table, each
-headed `#### <leaf> at <12-character commit>: <commit subject>`. Each entry
-carries:
+headed `#### <leaf> at <12-character commit>: <commit subject>`.
 
-- the dated note: "Recorded on <date> (UTC), after the merge, on the user's
-  decision (option A of PP-1095's Q1): `measure:check-coverage` refuses
-  this commit's removals and renames as ordinary, since it is a CI change";
+Directly under the heading, above the first field, each entry carries this
+dated note: "Recorded on <date> (UTC), after the merge, on the user's
+decision in PP-1095 to account for the baseline references this CI change
+removed or renamed with a gate change entry, rather than narrow the
+CI-change definition".
+
+Its fields:
+
 - **Gate**: the unit tests the commit changed, e.g. "`test:unit:tasks`'s
   tests of the CI experiment harness, both OSes, on pull requests and
-  `main`";
-- **Replaced by**: "the renamed tests listed below", or "none";
+  `main`".
+- **Replaced by**: "the renamed tests listed below", or "none".
 - **Baseline references removed** and **Baseline references replaced**,
-  from the derivation;
+  from the derivation. Each item is scoped `everywhere`.
 - **Lanes removed from a pipeline**, **Baseline checks removed** and
   **Baseline checks moved**: `none`.
 
@@ -676,15 +925,20 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
 "Post-merge, `measure:check-coverage`". It records:
 
 - the re-run result;
-- that the 312 are accounted for by these records and entries;
-- a correction of the earlier claim that all 312 were ordinary.
+- that the 312 are accounted for by these records, these entries and the
+  inventory correction;
+- a correction of the earlier claim that all 312 were ordinary;
+- the verification's summary for each entry: its commit, whether it
+  touches a CI path, and the expected and listed reference counts.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "experiment_ledger"` passes.
-- [ ] `mise run measure:check-coverage --run 52288254054/1 --run
+- [ ] `mise run test:unit:tasks --filter "experiment_ledger"` passes,
+      including the real-ledger guard and the record-shape test over the
+      three records.
+- [ ] `mise run measure:check-coverage -- --run 52288254054/1 --run
       52295065038/3 --run 52339719958/1` exits 0 and prints `Coverage:
       holds`. Its named commits list 7 accepted, each recorded in its
       record.
@@ -695,15 +949,18 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
 
 #### Manual Verification:
 
-- [ ] For each retrospective entry, a script check confirms two things:
-      its commit's first-parent diff touches a CI path, and its listed
-      references equal the baseline references that are collected at the
-      commit's first parent but not at the commit. This uses the research
-      method, run in a scratch jj workspace, and is not committed.
+- [ ] The scratch-workspace check confirms each entry and record. Its
+      summary is recorded in the iteration note.
+  - The commit's first-parent diff touches a CI path for each entry, and
+    none for each record.
+  - The listed references equal the baseline references collected at the
+    first parent but not at the commit.
+  - Every replacement and every renamed reference's successor is
+    collected at `d66ee540`.
 - [ ] No reference appears in two entries, or in both a record and an
       entry.
-- [ ] The user has approved the 16 entries, and the dated notes name that
-      decision.
+- [ ] The user has approved the 16 entries and Q3. The dated notes give
+      that decision.
 
 ---
 
@@ -711,23 +968,35 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
 
 ### Unit Tests:
 
-- The record parser: shape, malformed cases, duplicates, overlap with gate
-  changes, per-OS references and reference text forms.
-- Merging arguments with records, and each verdict for each origin and
-  rule.
-- Accounting and lane counts for accepted, refused and not-applied records.
-- The report, the mapping and the JSON document (schema 2).
-- The ledger's structure test: the new template, the new section, and every
-  record against its template.
-- The misread identity choice: its validators, its application in the
-  generator, and the regeneration fixture.
+- **The shared grammar:** the refactor, with the section named on
+  malformed entries.
+- **The record parser:**
+  - whole-record and item problems;
+  - heading and commit agreement;
+  - duplicates;
+  - reference text forms;
+  - the template's example.
+- **The experiment ledger:** one read, the scoped overlap with gate
+  changes, and file refusals.
+- **The verdict:** every rule and origin, against real jj and git
+  histories.
+- **Accounting and lane counts:** accepted, rejected and not-applied
+  records; per-OS isolation; merging with arguments.
+- **The report, the mapping and the JSON document** (schema 2), with the
+  renamed malformed entries.
+- **The ledger:** its structure, the template examples, the record shape,
+  and the real-ledger guard.
+- **The misread identity:** its validators, its application at the
+  run-record boundary, the index table and format 3, and the regeneration
+  fixture.
+- **The README pins** for both README sections.
 
 ### Integration Tests:
 
 - `test_check_coverage_task.py` covers the task end to end, over saved sets
-  and real jj and git histories. It covers a recorded removal, a malformed
-  record and a conflicting argument.
-- `measure:baseline-inventory --check` against the committed inventory.
+  and real jj and git histories.
+- `measure:baseline-inventory --check` runs against the committed
+  inventory with the sealed copies.
 
 ### Manual Testing Steps:
 
@@ -738,16 +1007,16 @@ Add one dated bullet to `release-guard-canary-ubuntu`'s notes, after
 
 ## Performance Considerations
 
-The record parser runs once per invocation over the ledger, the same order
-of cost as the gate change parser. Judging records adds history queries
-per record commit (three today). That cost is negligible.
+The ledger is read once, as it is today. Judging the records adds history
+queries for three commits, including one first-parent diff each. That cost
+is negligible.
 
 ## Migration Notes
 
 - **Coverage documents.** They move to `schema_version` 2. No committed
   document depends on version 1, since only fixtures are parsed.
-- **Recorded choices.** They move to format 3. The one committed choices
-  file and the test fixtures are updated in Phase 3.
+- **Recorded choices.** They move to format 3. The index moves to format 3,
+  with version 2's digest kept. The inventory JSON stays at format 2.
 - **Older ledgers.** A ledger without the new section is refused with a
   remedy, as a ledger without `## Gate changes` is.
 
@@ -755,6 +1024,7 @@ per record commit (three today). That cost is negligible.
 
 - Work item: `meta/work/PP-1095-account-for-the-baseline-references-ordinary-commits.md`
 - Codebase research: `meta/research/codebase/2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline.md`
+- Plan review: `meta/reviews/plans/2026-12-29-PP-1095-account-for-baseline-references-dropped-since-the-baseline-review-1.md`
 - Plan PP-1049: `meta/plans/2026-12-21-PP-1049-check-coverage-against-the-baseline-inventory.md`
   (D6, D8, D19-D21, D26, D28).
 - Work item PP-1051: `meta/work/PP-1051-build-the-baseline-inventory-model-and-generator.md`
