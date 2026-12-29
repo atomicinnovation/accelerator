@@ -2382,6 +2382,31 @@ refused as ordinary renames since the merge commit is a CI change.
 
 ## Ordinary removals and renames
 
+#### e94535710672: Guard the gate's tools step against removal and reordering
+
+- **Commit**: e945357106727d03a1cc10c554ac0eab21c2b6a4
+- **Baseline references removed**: none
+- **Baseline references renamed**:
+  - test:unit:tasks|ubuntu|tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules[another%20action%20at%20the%20tool%20install's%20position]
+  - test:unit:tasks|ubuntu|tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules[the%20gate%20tool%20install's%20env%20changed]
+  - test:unit:tasks|macos|tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules[another%20action%20at%20the%20tool%20install's%20position]
+  - test:unit:tasks|macos|tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules[the%20gate%20tool%20install's%20env%20changed]
+
+#### f62118f57738: Tidy the job token tests' names and shared constants
+
+- **Commit**: f62118f5773894d78328178314fa356778dd86b3
+- **Baseline references removed**: none
+- **Baseline references renamed**:
+  - test:unit:tasks|ubuntu|tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes[_set_up_the_runner_between_mise_and_the_report-check-cli]
+  - test:unit:tasks|macos|tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes[_set_up_the_runner_between_mise_and_the_report-check-cli]
+
+#### fbbaf691b962: Keep the read-back judgement clear of the Linear escaper
+
+- **Commit**: fbbaf691b96290190f1454e9528f9dc7f06c308e
+- **Baseline references removed**: none
+- **Baseline references renamed**:
+  - test:integration:pup|ubuntu|tests/integration/pup/test_import_rule.py::test_work_adapters_body_rule_rejects_importing_adf
+
 ## Closures below target
 
 ## Abandoned children
