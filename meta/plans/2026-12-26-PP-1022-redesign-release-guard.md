@@ -2583,11 +2583,11 @@ first run.
       - Open: `measure:check-coverage`, waiting on PP-1095; the
         merge-to-prerelease comparison, which needs 8 qualifying `main`
         runs after the merge that each cut a prerelease, and only 3
-        have so far; and two readings that wait on the user, recorded
-        in the ledger: whether four flagged macOS tasks the regression
-        analysis does not cover are noise, and whether #358's own
-        added-test time, about 21 s on ubuntu and 30 s on macOS, is a
-        shortfall.
+        have so far.
+      - The two readings that waited on the user (2026-12-29): four
+        flagged macOS tasks the regression analysis does not cover are
+        noise (D48), and #358's own 284 added tests fall under its
+        shortfall (D49).
 
 ### Success Criteria
 
@@ -3231,3 +3231,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: D41's title and Why keep their original wording, which this entry corrects.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Corrected on 2026-12-29 (UTC), from`
 - **Pinned by**: none: a work item record
+
+### D48: Judge the four flagged macOS tasks outside the regression analysis as noise
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option A)
+- **Status**: active
+- **Alternatives**: leave them unjudged; count them as regressions
+- **Why**: `test:e2e:visualiser`, `test:integration:visualiser`, `test:unit:frontend` and `build:frontend` each have the same test count on both sides, every after median lies inside the before range, and no pull request in #359 to #366 touched them.
+- **Cost**: none recorded: their rises rest on the same saved logs, not on a committed analysis.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `the user decided that four flagged macOS tasks the`
+- **Pinned by**: none: a ledger record
+
+### D49: Count PR #358's own added tests in its shortfall
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option A)
+- **Status**: active
+- **Alternatives**: exempt them as test growth; record them as a second shortfall with its own revert decision
+- **Why**: #358's own 284 new tests, about 21 s per run in ubuntu's fast class and 30 s on macOS in `test:unit:tasks`, are a cost of this change, like the slower existing rust-cache rule tests (D46). Decision 2b covers both effects, and the revert stays declined because of the net saving.
+- **Cost**: the unit job keeps both effects until PP-1106, "Parse each task module once in the rust-cache rule analysis", speeds them up.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `the user decided that #358's own 284 added tests`
+- **Pinned by**: none: a ledger record

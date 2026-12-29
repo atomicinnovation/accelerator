@@ -871,17 +871,15 @@ Notes:
   (2026-12-29, notes below). The fast class is judged: 340 s to 260 s,
   an 80 s saving inside the predicted 61.6 s to 95.6 s, so the
   falsifier does not fire. The slow class is too thin, with 5 runs
-  before and 2 after. It has one shortfall: PR #358's own slowdown of
-  the existing rust-cache rule tests in `test:unit:tasks`, about +45 s.
-  The user declined its revert on 2026-12-29. The merge-to-prerelease
+  before and 2 after. It has one shortfall, PR #358's own cost in
+  `test:unit:tasks`: the slower existing rust-cache rule tests, about
+  +45 s, and its 284 added tests, about +21 s. The user declined its
+  revert on 2026-12-29. The merge-to-prerelease
   comparison stays open. It needs 8 qualifying `main` runs after the
   merge that each cut a prerelease, and only 3 have so far. The 22 s
   falsifier over those three does not fire
-- **Status**: open, on the merge-to-prerelease comparison and on two
-  readings that wait on the user (see "Post-merge, the pull-request
-  comparison" below): whether four flagged macOS tasks the regression
-  analysis does not cover are noise, and whether #358's own added-test
-  time is a shortfall. The user's decisions of 2026-12-26, the user's
+- **Status**: open, on the merge-to-prerelease comparison. The user's
+  decisions of 2026-12-26, the user's
   final approval of 2026-12-27, the user's approval of PR #358 for merge
   of 2026-12-28 and the user's decisions of 2026-12-29 on the
   pull-request comparison are recorded in the design note below. The
@@ -1340,6 +1338,20 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   is a large saving: about 80 s per run in ubuntu's fast class and
   179 s on macOS. Follow-up items for the unit-test optimisations are
   being raised.
+- 2026-12-29 (UTC): the user decided that four flagged macOS tasks the
+  regression analysis does not cover are noise (option A):
+  `test:e2e:visualiser`, `test:integration:visualiser`,
+  `test:unit:frontend` and `build:frontend`. Each has the same test
+  count on both sides, every after median lies inside the before range,
+  and no pull request in #359 to #366 touched them.
+- 2026-12-29 (UTC): the user decided that #358's own 284 added tests,
+  about 21 s per run in ubuntu's fast class and 30 s on macOS in
+  `test:unit:tasks`, are covered by decision 2b too (option A): a
+  shortfall caused by #358, with the revert declined because of the net
+  saving. The shortfall is #358's two effects, the slower existing
+  rust-cache rule tests and the new tests. PP-1106, "Parse each task
+  module once in the rust-cache rule analysis", is the follow-up that
+  speeds up both.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on
@@ -1960,25 +1972,22 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
       - macOS `test:unit:frontend`: 79.7 s to 86.7 s, 2,723 tests
       - macOS `build:frontend`: 35.8 s to 41.0 s, no tests
 
-      The user's decision 2 does not name these four. Whether they are
-      noise too waits on the user's confirmation.
+      The user decided on 2026-12-29 that these four are noise too
+      (option A); no pull request in #359 to #366 touched them.
   - Shortfall, on the user's decision 2b of 2026-12-29: PR #358's own
-    slowdown of the existing rust-cache rule tests in `test:unit:tasks`.
-    Each of the 39 existing
+    cost in `test:unit:tasks`, in two effects. The first is the slowdown
+    of the existing rust-cache rule tests. Each of the 39 existing
     `test_each_fixture_reports_only_the_rule_it_breaks` cases got about
     1.2 s slower on ubuntu and 1.7 s slower on macOS. That is about
     +45 s per run in ubuntu's fast class and +67 s on macOS. Every case
     re-parses and re-walks every task module, and #358's rules added
-    more of that work to each case. The user declined the revert this
-    shortfall calls for, because the net effect is a large saving:
-    about 80 s per run in ubuntu's fast class and 179 s on macOS.
-    Follow-up items for the unit-test optimisations are being raised.
-  - Awaiting the user's decision: #358's own 284 added tests cost about
-    21 s per run in ubuntu's fast class and about 30 s on macOS.
-    Decision 2 exempts other pull requests' test growth, and decision
-    2b names only the slowdown of the existing rust-cache tests, so
-    neither covers this time. Whether it is a shortfall, or falls under
-    decision 2b, waits on the user.
+    more of that work to each case. The second is #358's own 284 added
+    tests, about 21 s per run in ubuntu's fast class and about 30 s on
+    macOS, which the user decided on 2026-12-29 decision 2b covers too.
+    The user declined the revert this shortfall calls for, because the
+    net effect is a large saving: about 80 s per run in ubuntu's fast
+    class and 179 s on macOS. PP-1106, "Parse each task module once in
+    the rust-cache rule analysis", is the follow-up that speeds up both.
   - The merge-to-prerelease comparison stays open. It needs 8 qualifying
     `main` runs after the merge that each cut a prerelease, and only 3
     have so far (`v1.24.0-pre.146` to `-148`).
@@ -2208,15 +2217,13 @@ Notes:
   prereleases and the 22 s falsifier verdict. The one macOS class is
   judged: 787 s to 608 s, a 179 s saving inside the predicted 10.6 s to
   about 258–262 s, so the falsifier does not fire. It has one
-  shortfall: PR #358's own slowdown of the existing rust-cache rule
-  tests in `test:unit:tasks`, about +67 s. The user declined its revert
-  on 2026-12-29. The merge-to-prerelease comparison stays open. It needs
+  shortfall, PR #358's own cost in `test:unit:tasks`: the slower
+  existing rust-cache rule tests, about +67 s, and its 284 added tests,
+  about +30 s. The user declined its revert on 2026-12-29. The merge-to-prerelease comparison stays open. It needs
   8 qualifying `main` runs after the merge that each cut a prerelease,
   and only 3 have so far
-- **Status**: open, on the merge-to-prerelease comparison and on the two
-  readings that wait on the user, recorded in
-  `release-guard-canary-ubuntu`'s "Post-merge, the pull-request
-  comparison" item. The experiment's verdict is recorded, with the
+- **Status**: open, on the merge-to-prerelease comparison. The
+  experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions, and so is
   the pull-request comparison, with the user's decisions of 2026-12-29
   (notes below). The pull request is Phase 7 of the PP-1022 plan
@@ -2284,6 +2291,20 @@ Notes:
   revert, because the net effect is a large saving: about 179 s per run
   on macOS and 80 s in ubuntu's fast class. Follow-up items for the
   unit-test optimisations are being raised.
+- 2026-12-29 (UTC): the user decided that four flagged macOS tasks the
+  regression analysis does not cover are noise (option A):
+  `test:e2e:visualiser`, `test:integration:visualiser`,
+  `test:unit:frontend` and `build:frontend`. Each has the same test
+  count on both sides, every after median lies inside the before range,
+  and no pull request in #359 to #366 touched them.
+- 2026-12-29 (UTC): the user decided that #358's own 284 added tests,
+  about 30 s per run on macOS and 21 s in ubuntu's fast class in
+  `test:unit:tasks`, are covered by decision 2b too (option A): a
+  shortfall caused by #358, with the revert declined because of the net
+  saving. The shortfall is #358's two effects, the slower existing
+  rust-cache rule tests and the new tests. PP-1106, "Parse each task
+  module once in the rust-cache rule analysis", is the follow-up that
+  speeds up both.
 
 ## Gate changes
 

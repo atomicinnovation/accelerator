@@ -720,8 +720,7 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open on the merge-to-prerelease comparison, and on two readings
-      that wait on the user. The merge-to-prerelease comparison needs 8
+      Open on the merge-to-prerelease comparison, which needs 8
       qualifying `main` runs after the merge that each cut a prerelease,
       and only 3 have so far. The first three post-merge prereleases,
       each judged against the 22 s falsifier on the separately timed
@@ -767,13 +766,20 @@ arms complete.
         because the net effect is a large saving, about 80 s per run in
         ubuntu's fast class and 179 s on macOS. Follow-up items for the
         unit-test optimisations are being raised.
-      - Waiting on the user, two readings. First, whether four flagged
-        macOS tasks the regression analysis does not cover are noise:
-        `test:e2e:visualiser`, `test:integration:visualiser`,
-        `test:unit:frontend` and `build:frontend`, each with the same
-        test count on both sides. Second, whether #358's own 284 added
-        tests, about 21 s on ubuntu and 30 s on macOS, are a shortfall,
-        since neither decision 2 nor 2b names them.
+      - 2026-12-29 (UTC): the user decided that four flagged macOS
+        tasks the regression analysis does not cover are noise
+        (option A): `test:e2e:visualiser`, `test:integration:visualiser`,
+        `test:unit:frontend` and `build:frontend`. Each has the same
+        test count on both sides, every after median lies inside the
+        before range, and no pull request in #359 to #366 touched them.
+      - 2026-12-29 (UTC): the user decided that #358's own 284 added
+        tests, about 21 s on ubuntu and 30 s on macOS in
+        `test:unit:tasks`, are covered by decision 2b too (option A):
+        a shortfall caused by #358, with the revert declined because
+        of the net saving. The shortfall is #358's two effects, the
+        slower existing rust-cache rule tests and the new tests.
+        PP-1106, "Parse each task module once in the rust-cache rule
+        analysis", is the follow-up that speeds up both.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
