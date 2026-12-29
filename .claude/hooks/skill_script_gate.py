@@ -20,7 +20,12 @@ CLAUDE_CODE_NAMES = frozenset(
         CLAUDE_CODE_USER_STATE,
     )
 )
-SYSTEM_GIT_CONFIG = Path("/etc/gitconfig")
+SYSTEM_GIT_CONFIGS = (
+    Path("/etc/gitconfig"),
+    Path("/opt/homebrew/etc/gitconfig"),
+)
+JJ_MACOS_CONFIG = Path("Library", "Application Support", "jj")
+JJ_DIRECTORY = ".jj"
 MOST_LINKS_FOLLOWED = 40
 LIST_SEPARATORS = frozenset(":,")
 GIT_DIRECTORY = ".git"
@@ -385,8 +390,9 @@ def self_running_configuration(user: User) -> tuple[ProtectedPlace, ...]:
             protected_file(home / "git" / "config")
             for home in user.config_homes
         ),
-        protected_file(SYSTEM_GIT_CONFIG),
+        *(protected_file(config) for config in SYSTEM_GIT_CONFIGS),
         *(protected_folder(home / "jj") for home in user.config_homes),
+        protected_folder(user.home / JJ_MACOS_CONFIG),
     )
 
 
@@ -443,9 +449,10 @@ def names_self_running_file(path: Path) -> bool:
     name = path.name.casefold()
     if name.endswith(".pth") or name in SITE_CUSTOMIZATIONS:
         return True
-    return name == "config" and any(
-        part.casefold() == GIT_DIRECTORY for part in path.parent.parts
-    )
+    ancestors = {part.casefold() for part in path.parent.parts}
+    if name == "config" and GIT_DIRECTORY in ancestors:
+        return True
+    return name == "config.toml" and JJ_DIRECTORY in ancestors
 
 
 def allow_decision(run: SkillScriptRun) -> str:

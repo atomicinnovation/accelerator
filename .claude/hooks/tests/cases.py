@@ -979,6 +979,11 @@ CONFIG_OUTSIDE_GIT = allowed_arguments(
 )
 
 
+CONFIG_TOML_OUTSIDE_JJ = allowed_arguments(
+    "a config.toml outside .jj", "{project}/meta/config.toml"
+)
+
+
 CONFIGX_IN_GIT = allowed_arguments(
     "a file in .git whose name extends config", "{project}/.git/configx"
 )
@@ -1023,6 +1028,17 @@ SELF_RUNNING_FILES = (
         for name in ("sitecustomize.py", "usercustomize.py")
     ),
     CONFIG_OUTSIDE_GIT,
+    CONFIG_TOML_OUTSIDE_JJ,
+    refused_arguments(
+        CONFIG_TOML_OUTSIDE_JJ,
+        "a repository's jj config",
+        "{project}/.jj/repo/config.toml",
+    ),
+    refused_arguments(
+        CONFIG_TOML_OUTSIDE_JJ,
+        "a nested workspace's jj config",
+        "{project}/workspaces/w/.jj/repo/config.toml",
+    ),
     CONFIGX_IN_GIT,
     refused_arguments(
         CONFIG_OUTSIDE_GIT, "a repository's git config", "{project}/.git/config"
@@ -1055,6 +1071,8 @@ SELF_RUNNING_FILES = (
         )
         for value in (
             "--out=.git/config",
+            "--out=.jj/repo/config.toml",
+            "--out=sub/.JJ/repo/CONFIG.TOML",
             "-o.git/config",
             "key:.git/config",
             "1,sitecustomize.py",
@@ -1404,7 +1422,7 @@ GLOBAL_CONFIGURATION = (
         refused_arguments(
             CONFIG_BESIDE_GLOBAL_CONFIGURATION,
             f"{name}, a self-running file",
-            f"--out={path}",
+            f"'--out={path}'",
         )
         for path, name in {
             "{home}/.gitconfig": "the home directory's .gitconfig",
@@ -1417,6 +1435,13 @@ GLOBAL_CONFIGURATION = (
             "{home}/.config/jj/conf.d/x.toml": "a file deep under ~/.config/jj",
             "{home}/.config/jj": "~/.config/jj itself",
             "{home}/xdg/jj/config.toml": "a file under $XDG_CONFIG_HOME/jj",
+            "{home}/Library/Application Support/jj/config.toml": (
+                "a file under jj's macOS configuration folder"
+            ),
+            "{home}/library/application support/JJ/conf.d/x.toml": (
+                "a file under jj's macOS configuration folder, in another case"
+            ),
+            "/opt/homebrew/etc/gitconfig": "Homebrew git's system config",
         }.items()
     ),
     LINKS_TO_GLOBAL_CONFIGURATION,
