@@ -1538,7 +1538,8 @@ class TestMeasureNamespaceDocs:
     def test_the_baseline_inventory_choices_format_is_documented(self):
         section = _measure_prose()
         for required in (
-            "`format_version` 2",
+            "`format_version` 3",
+            "`misread_identities`",
             "`window_opening`",
             "`listing`",
             "`contending_runs`",

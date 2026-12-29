@@ -1,5 +1,5 @@
 {
-  "format_version": 2,
+  "format_version": 3,
   "repository": "atomicinnovation/accelerator",
   "window_opening": {
     "opening_run": "50686327383/1",
@@ -2309,6 +2309,7 @@
   ],
   "contract_fixes": [],
   "contract_bugs": [],
+  "misread_identities": [],
   "contending_runs": [
     {
       "run": "50765005041/1",

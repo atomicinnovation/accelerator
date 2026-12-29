@@ -1,5 +1,5 @@
 {
-  "format_version": 2,
+  "format_version": 3,
   "repository": "atomicinnovation/accelerator",
   "window_opening": {"opening_run": "101/1", "opening_marker": "PP-1045"},
   "the_set": ["101/1", "102/1", "103/2", "106/1", "107/1"],
@@ -254,6 +254,7 @@
       "summary": "pytest printed no summary line"
     }
   ],
+  "misread_identities": [],
   "contending_runs": [{"run": "900/1", "kind": "probe"}],
   "ancestry_markers": [
     {

@@ -1615,7 +1615,7 @@ A listing slice's API path carries its scope, every workflow
 `created=<from>..<to>` dates, which the task reads from the slice's read.
 The recorded choices
 (default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
-`format_version` 2) name the runs in the set, the runs left out, the
+`format_version` 3) name the runs in the set, the runs left out, the
 `runtime-pin-guard.yml` run and every fact the operator recorded about
 them. Git, or jj, is read for the ancestry check: a recorded containment is
 refused when both commits are in the checkout and the history contradicts
@@ -1672,9 +1672,9 @@ the `contending_workflows`; the `first_improvement_merge`; the
 `counted_by` (`tool`, `pages`, `single-request`, `rate-limit` or
 `copy-manifest`) and the run it `fetched`; the `pull_request_evidence`
 that each pull-request run's pull request merged; the `contract_fixes` and
-`contract_bugs` found; the `contending_runs`, each an experiment, probe or
-harness run; and the `ancestry` of each run against the named
-`ancestry_markers`. A marker is `merged`, with its commit and `merged_at`,
+`contract_bugs` found; the `misread_identities`; the `contending_runs`,
+each an experiment, probe or harness run; and the `ancestry` of each run
+against the named `ancestry_markers`. A marker is `merged`, with its commit and `merged_at`,
 or `not merged`, with when that was checked, and a run never contains a
 marker that is not merged. Which contending runs overlapped each run in
 the set is derived, not recorded: a run in the set spans from its attempt
@@ -1683,6 +1683,15 @@ job's creation to its last job's completion, or to the set's last job
 completion while any of its jobs is unfinished. Each run is named once, in
 exactly one of `the_set`, `runs_left_out` and `runtime_pin_guard_run`, and
 every run a succeeded read fetched is named.
+
+A misread identity corrects a test identity the runner's log damaged. A
+saved copy is sealed and its log cannot be edited, and the inventory must
+regenerate from it byte for byte, so the correction is recorded instead.
+Each names its `run` and `lane`, the identity `as_read`, the identity
+`as_ran` and the `cause`. `as_read` holds U+FFFD, and `as_ran` differs from
+it only by one character in place of each span of U+FFFD, a character no
+longer in UTF-8 than its span, since each U+FFFD stands for at least one
+damaged byte. Each identity is corrected at most once in a run's lane.
 
 Every refusal ends with what to do next, then `(remedy: <kind>)`, where the
 kind is one of four: `choices`, correct the recorded choices; `evidence`,

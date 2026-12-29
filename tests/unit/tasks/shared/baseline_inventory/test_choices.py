@@ -10,6 +10,7 @@ from tasks.shared.baseline_inventory.choices import (
     CHOICES_FORMAT_VERSION,
     LeftOutReason,
     Merged,
+    MisreadIdentity,
     NotMerged,
     RecordedChoices,
     TimeSpan,
@@ -36,6 +37,7 @@ from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     choices_document,
     ci_run_read,
     merged_marker,
+    misread_identity,
     run_ancestry,
     unmerged_marker,
 )
@@ -133,14 +135,23 @@ class TestAFullDocument:
 
 
 class TestAnUnreadableDocument:
-    @pytest.mark.parametrize("version", [1, 3])
+    @pytest.mark.parametrize("version", [1, 2, 4])
     def test_another_format_version_is_refused(self, version):
         assert "format_version" in _unreadable(format_version=version)
 
     def test_the_format_version_admits_only_the_current_one(self):
         annotation = RecordedChoices.model_fields["format_version"].annotation
 
-        assert get_args(annotation) == (CHOICES_FORMAT_VERSION,) == (2,)
+        assert get_args(annotation) == (CHOICES_FORMAT_VERSION,) == (3,)
+
+    def test_choices_recording_no_misread_identities_are_refused(self):
+        document = choices_document()
+        del document["misread_identities"]
+
+        with pytest.raises(UnreadableRecordedChoicesError) as refused:
+            _parsed(document)
+
+        assert "misread_identities" in str(refused.value)
 
     def test_a_symbolic_revision_for_a_commit_is_refused(self):
         markers = [merged_marker(OPENING_MARKER, "main")]
@@ -511,3 +522,136 @@ class TestAnIncompleteDocument:
         )
 
         assert choices.contract_fixes[0].commit == OTHER_MARKER_COMMIT
+
+
+DAMAGED = "styles.test.ts > deleted \ufffd\ufffd\ufffd red"
+
+
+def _misread(as_read: str, as_ran: str) -> str:
+    return _unreadable(
+        misread_identities=[misread_identity(as_read=as_read, as_ran=as_ran)]
+    )
+
+
+class TestAMisreadIdentity:
+    def test_it_is_read_with_the_identity_that_ran(self):
+        choices = _parsed(
+            choices_document(misread_identities=[misread_identity()])
+        )
+
+        [misread] = choices.misread_identities
+        assert misread == MisreadIdentity.model_validate_json(
+            json.dumps(misread_identity())
+        )
+        assert (misread.run, misread.lane.leaf, misread.lane.os) == (
+            MAIN_RUN,
+            "test:unit:frontend",
+            "ubuntu",
+        )
+        assert misread.as_ran == "styles.test.ts > deleted \u2192 red"
+
+    @pytest.mark.parametrize(
+        ("as_read", "as_ran"),
+        [
+            ("a \ufffd b \ufffd\ufffd c", "a x b \u00e9 c"),
+            ("\ufffd\ufffd starts", "\u00e9 starts"),
+            ("ends \ufffd\ufffd\ufffd\ufffd", "ends \U0001f600"),
+            ("one \ufffd\ufffd\ufffd", "one a"),
+        ],
+        ids=[
+            "two damaged spans",
+            "a span that opens the identity",
+            "a four-byte character",
+            "a character shorter than its span",
+        ],
+    )
+    def test_any_character_no_longer_than_its_span_is_accepted(
+        self, as_read, as_ran
+    ):
+        choices = _parsed(
+            choices_document(
+                misread_identities=[
+                    misread_identity(as_read=as_read, as_ran=as_ran)
+                ]
+            )
+        )
+
+        assert choices.misread_identities[0].as_ran == as_ran
+
+    def test_an_identity_with_no_replacement_character_is_refused(self):
+        message = _misread("deleted -> red", "deleted \u2192 red")
+
+        assert "misread_identities.0" in message
+        assert "holds no U+FFFD" in message
+        assert "; record only an identity" in message
+
+    @pytest.mark.parametrize(
+        "as_ran",
+        [
+            "styles.test.ts > added \u2192 red",
+            "styles.test.ts > deleted \u2192 red!",
+            "styles.test.ts > deleted\u2192 red",
+        ],
+        ids=["a changed word", "an added character", "a dropped space"],
+    )
+    def test_an_identity_that_ran_differing_outside_the_damage_is_refused(
+        self, as_ran
+    ):
+        message = _misread(DAMAGED, as_ran)
+
+        assert "differs from as_read outside its U+FFFD spans" in message
+        assert "; record as as_ran the identity" in message
+
+    @pytest.mark.parametrize(
+        "as_ran",
+        [
+            "styles.test.ts > deleted  red",
+            "styles.test.ts > deleted ab red",
+        ],
+        ids=["nothing where the span stood", "two characters"],
+    )
+    def test_a_span_not_standing_for_one_character_is_refused(self, as_ran):
+        message = _misread(DAMAGED, as_ran)
+
+        assert "exactly one character in place of each U+FFFD span" in (message)
+
+    def test_a_character_longer_in_utf_8_than_its_span_is_refused(self):
+        message = _misread("deleted \ufffd\ufffd red", "deleted \u2192 red")
+
+        assert "'\u2192' takes 3 bytes in UTF-8" in message
+        assert "span of 2 U+FFFD" in message
+
+    def test_an_identity_that_ran_still_damaged_is_refused(self):
+        message = _misread(DAMAGED, "styles.test.ts > deleted \ufffd red")
+
+        assert "as_ran holds U+FFFD" in message
+
+    def test_a_misread_identity_of_a_run_in_no_list_is_refused(self):
+        message = _incomplete(
+            misread_identities=[misread_identity(run="999/1")]
+        )
+
+        assert "misread_identities names run 999/1" in message
+
+    def test_one_identity_corrected_twice_in_one_lane_is_refused(self):
+        twice = [
+            misread_identity(),
+            misread_identity(as_ran="styles.test.ts > deleted \u00e9 red"),
+        ]
+
+        message = _incomplete(misread_identities=twice)
+
+        assert repr(DAMAGED) in message
+        assert f"run {MAIN_RUN}" in message
+        assert "; record one correction of it" in message
+
+    def test_one_identity_corrected_in_two_lanes_is_accepted(self):
+        macos = misread_identity(
+            lane={"leaf": "test:unit:frontend", "os": "macos"}
+        )
+
+        choices = _parsed(
+            choices_document(misread_identities=[misread_identity(), macos])
+        )
+
+        assert len(choices.misread_identities) == 2
