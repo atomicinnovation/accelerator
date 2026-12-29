@@ -11,9 +11,9 @@ from tests.unit.tasks.shared.split_character_runs import (
     a_command_writing,
     a_context_running_whole_characters,
     a_runner_replaying,
+    a_terminal_stdout,
     a_utf8_runner,
     replaying,
-    a_terminal_stdout,
 )
 
 
