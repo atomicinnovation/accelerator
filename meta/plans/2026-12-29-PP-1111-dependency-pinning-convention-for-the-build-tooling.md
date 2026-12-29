@@ -892,3 +892,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the test replaces `repo_root` in the task's module.
 - **Enforced at**: `tests/integration/tasks/test_uv_lock_drift.py` — `monkeypatch.setattr(uv_lock, "repo_root", lambda: tmp_path)`
 - **Pinned by**: `tests/integration/tasks/test_uv_lock_drift.py::test_a_manifest_edited_without_a_relock_fails[frozen]`
+
+### D3: Freeze every `uv run` under `tasks/` and scan the source for it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: make `deps:install:python` depend on the drift check,
+  with no source edits
+- **Why**: a lane's unflagged `uv run` re-locks a drifted tree, and lanes
+  run in parallel, so one could repair the lock before the check reads it.
+  Making every lane depend on the check would block even `mise run fix` on
+  drift.
+- **Cost**: after editing `pyproject.toml`, a contributor runs `uv lock`
+  by hand. The scan reads single lines, so it does not see a command built
+  from an argument list.
+- **Enforced at**: `tests/unit/tasks/test_frozen_uv_runs.py` — `UNFROZEN_UV_RUN = re.compile(`
+- **Pinned by**: `tests/unit/tasks/test_frozen_uv_runs.py::test_no_task_runs_uv_without_freezing_the_lock`

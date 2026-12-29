@@ -113,7 +113,7 @@ def dev(context: Context, filter_: str | None = None) -> None:
     """Integration tests for the dev task (real circusd, fake processes)."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/dev -n auto -v",
+        "uv run --frozen pytest tests/integration/dev -n auto -v",
         mise_task="test:integration:dev",
         filter_=filter_,
     )
@@ -128,7 +128,7 @@ def entrypoint(context: Context, filter_: str | None = None) -> None:
     """
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/entrypoint -v",
+        "uv run --frozen pytest tests/integration/entrypoint -v",
         mise_task="test:integration:entrypoint",
         filter_=filter_,
     )
@@ -139,7 +139,7 @@ def build_system(context: Context, filter_: str | None = None) -> None:
     """Run the pytest integration tests for the invoke tasks."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/tasks -v",
+        "uv run --frozen pytest tests/integration/tasks -v",
         mise_task="test:integration:tasks",
         filter_=filter_,
     )
@@ -148,13 +148,13 @@ def build_system(context: Context, filter_: str | None = None) -> None:
 @task
 def release_guard(context: Context) -> None:
     """Prove the test-loopback guard rejects a real stripped release binary."""
-    context.run("uv run pytest tests/integration/release_guard -v")
+    context.run("uv run --frozen pytest tests/integration/release_guard -v")
 
 
 @task
 def skill_invocation(context: Context) -> None:
     """Run every SKILL.md `!`-site config command in the production shape."""
-    context.run("uv run pytest tests/integration/skill-invocation -v")
+    context.run("uv run --frozen pytest tests/integration/skill-invocation -v")
 
 
 @task(help={"filter_": pytest_filter_help("gate")})
@@ -162,7 +162,7 @@ def eval_fixtures(context: Context, filter_: str | None = None) -> None:
     """Pre-flight the ask-and-report reference corpus on debug CLI builds."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/eval-fixtures -v",
+        "uv run --frozen pytest tests/integration/eval-fixtures -v",
         mise_task="test:integration:eval-fixtures",
         filter_=filter_,
     )
@@ -171,7 +171,7 @@ def eval_fixtures(context: Context, filter_: str | None = None) -> None:
 @task
 def deny(context: Context) -> None:
     """cargo-deny native-tls/OpenSSL ban regression (offline fixtures)."""
-    context.run("uv run pytest tests/integration/deny -v")
+    context.run("uv run --frozen pytest tests/integration/deny -v")
 
 
 @task(help={"filter_": pytest_filter_help("adf_rule")})
@@ -180,7 +180,7 @@ def pup(context: Context, filter_: str | None = None) -> None:
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
         run_pytest_lane(
             context,
-            "uv run pytest tests/integration/pup -v",
+            "uv run --frozen pytest tests/integration/pup -v",
             mise_task="test:integration:pup",
             filter_=filter_,
         )
@@ -212,7 +212,7 @@ def conformance(context: Context) -> None:
     ``accelerator corpus frontmatter validate`` to the compiled sub-binary.
     """
     context.run(
-        "uv run pytest tests/integration/conformance -v",
+        "uv run --frozen pytest tests/integration/conformance -v",
         env=accelerator_env(corpus_bin=True),
     )
 
@@ -225,7 +225,7 @@ def evals(context: Context, filter_: str | None = None) -> None:
     """
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/evals -v",
+        "uv run --frozen pytest tests/integration/evals -v",
         mise_task="test:integration:evals",
         filter_=filter_,
     )
@@ -240,13 +240,13 @@ def hooks(context: Context, filter_: str | None = None) -> None:
     """
     run_pytest_lane(
         context,
-        "uv run pytest tests/integration/hooks -v",
+        "uv run --frozen pytest tests/integration/hooks -v",
         mise_task="test:integration:hooks",
         filter_=filter_,
     )
 
 
-_RESEARCH_DIFFERENTIAL = "uv run pytest tests/integration/research -v"
+_RESEARCH_DIFFERENTIAL = "uv run --frozen pytest tests/integration/research -v"
 
 
 @task(help={"filter_": pytest_filter_help("profile_invocation")})

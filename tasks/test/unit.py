@@ -84,7 +84,7 @@ def build_system(context: Context, filter_: str | None = None) -> None:
     """Run the pytest unit tests for the invoke tasks."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/unit/tasks -v",
+        "uv run --frozen pytest tests/unit/tasks -v",
         mise_task="test:unit:tasks",
         filter_=filter_,
     )
@@ -95,7 +95,7 @@ def frontend_licenses(context: Context, filter_: str | None = None) -> None:
     """Guard the built frontend bundle's licence closure."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/unit/frontend -v",
+        "uv run --frozen pytest tests/unit/frontend -v",
         mise_task="test:unit:frontend-licenses",
         filter_=filter_,
     )
@@ -106,7 +106,7 @@ def vcs(context: Context, filter_: str | None = None) -> None:
     """Run the pytest unit tests for the VCS test-support fixtures."""
     run_pytest_lane(
         context,
-        "uv run pytest tests/unit/vcs -v",
+        "uv run --frozen pytest tests/unit/vcs -v",
         mise_task="test:unit:vcs",
         filter_=filter_,
     )
