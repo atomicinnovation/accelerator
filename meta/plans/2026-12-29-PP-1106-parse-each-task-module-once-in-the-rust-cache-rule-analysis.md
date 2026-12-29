@@ -923,6 +923,11 @@ graph's statements are every import anywhere, alias-blind. They answer
 different questions, and the call graph is built once per session, so
 `_bindings` stays on `tree.body` rather than sharing the import values.
 
+- **Decided in**: plan
+- **Status**: active
+- **Enforced at**: `tests/unit/tasks/task_call_graph.py` — `def _bindings(tree: ast.Module, package: str) -> Iterator[tuple[str, str]]:`
+- **Pinned by**: `tests/unit/tasks/test_task_call_graph.py::test_each_followed_reference_reaches_run_cargo`
+
 ### D7: Shared trees are guarded, not frozen
 
 `ast` nodes cannot be made immutable. Every consumer only reads them today,

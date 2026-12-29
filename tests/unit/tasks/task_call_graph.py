@@ -7,7 +7,7 @@ from typing import Self
 
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.mise_task_graph import invoke_body
-from tests.unit.tasks.module_syntax import syntax_tree
+from tests.unit.tasks.module_syntax import per_source, syntax_tree
 
 _PACKAGE = "tasks"
 
@@ -220,22 +220,55 @@ def _module_name(relative: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
+@dataclasses.dataclass(frozen=True)
+class ModuleImport:
+    names: tuple[str, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class FromImport:
+    module: str | None
+    level: int
+    names: tuple[str, ...]
+
+
+type ImportStatement = ModuleImport | FromImport
+
+
+@per_source
+def _import_statements(source: str) -> tuple[ImportStatement, ...]:
+    statements: list[ImportStatement] = []
+    for node in ast.walk(syntax_tree(source)):
+        match node:
+            case ast.Import(names=names):
+                statements.append(
+                    ModuleImport(tuple(alias.name for alias in names))
+                )
+            case ast.ImportFrom(module=named, names=names, level=level):
+                statements.append(
+                    FromImport(
+                        named, level, tuple(alias.name for alias in names)
+                    )
+                )
+    return tuple(statements)
+
+
 def _imported(
     module: str, path: Path, modules: Mapping[str, Path]
 ) -> Iterator[str]:
     package = (
         module if path.name == "__init__.py" else module.rpartition(".")[0]
     )
-    for node in ast.walk(syntax_tree(path.read_text())):
-        match node:
-            case ast.Import(names=names):
-                for alias in names:
-                    yield from _with_packages(alias.name, modules)
-            case ast.ImportFrom(module=named, names=names, level=level):
+    for statement in _import_statements(path.read_text()):
+        match statement:
+            case ModuleImport(names=names):
+                for name in names:
+                    yield from _with_packages(name, modules)
+            case FromImport(module=named, level=level, names=names):
                 base = _absolute(named, level, package)
                 yield from _with_packages(base, modules)
-                for alias in names:
-                    yield from _with_packages(f"{base}.{alias.name}", modules)
+                for name in names:
+                    yield from _with_packages(f"{base}.{name}", modules)
 
 
 def _absolute(named: str | None, level: int, package: str) -> str:
