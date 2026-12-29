@@ -1108,3 +1108,39 @@ append-only; a changed decision is a new entry that supersedes the old.
   about where they came from.
 - **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `origin: NamedCommitOrigin = field(default=FromArgument(), compare=False)`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_named_commits_making_the_same_claim_are_equal_whatever_their_origin`
+
+### D6: A record whose commit cannot be trusted names no commit at all
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: apply the record's well-formed items whatever its
+  commit, as an item problem does
+- **Why**: every item of a record claims the same commit, so a missing,
+  short or mismatched commit leaves none of its claims worth judging.
+- **Cost**: one mistyped commit hides all of a record's references until it
+  is fixed, though the record is listed as malformed.
+- **Enforced at**: `tasks/shared/baseline_coverage/ordinary_change_records.py` — `        if commit is None:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py::test_a_record_whose_commit_cannot_be_trusted_names_no_commit`
+
+### D7: A record's heading begins with at least 12 characters of its commit
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: take the commit from the heading alone; leave the
+  heading free
+- **Why**: a reader scanning the headings sees each commit, and a heading
+  that names another commit is caught rather than trusted.
+- **Cost**: a heading cannot open with words before the commit.
+- **Enforced at**: `tasks/shared/baseline_coverage/ordinary_change_records.py` — `if len(prefix) < _SHORTEST_HEADING_PREFIX or not commit.startswith(prefix):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py::test_a_heading_beginning_with_fewer_than_twelve_characters_is_malformed`
+
+### D8: A reference recorded again is malformed where it repeats
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse the whole ledger; keep the later recording
+- **Why**: the first recording is the one a reader meets first, and the
+  rest of the section still applies.
+- **Cost**: which recording counts depends on the section's order.
+- **Enforced at**: `tasks/shared/baseline_coverage/ordinary_change_records.py` — `is already recorded in {earlier!r}; "`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_ordinary_change_records.py::test_a_reference_recorded_in_two_records_is_malformed_where_it_repeats`
