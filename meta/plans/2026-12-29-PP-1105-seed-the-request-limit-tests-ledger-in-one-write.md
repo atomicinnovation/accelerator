@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1105-seed-the-request-limit-test
 tags: ["build-system", "tests", "performance", "ci-experiment"]
 revision: "fc31f8c8"
 repository: "accelerator"
-last_updated: "2026-12-29T17:39:48+00:00"
+last_updated: "2026-12-29T17:58:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -73,16 +73,21 @@ making it refuse the 1000th fails
 
 ## Desired End State
 
-- `tests/unit/tasks/ci_experiment/request_ledger.py` holds
-  `record_requests_made(ledger, moment, count)`, which appends `count`
-  requests made at `moment` to the ledger file in one write, and
-  `test_request_ledger.py` proves it leaves the ledger as `count`
-  reservations at that moment would.
-- `World` exposes its ledger path and `World.made_requests(count)`.
-- `_seed_requests` delegates to `world.made_requests`; every caller keeps
-  its meaning.
-- A module-scoped fixture `requests_a_first_push_makes` runs the
-  rehearsal once and gives the two tests an `int`.
+- `tests/unit/tasks/ci_experiment/requests_made.py` holds
+  `record_requests_made(record_path, moment, count)`, which appends
+  `count` requests made at `moment` to the record file in one write.
+  `test_requests_made.py` proves the record then counts, expires and
+  admits or refuses reservations as `count` reservations at that moment
+  would.
+- `World.record_requests_made(count)` records requests made at the
+  World's clock and refuses a count that would take the hour past
+  `API_REQUEST_LIMIT`, as the old reservation loop did.
+- `_seed_requests` is gone; its six call sites call
+  `world.record_requests_made(...)` with unchanged arguments.
+- `state_home.py` holds `isolated_state_home(directory)`, used by both
+  the autouse `state_home_in_tmp` and the new module-scoped fixture
+  `requests_a_first_push_makes`, which runs the rehearsal once and gives
+  the two request-limit tests an `int`.
 - The median summed time of the two tests is at most half the before
   median, both boundary mutations still fail their tests, and `mise run`
   exits 0.
@@ -94,100 +99,123 @@ making it refuse the 1000th fails
   `ReservedTransport.get`, `repetition_records.py:55-64`), so a bulk
   `reserve` on `ApiRequestRecord` would be test-only API. The seeder stays
   in test code.
-- `test_api_requests.py:39-43` already writes the ledger format directly
+- The production vocabulary is "API-request record" (`ApiRequestRecord`,
+  `RECORD_NAME`, `World.record`); "ledger" already names the experiment
+  ledger elsewhere in `tests/unit/tasks`. New test code uses "record".
+- `test_api_requests.py:39-43` already writes the record format directly
   (`_record_with`), so a test helper coupled to the format has precedent.
   It is left as it is.
 - Test helpers with their own tests are an established pattern
   (`tests/unit/tasks/mise_task_graph.py` with `test_mise_task_graph.py`,
   `task_source_scan.py`, `workflow_model.py`).
-- Module-scoped fixtures are used elsewhere in `tests/unit` (for example
-  `shared/baseline_inventory/test_assembly.py:98`, with
-  `tmp_path_factory`), and return immutable values. No unit test uses
-  `scope="session"`.
+- Module-scoped fixtures are used elsewhere (`test_gate.py:247`,
+  `shared/baseline_inventory/test_assembly.py:98`) and return immutable
+  values. `pytest.MonkeyPatch.context()` has precedent in
+  `tests/integration/hooks/conftest.py:13`.
 - A module-scoped fixture is set up before function-scoped autouse
-  fixtures, so the rehearsal must set its own `XDG_STATE_HOME`, or it
-  would take the push lock under the real `~/.local/state`.
+  fixtures, so the rehearsal needs its own state home, or it would take
+  the push lock under the real `~/.local/state`.
 - The rehearsal count is deterministic: fresh `FakeTime` from `NOW`,
   in-memory fakes, no randomness or wall clock on the push path.
+- `reserve()` prunes requests older than the hour when it writes;
+  `record_requests_made` keeps them. `count()` ignores them either way,
+  and the helper takes no lock: it is only used in single-threaded test
+  arrangement.
 
 ## What We're NOT Doing
 
 - No change to `ApiRequestRecord` or any production code.
-- No change to `test_api_requests.py` or its `_record_with`.
+- No change to `test_api_requests.py` or its `_record_with`. Making it
+  reuse `requests_made.py`, so one test-side writer owns the format,
+  is a possible follow-up.
 - No change to the runner-shortage test's own rehearsal
   (`_shortage_world`, `test_push.py:2422-2442`).
 - No session-wide `World` template for `test_push.py` /
   `test_commands.py`, and no xdist for the lane.
+- No committed guard on the number of record writes; the one-write
+  property is checked once, since asserting call counts would tie tests
+  to implementation.
+- No automated check that the module fixture keeps its
+  `isolated_state_home` call; the helper itself is tested, and dropping
+  the call would be visible in review next to the fixture's only other
+  two lines.
 - No CI experiment run to confirm the Ubuntu and macOS savings.
 
 ## Implementation Approach
 
 Two phases, each independently mergeable. Phase 1 carries most of the
-saving and is driven test-first through the new helper's own tests. Phase
-2 is a behaviour-preserving refactor of the two tests, guarded by the
-tests themselves, the boundary mutations and `--setup-show`.
+saving and is driven test-first through the new helper's own tests.
+Phase 2 is driven test-first through the state-home helper, then shares
+the rehearsal as a refactor guarded by the request-limit tests, the
+boundary mutations and `--setup-show`.
 
-## Phase 1: Seed the ledger in one write
+## Phase 1: Record requests made in one write
 
 ### Overview
 
 Add a tested helper that records requests already made, give `World` a
-way to use it, and route `_seed_requests` through it.
+seam that uses it at its own clock, and call that seam where
+`_seed_requests` was called.
 
 ### Changes Required
 
 #### 1. Red: tests for the helper
 
-**File**: `tests/unit/tasks/ci_experiment/test_request_ledger.py` (new)
+**File**: `tests/unit/tasks/ci_experiment/test_requests_made.py`
+(new)
 
-Write these tests first; they fail on import because
-`request_ledger.py` does not exist yet. Each builds an
-`ApiRequestRecord` on a `tmp_path` ledger with `now=time.now` from a
-`FakeTime` (`push_world.py:207-226`).
+Write these first; they fail on import because `requests_made.py`
+does not exist yet.
 
 ```python
+import json
 from datetime import timedelta
 
 import pytest
 
 from tasks.ci_experiment.api_requests import (
     API_REQUEST_LIMIT,
+    RECORD_NAME,
     ROLLING_WINDOW,
     ApiRequestLimitReachedError,
     ApiRequestRecord,
 )
-from tests.unit.tasks.ci_experiment.push_world import NOW, FakeTime
-from tests.unit.tasks.ci_experiment.request_ledger import (
+from tests.unit.tasks.ci_experiment.requests_made import (
     record_requests_made,
 )
+from tests.unit.tasks.ci_experiment.push_world import NOW, FakeTime
 
 
-def _record(ledger, time: FakeTime) -> ApiRequestRecord:
-    return ApiRequestRecord(ledger, now=time.now)
+def _record(path, time: FakeTime) -> ApiRequestRecord:
+    return ApiRequestRecord(path, now=time.now)
+
+
+def _reserved(path, time: FakeTime, count: int) -> None:
+    record = _record(path, time)
+    for _ in range(count):
+        record.reserve()
 
 
 def test_requests_made_add_to_those_already_reserved(tmp_path):
-    ledger = tmp_path / "api-requests.json"
+    path = tmp_path / RECORD_NAME
     time = FakeTime()
-    record = _record(ledger, time)
-    record.reserve()
-    record.reserve()
+    _reserved(path, time, 2)
 
-    record_requests_made(ledger, NOW, 3)
+    record_requests_made(path, NOW, 3)
 
-    assert record.count() == 5
+    assert _record(path, time).count() == 5
 
 
-def test_requests_made_read_back_as_reservations_at_that_moment(tmp_path):
-    made = tmp_path / "made" / "api-requests.json"
-    reserved = tmp_path / "reserved" / "api-requests.json"
-    time = FakeTime()
-    for _ in range(3):
-        _record(reserved, time).reserve()
+def test_requests_made_are_recorded_as_reservations_at_that_moment(
+    tmp_path,
+):
+    made = tmp_path / "made" / RECORD_NAME
+    reserved = tmp_path / "reserved" / RECORD_NAME
+    _reserved(reserved, FakeTime(), 3)
 
     record_requests_made(made, NOW, 3)
 
-    assert made.read_text() == reserved.read_text()
+    assert json.loads(made.read_text()) == json.loads(reserved.read_text())
 
 
 @pytest.mark.parametrize(
@@ -201,11 +229,10 @@ def test_requests_made_read_back_as_reservations_at_that_moment(tmp_path):
 def test_requests_made_leave_the_hour_as_reservations_do(
     tmp_path, elapsed, still_counted
 ):
-    made = tmp_path / "made" / "api-requests.json"
-    reserved = tmp_path / "reserved" / "api-requests.json"
+    made = tmp_path / "made" / RECORD_NAME
+    reserved = tmp_path / "reserved" / RECORD_NAME
     time = FakeTime()
-    for _ in range(3):
-        _record(reserved, time).reserve()
+    _reserved(reserved, time, 3)
     record_requests_made(made, NOW, 3)
 
     time.moment = NOW + elapsed
@@ -214,34 +241,46 @@ def test_requests_made_leave_the_hour_as_reservations_do(
     assert _record(reserved, time).count() == still_counted
 
 
+def test_requests_made_after_older_ones_left_the_hour_count_alone(
+    tmp_path,
+):
+    made = tmp_path / "made" / RECORD_NAME
+    reserved = tmp_path / "reserved" / RECORD_NAME
+    time = FakeTime()
+    _reserved(made, time, 2)
+    _reserved(reserved, time, 2)
+    time.moment = NOW + ROLLING_WINDOW
+
+    record_requests_made(made, time.moment, 3)
+    _reserved(reserved, time, 3)
+
+    assert _record(made, time).count() == 3
+    assert _record(reserved, time).count() == 3
+
+
 def test_at_the_limit_of_requests_made_a_reservation_is_refused(tmp_path):
-    ledger = tmp_path / "api-requests.json"
-    record_requests_made(ledger, NOW, API_REQUEST_LIMIT)
+    path = tmp_path / RECORD_NAME
+    record_requests_made(path, NOW, API_REQUEST_LIMIT)
 
     with pytest.raises(ApiRequestLimitReachedError):
-        _record(ledger, FakeTime()).reserve()
+        _record(path, FakeTime()).reserve()
 
 
 def test_one_below_the_limit_of_requests_made_a_reservation_is_admitted(
     tmp_path,
 ):
-    ledger = tmp_path / "api-requests.json"
-    record = _record(ledger, FakeTime())
-    record_requests_made(ledger, NOW, API_REQUEST_LIMIT - 1)
+    path = tmp_path / RECORD_NAME
+    record = _record(path, FakeTime())
+    record_requests_made(path, NOW, API_REQUEST_LIMIT - 1)
 
     record.reserve()
 
     assert record.count() == API_REQUEST_LIMIT
 ```
 
-The byte-equality test pins the format and timestamps against what
-`reserve()` writes, so any drift in the production format fails here
-first. It relies on `reserve()` writing compact JSON with no other keys;
-`record_requests_made` writes it with the same `json.dumps` call shape.
-
 #### 2. Green: the helper
 
-**File**: `tests/unit/tasks/ci_experiment/request_ledger.py` (new)
+**File**: `tests/unit/tasks/ci_experiment/requests_made.py` (new)
 
 ```python
 import json
@@ -251,79 +290,125 @@ from pathlib import Path
 from tasks.shared.files import atomic_write_text
 
 
-def record_requests_made(ledger: Path, moment: datetime, count: int) -> None:
-    ledger.parent.mkdir(parents=True, exist_ok=True)
-    made = _recorded(ledger) + [moment.isoformat()] * count
-    atomic_write_text(ledger, json.dumps({"requests": made}))
+def record_requests_made(
+    record_path: Path, moment: datetime, count: int
+) -> None:
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    requests = [*_recorded(record_path), *[moment.isoformat()] * count]
+    atomic_write_text(record_path, json.dumps({"requests": requests}))
 
 
-def _recorded(ledger: Path) -> list[str]:
+def _recorded(record_path: Path) -> list[str]:
     try:
-        return json.loads(ledger.read_text())["requests"]
+        return json.loads(record_path.read_text())["requests"]
     except FileNotFoundError:
         return []
 ```
 
-Run `mise run test:unit:tasks --filter "request_ledger"`: all pass.
+`mise run test:unit:tasks --filter "test_requests_made"` passes.
 
-#### 3. Red: `World` records requests already made
+#### 3. Red: `World` records requests at its own clock, within the limit
 
-**File**: `tests/unit/tasks/ci_experiment/test_request_ledger.py`
+**File**: `tests/unit/tasks/ci_experiment/test_requests_made.py`
 
-Import `World` beside `NOW` and `FakeTime` at the top of the module.
+Import `World` beside `NOW` and `FakeTime`. These tests exercise the
+`World` seam of the helper, so they live with it.
 
 ```python
-def test_a_world_counts_the_requests_it_has_made(tmp_path):
+def test_a_world_records_requests_made_at_its_own_clock(tmp_path):
+    world = World(tmp_path)
+    world.time.moment = NOW + ROLLING_WINDOW
+
+    world.record_requests_made(4)
+
+    assert world.request_count() == 4
+
+
+def test_a_world_adds_requests_made_to_those_it_reserved(tmp_path):
     world = World(tmp_path)
     world.record.reserve()
 
-    world.made_requests(4)
+    world.record_requests_made(4)
 
     assert world.request_count() == 5
+
+
+def test_a_world_refuses_requests_made_past_the_hours_limit(tmp_path):
+    world = World(tmp_path)
+    world.record.reserve()
+
+    with pytest.raises(ValueError, match="past the limit"):
+        world.record_requests_made(API_REQUEST_LIMIT)
+
+    assert world.request_count() == 1
+
+
+def test_a_world_admits_requests_made_up_to_the_hours_limit(tmp_path):
+    world = World(tmp_path)
+    world.record.reserve()
+
+    world.record_requests_made(API_REQUEST_LIMIT - 1)
+
+    assert world.request_count() == API_REQUEST_LIMIT
 ```
 
-Fails with `AttributeError` until `World` has the method.
+The first fails if the World records at `NOW` instead of its clock; the
+third and fourth pin both sides of the guard the reservation loop gave.
 
-#### 4. Green: `World.made_requests`
+#### 4. Green: `World.record_requests_made`
 
 **File**: `tests/unit/tasks/ci_experiment/push_world.py`
 
-In `World.__init__`, keep the ledger path and build the record from it;
-add the method beside `request_count` (`:786-787`):
+In `World.__init__`:
 
 ```python
-        self.request_ledger = tmp_path / "api-requests.json"
-        self.record = ApiRequestRecord(self.request_ledger, now=self.time.now)
+        self._record_path = tmp_path / RECORD_NAME
+        self.record = ApiRequestRecord(self._record_path, now=self.time.now)
 ```
+
+Beside `request_count` (`:786-787`):
 
 ```python
-    def made_requests(self, count: int) -> None:
-        record_requests_made(self.request_ledger, self.time.now(), count)
+    def record_requests_made(self, count: int) -> None:
+        if self.request_count() + count > API_REQUEST_LIMIT:
+            raise ValueError(
+                f"{count} more requests would take the hour past the limit "
+                f"of {API_REQUEST_LIMIT}"
+            )
+        requests_made.record_requests_made(
+            self._record_path, self.time.now(), count
+        )
 ```
 
-with `from tests.unit.tasks.ci_experiment.request_ledger import
-record_requests_made` placed in sorted order among the `tests.unit`
-imports (before `tests.unit.tasks.shared...`).
+Import `API_REQUEST_LIMIT` and `RECORD_NAME` from
+`tasks.ci_experiment.api_requests`, and the module
+(`from tests.unit.tasks.ci_experiment import requests_made`), in sorted
+order, so the method's call visibly reaches the file-level writer.
 
-#### 5. Refactor: `_seed_requests` delegates
+#### 5. Refactor: call the seam directly
 
-**File**: `tests/unit/tasks/ci_experiment/test_push.py:399-401`
+**File**: `tests/unit/tasks/ci_experiment/test_push.py`
+
+Delete `_seed_requests` (`:399-401`) and replace each of its six calls
+(`:409`, `:422`, `:1455`, `:1649-1650`, `:2435`, `:2960`) with
+`world.record_requests_made(<same count>)`. `_limit_reached_on_push`
+becomes:
 
 ```python
-def _seed_requests(world: World, count: int) -> None:
-    world.made_requests(count)
+def _limit_reached_on_push(world: World) -> None:
+    world.repository.on_push.append(
+        lambda attempt, commit: world.record_requests_made(
+            API_REQUEST_LIMIT - world.request_count()
+        )
+    )
 ```
-
-All six call sites keep calling `_seed_requests`; their arguments are
-unchanged. `_limit_reached_on_push` seeds at the push moment on top of
-the push's requests, which the additive test covers.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] New helper tests pass:
-      `mise run test:unit:tasks --filter "request_ledger"`
+- [ ] Helper tests pass:
+      `mise run test:unit:tasks --filter "test_requests_made"`
 - [ ] Every `test_push.py` test passes:
       `mise run test:unit:tasks --filter "test_push"`
 - [ ] Build-system checks pass: `mise run build-system:check`
@@ -331,16 +416,16 @@ the push's requests, which the additive test covers.
 #### Manual Verification
 
 - [ ] One-off spy: a scratch script that wraps
-      `ApiRequestRecord.reserve` and `request_ledger.atomic_write_text`
-      with counters and calls `_seed_requests(World(tmp), 1000)` reports
-      0 reservations and 1 write; the same for a count of 1.
+      `ApiRequestRecord.reserve` and `requests_made.atomic_write_text`
+      with counters and calls `World(tmp).record_requests_made(n)` for
+      `n` of 1 and 1,000 reports 0 reservations and 1 write each time.
 - [ ] Boundary mutations still bite: with `reserve()` changed to
       `if len(requests) > self._limit:`,
       `test_one_request_past_the_limit_pushes_nothing` fails; with
       `if len(requests) >= self._limit - 1:`,
       `test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
-      fails. Restore the file after each (`jj diff` shows no change to
-      `tasks/`).
+      fails. Restore the file after each; `jj diff` shows no change to
+      `tasks/`.
 
 ---
 
@@ -348,66 +433,118 @@ the push's requests, which the additive test covers.
 
 ### Overview
 
-Replace the per-test rehearsal in the two request-limit tests with a
-module-scoped fixture that returns only the request count.
+Give the state-home isolation one definition, then replace the
+per-test rehearsal in the two request-limit tests with a module-scoped
+fixture that returns only the request count.
 
 ### Changes Required
 
-#### 1. Refactor: the module-scoped rehearsal
+#### 1. Red: a tested state-home isolation
+
+**File**: `tests/unit/tasks/ci_experiment/test_state_home.py` (new)
+
+```python
+import os
+
+import pytest
+
+from tasks.ci_experiment.api_requests import state_directory_of
+from tests.unit.tasks.ci_experiment.push_world import GITHUB_REPOSITORY
+from tests.unit.tasks.ci_experiment.state_home import isolated_state_home
+
+
+def test_harness_state_lives_under_the_isolated_state_home(
+    monkeypatch, tmp_path
+):
+    state_home = isolated_state_home(monkeypatch, tmp_path / "state-home")
+
+    assert state_directory_of(GITHUB_REPOSITORY).is_relative_to(state_home)
+
+
+def test_the_isolation_is_undone_with_the_environment_it_was_made_in(
+    tmp_path,
+):
+    before = os.environ.get("XDG_STATE_HOME")
+
+    with pytest.MonkeyPatch.context() as environment:
+        isolated_state_home(environment, tmp_path / "state-home")
+
+    assert os.environ.get("XDG_STATE_HOME") == before
+```
+
+Taking the caller's `MonkeyPatch` keeps one undo stack: the autouse
+fixture and any test that changes `XDG_STATE_HOME` through `monkeypatch`
+are undone together, in order.
+
+They fail on import until `state_home.py` exists.
+
+#### 2. Green: `isolated_state_home`
+
+**File**: `tests/unit/tasks/ci_experiment/state_home.py` (new)
+
+```python
+from pathlib import Path
+
+import pytest
+
+
+def isolated_state_home(
+    environment: pytest.MonkeyPatch, directory: Path
+) -> Path:
+    environment.setenv("XDG_STATE_HOME", str(directory))
+    return directory
+```
+
+#### 3. Refactor: the autouse fixture uses it
+
+**File**: `tests/unit/tasks/ci_experiment/conftest.py`
+
+```python
+@pytest.fixture(autouse=True)
+def state_home_in_tmp(tmp_path_factory, monkeypatch):
+    return isolated_state_home(
+        monkeypatch, tmp_path_factory.mktemp("state-home")
+    )
+```
+
+`test_api_requests.py:50` still receives the state home through it.
+
+#### 4. Refactor: the module-scoped rehearsal
 
 **File**: `tests/unit/tasks/ci_experiment/test_push.py:393-428`
 
-Replace `_requests_a_first_push_makes` with a fixture. It sets its own
-`XDG_STATE_HOME` because module-scoped fixtures are set up before the
-function-scoped `state_home_in_tmp`:
+Replace `_requests_a_first_push_makes` with:
 
 ```python
 @pytest.fixture(scope="module")
 def requests_a_first_push_makes(tmp_path_factory) -> int:
     with pytest.MonkeyPatch.context() as environment:
-        environment.setenv(
-            "XDG_STATE_HOME", str(tmp_path_factory.mktemp("state-home"))
+        isolated_state_home(
+            environment, tmp_path_factory.mktemp("state-home")
         )
         rehearsal = World(tmp_path_factory.mktemp("rehearsal"))
         push_with(FIRST_PUSH, rehearsal.ports())
         return rehearsal.request_count()
-
-
-def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
-    world, requests_a_first_push_makes
-):
-    listing = 2
-    _seed_requests(
-        world, API_REQUEST_LIMIT - (requests_a_first_push_makes - listing)
-    )
-    ...
-
-
-def test_one_request_past_the_limit_pushes_nothing(
-    world, requests_a_first_push_makes
-):
-    listing = 2
-    _seed_requests(
-        world, API_REQUEST_LIMIT - (requests_a_first_push_makes - listing) + 1
-    )
-    ...
 ```
 
-The assertions of both tests are unchanged. The fixture returns an
-`int`, so no `World`, ledger or lock is shared between tests.
+and have both tests take `requests_a_first_push_makes` in place of
+`tmp_path`, using it where `whole_push` was computed. Their assertions,
+`listing = 2` and the seeded counts are unchanged.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Every `test_push.py` test passes:
-      `mise run test:unit:tasks --filter "test_push"`
+- [ ] State-home tests pass:
+      `mise run test:unit:tasks --filter "test_state_home"`
+- [ ] Every `ci_experiment` test passes:
+      `mise run test:unit:tasks --filter "ci_experiment"`
 - [ ] Each request-limit test passes alone:
-      `uv run pytest "tests/unit/tasks/ci_experiment/test_push.py::test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending"`
-      and the same for
-      `test_one_request_past_the_limit_pushes_nothing`
+      `mise run test:unit:tasks --filter "test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending"`
+      and the same for `test_one_request_past_the_limit_pushes_nothing`
 - [ ] Both pass with their node IDs given in reverse order (one-past
-      first) in one `uv run pytest` call.
+      first) in one `uv run pytest` call; mise's `--filter` cannot order
+      tests.
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] The full local CI mirror passes: `mise run`
 
@@ -416,14 +553,15 @@ The assertions of both tests are unchanged. The fixture returns an
 - [ ] `uv run pytest tests/unit/tasks/ci_experiment/test_push.py -k
       "request_limit or past_the_limit" --setup-show` shows
       `SETUP    M requests_a_first_push_makes` once.
-- [ ] After measurement: the same `--durations=0 -vv` command as the
-      before measurement, three runs, setup and call summed over both
-      node IDs (whichever test the module fixture's setup is reported
-      against); the median is at most 0.99 s. Record the three runs and
-      the median in the plan's validation.
+- [ ] After measurement: check out the before revision (5fe96004) and
+      the finished change in two jj workspaces, then run the
+      `--durations=0 -vv` command of the work item three times on each,
+      interleaved, after one warm-up run each, recording `uptime`'s load
+      average with each run. Sum setup and call over both node IDs,
+      whichever test the module fixture's setup is reported against. The
+      after median is at most half the before median. Record the runs in
+      the validation.
 - [ ] Boundary mutations from Phase 1 still fail their tests.
-- [ ] No rehearsal state is written under the real
-      `~/.local/state/accelerator/ci-experiment` during the run.
 
 ---
 
@@ -431,36 +569,51 @@ The assertions of both tests are unchanged. The fixture returns an
 
 ### Unit Tests
 
-- `test_request_ledger.py`: additive seeding; byte-identical content to
-  real reservations; expiry one tick before and exactly at the hour;
-  `reserve()` refused at the limit and admitted one below; `World`
-  counting the requests it made.
-- The existing `test_push.py` tests are the regression guard for every
-  `_seed_requests` caller.
+- `test_requests_made.py`: additive recording; parsed contents
+  equal to real reservations; expiry one tick before and exactly at the
+  hour; recording after older requests left the hour; `reserve()`
+  refused at the limit and admitted one below; the `World` seam at its
+  own clock, adding to reservations, admitting a count up to the limit
+  and refusing one past it.
+- `test_state_home.py`: harness state under the isolated state home,
+  and the isolation undone with the `MonkeyPatch` it was made in.
+- The existing `ci_experiment` tests are the regression guard for every
+  former `_seed_requests` call site and for the autouse fixture.
 
 ### Manual Testing Steps
 
 1. Run the one-off spy for 1 and 1,000 requests.
 2. Apply each boundary mutation, run the two tests, restore.
-3. Run `--setup-show` and the three-run `--durations` measurement.
+3. Run `--setup-show` and the interleaved three-run measurement.
 
 ## Performance Considerations
 
-A throwaway prototype of both phases, built from this plan's code and
-then discarded, measured 0.59-0.73 s summed in five steady runs (a few
-outliers up to 1.8 s while the machine's load average was about 24),
-against 1.98 s before: module setup about 0.27 s, the two pushes about
-0.17 s and 0.14 s, the second `world` setup 0.05 s. All 212 tests of
-`test_push.py` and the new module passed, both boundary mutations failed
-their tests, and nothing was written under the real state directory.
-Take the before and after runs under similar load; if the median is
-skewed by load, rerun both sides back to back. On CI the analysis expects about 30 s back on fast-class
-Ubuntu and about 10 s on macOS. The other `_seed_requests` callers also
+A throwaway prototype of both phases, built from an earlier draft of
+this plan's code and then discarded, measured 0.59-0.73 s summed in five
+steady runs (outliers up to 1.8 s while the machine's load average was
+about 24), against 1.98 s before: module setup about 0.27 s, the two
+pushes about 0.17 s and 0.14 s, the second `world` setup 0.05 s. All
+212 tests of `test_push.py` and the helper module passed, both boundary
+mutations failed their tests, and nothing was written under the real
+state directory. A second prototype of this revision's code passed ruff,
+ruff format and pyrefly, and 1,653 `ci_experiment` tests under plain
+`uv run pytest` (the one failure, the actionlint test in
+`test_generator.py`, needs mise's tool shims and is unrelated); making
+`World.record_requests_made` record at `NOW` failed
+`test_a_world_records_requests_made_at_its_own_clock`.
+
+What remains is the push under test: each of its reservations takes a
+flock and parses a record of about 1,000 timestamps. That is linear per
+reservation and proportionate here; a follow-up should measure it before
+anything else.
+
+On CI the analysis expects about 30 s back on fast-class Ubuntu and
+about 10 s on macOS. The other former `_seed_requests` call sites also
 lose their quadratic seeding.
 
 ## References
 
 - Work item: `meta/work/PP-1105-seed-the-request-limit-tests-api-request-ledger-in-one-write.md`
 - Research: `meta/research/codebase/2026-12-29-PP-1105-seed-the-request-limit-tests-ledger-in-one-write.md`
-- Ledger: `tasks/ci_experiment/api_requests.py:59-151`
+- Record: `tasks/ci_experiment/api_requests.py:59-151`
 - Existing format helper: `tests/unit/tasks/ci_experiment/test_api_requests.py:39-47`
