@@ -165,7 +165,6 @@
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -2923,11 +2922,13 @@ iframe.held-size { width: 0; height: 0; }
     docs, log, write,
     use: (frame, name) => gateOf(frame).opened.then(() => (name === 'db' ? dbFor(frame) : name === 'user' ? owner : null)),
     answer: frame => gateOf(frame).open(),
-    boot(frame, src, held) {
+    boot(frame, hash, held, shifted) {
       const iframe = document.createElement('iframe');
       iframe.id = frame;
       iframe.className = held ? 'held-' + held : '';
-      iframe.src = src;
+      iframe.dataset.hash = hash;
+      if (shifted) iframe.dataset.shifted = 'yes';
+      iframe.srcdoc = window.__swapDeck;
       document.body.appendChild(iframe);
     },
     async swap(from, to, held) {
@@ -2948,10 +2949,11 @@ iframe.held-size { width: 0; height: 0; }
 })();
 </script></body></html>`;
 const SWAP_FRAME_SHIM = `(() => {
-  const asked = new URLSearchParams(location.search);
-  const frame = asked.get('frame');
+  const ownFrame = window.frameElement;
+  const frame = ownFrame.id;
   window.claude = { use: name => window.parent.__swapHost.use(frame, name) };
-  if (asked.get('shift')) document.addEventListener('DOMContentLoaded', () => {
+  history.replaceState(null, '', ownFrame.dataset.hash);
+  if (ownFrame.dataset.shifted) document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = '#main .view { padding-top: ${LAYOUT_SHIFTED_PX}px; }';
     document.head.appendChild(style);
@@ -2959,15 +2961,12 @@ const SWAP_FRAME_SHIM = `(() => {
 })()`;
 
 function swapHost(page) {
-  const deck = fs.readFileSync(page, 'utf8');
-  const served = (res, body) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(body); };
-  const server = http.createServer((req, res) => {
-    const { pathname } = new URL(req.url, 'http://host');
-    if (pathname === '/host.html') served(res, SWAP_HOST_PAGE);
-    else if (pathname === '/deck.html') served(res, deck.replace(/<head[^>]*>/i, opened => `${opened}<script>${SWAP_FRAME_SHIM}</script>`));
-    else { res.writeHead(404); res.end(); }
-  });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  const deck = fs.readFileSync(page, 'utf8').replace(/<head[^>]*>/i, opened => `${opened}<base href="about:srcdoc"><script>${SWAP_FRAME_SHIM}</script>`);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-swap-'));
+  const file = path.join(folder, 'host.html');
+  const deckSource = `<script>window.__swapDeck = ${JSON.stringify(deck).replace(/</g, '\\u003c')};</script>`;
+  fs.writeFileSync(file, SWAP_HOST_PAGE.replace('<body>', () => `<body>${deckSource}`));
+  return { url: pathToFileURL(file).href, close: () => fs.rmSync(folder, { recursive: true, force: true }) };
 }
 
 const SWAP_ORDERINGS = { afterTeardown: 'store answers after the old frame is torn down', whileHeld: 'store answers while the new frame is held hidden' };
@@ -2986,7 +2985,7 @@ async function swappedVersion(cdp, url, chapter, { held, ordering, shifted, unse
   const placeIn = frame => inHost(`const w = frame('${frame}').contentWindow; return { hash: w.location.hash, scrollY: Math.round(w.scrollY) };`);
   await cdp.send('Page.navigate', { url });
   await sleep(300);
-  await inHost(`host.boot('v1', 'deck.html?frame=v1#overview'); host.answer('v1');`);
+  await inHost(`host.boot('v1', '#overview'); host.answer('v1');`);
   await readyIn('v1');
   await sleep(800);
   await inHost(`frame('v1').contentWindow.location.hash = 'tour-${chapter}';`); await sleep(700);
@@ -2996,7 +2995,7 @@ async function swappedVersion(cdp, url, chapter, { held, ordering, shifted, unse
   const kept = await inHost(`return (host.docs.activity || {}).place || null;`);
   const anchor = kept && kept.anchor;
   const anchorLeftAt = anchor ? await anchorTopIn('v1', anchor) : null;
-  await inHost(`host.boot('v2', 'deck.html?frame=v2${shifted ? '&shift=1' : ''}' + frame('v1').contentWindow.location.hash, '${held}');`);
+  await inHost(`host.boot('v2', frame('v1').contentWindow.location.hash, '${held}', ${shifted});`);
   await readyIn('v2');
   if (ordering === 'whileHeld') { await inHost(`host.answer('v2');`); await sleep(800); }
   await inHost(`await host.swap('v1', 'v2', '${held}');`);
@@ -3032,13 +3031,12 @@ const SWAP_CHECKS = ['keptPassage', 'landedOnPassage', 'heldThroughLateShift', '
 async function versionSwapInHost(cdp, page) {
   const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
   if (!chapter) return { skipped: 'no chapter' };
-  const server = await swapHost(page);
-  const url = `http://127.0.0.1:${server.address().port}/host.html`;
+  const host = swapHost(page);
   const cases = [];
   try {
-    for (const each of SWAP_CASES) cases.push(await swappedVersion(cdp, url, chapter, each));
+    for (const each of SWAP_CASES) cases.push(await swappedVersion(cdp, host.url, chapter, each));
   } finally {
-    server.close();
+    host.close();
     await cdp.send('Page.navigate', { url: pathToFileURL(page).href + '#overview' });
     await sleep(300);
     for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
@@ -3463,4 +3461,4 @@ async function main() {
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 2; });
 
-module.exports = { captureViewport, captureWholePage };
+module.exports = { captureViewport, captureWholePage, swapHost };

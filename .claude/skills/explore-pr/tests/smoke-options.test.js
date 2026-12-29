@@ -64,3 +64,18 @@ for (const capture of ['captureViewport', 'captureWholePage']) {
     assert.ok(fs.readdirSync(shots).length > 0);
   });
 }
+
+test('the version-swap host opens the page from a file, served by no server', () => {
+  const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-smoke-swap-')), 'page.html');
+  fs.writeFileSync(page, '<!doctype html><html><head><title>Deck</title></head><body>deck body</body></html>');
+
+  const host = require(SMOKE).swapHost(page);
+  const opened = new URL(host.url);
+  const hostPage = fs.readFileSync(opened, 'utf8');
+  host.close();
+
+  assert.equal(opened.protocol, 'file:');
+  assert.match(hostPage, /__swapHost/);
+  assert.match(hostPage, /deck body/);
+  assert.equal(fs.existsSync(opened), false);
+});
