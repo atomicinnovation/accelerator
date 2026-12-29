@@ -1,0 +1,587 @@
+---
+type: "plan"
+id: "2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline"
+title: "Stop Charging a Daemon Test's Cold Start to Its Deadline Implementation Plan"
+date: "2026-12-29T23:32:45+00:00"
+author: "Toby Clemson"
+producer: "create-plan"
+status: "draft"
+work_item_id: "work-item:PP-1114"
+parent: "work-item:PP-1114"
+derived_from: ["codebase-research:2026-12-29-PP-1114-mid-lane-cold-start-deadline"]
+tags: ["design-automation", "playwright", "daemon", "ci", "macos", "flakes"]
+revision: "d9a8f5f070c25dbbee1bcb12f1fb6cc312d1e997"
+repository: "accelerator"
+last_updated: "2026-12-30T00:20:00+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# Stop Charging a Daemon Test's Cold Start to Its Deadline Implementation Plan
+
+## Overview
+
+On `macos-latest`, mid-lane design-automation daemon tests fail with
+`DaemonDeadlinePassed` naming `cold-start` when their own daemon's Chromium
+cold start takes longer than the test's daemon deadline (PP-1114). The
+supervisor charges the cold start to the same fixed deadline as the test's
+commands. This plan has the supervisor *extend* its deadline by the time
+its daemons' cold starts have *spent*, up to a *cold-start bound* for
+the whole supervision, and fail naming `cold-start` once a running cold
+start has spent the bound. `daemonTest` gives every runtime test the bound and adds it to the
+test's `node --test` timeout.
+
+All paths are relative to the repository root. `PLAYWRIGHT` stands for
+`skills/design/inventory-design/scripts/playwright`.
+
+## Current State Analysis
+
+- `daemonTest` turns a test's timeout into one deadline of `timeout - 1000`
+  ms (`PLAYWRIGHT/daemon-test-declaration.js:6-25`). The supervisor arms it
+  once, before the body runs, and never moves it
+  (`PLAYWRIGHT/supervised-daemon.js:268-270`); start-up, the cold start, the
+  commands and the body share it.
+- When it fires, `#deadlinePassed` diagnoses the latest pending wait from
+  the daemon's `request-phases.json` and rejects every pending wait
+  (`supervised-daemon.js:323-354`).
+- Each of the 39 runtime tests starts exactly one daemon; a daemon pays one
+  cold start, on its first browser command (`PLAYWRIGHT/lib/daemon.js:328-339`).
+  The daemon stamps `playwright_load_began_at_ms`,
+  `browser_launch_began_at_ms`, `browser_launched_at_ms` and
+  `page_ready_at_ms` on the request's record, which holds only the latest
+  request (`PLAYWRIGHT/lib/request-phases.js`). `coldStartOf` turns a
+  complete record into durations (`PLAYWRIGHT/request-phase-diagnosis.js:28-44`),
+  and `#send` reads it after each answer to report `# cold start`
+  (`supervised-daemon.js:426-439`).
+- The daemon already keeps the cold start out of its first command's
+  operation budget (`PLAYWRIGHT/lib/daemon.js:774-776`, checked by
+  `PLAYWRIGHT/test-run.js:184`). Its own browser-acquisition budget defaults
+  to 180 s (`lib/daemon.js:41`); the runtime suites do not set it.
+- `browser-warm-up.js` and `lib/browser-warm-up.test.js` call
+  `superviseDaemons` directly, not through `daemonTest`.
+- Neither runtime file imports `node:test`; both declare every test through
+  `daemonTestsAgainst(...)`. Nothing enforces that.
+- `daemonTestsAgainst(config, { test } = { test: nodeTest })` loses
+  `nodeTest` when given any options object without `test`.
+
+## Desired End State
+
+- A pure `daemon-deadline.js` module owns the arithmetic: how long a
+  request's cold start has spent and whether it is still running, how long
+  a supervision has left, and whether a cold start has outlasted its
+  bound.
+- `superviseDaemons` takes `coldStartBoundMs`, default `0`, which keeps
+  today's behaviour exactly. With a positive bound, the deadline is
+  extended by each daemon's cold start spent so far (completed or in
+  progress, whatever phase its request is now in), capped at the bound
+  for the whole supervision; and it fails, naming `cold-start`, once a
+  running cold start has spent the bound.
+- `daemonTestsAgainst(config, { test })` reads `coldStartBoundMs` from
+  `config`, defaulting to an exported `COLD_START_BOUND_MS`; it passes the
+  bound to the supervision and registers the test with `node --test`
+  timeout `timeout + coldStartBoundMs`. A test's declared `timeout` keeps
+  its meaning: the time it may take apart from its cold start.
+- `COLD_START_BOUND_MS` is sized by Phase 3's evidence: at least 5 s above
+  the largest cold start in it, so at least 31749 ms; 32000 ms unless the
+  evidence asks for more. It stays far below the daemon's 180 s acquisition
+  budget, so the supervisor names a stalled cold start first.
+- The lane refuses a runtime file that imports `node:test` or overrides
+  `coldStartBoundMs`.
+- `tasks/README.md`'s design-automation section defines the daemon
+  deadline and the cold-start bound, and a test holds its stated bound to
+  the code's.
+
+### Key Discoveries:
+
+- One cold start per daemon, measurable from the daemon's own stamps, on
+  the same `Date.now()` clock `describeWait` already compares against
+  (`supervised-daemon.js:349`).
+- A completed cold start must keep its credit while its own request's
+  command is still running; counting only the `cold-start` phase would
+  drop the credit at `page_ready_at_ms`.
+- A pending wait leaves its set, and `#send` continues after the answer, in
+  adjacent microtasks; no timer can run between them, so no check sees a
+  request's cold start both as pending and as remembered.
+- `lib/supervised-daemon.test.js` asserts failures arrive within
+  `[bound - 50, bound + 5000]` (`assertArrivedAtItsBound`, 59-64) and uses
+  `CASE_TIMEOUT_MS = DEADLINE_MS + 10000`; the fake browser's
+  `FAKE_PLAYWRIGHT_LAUNCH_MS` and `FAKE_PLAYWRIGHT_IMPORT_MS` delay every
+  launch and load.
+- `lib/daemon-test-declaration.test.js` asserts the declared suite starts
+  3 daemons and that an injected `test` is registered with timeout 20000.
+
+## What We're NOT Doing
+
+- Changing the daemon, its protocol or its acquisition budget.
+- Sharing a browser or daemon across tests, or running the two runtime
+  files one after the other.
+- Retrying a stalled launch.
+- Capturing Chromium's own launch log in the failure evidence.
+- Changing the warm-up, its tests, or the CI workflow.
+- Changing any runtime test's `timeout` literal.
+- Concurrent commands to one daemon during its cold start: the record
+  holds only the latest request, so a second request would hide the first's
+  cold start. No runtime test does this.
+- Unit-lane real waits (draft-dtadw4).
+
+## Implementation Approach
+
+Five phases, each mergeable alone and each red first. Phase 1 adds the
+lane guard, which holds today. Phase 2 adds the capability to the
+supervisor behind a default of `0`. Phase 3 records the evidence that
+sizes the bound. Phase 4 turns the bound on for every `daemonTest`. Phase 5
+is the post-merge check. Every phase that adds unit cases or suite files
+raises `tasks/test/unit.py`'s `_EXPECTED_DESIGN_AUTOMATION_CASES` and
+`_EXPECTED_DESIGN_AUTOMATION_SUITES` to the totals the lane then reports.
+
+## Phase 1: The lane refuses a runtime test outside `daemonTest`
+
+### Overview
+
+Every runtime test must be supervised, or the bound does not reach it.
+
+### Changes Required:
+
+#### 1. Failing tests first
+
+**File**: `tests/unit/tasks/test_design_automation_declarations.py` (new)
+**Changes**, each red until the function exists:
+
+- A source importing `test` or `it` from `'node:test'` (either quote,
+  any import list) is refused, naming the file.
+- A source that passes `coldStartBoundMs` is refused, naming the file.
+- A source declaring only through `daemonTestsAgainst(...)` is accepted,
+  including one whose comments mention `test (` and `node:test`.
+- The two real runtime files (`_DESIGN_AUTOMATION_RUNTIME_SUITES` under
+  `PLAYWRIGHT_DIR`) are accepted.
+
+#### 2. The guard
+
+**File**: `tasks/test/design_automation.py`
+**Changes**: `refuse_unsupervised_runtime_suite(name, source)`, which,
+after stripping `//` and `/* */` comments, refuses any `from 'node:test'`
+or `from "node:test"` (so a multi-line import is caught too) and any
+`coldStartBoundMs`.
+
+**File**: `tasks/test/integration.py`
+**Changes**: `design_automation` calls it for each runtime suite beside
+`refuse_unguarded_suite`.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] The new cases fail first, then pass:
+      `mise run test:unit:tasks --filter "design_automation_declarations"`
+- [ ] `mise run test:unit:tasks`
+- [ ] `mise run test:integration:design-automation`
+- [ ] `mise run check`
+
+#### Manual Verification:
+
+- [ ] Adding `import { test } from 'node:test';` to `test-run.js` makes the
+      lane refuse it, naming the file.
+
+---
+
+## Phase 2: The supervisor extends its deadline by the cold start spent
+
+### Overview
+
+The arithmetic as a pure module, then the supervisor using it behind
+`coldStartBoundMs = 0`.
+
+### Changes Required:
+
+#### 1. Failing tests first: the arithmetic
+
+**File**: `PLAYWRIGHT/lib/daemon-deadline.test.js` (new; a new unit-lane
+suite file)
+**Changes**, with no daemon and no real waiting:
+
+- `coldStartSpentBy(record, requestId, now)` returns `{ spentMs, running }`:
+  - `{ 0, false }` for no record, another request's record, or the
+    request's own record with no `playwright_load_began_at_ms` (a warm
+    command);
+  - `{ now - playwright_load_began_at_ms, true }` while `page_ready_at_ms`
+    is absent;
+  - `{ page_ready_at_ms - playwright_load_began_at_ms, false }` once it is
+    stamped, including after `response_sent_at_ms`.
+- `DaemonDeadline({ startedAtMs, deadlineMs, coldStartBoundMs })`, given
+  the cold starts a supervision has spent (each `{ spentMs, running }`):
+  - `extensionMs(coldStarts)` is the sum of `spentMs`, capped at the bound;
+    `0` with bound `0`. Two cold starts that together pass the bound
+    extend by the bound only.
+  - `timeLeftMs(coldStarts, now)` is `startedAtMs + deadlineMs +
+    extensionMs - now`.
+  - `outlastedItsBound(coldStarts)` is true when a cold start is running
+    and the sum has reached a positive bound; never for finished ones.
+  - `nextCheckInMs(coldStarts, now)`: with bound `0`, the time left
+    (today's single check at the deadline). Otherwise the least of the
+    time left, the time until the sum would reach the bound (no cold start,
+    running or about to start, can outlast the bound sooner) and, while a
+    cold start runs, `COLD_START_CHECK_INTERVAL_MS` (250); the bound term
+    drops out once the sum has reached the bound with nothing running, so a cold start
+    that finishes between checks has the deadline it extended enforced
+    within 250 ms; never less than 1. `run` arms the first check with
+    `nextCheckInMs([], startedAtMs)`.
+  - `describe(coldStarts)` renders `daemon deadline of 6000ms` for bound
+    `0`, and `daemon deadline of 6000ms, extended by 2100ms of cold start
+    (bound 12000ms)` otherwise.
+- A remembered cold start of 26000 ms plus a warm command's `{ 0, false }`
+  still extends by 26000 ms (capped).
+- `nextCheckInMs` with bound `0` is the time left; with a bound and no
+  cold start, the lesser of the time left and the bound; with a running
+  cold start, at most 250; with finished cold starts that have reached the
+  bound and none running, the time left.
+- A record with `response_sent_at_ms` and no `page_ready_at_ms` (an
+  abandoned acquisition that answered) is `{ response_sent_at_ms -
+  playwright_load_began_at_ms, false }` while pending, and is not
+  remembered once answered.
+
+#### 2. Failing tests first: the supervisor
+
+**File**: `PLAYWRIGHT/lib/supervised-daemon.test.js`
+**Changes**: a new `describe('a supervised cold start extends the deadline
+by the time it spent, up to its bound', { concurrency: true }, ...)`, using
+`DEADLINE_MS = 6000`, `BOUND_MS = 12000`, and each case's timeout
+`DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS`. Each fails today:
+
+- **A launch slower than the deadline, within the bound, passes.**
+  `FAKE_PLAYWRIGHT_LAUNCH_MS: '7000'`: resolves with the answer, and the
+  reported `launchMs` is at least `7000 - TIMER_GRANULARITY_MS`.
+- **A playwright-core load slower than the deadline, within the bound,
+  passes.** `FAKE_PLAYWRIGHT_IMPORT_MS: '7000'`; `loadMs` likewise.
+- **A finished cold start keeps its credit while its command runs.**
+  Launch 7000, first command `evaluate` of `new Promise(r =>
+  setTimeout(r, 2000))`, then a warm `evaluate` of `new Promise(r =>
+  setTimeout(r, 500))`: resolves, and the warm command answers after
+  `DEADLINE_MS`. The time spent outside the cold start (start-up plus
+  2500 ms) stays about 3 s under the deadline; checks every 250 ms while
+  the cold start runs put one inside the first command, after page setup.
+- **A command after a cold start gets the deadline plus exactly the cold
+  start spent.** Launch 7000, so the cold start straddles the first check
+  at `DEADLINE_MS`; `WARM_UP` is answered (reporting the cold start), then
+  an `evaluate` that never settles: fails
+  in `command`, arriving at `assertArrivedAtItsBound(afterMs, DEADLINE_MS +
+  coldStart.totalMs)` with `totalMs` from `onColdStart`; the message
+  matches `/extended by \d+ms of cold start \(bound 12000ms\)/`.
+- **A cold start that never finishes fails once it has spent the bound.**
+  Bound 3000, `LAUNCH_THAT_NEVER_RETURNS`: `ColdStartOutlastedItsBound`
+  (a `DaemonDeadlinePassed`), phase `cold-start`, message matching
+  `/cold start outlasted its bound of 3000ms while waiting on cold-start/`,
+  `/began (launching Chromium|loading playwright-core) \d+ms ago/`, and
+  `/server-stopped\.json: none/`; arriving after at least `3000 -
+  TIMER_GRANULARITY_MS` and before `DEADLINE_MS - TIMER_GRANULARITY_MS`,
+  which a first check at the deadline, or a failure at the deadline plus
+  the bound, would miss.
+- **A cold start longer than the deadline that never finishes fails at
+  the bound, not the deadline.** Bound 12000, `LAUNCH_THAT_NEVER_RETURNS`:
+  arrives after at least `BOUND_MS - TIMER_GRANULARITY_MS` and before
+  `DEADLINE_MS + BOUND_MS - TIMER_GRANULARITY_MS`, where today it arrives
+  at `DEADLINE_MS`.
+- **Without a bound, a cold start is charged as before.** No bound,
+  launch 7000: fails in `cold-start` at `DEADLINE_MS`, message not
+  matching `/extended by|bound/`. Passes today and stays passing.
+
+`assertArrivedAtItsBound` moves to `__fixtures__/test-timing.js` so Phase 4
+can share it.
+
+#### 3. The arithmetic
+
+**File**: `PLAYWRIGHT/daemon-deadline.js` (new)
+**Changes**: `coldStartSpentBy` and `DaemonDeadline` as tested.
+
+#### 4. The supervisor
+
+**File**: `PLAYWRIGHT/supervised-daemon.js`
+**Changes**:
+
+- `DaemonSupervision` takes `coldStartBoundMs = 0` and builds a
+  `DaemonDeadline` in `run`, recording `startedAtMs`.
+- `#send`, once its request has answered, remembers that request's cold
+  start if it had one (`#answeredColdStarts`, a list of `{ spentMs,
+  running: false }`), from the record it already reads. A daemon that pays
+  a second cold start after a failed acquisition adds a second entry; an
+  abandoned acquisition, never reaching page setup, adds none.
+- The deadline timer calls `#checkDeadline`:
+
+```js
+#checkDeadline() {
+  const now = Date.now();
+  const coldStarts = [...this.#answeredColdStarts, ...this.#pendingColdStarts(now)];
+  if (this.#deadline.outlastedItsBound(coldStarts)) return this.#coldStartOutlastedItsBound(coldStarts);
+  if (this.#deadline.timeLeftMs(coldStarts, now) <= 0) return this.#deadlinePassed(coldStarts);
+  this.#after(this.#deadline.nextCheckInMs(coldStarts, now), () => this.#checkDeadline());
+}
+```
+
+  `#pendingColdStarts` applies `coldStartSpentBy` to each pending wait's
+  record and request. `#send` remembering a cold start and the pending
+  wait leaving the set happen in adjacent microtasks with no timer between
+  them, so no check sees a cold start counted twice or lost.
+- `#coldStartOutlastedItsBound` diagnoses the pending wait whose cold start
+  is running and fails with `ColdStartOutlastedItsBound(deadline,
+  diagnosis)`, headline `cold start outlasted its bound of ${bound}ms while
+  waiting on cold-start`.
+- `DaemonDeadlinePassed(deadline, diagnosis)` builds its headline from
+  `deadline.describe(coldStarts)` in both its forms: `${deadline} passed
+  while waiting on ${phase}`, and `${deadline} passed: no daemon wait was
+  pending; the test body itself overran`. With bound `0` every message is
+  today's.
+- Because the extension is capped at one bound per supervision, the
+  supervision always settles before `deadlineMs + coldStartBoundMs`, which
+  Phase 4 relies on for the `node --test` timeout.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] The new cases fail before the change and pass after:
+      `mise run test:unit:design-automation --filter "cold start extends the deadline|daemon deadline"`
+- [ ] The unit lane passes with raised floors:
+      `mise run test:unit:design-automation`
+- [ ] `mise run test:integration:design-automation`
+- [ ] `mise run check`
+
+#### Manual Verification:
+
+- [ ] The existing cases in `lib/supervised-daemon.test.js` and
+      `lib/browser-warm-up.test.js` pass with their assertions unchanged.
+
+---
+
+## Phase 3: The evidence that sizes the bound
+
+### Overview
+
+PP-1114's fourth criterion: the bound exceeds by at least 5 s the largest
+cold start in at least 10 macOS `test-integration` jobs running `main`'s
+code before the fix, with the two incomplete launches counted at 25999 ms
+and 26749 ms.
+
+### Changes Required:
+
+#### 1. Tabulate the cold starts
+
+Read the logs of at least 10 such jobs (`main`, CI experiments, or pull
+requests touching neither the lane nor the playwright harness) with `gh api
+--allow-escape-sequences repos/atomicinnovation/accelerator/actions/jobs/<id>/logs`,
+one request per job. Include jobs 162440347855, 162451738286 and
+162506408743. Record on the work item, under Findings: each job's run and
+job id, whether release-guard's macOS builds ran in it, its largest
+mid-lane `# cold start`, and the overall largest.
+
+#### 2. Size the bound
+
+`COLD_START_BOUND_MS` is the larger of 32000 and the largest value plus
+5000, rounded up to a whole second. Record it and its derivation on the
+work item.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`
+
+#### Manual Verification:
+
+- [ ] At least 10 jobs tabulated with run ids; the bound and its
+      derivation recorded.
+
+---
+
+## Phase 4: Every daemon test gets the bound
+
+### Overview
+
+Plumb the bound through the declaration first (green, bound still `0`),
+then watch the new fixture cases fail for the right reason, then set the
+bound.
+
+### Changes Required:
+
+#### 1. Plumbing, no behaviour change
+
+**File**: `PLAYWRIGHT/daemon-test-declaration.js`
+
+```js
+export const DIAGNOSIS_ALLOWANCE_MS = 1000;
+export const COLD_START_BOUND_MS = 0;
+
+export function daemonTestsAgainst({ coldStartBoundMs = COLD_START_BOUND_MS, ...config }, { test = nodeTest } = {}) {
+  return function daemonTest(name, { timeout, ...options }, exercise) {
+    refuseATimeoutWithNoRoomToDiagnose(name, timeout);
+    return test(name, { timeout: timeout + coldStartBoundMs, ...options }, t =>
+      superviseDaemons(
+        { ...config, deadlineMs: timeout - DIAGNOSIS_ALLOWANCE_MS, coldStartBoundMs, signal: t.signal, onColdStart: ... },
+        exercise
+      )
+    );
+  };
+}
+```
+
+`refuseATimeoutWithNoRoomToDiagnose` is today's refusal, extracted. The
+existing tests stay green.
+
+#### 2. Failing tests
+
+**File**: `PLAYWRIGHT/lib/__fixtures__/daemon-test-declaration/suite.js`
+**Changes**: keep `daemonTest` on the default bound; add
+`daemonTestWithAShortBound = daemonTestsAgainst({ ...config,
+coldStartBoundMs: 3000 })`. After `'a cold command'`, so neither is the
+file's first test:
+
+- `'a cold start slower than its deadline'` (`daemonTest`, timeout 4000,
+  `FAKE_PLAYWRIGHT_LAUNCH_MS: '6000'`): navigates and asserts `answer.ok`.
+  The fake delays every launch, so a warm-up would not absorb it, as on CI.
+- `'a cold start that never finishes'` (`daemonTestWithAShortBound`,
+  timeout 10000, `FAKE_PLAYWRIGHT_LAUNCH_MS: '600000'`).
+
+**File**: `PLAYWRIGHT/lib/daemon-test-declaration.test.js`
+**Changes**: in the declared-suite case, raise its timeout to 90000,
+expect 5 daemons, and assert:
+
+- `'a cold start slower than its deadline'` is `ok`, with a `# cold start`
+  diagnostic whose launch is at least `6000 - TIMER_GRANULARITY_MS`. Red
+  with the bound at `0`: `not ok`, waiting on cold-start.
+- `'a cold start that never finishes'` is `not ok`, matches `waiting on
+  cold-start` and `server-stopped.json: none`, does not match `timed out
+  after`, and lasted at least `3000 - TIMER_GRANULARITY_MS` and less than
+  its 9000 ms deadline less `TIMER_GRANULARITY_MS`, so it failed at the
+  bound and not at the deadline. Its declarer
+  passes its own bound, so it passes once step 1's plumbing is in; it
+  guards a hung cold start failing at the bound, not at the deadline.
+
+In `"stops its daemon when the test's signal aborts"`, the registered
+timeout becomes `20000 + COLD_START_BOUND_MS`.
+
+**File**: `tests/unit/tasks/test_design_automation_declarations.py`
+**Changes**: `tasks/README.md`'s design-automation section states the
+bound in seconds, and it equals `COLD_START_BOUND_MS` read from
+`daemon-test-declaration.js`. Red until the README says it.
+
+#### 3. The bound
+
+`COLD_START_BOUND_MS` takes Phase 3's value. The red cases go green.
+
+#### 4. Documentation
+
+**File**: `tasks/README.md`, "The design-automation runtime lane"
+**Changes**:
+
+- The opening sentence adds that the lane refuses a runtime file that
+  imports `node:test` or overrides the bound.
+- Replace "A test that runs out of time fails 1 s before its `node --test`
+  timeout" with: a test's *daemon deadline* is its declared timeout less
+  1 s, extended by the time its daemon's cold start spends, up to the
+  *cold-start bound* (`COLD_START_BOUND_MS`, the value Phase 3 recorded,
+  in `daemon-test-declaration.js`) for all of its cold starts together,
+  which `daemonTest` adds to the `node --test` timeout; a cold start that
+  is still running when it has spent the bound fails naming `cold-start`,
+  and every failure comes 1 s before the `node --test` timeout at the
+  latest. The bound sits far below
+  the daemon's 180 s browser-acquisition budget.
+- The warm-up paragraph: the warm-up keeps the runner's slowest launch, its
+  first, out of both suites at once, so it does not use up a test's bound;
+  after a failed warm-up, the first tests fail in `cold-start` if the first
+  launch outlasts the bound.
+- "passes its deadline" uses the defined term.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] Step 2's cases fail with the bound at `0` for the stated reasons;
+      the declaration cases pass after step 3 and the README case after
+      step 4:
+      `mise run test:unit:design-automation --filter "declared daemon test"`,
+      `mise run test:unit:tasks --filter "design_automation_declarations"`
+- [ ] `mise run test:unit:design-automation`, `mise run test:unit:tasks`
+- [ ] Runtime lane passes all 39 cases: `mise run test:integration:design-automation`
+- [ ] `mise run check`
+- [ ] `mise run`
+
+#### Manual Verification:
+
+- [ ] The runtime files' tests pass with their assertions and timeout
+      literals unchanged.
+- [ ] The pull request's macOS integration job passes.
+
+---
+
+## Phase 5: The post-merge check
+
+### Overview
+
+PP-1114's last criterion, recorded later.
+
+### Changes Required:
+
+- After merge, list the next 20 macOS `test-integration` jobs on the work
+  item, with any daemon-test failure in the lane (a `node --test` timeout
+  or `DaemonDeadlinePassed` in any phase) and whether PP-1022 changed
+  release-guard's macOS builds in that window. A failure handed to an
+  existing sibling item named in the item's Dependencies is listed and its
+  job does not count toward the 20.
+- Add `work-item:PP-1114` to PP-1080's `relates_to`.
+- Tell the coordinator agent the two test names can leave the merge
+  watch's flaky list.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] `accelerator corpus frontmatter validate` passes on both work items.
+
+#### Manual Verification:
+
+- [ ] 20 jobs listed with no counted failure.
+
+---
+
+## Testing Strategy
+
+### Unit Tests:
+
+- Arithmetic (pure, instant): spent time for a warm, running, finished and
+  answered request; the cap across cold starts; time left; outlasted cold
+  start (running only); next check; rendering with and without a bound.
+- Supervisor (fake browser): slow launch and slow load within the bound
+  pass; a slow cold start followed by a slow first command passes; a later
+  command gets exactly the cold start spent; a cold start that never
+  finishes fails in `cold-start` with its evidence; no bound keeps today's
+  behaviour.
+- Declaration: the default bound reaches the supervision and the
+  `node --test` timeout; a mid-lane slow cold start passes; a hung one is
+  diagnosed before `node --test` times it out.
+- Guard and README: runtime files stay supervised and the documented bound
+  matches the code.
+
+Lower timing bounds come from daemon-recorded times or the bound itself;
+upper bounds leave `CONTENTION_ALLOWANCE_MS` (5000 ms).
+
+### Integration Tests:
+
+- `test:integration:design-automation` passes all 39 runtime cases.
+
+## Performance Considerations
+
+A passing lane is unchanged apart from the supervisor reading each running cold start's `request-phases.json` every 250 ms, a few small reads per test. A cold start that never finishes now fails a
+test after the bound rather than at the deadline, so a hung lane takes up
+to about the bound longer per such test. The pure module keeps the new
+arithmetic's tests instant; the supervisor cases add about 6 × 25 s of
+concurrent wall time, run in parallel within their `describe`.
+
+## Migration Notes
+
+None.
+
+## References
+
+- Work item: `meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`
+- Research: `meta/research/codebase/2026-12-29-PP-1114-mid-lane-cold-start-deadline.md`
+- PP-1080 plan: `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
+- Similar principle: `PLAYWRIGHT/lib/daemon.js:774-776`
+- Questions passed back: the coordinator's `macos-cold-start-questions.md`
