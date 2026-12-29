@@ -128,9 +128,13 @@ Every refusal is silence: each check returns "not a skill script run" and the
 entry point prints nothing. One outer `except Exception` turns any
 unexpected error into silence too.
 
-Tests come first in every phase. Each phase is mergeable on its own: until
-the final phase the gate is not registered, so nothing it decides can take
-effect, and each intermediate gate is stricter than the final one.
+Tests come first in every phase. A refusal test only demands code when the
+gate would otherwise allow its input, so each phase writes its allowed tests
+first and each refusal test is seen red against the interim gate before its
+check is added. A refusal test that passes on its first run did not demand
+code; it stays as a regression guard and the commit says so. Each phase is
+mergeable on its own: until the final phase the gate is not registered, so
+nothing it decides can take effect.
 
 Phase 1 is the `cwd` probe, run before any gate code, as the work item
 requires. Its result fixes how Phase 4 treats relative arguments.
@@ -144,8 +148,10 @@ interpreter forms and the "allowed-tools unchanged" baseline exists.
 
 ### Changes Required:
 
-- `jj git fetch`, then `jj rebase -s <first commit of this item> -d main@origin`
-  (the item's commits are the work-item, research and plan commits).
+- `jj git fetch`, then `jj rebase -s c8864b5c -d main@origin`. `c8864b5c`
+  ("Add the skill script gate work items, stress-tested and reviewed") is
+  the first of this item's commits; the rest are the work-item decision,
+  research and plan commits above it.
 - Confirm `jj diff --from 53b6f803 --to @ -- 'glob:.claude/skills/*/SKILL.md'`
   is empty.
 
@@ -207,13 +213,18 @@ No repository changes. In a throwaway project under
 
 ---
 
-## Phase 2: A gate that is silent for every input, tested under both interpreters
+## Phase 2: A gate that allows a `python3` skill script and is silent on malformed input
 
 ### Overview
 
-Create the test harness, the 3.9 interpreter fixture, the nested ruff config
-and a gate that reads its input and always stays silent. This phase proves
-the malformed-input half of Requirement 4 and the runtime of Requirement 5.
+Create the test harness, the 3.9 interpreter fixture and the nested ruff
+config, then grow a gate from one allowed case: `python3 <root>/s/scripts/a.py`
+with `cwd` the project. The allowed test comes first and is met by the
+narrowest code (a Bash payload whose command is `python3` and an absolute
+path that is a regular file directly in a skill's `scripts/`). Each
+malformed-input test is then red against that gate before its guard is
+added. This phase proves the malformed-input half of Requirement 4 and the
+runtime of Requirement 5.
 
 ### Changes Required:
 
@@ -244,9 +255,18 @@ the malformed-input half of Requirement 4 and the runtime of Requirement 5.
   and `silent: bool` (stdout empty). A helper `bash(command, cwd=…)` builds
   a well-formed payload.
 
+**File**: `tests/unit/tasks/skill_script_gate/test_skill_script_run.py`
+
+- First test: `python3 <root>/s/scripts/a.py` is allowed, and the output is
+  exactly `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  "permissionDecision": "allow", "permissionDecisionReason": <non-empty
+  string>}}`.
+
 **File**: `tests/unit/tasks/skill_script_gate/test_malformed_input.py`
 
-Each test asserts the verdict is silent, under both interpreters:
+Each test sends a payload that differs from the allowed one only in the
+malformed part, and asserts the verdict is silent, under both
+interpreters:
 
 - stdin that is not JSON; an empty stdin; a JSON array; a JSON string;
 - `tool_name` missing, not a string, or `Read`;
@@ -271,9 +291,11 @@ Each test asserts the verdict is silent, under both interpreters:
 - `from __future__ import annotations`; imports `json`, `os`, `shlex`,
   `sys` only.
 - `main()` reads stdin, and inside one `try` / `except Exception` calls
-  `decision_for(payload_text, os.environ)`, which in this phase returns
-  `None`. A non-`None` result is written with `sys.stdout.write`. `main()`
-  always returns 0; `if __name__ == "__main__": sys.exit(main())`.
+  `decision_for(payload_text, os.environ)`. A non-`None` result is written
+  with `sys.stdout.write`. `main()` always returns 0;
+  `if __name__ == "__main__": sys.exit(main())`.
+- `decision_for` returns `allow_decision()` only for the narrow shape above
+  and `None` otherwise; it ignores `sys.argv`.
 - `HookPayload.parse(text)` returns `None` for anything but a JSON object
   whose `tool_name` is `"Bash"` and whose `tool_input.command` is a string.
 
@@ -293,7 +315,9 @@ target-version = "py39"
 
 #### Automated Verification:
 
-- [ ] Red first: the new tests fail before the gate file exists.
+- [ ] Red first: the allowed test fails before the gate file exists, and
+  each malformed-input test fails against the gate that only meets the
+  allowed test.
 - [ ] `mise run test:unit:tasks --filter skill_script_gate` passes, with
   every gate test reported once as `[pinned]` and once as `[floor]`.
 - [ ] `mise run build-system:check` passes.
@@ -309,10 +333,14 @@ target-version = "py39"
 
 ### Overview
 
-Implement Requirement 3 (single plain command) and the script half of
-Requirement 2 (run forms, absolute path, real path a direct child of a gated
-folder). After this phase the gate allows matching commands with any
-argument; the argument check follows in Phase 4.
+Implement Requirement 3 (single plain command) and the rest of the script
+half of Requirement 2 (the `node` and direct forms, `bin/` and `tools/`,
+absolute path, real path a direct child of a gated folder). After this phase
+the gate allows matching commands with any argument; the argument check
+follows in Phase 4. Allowed tests come first; each refusal test is then red
+against the interim gate before its check is added (a refusal the Phase 2
+gate already makes, such as a file nested below `scripts/`, is a regression
+guard).
 
 ### Changes Required:
 
@@ -335,7 +363,9 @@ Silent, with a command that would otherwise be allowed
 
 Allowed:
 
-- `python3 <root>/s/scripts/a.py`, with no argument and with `x y`;
+- `python3 <root>/s/scripts/a.py x y`;
+- `python3 <root>/s/scripts/a.py # note`, since a shell comment only drops
+  words and `shlex` keeps `#` as a word;
 - `node <root>/s/scripts/a.js`, `node <root>/s/bin/a.js`,
   `node <root>/s/tools/a.js`;
 - `node <root>/draw-x/../diagram-kit/bin/a.js`;
@@ -346,10 +376,7 @@ Allowed:
 - a symlink in `s/scripts/` whose target is a regular file in
   `t/scripts/`;
 - `CLAUDE_PROJECT_DIR` set to a symlink to the project, with the command
-  naming the script through that symlinked path;
-- the allow document equals `{"hookSpecificOutput": {"hookEventName":
-  "PreToolUse", "permissionDecision": "allow",
-  "permissionDecisionReason": "<non-empty string>"}}`.
+  naming the script through that symlinked path.
 
 Silent:
 
@@ -400,9 +427,10 @@ Silent:
 
 #### Automated Verification:
 
-- [ ] Red first: each new allowed test fails against the Phase 2 gate; each
-  new silent test that already passes is noted in the commit as passing by
-  construction.
+- [ ] Red first: each new allowed test fails against the Phase 2 gate, and
+  each new refusal test fails against the interim gate before its check;
+  refusals already made by the Phase 2 gate are named in the commit as
+  regression guards.
 - [ ] `mise run test:unit:tasks --filter skill_script_gate` passes under
   both interpreters.
 - [ ] `mise run build-system:check` passes.
@@ -439,6 +467,7 @@ Silent:
 - `--out=<project>/.claude/x`;
 - `key=<project>/.claude/x`;
 - `--out=<project>/meta/../.claude/x`, a `..` path climbing back in;
+- `-o<project>/.claude/x`, a value attached to a short option;
 - a symlink `<project>/link` to `<project>/.claude`, named as
   `<project>/link/x`;
 - `<project>/via/new/file`, where `<project>/via` is a symlink into
@@ -459,7 +488,9 @@ all-absolute argument list (`--out=<project>/meta/x.json`) stays allowed.
   `realpath(value if isabs(value) else join(cwd, value))` equals the
   configuration path or starts with it plus `os.sep`.
 - `SkillScriptRun.argument_values()`: each argument word, plus the part
-  after the first `=` of any word containing one.
+  after the first `=` of any word containing one, plus the part after the
+  first two characters of any word that starts with a single `-` followed
+  by a character other than `-`.
 - `decision_for` requires a string `cwd` before deciding.
 
 ### Success Criteria:
@@ -589,6 +620,45 @@ retry rule as the work item states.
   prompt.
 
 ---
+
+## Stress-Test Assumptions
+
+Recorded in delegated mode on 2026-12-29; each came from code, docs or the
+external research note. The questions passed back for the user are in
+`~/.local/share/accelerator/coordinator/skill-design/gate-plan-questions.md`
+(Q1 test location, Q2 3.9 interpreter source, Q3 fallback wording, Q4 short
+options); the plan applies each recommendation.
+
+- "Given a Python 3.9 interpreter, when the gate's tests run under it" is
+  met by running the gate itself under 3.9 as `-I -S` from every behaviour
+  test; the work item names that run, and pytest itself needs 3.14.
+- The session-scoped `python_floor` fixture is set up before
+  `tests/unit/tasks/conftest.py`'s function-scoped autouse fixtures, which
+  change only CI and accelerator variables, not `HOME` or `UV_*`
+  (`tests/unit/tasks/conftest.py:30-80`), so uv uses its normal cache.
+- No gated script defines a short option or requires a non-built-in Node
+  module, so neither the short-option check nor Node's parent-directory
+  `node_modules` lookup changes any current command
+  (`rg "add_argument\('-[a-z]'"` and a bare-`require` search over the
+  three folders found nothing).
+- Shell syntax the refused characters do not cover is harmless for an
+  allowed command: `#` only drops words; `!`, `time`, `if` and `[[` as a
+  first word are neither `python3`, `node` nor an absolute path; history
+  expansion is off in a non-interactive shell; vertical tab and form feed
+  are word characters for both bash and `shlex`.
+- Aliases and functions in the user's shell snapshot can rename `python3`
+  or `node`; as with `PATH`, whoever controls them already controls every
+  command.
+- Only the first `=` splits a word, as Requirement 2 states, so
+  `a=b=/p/.claude/x` is judged on `b=/p/.claude/x`, a relative path.
+- Arguments may still direct a gated script to write outside `.claude/`;
+  the user's recorded decision (option C) accepts that, and the current
+  scripts write derived content, not code.
+- Removing search permission with `chmod 0o600` makes `os.stat` raise while
+  `os.path.realpath` stays non-raising on 3.9 and 3.14, so the gate reaches
+  its `OSError` silence; CI runners do not run as root.
+- Subprocess tests at about 40 ms each, about 240 in all, add roughly 10 s
+  to `test:unit:tasks`.
 
 ## Testing Strategy
 
