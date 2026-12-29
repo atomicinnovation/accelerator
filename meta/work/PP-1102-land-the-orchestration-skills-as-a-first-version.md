@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-3k0yyq"
+id: "PP-1102"
+external_id: "PP-1102"
+aliases: ["draft-3k0yyq"]
 title: "Land the Orchestration Skills as a First Version"
 date: "2026-12-29T13:47:51+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-29T13:47:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-3k0yyq: Land the Orchestration Skills as a First Version
+# PP-1102: Land the Orchestration Skills as a First Version
 
 **Kind**: Story
 **Status**: Ready
