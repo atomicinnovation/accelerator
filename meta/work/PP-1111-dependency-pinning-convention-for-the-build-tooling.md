@@ -157,6 +157,7 @@ the convention documentation states this next to the rules.
   building new tooling, so that choice would move the mechanism to a
   follow-up item and leave this one with the convention, rewrite and drift
   check.
+  Answered on 2026-12-29: Dependabot (see the Decision Log).
 - Does an update inside the declared range also raise the `pyproject.toml`
   floor to the newly locked version (keeping the floor the version CI last
   tested), or move only `uv.lock`? Either way it stays inside the range, so it
@@ -219,6 +220,17 @@ the convention documentation states this next to the rules.
   item.
 - PP-1104 is named in the body but not in `relates_to`: its work item is not
   yet on `main`, so a typed link would dangle until PR #371 merges.
+
+## Decision Log
+
+- 2026-12-29 (UTC): the coordinator decided (Q4, option A) that Dependabot,
+  not Renovate, proposes updates to `pyproject.toml` and `uv.lock`. No new
+  third party gains write access, and the merge rules are tested code in
+  the repository.
+- 2026-12-29 (UTC): the coordinator decided (Q6, option A) that every
+  `uv run` under `tasks/` takes `--frozen`, and a source-scan test keeps it
+  so. No lane can re-lock a drifted tree before the drift check reads it.
+  After editing `pyproject.toml`, a contributor runs `uv lock`.
 
 ## References
 

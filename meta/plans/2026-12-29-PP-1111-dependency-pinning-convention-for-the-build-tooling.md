@@ -849,3 +849,18 @@ updates for a person to merge.
 - Codebase research: `meta/research/codebase/2026-12-29-PP-1111-dependency-pinning-convention-for-the-build-tooling.md`
 - Pattern for a lint gate: `tasks/lint/git_tokens.py:29-56`
 - Pattern for a manifest test: `tests/unit/tasks/test_vcs_pin_lockstep.py:39-144`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+- 2026-12-29 (UTC): the coordinator decided (Q4, option A) that Dependabot,
+  not Renovate, proposes updates to `pyproject.toml` and `uv.lock`. No new
+  third party gains write access, and the merge rules are tested code in
+  the repository.
+- 2026-12-29 (UTC): the coordinator decided (Q6, option A) that every
+  `uv run` under `tasks/` takes `--frozen`, and a source-scan test keeps it
+  so. No lane can re-lock a drifted tree before the drift check reads it.
+  After editing `pyproject.toml`, a contributor runs `uv lock`.
