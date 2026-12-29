@@ -399,7 +399,7 @@ between files.
 - [x] Both files pass alone; `browser-warm-up-slow-first-launch.test.js` runs alone in
       about 15 s
 - [x] The lane passes with 231 cases and 20 suites
-- [ ] 20 consecutive local lane runs pass; `mise run check` exits 0
+- [x] 20 consecutive local lane runs pass; `mise run check` exits 0
 
 #### Manual Verification:
 
@@ -842,7 +842,61 @@ only lines of the old file not found verbatim in the four new files are
 The contention evidence (at least 2 CI `test-unit` jobs per OS on
 `33b96b25`) needs the commits pushed and is still to be taken.
 
-(Still to fill in: Mutation runs; measurements from Phase 3 on;
+### Phase 3: `browser-warm-up` split
+
+Measured on `61b76af6` ("Split browser-warm-up's slow-first-launch
+describe into a suite file"), same machine and procedure as the
+baseline, each timing started at a one-minute load below 16; the suite
+runs and both lane runs started and ended at loads of 2.3 to 8.1.
+
+| Suite, run alone (median of 3) | Real |
+|---|---|
+| supervised-daemon | 17.77 s |
+| browser-warm-up-slow-first-launch | 14.22 s |
+| daemon | 9.96 s |
+| daemon-lifetime | 9.78 s |
+| daemon-test-declaration | 8.51 s |
+| daemon-latest-request-record | 5.66 s |
+| browser-warm-up | 5.22 s |
+| daemon-browser-acquisition | 4.66 s |
+| the other twelve | each ≤ 0.21 s |
+
+`browser-warm-up` went from 19.35 s to 14.22 s for the slow-first-launch
+suite and 5.22 s for the rest; `supervised-daemon` now sets the lane's
+wall time, so Phase 4 splits it as planned.
+
+| Lane | Real / user / sys | Load before / after |
+|---|---|---|
+| `--test-concurrency=3` | 33.17 / 5.78 / 1.30 s | 4.0 / 6.6 |
+| `--test-concurrency=20` | 18.20 / 6.21 / 1.48 s | 6.6 / 8.1 |
+
+Both lane runs executed 231 cases, 231 passing, none skipped. The
+`--test-concurrency=20` TAP is kept at
+`meta/measurements/2026-12-29-PP-1107-phase-3-lane-all.tap`. Its cases of
+at least 1000 ms are the baseline's 47 plus `daemon-latest-request-record`'s
+"a cold command's phases are recorded in order before its answer arrives"
+at 1017 ms (565 ms in the baseline), a suite this phase did not touch; the
+longest are the slow-first-launch suite's `:100` at 14615 ms and `:86` at
+14495 ms. Case identity: the sorted full case names (describe > case) of
+that TAP equal the baseline's, an empty diff.
+
+20 consecutive `mise run test:unit:design-automation` runs: 20 passed,
+each with 231 cases, median 18.50 s (18.29–20.72 s), each started at a
+load below 16 (7.15–15.96); runs 2, 5, 12, 13, 15 and 19 ended above
+16, the highest at 22.7.
+
+`jj diff` of the split: the describe, its two single-user helpers,
+`TEST_TOKEN` and `BLANK_PAGE` moved unchanged; the only lines of the old
+file not found verbatim in the two new files are imports. The fixture
+commit before it moved the timing constants, `atLeast` and the runtime
+resolver unchanged, renaming `againstTheFakeBrowser` to
+`fakeBrowserRuntime`; the constants and bounds of `:76`, `:86` and `:156`
+are untouched.
+
+The contention evidence (at least 2 CI `test-unit` jobs per OS on
+`61b76af6`) needs the commits pushed and is still to be taken.
+
+(Still to fill in: Mutation runs; measurements from Phase 4 on;
 Final-code runs; CI comparison.)
 
 ## References
