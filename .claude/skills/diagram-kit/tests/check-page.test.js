@@ -72,6 +72,27 @@ test('a drawing whose id is not a plain file name gets its picture under a safe 
   assert.ok(fs.statSync(path.join(shots, picture)).size > 1000);
 });
 
+test('a drawing whose id holds a quote still gets its picture, under a safe name', needsChrome, () => {
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-'));
+  const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph="a&quot;b\'c`d"')), '--shots', shots);
+
+  assert.equal(status, 0, JSON.stringify(report));
+  const [picture, ...others] = fs.readdirSync(shots);
+  assert.deepEqual(others, []);
+  assert.match(picture, /^a-b-c-d-[0-9a-f]{8}\.png$/);
+  assert.ok(fs.statSync(path.join(shots, picture)).size > 1000);
+});
+
+test('a drawing whose id is empty is reported, and no picture is written for it', needsChrome, () => {
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-'));
+  const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph=""')), '--shots', shots);
+
+  assert.equal(status, 1);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.refusedShots, ['']);
+  assert.deepEqual(fs.readdirSync(shots), []);
+});
+
 const overwritten = html => html.replace(/(data-node="a"[^>]*><rect class="body"[^>]*\/>)(<text class="name"[^>]*>[^<]*<\/text>)/, '$1$2$2');
 
 test('one piece of a node\'s text written over another fails the check', needsChrome, () => {

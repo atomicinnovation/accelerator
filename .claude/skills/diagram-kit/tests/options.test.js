@@ -117,3 +117,8 @@ test('a drawing id that cannot be made safe names no picture', () => {
     assert.equal(drawingShotPath('/shots', id), null, String(id));
   }
 });
+
+test('a plain drawing id of up to 100 characters keeps its name, and a longer one is made safe', () => {
+  assert.equal(drawingShotPath('/shots', 'x'.repeat(100)), path.join('/shots', 'x'.repeat(100)));
+  assert.match(path.basename(drawingShotPath('/shots', 'x'.repeat(101))), /^x{91}-[0-9a-f]{8}$/);
+});

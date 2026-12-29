@@ -79,3 +79,19 @@ test('the version-swap host opens the page from a file, served by no server', ()
   assert.match(hostPage, /deck body/);
   assert.equal(fs.existsSync(opened), false);
 });
+
+test('the version-swap host holds the whole page, script ends and replacement patterns intact, under the frame shim', () => {
+  const deck = '<!doctype html><html><head><title>Deck</title></head><body><script>var end = "</script>"; var kept = "$& $\' $1";</script></body></html>';
+  const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'explore-pr-smoke-swap-')), 'page.html');
+  fs.writeFileSync(page, deck);
+
+  const host = require(SMOKE).swapHost(page);
+  const hostPage = fs.readFileSync(new URL(host.url), 'utf8');
+  host.close();
+  const held = JSON.parse(/window\.__swapDeck = (".*?");<\/script>/s.exec(hostPage)[1]);
+
+  assert.ok(held.startsWith('<!doctype html><html><head><base href="about:srcdoc"><script>'), held.slice(0, 120));
+  assert.match(held, /window\.frameElement/);
+  assert.ok(held.endsWith('</head><body><script>var end = "</script>"; var kept = "$& $\' $1";</script></body></html>'));
+  assert.equal(held.replace(/<base href="about:srcdoc"><script>[\s\S]*?<\/script>/, ''), deck);
+});
