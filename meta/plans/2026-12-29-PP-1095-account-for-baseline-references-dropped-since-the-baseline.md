@@ -1185,3 +1185,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   record, and a reader must check the scope to see why that is allowed.
 - **Enforced at**: `tasks/shared/baseline_coverage/experiment_ledger.py` — `if not items or not ran_in <= covered:`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_experiment_ledger_reading.py::test_a_gate_change_in_only_some_of_a_references_pipelines_leaves_it`
+
+### D11: jj names both sides of a move, as git does
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: parse `jj diff --summary`'s brace form for renames;
+  accept that jj omits a move's source path
+- **Why**: jj's `--name-only` detects the rename and names only the
+  target, so a move would hide the source from the CI-change rule and the
+  "changes the test file" rule in jj but not in git. A diff template names
+  each entry's source and target without parsing.
+- **Cost**: every jj `changed_paths` call lists a path twice before it is
+  deduplicated.
+- **Enforced at**: `tasks/shared/build_measurement/history.py` — `'source.path() ++ "\\n" ++ target.path() ++ "\\n"',`
+- **Pinned by**: `tests/unit/tasks/shared/build_measurement/test_history.py::test_a_committed_move_names_both_the_source_and_the_target`

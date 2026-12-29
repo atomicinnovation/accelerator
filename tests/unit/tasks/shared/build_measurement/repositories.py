@@ -46,6 +46,12 @@ def _write(root: Path, files: Mapping[str, str]) -> None:
         path.write_text(content)
 
 
+def _move(root: Path, source: str, target: str) -> None:
+    destination = root / target
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    (root / source).rename(destination)
+
+
 class JjRepository:
     def __init__(self, root: Path) -> None:
         require("jj")
@@ -60,6 +66,11 @@ class JjRepository:
 
     def checkout(self, *revisions: str) -> None:
         _run(["jj", "new", *revisions], self.root)
+
+    def move(self, source: str, target: str, message: str) -> str:
+        _move(self.root, source, target)
+        _run(["jj", "commit", "-m", message], self.root)
+        return self._parent_of_working_copy()
 
     def merge(self, left: str, right: str) -> str:
         self.checkout(left, right)
@@ -91,6 +102,10 @@ class GitRepository:
 
     def checkout(self, revision: str) -> None:
         _run(["git", "checkout", "--quiet", "--detach", revision], self.root)
+
+    def move(self, source: str, target: str, message: str) -> str:
+        _move(self.root, source, target)
+        return self.commit({}, message)
 
     def merge(self, left: str, right: str) -> str:
         self.checkout(left)
