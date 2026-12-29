@@ -2121,3 +2121,35 @@ written; the numbered entries after them are kept by implement-plan.
   refused with a usage error.
 - **Enforced at**: `.claude/skills/explore-pr/scripts/pass_bundle.py` — `PASS_ID = re.compile(r"[0-9A-Za-z_-]+")`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_pass_bundle.py::test_a_pass_id_that_is_not_a_plain_name_is_refused`
+
+### D29: Register the gate as `python3 -I -S "…" || true` with a 5 s timeout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - run the gate without `-S`
+  - run it without `|| true`, so a missing gate file exits 2
+- **Why**: the user's answer to Q6; `-S` stops a `.pth` planted in the
+  interpreter's site-packages from running inside the gate, and `|| true`
+  keeps a missing gate file, for which CPython exits 2, from blocking every
+  Bash call. The timeout bounds a stalled filesystem call.
+- **Cost**: a gate that cannot run shows only as normal prompting.
+- **Enforced at**: `.claude/settings.json` — `"command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py\" || true",`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_registration.py::test_the_project_settings_register_the_gate_once_for_bash`
+  - `.claude/hooks/tests/test_registration.py::test_the_registered_path_is_the_gate_the_tests_run`
+  - `.claude/hooks/tests/test_registration.py::test_the_registered_command_fails_open_without_the_gate_file`
+
+### D30: Run the registered command through `sh -c` with the pytest interpreter first on `PATH`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: inherit the test run's `PATH` unchanged
+- **Why**: the registered command names a bare `python3`; putting the
+  directory of the interpreter running pytest first makes it the
+  mise-declared Python, as the hook gets inside the repository, whatever
+  `PATH` the hand run starts with.
+- **Cost**: the test does not show which `python3` a contributor's own
+  `PATH` would pick.
+- **Enforced at**: `.claude/hooks/tests/test_registration.py` — `[str(Path(sys.executable).parent), os.environ["PATH"]]`
+- **Pinned by**: `.claude/hooks/tests/test_registration.py::test_the_registered_command_fails_open_without_the_gate_file`

@@ -283,6 +283,11 @@ def skip_unless_met(precondition, project: SkillProject):
 
 
 @pytest.fixture
+def gate_file() -> Path:
+    return GATE
+
+
+@pytest.fixture
 def gate(skill_project, tmp_path) -> Gate:
     own_directory = tmp_path / "gate-working-directory"
     own_directory.mkdir()
