@@ -2153,3 +2153,21 @@ written; the numbered entries after them are kept by implement-plan.
   `PATH` would pick.
 - **Enforced at**: `.claude/hooks/tests/test_registration.py` — `[str(Path(sys.executable).parent), os.environ["PATH"]]`
 - **Pinned by**: `.claude/hooks/tests/test_registration.py::test_the_registered_command_fails_open_without_the_gate_file`
+
+### D31: State the skill script rule in the root `CLAUDE.md`, pinned by a test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - state it in `CONTRIBUTING.md`, which has no section on skills
+  - state it without a test
+- **Why**: every session that writes a local skill reads the root
+  `CLAUDE.md`; the user's answer to Q7 adds the headless-Chrome clause, and
+  the test pins the rule from "a skill script must never pass" through
+  "`tools/` folder", and the hand-run command, with whitespace collapsed so
+  rewrapping cannot break it.
+- **Cost**: a rewording of the rule must change the test with it.
+- **Enforced at**: `CLAUDE.md` — `- **Skill scripts run unprompted** — `
+- **Pinned by**:
+  - `.claude/hooks/tests/test_contributor_rule.py::test_the_root_guidance_states_the_skill_script_rule`
+  - `.claude/hooks/tests/test_contributor_rule.py::test_the_root_guidance_names_the_command_that_runs_the_gate_tests`
