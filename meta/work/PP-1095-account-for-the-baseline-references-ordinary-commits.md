@@ -121,6 +121,47 @@ criterion waits on this item.
 - Moving the baseline forward is acceptable only if the inventory's other
   uses (PP-1014's comparisons) are not weakened; otherwise recording the
   ordinary removals and renames is preferred.
+- The removals and renames are recorded in the repository, and the
+  baseline does not move. A move would still need every dropped
+  reference attributed (Requirement 3), so it saves no work, and it
+  would change what PP-1014's comparisons judge against. This answers
+  the Open Question.
+- Most of the 312 were dropped by commits that PP-1049 counts as CI
+  changes, not by ordinary commits. Every dropping commit traced on
+  2026-12-29 changes `tasks/`, except `fbbaf691` (`test_import_rule.py`,
+  which also changes `cli/pup.ron`). `20ff4f86` parametrised
+  `test_comparison.py`'s `compare` fixture, so most of that file's 77
+  per OS still run, under `[per-speed-class]` and `[pooled]` ids. Others
+  include `4730306f`, `c555f401`, `546182db`, `1a9b6e5a`, `08dbe910`,
+  `a9691d30`, `7306b004`, `cd9d0a6b`, `97e6d286`, `8b0b6d6d` and
+  `9d7fa942`. Under Requirement 1 these are accounted for by gate change
+  entries. Pending the user's answer, the default is one retrospective
+  gate change entry per CI-change commit, which names its commit, lists
+  its references and gives a split as one replacement per new id.
+  PP-1049's CI-change definition stays unchanged.
+- The `test:unit:frontend` reference is not a removal. The inventory's
+  ubuntu entry for `code-syntax.test.ts > … .hljs-diff-deleted →
+  var(--tk-ddel)` reads its arrow as three U+FFFD characters, its macOS
+  entry is correct, and the test still runs. Pending the user's answer,
+  the default is to correct the inventory entry, and to fix the
+  generator test-first if the generator caused the misreading.
+- The committed record of ordinary removals and renames is a new
+  section of the experiment ledger, parsed the way `## Gate changes`
+  is. The ledger is already the coverage check's accounting source.
+- A recorded removal or rename is judged exactly as `--removed` and
+  `--renamed` are now: the same reachability rules, and the same
+  CI-change rule (a path under `.github/` or `tasks/`, or the root
+  `mise.toml`, in the commit's first-parent diff). A refused record is
+  listed with its reason, and its reference stays missing. A record
+  that does not parse is listed as malformed.
+- `--removed` and `--renamed` stay, and they add to the recorded set.
+  The same reference and commit given both ways counts once. The same
+  reference given with two different commits is refused.
+- Each OS's reference is recorded on its own, since a reference names
+  its OS.
+- From now on, the author of a gate change records any ordinary
+  removals or renames that `measure:check-coverage` lists in the same
+  change. `tasks/README.md` says so.
 
 ## Drafting Notes
 
