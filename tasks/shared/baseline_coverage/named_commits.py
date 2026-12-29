@@ -109,6 +109,7 @@ class NamedCommitRule(StrEnum):
 class NamedCommitVerdict(StrEnum):
     ACCEPTED = "accepted"
     REJECTED = "rejected"
+    NOT_APPLIED = "not applied"
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,9 +118,24 @@ class BrokenRule:
     reason: str
 
 
-def verdict_of(broken: BrokenRule | None) -> NamedCommitVerdict:
+_BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT: Final = frozenset(
+    {
+        NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS,
+        NamedCommitRule.REACHED_BY_A_COUNTED_RUN,
+    }
+)
+
+
+def verdict_of(
+    broken: BrokenRule | None, origin: NamedCommitOrigin
+) -> NamedCommitVerdict:
     if broken is None:
         return NamedCommitVerdict.ACCEPTED
+    if (
+        isinstance(origin, FromRecord)
+        and broken.rule in _BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT
+    ):
+        return NamedCommitVerdict.NOT_APPLIED
     return NamedCommitVerdict.REJECTED
 
 
@@ -131,6 +147,8 @@ class NamedCommitJudgement:
 
     @property
     def reason(self) -> str | None:
+        if self.verdict is NamedCommitVerdict.NOT_APPLIED:
+            return "no counted run contains the recorded commit yet"
         return None if self.broken is None else self.broken.reason
 
 
@@ -151,7 +169,9 @@ class _NamedCommitJudge:
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
         broken = self.broken_rule(named)
-        return NamedCommitJudgement(named, verdict_of(broken), broken)
+        return NamedCommitJudgement(
+            named, verdict_of(broken, named.origin), broken
+        )
 
     def broken_rule(self, named: NamedCommit) -> BrokenRule | None:
         commit = named.commit

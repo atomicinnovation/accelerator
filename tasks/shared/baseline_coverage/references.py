@@ -229,6 +229,8 @@ def _named_by_reference(
 ) -> Mapping[TestReference, NamedCommitJudgement]:
     by_reference: dict[TestReference, NamedCommitJudgement] = {}
     for judgement in named:
+        if judgement.verdict is NamedCommitVerdict.NOT_APPLIED:
+            continue
         reference = judgement.named.reference
         if (
             judgement.verdict is NamedCommitVerdict.ACCEPTED

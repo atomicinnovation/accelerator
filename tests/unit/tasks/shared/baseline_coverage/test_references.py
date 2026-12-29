@@ -362,6 +362,23 @@ def test_a_rejected_named_commit_leaves_the_reference_missing_even_if_it_runs():
     assert judgement.named_commit == rejected
 
 
+def test_a_named_commit_not_applied_leaves_the_reference_to_the_runs():
+    not_applied = _named(
+        OrdinaryChange.REMOVED,
+        verdict=NamedCommitVerdict.NOT_APPLIED,
+        reason="no counted run contains the recorded commit yet",
+    )
+
+    judgement = _judge(
+        _run(20, PR, _tests(UBUNTU, TEST_A)),
+        _run(21, MAIN, _tests(UBUNTU, TEST_A)),
+        named=[not_applied],
+    )[UBUNTU_A]
+
+    assert judgement.accounting is Accounting.STILL_RUNS
+    assert judgement.named_commit is None
+
+
 def test_a_reference_of_a_pull_request_only_lane_needs_no_main_run():
     pull_request_only = inventory(
         pipelines={PR: [lane_key(TASKS, UBUNTU), lane_key(TASKS, MACOS)]}

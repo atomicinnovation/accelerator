@@ -36,6 +36,7 @@ from tests.unit.tasks.shared.build_measurement.repositories import (
     isolate,
 )
 
+NOT_APPLIED = NamedCommitVerdict.NOT_APPLIED
 ACCEPTED = NamedCommitVerdict.ACCEPTED
 REJECTED = NamedCommitVerdict.REJECTED
 PR = Pipeline.PULL_REQUEST
@@ -457,3 +458,76 @@ def test_the_test_file_is_the_identitys_file_part_under_its_leafs_root(
     )
 
     assert judgement.verdict is verdict
+
+
+def test_a_record_the_checkout_does_not_hold_is_not_applied(repository):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    later = repository.commit({"b.txt": "b"}, "later")
+
+    judgement = _judge(
+        repository, baseline, _recorded(NOT_HELD), pipeline_run(20, PR, later)
+    )
+
+    assert judgement.verdict is NOT_APPLIED
+    assert judgement.broken.rule is NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS
+    assert judgement.reason == "no counted run contains the recorded commit yet"
+
+
+def test_a_record_held_by_neither_the_checkout_nor_a_counted_head_is_rejected():
+    standings = run_standings(
+        [pipeline_run(20, PR, LATER)], inventory(), baseline_history()
+    )
+    checkout_without_the_head = FakeHistory(
+        parents={BEFORE_BASELINE: (), BASELINE_COMMIT: (BEFORE_BASELINE,)}
+    )
+
+    (judgement,) = judge_named_commits(
+        [_recorded(NOT_HELD)],
+        standings,
+        [pipeline_run(20, PR, LATER)],
+        BASELINE_COMMIT,
+        checkout_without_the_head,
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.reason.startswith("the checkout does not hold")
+
+
+def _reached_by_no_run(repository, baseline, removal):
+    repository.checkout(baseline)
+    other = repository.commit({"b.txt": "b"}, "other")
+    return [pipeline_run(20, PR, other)]
+
+
+def _reached_only_by_runs_not_counted(repository, baseline, removal):
+    return [
+        pipeline_run(20, MAIN, baseline),
+        pipeline_run(
+            21,
+            PR,
+            removal,
+            qualifying=False,
+            reasons=[not_qualifying(NonQualifyingKind.RED_RESULT)],
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [_reached_by_no_run, _reached_only_by_runs_not_counted],
+    ids=["no run in the set", "only runs that do not count"],
+)
+def test_a_record_no_counted_run_contains_is_not_applied(repository, runs):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    removal = repository.commit({"tests/test_a.py": "b"}, "remove a test")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal),
+        *runs(repository, baseline, removal),
+    )
+
+    assert judgement.verdict is NOT_APPLIED
+    assert judgement.broken.rule is NamedCommitRule.REACHED_BY_A_COUNTED_RUN
+    assert judgement.reason == "no counted run contains the recorded commit yet"

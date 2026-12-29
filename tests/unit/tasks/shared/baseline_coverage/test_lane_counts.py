@@ -234,13 +234,12 @@ def test_a_replacement_that_is_a_baseline_reference_is_not_added():
     assert expected_count(TASKS_UBUNTU, PR, TWO_LANES, ledger, ()) == 10
 
 
-def test_a_rejected_removal_does_not_lower_the_expected_count():
+@pytest.mark.parametrize(
+    "verdict", [NamedCommitVerdict.REJECTED, NamedCommitVerdict.NOT_APPLIED]
+)
+def test_a_removal_not_accepted_does_not_lower_the_expected_count(verdict):
     named = [
-        _named(
-            OrdinaryChange.REMOVED,
-            _tasks(TASKS_TESTS[0]),
-            verdict=NamedCommitVerdict.REJECTED,
-        )
+        _named(OrdinaryChange.REMOVED, _tasks(TASKS_TESTS[0]), verdict=verdict)
     ]
 
     assert (

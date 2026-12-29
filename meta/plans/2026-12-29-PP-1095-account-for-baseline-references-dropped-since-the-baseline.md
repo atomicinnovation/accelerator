@@ -1231,3 +1231,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   file", so those removals are passed as arguments.
 - **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `def test_file_of(reference: TestReference) -> str:`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_the_test_file_is_the_identitys_file_part_under_its_leafs_root`
+
+### D14: A record no counted run reaches yet is not applied, rather than rejected
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: reject it, as an argument is; skip it silently
+- **Why**: a record is committed once and outlives the runs it was first
+  checked against, so a check over older runs, or from a checkout that has
+  not fetched the record's commit, meets it before any counted run does.
+  Rejecting it there would lose coverage for a record that is right.
+- **Cost**: the counted runs' heads are always held by the checkout, so a
+  record whose commit the checkout lacks is never rejected for it, only
+  not applied; the work item's criterion that such a record "is refused
+  with its reason" holds only for arguments.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `and broken.rule in _BROKEN_UNTIL_A_COUNTED_RUN_REACHES_IT`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_the_checkout_does_not_hold_is_not_applied`
