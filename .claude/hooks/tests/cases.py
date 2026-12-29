@@ -1275,6 +1275,67 @@ CLAUDE_CODE_FILES = (
 )
 
 
+XDG_CONFIG_HOME = {"XDG_CONFIG_HOME": "{home}/xdg"}
+
+
+CONFIG_BESIDE_GLOBAL_CONFIGURATION = allowed_arguments(
+    "a config file outside every git and jj configuration",
+    "--out={home}/.config/other/config",
+    environment=XDG_CONFIG_HOME,
+)
+
+
+LINKS_TO_GLOBAL_CONFIGURATION = outside_beside(
+    "an argument outside .claude beside links to the global git and jj "
+    "configuration",
+    Script("{home}/.gitconfig"),
+    Directory("{home}/.config/jj"),
+    Link("{home}/out/gitconfig", "{home}/.gitconfig"),
+    HardLink("{home}/out/gitconfig-copy", "{home}/.gitconfig"),
+    Link("{home}/out/jj", "{home}/.config/jj"),
+)
+
+
+GLOBAL_CONFIGURATION = (
+    CONFIG_BESIDE_GLOBAL_CONFIGURATION,
+    *(
+        refused_arguments(
+            CONFIG_BESIDE_GLOBAL_CONFIGURATION,
+            f"{name}, a self-running file",
+            f"--out={path}",
+        )
+        for path, name in {
+            "{home}/.gitconfig": "the home directory's .gitconfig",
+            "{home}/.GITCONFIG": "the home directory's .gitconfig spelt "
+            ".GITCONFIG",
+            "{home}/.config/git/config": "~/.config/git/config",
+            "{home}/xdg/git/config": "$XDG_CONFIG_HOME/git/config",
+            "/etc/gitconfig": "/etc/gitconfig",
+            "{home}/.config/jj/config.toml": "a file under ~/.config/jj",
+            "{home}/.config/jj/conf.d/x.toml": "a file deep under ~/.config/jj",
+            "{home}/.config/jj": "~/.config/jj itself",
+            "{home}/xdg/jj/config.toml": "a file under $XDG_CONFIG_HOME/jj",
+        }.items()
+    ),
+    LINKS_TO_GLOBAL_CONFIGURATION,
+    refused_arguments(
+        LINKS_TO_GLOBAL_CONFIGURATION,
+        "a symlink by another name to the home directory's .gitconfig",
+        "{home}/out/gitconfig",
+    ),
+    refused_arguments(
+        LINKS_TO_GLOBAL_CONFIGURATION,
+        "a hard link by another name to the home directory's .gitconfig",
+        "{home}/out/gitconfig-copy",
+    ),
+    refused_arguments(
+        LINKS_TO_GLOBAL_CONFIGURATION,
+        "a path through a symlink by another name into ~/.config/jj",
+        "{home}/out/jj/config.toml",
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *DIRECT_RUN_ARGUMENTS,
     *CLAUDE_DIRECTORY_NAMED,
@@ -1284,6 +1345,7 @@ PROTECTED_TREE_ARGUMENTS = (
     *SELF_RUNNING_FILES,
     *CLAUDE_DIRECTORY_LINK_NAMED,
     *CLAUDE_CODE_FILES,
+    *GLOBAL_CONFIGURATION,
 )
 
 

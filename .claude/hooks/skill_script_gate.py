@@ -20,6 +20,7 @@ CLAUDE_CODE_NAMES = frozenset(
         CLAUDE_CODE_USER_STATE,
     )
 )
+SYSTEM_GIT_CONFIG = Path("/etc/gitconfig")
 MOST_LINKS_FOLLOWED = 40
 LIST_SEPARATORS = frozenset(":,")
 GIT_DIRECTORY = ".git"
@@ -52,13 +53,18 @@ class Project:
 @dataclass(frozen=True)
 class User:
     home: Path
+    config_homes: tuple[Path, ...]
 
     @classmethod
     def from_environment(cls, environment: dict[str, str]) -> User | None:
         home = absolute_or_none(environment.get("HOME"))
         if home is None:
             return None
-        return cls(home=home)
+        configured = absolute_or_none(environment.get("XDG_CONFIG_HOME"))
+        return cls(
+            home=home,
+            config_homes=tuple(filter(None, (home / ".config", configured))),
+        )
 
 
 def absolute_or_none(value: str | None) -> Path | None:
@@ -271,15 +277,29 @@ def identity_of(path: Path) -> FileIdentity:
 
 @dataclass(frozen=True)
 class ProtectedPlace:
+    path: Path
     with_everything_below: bool
     identity: FileIdentity | None
 
     @classmethod
     def at(cls, path: Path, *, with_everything_below: bool) -> ProtectedPlace:
+        real_path = Path(os.path.realpath(path))
         return cls(
+            path=real_path,
             with_everything_below=with_everything_below,
-            identity=existing_identity_of(path),
+            identity=existing_identity_of(real_path),
         )
+
+    def holds(self, resolved: Path) -> bool:
+        place = casefolded_parts(self.path)
+        spelling = casefolded_parts(resolved)
+        if self.with_everything_below:
+            return spelling[: len(place)] == place
+        return spelling == place
+
+
+def casefolded_parts(path: Path) -> tuple[str, ...]:
+    return tuple(part.casefold() for part in path.parts)
 
 
 def existing_identity_of(path: Path) -> FileIdentity | None:
@@ -295,9 +315,19 @@ class ProtectedPlaces:
 
     @classmethod
     def of(cls, project: Project, user: User) -> ProtectedPlaces:
-        return cls(claude_code_configuration(project, user))
+        return cls(
+            (
+                *claude_code_configuration(project, user),
+                *self_running_configuration(user),
+            )
+        )
 
     def reached_by(self, resolved: Path) -> bool:
+        if any(place.holds(resolved) for place in self.places):
+            return True
+        return self.reached_by_identity(resolved)
+
+    def reached_by_identity(self, resolved: Path) -> bool:
         for ancestor in (resolved, *resolved.parents):
             try:
                 identity = identity_of(ancestor)
@@ -334,6 +364,18 @@ def claude_code_configuration(
         ),
         protected_folder(user.home / CLAUDE_DIRECTORY),
         protected_file(user.home / CLAUDE_CODE_USER_STATE),
+    )
+
+
+def self_running_configuration(user: User) -> tuple[ProtectedPlace, ...]:
+    return (
+        protected_file(user.home / ".gitconfig"),
+        *(
+            protected_file(home / "git" / "config")
+            for home in user.config_homes
+        ),
+        protected_file(SYSTEM_GIT_CONFIG),
+        *(protected_folder(home / "jj") for home in user.config_homes),
     )
 
 
