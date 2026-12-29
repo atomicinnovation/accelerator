@@ -1121,3 +1121,24 @@ added the test, so every commit passes ruff on its own.
 - **Cost**: one more suite file, and the floor rises with it (D4).
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up-slow-first-launch.test.js` — `describe('a runner whose first Chromium launch is slow', { concurrency: true }, () => {`
 - **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_suite_floor_counts_every_suite_file`
+
+### D14: The supervised-daemons fixture holds the deadline, the supervision and its shared commands
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - repeat the deadline, the supervision options and the commands in each
+    supervised-daemon suite
+  - move `LAUNCH_THAT_NEVER_RETURNS`, `withReplyWithholdingRelay` and
+    `untilAnswered` into the fixture too
+- **Why**: both supervised-daemon suites supervise against the same fake
+  browser under the same deadline, judge a rejection's arrival by the same
+  bound and send the same warm-up, status and never-settling commands; what
+  only the phases describe uses stays with it.
+- **Cost**: the deadline and the commands are read in a file apart from the
+  cases they drive; `TEST_TOKEN` stays private to the fixture, since only
+  the supervision options read it.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export function supervisionAgainstTheFakeBrowser(options = {}) {`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export const DEADLINE_MS = 6000;`
+- **Pinned by**: none: a module boundary
