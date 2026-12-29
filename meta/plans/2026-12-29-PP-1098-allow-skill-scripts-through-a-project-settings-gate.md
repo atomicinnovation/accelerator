@@ -1765,3 +1765,21 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path through a symlink loop]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a path below a regular file outside .claude]`
+
+### D18: Judge the whole word and every value a script might split out of it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge only the whole word and the value after `--x=`
+- **Why**: the user's answer to Q4; a script may read a path from the
+  value after the first `=` of any word, a short option's attached text
+  (clustered or not), the suffix from the first `/` (`@path`, `key:/path`,
+  `file://` URLs), or any `:` or `,` list piece, the first included.
+- **Cost**: an argument such as `-x.claude` or `k:.git/config` that a
+  script would never treat as a path still prompts.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def judged_values(word: str) -> list[str]:`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a=.claude/x=b names .claude in the value after the first =]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[-vo.claude/x names .claude in a clustered short option's attached value]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[the suffix from the first / through a symlink to .claude]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a leading list piece through a symlink to .claude]`

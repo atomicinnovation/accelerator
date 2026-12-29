@@ -10,6 +10,7 @@ from pathlib import Path
 SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
 GATED_FOLDERS = frozenset({"scripts", "bin", "tools"})
 CLAUDE_DIRECTORY = ".claude"
+LIST_SEPARATORS = frozenset(":,")
 
 
 @dataclass(frozen=True)
@@ -121,11 +122,35 @@ class SkillScriptRun:
         return cls(form=form, script=script, arguments=tuple(arguments))
 
     def reaches_protected_tree(self, tree: ProtectedTree, cwd: Path) -> bool:
-        for argument in self.arguments:
-            resolved = resolved_against(cwd, argument)
-            if tree.contains(resolved) or tree.is_named_in(argument, resolved):
+        for value in self.argument_values():
+            resolved = resolved_against(cwd, value)
+            if tree.contains(resolved) or tree.is_named_in(value, resolved):
                 return True
         return False
+
+    def argument_values(self) -> tuple[str, ...]:
+        return tuple(
+            value
+            for argument in self.arguments
+            for value in judged_values(argument)
+        )
+
+
+def judged_values(word: str) -> list[str]:
+    values = [word]
+    if "=" in word:
+        values.append(word.partition("=")[2])
+    if is_short_option(word):
+        values.extend(word[start:] for start in range(2, len(word) + 1))
+    if "/" in word and not word.startswith("/"):
+        values.append(word[word.index("/") :])
+    if LIST_SEPARATORS.intersection(word):
+        values.extend(word.replace(",", ":").split(":"))
+    return values
+
+
+def is_short_option(word: str) -> bool:
+    return len(word) >= 2 and word[0] == "-" and word[1] != "-"
 
 
 def resolved_against(cwd: Path, value: str) -> Path:

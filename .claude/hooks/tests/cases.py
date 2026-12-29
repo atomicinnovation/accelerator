@@ -865,10 +865,85 @@ PROTECTED_TREE_IDENTITY = (
 )
 
 
+RELATIVE_OUT_OPTION = allowed_arguments(
+    "a relative --out= value outside .claude", "--out=out/x"
+)
+
+
+LINKED_RELATIVE_OUT_OPTION = outside_beside(
+    "a relative --out= value outside .claude beside a symlink to it",
+    LINK_TO_CLAUDE,
+    arguments="--out=out/x",
+)
+
+
+AT_PREFIXED_OUTSIDE = outside_beside(
+    "an @-prefixed path outside .claude beside a symlink to it",
+    LINK_TO_CLAUDE,
+    arguments="@{project}/meta/x",
+)
+
+
+LIST_OUTSIDE = outside_beside(
+    "a list of a path outside .claude and a word",
+    LINK_TO_CLAUDE,
+    arguments="--out={project}/out/x,b",
+)
+
+
+SPLIT_VALUES = {
+    "--out=.claude/x": "the value after --out=",
+    "key=.claude/x": "the value after key=",
+    "a=.claude/x=b": "the value after the first =",
+    "-o.claude/x": "a short option's attached value",
+    "-vo.claude/x": "a clustered short option's attached value",
+    "key:.claude/x": "the piece after :",
+    "1,.claude/x": "the piece after ,",
+    "k:.claude/x:b": "a middle : piece",
+    "1,.claude/x,2": "a middle , piece",
+    "a:.claude/x,b": "a piece between : and ,",
+}
+
+
+CLAUDE_DIRECTORY_IN_A_VALUE = (
+    RELATIVE_OUT_OPTION,
+    *(
+        refused_arguments(
+            RELATIVE_OUT_OPTION, f"{value} names .claude in {name}", value
+        )
+        for value, name in SPLIT_VALUES.items()
+    ),
+    LINKED_RELATIVE_OUT_OPTION,
+    refused_arguments(
+        LINKED_RELATIVE_OUT_OPTION,
+        "the value after --out= through a symlink to .claude",
+        "--out=link/x",
+    ),
+    AT_PREFIXED_OUTSIDE,
+    refused_arguments(
+        AT_PREFIXED_OUTSIDE,
+        "the suffix from the first / through a symlink to .claude",
+        "@{project}/link/x",
+    ),
+    refused_arguments(
+        OUTSIDE_BESIDE_LINK_TO_CLAUDE,
+        "a clustered short option's path through a symlink to .claude",
+        "-vo{project}/link/x",
+    ),
+    LIST_OUTSIDE,
+    refused_arguments(
+        LIST_OUTSIDE,
+        "a leading list piece through a symlink to .claude",
+        "link,b",
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
     *CLAUDE_DIRECTORY_NAMED,
     *CLAUDE_DIRECTORY_RESOLVED,
     *PROTECTED_TREE_IDENTITY,
+    *CLAUDE_DIRECTORY_IN_A_VALUE,
 )
 
 
