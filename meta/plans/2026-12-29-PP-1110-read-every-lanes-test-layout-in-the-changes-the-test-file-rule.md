@@ -355,10 +355,10 @@ def _test_file_rule(
 `tasks/measure.py`, and the test helpers in `coverages.py`,
 `test_coverage.py` and `test_coverage_document.py`
 **Changes**: `judge_named_commits` and `judge_coverage` take
-`test_layouts: TestLayouts` after `history`. `wiring.live_test_layouts(root)`
-returns `repository_test_layouts()` in this phase; `check_coverage` names
-the checkout root once and passes `live_history(root)` and
-`live_test_layouts(root)`. Test helpers default to
+`test_layouts: TestLayouts` after `history`. `wiring.live_test_layouts()`
+returns `repository_test_layouts()` in this phase, taking no argument until
+Phase 3 gives it the history it reads trees from; `check_coverage` passes
+it after `live_history(root)`. Test helpers default to
 `repository_test_layouts()`.
 
 #### 4. Documentation
@@ -377,14 +377,14 @@ word for a whole-check exit.
 
 #### Automated Verification:
 
-- [ ] The new tests fail before the code and pass after:
+- [x] The new tests fail before the code and pass after:
       `mise run test:unit:tasks --filter "test_layouts or named_commit_judgement"`
-- [ ] `mise run test:unit:tasks` passes
-- [ ] `mise run build-system:check` passes
+- [x] `mise run test:unit:tasks` passes
+- [x] `mise run build-system:check` passes
 
 #### Manual Verification:
 
-- [ ] The README paragraph reads correctly against the code
+- [x] The README paragraph reads correctly against the code
 
 ---
 
