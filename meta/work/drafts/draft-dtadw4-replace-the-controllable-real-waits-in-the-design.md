@@ -93,18 +93,23 @@ named timing constant that includes the allowance), *real-timing*,
 1. **Durations from injected configuration, production unchanged.**
    The daemon reads its forced-exit grace (today 3000 ms) and its
    wall-clock grace (today 2000 ms) from the environment, in the same
-   validated way it reads its other budgets. `superviseDaemons` takes its
-   SIGKILL grace (today 5000 ms) as an option, and with it the start-up
-   poll interval (today 25 ms). With nothing injected, every duration is
-   today's value; no production caller (`run.js`, the warm-up entry
-   point, `daemon-test-declaration.js`, the integration lane) passes a
+   validated way it reads its browser-acquisition budget (`budgetFrom`).
+   `superviseDaemons` takes its SIGKILL grace (today 5000 ms) as an
+   option. With nothing injected, every duration is today's value; no
+   production caller (`run.js`, the warm-up entry point,
+   `daemon-test-declaration.js`, the integration lane, the Rust
+   launcher) passes a
    new value. This change lands first, test-first, before any case is
    converted.
 2. **A replaceable clock for in-process logic.** The supervisor's timers
-   (its deadline, start-up budget, start-up poll and kill grace) and the
-   time it stamps diagnoses with come from a clock passed per
-   supervision, defaulting to the real clock. No global timer mock is
-   used.
+   (its deadline, start-up budget, start-up poll and kill grace) come
+   from a clock passed per supervision, defaulting to the real timers.
+   The time of day it stamps diagnoses with stays real, because
+   diagnoses subtract it from the forked daemon's real stamps. No global
+   timer mock is used. Cases wholly decided in process ("a body that
+   overruns with no daemon wait pending…", "a daemon that never starts
+   up is named in start-up at the deadline") advance it instead of
+   waiting.
 3. **Convert the controllable cases, test-first.** Each case below moves
    to injected time. Before its conversion is accepted, the production
    behaviour it pins is broken (the change undone or the condition
@@ -271,9 +276,10 @@ Out of scope:
 ## Assumptions
 
 - "Durations" means those a case in scope waits on: the forced exit,
-  the wall-clock grace, the SIGKILL grace and the start-up poll interval
-  are new injections; the idle, wall-clock, browser-acquisition,
-  start-up and deadline budgets are already injectable and are reused.
+  the wall-clock grace and the SIGKILL grace are new injections; the
+  idle, wall-clock, browser-acquisition, start-up and deadline budgets
+  are already injectable and are reused. The supervisor's 25 ms
+  start-up poll interval stays fixed: no case waits on it materially.
 - The fake browser's delays are already injectable through environment
   variables; shortening them for a controllable case counts as injected
   time.
@@ -304,9 +310,9 @@ Out of scope:
 - Daemon: `lib/daemon.js` (`WALL_CLOCK_GRACE_MS`, the forced
   `setTimeout(…, 3000)` in `shutdown`, `budgetFrom` for validated
   environment budgets).
-- Supervisor: `supervised-daemon.js` (`SIGKILL_GRACE_MS`,
-  `START_UP_POLL_MS`, the `#after`/`#every` timer seam, `Date.now()` in
-  diagnoses).
+- Supervisor: `supervised-daemon.js` (`SIGKILL_GRACE_MS`; the
+  `#after`/`#every` timer seam the replaceable clock replaces;
+  `Date.now()` in `describeWait` stays real).
 - Fixtures after PP-1107: `lib/__fixtures__/forked-daemon.js`,
   `supervised-daemons.js`, `warm-up-runner.js`, `test-timing.js`.
 - `daemon-test-declaration.js` spreads its config into
