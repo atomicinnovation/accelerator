@@ -53,6 +53,7 @@ _BUILD_SYSTEM_CHECK_GATES = [
     "lint:bare-invocation:check",
     "lint:git-tokens:check",
     "lint:skill-cli-refs:check",
+    "lint:uv-lock:check",
 ]
 
 _DEV_BUILD_LEAF = "build:cli:dev"

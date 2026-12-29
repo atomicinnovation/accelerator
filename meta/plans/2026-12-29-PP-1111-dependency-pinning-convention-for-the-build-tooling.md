@@ -864,3 +864,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   `uv run` under `tasks/` takes `--frozen`, and a source-scan test keeps it
   so. No lane can re-lock a drifted tree before the drift check reads it.
   After editing `pyproject.toml`, a contributor runs `uv lock`.
+
+### D1: Turn frozen mode off for the drift check alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - run `uv lock --check` in the caller's environment
+  - install with `uv sync --locked` instead of checking separately
+- **Why**: with `UV_FROZEN=1` set, `uv lock --check` passes on a drifted
+  lock, so a caller's setting would silence the check.
+- **Cost**: the check ignores a caller who asked for frozen mode.
+- **Enforced at**: `tasks/lint/uv_lock.py` — `_FROZEN_MODE_OFF = {"UV_FROZEN": "false"}`
+- **Pinned by**:
+  - `tests/unit/tasks/test_uv_lock.py::test_the_check_runs_with_frozen_mode_off`
+  - `tests/integration/tasks/test_uv_lock_drift.py::test_a_manifest_edited_without_a_relock_fails[frozen]`
+
+### D2: Prove drift detection by running the task itself against real uv
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: run `uv lock --check` directly on the scratch project,
+  as the plan sketched
+- **Why**: running the task covers its command and its environment as well
+  as uv's own comparison, so dropping the `UV_FROZEN` override fails
+  against real uv.
+- **Cost**: the test replaces `repo_root` in the task's module.
+- **Enforced at**: `tests/integration/tasks/test_uv_lock_drift.py` — `monkeypatch.setattr(uv_lock, "repo_root", lambda: tmp_path)`
+- **Pinned by**: `tests/integration/tasks/test_uv_lock_drift.py::test_a_manifest_edited_without_a_relock_fails[frozen]`
