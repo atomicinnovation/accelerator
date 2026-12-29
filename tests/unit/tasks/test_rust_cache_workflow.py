@@ -919,9 +919,7 @@ def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
     ]
 
 
-def test_an_analysis_leaves_every_syntax_tree_as_parsed(
-    wf, repository, parses
-):
+def test_an_analysis_leaves_every_syntax_tree_as_parsed(wf, repository, parses):
     sources = {source for _, source in task_modules(REPO_ROOT)}
     dumped = {source: _dumped(syntax_tree(source)) for source in sources}
 

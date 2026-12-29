@@ -103,7 +103,8 @@ def test_identical_sources_in_two_packages_resolve_their_own_imports(root):
     _write(root, "tasks/test/paths.py")
 
     shared, test = (
-        _imports(root, f"tasks.{package}.build") for package in ("shared", "test")
+        _imports(root, f"tasks.{package}.build")
+        for package in ("shared", "test")
     )
     assert "tasks.shared.paths" in shared - test
     assert "tasks.test.paths" in test - shared
