@@ -13,7 +13,7 @@ priority: "medium"
 blocks: ["work-item:PP-1103"]
 relates_to: ["work-item:PP-1097", "work-item:PP-1101", "work-item:PP-1086", "work-item:PP-1093"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T14:08:05+00:00"
+last_updated: "2026-12-29T17:08:03+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -205,6 +205,20 @@ None.
   offers it rather than this change committing it.
 - The follow-up trial is recorded as a draft item this item blocks, not as an
   acceptance criterion, so that "done" depends only on the change.
+- On 2026-12-29 the user decided that the run's settings are
+  coordinator-only: `run_state.py` refuses any `settings/…` change unless
+  the call names the coordinator (`--as coordinator`), a step subagent
+  writes only its own item's record and the events log, and every step
+  brief says so. The coordinator keeps a copy of the settings outside the
+  state file (`settings.lock.json`); a tick whose settings differ from it
+  halts the run with `halt settings-changed <paths>`, and the coordinator
+  tells the user. Settings changes the user makes go through the
+  coordinator, which updates both.
+- On 2026-12-29 the user decided that the watch follows the required-check
+  rule literally: only required checks block a merge, and when the base
+  requires no check the watch waits for none, so merges on an unprotected
+  branch do not wait for CI. A failing optional check is still reported
+  once.
 
 ## References
 
