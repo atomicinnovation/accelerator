@@ -6,10 +6,10 @@ date: "2026-12-29T21:52:25+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-29-PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis"
 tags: ["build-system", "testing", "performance", "rust-cache-rules"]
-last_updated: "2026-12-29T21:52:25+00:00"
+last_updated: "2026-12-29T23:13:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,10 +24,10 @@ Fully implemented
 ✓ Phase 3: Show the verdicts unchanged and the time saved - Fully
 implemented
 
-Every plan checkbox is ticked. The result is `partial` only because one
-work-item criterion, the findings being identical "in order", awaits the
-user's reading (see Potential Issues); the plan's own Phase 3 criterion
-(`0 differ` under the order-independent comparison) is met.
+Every plan checkbox and every work-item criterion is ticked. On
+2026-12-29 the user decided the snapshot criterion asks for the same
+findings for every case in any order, which the order-independent
+comparison (`0 differ`) meets; see Potential Issues.
 
 ### Automated Verification Results
 
@@ -69,12 +69,14 @@ file, and every pinning test exists
 
 #### Potential Issues:
 
-- The work item asks for the same findings "in the same order". On the
-  base itself the order of eight multi-task cases depends on the hash
-  seed, so no ordering holds across seeds even before the change. The
-  findings are identical in order for a fixed seed and as sets for every
-  seed. Whether that meets the criterion is with the user; the criterion
-  is left open and the plan's Desired End State wording is unchanged.
+- Resolved: the work item asked for the same findings "in the same
+  order", but on the base itself the order of eight multi-task cases
+  depends on the hash seed. On 2026-12-29 the user decided (option A)
+  that the criterion means the same findings in any order. The plan's
+  Desired End State and the work item's criterion now say so, and the
+  criterion is ticked on the existing evidence: 141 compared, 0 differ
+  independently of order, and identical in order under
+  `PYTHONHASHSEED=0`.
 - Maximum RSS rose 58 MiB (157 MiB to 215 MiB), within the ~80 MiB
   accepted (Q3).
 
@@ -86,11 +88,12 @@ file, and every pinning test exists
     `after.json` by hand.
 
 2. Criterion reading:
-  - [ ] Decide whether order-independent equality, plus exact equality
-    for a fixed seed, meets "in the same order".
+  - [x] Decide whether order-independent equality, plus exact equality
+    for a fixed seed, meets "in the same order" (the user decided:
+    the same findings in any order).
 
 ### Recommendations:
 
 - No copy follow-up: the wall-clock copy share is 23.7–24.5% and the
   cProfile share 10.9%, both below 50%.
-- Close PP-1106 once the "same order" reading is settled.
+- PP-1106 is done: every criterion is met.

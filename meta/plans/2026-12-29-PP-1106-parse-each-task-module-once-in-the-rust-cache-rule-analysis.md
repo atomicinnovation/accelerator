@@ -13,7 +13,7 @@ reviewer: "Toby Clemson"
 tags: ["build-system", "testing", "performance", "rust-cache-rules"]
 revision: "1ebaba84295812369a7e129e0832ef9d470dede8"
 repository: "accelerator"
-last_updated: "2026-12-29T17:57:46+00:00"
+last_updated: "2026-12-29T23:13:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -66,8 +66,10 @@ From `meta/research/codebase/2026-12-29-PP-1106-rust-cache-rule-analysis-parsing
   once, however many repositories, rules and calls read it.
 - A module whose text is new — in a copy, or rewritten in place — is
   parsed and analysed afresh, so a fixture's breakage is always seen.
-- `rust_cache_findings` reports the same findings, rule and `where`, in the
-  same order, for every existing case.
+- `rust_cache_findings` reports the same findings, rule and `where`, in any
+  order, for every existing case. The order on the base already depends on
+  Python's hash seed: 8 of 141 multi-task cases differ in order between
+  runs of unchanged code.
 - `test_rust_cache_workflow.py`'s session time is at most 40% of today's
   (the probe suggests nearer 10–15%).
 
@@ -873,6 +875,13 @@ D1–D7 were made in the plan; each gains its `Decided in`, `Status`,
   order-independently, so the proof holds for every seed; a
   `PYTHONHASHSEED=0` run stays only as an extra check. The rules' own
   output order is not changed.
+- 2026-12-29, the user decided (the snapshot criterion, option A): the
+  findings must be the same for every case, in any order. The order on
+  the base already depends on Python's hash seed: 8 of the 141 cases,
+  all multi-task, differ in order between runs of unchanged code. The
+  criterion is met by the existing comparison: 141 compared, 0 differ,
+  independently of order, and identical in order too under
+  `PYTHONHASHSEED=0`.
 
 ### D1: Key every per-source memo on the source text
 

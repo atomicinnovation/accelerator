@@ -7,19 +7,19 @@ title: "Parse each task module once in the rust-cache rule analysis"
 date: "2026-12-29T17:28:03+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1022"]
 tags: ["performance", "testing", "build-system", "rust-cache"]
-last_updated: "2026-12-29T17:33:30+00:00"
+last_updated: "2026-12-29T23:13:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1106: Parse each task module once in the rust-cache rule analysis
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -105,7 +105,7 @@ the lane.
   analyse afresh any module whose source differs, so a fixture that breaks
   one module still has that module's breakage seen.
 - Keep every rule's verdict identical: each rule reports exactly the same
-  findings, rule and `where` text, in the same order, as before the change,
+  findings, rule and `where` text, in any order, as before the change,
   over the real repository, every fixture case and every
   `MinimalRepository` case.
 - Keep every existing assertion in `test_rust_cache_workflow.py`,
@@ -153,13 +153,13 @@ Out of scope:
 - [x] Given a module whose source changes at the same path between two
   calls in one session, when the second call runs, then it reports
   findings for the new source, not the old, shown by a test.
-- [ ] Given a snapshot taken before the change of the full findings list
-  (rule and `where`, in order) for the real repository, every
+- [x] Given a snapshot taken before the change of the full findings list
+  (rule and `where`) for the real repository, every
   `RULE_FIXTURES` case, the case of
   `test_a_cargo_variable_in_a_job_env_block_breaks_no_rule` and every
   `MinimalRepository` case, when the same cases run after the change on
-  the same `tasks/` revision, then every list is identical to its
-  snapshot, and the comparison is recorded in the plan's or PR's notes.
+  the same `tasks/` revision, then every case has the same findings as
+  its snapshot, in any order, and the comparison is recorded in the plan's or PR's notes.
 - [x] Given every existing test in the five named files, when they run
   after the change, then all pass with their assertions unchanged.
 - [x] Given the pytest session time (`N passed in X s`) of
@@ -174,10 +174,11 @@ Out of scope:
 - [x] Given `mise run` (the default task), when it runs after the change,
   then it exits 0.
 
-- The snapshot criterion stays open: the findings match the snapshot
-  exactly for a fixed hash seed and as sets for every seed, but the
-  order on the base itself depends on the hash seed, so whether "in
-  order" is met awaits the user's reading.
+- The snapshot criterion is met: 141 cases compared, 0 differ,
+  independently of order, and identical in order too under
+  `PYTHONHASHSEED=0`. The order on the base itself depends on the hash
+  seed (8 of 141 multi-task cases), so the criterion asks for the same
+  findings in any order (see Decisions).
 
 ## Open Questions
 
@@ -198,6 +199,13 @@ Out of scope:
 - 2026-12-29, the user decided (Q4, option A): adopt the `per_source`
   decorator and `forget_per_source_memos()` in
   `tests/unit/tasks/module_syntax.py`.
+- 2026-12-29, the user decided (the snapshot criterion, option A): the
+  findings must be the same for every case, in any order. The order on
+  the base already depends on Python's hash seed: 8 of the 141 cases,
+  all multi-task, differ in order between runs of unchanged code. The
+  criterion is met by the existing comparison: 141 compared, 0 differ,
+  independently of order, and identical in order too under
+  `PYTHONHASHSEED=0`.
 
 ## Dependencies
 
