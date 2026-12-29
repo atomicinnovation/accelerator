@@ -1506,7 +1506,7 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: none beyond the work item's requirement.
 - **Enforced at**:
   - `.claude/hooks/skill_script_gate.py` — `if not directory.is_absolute() or not directory.is_dir():`
-  - `.claude/hooks/skill_script_gate.py` — `def vouches_for(self, script: str) -> bool:`
+  - `.claude/hooks/skill_script_gate.py` — `def vouches_for(self, run: SkillScriptRun) -> bool:`
 - **Pinned by**:
   - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[an extra argument does not widen the skills root]`
   - `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[CLAUDE_PROJECT_DIR is relative to the gate's own directory]`

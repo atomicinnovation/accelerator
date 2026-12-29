@@ -3,6 +3,7 @@ import os
 import shlex
 import sys
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
@@ -21,8 +22,13 @@ class Project:
             skills_root=Path(os.path.realpath(directory / ".claude" / "skills"))
         )
 
-    def vouches_for(self, script: str) -> bool:
-        return Path(os.path.realpath(script)).is_relative_to(self.skills_root)
+    def vouches_for(self, run: SkillScriptRun) -> bool:
+        script = os.path.realpath(run.script)
+        if not Path(script).is_relative_to(self.skills_root):
+            return False
+        return not run.form.requires_executable_bit or os.access(
+            script, os.X_OK
+        )
 
 
 @dataclass(frozen=True)
@@ -80,14 +86,47 @@ def is_assignment(word: str) -> bool:
     return bool(equals) and name.isidentifier()
 
 
-def allow_decision(script: str) -> str:
+class RunForm(Enum):
+    DIRECT = "direct"
+    PYTHON3 = "python3"
+    NODE = "node"
+
+    @classmethod
+    def chosen_by(cls, program: str) -> RunForm:
+        interpreters = {form.value: form for form in (cls.PYTHON3, cls.NODE)}
+        return interpreters.get(program, cls.DIRECT)
+
+    @property
+    def requires_executable_bit(self) -> bool:
+        return self is RunForm.DIRECT
+
+
+@dataclass(frozen=True)
+class SkillScriptRun:
+    form: RunForm
+    script: str
+    arguments: tuple[str, ...]
+
+    @classmethod
+    def from_words(cls, words: tuple[str, ...]) -> SkillScriptRun | None:
+        program, *rest = words
+        form = RunForm.chosen_by(program)
+        if form is RunForm.DIRECT:
+            return cls(form=form, script=program, arguments=tuple(rest))
+        if not rest:
+            return None
+        script, *arguments = rest
+        return cls(form=form, script=script, arguments=tuple(arguments))
+
+
+def allow_decision(run: SkillScriptRun) -> str:
     return json.dumps(
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "allow",
                 "permissionDecisionReason": (
-                    f"{script} is a local skill's own script, run plainly"
+                    f"{run.script} is a local skill's own script, run plainly"
                 ),
             }
         }
@@ -102,10 +141,10 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     command = PlainCommand.parse(payload.command)
     if command is None:
         return None
-    script = command.words[1]
-    if not project.vouches_for(script):
+    run = SkillScriptRun.from_words(command.words)
+    if run is None or not project.vouches_for(run):
         return None
-    return allow_decision(script)
+    return allow_decision(run)
 
 
 def main() -> int:

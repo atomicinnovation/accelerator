@@ -265,6 +265,100 @@ PLAIN_COMMAND = (
 )
 
 
+def allowed(name: str, layout: tuple[Script, ...], command: str) -> GateCase:
+    return GateCase(
+        name=name,
+        layout=layout,
+        baseline=Invocation(command=command),
+        expect=Outcome.ALLOWED,
+    )
+
+
+def refused_from(baseline: GateCase, name: str, change: Change) -> GateCase:
+    return replace(baseline, name=name, change=change, expect=Outcome.SILENT)
+
+
+NODE_BASELINE = allowed(
+    "node runs a skill's own script",
+    (Script("{root}/s/scripts/a.js"),),
+    "node {root}/s/scripts/a.js",
+)
+
+
+DIRECT_LAYOUT = (
+    Script("{root}/s/bin/a", executable=True),
+    Script("{root}/s/bin/b"),
+)
+
+
+DIRECT_BASELINE = allowed(
+    "a skill's own executable runs directly", DIRECT_LAYOUT, "{root}/s/bin/a"
+)
+
+
+RUN_FORMS = (
+    allowed(
+        "python3 runs a skill's own script with arguments",
+        (Script("{root}/s/scripts/a.py"),),
+        "python3 {root}/s/scripts/a.py x y",
+    ),
+    NODE_BASELINE,
+    allowed(
+        "node runs a script in a skill's bin folder",
+        (Script("{root}/s/bin/a.js"),),
+        "node {root}/s/bin/a.js",
+    ),
+    allowed(
+        "node runs a script in a skill's tools folder",
+        (Script("{root}/s/tools/a.js"),),
+        "node {root}/s/tools/a.js",
+    ),
+    *(
+        allowed(
+            f"an executable in a skill's {folder} folder runs directly",
+            (Script(f"{{root}}/s/{folder}/a", executable=True),),
+            f"{{root}}/s/{folder}/a",
+        )
+        for folder in ("scripts", "bin", "tools")
+    ),
+    allowed(
+        "a quoted concatenation that spells python3",
+        (Script("{root}/s/scripts/a.py"),),
+        "'pyth''on3' {root}/s/scripts/a.py",
+    ),
+    *(
+        refused(
+            f"python3 {option} before the script",
+            Change("command", f"python3 {option} {{root}}/s/scripts/a.py"),
+        )
+        for option in ("-c", "-m", "'-c'", "-I")
+    ),
+    *(
+        refused_from(
+            NODE_BASELINE,
+            f"node {option} before the script",
+            Change("command", f"node {option} {{root}}/s/scripts/a.js"),
+        )
+        for option in ("-e", "--test", "--require x")
+    ),
+    *(
+        refused(
+            f"the interpreter spelt {spelling}",
+            Change("command", f"{spelling} {{root}}/s/scripts/a.py"),
+        )
+        for spelling in ("/usr/bin/python3", "python3.12", "python")
+    ),
+    refused("python3 alone", Change("command", "python3")),
+    refused_from(NODE_BASELINE, "node alone", Change("command", "node")),
+    DIRECT_BASELINE,
+    refused_from(
+        DIRECT_BASELINE,
+        "a file without the executable bit run directly",
+        Change("command", "{root}/s/bin/b"),
+    ),
+)
+
+
 SPACED_SKILLS_ROOT = "{spaced_project}/.claude/skills"
 
 
@@ -279,6 +373,7 @@ SKILL_SCRIPT_RUN = (
         ),
         expect=Outcome.ALLOWED,
     ),
+    *RUN_FORMS,
 )
 
 
