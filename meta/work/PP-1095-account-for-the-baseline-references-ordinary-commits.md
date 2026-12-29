@@ -178,9 +178,11 @@ with every ordinary commit that removes or renames a test. PP-1022's
       it the misread report and shows the arrow kept.
 - [ ] Each of the following is shown by a test:
       - given a record that does not parse, it is listed as malformed;
-      - given a record whose commit the checkout does not hold, that the
-        baseline already contains, or that no counted run contains, it is
-        refused with its reason and the reference stays missing;
+      - given a record whose commit the checkout does not hold or the
+        baseline already contains, it is refused with its reason, and the
+        reference stays missing;
+      - given a record whose commit no counted run contains, it is listed
+        as not applied, and the reference is judged by the runs;
       - given the same reference and commit both recorded and passed as an
         argument, it counts once;
       - given the same reference with two different commits, it is refused;
