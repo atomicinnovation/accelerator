@@ -12,9 +12,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "standards", "test-coverage", "correctness", "security"]
 review_number: 2
-review_pass: 2
+review_pass: 3
 tags: ["permissions", "skills", "hooks", "security"]
-last_updated: "2026-12-29T14:30:00+00:00"
+last_updated: "2026-12-29T16:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -309,3 +309,48 @@ Two major findings were new in this pass, below the REVISE threshold of
 three. Both are applied to the plan. The plan is acceptable for
 implementation once the user answers Q7 to Q10, each of which currently
 stands at its conservative option.
+
+## Re-Review (Pass 3) — 2026-12-29
+
+**Verdict:** COMMENT
+
+This was a focused pass, using the security and test-coverage lenses, on
+the user's answers to Q7 to Q10. The plan now includes:
+
+- the clause for pages opened in headless Chrome;
+- refusals of `#`, `^` and a leading `=`;
+- the rule for self-running files (`.pth`, `sitecustomize.py`,
+  `usercustomize.py`, `.git/config`);
+- no CODEOWNERS file.
+
+### Previously Identified Issues
+- 🟡 **Correctness / Security**: The Chrome exception contradicted the
+  rule. Resolved by the Q7 clause.
+- 🟡 **Security**: The zsh globs. Resolved by the Q8 refusals.
+- 🔵 **Security**: The `.pth` sinks. Resolved by the Q9 rule.
+- 🔵 **Security**: CODEOWNERS. Closed by the Q10 decision. The residual
+  risk is kept.
+
+### New Issues Introduced
+- 🟡 **Test Coverage**: No case for a self-running file was refused only
+  by a value split out of a word. Addressed with `--out=.git/config`,
+  `-o.git/config`, `key:.git/config` and `1,sitecustomize.py`.
+- 🔵 These minor findings and suggestions are addressed:
+  - a case that only the raw basename refuses: an `x.pth` symlink;
+  - every `:` or `,` piece is now judged, the first included, with
+    trailing-piece cases;
+  - `.git` now matches any ancestor, with a `.git/modules/m/config` case,
+    and `config.worktree` and a `gitdir:` file are named as residual
+    risks;
+  - the claim about the wrapper is narrowed: `MAGIC_EQUAL_SUBST` and
+    `RC_QUOTES` are listed as dependent on it;
+  - the Chrome launch flags are checked against an allow-list, and
+    `--disable-web-security` and `--disable-site-isolation-trials` are
+    named;
+  - the Q9 log entries are aligned;
+  - the audit's `rg` command now covers words starting with `=` and the
+    sink basenames.
+
+### Assessment
+One major finding, below the REVISE threshold, and it has been applied.
+No question remains open, and the plan is ready for implementation.

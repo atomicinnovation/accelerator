@@ -14,7 +14,7 @@ blocks: ["work-item:PP-1099"]
 relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010", "work-item:PP-1101"]
 blocked_by: ["work-item:PP-1097"]
 tags: ["permissions", "skills", "hooks"]
-last_updated: "2026-12-29T14:30:00+00:00"
+last_updated: "2026-12-29T16:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -121,9 +121,15 @@ cannot override a rule a user wrote.
      casefolds to `.claude` is refused too. Besides the whole word and the
      value after its first `=`, the gate judges a short option's attached
      value (the text after `-x`), the suffix from a word's first `/`, and
-     each segment after a `:` or `,`. This stops arguments
+     every piece of the word split on `:` and `,`, the first included. This
+     stops arguments
      from directing a gated script to write into a skill folder, which
      would let a second gated command run the file it wrote.
+   - No judged value, raw or resolved, has a basename that names a file
+     run without an executable bit: one that ends in `.pth`, that is
+     `sitecustomize.py` or `usercustomize.py`, or that is `config` with an
+     ancestor component `.git` (which covers `.git/modules/<m>/config`).
+     Each comparison is casefolded.
 3. **Single plain command.** The raw command string is refused if it contains
    any of these:
    - `;`, `|` or `&` (which also covers `&&` and `||`);
@@ -131,11 +137,17 @@ cannot override a rule a user wrote.
    - `>` or `<`;
    - `(`, `)`, `{` or `}`;
    - a backslash, a newline, a carriage return or a NUL;
-   - a glob or tilde character: `*`, `?`, `[`, `]` or `~`.
+   - a glob or tilde character: `*`, `?`, `[`, `]` or `~`;
+   - `#` or `^`, which are glob operators under zsh's `EXTENDED_GLOB`.
 
    The command is refused if it does not split under POSIX shell quoting
    rules. It is also refused if its first word is an environment assignment
-   (`NAME=value`). Each of these checks runs before any path is resolved.
+   (`NAME=value`), or if any word starts with `=`, which zsh's `EQUALS`
+   option expands to a command path. For `EXTENDED_GLOB` and `EQUALS` the
+   gate does not rely on Claude Code's command wrapper turning those zsh
+   options off. It still relies on the wrapper for `MAGIC_EQUAL_SUBST` and
+   `RC_QUOTES`, which the plan lists as a residual risk. Each of these
+   checks runs before any path is resolved.
 4. **Silence otherwise.** For every other input the gate prints nothing and
    exits 0, so normal permission rules and prompting apply. That covers
    non-Bash tools, refused commands and paths outside the three folders. It
@@ -180,13 +192,20 @@ cannot override a rule a user wrote.
        into `.claude/`;
      - `key=<path>`, a word with `=` and no leading `--`;
      - `<project>/.claude` itself.
+   - arguments whose basename is a sink that runs without an executable
+     bit: `x.pth` (and `x.PTH`), `sitecustomize.py`, `usercustomize.py`,
+     and `<project>/.git/config`, both directly and through a symlink;
+   - a `#` or `^` anywhere in the command, and a word starting with `=`.
 8. **Contributor rule.** A rule is recorded in the "Conventions and gotchas"
    section of the root `CLAUDE.md`, which every session that writes a local
    skill reads: "a skill script must never pass its arguments to a shell, to
    `eval`, or to a subprocess built from a string, and must never load or
-   run code or a program from a path named by its arguments. It must never
-   write under `.claude/` to a path taken from its arguments, or into any
-   skill's `scripts/`, `bin/` or `tools/` folder". Every module of every
+   run code or a program from a path named by its arguments; an
+   argument-named page may be opened only in headless Chrome with its
+   default sandbox and file-origin isolation, and values the page returns
+   never form a file path. It must never write under `.claude/` to a path
+   taken from its arguments, or into any skill's `scripts/`, `bin/` or
+   `tools/` folder". Every module of every
    local skill, outside its tests, is checked against the rule, and any
    breach is fixed. That includes removing the `--chrome PATH` option from
    `diagram-kit/tools/check-page.js`, `diagram-kit/tools/measure-fonts.js`
@@ -204,9 +223,14 @@ cannot override a rule a user wrote.
 
    The gate's argument check supports the write half of the rule, but
    cannot enforce it: a script can still write to a fixed path or to one
-   built from data. `check-page.js` and `smoke.js` still open an
-   argument-named page in sandboxed headless Chrome, which runs that page's
-   JavaScript. This is recorded as a residual risk in the plan.
+   built from data. `check-page.js` and `smoke.js` open an argument-named
+   page in headless Chrome under the clause above. Their launch flags keep
+   the default sandbox and file-origin isolation: each launch uses only
+   flags from a named allow-list, and none of `--no-sandbox`,
+   `--allow-file-access-from-files`, `--remote-allow-origins`,
+   `--disable-web-security` or `--disable-site-isolation-trials`. The
+   page's JavaScript still runs, unprompted, and this is recorded as a
+   residual risk in the plan.
 9. **Fallback kept.** Each local skill keeps its `allowed-tools` rules
    unchanged.
 
@@ -382,15 +406,20 @@ its evidence.
   records the search and its result.
 - [ ] Given every module of every local skill outside its tests, when every
   spawn, exec, `require` and `import` site is listed, then none loads or
-  runs code or a program from a path named by an argument. `check-page.js`,
-  `measure-fonts.js` and `smoke.js` report `--chrome`, and `diagram.js`
-  reports `--notations`, as an unknown option. The PR records the list.
+  runs code or a program from a path named by an argument, except that an
+  argument-named page may be opened only in headless Chrome with its
+  default sandbox and file-origin isolation, and values the page returns
+  never form a file path. `check-page.js`, `measure-fonts.js` and
+  `smoke.js` report `--chrome`, and `diagram.js` reports `--notations`, as
+  an unknown option. The PR records the list, including the Chrome launch
+  flags.
 - [ ] Given every local skill, when its `allowed-tools` is compared with
   PP-1097's merged version, then it is unchanged.
 
 ## Open Questions
 
 None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
+The plan's questions are answered in the Decision Log below.
 
 ## Dependencies
 
@@ -579,6 +608,22 @@ code, the docs or a probe.
   `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`
   with `"timeout": 5`, and that the registration criterion names that exact
   command.
+- 2026-12-29: the user decided (Q7, option A) to keep the contributor
+  rule's sentence and add the clause "an argument-named page may be opened
+  only in headless Chrome with its default sandbox and file-origin
+  isolation, and values the page returns never form a file path", in
+  Requirement 8, its criterion and the `CLAUDE.md` bullet.
+- 2026-12-29: the user decided (Q8, option B) that the gate also stays
+  silent for `#`, `^` and a word starting with `=`, so that it does not
+  rely on Claude Code's `setopt` wrapper (Requirement 3).
+- 2026-12-29: the user decided (Q9, option B) that the gate also stays
+  silent for any judged value whose basename ends in `.pth`, is
+  `sitecustomize.py` or `usercustomize.py`, or is `config` under a `.git`
+  directory (Requirement 2). Requirement 2 applies this to the raw and the
+  resolved basename, casefolded, with "under" meaning any ancestor.
+- 2026-12-29: the user decided (Q10, option B) not to add a CODEOWNERS
+  entry or a required reviewer. The hand-run rule in `CLAUDE.md` stands,
+  and CI still will not catch a gate regression.
 
 ## References
 

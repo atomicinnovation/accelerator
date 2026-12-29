@@ -5,14 +5,14 @@ title: "Allow Skill Scripts Through a Project-Settings PreToolUse Gate Implement
 date: "2026-12-29T00:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1098"
 parent: "work-item:PP-1098"
 derived_from: ["codebase-research:2026-12-29-PP-1098-where-the-skill-script-gate-and-its-tests-live"]
 tags: ["permissions", "skills", "hooks", "python", "testing"]
 revision: "2158a381e24bf232ba1c1502a29e9bdbc3dab19f"
 repository: "accelerator"
-last_updated: "2026-12-29T14:30:00+00:00"
+last_updated: "2026-12-29T16:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,8 +28,10 @@ This plan adds a standard-library Python gate,
 The gate returns `permissionDecision: "allow"` only for a local skill's own
 script run plainly: directly, as `python3 <script>` or as `node <script>`.
 The script must be a direct child of a skill's `scripts/`, `bin/` or
-`tools/` folder, and no argument may name a path inside the project's
-`.claude/`. For every other input the gate prints nothing and exits 0.
+`tools/` folder. No argument may name a path inside the project's
+`.claude/`, or a file that runs without an executable bit (`*.pth`,
+`sitecustomize.py`, `usercustomize.py`, `.git/config`). For every other
+input the gate prints nothing and exits 0.
 
 Its tests live beside it in `.claude/hooks/tests/`. No lane runs them. A
 contributor runs them by hand with `uv run pytest -rs .claude/hooks/tests`
@@ -188,8 +190,15 @@ The gate is one module with a small domain vocabulary:
   existing ancestors. `is_named_in(value, resolved)` is true when the value
   or its non-strictly resolved path has a `/`-separated component that
   casefolds to `.claude`.
+- `SelfRunningFile.is_named_in(value, resolved)`: true when the basename
+  of the value or of its non-strictly resolved path, casefolded, ends in
+  `.pth`, is `sitecustomize.py` or `usercustomize.py`, or is `config`
+  with any ancestor component that casefolds to `.git`. These files run code
+  with no executable bit: in every later Python start without `-S`, or in
+  a later `git` command.
 - `SkillScriptRun.reaches_protected_tree(tree, cwd)`: true when any judged
-  value is contained by the tree or names a `.claude` directory.
+  value is contained by the tree, names a `.claude` directory, or names a
+  self-running file.
 - `allow_decision(run)`: the `hookSpecificOutput` document. Its reason names
   the skill script.
 
@@ -529,6 +538,11 @@ Each case is a single change to the allowed baseline
   - grouping: `(`, `)`, `{`, `}`;
   - backslash, newline, carriage return and NUL;
   - glob and tilde characters: `*`, `?`, `[`, `]`, `~`;
+  - zsh `EXTENDED_GLOB` operators: `#` and `^`;
+- a word starting with `=` (zsh's `EQUALS` expansion), both as a bare
+  argument `=python3` and quoted `'=x'`;
+- `python3 <root>/s/scripts/a.py # note`, a single change from
+  `python3 <root>/s/scripts/a.py`;
 - an unterminated single quote and an unterminated double quote;
 - an empty program word (`'' <root>/s/scripts/a.py`);
 - a leading environment assignment (`FOO=1 python3 …`).
@@ -538,8 +552,6 @@ Each case is a single change to the allowed baseline
 Allowed:
 
 - `python3 <root>/s/scripts/a.py x y`;
-- `python3 <root>/s/scripts/a.py # note`. A shell comment only drops words,
-  and `shlex` keeps `#` as a word;
 - `node <root>/s/scripts/a.js`, `node <root>/s/bin/a.js` and
   `node <root>/s/tools/a.js`;
 - `node <root>/draw-x/../diagram-kit/bin/a.js`;
@@ -594,7 +606,12 @@ Silent, each paired with the allowed case it changes:
   - there are no words;
   - the first word is empty;
   - the first word is an assignment (its text before the first `=` is an
-    identifier).
+    identifier);
+  - any word starts with `=`.
+
+  The refused characters include `#` and `^`, so the gate does not rely on
+  Claude Code's command wrapper turning zsh's `EXTENDED_GLOB` and `EQUALS`
+  off.
 
   These checks run before any path is resolved.
 - `SkillScriptRun.from_words(words)`: the first word chooses the
@@ -649,8 +666,9 @@ The judged values of an argument word are:
 - the part from the first `/`, for a word containing `/` that does not start
   with it. This covers clustered short options, `key:/path` lists and
   `file://` URLs;
-- each segment after a `:` or `,`, for a word containing either, so that
-  `key:.claude/x` and `1,.claude/x` are judged.
+- every piece of the word split on `:` and `,`, the first included, for a
+  word containing either, so that `key:.claude/x`, `1,.claude/x` and
+  `.claude,b` are judged.
 
 Allowed, with `cwd` the project:
 
@@ -700,6 +718,26 @@ Silent, each a single change to an allowed case:
 - `<project>/via/new/file`, where `<project>/via` is a symlink into
   `.claude/` and `new/file` does not exist;
 - `<project>/.claude` itself;
+- self-running files, each beside an allowed baseline on the same layout:
+  - `--out=<project>/out/x.pth` and `--out=<project>/out/X.PTH`, beside an
+    allowed `--out=<project>/out/x.pth.txt`;
+  - `<project>/out/sitecustomize.py` and `<project>/out/usercustomize.py`,
+    beside an allowed `<project>/out/customize.py`;
+  - `<project>/.git/config` and `<project>/.GIT/config`, beside an allowed
+    `<project>/meta/config` and `<project>/.git/configx`;
+  - `<project>/.git/modules/m/config`, beside the same allowed baselines;
+  - `<project>/out/link`, where `link` is a symlink to
+    `<project>/.git/config`. Only the resolved basename refuses it;
+  - `<project>/out/x.pth`, where `x.pth` is a symlink to
+    `<project>/out/y.txt`, beside an allowed `<project>/out/z.txt`. Only
+    the raw basename refuses it, which matters for a script that renames a
+    temporary file onto its target;
+  - with `cwd` the project and an allowed `--out=out/x` baseline, the cases
+    that only a split-out value refuses: `--out=.git/config`,
+    `-o.git/config`, `key:.git/config` and `1,sitecustomize.py`;
+  - trailing and leading list pieces: `--out=<project>/out/x.pth,b`,
+    `k:<project>/.git/config:b`, and `link,b` where `link` points to
+    `.claude`, each beside an allowed `--out=<project>/out/x,b`;
 - `<project>/loop/x`, where `<project>/loop` is a symlink to itself. The
   `OSError` from the identity walk counts as reaching the tree;
 - the four pairings of a real or aliased `CLAUDE_PROJECT_DIR` with a real or
@@ -756,7 +794,9 @@ Silent, each a single change to an allowed case:
   `/`-separated component of either casefolds to `.claude`. It also
   protects other checkouts' `.claude/` directories that this project's
   tree does not contain.
-- `SkillScriptRun.reaches_protected_tree(tree, cwd)` composes the two over
+- `SelfRunningFile.is_named_in(value, resolved)` is the sink rule defined
+  under Implementation Approach.
+- `SkillScriptRun.reaches_protected_tree(tree, cwd)` composes the three over
   every judged value.
 - `main()` gains its one `try` / `except Exception`, demanded by the
   NUL-`cwd` case. The catch-all re-raises when `SKILL_SCRIPT_GATE_RAISE` is
@@ -876,7 +916,17 @@ The changes are these:
   - allowed: the PR path `.claude/skills/s/scripts/a.py` is written under a
     plain `head/`.
 
-#### 3. Audit (recorded in the PR)
+#### 3. A skill example the `#` refusal would cost
+
+- `diagram-kit/SKILL.md:61` becomes
+  `node ${CLAUDE_SKILL_DIR}/bin/diagram.js render SPEC.json --out PAGE.html`,
+  and the sentence beside it says that `--out` may name a `.svg` file
+  instead. No skill command line in a `SKILL.md` or `reference/*.md` then
+  holds `#`, `^`, a word starting with `=`, or a self-running basename,
+  which the audit confirms with an empty result, recorded in the PR, from
+  `rg -n '(python3|node) .*(scripts|bin|tools)/.*([#^]| =\S|\.pth\b|(site|user)customize\.py|\.git/(modules/.*/)?config)' .claude/skills --glob '*.md'`.
+
+#### 4. Audit (recorded in the PR)
 
 Search every module of every local skill except `tests/` and `evals/`, not
 only the files in `scripts/`, `bin/` and `tools/`, using ripgrep's own
@@ -893,9 +943,11 @@ globbing. Every spawn, exec, `require` and `import` site is listed:
 - Code loading:
   `rg -n --glob '!**/tests/**' --glob '!**/evals/**' 'require\(|import\(|^\s*import |^\s*from \S+ import|runpy|importlib|__import__|exec\(open|spec_from_file_location' .claude/skills`.
   For each site, note where the path comes from.
-- Chrome launch flags: list them, and confirm that there is no
-  `--no-sandbox`, `--allow-file-access-from-files` or
-  `--remote-allow-origins`.
+- Chrome launch flags: list them, and confirm that each launch uses only
+  flags from a named allow-list, recorded in the PR. In particular there is
+  no `--no-sandbox`, `--allow-file-access-from-files`,
+  `--remote-allow-origins`, `--disable-web-security` or
+  `--disable-site-isolation-trials`.
 - None may:
   - write under `.claude/` to a path taken from an argument;
   - write into a `scripts/`, `bin/` or `tools/` folder, whatever the path
@@ -905,10 +957,12 @@ globbing. Every spawn, exec, `require` and `import` site is listed:
     or `import`) from a path named by an argument;
   - run an executable at a path named by an argument.
 
-  Opening an argument-named page in sandboxed headless Chrome, as
-  `check-page.js` and `smoke.js` do through `Page.navigate`, is listed as a
-  residual risk. Whether the contributor rule's wording allows it is passed
-  back as Q7.
+  The rule's clause allows one exception: an argument-named page may be
+  opened only in headless Chrome with its default sandbox and file-origin
+  isolation, and values the page returns never form a file path.
+  `check-page.js` and `smoke.js` open pages this way through
+  `Page.navigate`. The audit confirms their launch flags, and the page's
+  JavaScript running is listed as a residual risk.
 
   Fix any other breach test-first, as in sections 1 and 2.
 
@@ -1008,9 +1062,11 @@ bullet, wrapped at 80 columns:
 >   without a prompt in every turn and subagent, so a skill script must
 >   never pass its arguments to a shell, to `eval`, or to a subprocess built
 >   from a string, and must never load or run code or a program from a path
->   named by its arguments. It must never write under `.claude/` to a path
->   taken from its arguments, or into any skill's `scripts/`, `bin/` or
->   `tools/` folder. The gate's tests run with
+>   named by its arguments; an argument-named page may be opened only in
+>   headless Chrome with its default sandbox and file-origin isolation, and
+>   values the page returns never form a file path. It must never write
+>   under `.claude/` to a path taken from its arguments, or into any skill's
+>   `scripts/`, `bin/` or `tools/` folder. The gate's tests run with
 >   `uv run pytest -rs .claude/hooks/tests` from the repository root before
 >   every commit that touches the gate; no `mise run` lane covers them. If
 >   the gate cannot run, Bash calls simply prompt.
@@ -1124,19 +1180,23 @@ The assumptions follow.
   module. Neither the short-option rule nor Node's parent-directory
   `node_modules` lookup changes any current command.
 - No skill body passes an argument with a `.claude` component,
-  `--chrome` or `--notations`.
+  `--chrome`, `--notations`, a word starting with `=`, or a self-running
+  basename. One example line holds a `#`: `diagram-kit/SKILL.md:61` ends
+  `--out PAGE.html   # or DRAWING.svg`. A model that copies it verbatim
+  would get a prompt instead of an allow, so Phase 5 moves the alternative
+  into the prose beside the line.
 - Claude Code's Bash tool runs the user's shell, zsh on a default Mac. Its
   command wrapper sources the user's shell snapshot and then runs
   `setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO_BRACE_CCL
   NO_MAGIC_EQUAL_SUBST NO_RC_QUOTES NO_EQUALS` before the command. This was
   seen on this machine on 2026-12-29, with a snapshot that sets
   `extendedglob`. So `#`, `^` and a leading `=` are not glob or expansion
-  operators when the command runs. The Phase 6 probes record the wrapper's
-  `setopt` line for the version under test. Whether the gate should also
-  refuse `#` and `^` is passed back as Q8.
+  operators when the command runs. The gate does not rely on this: it
+  refuses `#`, `^` and a word starting with `=` itself. The Phase 6 probes
+  record the wrapper's `setopt` line for the version under test, as
+  information only.
 - Shell syntax the refused characters do not cover is harmless for an
   allowed command:
-  - `#` only drops words;
   - `!`, `time`, `if` and `[[` as a first word are none of `python3`,
     `node` or an absolute path;
   - history expansion is off in a non-interactive shell;
@@ -1151,19 +1211,14 @@ The assumptions follow.
   the tree need no executable bit and no further gated command. These are
   a `.pth` file or `sitecustomize.py` in the mise Python's site-packages or
   the user site, which every later `python3` run without `-S` executes, and
-  `.git/config` keys such as `core.fsmonitor` or `core.hooksPath`. They are
-  listed under the residual risks. Whether the gate should refuse such
-  basenames is passed back as Q9.
+  `.git/config` keys such as `core.fsmonitor` or `core.hooksPath`. The gate
+  refuses any judged value whose basename names one of these. Other sinks
+  of this kind stay under the residual risks.
 
 ### Questions passed back by review 2
 
-Review 2 passed back four more questions, Q7 to Q10, which are not yet
-answered:
-
-- Q7: the contributor rule's wording, given headless-Chrome pages;
-- Q8: refusing `#` and `^`;
-- Q9: sinks that need no executable bit;
-- Q10: a CODEOWNERS entry for the gate.
+Review 2 passed back four more questions, Q7 to Q10. The user answered
+them on 2026-12-29, and the Decision Log records each answer.
 
 ### Residual risks (recorded in the PR)
 
@@ -1173,20 +1228,29 @@ answered:
   tests by hand. This lasts until the project gate is retired or its tests
   join a lane, whichever way PP-1099 decides.
 - A gated script's output arguments may still name any path outside the
-  protected tree. Examples are `.git/hooks/`, `.git/config`, `.venv/`, and
-  a `.pth` file or `sitecustomize.py` in the interpreter's site-packages or
-  the user site. The last three run code with no executable bit: in every
-  later Python start without `-S`, or in a later `git` command. Before, that
+  protected tree, for example `.git/hooks/` or `.venv/`. The gate refuses
+  the known files that run with no executable bit: `*.pth`,
+  `sitecustomize.py`, `usercustomize.py` and `.git/config`. Others remain:
+  for example a `.git/hooks/` file that is already executable, a shell
+  start-up file, `.git/config.worktree`, a plain `.git` file whose
+  `gitdir:` line sends a jj workspace's later `git` commands to another
+  config, or a file a tool later loads by name. Before, that
   exposure lasted only for the invoking turn. Now it lasts for every turn
   and subagent. The user's recorded option C accepts this.
 - A file swapped between the gate's check and the exec is an accepted risk,
   as in the work item.
+- The gate still relies on Claude Code's command wrapper turning off zsh's
+  `MAGIC_EQUAL_SUBST` (`key==python3` would expand) and `RC_QUOTES`
+  (`'a''.py'` would become `a'.py`). Neither is a practical bypass today.
+  The Phase 6 probes record the wrapper's `setopt` line, so a version that
+  drops either option shows up.
 - `check-page.js` and `smoke.js` open an argument-named HTML page in
   headless Chrome. A page placed outside `.claude/` (for example an
   attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`)
   then runs its JavaScript in Chrome's sandbox, unprompted. That allows
-  network beacons. `file://` origin isolation limits file reads, and this
-  depends on the launch flags that the Phase 5 audit checks. Values the
+  network beacons. `file://` origin isolation limits file reads. The
+  contributor rule requires the default sandbox and that isolation, and the
+  Phase 5 audit checks the launch flags. Values the
   page returns are refused unless they are plain basenames, before they
   form a path (Phase 5).
 
@@ -1228,6 +1292,27 @@ answered:
   holds for mise's Python. The work item's criterion names this exact
   command, and a test runs it through `sh -c` with and without the gate
   file.
+- 2026-12-29: the user decided (Q7, option A) to keep the contributor
+  rule's sentence and add the clause "an argument-named page may be opened
+  only in headless Chrome with its default sandbox and file-origin
+  isolation, and values the page returns never form a file path". The
+  clause is in the `CLAUDE.md` bullet and its pinned span, in the work
+  item's Requirement 8 and its criterion, and in the Phase 5 audit.
+- 2026-12-29: the user decided (Q8, option B) that the gate also stays
+  silent for `#`, `^` and a word starting with `=`, so that it does not
+  rely on Claude Code's `setopt` wrapper. Phase 3 adds the hostile tests
+  first. The Phase 6 probes still record the wrapper's `setopt` line, as
+  information.
+- 2026-12-29: the user decided (Q9, option B) that the gate also stays
+  silent for any judged value whose resolved basename ends in `.pth`, is
+  `sitecustomize.py` or `usercustomize.py`, or is `config` under a `.git`
+  directory. The work item's Requirement 2 applies this to the raw and the
+  resolved basename, casefolded, with "under" meaning any ancestor. Phase 4
+  adds the tests first. The residual-risk text is updated.
+- 2026-12-29: the user decided (Q10, option B) not to add a CODEOWNERS
+  entry or a required reviewer, and to rely on the hand-run rule in
+  `CLAUDE.md`. The residual risk that CI does not catch a gate regression
+  stays.
 
 ## Testing Strategy
 
