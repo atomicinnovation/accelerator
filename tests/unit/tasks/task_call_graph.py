@@ -128,9 +128,7 @@ class _Namespace:
     @classmethod
     def of(cls, module: str, path: Path) -> Self:
         tree = syntax_tree(path.read_text())
-        package = (
-            module if path.name == "__init__.py" else module.rpartition(".")[0]
-        )
+        package = _package_of(module, path)
         return cls(
             functions={
                 node.name: node
@@ -251,9 +249,7 @@ def _import_statements(source: str) -> tuple[_ImportStatement, ...]:
 def _imported(
     module: str, path: Path, modules: Mapping[str, Path]
 ) -> Iterator[str]:
-    package = (
-        module if path.name == "__init__.py" else module.rpartition(".")[0]
-    )
+    package = _package_of(module, path)
     for statement in _import_statements(path.read_text()):
         match statement:
             case _ModuleImport(names=names):
@@ -264,6 +260,10 @@ def _imported(
                 yield from _with_packages(base, modules)
                 for name in names:
                     yield from _with_packages(f"{base}.{name}", modules)
+
+
+def _package_of(module: str, path: Path) -> str:
+    return module if path.name == "__init__.py" else module.rpartition(".")[0]
 
 
 def _absolute(named: str | None, level: int, package: str) -> str:
