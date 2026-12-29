@@ -2,6 +2,7 @@ import copy
 import dataclasses
 import shutil
 import tomllib
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -872,6 +873,48 @@ def minimal(tmp_path: Path) -> MinimalRepository:
 
 def test_the_minimal_repository_breaks_no_rust_cache_rule(wf, minimal):
     assert rust_cache_findings(wf, minimal.repository) == []
+
+
+def test_a_second_analysis_of_the_repository_parses_no_module(
+    wf, repository, parses
+):
+    rust_cache_findings(wf, repository)
+    parses.clear()
+
+    rust_cache_findings(wf, repository)
+
+    assert parses == Counter()
+
+
+def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
+    minimal.task("late.py", "")
+    assert rust_cache_findings(wf, minimal.repository) == []
+
+    minimal.task("late.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+
+    assert [
+        (finding.rule, finding.where)
+        for finding in rust_cache_findings(wf, minimal.repository)
+    ] == [
+        (
+            Rule.FINGERPRINTED_CONFIG_IN_TASK,
+            "tasks/late.py:1 passes --config profile.release.lto=true",
+        )
+    ]
+
+
+def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
+    wf, minimal
+):
+    minimal.task("first.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+    minimal.task("second.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+
+    assert [
+        finding.where for finding in rust_cache_findings(wf, minimal.repository)
+    ] == [
+        "tasks/first.py:1 passes --config profile.release.lto=true",
+        "tasks/second.py:1 passes --config profile.release.lto=true",
+    ]
 
 
 @pytest.mark.parametrize("source", FINGERPRINTED_CONFIG_SOURCES)

@@ -1,4 +1,5 @@
 import textwrap
+from collections import Counter
 
 import pytest
 
@@ -375,3 +376,39 @@ def test_a_command_strings_words_are_its_shell_words():
     ).command
 
     assert words.passes("-p", LiteralWord("canary"))
+
+
+def test_every_fact_of_a_source_comes_from_one_parse(parses):
+    source = 'env = {"RUSTFLAGS": ""}\nrun("cargo build")\n'
+
+    for _ in range(2):
+        environment_assignments(source)
+        build_environment_merges(source)
+        cargo_invocations(source)
+        config_overrides(source)
+
+    assert parses == Counter({source: 1})
+
+
+SOURCE_WITH_EVERY_FACT = (
+    'env = {"RUSTFLAGS": ""}\n'
+    "parse_build_environment(text)\n"
+    'run("cargo build --config profile.release.lto=true")\n'
+)
+
+
+@pytest.mark.parametrize(
+    "scan",
+    [
+        environment_assignments,
+        build_environment_merges,
+        cargo_invocations,
+        config_overrides,
+    ],
+)
+def test_a_scan_hands_each_caller_its_own_list(scan):
+    expected = scan(SOURCE_WITH_EVERY_FACT)
+    scan(SOURCE_WITH_EVERY_FACT).clear()
+
+    assert expected
+    assert scan(SOURCE_WITH_EVERY_FACT) == expected

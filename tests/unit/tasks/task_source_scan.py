@@ -5,6 +5,8 @@ import re
 import shlex
 from collections.abc import Iterator, Mapping
 
+from tests.unit.tasks.module_syntax import per_source, syntax_tree
+
 _BUILD_ENVIRONMENT_PARSER = "parse_build_environment"
 _COMPILING_SUBCOMMAND = (
     r"(?:build|check|clippy|test|zigbuild|pup|public-api"
@@ -24,21 +26,35 @@ class EnvironmentAssignment:
 
 
 def environment_assignments(source: str) -> list[EnvironmentAssignment]:
-    tree = ast.parse(source)
+    return list(_environment_assignments(source))
+
+
+@per_source
+def _environment_assignments(
+    source: str,
+) -> tuple[EnvironmentAssignment, ...]:
+    tree = syntax_tree(source)
     constants = _module_string_constants(tree)
-    return [
+    return tuple(
         EnvironmentAssignment(variable, node.lineno)
         for node, name in _assigned_names(tree)
         if (variable := _string_value(name, constants)) is not None
-    ]
+    )
 
 
 def build_environment_merges(source: str) -> list[int]:
-    return sorted(
-        node.lineno
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and _called_name(node) == _BUILD_ENVIRONMENT_PARSER
+    return list(_build_environment_merges(source))
+
+
+@per_source
+def _build_environment_merges(source: str) -> tuple[int, ...]:
+    return tuple(
+        sorted(
+            node.lineno
+            for node in ast.walk(syntax_tree(source))
+            if isinstance(node, ast.Call)
+            and _called_name(node) == _BUILD_ENVIRONMENT_PARSER
+        )
     )
 
 
@@ -49,18 +65,25 @@ class CargoInvocation:
 
 
 def cargo_invocations(source: str) -> list[CargoInvocation]:
-    tree = ast.parse(source)
+    return list(_cargo_invocations(source))
+
+
+@per_source
+def _cargo_invocations(source: str) -> tuple[CargoInvocation, ...]:
+    tree = syntax_tree(source)
     not_invocations = _docstrings(tree) | _f_string_parts(tree)
-    return sorted(
-        (
-            CargoInvocation(text, node.lineno)
-            for node in ast.walk(tree)
-            if node not in not_invocations
-            and (text := _invocation_text(node)) is not None
-            and _COMPILING_CARGO_CALL.match(text)
-            and _VERSION_PROBE not in text.split()
-        ),
-        key=lambda invocation: invocation.line,
+    return tuple(
+        sorted(
+            (
+                CargoInvocation(text, node.lineno)
+                for node in ast.walk(tree)
+                if node not in not_invocations
+                and (text := _invocation_text(node)) is not None
+                and _COMPILING_CARGO_CALL.match(text)
+                and _VERSION_PROBE not in text.split()
+            ),
+            key=lambda invocation: invocation.line,
+        )
     )
 
 
@@ -249,7 +272,12 @@ class ConfigOverride:
 
 
 def config_overrides(source: str) -> list[ConfigOverride]:
-    tree = ast.parse(source)
+    return list(_config_overrides(source))
+
+
+@per_source
+def _config_overrides(source: str) -> tuple[ConfigOverride, ...]:
+    tree = syntax_tree(source)
     constants = _module_string_constants(tree)
     read: set[ast.AST] = _docstrings(tree) | _f_string_parts(tree)
     overrides = [
@@ -257,7 +285,7 @@ def config_overrides(source: str) -> list[ConfigOverride]:
         *_overrides_in_call_arguments(tree, constants, read),
         *_overrides_in_command_strings(tree, read),
     ]
-    return sorted(overrides, key=lambda override: override.line)
+    return tuple(sorted(overrides, key=lambda override: override.line))
 
 
 @dataclasses.dataclass(frozen=True)
