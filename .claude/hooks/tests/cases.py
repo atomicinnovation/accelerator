@@ -247,6 +247,21 @@ PLAIN_COMMAND = (
     ),
     refused_command("an empty program word", "'' {root}/s/scripts/a.py x"),
     refused_command("a command of only spaces", "   "),
+    refused_command(
+        "a leading environment assignment",
+        "FOO=1 python3 {root}/s/scripts/a.py x",
+    ),
+    refused_command(
+        "a leading environment assignment before a script run directly",
+        "NODE_OPTIONS=--require=x {root}/s/scripts/a.py x",
+    ),
+    refused_command(
+        "a bare word starting with =",
+        "python3 {root}/s/scripts/a.py x =python3",
+    ),
+    refused_command(
+        "a quoted word starting with =", "python3 {root}/s/scripts/a.py '=x'"
+    ),
 )
 
 

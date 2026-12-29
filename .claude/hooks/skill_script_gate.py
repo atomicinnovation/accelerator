@@ -68,9 +68,16 @@ class PlainCommand:
             words = shlex.split(command, posix=True)
         except ValueError:
             return None
-        if not words or not words[0]:
+        if not words or not words[0] or is_assignment(words[0]):
+            return None
+        if any(word.startswith("=") for word in words):
             return None
         return cls(words=tuple(words))
+
+
+def is_assignment(word: str) -> bool:
+    name, equals, _ = word.partition("=")
+    return bool(equals) and name.isidentifier()
 
 
 def allow_decision(script: str) -> str:

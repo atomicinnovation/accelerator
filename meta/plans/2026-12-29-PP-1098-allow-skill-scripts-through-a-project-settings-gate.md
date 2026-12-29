@@ -1593,3 +1593,17 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: a path template is less constrained than three names.
 - **Enforced at**: `.claude/hooks/tests/conftest.py` — `def add_script(self, path: str, executable: bool = False) -> Path:`
 - **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_malformed_input_meets_its_expected_verdict[an extra argument naming another skills root]`
+
+### D9: Pin the assignment check with an assignment before a direct script
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only the plan's `FOO=1 python3 …` case
+- **Why**: `FOO=1 python3 …` was already silent before the check existed,
+  because the gate then took the second word as the script, so it could not
+  demand the check. `NODE_OPTIONS=--require=x <script> x` was red before
+  it, and it is the assignment a direct run would really be steered by.
+- **Cost**: once the run forms exist, the direct form's absolute-path rule
+  also refuses it, so the assignment check is defence in depth.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `return bool(equals) and name.isidentifier()`
+- **Pinned by**: `.claude/hooks/tests/test_plain_command.py::test_a_plain_command_meets_its_expected_verdict[a leading environment assignment before a script run directly]`
