@@ -64,7 +64,9 @@ def load_run(run_dir: Path) -> Run:
     state = json.loads((run_dir / "state.json").read_text())
     events_file = run_dir / "events.log"
     lines = events_file.read_text().splitlines() if events_file.exists() else []
-    events = [Event(*line.split("\t", 2)) for line in lines if line.count("\t")]
+    events = [
+        Event(*line.split("\t", 2)) for line in lines if line.count("\t") >= 2
+    ]
     return Run(state, events)
 
 

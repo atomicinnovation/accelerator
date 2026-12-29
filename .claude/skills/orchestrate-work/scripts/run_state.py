@@ -19,6 +19,7 @@ line to events.log; a change that leaves the value as it was is no change.
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -33,7 +34,9 @@ STATE = "state.json"
 EVENTS = "events.log"
 LOCK = ".lock"
 SETTLED = {"landed", "done"}
+DISPATCHABLE = {"ready", "landed"}
 PREPARATION_STEPS = 4
+WATCH_STEP = "L7"
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
@@ -116,7 +119,10 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
             break
         item = items[item_id]
         if _dispatchable(item, items):
-            lines.append(f"dispatch {item_id} {item['next']}")
+            if item["next"] == WATCH_STEP:
+                lines.append(f"watch {item_id}")
+            else:
+                lines.append(f"dispatch {item_id} {item['next']}")
             running += 1
     for wait_id, wait in sorted(state.get("waits", {}).items()):
         trigger = wait.get("trigger", {})
@@ -182,29 +188,33 @@ def runs(root: Path) -> list[tuple[str, str]]:
 
 def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
     return (
-        item["status"] == "ready"
+        item["status"] in DISPATCHABLE
         and bool(item.get("next"))
         and _released(item, items)
     )
 
 
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
-    if _step_number(item["next"]) <= PREPARATION_STEPS:
+    if _is_preparation_step(item["next"]):
         return True
     for dependency in item.get("depends_on", []):
         if dependency not in items:
             continue
         if items[dependency]["status"] in SETTLED:
             continue
-        if item.get("stacked_on") == dependency and items[dependency].get("pr"):
+        if (
+            item.get("stacked_on") == dependency
+            and items[dependency].get("pr")
+            and item["next"] != WATCH_STEP
+        ):
             continue
         return False
     return True
 
 
-def _step_number(step: str) -> int:
-    digits = step.lstrip("WL").split(".")[0]
-    return int(digits) if digits.isdigit() else PREPARATION_STEPS + 1
+def _is_preparation_step(step: str) -> bool:
+    match = re.fullmatch(r"W(\d+)(?:\.\d+)?", step)
+    return bool(match) and int(match.group(1)) <= PREPARATION_STEPS
 
 
 def _keys(path: str) -> list[str]:
@@ -238,7 +248,11 @@ def _write(run_dir: Path, state: dict[str, object]) -> None:
 
 def _append(run_dir: Path, at: str, subject: str, text: str) -> None:
     with (run_dir / EVENTS).open("a") as log:
-        log.write(f"{at}\t{subject}\t{text}\n")
+        log.write(f"{at}\t{_one_field(subject)}\t{_one_field(text)}\n")
+
+
+def _one_field(text: str) -> str:
+    return re.sub(r"[\t\r\n]+", " ", text)
 
 
 @contextmanager

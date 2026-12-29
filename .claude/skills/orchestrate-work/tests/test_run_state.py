@@ -96,6 +96,12 @@ def test_an_event_is_appended_with_its_subject(run_dir, run_state):
     assert events_of(run_dir) == [f"{AT}\t0042\tW6 done: plan written"]
 
 
+def test_an_event_cannot_add_a_line_of_its_own(run_dir, run_state):
+    run_state.record_event(run_dir, "0042\tx", "done\n2026\t0043\tlanded", AT)
+
+    assert events_of(run_dir) == [f"{AT}\t0042 x\tdone 2026 0043 landed"]
+
+
 def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
     (run_dir / ".lock").mkdir()
 
@@ -158,7 +164,7 @@ def test_preparing_a_work_item_does_not_wait_for_dependencies(run_state):
 
 
 def test_a_landed_dependency_releases_its_dependants(run_state):
-    items = {"a": item(status="landed"), "b": item(depends_on=["a"])}
+    items = {"a": item(status="landed", step=None), "b": item(depends_on=["a"])}
 
     assert tick(run_state, items) == ["dispatch b W5"]
 
@@ -176,6 +182,34 @@ def test_a_dependency_outside_the_run_does_not_hold_an_item(run_state):
     items = {"b": item(depends_on=["elsewhere"])}
 
     assert tick(run_state, items) == ["dispatch b W5"]
+
+
+def test_a_stacked_item_is_watched_only_once_its_base_lands(run_state):
+    items = {
+        "a": item(status="running", step="L7", pr=12),
+        "b": item(step="L7", depends_on=["a"], stacked_on="a", pr=13),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_landing_steps_wait_for_dependencies(run_state):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(step="L3", depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_a_landed_item_runs_its_post_merge_steps(run_state):
+    assert tick(run_state, {"a": item(status="landed", step="W13")}) == [
+        "dispatch a W13"
+    ]
+
+
+def test_an_item_at_its_watch_is_watched_rather_than_dispatched(run_state):
+    assert tick(run_state, {"a": item(step="L7", pr=12)}) == ["watch a"]
 
 
 def test_items_that_are_not_ready_are_not_dispatched(run_state):

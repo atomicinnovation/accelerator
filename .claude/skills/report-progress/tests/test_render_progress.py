@@ -206,6 +206,24 @@ def test_an_unchanged_summary_is_not_printed_again(render, tmp_path, capsys):
 def test_a_changed_summary_is_printed(render, tmp_path, capsys):
     run_dir = make_run(tmp_path, {"0042": item("running", "W6")})
     render.main([str(run_dir), "--if-changed"])
+    capsys.readouterr()
+    state = json.loads((run_dir / "state.json").read_text())
+    state["items"]["0042"]["status"] = "blocked"
+    (run_dir / "state.json").write_text(json.dumps(state))
+
+    render.main([str(run_dir), "--if-changed"])
+
+    assert capsys.readouterr().out.startswith(
+        "run-1: halted (1 blocked: 0042)\n"
+    )
+
+
+def test_an_events_line_without_three_fields_is_skipped(
+    render, tmp_path, capsys
+):
+    run_dir = make_run(tmp_path, {"0042": item("running", "W6")})
+    with (run_dir / "events.log").open("a") as log:
+        log.write("a stray\tline\n")
 
     render.main([str(run_dir)])
 
