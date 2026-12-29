@@ -142,7 +142,11 @@ named timing constant that includes the allowance), *real-timing*,
    behaviour it pins is broken (the change undone or the condition
    inverted) and the converted case is seen to fail; that run is
    recorded. A converted case keeps every margin that guards an earlier
-   phase, and keeps at least as many `assert` calls as before.
+   phase, and keeps at least as many `assert` calls as before. A case
+   whose only shortenable wait turns out to be a margin (such as a
+   browser-acquisition budget that is the only guard on an earlier
+   phase) is re-classified margin-bound with its reason recorded,
+   instead of converted.
    - `daemon-lifetime.test.js` ("the daemon's lifetime"): "a signal stop
      records the request it interrupted"; "an answered command is the
      daemon's last activity"; "a cold start that outlasts the idle budget
@@ -293,7 +297,9 @@ Out of scope:
       its cases injects a duration or a clock; the shared fixtures they
       use (`forked-daemon.js`, `supervised-daemons.js`, `warm-up-runner.js`,
       `daemon-test-declaration/suite.js`) gain no default for a new
-      duration or a clock; and no deadline, bound, `DEADLINE_MS`, idle
+      duration or a clock, apart from the SIGKILL grace `suite.js` passes
+      for the declared-test case's own conversion, which its hung-command
+      deadline does not use; and no deadline, bound, `DEADLINE_MS`, idle
       budget or allowance they use has changed.
 - [ ] Given the plan's verification notes, when they are read, then they
       list each case of the named real-timing set with the assertion that
