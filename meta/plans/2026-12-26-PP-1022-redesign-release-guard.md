@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-29T13:05:00+00:00"
+last_updated: "2026-12-29T15:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2558,14 +2558,32 @@ first run.
         the gate change entry replaces, but reports 320 missing: 8 are
         PR #358's own renames in `test_release.py` and `test_build.py`,
         not in the gate change entry, which waits on the user's
-        decision; 312 come from ordinary commits since the inventory's
-        baseline.
+        decision; 312 were dropped since the inventory's baseline.
+        This item first said all 312 came from ordinary commits.
+        Corrected on 2026-12-29 (UTC), from PP-1095's research: 16
+        CI-change commits dropped 304 of them, 3 ordinary commits
+        dropped 7, and 1, a `test:unit:frontend` name, is a misread in
+        the CI log.
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
-      - Open: `measure:check-coverage`, waiting on PP-1095, the
-        pull-request comparison over the next 8 qualifying runs, and
-        the merge-to-prerelease comparison.
+      - The pull-request comparison (2026-12-29), over the 12-run
+        fresh baseline (D44) and the 8 qualifying runs after the merge,
+        52356925128/2 to 52533816980/1. ubuntu's fast class is judged,
+        340 → 260 s, an 80 s saving inside 61.6–95.6 s. Its slow class
+        is too thin, with 2 runs after. macOS is judged as one class,
+        787 → 608 s, a 179 s saving inside 10.6 s to about 258–262 s.
+        Neither falsifier fires. The median critical path ends at the
+        macOS unit tests on both sides (fast class 1272 → 1539 s),
+        well above `test-integration`. Each regressed task is checked
+        against its test counts (D45). One is a shortfall, PR #358's
+        own slowdown of the existing rust-cache rule tests, and the
+        user declined its revert (D46). Recorded in
+        `release-guard-canary-ubuntu`'s notes in the ledger.
+      - Open: `measure:check-coverage`, waiting on PP-1095, and the
+        merge-to-prerelease comparison. That comparison needs 8
+        qualifying `main` runs after the merge that each cut a
+        prerelease, and only 3 have so far.
 
 ### Success Criteria
 
@@ -3146,6 +3164,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: pass all 312 as `--removed` or `--renamed` arguments in PP-1022's run; close the criterion on the 312 being unrelated
 - **Why**: every gate change would meet the same 312, and more with each ordinary commit, so recording them or moving the baseline belongs to the coverage tooling, not to one gate change.
+- **Corrected**: on 2026-12-29 (UTC), from PP-1095's research, not all 312 are ordinary: 16 CI-change commits dropped 304 of them, 3 ordinary commits dropped 7, and 1, a `test:unit:frontend` name, is a misread in the CI log.
 - **Cost**: PP-1022's `measure:check-coverage` criterion stays open until PP-1095 lands, as well as until a pull-request run on a post-merge base is counted.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Open, waiting on PP-1095`
 - **Pinned by**: none: a work item record
@@ -3168,4 +3187,34 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: read as defined, the three post-merge prereleases took at most 15.6 s, then 5.6 s and 4.6 s; prerelease 1's 22.6 s was inflated by block-buffered success lines, fixed by `flush=True` in PR #359, and includes older work PP-1022 did not add.
 - **Cost**: the wider readings (22.6, 13.9 and 12.9 s) stay recorded as context only.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `2026-12-29 (UTC): the user decided that the 22 s merge-to-prerelease`
+- **Pinned by**: none: a ledger record
+
+### D44: Compare the pull-request runs after merge against the 12-run fresh baseline
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option B)
+- **Status**: active
+- **Alternatives**: the 8 qualifying pull-request runs just before the merge; either side with PR #358's own run 52288254054 included
+- **Why**: the fresh baseline is the before side the prediction and the falsifier were derived from, and PR #358's own run is neither before nor after the change. The user signed off on the result: "the change clearly produces an improvement".
+- **Cost**: the before side spans `main` from 24 to 26 December, so its test counts sit below the after side's by more than PP-1022's own growth.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Post-merge, the pull-request comparison (2026-12-29, UTC)`
+- **Pinned by**: none: a ledger record
+
+### D45: Judge each regressed task against its test counts
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option C)
+- **Status**: active
+- **Alternatives**: count every task the comparison flags as a regression; set the flagged tasks aside as runner noise without checking them
+- **Why**: the regression analysis of 2026-12-29 traced each rise. Some are other pull requests' test growth, such as `test:unit:design-automation` and `test:integration:entrypoint`. Some are contention or noise: `test:unit:frontend-licenses`, `deps:install:docs-playwright`, and macOS's `test:integration:hooks`, `test:integration:eval-fixtures` and `test:integration:design-automation`. None of these is a shortfall.
+- **Cost**: four flagged macOS tasks the analysis did not cover (`test:e2e:visualiser`, `test:integration:visualiser`, `test:unit:frontend` and `build:frontend`) are checked in the ledger, with the same test counts on both sides. Whether they are noise waits on the user's confirmation.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Task regressions, checked against test counts`
+- **Pinned by**: none: a ledger record
+
+### D46: Record PR #358's rust-cache test slowdown as a shortfall and keep the change
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option A)
+- **Status**: active
+- **Alternatives**: revert the change; leave the slowdown unrecorded as test growth
+- **Why**: #358's new rust-cache rules made each existing rust-cache rule test slower, about +45 s on ubuntu and +67 s on macOS in `test:unit:tasks`. That is a cost of this change, not of others. The revert is declined because the net effect is a large saving: about 80 s per run in ubuntu's fast class and 179 s on macOS.
+- **Cost**: the unit job keeps the slowdown until the follow-up items for the unit-test optimisations land.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Shortfall, on the user's decision 2b of 2026-12-29`
 - **Pinned by**: none: a ledger record
