@@ -10,7 +10,7 @@ from tasks.ci_experiment.api_requests import (
     ApiRequestLimitReachedError,
     ApiRequestRecord,
 )
-from tests.unit.tasks.ci_experiment.push_world import NOW, FakeTime
+from tests.unit.tasks.ci_experiment.push_world import NOW, FakeTime, World
 from tests.unit.tasks.ci_experiment.requests_made import (
     record_requests_made,
 )
@@ -106,3 +106,40 @@ def test_one_below_the_limit_of_requests_made_a_reservation_is_admitted(
     record.reserve()
 
     assert record.count() == API_REQUEST_LIMIT
+
+
+def test_a_world_records_requests_made_at_its_own_clock(tmp_path):
+    world = World(tmp_path)
+    world.time.moment = NOW + ROLLING_WINDOW
+
+    world.record_requests_made(4)
+
+    assert world.request_count() == 4
+
+
+def test_a_world_adds_requests_made_to_those_it_reserved(tmp_path):
+    world = World(tmp_path)
+    world.record.reserve()
+
+    world.record_requests_made(4)
+
+    assert world.request_count() == 5
+
+
+def test_a_world_refuses_requests_made_past_the_hours_limit(tmp_path):
+    world = World(tmp_path)
+    world.record.reserve()
+
+    with pytest.raises(ValueError, match="past the limit"):
+        world.record_requests_made(API_REQUEST_LIMIT)
+
+    assert world.request_count() == 1
+
+
+def test_a_world_admits_requests_made_up_to_the_hours_limit(tmp_path):
+    world = World(tmp_path)
+    world.record.reserve()
+
+    world.record_requests_made(API_REQUEST_LIMIT - 1)
+
+    assert world.request_count() == API_REQUEST_LIMIT

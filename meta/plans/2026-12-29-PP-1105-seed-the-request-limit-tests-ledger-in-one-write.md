@@ -641,3 +641,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   `atomic_write_text(record_path, json.dumps({"requests": requests}))`
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_requests_made.py::test_requests_made_are_recorded_as_reservations_at_that_moment`
+
+### D2: A World refuses requests made that would take the hour past the limit
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - record any count, leaving an over-full record to the test
+  - raise `ApiRequestLimitReachedError`, as the reservation loop did
+- **Why**: a seeding mistake should fail at arrangement, as the old
+  reservation loop's refusal did, rather than surface as a confusing
+  push outcome; a `ValueError` marks it as a test-arrangement error, not
+  a harness refusal.
+- **Cost**: the World's guard duplicates the limit check `reserve()` makes.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/push_world.py` —
+  `if self.request_count() + count > API_REQUEST_LIMIT:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_requests_made.py::test_a_world_refuses_requests_made_past_the_hours_limit`
+  - `tests/unit/tasks/ci_experiment/test_requests_made.py::test_a_world_admits_requests_made_up_to_the_hours_limit`
