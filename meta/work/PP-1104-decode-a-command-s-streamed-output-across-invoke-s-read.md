@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T19:09:30+00:00"
+last_updated: "2026-12-29T19:32:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -147,15 +147,15 @@ invoke's reads.
 - [x] Given each of the four boundary cases above run on invoke's stock
   `Local` runner, when it runs, then the observed output ends with
   `\ufffd\ufffd\ufffd`, which shows the input does straddle a read.
-- [x] Given a command that writes 999 ASCII bytes, then `\xe2`, then `A`,
-  then 2000 ASCII bytes, then `\xff\xfe`, when it runs through
-  `context.run`, then `result.stdout` equals `bytes.decode("utf-8",
-  "replace")` of those bytes.
-- [x] Given a command that writes 999 ASCII bytes then `\xe2\x86` and
-  exits, when it runs through `context.run`, on stdout, on stderr and with
-  `pty=True, fallback=False`, then the captured output and the text written
-  to the matching stream are in each case the 999 ASCII bytes followed by
-  exactly one U+FFFD.
+- [x] Given a command that writes ASCII bytes ending in `\xe2` as one
+  write, then `A`, more ASCII bytes and `\xff\xfe` as a second, when it
+  runs through `context.run`, then `result.stdout` equals
+  `bytes.decode("utf-8", "replace")` of those bytes.
+- [x] Given a command that writes ASCII bytes ending in `\xe2` as one
+  write, then `\x86` as a second, and exits, when it runs through
+  `context.run`, on stdout, on stderr and with `pty=True, fallback=False`,
+  then the captured output and the text written to the matching stream are
+  in each case those ASCII bytes followed by exactly one U+FFFD.
 - [x] Given a task registered in `tasks.ns` that runs the boundary input
   with no runner argument, when invoke's `Program` runs that task over
   `tasks.ns` as `mise run` does, then `result.stdout` ends with `→`.
@@ -266,6 +266,9 @@ invoke's reads.
   straddles a read through invoke's read size and the kernel's chunking.
 - 2026-12-29: the user decided to add the `tasks/CLAUDE.md` rule that every
   command runs through the task's `context`.
+- 2026-12-29: following the user's decision on the boundary input, the
+  coordinator reworded the invalid-bytes and cut-off criteria the same way,
+  as writing the bytes before and after the split as separate writes.
 
 ## References
 
