@@ -904,6 +904,15 @@ call. `call_graph(root)` keeps its per-root cache: its callers
 repository, which no test rewrites, and removing it would change
 `test_build.py`'s call.
 
+- **Decided in**: plan
+- **Status**: active
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` — `graph = ImportGraph.of(repository.root)`
+  - `tests/unit/tasks/task_call_graph.py` — `def call_graph(root: Path) -> CallGraph:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_a_module_rewritten_to_reach_the_unscanned_one_is_seen_in_place`
+  - `tests/unit/tasks/test_task_call_graph.py::test_an_import_graph_follows_a_module_rewritten_at_the_same_root`
+
 ### D4: The findings snapshot is a temporary comparison
 
 A committed golden file would pin every `where` line number in `tasks/` and

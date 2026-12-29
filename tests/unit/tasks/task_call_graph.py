@@ -44,11 +44,6 @@ class ImportGraph:
         return frozenset(reached)
 
 
-@functools.cache
-def import_graph(root: Path) -> ImportGraph:
-    return ImportGraph.of(root)
-
-
 @dataclasses.dataclass(frozen=True, order=True)
 class Function:
     module: str

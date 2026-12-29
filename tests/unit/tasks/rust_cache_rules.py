@@ -19,7 +19,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_reached_by,
 )
 from tests.unit.tasks.task_call_graph import (
-    import_graph,
+    ImportGraph,
     reaches_annotate,
     reaches_run_cargo,
 )
@@ -193,6 +193,7 @@ def rust_cache_findings(
     workflow: Mapping, repository: Repository
 ) -> list[Finding]:
     jobs = list(_cached_jobs(workflow))
+    graph = ImportGraph.of(repository.root)
     return [
         *(finding for job in jobs for finding in _key_input_findings(job)),
         *(finding for job in jobs for finding in _late_variable_findings(job)),
@@ -210,7 +211,7 @@ def rust_cache_findings(
         *(
             finding
             for job in jobs
-            for finding in _unscanned_module_findings(job, repository)
+            for finding in _unscanned_module_findings(job, graph)
         ),
     ]
 
@@ -520,9 +521,8 @@ def _cargo_calls_outside_the_helper(
 
 
 def _unscanned_module_findings(
-    job: CachedJob, repository: Repository
+    job: CachedJob, graph: ImportGraph
 ) -> Iterator[Finding]:
-    graph = import_graph(repository.root)
     for task in sorted(tasks_reached_by(job.definition)):
         module = invoke_module(task)
         if module is not None and UNREACHED_BY_CACHED_JOBS in {

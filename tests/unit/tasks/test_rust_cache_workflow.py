@@ -930,6 +930,24 @@ def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
     ]
 
 
+def test_a_module_rewritten_to_reach_the_unscanned_one_is_seen_in_place(
+    wf, minimal
+):
+    minimal.task("measure.py", "")
+    minimal.task("build.py", "")
+    assert rust_cache_findings(wf, minimal.repository) == []
+
+    minimal.task("build.py", "from tasks import measure\n")
+
+    findings = rust_cache_findings(wf, minimal.repository)
+    assert findings
+    assert all(
+        finding.rule == Rule.CARGO_CALL_OUTSIDE_HELPER
+        and "reaches tasks.measure" in finding.where
+        for finding in findings
+    )
+
+
 def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
     wf, minimal
 ):
