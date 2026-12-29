@@ -542,25 +542,25 @@ and have both tests take `requests_a_first_push_makes` in place of
 
 #### Automated Verification
 
-- [ ] State-home tests pass:
+- [x] State-home tests pass:
       `mise run test:unit:tasks --filter "test_state_home"`
-- [ ] Every `ci_experiment` test passes:
+- [x] Every `ci_experiment` test passes:
       `mise run test:unit:tasks --filter "ci_experiment"`
-- [ ] Each request-limit test passes alone:
+- [x] Each request-limit test passes alone:
       `mise run test:unit:tasks --filter "test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending"`
       and the same for `test_one_request_past_the_limit_pushes_nothing`
-- [ ] Both pass with their node IDs given in reverse order (one-past
+- [x] Both pass with their node IDs given in reverse order (one-past
       first) in one `uv run pytest` call; mise's `--filter` cannot order
       tests.
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 - [ ] The full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `uv run pytest tests/unit/tasks/ci_experiment/test_push.py -k
+- [x] `uv run pytest tests/unit/tasks/ci_experiment/test_push.py -k
       "request_limit or past_the_limit" --setup-show` shows
       `SETUP    M requests_a_first_push_makes` once.
-- [ ] After measurement: check out the before revision (5fe96004) and
+- [x] After measurement: check out the before revision (5fe96004) and
       the finished change in two jj workspaces, then run the
       `--durations=0 -vv` command of the work item three times on each,
       interleaved, after one warm-up run each, recording `uptime`'s load
@@ -568,7 +568,25 @@ and have both tests take `requests_a_first_push_makes` in place of
       whichever test the module fixture's setup is reported against. The
       after median is at most half the before median. Record the runs in
       the validation.
-- [ ] Boundary mutations from Phase 1 still fail their tests.
+- [x] Boundary mutations from Phase 1 still fail their tests.
+
+Phase 2 results (2026-12-29): the 2 state-home tests and 1,687
+`ci_experiment` tests (1 skipped) passed; each request-limit test passed
+alone and in reverse order; `--setup-show` showed the module fixture set
+up once; each boundary mutation failed only its own test. As the
+coordinator decided, the measurement took three runs a side after one
+warm-up each, interleaved, each started only with the one-minute load
+average below 16:
+
+| Run | Before s | Load | After s | Load |
+|---|---|---|---|---|
+| warm-up | 1.85 | 4.88 | 0.52 | 4.97 |
+| 1 | 1.82 | 4.97 | 0.55 | 4.97 |
+| 2 | 1.80 | 4.97 | 0.53 | 4.89 |
+| 3 | 1.87 | 4.89 | 0.55 | 4.82 |
+| **Median** | **1.82** | | **0.55** | |
+
+The after median is 30% of the before median, under the 50% target.
 
 ---
 
