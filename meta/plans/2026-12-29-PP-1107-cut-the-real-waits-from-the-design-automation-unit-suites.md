@@ -497,7 +497,7 @@ following test's deadline (`:76`, `:86`).
       case passes once restored
 - [x] The lane passes with 231 cases and 21 suites
 - [x] 20 consecutive local lane runs pass
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 

@@ -182,7 +182,7 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given the classification of Requirement 2, when it is checked
+- [x] Given the classification of Requirement 2, when it is checked
       against Requirement 1's TAP output and the diff, then every case
       Requirement 2 selects (at least 1000 ms in the five slow suites,
       plus every user of a changed shared timing constant) is
@@ -194,26 +194,26 @@ Out of scope:
       the one it hangs or delays, in `request-phase-diagnosis.js`'s
       phase order; and every real-timing and margin-bound case keeps
       its deadlines and bounds unchanged.
-- [ ] Given a file whose top-level `describe` blocks were made to run
+- [x] Given a file whose top-level `describe` blocks were made to run
       together, when its verification notes are read, then they list
       the state its cases touch (temporary directories, pid logs,
       environment variables, module-level variables) and show none
       shared between blocks.
-- [ ] Given a converted case, when its diff is read, then every margin
+- [x] Given a converted case, when its diff is read, then every margin
       the classification lists as guarding an earlier phase still
       includes `CONTENTION_ALLOWANCE_MS`; and every changed shared
       timing constant is listed with every case that uses it, each of
       which is classified controllable.
-- [ ] Given a converted case, when the production behaviour it pins is
+- [x] Given a converted case, when the production behaviour it pins is
       broken (the change undone or the condition inverted), then the
       case fails; the failing run is recorded per converted case in
       the plan's verification notes.
-- [ ] Given the lane after the change, when it runs, then it executes
+- [x] Given the lane after the change, when it runs, then it executes
       at least 231 cases across at least 17 suites and skips none; and
       no converted case has fewer `assert` calls than before, any
       changed assertion being listed beside its replacement in the
       verification notes.
-- [ ] Given the lane's command line, when it is read, then it passes
+- [x] Given the lane's command line, when it is read, then it passes
       `--test-concurrency` of at least its discovered suite count, or
       the verification notes record the highest setting that passed
       and the failing runs that ruled out a higher one.
@@ -244,12 +244,12 @@ Out of scope:
       classified real-timing or margin-bound, with its TAP `duration_ms` beside
       the suite's run-alone time; a remaining case classified controllable fails the
       criterion.
-- [ ] The verification notes record the local lane wall time and each
+- [x] The verification notes record the local lane wall time and each
       suite's time before and after, and the lane's wall time after
       the concurrency change and after each round of Requirement 4's
       loop, from the
       same machine and command, each with its commit.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 - [ ] Post-merge, recorded later, as a check that supports rather than
       proves the change: the next 20 macOS and 20 Ubuntu `test-unit`
       jobs after merge show no `test:unit:design-automation` failure;
