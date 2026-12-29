@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { requiredChrome, shotPath } = require('../lib/browser.js');
+const { requiredChrome, shotPath, drawingShotPath } = require('../lib/browser.js');
 
 const CLI = path.join(__dirname, '..', 'bin', 'diagram.js');
 const CHECK = path.join(__dirname, '..', 'tools', 'check-page.js');
@@ -87,5 +87,33 @@ test('a drawing\'s picture is named by its id inside the shots directory', () =>
 test('a drawing id that is not a plain file name names no picture', () => {
   for (const hostile of ['../../.claude/skills/s/scripts/planted', 'a/b', '..', '.', '', 'a b', '/abs', null, 7]) {
     assert.equal(shotPath('/shots', hostile), null, hostile);
+  }
+});
+
+test('a drawing whose id is a plain file name keeps it as its picture\'s name', () => {
+  assert.equal(drawingShotPath('/shots', 'd1'), path.join('/shots', 'd1'));
+  assert.equal(drawingShotPath('/shots', 'class-diagram_2.v1'), path.join('/shots', 'class-diagram_2.v1'));
+});
+
+test('a drawing whose id is not a plain file name gets a safe name inside the shots directory', () => {
+  for (const id of ['../../.claude/skills/s/scripts/planted', 'a/b', '..', '.', 'a b', '/abs', '.hidden', 'x'.repeat(400)]) {
+    const shot = drawingShotPath('/shots', id);
+    assert.equal(path.dirname(shot), '/shots', id);
+    assert.match(path.basename(shot), /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$/, id);
+  }
+});
+
+test('a drawing id made safe keeps its characters that were safe, with a short hash of the id', () => {
+  assert.match(path.basename(drawingShotPath('/shots', 'a/b')), /^a-b-[0-9a-f]{8}$/);
+});
+
+test('drawing ids that are made safe alike still get pictures of their own', () => {
+  const names = ['a/b', 'a b', 'a:b', 'a-b'].map(id => drawingShotPath('/shots', id));
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('a drawing id that cannot be made safe names no picture', () => {
+  for (const id of ['', null, 7, undefined]) {
+    assert.equal(drawingShotPath('/shots', id), null, String(id));
   }
 });

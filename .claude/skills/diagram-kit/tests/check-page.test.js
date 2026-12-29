@@ -59,15 +59,17 @@ test('the check can keep a picture of each diagram', needsChrome, () => {
   assert.ok(fs.statSync(path.join(shots, 'd1.png')).size > 1000);
 });
 
-test('a drawing whose id is not a plain file name is reported, and no picture is written for it', needsChrome, () => {
+test('a drawing whose id is not a plain file name gets its picture under a safe name in the shots directory', needsChrome, () => {
   const shots = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-kit-shots-')), 'shots');
   const { status, report } = checked(page(html => html.replaceAll('data-graph="d1"', 'data-graph="../escaped"')), '--shots', shots);
 
-  assert.equal(status, 1);
-  assert.equal(report.ok, false);
-  assert.deepEqual(report.refusedShots, ['../escaped']);
+  assert.equal(status, 0, JSON.stringify(report));
+  assert.equal(report.refusedShots, undefined);
   assert.equal(fs.existsSync(path.join(shots, '..', 'escaped.png')), false);
-  assert.deepEqual(fs.readdirSync(shots), []);
+  const [picture, ...others] = fs.readdirSync(shots);
+  assert.deepEqual(others, []);
+  assert.match(picture, /^---escaped-[0-9a-f]{8}\.png$/);
+  assert.ok(fs.statSync(path.join(shots, picture)).size > 1000);
 });
 
 const overwritten = html => html.replace(/(data-node="a"[^>]*><rect class="body"[^>]*\/>)(<text class="name"[^>]*>[^<]*<\/text>)/, '$1$2$2');

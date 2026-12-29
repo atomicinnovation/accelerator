@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { requiredChrome, headlessPage, shotPath } = require('../lib/browser.js');
+const { requiredChrome, headlessPage, drawingShotPath } = require('../lib/browser.js');
 const { DRAWING_CHECKS, SELF_DRAWN_CHECKS, TRACING_CHECK } = require('../lib/page-checks.js');
 
 const USAGE = 'usage: node tools/check-page.js PAGE.html [--shots DIR]';
@@ -37,9 +37,9 @@ async function main(argv) {
     if (options.shots) {
       fs.mkdirSync(options.shots, { recursive: true });
       for (const { id } of report.diagrams) {
-        const shot = shotPath(options.shots, id);
+        const shot = drawingShotPath(options.shots, id);
         if (!shot) { refusedShots.push(id); continue; }
-        const clip = await browser.evaluate(`(() => { const drawing = document.querySelector('svg.dk[data-graph="${id}"]'); const figure = document.getElementById('diagram-${id}') || drawing.closest('figure') || drawing; figure.scrollIntoView(); const r = figure.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 2 }; })()`);
+        const clip = await browser.evaluate(`(() => { const id = ${JSON.stringify(id)}; const drawing = document.querySelector('svg.dk[data-graph="' + CSS.escape(id) + '"]'); const figure = document.getElementById('diagram-' + id) || drawing.closest('figure') || drawing; figure.scrollIntoView(); const r = figure.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 2 }; })()`);
         const picture = await browser.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
         fs.writeFileSync(`${shot}.png`, Buffer.from(picture.result.data, 'base64'));
       }

@@ -1,4 +1,5 @@
 const { spawn, execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -65,4 +66,21 @@ function shotPath(directory, name) {
   return plain ? path.join(directory, name) : null;
 }
 
-module.exports = { chromePath, requiredChrome, headlessPage, shotPath };
+const UNSAFE_IN_A_FILE_NAME = /[^A-Za-z0-9_.-]/g;
+const LONGEST_SAFE_NAME = 100;
+const ID_HASH_LENGTH = 8;
+const SAFE_NAME_STEM_LENGTH = LONGEST_SAFE_NAME - ID_HASH_LENGTH - 1;
+
+function madeSafe(id) {
+  const stem = id.replace(UNSAFE_IN_A_FILE_NAME, '-').replace(/^\.+/, dots => '-'.repeat(dots.length));
+  const hash = crypto.createHash('sha256').update(id).digest('hex').slice(0, ID_HASH_LENGTH);
+  return `${stem.slice(0, SAFE_NAME_STEM_LENGTH)}-${hash}`;
+}
+
+function drawingShotPath(directory, id) {
+  if (typeof id !== 'string' || id === '') return null;
+  const keepsItsName = !id.startsWith('.') && id.length <= LONGEST_SAFE_NAME && shotPath(directory, id);
+  return keepsItsName || path.join(directory, madeSafe(id));
+}
+
+module.exports = { chromePath, requiredChrome, headlessPage, shotPath, drawingShotPath };
