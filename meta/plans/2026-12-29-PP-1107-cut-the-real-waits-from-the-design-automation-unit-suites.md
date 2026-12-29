@@ -1312,3 +1312,17 @@ added the test, so every commit passes ruff on its own.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';`
   - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';`
 - **Pinned by**: none
+
+### D20: The entry point's first launch need only outlast its load
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `ENTRY_POINT_FIRST_LAUNCH_MS` at 2000 ms
+- **Why**: the case tells the printed launch from the printed load, so the
+  first launch need only stay clear of a load the case pins at no fake
+  delay; 1000 ms leaves a mutation margin of `1000 − 50 − L`, L being the
+  real load under the full-concurrency lane, recorded in the notes.
+- **Cost**: a real load of 950 ms or more would let a swapped launch and
+  load pass the case.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `const ENTRY_POINT_FIRST_LAUNCH_MS = 1000;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon`

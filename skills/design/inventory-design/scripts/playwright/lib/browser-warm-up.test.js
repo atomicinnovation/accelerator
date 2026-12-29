@@ -29,7 +29,7 @@ import {
 
 const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
 const BLANK_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
-const ENTRY_POINT_FIRST_LAUNCH_MS = 2000;
+const ENTRY_POINT_FIRST_LAUNCH_MS = 1000;
 const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
 const REPORTED_COLD_START =
   /^design-automation: Chromium warm-up: cold start (\d+)ms \(playwright-core load (\d+)ms, launch (\d+)ms, page setup (\d+)ms\)$/m;
@@ -189,6 +189,7 @@ describe('the lane\'s warm-up entry point', { concurrency: true }, () => {
         env: {
           FAKE_PLAYWRIGHT_MARKER_DIR: markerDir,
           FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS: String(ENTRY_POINT_FIRST_LAUNCH_MS),
+          FAKE_PLAYWRIGHT_IMPORT_MS: '0',
         },
       });
       daemons = run.daemons;
