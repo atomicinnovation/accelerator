@@ -5,19 +5,19 @@ title: "Decode a Command's Streamed Output Across Invoke's Read Boundaries"
 date: "2026-12-29T17:11:27+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
-relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733"]
+relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T17:11:27+00:00"
+last_updated: "2026-12-29T17:25:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-1b79wn: Decode a Command's Streamed Output Across Invoke's Read Boundaries
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -30,8 +30,7 @@ reads turns into U+FFFD replacement characters. Every `context.run` in
 the `result.stdout`/`result.stderr` a task then parses. CI logs, and the
 baseline records read from them, carry damaged test names as a result. (The
 baseline records are the per-run test inventories PP-1014 and its follow-ups
-read from saved copies of CI job logs. A sealed copy is one whose content is
-pinned by a recorded digest, so it is never rewritten.)
+read from saved copies of CI job logs.)
 
 ## Context
 
@@ -104,17 +103,19 @@ Required behaviour:
 - The fix lives in one place that every task in the namespace gets, not
   in each call site.
 - The two workarounds' docstrings stop giving a reason that no longer
-  holds. `notices.py` `_generated` no longer cites invoke's chunked decode;
-  where it still gives a reason for reading a file, that reason holds once
-  the decode is fixed. `runner_reports.py` `runner_report` no longer blames
+  holds. `notices.py` `_generated` drops its paragraph on invoke's chunked
+  decode and gives no other reason for reading a file; the generators keep
+  writing to files. `runner_reports.py` `runner_report` no longer blames
   mise, and instead says that log copies saved before the fix carry U+FFFD
   in place of split glyphs. It keeps reading lines by their shape.
 
 Out of scope:
 
-- Correcting the damaged baseline inventory entry or any saved log copy.
-  That correction is recorded separately, alongside PP-1095's baseline
-  references work, and sealed copies stay read-only.
+- Correcting the damaged ubuntu entry in
+  `meta/measurements/PP-1014-baseline-inventory.md` or any saved log copy.
+  That correction is a separate change made alongside PP-1095's baseline
+  references work, and sealed copies (saved log copies pinned by a recorded
+  digest) stay read-only.
 - Editing PP-1045's merged record of the cause.
 - Invoke's decoding of a user's keyboard input on stdin
   (`Runner.handle_stdin`), which no task feeds multi-byte input through.
@@ -135,6 +136,9 @@ second.
   holds no U+FFFD.
 - [ ] Given the boundary input on stderr, when it runs through
   `context.run`, then `result.stderr` ends with `→` and holds no U+FFFD.
+- [ ] Given one command that writes 999 `a` then `→` on stdout and 999 `b`
+  then `→` on stderr, when it runs through `context.run`, then
+  `result.stdout` and `result.stderr` each end with `→` and hold no U+FFFD.
 - [ ] Given the boundary input run with `pty=True` and `fallback=False`, so
   that a real pty is used, when it runs, then `result.stdout` ends with `→`
   and holds no U+FFFD.
@@ -146,8 +150,9 @@ second.
   `context.run`, then `result.stdout` equals `bytes.decode("utf-8",
   "replace")` of those bytes.
 - [ ] Given a command that writes 999 ASCII bytes then `\xe2\x86` and
-  exits, when it runs through `context.run`, then `result.stdout` and the
-  text written to its `out_stream` are the 999 ASCII bytes followed by
+  exits, when it runs through `context.run`, on stdout, on stderr and with
+  `pty=True, fallback=False`, then the captured output and the text written
+  to the matching stream are in each case the 999 ASCII bytes followed by
   exactly one U+FFFD.
 - [ ] Given a task registered in `tasks.ns` that runs the boundary input
   with no runner argument, when invoke's `Program` runs that task over
@@ -158,12 +163,16 @@ second.
   as it does for the intact line.
 - [ ] Neither the `tasks/notices.py` `_generated` docstring nor the
   `tasks/shared/ci_timing/runner_reports.py` `runner_report` docstring
-  gives invoke's chunked decode or mise as a reason.
+  gives invoke's chunked decode or mise as a reason, and the
+  `runner_report` docstring says that log copies saved before the fix carry
+  U+FFFD in place of split glyphs.
 - [ ] Given the first `main` CI run after the fix merges, when the logs of
   both `test-unit` matrix legs (ubuntu and macOS) are fetched, then the
   `code-syntax.test.ts` line for `.hljs-diff-deleted → var(--tk-ddel)`
-  holds the `→` intact in each. Any other U+FFFD found there is recorded in
-  a separate work item, not held against this one.
+  holds the `→` intact in each. This corroborates the fix; the boundary
+  criteria above are the verification of record, since a given run need not
+  put that `→` on a read boundary. Any other U+FFFD found there is recorded
+  in a separate work item, not held against this one.
 
 ## Open Questions
 
@@ -175,9 +184,12 @@ second.
 - Blocks: none. Baseline inventory and CI-timing records taken from runs
   after the fix read undamaged test names, but no open item waits on that,
   and records taken from earlier runs keep their damage either way.
-- Independent of the correction of the damaged inventory entry, recorded
-  alongside PP-1095: that correction describes a saved pre-fix copy and
-  holds whatever this fix does.
+- The correction of the damaged ubuntu inventory entry, made alongside
+  PP-1095, holds whatever this fix does, since it describes a saved pre-fix
+  copy. The reverse matters for ordering: once this fix merges, post-fix
+  ubuntu runs name `.hljs-diff-deleted → var(--tk-ddel)` intact, so a
+  coverage check matching them against an uncorrected inventory would report
+  that test missing. The correction should land before or with this fix.
 - Coupled to invoke's `Runner.read_proc_output(reader)` and
   `read_chunk_size`, which are internals of the invoke 3.0.3 pin rather than
   a documented extension point. The boundary criteria are behaviour tests
@@ -189,8 +201,8 @@ second.
 - The streams' encoding is the one invoke already picks
   (`Runner.encoding`, UTF-8 on the CI runners and on macOS); the fix keeps
   that choice and only makes its decoding incremental.
-- No tool in the `test-unit` job emits U+FFFD in its own output, so its
-  absence from the post-merge log is a fair check of the fix. The three
+- The `→` in the pinned `code-syntax.test.ts` line comes only from the
+  Vitest test title, so its arriving intact reflects the decode. The three
   unit tests under `tests/unit/tasks/` that hold a `�` carry it in an
   assertion's expected value, not in a test name, so a passing run never
   prints it.
@@ -220,7 +232,7 @@ second.
 - Lowering `read_chunk_size` or raising it does not fix the defect; it only
   moves the boundary.
 - An incremental decoder holds back up to three bytes of an incomplete
-  character until the next read, so an echoed line can appear a few bytes
+  character until the next read, so streamed output can appear a few bytes
   later than today; it never holds a whole line back.
 - Python's UTF-8 decoder replaces a truncated sequence at the end of input
   with one U+FFFD (`b"\xe2\x86"` decodes to `"\ufffd"`), and the
