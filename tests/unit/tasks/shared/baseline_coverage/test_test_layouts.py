@@ -4,6 +4,7 @@ from tasks.shared.baseline_coverage.test_layouts import (
     CandidateTestFiles,
     LaneWithoutLayout,
     NoKnownLayout,
+    UnfitTestIdentity,
     repository_test_layouts,
 )
 from tasks.shared.ci_timing.baseline_inventory import escaped_field
@@ -62,6 +63,20 @@ def test_a_vitest_identity_names_its_file_under_the_frontend():
     assert _lookup(
         "test:unit:frontend", "src/a.test.ts > a suite > it::works"
     ) == CandidateTestFiles(("cli/visualiser/frontend/src/a.test.ts",))
+
+
+@pytest.mark.parametrize(
+    ("layout", "lane", "identity", "reason"),
+    [
+        ("pytest", "test:unit:tasks", "tests/test_a.py", "it holds no '::'"),
+        ("Vitest", "test:unit:frontend", "src/a.test.ts", "it holds no '>'"),
+    ],
+    ids=["pytest", "Vitest"],
+)
+def test_an_identity_with_no_separator_does_not_fit(
+    layout, lane, identity, reason
+):
+    assert _lookup(lane, identity) == UnfitTestIdentity(layout, lane, reason)
 
 
 @pytest.mark.parametrize("lane", LANES_WITH_NO_KNOWN_LAYOUT)

@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from pathlib import PurePosixPath
-from typing import Final
+from typing import Final, assert_never
 
 from tasks.shared.baseline_coverage.commit_history import CommitHistory
 from tasks.shared.baseline_coverage.errors import UnreadableNamedCommitError
@@ -13,6 +13,7 @@ from tasks.shared.baseline_coverage.test_layouts import (
     LaneWithoutLayout,
     TestFileLookup,
     TestLayouts,
+    UnfitTestIdentity,
 )
 from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
 from tasks.shared.ci_timing.baseline_inventory import (
@@ -187,14 +188,21 @@ def _test_file_rule(
                 f"shown to change the reference's test file; give the "
                 f"lane a test layout before recording its references"
             )
+        case UnfitTestIdentity(layout=layout, lane=lane, reason=reason):
+            return _not_changing_the_test_file(
+                f"the reference's identity does not fit the {layout} "
+                f"layout of {lane}: {reason}; correct the record"
+            )
         case CandidateTestFiles(paths=(path,)) if path not in changed:
             return _not_changing_the_test_file(
                 f"the recorded commit does not change {path}, the "
                 f"reference's test file; record the commit that removed or "
                 f"renamed the test"
             )
-        case _:
+        case CandidateTestFiles():
             return None
+        case _:
+            assert_never(lookup)
 
 
 def _is_ci_path(path: str) -> bool:

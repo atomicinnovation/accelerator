@@ -11,11 +11,19 @@ class CandidateTestFiles:
     paths: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class DoesNotFit:
+    reason: str
+
+
+type LayoutAnswer = CandidateTestFiles | DoesNotFit
+
+
 class TestLayout(Protocol):
     @property
     def name(self) -> str: ...
 
-    def candidate_files(self, identity: str) -> CandidateTestFiles: ...
+    def candidate_files(self, identity: str) -> LayoutAnswer: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +36,14 @@ class LaneWithoutLayout:
     lane: str
 
 
-type TestFileLookup = CandidateTestFiles | LaneWithoutLayout
+@dataclass(frozen=True, slots=True)
+class UnfitTestIdentity:
+    layout: str
+    lane: str
+    reason: str
+
+
+type TestFileLookup = CandidateTestFiles | LaneWithoutLayout | UnfitTestIdentity
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +56,10 @@ class TestLayouts:
         layout = self.by_lane.get(reference.leaf, NoKnownLayout())
         if isinstance(layout, NoKnownLayout):
             return LaneWithoutLayout(reference.leaf)
-        return layout.candidate_files(reference.test.name)
+        answer = layout.candidate_files(reference.test.name)
+        if isinstance(answer, DoesNotFit):
+            return UnfitTestIdentity(layout.name, reference.leaf, answer.reason)
+        return answer
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,8 +68,10 @@ class FileBeforeSeparator:
     root: str
     separator: str
 
-    def candidate_files(self, identity: str) -> CandidateTestFiles:
-        file, _, _ = identity.partition(self.separator)
+    def candidate_files(self, identity: str) -> LayoutAnswer:
+        file, separator, _ = identity.partition(self.separator)
+        if not separator:
+            return DoesNotFit(f"it holds no {self.separator.strip()!r}")
         return CandidateTestFiles((f"{self.root}{file}",))
 
 

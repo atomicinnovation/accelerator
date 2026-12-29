@@ -868,3 +868,37 @@ implementation began:
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_in_a_lane_with_no_known_layout_is_rejected_saying_so`
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_an_argument_in_a_lane_with_no_known_layout_is_still_accepted`
+
+### D5: Reject an identity that does not fit its lane's layout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read an identity with no separator as a file path, as
+  PP-1095's rule did
+- **Why**: such an identity names no test, so whatever file it seems to
+  name is a guess; the reason names the layout and what the identity
+  lacks, so the author knows to correct the record.
+- **Cost**: a runner that reported a bare file as a test would need a
+  layout of its own.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/test_layouts.py` —
+    `if isinstance(answer, DoesNotFit):`
+  - `tasks/shared/baseline_coverage/named_commits.py` —
+    `case UnfitTestIdentity(layout=layout, lane=lane, reason=reason):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_an_identity_with_no_separator_does_not_fit`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_record_whose_identity_does_not_fit_its_lanes_layout_is_rejected`
+
+### D6: Name every lookup outcome in the test-file rule
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep a catch-all case that accepts the record, as the
+  rule first had
+- **Why**: a catch-all accepts any outcome added to the lookup later, so a
+  forgotten case would let a record through unseen; an `assert_never` fails
+  the type check until the rule decides the new outcome.
+- **Cost**: each new lookup outcome needs its own case.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` —
+  `assert_never(lookup)`
+- **Pinned by**: the `build-system` type check

@@ -568,6 +568,27 @@ def test_a_record_in_a_lane_with_no_known_layout_is_rejected_saying_so(
     )
 
 
+def test_a_record_whose_identity_does_not_fit_its_lanes_layout_is_rejected(
+    repository,
+):
+    baseline = repository.commit({"tests/test_a.py": "a"}, "baseline")
+    removal = repository.commit({"tests/test_a.py": "b"}, "remove a test")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal, reference(f"{TASKS}|ubuntu|tests/test_a.py")),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        "the reference's identity does not fit the pytest layout of "
+        f"{TASKS}: it holds no '::'; correct the record"
+    )
+
+
 def test_an_argument_in_a_lane_with_no_known_layout_is_still_accepted(
     repository,
 ):

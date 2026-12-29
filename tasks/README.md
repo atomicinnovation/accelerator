@@ -1920,8 +1920,11 @@ layout takes the text before its first ` > `, under
 `cli/visualiser/frontend/`, and is used by `test:unit:frontend`. Every
 other lane has no known layout, and a record in one, or in a lane the
 table does not name, is rejected by "changes the test file" with a reason
-saying the lane has an unknown test layout. Each lane's layout is decided
-in `tasks/shared/baseline_coverage/test_layouts.py`.
+saying the lane has an unknown test layout. A record whose identity does
+not fit its lane's layout, such as a pytest identity with no `::`, is
+rejected by the same rule with a reason saying what the identity lacks.
+Each lane's layout is decided in
+`tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal
 or rename the check lists as missing, and records a reference that a CI
