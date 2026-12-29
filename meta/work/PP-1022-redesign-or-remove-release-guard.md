@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050", "work-item:PP-1096"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-29T13:05:00+00:00"
+last_updated: "2026-12-29T15:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -638,17 +638,27 @@ arms complete.
       decision of 2026-12-28 that three task regressions in untouched
       lanes are runner-speed noise; both savings above the falsifiers'
       lower bounds.
-- [ ] The experiment iteration and the pull-request comparison record,
+- [x] The experiment iteration and the pull-request comparison record,
       with run IDs, the median pull-request critical path and its job
       per class on both sides. In every judged class, no job under test
       has a candidate-side median at or above that of the slowest
       required job outside the jobs under test; if one does, the
       iteration's Decision records it, and the pull request, or after
       merge the iteration, waits on the user's dated decision.
-      Open: the experiment side is recorded (each run's critical path is
-      its gate job then the repetition under test); the pull-request
-      comparison waits for the next 8 qualifying pull-request runs after
-      the merge, none of which had run by 2026-12-28.
+      Met on 2026-12-29: the experiment side is recorded (each run's
+      critical path is its gate job then the repetition under test).
+      The pull-request comparison, in `release-guard-canary-ubuntu`'s
+      notes, records each run's critical path and its job on both
+      sides. The median path ends at the macOS unit tests on both sides
+      in ubuntu's fast class: 1272 s before, 1539 s after. In the slow
+      class it is 785 s before, ending at the macOS integration tests,
+      and 986.5 s over the 2 runs after, too thin to judge. In macOS's
+      one class, which is every run, it is 1115.5 s before and 1503.5 s
+      after, ending at the macOS unit tests on both sides. In the
+      judged classes `test-integration`'s after median stays below the
+      slowest required job outside it: ubuntu fast 260 s against
+      `Run unit tests (ubuntu-latest)`'s 847 s, and macOS 608 s against
+      `Run unit tests (macos-latest)`'s 1541 s.
 - [x] For each OS this item delivers a change on, a named post-change
       run shows each check the design note assigns to that OS running
       and passing on that OS's runner, or the design note records the
@@ -672,8 +682,15 @@ arms complete.
       (4 per OS, in `test_release.py` and `test_build.py`) among them
       since the entry was amended on 2026-12-28 on the user's decision
       (option A), and reports 312 missing references, none in the
-      release-guard lane or from PR #358, all removed or renamed by
-      ordinary commits since the baseline commit `5682cc35`. On the
+      release-guard lane or from PR #358, all dropped since the
+      baseline commit `5682cc35`. Corrected on 2026-12-29 (UTC), from
+      PP-1095's research: this note first said all 312 were removed or
+      renamed by ordinary commits. In fact 16 CI-change commits dropped
+      304 of them, 3 ordinary commits dropped 7, and 1, a
+      `test:unit:frontend` name, is a misread in the CI log. The
+      research is
+      `meta/research/codebase/2026-12-29-PP-1095-baseline-references-dropped-since-the-baseline.md`,
+      which lands with PP-1095's change. On the
       user's decision of 2026-12-28 (option A), PP-1095 records
       them or moves the baseline forward, so the tool can report
       `holds`. No pull-request run on a post-merge base had run yet.
@@ -703,17 +720,66 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open: waits for the 8 qualifying runs after merge and the
-      merge-to-prerelease comparison. The first three post-merge
-      prereleases, each judged against the 22 s falsifier on the
-      separately timed release-path work, do not fire it: prerelease 1
+      Open on the merge-to-prerelease comparison, which needs 8
+      qualifying `main` runs after the merge that each cut a prerelease,
+      and only 3 have so far. The first three post-merge prereleases,
+      each judged against the 22 s falsifier on the separately timed
+      release-path work, do not fire it: prerelease 1
       (`v1.24.0-pre.146`) read at most 15.6 s as defined, from
       block-buffered log lines (22.6 s measured as 5.6 was, a window
       that also holds work there before the change; see the ledger);
-      prerelease 2 (`v1.24.0-pre.147`), the first with the success
-      lines flushed and so timed exactly, took 5.6 s as defined (13.9 s
+      prerelease 2 (`v1.24.0-pre.147`), the first with the success lines
+      flushed and so timed exactly, took 5.6 s as defined (13.9 s
       measured as 5.6 was), and prerelease 3 (`v1.24.0-pre.148`) 4.6 s
       (12.9 s), every new release-path check passing in all three.
+
+      The pull-request comparison is recorded on 2026-12-29 in
+      `release-guard-canary-ubuntu`'s notes. On the user's decision 1
+      below, its before side is the fresh baseline rather than the 8
+      runs before merge this criterion names.
+      - 2026-12-29 (UTC): the user decided that the before side is the
+        12-run fresh baseline, with PR #358's own run 52288254054 left
+        out (option B). The user signed off on the result: "the change
+        clearly produces an improvement".
+      - The after side is the 8 qualifying runs 52356925128/2,
+        52357375576/4, 52378081926/4, 52395678104/2, 52405734124/2,
+        52500706311/1, 52506185380/5 and 52533816980/1.
+      - Ubuntu's fast class is judged: `test-integration` went from
+        340 s to 260 s, an 80 s saving inside the predicted 61.6 s to
+        95.6 s. Ubuntu's slow class is too thin, with 2 runs after.
+      - macOS is judged as one class: 787 s to 608 s, a 179 s saving
+        inside 10.6 s to about 258–262 s.
+      - Neither falsifier fires, and no job under test regresses.
+      - 2026-12-29 (UTC): the user decided that each regressed task is
+        checked against its test counts (option C), from the
+        regression analysis of that day. A rise explained by other pull
+        requests' test growth is not a shortfall. Nor is one explained
+        by contention or noise: `test:unit:frontend-licenses`,
+        `deps:install:docs-playwright`, and macOS's
+        `test:integration:hooks`, `test:integration:eval-fixtures` and
+        `test:integration:design-automation`. The ledger records each
+        task's cause.
+      - 2026-12-29 (UTC): the user decided that one shortfall is
+        recorded (option A): PR #358's slowdown of the existing
+        rust-cache rule tests in `test:unit:tasks`, about +45 s on
+        ubuntu and +67 s on macOS. The user declined its revert,
+        because the net effect is a large saving, about 80 s per run in
+        ubuntu's fast class and 179 s on macOS. Follow-up items for the
+        unit-test optimisations are being raised.
+      - 2026-12-29 (UTC): the user decided that four flagged macOS
+        tasks the regression analysis does not cover are noise
+        (option A): `test:e2e:visualiser`, `test:integration:visualiser`,
+        `test:unit:frontend` and `build:frontend`. Each has the same
+        test count on both sides, every after median lies inside the
+        before range, and no pull request in #359 to #366 touched them.
+      - 2026-12-29 (UTC): the user decided that #358's own 284 added
+        tests, about 21 s on ubuntu and 30 s on macOS in
+        `test:unit:tasks`, are covered by decision 2b too (option A):
+        a shortfall caused by #358, with the revert declined because
+        of the net saving. The shortfall is #358's two effects, the
+        slower existing rust-cache rule tests and the new tests.
+        PP-1106, "Parse each task module once in the rust-cache rule
+        analysis", is the follow-up that speeds up both.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
