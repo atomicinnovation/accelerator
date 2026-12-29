@@ -347,11 +347,11 @@ Refactor step: the code needs no comment. The decoder's name and
 
 #### Automated Verification:
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter "streamed_output"`
-- [ ] The whole tasks suite passes: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
+- [x] The new tests pass: `mise run test:unit:tasks --filter "streamed_output"`
+- [x] The whole tasks suite passes: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
 - [ ] Phase 1's CI is green on both the ubuntu and macOS `test-unit` legs
-- [ ] Each red step was seen failing for its stated reason, before its
+- [x] Each red step was seen failing for its stated reason, before its
   green:
   - the import
   - `"before ���"`
@@ -360,7 +360,7 @@ Refactor step: the code needs no comment. The decoder's name and
 
 #### Manual Verification:
 
-- [ ] `tasks/shared/streamed_output.py` holds no comment, and its docstrings
+- [x] `tasks/shared/streamed_output.py` holds no comment, and its docstrings
   state the guarantee
 
 ---
