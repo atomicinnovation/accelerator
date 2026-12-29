@@ -7,7 +7,8 @@ Terms are defined in `glossary.md`.
 A compaction is an automatic hand-over to the same session. The project's
 compaction hook (`{skill dir}/scripts/compact_hook.py`, installed at
 set-up; see `set-up-interview.md`) runs on the `SessionStart` event with
-matcher `compact`. It stays silent unless this session's id is the run's
+matcher `compact`, from a cwd inside the project, with the mise shims on
+`PATH`. It stays silent unless this session's id is the run's
 recorded `coordinator_session_id`, or, for a run that recorded none, the
 run's id appears in this session's transcript. When it matches, it tells
 the session the run id and run directory and to continue with

@@ -16,8 +16,6 @@ or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import os

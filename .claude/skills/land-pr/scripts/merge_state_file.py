@@ -10,8 +10,6 @@ line, the exit status is 1 and nothing is written. Without --into the
 merged JSON goes to stdout.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys

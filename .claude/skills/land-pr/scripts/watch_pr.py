@@ -20,8 +20,6 @@ Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import re

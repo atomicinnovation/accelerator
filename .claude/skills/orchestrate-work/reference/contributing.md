@@ -16,8 +16,11 @@
   request number, an `OWNER/NAME`) so they cannot be read as its options.
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
-- **Scripts** are Python 3 standard library, compatible with Python 3.9
-  (each scripted skill's `ruff.toml` holds them to it), written test-first.
+- **Scripts** are Python standard library, written test-first, and run on
+  the mise-declared Python, through the mise shim, from a cwd inside the
+  repository. No skill document runs `cd`. Keep each script's shebang
+  (`#!/usr/bin/env python3`) and call it directly, so the direct-call
+  `allowed-tools` rule matches.
 - **Run the script tests by hand before every commit that touches a
   script.** No repository test lane covers skills under `.claude/skills/`;
   CI runs only ruff over them. From the repository root:

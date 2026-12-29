@@ -10,8 +10,6 @@ waits register. --if-changed prints nothing when the summary matches the
 last one printed. --board also writes a static HTML board.
 """
 
-from __future__ import annotations
-
 import argparse
 import html
 import json

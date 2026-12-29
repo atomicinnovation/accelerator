@@ -75,7 +75,9 @@ only what it leaves open:
    }
    ```
 
-   Merge it into any existing `hooks` object; never replace one. Without
+   Merge it into any existing `hooks` object; never replace one. The hook
+   runs from the project directory and needs the mise shims on `PATH`, so
+   that `python3` resolves to the mise-declared Python. Without
    the hook, the user resumes after a compaction with `/orchestrate-work
    resume <run-id>`.
 11. **Hand-over weight** — the defaults (hand over at a weight of 40; each

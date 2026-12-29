@@ -10,8 +10,6 @@ its run id appears in the session's transcript. Otherwise prints nothing.
 Always exits 0.
 """
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
@@ -25,7 +23,7 @@ def open_runs(project: Path) -> list[tuple[Path, dict]]:
     for state_file in sorted((project / ORCHESTRATION).glob("*/state.json")):
         try:
             state = json.loads(state_file.read_text())
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             continue
         if "closed_at" not in state:
             found.append((state_file.parent, state))
