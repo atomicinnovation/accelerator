@@ -169,7 +169,81 @@ MALFORMED_INPUT = (
 )
 
 
+PLAIN_BASELINE = replace(
+    ALLOWED_BASELINE,
+    baseline=Invocation(command="python3 {root}/s/scripts/a.py x"),
+)
+
+
+def refused_command(name: str, command: str) -> GateCase:
+    return replace(
+        PLAIN_BASELINE,
+        name=name,
+        change=Change("command", command),
+        expect=Outcome.SILENT,
+    )
+
+
+SHELL_SYNTAX = {
+    ";": "a command separator ;",
+    "|": "a pipe",
+    "&": "a background &",
+    "&&": "an and-list",
+    "||": "an or-list",
+    "$": "a parameter substitution",
+    "`": "a backtick substitution",
+    ">": "an output redirection",
+    "<": "an input redirection",
+    "(": "an opening parenthesis",
+    ")": "a closing parenthesis",
+    "{": "an opening brace",
+    "}": "a closing brace",
+    "\\": "a backslash",
+    "\n": "a newline",
+    "\r": "a carriage return",
+    "\0": "a NUL",
+    "*": "a glob star",
+    "?": "a glob question mark",
+    "[": "an opening glob bracket",
+    "]": "a closing glob bracket",
+    "~": "a tilde",
+    "#": "a zsh extended glob #",
+    "^": "a zsh extended glob ^",
+}
+
+
+def shell_syntax_cases(syntax: str, name: str) -> tuple[GateCase, ...]:
+    return (
+        refused_command(
+            f"{name} as a bare word",
+            f"python3 {{root}}/s/scripts/a.py x {syntax}",
+        ),
+        refused_command(
+            f"{name} in single quotes",
+            f"python3 {{root}}/s/scripts/a.py 'x{syntax}'",
+        ),
+        refused_command(
+            f"{name} in double quotes",
+            f'python3 {{root}}/s/scripts/a.py "x{syntax}"',
+        ),
+    )
+
+
+PLAIN_COMMAND = (
+    *(
+        case
+        for syntax, name in SHELL_SYNTAX.items()
+        for case in shell_syntax_cases(syntax, name)
+    ),
+    refused(
+        "a trailing comment",
+        Change("command", "python3 {root}/s/scripts/a.py # note"),
+    ),
+)
+
+
 GROUPS: dict[str, tuple[GateCase, ...]] = {
     "malformed_input": MALFORMED_INPUT,
+    "plain_command": PLAIN_COMMAND,
     "skill_script_run": (ALLOWED_BASELINE,),
 }

@@ -4,6 +4,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
+
 
 @dataclass(frozen=True)
 class Project:
@@ -53,6 +55,17 @@ class HookPayload:
         return self.tool_name == "Bash"
 
 
+@dataclass(frozen=True)
+class PlainCommand:
+    words: tuple[str, ...]
+
+    @classmethod
+    def parse(cls, command: str) -> PlainCommand | None:
+        if not SHELL_SYNTAX.isdisjoint(command):
+            return None
+        return cls(words=tuple(command.split()))
+
+
 def allow_decision(script: str) -> str:
     return json.dumps(
         {
@@ -72,7 +85,10 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     project = Project.from_environment(environment)
     if payload is None or project is None or not payload.is_bash_command:
         return None
-    script = payload.command.split()[1]
+    command = PlainCommand.parse(payload.command)
+    if command is None:
+        return None
+    script = command.words[1]
     if not project.vouches_for(script):
         return None
     return allow_decision(script)
