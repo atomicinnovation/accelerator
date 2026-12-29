@@ -123,7 +123,7 @@ class SkillScriptRun:
         script, *arguments = rest
         return cls(form=form, script=script, arguments=tuple(arguments))
 
-    def reaches_protected_tree(self, tree: ProtectedTree, cwd: Path) -> bool:
+    def has_a_hazardous_argument(self, tree: ProtectedTree, cwd: Path) -> bool:
         for value in self.argument_values():
             resolved = resolved_against(cwd, value)
             if tree.contains(resolved) or tree.is_named_in(value, resolved):
@@ -140,17 +140,47 @@ class SkillScriptRun:
         )
 
 
-def judged_values(word: str) -> list[str]:
-    values = [word]
-    if "=" in word:
-        values.append(word.partition("=")[2])
-    if is_short_option(word):
-        values.extend(word[start:] for start in range(2, len(word) + 1))
-    if "/" in word and not word.startswith("/"):
-        values.append(word[word.index("/") :])
-    if LIST_SEPARATORS.intersection(word):
-        values.extend(word.replace(",", ":").split(":"))
-    return values
+def judged_values(word: str) -> set[str]:
+    judged: set[str] = set()
+    pending = [word]
+    while pending:
+        value = pending.pop()
+        if value not in judged:
+            judged.add(value)
+            pending.extend(readings_of(value))
+    return judged
+
+
+def readings_of(value: str) -> list[str]:
+    return [
+        *value_after_equals(value),
+        *attached_short_option_values(value),
+        *path_from_first_separator(value),
+        *list_pieces(value),
+    ]
+
+
+def value_after_equals(value: str) -> list[str]:
+    _, equals, rest = value.partition("=")
+    return [rest] if equals else []
+
+
+def attached_short_option_values(value: str) -> list[str]:
+    if not is_short_option(value):
+        return []
+    return [value[start:] for start in range(2, len(value) + 1)]
+
+
+def path_from_first_separator(value: str) -> list[str]:
+    if "/" not in value or value.startswith("/"):
+        return []
+    return [value[value.index("/") :]]
+
+
+def list_pieces(value: str) -> list[str]:
+    if not LIST_SEPARATORS.intersection(value):
+        return []
+    return value.replace(",", ":").split(":")
 
 
 def is_short_option(word: str) -> bool:
@@ -277,7 +307,7 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
     run = SkillScriptRun.from_words(command.words)
     if run is None or not project.vouches_for(run):
         return None
-    if run.reaches_protected_tree(ProtectedTree.of(project), payload.cwd):
+    if run.has_a_hazardous_argument(ProtectedTree.of(project), payload.cwd):
         return None
     return allow_decision(run)
 

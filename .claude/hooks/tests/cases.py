@@ -902,6 +902,9 @@ SPLIT_VALUES = {
     "k:.claude/x:b": "a middle : piece",
     "1,.claude/x,2": "a middle , piece",
     "a:.claude/x,b": "a piece between : and ,",
+    "--out=.claude,x": "the leading list piece of the value after --out=",
+    "--out=.claude:x": "the leading : piece of the value after --out=",
+    "-o.claude,x": "the leading list piece of a short option's value",
 }
 
 
@@ -935,6 +938,18 @@ CLAUDE_DIRECTORY_IN_A_VALUE = (
         LIST_OUTSIDE,
         "a leading list piece through a symlink to .claude",
         "link,b",
+    ),
+    refused_arguments(
+        LIST_OUTSIDE,
+        "the leading list piece of an --out= value through a symlink to "
+        ".claude",
+        "--out=link,b",
+    ),
+    refused_arguments(
+        LIST_OUTSIDE,
+        "the leading list piece of a short option's value through a symlink "
+        "to .claude",
+        "-olink,b",
     ),
 )
 
@@ -1051,7 +1066,40 @@ SELF_RUNNING_FILES = (
 )
 
 
+def run_directly_with(arguments: str) -> str:
+    return f"{{root}}/s/bin/a {arguments}"
+
+
+DIRECT_RUN_WITH_ARGUMENTS = GateCase(
+    name="a skill's own executable runs directly with an argument outside "
+    ".claude",
+    layout=(*DIRECT_LAYOUT, LINK_TO_CLAUDE),
+    baseline=Invocation(command=run_directly_with("--out={project}/meta/x")),
+    expect=Outcome.ALLOWED,
+)
+
+
+DIRECT_RUN_ARGUMENTS = (
+    DIRECT_RUN_WITH_ARGUMENTS,
+    *(
+        refused_from(
+            DIRECT_RUN_WITH_ARGUMENTS,
+            f"a direct run whose argument {name}",
+            Change("command", run_directly_with(arguments)),
+        )
+        for arguments, name in {
+            "--out={project}/.claude/skills/s/scripts/planted.py": (
+                "names a path inside .claude"
+            ),
+            "--out={project}/link/x": "reaches .claude through a symlink",
+            "--out={project}/out/x.pth": "names a self-running file",
+        }.items()
+    ),
+)
+
+
 PROTECTED_TREE_ARGUMENTS = (
+    *DIRECT_RUN_ARGUMENTS,
     *CLAUDE_DIRECTORY_NAMED,
     *CLAUDE_DIRECTORY_RESOLVED,
     *PROTECTED_TREE_IDENTITY,

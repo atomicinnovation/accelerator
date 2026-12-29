@@ -2079,7 +2079,7 @@ written; the numbered entries after them are kept by implement-plan.
   `file://` URLs), or any `:` or `,` list piece, the first included.
 - **Cost**: an argument such as `-x.claude` or `k:.git/config` that a
   script would never treat as a path still prompts.
-- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def judged_values(word: str) -> list[str]:`
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def judged_values(word: str) -> set[str]:`
 - **Pinned by**:
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a=.claude/x=b names .claude in the value after the first =]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[-vo.claude/x names .claude in a clustered short option's attached value]`
@@ -2187,8 +2187,7 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: a drawing whose id holds any other character gets no picture,
   and its page fails the check.
 - **Enforced at**:
-  - `.claude/skills/diagram-kit/tools/check-page.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
-  - `.claude/skills/explore-pr/scripts/smoke.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
+  - `.claude/skills/diagram-kit/lib/browser.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`, shared by `check-page.js` and `smoke.js`
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::a drawing id that is not a plain file name names no picture`
   - `.claude/skills/explore-pr/tests/smoke-options.test.js::a route built from a hostile chapter id names no picture`
