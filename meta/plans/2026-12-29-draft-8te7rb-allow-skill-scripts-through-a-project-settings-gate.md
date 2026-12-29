@@ -407,8 +407,8 @@ interpreters:
 - `tool_input.command` missing or not a string;
 - `cwd` missing, not a string, empty, or relative (`.`);
 - `cwd` holding a NUL byte, with a baseline that has the relative argument
-  `x`. The identity walk's `Path.stat()` raises `ValueError` on both
-  interpreters, and that reaches the catch-all;
+  `x`. `os.path.realpath` raises `ValueError` on the embedded NUL under
+  both interpreters, and that reaches the catch-all;
 - `CLAUDE_PROJECT_DIR` unset, empty, relative, or naming a directory that
   does not exist;
 - with an allowed payload, an extra command-line argument naming another
@@ -611,7 +611,9 @@ The judged values of an argument word are:
   single `-` followed by a character other than `-`;
 - the part from the first `/`, for a word containing `/` that does not start
   with it. This covers clustered short options, `key:/path` lists and
-  `file://` URLs.
+  `file://` URLs;
+- each segment after a `:` or `,`, for a word containing either, so that
+  `key:.claude/x` and `1,.claude/x` are judged.
 
 Allowed, with `cwd` the project:
 
@@ -634,6 +636,13 @@ Silent, each a single change to an allowed case:
 - `--out=<project>/.claude/x` and `key=<project>/.claude/x`;
 - `a=b=<project>/.claude/x`;
 - `-o<project>/.claude/x` and `-vo<project>/.claude/x`;
+- with `cwd` the project and an allowed `--out=out/x` baseline, the cases
+  that only one rule refuses:
+  - `--out=.claude/x` pins the value after `=`;
+  - `-o.claude/x` pins the short-option tail;
+  - `--out=link/x`, where `link` points to `.claude`, pins identity
+    through the `=` value;
+  - `key:.claude/x` and `1,.claude/x` pin the `:` and `,` segments;
 - `-vo<project>/link/x`, where `link` points to `.claude`, which is
   refused through the suffix from the first `/`;
 - a positional `<project>/.claude/skills/s/scripts/p=q.py`;
@@ -785,8 +794,8 @@ wrapped at 80 columns:
 >   own `scripts/`, `bin/` and `tools/` files run without a prompt in every
 >   turn and subagent, so a skill script must never pass its arguments to a
 >   shell, to `eval`, or to a subprocess built from a string, and must never
->   load or run code or an executable from a path named by its arguments.
->   It must never write under
+>   load code into its own runtime from, or run an executable at, a path
+>   named by its arguments. It must never write under
 >   `.claude/` to a path taken from its arguments, or into any skill's
 >   `scripts/`, `bin/` or `tools/` folder. The gate needs `python3` 3.9 or
 >   later on `PATH`; without it, Bash calls simply prompt.
@@ -836,7 +845,13 @@ using ripgrep's own globbing:
   - write under `.claude/` to a path taken from an argument;
   - write into a `scripts/`, `bin/` or `tools/` folder;
   - pass an argument to a shell;
-  - load or run code, or an executable, from a path named by an argument.
+  - load code into its own runtime (Python import or `exec`, Node `require`
+    or `import`) from a path named by an argument;
+  - run an executable at a path named by an argument.
+
+  Opening an argument-named page in sandboxed headless Chrome, as
+  `check-page.js` and `smoke.js` do through `Page.navigate`, is allowed and
+  listed as a residual risk.
 
   Fix any other breach test-first in the same way as `--chrome`.
 
@@ -968,6 +983,11 @@ The plan applies each recommendation.
   and subagent. The user's recorded option C accepts this.
 - A file swapped between the gate's check and the exec is an accepted risk,
   as in the work item.
+- `check-page.js` and `smoke.js` open an argument-named HTML page in
+  headless Chrome. A page placed outside `.claude/` (for example an
+  attacker PR's file that `export_trees.py` writes under `.accelerator/tmp/`)
+  then runs its JavaScript in Chrome's sandbox, unprompted. That allows
+  network beacons. `file://` origin isolation limits file reads.
 
 ## Testing Strategy
 

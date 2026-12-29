@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-29-draft-8te7rb-allow-skill-scripts-through-a-project-settings-gate"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "security", "standards", "portability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["permissions", "skills", "hooks", "security"]
-last_updated: "2026-12-29T01:05:00+00:00"
+last_updated: "2026-12-29T01:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -409,3 +409,38 @@ the review found a second sink. Both are addressed in the plan:
 - every minor finding above is applied.
 
 A third pass follows.
+
+## Re-Review (Pass 3) — 2026-12-29
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+- 🔴 **Security / Correctness**: The judged values dropped the whole word.
+  Resolved. The `a=/..` and `p=q.py` positionals pin the whole-word rule.
+- 🔴 **Security**: `diagram.js --notations` loaded code from an
+  argument-named path. Resolved. The flag is removed, and the rule and audit
+  now cover code loading.
+- 🟡 **Test Coverage**: No test pinned the casefold and resolved-path
+  component rules. Resolved, through the `.CLAUDE` case (Ubuntu) and the
+  dangling-symlink case.
+- 🔵 All other pass-2 minor findings are resolved. The NUL mechanism was
+  partially resolved and is now fixed.
+
+### New Issues Introduced
+- 🟡 **Test Coverage**: No test demanded the `=`-value or short-option-tail
+  rule. Addressed: relative `--out=.claude/x`, `-o.claude/x`,
+  `--out=link/x`, `key:.claude/x` and `1,.claude/x` cases now pin each rule.
+- 🟡 **Correctness**: The widened rule contradicted `check-page.js` and
+  `smoke.js`, which open argument-named pages in headless Chrome. Addressed:
+  the rule is scoped to code loaded into the script's own runtime and to
+  executables. The sandboxed page load is recorded as a residual risk.
+- 🔵 **Security**: Relative values after `:` or `,` were not judged.
+  Addressed: these segments are now judged values.
+- 🔵 **Correctness**: The NUL mechanism was described two ways. Addressed:
+  there is now one mechanism, `os.path.realpath`'s `ValueError`.
+
+### Assessment
+No critical findings remain and no working bypass was found. The two major
+findings were below the REVISE threshold, and both have been applied to the
+plan. The plan is acceptable for implementation, subject to the user's
+answers to the passed-back questions Q1 to Q6.
