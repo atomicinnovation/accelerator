@@ -776,7 +776,7 @@ commit) is still to be taken: it needs the commit pushed.
 
 ### Phase 2: `daemon-lifetime` split
 
-Measured on `201c0600` ("Split daemon-lifetime's describes into suite
+Measured on `33b96b25` ("Split daemon-lifetime's describes into suite
 files of their own"), same machine and procedure as the baseline, each
 timing started at a one-minute load below 16; the suite runs started and
 ended at loads of 2.7 to 12.7.
@@ -821,7 +821,7 @@ only lines of the old file not found verbatim in the four new files are
 `daemon-latest-request-record.test.js`.
 
 The contention evidence (at least 2 CI `test-unit` jobs per OS on
-`201c0600`) needs the commits pushed and is still to be taken.
+`33b96b25`) needs the commits pushed and is still to be taken.
 
 (Still to fill in: Mutation runs; measurements from Phase 3 on;
 Final-code runs; CI comparison.)
@@ -983,3 +983,35 @@ discovers, computed from the discovered list rather than written down.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js` — `const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';`
 - **Pinned by**: none
+
+### D10: Keep the suite-floor test's name past the line width
+
+- **Decided in**: implementation
+- **Status**: superseded by D11
+- **Alternatives**:
+  - shorten the name to fit 80 columns
+  - give the test a parameter it does not need so its signature wraps
+- **Why**: the user's decision names the test, and the plan and its log
+  pin it by that name; a bare `def` line with no parameters cannot wrap.
+- **Cost**: one `# noqa: E501` on the test's signature.
+- **Enforced at**: `tests/unit/tasks/test_cargo_and_node_lanes.py` — `suite_floor_counts_every_suite_in_the_tree():  # noqa: E501`
+- **Pinned by**: none: a lint exemption
+
+### D11: Shorten the suite-floor test's name to fit the line width
+
+2026-12-29: the coordinator decided not to introduce the codebase's first
+`# noqa: E501`: the suite-floor test is renamed
+`test_the_unit_design_automation_suite_floor_counts_every_suite_file`, its
+signature fits 80 columns, and the fix is folded into the commit that
+added the test, so every commit passes ruff on its own.
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D10
+- **Alternatives**: keep the user's name with a `# noqa: E501` (D10)
+- **Why**: no line in the codebase is exempt from the line width; the
+  shorter name keeps the meaning, the floor counting every suite file.
+- **Cost**: the user's decision in D5 and in the work item names the test
+  by its earlier name.
+- **Enforced at**: `tests/unit/tasks/test_cargo_and_node_lanes.py` — `def test_the_unit_design_automation_suite_floor_counts_every_suite_file():`
+- **Pinned by**: none: a naming record
