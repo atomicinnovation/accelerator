@@ -1558,6 +1558,81 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     shows (the Node.js 20 deprecation for `actions/download-artifact`,
     npm's engine warnings and vite's chunk-size notice); the job's
     annotations step printed none.
+- Post-merge, prerelease 2 of 3 (2026-12-29, UTC): PR #363 merged as
+  `53b6f803`; its `main` run 52413245303 reached `prerelease` on
+  attempt 1, and job 162143519568, "Create prerelease", succeeded
+  (00:38:45–01:18:44), cutting `v1.24.0-pre.147`. It is the first
+  prerelease to print the success lines with `flush=True`. Read from
+  its log:
+  - the cross-compiled canary scan printed `test-loopback scan: sees
+    the canary's marker on <triple>` for all four triples, at
+    00:54:14.011 (`aarch64-apple-darwin`), 00:57:31.090
+    (`x86_64-apple-darwin`), 01:01:36.152
+    (`aarch64-unknown-linux-musl`) and 01:05:27.195
+    (`x86_64-unknown-linux-musl`), each after its triple's shipped
+    cross-compile; the canary builds compiled the seam and canary
+    afresh, their `Finished` lines reporting 1.03, 0.66, 1.30 and
+    0.83 s;
+  - `assert_staged_launchers_built_from` passed silently, the
+    build-stamp checks after it running;
+  - the host launcher check printed `build stamp:
+    accelerator-darwin-arm64 reports 2026-12-29T00:51:32.274928000Z`,
+    inside that triple's shipped cross-compile (00:50:41–00:54:10), at
+    01:05:27.498, and the four-launcher check `build stamp: all 4
+    staged launchers in window` at 01:05:28.845;
+  - the timings are exact: each scan line lands 21–69 ms after its
+    canary's own cargo cache guard lines and 2.7–3.4 s before the next
+    triple's first `Compiling` line, the two launcher lines carry
+    timestamps of their own, and the 6.7 s of pre-existing work after
+    them (`_assert_assembled_matches_pins`, the debug archives and the
+    notices) now lies outside the window, where in prerelease 1 it sat
+    inside the last flush. The as-defined reading still omits each
+    canary command's start-up before its first `Compiling` line, which
+    shares a silent 1.6–2.4 s gap with the shipped binaries' staging
+    checks; the canary's `Finished` duration covers its start-up only
+    in part;
+  - the separately timed work, read as defined: 3.82 s of canary
+    builds, then 0.02, 0.05, 0.07 and 0.03 s to the scan lines and
+    1.65 s from the last scan to the four-launcher line, 5.6 s in all,
+    **under** the 22 s bound, so the falsifier does not fire on this
+    prerelease. Measured as 5.6 was, from each shipped build's
+    `Finished` line to the scan's line, it is 3.13, 2.26, 3.52 and
+    3.34 s, 13.9 s with the launcher lines, also under the bound.
+    Against prerelease 1 the as-defined reading fell by 10.0 s (15.6 →
+    5.6 s) and the 5.6-style one by 8.7 s (22.6 → 13.9 s), nearly all
+    of it the buffering prerelease 1's timestamps carried; the canary
+    builds themselves rose by 1.3 s (2.52 → 3.82 s);
+  - the time from each shipped launcher cross-compile's `Finished`
+    line to the next shipped build's first line or the task's end, the
+    window read against `v1.24.0-pre.145`, is 29.7 s (6.52, 4.98,
+    6.53, 11.68 s), against 22.9 s in prerelease 1 and 20.5 s in
+    `v1.24.0-pre.145`. The 30% rise over prerelease 1 matches the
+    whole task's (1443 s against 1111 s) and lies mostly in the
+    pre-existing cargo start-ups and staging, the new work's exact
+    reading being 5.6 s, so it reads as a slower job rather than a
+    cost of the change;
+  - `prerelease:prepare`'s step took 24 min 18 s (1458 s; mise's
+    `Finished in 1443.07s` for the task), against 18 min 41 s in
+    prerelease 1 and 21 min 01 s and 20 min 21 s in the warm
+    prereleases before the merge (`v1.24.0-pre.145`,
+    `v1.24.0-pre.143`). The 332 s rise over prerelease 1 is in the
+    shipped builds: the four CLI cross-compiles took 867 s against
+    632 s and the four server cross-compiles 482 s against 404 s,
+    313 s together, with the same 256 `Compiling` lines and no
+    third-party crate compiled; the speed probe read all-core 0.688 s
+    (0.674 s in prerelease 1), single-core 0.101 s (0.114 s) and
+    memory 0.085 s (0.070 s). It is the slowest warm prerelease since
+    the merge, still far under the 72.0-minute median the prediction
+    was set against, and not attributable to the change;
+  - rust-cache restored `…-prerelease-Darwin-arm64-3eccf5f7-5c4b350f`
+    as a full match (`ACCELERATOR_RUST_CACHE_HIT=true`), the entry
+    prerelease 1 saved, and its post step reported `Cache up-to-date.`;
+    the cargo cache guard found 2 entries on `main` under the prefix,
+    against 1 in prerelease 1;
+  - no warning beyond those prerelease 1 shows (the Node.js 20
+    deprecation for `actions/download-artifact`, npm's engine warnings,
+    vite's chunk-size notice and the same Python and Node deprecation
+    lines); the job's annotations step printed none.
 - Post-merge, the prerelease's `_assert_no_test_loopback` set
   (2026-12-28, UTC): the last prerelease before the merge,
   `v1.24.0-pre.145` (run 52238986961/2, job 161633981128), and the

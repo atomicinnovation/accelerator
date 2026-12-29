@@ -2504,6 +2504,22 @@ first run.
         cache) and 1221 s in the three prereleases before the merge.
         Recorded in `release-guard-canary-ubuntu`'s notes in the
         ledger.
+      - Prerelease 2 of 3 (2026-12-29): PR #363 merged as `53b6f803`;
+        `main` run 52413245303, attempt 1, job 162143519568 "Create
+        prerelease" succeeded, cutting `v1.24.0-pre.147`. Its log shows
+        the canary scan seeing the marker on all four triples, the host
+        launcher check (`accelerator-darwin-arm64 reports
+        2026-12-29T00:51:32.274928000Z`) and the four-launcher check
+        passing, and `assert_staged_launchers_built_from` passing
+        silently. The success lines are flushed, so the timings are
+        exact: the separately timed work, read as defined, is 5.6 s,
+        under the 22 s bound; measured as 5.6 was it is 13.9 s. Both
+        fell from prerelease 1 (15.6 and 22.6 s) by the buffering its
+        timestamps carried; the canary builds rose by 1.3 s.
+        `prerelease:prepare` took 1458 s against 1121 s in prerelease 1,
+        the rise in the shipped cross-compiles, not the new work.
+        Recorded in `release-guard-canary-ubuntu`'s notes in the
+        ledger.
       - The asset scan (2026-12-28): `v1.24.0-pre.145` and
         `v1.24.0-pre.146` attach the same 135 assets, both scan
         `_CLI_RELEASE_BINARIES` on all four triples, and none of either
@@ -2525,7 +2541,7 @@ first run.
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
-      - Open: prereleases 2 and 3 against the 22 s falsifier, the
+      - Open: prerelease 3 against the 22 s falsifier, the
         pull-request comparison over the next 8 qualifying runs, and
         the merge-to-prerelease comparison.
 

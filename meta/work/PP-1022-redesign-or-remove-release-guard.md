@@ -708,8 +708,11 @@ arms complete.
       falsifier on the separately timed release-path work; prerelease 1
       (`v1.24.0-pre.146`) took 15.6 s, read as defined from
       block-buffered log lines (22.6 s measured as 5.6 was, a window
-      that also holds work there before the change; see the ledger),
-      and 2 and 3, with the success lines flushed, are to come.
+      that also holds work there before the change; see the ledger);
+      prerelease 2 (`v1.24.0-pre.147`), the first with the success
+      lines flushed and so timed exactly, took 5.6 s as defined (13.9 s
+      measured as 5.6 was), under the bound, every new release-path
+      check passing; prerelease 3 is to come.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
