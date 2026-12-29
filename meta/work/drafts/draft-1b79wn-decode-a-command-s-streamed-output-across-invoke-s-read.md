@@ -112,8 +112,10 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given a command that prints 999 ASCII bytes then `→` on stdout, when
-  a task runs it through `context.run` with its output captured, then
+- [ ] Given a command that writes, in one write, 999 ASCII bytes then `→`
+  on stdout, so that the `→` straddles invoke's first 1000-byte read and its
+  second, when a task runs it through `context.run` with its output
+  captured, then
   `result.stdout` ends with `→` and holds no U+FFFD.
 - [ ] Given the same command, when a task runs it through `context.run`
   with its output echoed, then the echoed text holds `→` and no U+FFFD.
@@ -134,9 +136,9 @@ Out of scope:
   `tasks/shared/ci_timing/runner_reports.py` `runner_report` no longer give
   invoke's chunked decode or mise as a reason, and `runner_report` still
   reads a line by its shape.
-- [ ] Given the first `main` CI run after the fix merges, when the ubuntu
-  `test-unit` job's log is fetched, then it holds no `EF BF BD` byte
-  sequence.
+- [ ] Given the first `main` CI run after the fix merges, when the log of
+  each `test-unit` matrix leg (ubuntu and macOS) is fetched, then neither
+  holds an `EF BF BD` byte sequence.
 
 ## Open Questions
 
@@ -153,7 +155,20 @@ Out of scope:
   (`Runner.encoding`, UTF-8 on the CI runners and on macOS); the fix keeps
   that choice and only makes its decoding incremental.
 - No tool in the `test-unit` job emits U+FFFD in its own output, so its
-  absence from the post-merge log is a fair check of the fix.
+  absence from the post-merge log is a fair check of the fix. The three
+  unit tests under `tests/unit/tasks/` that hold a `�` carry it in an
+  assertion's expected value, not in a test name, so a passing run never
+  prints it.
+- Every task reaches commands through the `Context` invoke builds from
+  `tasks.ns`: no module in `tasks/` calls `invoke.run`, builds its own
+  `Context()` or constructs a runner, so configuring the runner on the root
+  collection covers every call site.
+- The defect reproduces deterministically: a one-write command of 999 ASCII
+  bytes then `→` yields `a\ufffd\ufffd\ufffd` at the end of
+  `result.stdout` under invoke 3.0.3, both with and without a pty, and a
+  `Local` subclass with an incremental decoder, registered through
+  `Collection.configure({"runners": {"local": ...}})`, yields `→`
+  (probed by hand while stress-testing).
 
 ## Technical Notes
 
@@ -167,6 +182,13 @@ Out of scope:
   stdout and stderr apart.
 - Lowering `read_chunk_size` or raising it does not fix the defect; it only
   moves the boundary.
+- An incremental decoder holds back up to three bytes of an incomplete
+  character until the next read, so an echoed line can appear a few bytes
+  later than today; it never holds a whole line back.
+- Python's UTF-8 decoder replaces a truncated sequence at the end of input
+  with one U+FFFD (`b"\xe2\x86"` decodes to `"\ufffd"`), and the
+  incremental decoder flushed with `final=True` does the same, which is what
+  the end-of-stream criterion pins.
 
 ## Drafting Notes
 
