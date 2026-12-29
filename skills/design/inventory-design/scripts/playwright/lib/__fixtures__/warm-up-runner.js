@@ -11,6 +11,7 @@ export const FOLLOWING_TEST_DEADLINE_MS = PER_PROCESS_LOAD_MS + DAEMON_START_UP_
 export const SLOW_FIRST_LAUNCH_MS = FOLLOWING_TEST_DEADLINE_MS + CONTENTION_ALLOWANCE_MS;
 export const WARM_UP_DEADLINE_MS = PER_PROCESS_LOAD_MS + SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS;
 export const CASE_TIMEOUT_MS = WARM_UP_DEADLINE_MS + FOLLOWING_TEST_DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;
+export const SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS = CONTENTION_ALLOWANCE_MS + TIMER_GRANULARITY_MS;
 
 const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
 
@@ -43,6 +44,10 @@ export function onARunnerWhoseFirstLaunchIsSlow(exercise) {
 
 export function onARunnerThatPaysOnlyItsLoad(exercise) {
   return onARunner({ firstLaunchMs: 0, importMs: PER_PROCESS_LOAD_MS }, exercise);
+}
+
+export function onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne(exercise) {
+  return onARunner({ firstLaunchMs: SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS, importMs: 0 }, exercise);
 }
 
 export async function followingTest(resolveRuntime) {

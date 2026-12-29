@@ -1281,3 +1281,34 @@ added the test, so every commit passes ruff on its own.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export function onARunnerThatPaysOnlyItsLoad(exercise) {`
   - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::a warm-up does not spare the following test its own daemon's load of playwright-core`
+
+### D18: Tell the once-paid first launch from a contended fast one by the allowance alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the 12 s `SLOW_FIRST_LAUNCH_MS`, sized to outlast
+  the following test's deadline, which this case never runs
+- **Why**: the case need only tell the one slow launch from a fast launch
+  delayed by contention, so its first launch need only exceed
+  `CONTENTION_ALLOWANCE_MS` by the timer's granularity; no margin loses
+  any of its allowance, and the load it no longer pays was incidental.
+- **Cost**: a fast launch contended past 5 s would count as slow and fail
+  the case, the same allowance every other bound in these suites trusts.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export const SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS = CONTENTION_ALLOWANCE_MS + TIMER_GRANULARITY_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `describe('a runner whose first launch only just outlasts a contended fast one', { concurrency: true }, () => {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::the fake runner pays its slow first launch once, even when two daemons launch together`
+
+### D19: `browser-warm-up.test.js` and the fixture each keep their own token
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: export the token from the fixture
+- **Why**: as with D9: the fixture's token is the one `followingTest`
+  hands its supervision; the pair case supervises its own daemons, so
+  neither depends on the other's.
+- **Cost**: the same literal appears in two files.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';`
+- **Pinned by**: none

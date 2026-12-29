@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 
 import { warmUpBrowser, warmUpReport } from '../browser-warm-up.js';
 import { PHASES } from '../request-phase-diagnosis.js';
-import { DaemonDeadlinePassed, DaemonSupervisionFailure } from '../supervised-daemon.js';
+import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from '../supervised-daemon.js';
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
@@ -21,10 +21,14 @@ import {
   fakeBrowserRuntime,
   followingTest,
   onARunnerThatPaysOnlyItsLoad,
+  onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne,
   PER_PROCESS_LOAD_MS,
+  SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS,
   WARM_UP_DEADLINE_MS,
 } from './__fixtures__/warm-up-runner.js';
 
+const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
+const BLANK_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
 const ENTRY_POINT_FIRST_LAUNCH_MS = 2000;
 const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
 const REPORTED_COLD_START =
@@ -97,6 +101,30 @@ describe('a runner that pays only its playwright-core load', { concurrency: true
         atLeast(following.coldStart.loadMs, PER_PROCESS_LOAD_MS),
         `the following test reported ${JSON.stringify(following.coldStart)}`
       );
+    });
+  });
+});
+
+describe('a runner whose first launch only just outlasts a contended fast one', { concurrency: true }, () => {
+  test('the fake runner pays its slow first launch once, even when two daemons launch together', { timeout: CASE_TIMEOUT_MS }, async () => {
+    await onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne(async resolveRuntime => {
+      const coldStarts = [];
+      await superviseDaemons(
+        {
+          deadlineMs: WARM_UP_DEADLINE_MS,
+          token: TEST_TOKEN,
+          tmpPrefix: 'browser-warm-up-',
+          resolveRuntime,
+          onColdStart: coldStart => coldStarts.push(coldStart),
+        },
+        async daemons => {
+          const pair = await Promise.all([daemons.startDaemon(), daemons.startDaemon()]);
+          await Promise.all(pair.map(daemon => daemon.send(BLANK_PAGE)));
+        }
+      );
+
+      const slowLaunches = coldStarts.filter(({ launchMs }) => atLeast(launchMs, SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS));
+      assert.equal(slowLaunches.length, 1, JSON.stringify(coldStarts));
     });
   });
 });
