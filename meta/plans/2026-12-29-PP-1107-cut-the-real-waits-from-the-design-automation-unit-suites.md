@@ -295,16 +295,16 @@ constraint beside `_EXPECTED_DESIGN_AUTOMATION_SUITES`, test first.
 
 #### Automated Verification:
 
-- [ ] The argv tests fail before the flag and pass after:
+- [x] The argv tests fail before the flag and pass after:
       `mise run test:unit:tasks --filter design_automation`
-- [ ] The lane passes with 231 cases: `mise run test:unit:design-automation`
-- [ ] 20 consecutive local lane runs pass
-- [ ] `mise run build-system:check` exits 0
+- [x] The lane passes with 231 cases: `mise run test:unit:design-automation`
+- [x] 20 consecutive local lane runs pass
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
 - [ ] The contention evidence (≥2 CI `test-unit` jobs per OS) passes
-- [ ] Baseline, after-Phase-1 measurement and burst sizing are recorded
+- [x] Baseline, after-Phase-1 measurement and burst sizing are recorded
 
 ---
 
@@ -571,9 +571,192 @@ and the post-merge observation test it.
 
 ## Verification notes
 
-(Filled in during implementation: Baseline; Classification; Shared state;
-Mutation runs; Concurrency runs; per-phase measurements; Final-code runs;
-CI comparison.)
+### Baseline
+
+Measured 2026-12-29 on the 16-core Mac (`hw.ncpu` 16), node v22.23.4 from
+`mise`, with the plan's measurement procedure. The suites and the lane task
+measured are those of `main@origin` `77461975` (this work's base
+`c5a37b17` differs from it nowhere under `skills/design/` or
+`tasks/test/`). The machine is shared with other workspaces' runs, so each
+timing started only once the one-minute load average was below 16, and the
+load was recorded before and after it. The suite and lane timings started
+at loads of 4.1 to 15.9; three suite runs ended above 16 (16.9, 18.3,
+21.3), each within its suite's spread.
+
+| Suite, run alone (median of 3) | Real |
+|---|---|
+| daemon-lifetime | 19.92 s |
+| browser-warm-up | 19.34 s |
+| supervised-daemon | 17.73 s |
+| daemon | 10.36 s |
+| daemon-test-declaration | 8.48 s |
+| the other twelve | each ≤ 0.25 s |
+
+| Lane | Real / user / sys | Load before / after |
+|---|---|---|
+| `--test-concurrency=3` | 36.63 / 4.97 / 1.04 s | 10.0 / 6.8 |
+| `--test-concurrency=17` | 20.02 / 5.24 / 1.15 s | 6.8 / 6.0 |
+
+Both lane runs executed 231 cases, 231 passing, none skipped. The order of
+the slowest suites matches the research document's.
+
+The `--test-concurrency=17` TAP output is Requirement 1's TAP, kept at
+`meta/measurements/2026-12-29-PP-1107-baseline-lane-all.tap`. Its 47 cases
+of at least 1000 ms are the research document's 48 slow cases less
+`supervised-daemon`'s `:590` (560 ms in this run, 1094 ms in the
+research's); `:590` stays in the classification.
+
+20 repeated `mise run test:unit:design-automation` runs of the baseline
+lane task: 20 passed, median 20.56 s (20.48–22.18 s), each started at a
+load below 16 (3.9–15.5); run 4, the slowest at 22.18 s, ended at a load of 50.6.
+Locally the baseline lane already starts 15 suites at once, node's default
+of `os.availableParallelism() - 1` on 16 CPUs, so the local figure barely
+moves with the flag; the `--test-concurrency=3` lane is the runners'
+baseline.
+
+### Burst sizing
+
+Taken at the Phase 1 setting (every suite file at once; 17 suites), at
+loads of 5.4 to 6.0:
+
+- Peak live daemons of this workspace's executor, sampling `pgrep -f
+  '<playwright dir>/run.js daemon'` every 0.1 s while the lane ran: **29**.
+- One daemon's start-up and stop, user + sys of a probe that forks
+  `run.js daemon` as `withDaemon` does, waits for `server-info.json` and
+  stops it (median of 5): 0.07 s; with one warm command through the fake
+  playwright-core: 0.08 s; a bare `node` process: 0.01 s. Per daemon,
+  0.07 s is used, the probe's own node start included.
+- Start-up burst: 29 × 0.07 s = 2.03 CPU-seconds; over 4 CPUs (Ubuntu)
+  **0.51 s**, over 3 CPUs (macOS) **0.68 s**, against half the allowance,
+  2.5 s. It stays under on each OS; at three times the per-daemon CPU, for
+  the runners' slower cores, the macOS figure would be 2.03 s, still under.
+
+### Classification
+
+Phase order is `request-phase-diagnosis.js`'s: start-up, cold start
+(loading playwright-core, launching the browser, setting up the page),
+command, reply. Durations are the baseline `lane-all` TAP's. Per the Decision Log (D1),
+`supervised-daemon`'s `DEADLINE_MS = 6000` and `daemon-lifetime`'s idle
+budgets are margins. The allowance is `CONTENTION_ALLOWANCE_MS = 5000`;
+`TIMER_GRANULARITY_MS = 50`.
+
+Margins that guard earlier phases, named once here and referred to below:
+
+- **WL-start-up**: `daemon-lifetime`'s `withDaemon` waits for
+  `server-info.json` with `eventually(…, CONTENTION_ALLOWANCE_MS)`.
+- **WL-idle**: `daemon-lifetime`'s idle budget (`idleMs`, 2000–4000 ms),
+  armed at listen, the only deadline over "ready → first request accepted".
+  A case run with `BUDGET_THAT_NEVER_RUNS_OUT` (120000 ms) has no WL-idle
+  guard.
+- **WL-seen**: `daemon-lifetime`'s `browserEventsSeen`, `evaluationsStarted`
+  and `stopRecord` waits, each `eventually(…, CONTENTION_ALLOWANCE_MS)` or
+  given an allowance-sized window.
+- **SD-deadline**: `supervised-daemon`'s `DEADLINE_MS = 6000`, armed at
+  `run()`, the only guard on start-up and cold start (≈0.3–0.6 s
+  uncontended, about one allowance of slack).
+- **SD-bound**: `assertArrivedAtItsBound`'s `bound + CONTENTION_ALLOWANCE_MS`.
+- **BW-following**: `browser-warm-up`'s `FOLLOWING_TEST_DEADLINE_MS =
+  PER_PROCESS_LOAD_MS + DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS`
+  (7000 ms), guarding the following test's start-up and load.
+- **BW-warm-up**: `WARM_UP_DEADLINE_MS = PER_PROCESS_LOAD_MS +
+  SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS` (18000 ms), guarding the
+  warm-up's start-up, load and slow launch.
+
+#### `browser-warm-up.test.js`
+
+| Case (line, ms) | Class | Reason |
+|---|---|---|
+| without a warm-up, the slow first launch fails the following test in its cold start (`:76`, 7003) | margin-bound | it waits out BW-following (1000 + 1000 + 5000 = 7000 ms) and asserts the deadline fires in cold start; the wait is the margin itself, so any cut takes allowance from the margin guarding start-up and load |
+| a warm-up pays the slow first launch itself and reports it, so the following test is answered in time (`:86`, 14166) | real-timing | asserts `warmUp.launchMs ≥ SLOW_FIRST_LAUNCH_MS − 50` and `following.coldStart.launchMs < SLOW_FIRST_LAUNCH_MS − CONTENTION_ALLOWANCE_MS` on the daemons' clocks, and the following test answered inside BW-following; the first-launch marker file crosses from the warm-up's daemon to the following test's |
+| a warm-up does not spare the following test its own daemon's load of playwright-core (`:100`, 14191) | controllable | asserts only `loadMs ≥ PER_PROCESS_LOAD_MS − 50` for both daemons; the 12 s first launch it delays (cold start, launching) is incidental. Guarding earlier phases: BW-warm-up (start-up, load), BW-following (start-up, load) |
+| the fake runner pays its slow first launch once, even when two daemons launch together (`:113`, 13156) | controllable (differs from the research document's margin-bound) | it need only tell the one slow launch from a contended fast one, so the first launch need only exceed `CONTENTION_ALLOWANCE_MS + TIMER_GRANULARITY_MS` (5050 ms); shortening 12000 → 5050 ms takes no allowance from a margin. The phase it delays is cold start (launching). Guarding earlier phases: BW-warm-up (start-up, load) |
+| a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon (`:156`, 3030) | real-timing | asserts the rejection arrived between `deadlineMs − 50` and `deadlineMs + CONTENTION_ALLOWANCE_MS` on the test's clock, the deadline firing in a forked daemon's cold start; 3000 ms is already below a full start-up guard |
+| warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon (`:237`, 2105) | controllable | `ENTRY_POINT_FIRST_LAUNCH_MS` (2000, used only here) need only be told apart from the load in the printed report. The phase it delays is cold start (launching). Guarding earlier phases: the entry point's own warm-up deadline (production default, unchanged) over start-up and load |
+
+#### `daemon-lifetime.test.js`
+
+| Case (line, ms) | Class | Reason |
+|---|---|---|
+| a signal stop records the request it interrupted (`:225`, 3161) | controllable | the 3000 ms is the daemon's forced exit, paid because the keep-alive socket holds `server.close` open; sending with `Connection: close` removes it. Delays the stop after the command. Guarding earlier phases: WL-start-up, WL-seen |
+| a daemon that stops with no traffic records start-up as its last activity (`:251`, 2084) | margin-bound | WL-idle (2000 ms) is the only guard on the test seeing start-up before the daemon idles out |
+| an answered command is the daemon's last activity (`:269`, 3185) | controllable | `evaluation(3000)` need only be ≫ 50 ms. Delays the command. Guarding earlier phases: WL-start-up, WL-seen |
+| an invalid request still lets the daemon go idle (`:288`, 2131) | margin-bound | WL-idle (2000 ms) |
+| a refused request neither counts as in flight nor restarts the idle period (`:305`, 2632) | margin-bound | WL-idle (2000 ms); the 500 ms refusal-interval tail alone is controllable |
+| a client that abandons a running command still lets the daemon go idle (`:329`, 2181) | margin-bound | WL-idle |
+| pipelined requests on a dropped connection still let the daemon go idle (`:347`, 2177) | margin-bound | WL-idle |
+| a cold start that outlasts the idle budget is answered (`:377`, 8134) | controllable | the launch need only exceed the 4000 ms idle budget by more than the granularity, both in one process. Delays cold start (launching). Guarding earlier phases: WL-start-up, WL-idle |
+| a command that outlasts the idle budget is answered (`:385`, 8156) | controllable | as `:377`, for the evaluation. Delays the command. Guarding earlier phases: WL-start-up, WL-idle, WL-seen (cold start) |
+| idle time counts from the last response (`:394`, 6142) | controllable | the evaluation need only be ≫ 50 ms. Delays the command. Guarding earlier phases: WL-start-up, WL-idle, WL-seen |
+| a late request is served and restarts the idle period (`:420`, 9630) | controllable | the duration need only exceed budget − sleep (2500 ms) plus the granularity. Delays the command. Guarding earlier phases: WL-start-up, WL-idle |
+| an overlapping request does not end the idle period early, and both ending lets the daemon go idle (`:445`, 7130) | controllable | the duration need only exceed the 2000 ms budget plus the granularity. Delays the command. Guarding earlier phases: WL-start-up, WL-idle, WL-seen |
+| a command that ignores its timeout still stops the daemon at its own backstop when another overlaps it (`:474`, 3130) | real-timing | asserts `shutdown_began ≥ sentAt + 3000 − 50` across the test and daemon processes |
+| a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires (`:505`, 4132) | controllable | the budget need only exceed the wall clock plus the fixed 2000 ms grace plus the granularity, in one process. Delays cold start (page setup). Guarding earlier phases: WL-start-up, WL-idle |
+| the backstop's answer is the one recorded, and an operation that settles after it changes nothing (`:669`, 5569) | real-timing (backstop part) | asserts the backstop's answer at its 3000 ms window across processes, as `:474`; the fixed `sleep(lateBy + 1000)` alone is controllable |
+| a wedged page setup is answered as timed out in page setup, its browser closed, and the next command launches afresh (`:753`, 1068) | controllable | the shared `budget = 1000` need only outlast the real import and launch. Delays cold start (page setup). Guarding earlier phases: WL-start-up, WL-idle |
+| a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command (`:775`, 1569) | controllable | the budget and the sleep past it need only order the warm command after the budget. Delays the command. Guarding earlier phases: WL-start-up, WL-idle |
+| a daemon stopped during a slow launch closes the browser when it arrives, and exits (`:797`, 3086) | margin-bound (fixed) | set by the daemon's hard-coded 3000 ms forced exit; changing it is a production change, out of scope |
+| an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record (`:814`, 3089) | controllable | asserts no time; the late arrival need only follow the next command's round trip. Delays cold start (launching). Guarding earlier phases: WL-start-up, WL-idle |
+| a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh (`:843`, 3109) | real-timing | bounds the budget's answer on a real clock; its floor is the fixed 2000 ms grace |
+| a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium (`:883`, 2586) | controllable | the import need only outlast the shared budget. Delays cold start (loading). Guarding earlier phases: WL-start-up, WL-idle |
+| a daemon stopped while playwright-core loads launches no Chromium once the load ends (`:911`, 3085) | margin-bound (fixed) | set by the 3000 ms forced exit, as `:797` |
+| a cold command that ignores its timeout is stopped by a backstop started once its page is ready (`:931`, 4588) | controllable | both stamps come from the daemon; launch and wall clock can shrink. Delays cold start (launching) and the command. Guarding earlier phases: WL-start-up |
+
+`describe("a bounded browser acquisition")`'s `const budget = 1000` is
+shared by `:753`, `:775`, `:814`, `:843` and `:883`; a change to it would
+extend this classification to every user. No phase of this plan changes it.
+
+#### `supervised-daemon.test.js`
+
+| Case (line, ms) | Class | Reason |
+|---|---|---|
+| a daemon that never starts up is named in start-up at the deadline (`:109`, 6026) | controllable | start-up is the first phase, so no margin guards an earlier one; an injected `deadlineMs` keeps it failing in start-up. Guarding earlier phases: none |
+| a daemon that does not start within its start-up budget fails start-up at once (`:127`, 1036) | controllable | `startUpMs: 1000` need only be below SD-deadline. Guarding earlier phases: none |
+| a launch that never returns is named in cold start, with its request and command (`:147`, 6000) | margin-bound | SD-deadline guards start-up; ≤0.6 s of it is not allowance |
+| a load of playwright-core that never finishes is named in cold start, loading playwright-core (`:165`, 6001) | margin-bound | SD-deadline |
+| a page setup that never finishes is named in cold start, after Chromium launched (`:183`, 6001) | margin-bound | SD-deadline |
+| a command that never settles is named in its command (`:200`, 6001) | margin-bound | SD-deadline guards start-up and cold start |
+| an answer that never arrives is named in its reply (`:219`, 6060) | margin-bound | SD-deadline guards start-up, cold start and the command |
+| a daemon stopped while its answer is withheld shows its stop record in the reply's diagnosis (`:241`, 6059) | margin-bound | SD-deadline must cover start-up, `untilAnswered`'s 5000 ms and the stop record |
+| a daemon stopped during a launch that never returns loses the connection before the deadline (`:266`, 3160) | real-timing | orders the daemon's 3000 ms forced exit against SD-deadline across processes |
+| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it (`:315`, 6605) | controllable | wholly in-process, no daemon forked; an injected `deadlineMs` keeps the assertion. Guarding earlier phases: none (no daemon phase) |
+| a supervision's directories are removed once it settles, whether it passes or its deadline does (`:437`, 6092) | margin-bound | SD-deadline; a deadline firing in start-up would leave the directory list empty and pass vacuously |
+| a passed deadline leaves no daemon running, and its browser is closed (`:498`, 6029) | margin-bound | SD-deadline guards start-up and cold start |
+| a daemon wedged in its shutdown neither delays the deadline nor survives it (`:518`, 11049) | margin-bound (deadline part) | SD-deadline; the 5000 ms `SIGKILL_GRACE_MS` part is controllable only once the grace is a per-supervision option (a test-support change) |
+| a daemon wedged in its shutdown takes its browser's processes with it when it is killed (`:536`, 11076) | margin-bound (deadline part) | as `:518` |
+| a command whose browser acquisition timed out reports no cold start (`:590`, 560) | controllable | the 500 ms budget need only be below the 1500 ms slow launch. Delays cold start (launching). Guarding earlier phases: SD-deadline (start-up) |
+
+#### `daemon-test-declaration.test.js`
+
+| Case (line, ms) | Class | Reason |
+|---|---|---|
+| runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon (`:53`, 8501) | real-timing (hung-command part) | asserts the hung command's `durationMs ≥ 3000 − 50` in the nested run's TAP, beating node's 4000 ms timeout by `DIAGNOSIS_ALLOWANCE_MS` across processes; the ≈5 s `SIGKILL_GRACE_MS` part is controllable only with the grace option |
+
+#### `daemon.test.js`
+
+| Case (line, ms) | Class | Reason |
+|---|---|---|
+| daemon-stop writes server-stopped.json and removes state files (`:143`, 2358) | controllable | the fixed 2000 ms sleep could poll with `eventually`. Delays the stop after the command. Guarding earlier phases: `waitForInfo(dir, 5000)` (start-up) |
+| idle timer shuts down daemon and writes server-stopped.json (`:168`, 1858) | controllable | the fixed 1500 ms sleep after a 300 ms idle budget could poll. Guarding earlier phases: `waitForInfo(dir, 5000)` (start-up) |
+| Playwright's launch timeout is the acquisition budget left at the launch, plus one second (`:530`, 1723) | controllable | the 1000 ms load could shrink with the budget. Delays cold start (loading). Guarding earlier phases: none |
+
+No case outside `browser-warm-up.test.js` is converted by this plan (see
+D2); every real-timing and margin-bound case keeps its deadlines and
+bounds.
+
+
+### Concurrency runs
+
+On `92791b1b` ("Start every design-automation unit suite at once"), 20
+`mise run test:unit:design-automation` runs in a row: 20 passed, each with
+231 cases, median 20.57 s (20.48–21.28 s), each started at a load below 16
+(4.9–14.8); run 12 ended at a load of 19.7. No run failed, so no lower
+setting was searched for.
+
+The contention evidence (at least 2 CI `test-unit` jobs per OS on that
+commit) is still to be taken: it needs the commit pushed.
+
+(Still to fill in: Shared state; Mutation runs; per-phase measurements
+from Phase 2 on; Final-code runs; CI comparison.)
 
 ## References
 
