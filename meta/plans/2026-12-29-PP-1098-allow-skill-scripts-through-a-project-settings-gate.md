@@ -1161,7 +1161,7 @@ Done 2026-12-29: `node --test` passes 403 diagram-kit tests (from 393) and
 pytest -rs .claude/skills/explore-pr/tests` passes 933 (from 922); `uv run
 pytest -rs .claude/hooks/tests` still passes 235; `mise run fix` and
 `mise run check` exit 0. Every skill's `allowed-tools` frontmatter is
-identical to `53b6f803`. The phase landed as nine commits, one per concept:
+identical to `53b6f803`. The phase landed as ten commits, one per concept:
 notations from `DIAGRAM_KIT_NOTATIONS`, the kit's browser from `CHROME`,
 check-page's screenshot names, smoke's browser from `CHROME`, the export
 scripts' symlinks, the render example's `#`, smoke's screenshot names, the
