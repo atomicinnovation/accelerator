@@ -54,35 +54,35 @@ class _GateChangeAccounting:
             return ()
         return tuple(dict.fromkeys(item.entry for item in items))
 
-    def records_beside_it(
-        self,
-        records: tuple[OrdinaryChangeRecord, ...],
-        malformed: list[MalformedLedgerEntry],
-    ) -> tuple[OrdinaryChangeRecord, ...]:
-        return tuple(
-            replace(
-                record,
-                removed=self._unaccounted(
-                    record, REFERENCES_REMOVED, record.removed, malformed
-                ),
-                renamed=self._unaccounted(
-                    record, REFERENCES_RENAMED, record.renamed, malformed
-                ),
+    def set_apart(
+        self, records: tuple[OrdinaryChangeRecord, ...]
+    ) -> tuple[
+        tuple[OrdinaryChangeRecord, ...], tuple[MalformedLedgerEntry, ...]
+    ]:
+        kept: list[OrdinaryChangeRecord] = []
+        duplicates: list[MalformedLedgerEntry] = []
+        for record in records:
+            removed, removed_duplicates = self._unaccounted(
+                record, REFERENCES_REMOVED, record.removed
             )
-            for record in records
-        )
+            renamed, renamed_duplicates = self._unaccounted(
+                record, REFERENCES_RENAMED, record.renamed
+            )
+            kept.append(replace(record, removed=removed, renamed=renamed))
+            duplicates.extend((*removed_duplicates, *renamed_duplicates))
+        return tuple(kept), tuple(duplicates)
 
     def _unaccounted(
         self,
         record: OrdinaryChangeRecord,
         field: str,
         references: tuple[TestReference, ...],
-        malformed: list[MalformedLedgerEntry],
-    ) -> tuple[TestReference, ...]:
+    ) -> tuple[tuple[TestReference, ...], tuple[MalformedLedgerEntry, ...]]:
         unaccounted: list[TestReference] = []
+        duplicates: list[MalformedLedgerEntry] = []
         for reference in references:
             if entries := self.entries_accounting_for(reference):
-                malformed.append(
+                duplicates.append(
                     MalformedLedgerEntry(
                         ORDINARY_CHANGES,
                         record.entry,
@@ -95,7 +95,7 @@ class _GateChangeAccounting:
                 )
             else:
                 unaccounted.append(reference)
-        return tuple(unaccounted)
+        return tuple(unaccounted), tuple(duplicates)
 
 
 def parse_experiment_ledger(
@@ -107,11 +107,14 @@ def parse_experiment_ledger(
     records, records_malformed = parse_ordinary_change_records(
         text, inventory, source=source
     )
-    malformed = [*gate_changes_malformed, *records_malformed]
-    ordinary_changes = _GateChangeAccounting(
+    ordinary_changes, duplicates = _GateChangeAccounting(
         gate_changes, inventory
-    ).records_beside_it(records, malformed)
-    return ExperimentLedger(gate_changes, ordinary_changes, tuple(malformed))
+    ).set_apart(records)
+    return ExperimentLedger(
+        gate_changes,
+        ordinary_changes,
+        (*gate_changes_malformed, *records_malformed, *duplicates),
+    )
 
 
 def read_experiment_ledger(

@@ -165,6 +165,28 @@ def test_a_record_of_a_reference_a_gate_change_accounts_for_is_malformed(
     assert record.removed == ()
 
 
+def test_a_recorded_rename_a_gate_change_accounts_for_is_malformed():
+    result = parsed(
+        ledger(
+            gate_changes=gate_change(removed=[f"{UBUNTU_TWO} everywhere"]),
+            records=ordinary_record(removed=[UBUNTU_ONE], renamed=[UBUNTU_TWO]),
+        )
+    )
+
+    (finding,) = result.malformed
+    assert (finding.section, finding.entry, finding.field) == (
+        "Ordinary removals and renames",
+        RECORD,
+        "Baseline references renamed",
+    )
+    assert UBUNTU_TWO in finding.problem
+    assert result.recorded_commits() == (
+        NamedCommit(OrdinaryChange.REMOVED, reference(UBUNTU_ONE), SHA),
+    )
+    (record,) = result.ordinary_changes
+    assert record.renamed == ()
+
+
 def test_a_gate_change_in_only_some_of_a_references_pipelines_leaves_it():
     result = parsed(
         ledger(
