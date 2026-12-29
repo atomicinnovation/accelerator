@@ -25,7 +25,7 @@ schema_version: 1
 
 A skill's `allowed-tools` grant lasts only for the turn that invokes the skill, so `explore-pr`, `diagram-kit` and the `draw-*` skills stall on a prompt, or are denied headlessly, when a later turn or a subagent runs their own scripts. This PR adds a standard-library Python `PreToolUse` gate, registered in a new committed `.claude/settings.json`, that returns `allow` for exactly one narrow shape of Bash command, a local skill's own script run plainly, and stays silent for everything else. It also closes the routes by which a skill script's arguments, or a page it opens, could steer code or writes, now that those scripts run unprompted.
 
-Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (see Notes for Reviewers). The interactive `explore-pr` later-turn check moved to the trial item PP-1103.
+Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (see Notes for Reviewers). The interactive `explore-pr` later-turn check moved to the trial item PP-1103, and this PR adds it to PP-1103's acceptance criteria with a Decision Log entry; it does not sync PP-1103 to Linear.
 
 ## Changes
 
@@ -68,7 +68,7 @@ Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (se
 - [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 307 passed, none skipped
 - [x] The skills' own suites, run by hand: `node --test` 408 diagram-kit, 598 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 936 tests, none skipped
 - [x] A full `smoke.js` run against the built `tests/fixtures/plan-deck` deck reports `ok`, with all seven version-swap cases holding on the file origin
-- [x] `mise run fix && mise run check` exit 0 after the rebase onto `main` and after the review fixes; the bare `mise run` exited 0 before the rebase
+- [x] After the user's decisions and the rebase onto `main` at `d3b0fccf` (PR #367 merged), `mise run fix && mise run check` and the bare `mise run` exit 0. One earlier bare run failed only `test_a_live_owner_resets_the_lock_wait`, a lock-timing entrypoint test this PR does not touch, under a load average near 290; it passed alone and in the full rerun
 - [x] Every test was red before the code it covers
 - [x] The 20 headless probes and the Phase 1 `cwd` probe below, each meeting its expected result
 - [x] The six headless probes re-run after the user's decisions (below), each meeting its expected result
