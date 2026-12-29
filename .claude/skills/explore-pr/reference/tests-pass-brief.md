@@ -117,6 +117,8 @@ every ledger row an `anchor`: a piece of one line copied exactly from the
 `start` line (or the line `anchorLine` names) or the row's `line`. Copy,
 never retype: the build compares the text.
 
+Run every script from a working directory inside the repository.
+
 **Before you finish**, run `python3 {skill dir}/scripts/build.py
 {workspace} --check --about {chapter ids},{ledger prefix}` and fix every
 warning about your files: every changed line of your tests and records

@@ -60,6 +60,7 @@ accelerator:documents-locator, accelerator:documents-analyser.
 directory}`, `{plans directory}`, `{work directory}` or `{skill dir}` appears
 below, substitute the resolved path shown above. When briefing a subagent,
 resolve every placeholder first: subagents cannot see these definitions.
+Run every script from a working directory inside the repository.
 
 ## Two principles
 
@@ -81,10 +82,9 @@ take them from `reference/contract/`), and both are enforced by the build.
 
 ## What you build
 
-One page, built by `{skill dir}/scripts/build.py` from a workspace of JSON
-content. `{skill dir}/reference/page.md` lists what each view gives the
-reviewer and every bundled script and asset; read it when you need more
-than the steps below name.
+One page, built by the skill's bundled `scripts/build.py` from a workspace of
+JSON content. `reference/page.md` lists each view and every bundled script
+and asset; read it when you need more than the steps below name.
 
 ## Initial response
 

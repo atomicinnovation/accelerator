@@ -147,3 +147,14 @@ These are non-negotiable. They override convenience.
 - Tooling versions (uv, python, rust, node, jj, shellcheck, shfmt, jq) are
   pinned in `mise.toml`; `mise` provisions them. Minimum supported Claude Code
   for the plugin itself is **v2.1.144** (subagent skill-preload mechanism).
+- **Local skill scripts run on the mise-declared Python.** A Python script
+  under `.claude/` runs as `python3 <path>`, or directly through its
+  `#!/usr/bin/env python3` shebang — whichever form the skill's
+  `allowed-tools` rule names — from a working directory inside the
+  repository. The mise shim picks the interpreter by directory: outside the
+  repository the same command gets whatever other Python is on `PATH`. A `cd`
+  persists for every later command, so no skill document runs `cd` at all.
+  There is no older-Python floor; a `.claude/` `ruff.toml` extends the root
+  `pyproject.toml` and never sets a lower `target-version`. A skill's tests
+  run with `uv run pytest .claude/skills/<skill>/tests` from the repository
+  root; no `mise run` lane covers them.

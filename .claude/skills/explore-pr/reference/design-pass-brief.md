@@ -144,6 +144,8 @@ three sentences; `triage` one of `block`, `fix-now`, `follow-up` or `drop`;
 bears on. When a finding you confirm disputes a decision's assessment, say
 so in that decision's `note`. Re-check no other finding: the chapters do.
 
+Run every script from a working directory inside the repository.
+
 **Before you finish**, validate the JSON with `python3 -m json.tool`, check
 every `where` against the `head/` copies, and run
 `python3 {skill dir}/scripts/build.py {workspace} --check`. Fix every

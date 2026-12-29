@@ -395,3 +395,121 @@ def test_the_reading_pass_brief_carries_the_registers_decisions():
     assert "content/design.json" in brief
     assert "carry" in brief
     assert "as the chapter's `abstractions` and `decisions`" not in brief
+
+
+SCRIPT_COMMAND = re.compile(
+    r"(?:^|`)(?P<interpreter>[^`\n]*?)"
+    r"(?P<script>(?:\{skill dir\}|\$\{CLAUDE_SKILL_DIR\})/scripts/[\w-]+\.py)",
+    re.MULTILINE,
+)
+DIRECTORY_CHANGE = re.compile(r"(^|[\s`;&|(])cd(?=$|[\s`;&|)])")
+PERMITTED_SCRIPT_RULE = "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)"
+
+
+def commands_the_rule_does_not_permit(text):
+    return [
+        f"{found['interpreter']}{found['script']}".strip()
+        for found in SCRIPT_COMMAND.finditer(text)
+        if found["interpreter"].strip() != "python3"
+    ]
+
+
+def directory_changes(text):
+    return [line for line in text.splitlines() if DIRECTORY_CHANGE.search(line)]
+
+
+def test_a_script_command_not_led_by_python3_is_one_the_rule_does_not_permit():
+    commands = [
+        "`{skill dir}/scripts/build.py {workspace}`",
+        "`python {skill dir}/scripts/a.py`",
+        "`uv run {skill dir}/scripts/b.py`",
+        "`/usr/bin/python3 {skill dir}/scripts/c.py`",
+        "`uv run python3 {skill dir}/scripts/d.py`",
+        "`${CLAUDE_SKILL_DIR}/scripts/e.py`",
+        "`python3 {skill dir}/scripts/passages.py {workspace}`",
+        "python3 {skill dir}/scripts/build.py {workspace}",
+    ]
+
+    assert commands_the_rule_does_not_permit("\n".join(commands)) == [
+        "{skill dir}/scripts/build.py",
+        "python {skill dir}/scripts/a.py",
+        "uv run {skill dir}/scripts/b.py",
+        "/usr/bin/python3 {skill dir}/scripts/c.py",
+        "uv run python3 {skill dir}/scripts/d.py",
+        "${CLAUDE_SKILL_DIR}/scripts/e.py",
+    ]
+
+
+def test_a_cd_inline_chained_or_on_its_own_changes_the_directory():
+    lines = [
+        "Run `cd /tmp && python3 {skill dir}/scripts/build.py`.",
+        "cd /tmp",
+        "cd",
+        "(cd /tmp; make)",
+        "true;cd /tmp",
+        "build && cd out",
+        "python3 {skill dir}/scripts/build.py {workspace}",
+        "A decade of code does not count.",
+        "abcd efgh",
+    ]
+
+    assert directory_changes("\n".join(lines)) == lines[:6]
+
+
+def allowed_tools():
+    frontmatter = (SKILL / "SKILL.md").read_text().split("\n---\n", 1)[0]
+    return [
+        line.strip().removeprefix("- ")
+        for line in frontmatter.split("allowed-tools:", 1)[1].splitlines()
+        if line.strip().startswith("- ")
+    ]
+
+
+def test_the_skill_grants_python3_on_its_scripts():
+    assert PERMITTED_SCRIPT_RULE in allowed_tools()
+
+
+def test_every_script_command_has_the_form_its_permission_rule_matches():
+    texts = [document.read_text() for document in DOCUMENTS]
+
+    assert any(SCRIPT_COMMAND.search(text) for text in texts)
+    assert [
+        command
+        for text in texts
+        for command in commands_the_rule_does_not_permit(text)
+    ] == []
+
+
+def test_no_document_changes_the_working_directory():
+    assert [
+        f"{document.name}: {line.strip()}"
+        for document in DOCUMENTS
+        for line in directory_changes(document.read_text())
+    ] == []
+
+
+WORKING_DIRECTORY_RULE = (
+    "Run every script from a working directory inside the repository"
+)
+
+
+def test_scripts_run_from_a_working_directory_inside_the_repository():
+    skill = " ".join((SKILL / "SKILL.md").read_text().split())
+
+    assert WORKING_DIRECTORY_RULE in skill
+
+
+def test_every_brief_that_runs_a_script_carries_the_working_directory_rule():
+    briefs = [
+        document
+        for document in DOCUMENTS
+        if document.name.endswith("-brief.md")
+        and SCRIPT_COMMAND.search(document.read_text())
+    ]
+
+    assert briefs
+    assert [
+        brief.name
+        for brief in briefs
+        if WORKING_DIRECTORY_RULE not in " ".join(brief.read_text().split())
+    ] == []
