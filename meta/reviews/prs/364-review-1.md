@@ -30,7 +30,7 @@ The sync itself is sound: the baseline keeps all 501 entries and keys, PP-1002's
 
 ### Strengths
 - ✅ Preview before apply, and the apply matched it exactly (one pull, one push, no conflicts, `found=0`).
-- ✅ `--no-promote` kept `draft-pve89h` a draft, so no draft IDs were rewritten in prose.
+- ✅ `--no-promote` kept `draft-pve89h` (promoted to PP-1100 on 2026-12-29) a draft, so no draft IDs were rewritten in prose.
 - ✅ Baseline entries for both items are consistent with a body-only pull and a push; entry count and key set unchanged.
 - ✅ No network addresses, emails or credentials in the diff.
 - ✅ PR description frontmatter and sections follow earlier sync PRs.
