@@ -14,7 +14,7 @@ pr_number: 370
 tags: ["build-system", "baseline-coverage", "experiment-ledger", "baseline-inventory", "measure"]
 revision: "1e59321b365c1ae02d670493b015d8b896d2347d"
 repository: "accelerator"
-last_updated: "2026-12-29T19:47:23+00:00"
+last_updated: "2026-12-29T20:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,7 +34,7 @@ schema_version: 1
 - **The report.** Each named commit shows its verdict (accepted, rejected, not applied, with reason) and its origin (an argument or the record it is in); malformed entries name their section; `--mapping` names the record a commit is in. The coverage JSON document is now `schema_version` 2.
 - **Named commit judgement.** A rejected commit names the rule it breaks, and a jj commit's changed paths include both sides of a move.
 - **Inventory misread correction.** The recorded choices (format 3) gain `misread_identities`: the run, lane, identity as read, identity as it ran, and cause. The generator applies them before deriving anything, refusing one its lane does not report or whose leg also reports the real identity. The ubuntu `code-syntax.test.ts > … > .hljs-diff-deleted → var(--tk-ddel)` entry, whose arrow the runner's log damaged to three U+FFFD, is corrected and the inventory regenerated (index format 3); `measure:baseline-inventory --check` stays exact against the sealed copies.
-- **Ledger content.** The 16 retrospective gate change entries and the 3 ordinary records, each entry with a dated note of the user's decision; the ledger's opening paragraph widens its convention (D27) so an entry recorded after its commit merged carries that note and names its commit in its heading. `release-guard-canary-ubuntu`'s notes record the post-merge check holding.
+- **Ledger content.** The 16 retrospective gate change entries, each with a dated note of the user's decision, and the 3 ordinary records; the ledger's opening paragraph widens its convention (D27) so an entry recorded after its commit merged carries that note and names its commit in its heading. `release-guard-canary-ubuntu`'s notes record the post-merge check holding.
 - **Docs.** `tasks/README.md`'s coverage section documents the new section, that records are per OS, how they combine with the arguments, and that a gate change's author records any ordinary removals and renames the check lists. The `mise.toml` task description says the records apply.
 - **Work item, plan, validation.** PP-1095's research, plan (with Decision Log), reviews and validation, and the work item marked done. On 2026-12-29 the user decided (option A) that the "If the baseline moves…" criterion is not applicable, its text unchanged: the baseline did not move, the references were recorded instead (decision 6, option A of Q1).
 
@@ -82,7 +82,7 @@ D26 reads a dropped test's successor from its commit's diff: a test whose def or
 
 - [x] `mise run measure:check-coverage -- --run 52288254054/1 --run 52295065038/3 --run 52339719958/1`, after rebasing onto `main` with #366–#369, reports `Coverage: holds` with no `--removed` or `--renamed`
 - [x] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check` exits 0
-- [x] Unit tests cover each record rule: malformed, baseline already contains the commit, checkout lacks it (record not applied, argument refused), no counted run contains it, record and argument counted once, two commits for one reference refused, per-OS scope, a CI-change record refused naming its CI paths, and a CI change with no entry still reported missing
+- [x] Unit tests cover each record rule: malformed, baseline already contains the commit, checkout lacks it (record not applied, argument rejected), no counted run contains it, record and argument counted once, a reference recorded twice listed as malformed, an argument contradicting a record refused, per-OS scope, a CI-change record rejected naming its CI paths, and a CI change with no gate change entry still reported missing even when recorded as ordinary
 - [x] The generator keeps the arrow when fed the misread report
 - [x] `mise run fix && mise run check` and the full `mise run` exit 0
 - [ ] The user approves the 16 retrospective gate change entries
@@ -91,4 +91,5 @@ D26 reads a dropped test's successor from its commit's diff: a test whose def or
 
 - The coverage JSON document moved to `schema_version` 2, the inventory choices to format 3 and the inventory index to format 3; the committed inventory and fixtures are regenerated with them.
 - The root cause of the misread, invoke's per-chunk decode of the runner's log, is left to a separate item.
+- The first review (`meta/reviews/prs/370-review-1.md`) left two findings open for the user, since each would change a decision in the plan: the misread check's UTF-8 width test reads the span the wrong way round (D21: a 3-byte character in place of 2 U+FFFD, which a split after the second byte produces, is refused, and 1 byte in place of 3 is accepted), and the test-file rule reads every leaf but `test:unit:frontend` as pytest, so a record for a Rust or Playwright test is always rejected (D13).
 - The rebase onto `main` conflicted only in the ledger, beside PP-1022's post-merge comparison notes from #369; both sides were kept.
