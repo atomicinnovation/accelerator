@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocked_by: ["work-item:PP-1095"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1027", "work-item:PP-1051"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T22:12:50+00:00"
+last_updated: "2026-12-29T23:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,8 +34,8 @@ file from the test id, but it knows only two id layouts, pytest
 (`path.py::test`) and the frontend's Vitest layout, and reads every other
 lane as pytest. A correct record for a nextest or Playwright test is
 therefore always refused, with a reason that names a file that does not
-exist. This item teaches the rule the nextest and Playwright layouts the
-repository's lanes use, gives every lane an explicit layout or an explicit
+exist. This item teaches the rule the nextest, Playwright and libtest
+layouts the repository's lanes use, gives every lane an explicit layout or an explicit
 "unknown", guards that table against lanes added later, and makes the rule
 refuse a lane whose layout it does not know with the reason "unknown test
 layout".
@@ -98,7 +98,8 @@ Requirements:
    | `test:unit:frontend` | Vitest, as today | the id's text before its first ` > `, under `cli/visualiser/frontend/` |
    | `test:unit:cli` | nextest | the files on the test's module path (Requirement 2) |
    | `test:e2e:visualiser`, `test:e2e:visualiser:docker` | Playwright | the id's second ` › ` field, under `cli/visualiser/frontend/` |
-   | `test:unit:visualiser`, `test:integration:visualiser` (`cargo test`), `test:unit:design-automation`, `test:integration:design-automation` (TAP names with no file), `test:integration:fixture-size`, `test:integration:measure` (single checks) | unknown | none |
+   | `test:unit:visualiser`, `test:integration:visualiser` (`cargo test`) | libtest | the file on the test's module path (Requirement 2) from the root file the id names, under `cli/visualiser/server/` |
+   | `test:unit:design-automation`, `test:integration:design-automation` (TAP names with no file), `test:integration:fixture-size`, `test:integration:measure` (single checks) | unknown | none |
 
    At run time a lane absent from the table is treated as unknown; a test
    keeps the table's lanes equal to `LANE_RUNNERS`' lanes, so no declared
@@ -119,10 +120,12 @@ Requirements:
    As in Rust, a root file's modules sit in its own directory. The test's
    files are the root files and, for each module on the module path, the
    module's file `<dir>/<m1>/…/<mj>.rs` or `<dir>/<m1>/…/<mj>/mod.rs`,
-   for each root file's directory `<dir>`. The record is accepted when its commit
-   changes any one of them. For
+   for each root file's directory `<dir>`. The test's file is the deepest
+   of them that the tree of the record's commit's first parent holds, and
+   the crate map is read from that parent's manifests; the record is
+   accepted when its commit changes that file. The candidates for
    `accelerator config_command::core::context::tests::<test>` (crate
-   `accelerator` at `cli/launcher`) they are, in full:
+   `accelerator` at `cli/launcher`) are, in full:
    `cli/launcher/src/lib.rs`,
    `cli/launcher/src/config_command.rs`,
    `cli/launcher/src/config_command/mod.rs`,
@@ -150,13 +153,14 @@ Requirements:
 
 ## Acceptance Criteria
 
-- [ ] Given the reproduction's record, when its commit changes any one of
-      the nine files listed in Requirement 2 (each tried in turn, including
-      only `src/lib.rs`, only an intermediate `mod.rs`, and only the
-      innermost module's file), then "changes the test file" accepts it.
+- [ ] Given the reproduction's record, when its commit changes the file
+      that held the test, the deepest of the nine files listed in
+      Requirement 2 that its parent holds (tried with the test in
+      `src/lib.rs`, in an intermediate `mod.rs`, and in the innermost
+      module's file), then "changes the test file" accepts it.
 - [ ] Given the same record, when its commit changes only
       `cli/launcher/src/config_command/core/get.rs`, then the rule rejects
-      it with a reason naming all nine files.
+      it with a reason naming the file that held the test.
 - [ ] Given a record of `accelerator-work::bin/accelerator-work <m>::<test>`
       (crate at `cli/work-cli`), when its commit changes only
       `cli/work-cli/src/main.rs` or only `cli/work-cli/src/<m>.rs`, then
@@ -175,6 +179,11 @@ Requirements:
       only `cli/visualiser/frontend/e2e/navigation.spec.ts`, the replacement's
       file, then the rule rejects it naming
       `cli/visualiser/frontend/e2e/cross-refs.spec.ts`.
+- [ ] Given a `test:unit:visualiser` or `test:integration:visualiser`
+      record such as `src/lib.rs activity_feed::tests::<test>`, when its
+      commit changes the file that held the test under
+      `cli/visualiser/server/`, then the rule accepts it; when it does
+      not, the rule rejects it naming that file.
 - [ ] PP-1095's existing tests of the rule for pytest and Vitest records
       pass with their expectations unchanged.
 - [ ] Given a record in `test:unit:design-automation`, or in a lane absent
@@ -190,16 +199,26 @@ Requirements:
       lane in `LANE_RUNNERS` absent from the table, or a table lane absent
       from `LANE_RUNNERS`, a test fails naming that lane.
 - [ ] `tasks/README.md`'s description of the rule names the pytest,
-      Vitest, nextest and Playwright layouts and the "unknown test layout"
-      rejection.
+      Vitest, nextest, Playwright and libtest layouts and the "unknown test
+      layout" rejection.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
 
-- Whether the visualiser's `cargo test` lanes should get a layout here
-  rather than be marked unknown is raised with the user during planning.
-  A yes amends Requirement 1's table and adds a criterion; until then the
-  table above stands.
+None. The questions raised during planning are settled:
+
+- 2026-12-29: the coordinator decided (Q1, option B) that a nextest id is
+  matched to the exact test file in the record's commit's parent tree, and
+  that the crate map comes from that parent, not the current checkout.
+- 2026-12-29: the coordinator decided (Q4, option A) that, with Q1's
+  answer, only a genuinely wrong crate name reaches "does not fit the
+  nextest layout", so Requirement 6 and its criterion stay as worded.
+- 2026-12-29: the coordinator decided (Q2) that the visualiser's
+  `cargo test` lanes get a libtest layout; Requirement 1's table and the
+  criteria say so.
+- 2026-12-29: the coordinator decided (Q3) that the "unknown test layout"
+  rejection tells the author to give the lane a test layout before
+  recording its references.
 
 ## Dependencies
 
@@ -219,11 +238,11 @@ Requirements:
 
 - "The repository's lanes" means the lanes in `LANE_RUNNERS`; the PP-1014
   baseline inventory's lanes are among them.
-- Accepting a commit that changes any file on the test's module path is
-  close enough: a test can be removed by editing its own module's file or
-  by removing a module declaration above it. Finding the one exact file
-  would mean reading the source tree at the commit, which this item does
-  not do.
+- The deepest module-path file that the commit's parent holds is the file
+  that held the test, bar `#[path]` modules and explicit target paths;
+  research found it held the test function for all 8,850 nextest ids in
+  the baseline inventory. Only the parent's path list and its `cli/`
+  manifests are read, no test file's contents.
 
 ## Technical Notes
 
@@ -245,9 +264,10 @@ Requirements:
 - "Unknown test layout" is a rejection by the existing "changes the test
   file" rule, not a new rule, so the coverage report's rule names stay as
   PP-1095 left them.
-- The visualiser's `cargo test` lanes are marked unknown because the user's
-  decision named nextest and Playwright; their ids carry the target's root
-  file, so adding them later is small.
+- The visualiser's `cargo test` lanes were first marked unknown because
+  the user's decision named nextest and Playwright; the coordinator's Q2
+  decision gave them a libtest layout, since their ids carry the target's
+  root file.
 
 ## References
 

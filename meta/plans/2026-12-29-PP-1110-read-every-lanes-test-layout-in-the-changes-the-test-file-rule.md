@@ -33,19 +33,13 @@ with a reason that says so.
 The work is stacked on PR #370's bookmark `pp-1095-baseline-references`,
 which adds the rule; it lands after that PR.
 
-Two decisions are open with the user (how exactly a nextest record's file
-is found, and whether the visualiser's `cargo test` lanes get a layout).
-This plan follows the work item's reviewed defaults; the decisions and how
-each answer would change the plan are raised in the work item's Open
-Questions and with the user.
-
-One departure from the work item is also raised with the user: its
-Requirement 6 and the matching criterion count "a binary naming no
-workspace crate" as an id that does not fit. A correct record whose
-commit removed or renamed the crate also lands there, and "correct the
-record" would be wrong advice, so this plan rejects that case as a test
-file the checkout cannot locate, with a remedy naming the checkout. The
-reason still contains the lane and names the package.
+The questions raised with the user during planning were decided on
+2026-12-29 and are recorded in the Decision Log's preamble: a nextest
+record's one test file, and its crate map, are read from the commit's
+parent tree (Phase 3); a binary naming no crate of that workspace does not
+fit the nextest layout, as the work item's Requirement 6 says; the
+visualiser's `cargo test` lanes get a libtest layout (Phase 4); and the
+unknown-layout remedy keeps this plan's wording.
 
 ## Current State Analysis
 
@@ -75,11 +69,12 @@ reason still contains the lane and names the package.
 - `tasks/shared/baseline_coverage/test_layouts.py` holds the lane-to-layout
   table, one decision per `LANE_RUNNERS` lane, and `TestLayouts`, which
   looks a reference up to the files that could hold its test.
-- The judge receives one `TestLayouts` and knows nothing of Cargo; the
-  checkout's workspace is read lazily, only when a nextest reference is
-  looked up, and a problem with it affects only those records.
-- A record is accepted when its commit changes any of its candidate test
-  files; a rejection names them all, keeping PP-1095's wording for one.
+- The judge receives one `TestLayouts` and knows nothing of Cargo; a Rust
+  layout reads the record's commit's parent tree, only when one of its
+  references is looked up, and a problem with it affects only those
+  records.
+- A record is accepted when its commit changes its one test file; a
+  rejection names it in PP-1095's wording.
 - A record in a lane with no known layout, or absent from the table, is
   rejected by "changes the test file" with a reason containing "unknown
   test layout" and the lane.
@@ -106,16 +101,14 @@ reason still contains the lane and names the package.
 
 ## What We're NOT Doing
 
-- No layout for the visualiser's `cargo test` lanes, the TAP lanes or the
-  single checks; they have no known layout.
-- No reading of any tree at the record's commit: the nextest layout accepts
-  any file on the test's module path, and the workspace's crates come from
-  the checkout's working copy.
+- No layout for the TAP lanes or the single checks; they have no known
+  layout.
+- No reading of file contents at the record's commit beyond the `cli/`
+  workspace's manifests in its parent: the Rust layouts read only the
+  parent tree's paths to find the test's one file.
 - No following of `[[bin]]`/`[[test]]` `path` settings or `#[path = …]`
-  modules; a test whose file only those reach is rejected with the default
-  layout's candidates.
-- No handling of a crate whose directory moved after the record's commit;
-  its record is rejected naming the new directory's files.
+  modules; a test whose file only those reach is rejected naming the
+  default layout's file.
 - No change to the `--removed` and `--renamed` arguments.
 - No new rule name, and no new refusal of the whole check; every new
   outcome is a reason of "changes the test file" for one record.
@@ -129,13 +122,17 @@ green, so each can merge alone:
    refuse lanes with no known layout. Nextest and Playwright records move
    from a misleading refusal to an honest "unknown test layout".
 2. Add the Playwright layout and the "does not fit" refusal.
-3. Add the nextest layout, reading the checkout's workspace lazily.
+3. Add the nextest layout, reading the workspace and the test's one file
+   from the record's commit's parent tree.
+4. Add the libtest layout for the visualiser's `cargo test` lanes, reusing
+   Phase 3's module-path search.
 
 The domain terms: a **test layout** turns a lane's test id into its
 **candidate test files**, or says the id **does not fit** it. Looking a
 reference up through `TestLayouts` gives candidate test files, an
 **unknown test layout** (the lane has **no known layout**), an **unfit
-test id**, or a test file the layout **cannot locate** in the checkout.
+test id**, or a test file the layout **cannot locate** in the record's
+commit's parent tree.
 
 The shape every phase builds on:
 
@@ -221,9 +218,9 @@ class TestLayouts:
 ```
 
 `DoesNotFit` enters in Phase 2, with the first layout that can refuse an
-id; `CannotLocate` in Phase 3, with the first layout that depends on the
-checkout. An unfit id is the record's fault; a test file that cannot be
-located is the checkout's.
+id; `CannotLocate` in Phase 3, with the first layout that reads a tree.
+An unfit id is the record's fault; a test file that cannot be located is
+the tree's, as when the parent's workspace cannot be read.
 
 ## Phase 1: An explicit layout decision for every lane
 
@@ -251,8 +248,9 @@ Each test is written and seen failing before the code that passes it:
   `("cli/visualiser/frontend/src/a.test.ts",)`.
 - `test_a_lane_with_no_known_layout_has_an_unknown_test_layout`,
   parametrised over every lane Requirement 1 marks unknown plus, for this
-  phase, `test:unit:cli`, `test:e2e:visualiser` and
-  `test:e2e:visualiser:docker`.
+  phase, `test:unit:cli`, `test:e2e:visualiser`,
+  `test:e2e:visualiser:docker`, `test:unit:visualiser` and
+  `test:integration:visualiser`.
 - `test_a_lane_absent_from_the_table_has_an_unknown_test_layout` with
   `test:unit:no-such-lane`.
 - `test_every_lane_runner_has_a_layout_decision` and
@@ -503,17 +501,42 @@ the "does not fit" rejection.
 
 ### Overview
 
-Read the checkout's workspace lazily, derive a nextest test's module-path
-files, and name every candidate in a rejection.
+Read the record's commit's parent tree, map the binary's package to its
+crate through the `cli/` workspace's manifests in that tree, and take the
+deepest file on the test's module path that the tree holds as the test's
+one file.
 
 ### Changes Required:
 
-#### 1. The checkout's workspace (red first)
+#### 1. The tree before a commit (red first)
+
+**File**: `tests/unit/tasks/shared/build_measurement/test_history.py` (or
+the history adapters' existing test module), against real jj and git
+repositories:
+
+- `test_the_tree_before_a_commit_lists_its_first_parents_paths` — after
+  a commit adding `b.txt` over one holding `a.txt`, the tree before it
+  holds `a.txt` and not `b.txt`; before a merge, its first parent's paths.
+- `test_the_tree_before_a_commit_gives_a_files_text` — the parent's text
+  of `cli/Cargo.toml`, and none for a path the parent lacks.
+- `test_the_tree_before_a_root_commit_is_empty`.
+
+**Files**: `tasks/shared/baseline_coverage/commit_history.py`,
+`tasks/shared/build_measurement/history.py`,
+`tasks/shared/baseline_coverage/history_refusals.py`
+**Changes**: `CommitHistory` gains `tree_before(commit) -> CommitTree`,
+where `CommitTree` gives `holds(path) -> bool` and
+`text_of(path) -> str | None`. jj lists `jj file list -r <c>-` and shows
+`jj file show -r <c>- <path>`; git uses `git ls-tree -r --name-only <c>^`
+and `git show <c>^:<path>`. The path list is read once per tree, and
+`RefusingHistory` refuses a failure as it refuses the other reads.
+
+#### 2. The workspace in a tree (red first)
 
 **File**: `tests/unit/tasks/shared/baseline_coverage/test_workspace.py`
 (new)
 
-Over `tmp_path` checkouts:
+Over fake trees:
 
 - `test_a_package_is_found_at_its_member_directory` — `cli/Cargo.toml`
   listing `launcher` and `visualiser/server`, whose manifests name
@@ -526,228 +549,180 @@ Over `tmp_path` checkouts:
   `workspace.members`; a listed member with no `Cargo.toml`; a member
   manifest that is not TOML; one naming no package. Each gives
   `WorkspaceUnreadable` whose reason names the manifest or the member.
-- `test_the_workspace_is_read_only_when_a_package_is_looked_up` — a
-  `CheckoutWorkspace` over a checkout with an unreadable root manifest is
-  built without error.
-- `test_the_workspace_is_read_once` — after a first lookup, the root
-  manifest is made unreadable, and a second lookup gives the same
-  `CrateDirectory`.
+- `test_the_workspace_is_read_only_when_a_package_is_looked_up` and
+  `test_the_workspace_is_read_once_per_tree`.
 - `test_the_repositorys_workspace_resolves_every_member_package` — the
-  real checkout: every member's package resolves to its directory, and the
-  package names are unique.
+  working copy as a tree: every member's package resolves to its
+  directory, and the package names are unique.
 
-**File**: `tasks/shared/baseline_coverage/workspace.py` (new)
+**File**: `tasks/shared/baseline_coverage/workspace.py` (new) —
+`CrateDirectory`, `NotInTheWorkspace`, `WorkspaceUnreadable` and
+`TreeWorkspace(tree).directory_of(package) -> PackageLookup`, reading the
+manifests through the tree's `text_of`, with `cli_member_manifests`'
+member reading reused where it fits.
 
-```python
-@dataclass(frozen=True, slots=True)
-class CrateDirectory:
-    path: str
-
-
-@dataclass(frozen=True, slots=True)
-class NotInTheWorkspace:
-    package: str
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceUnreadable:
-    reason: str
-
-
-type PackageLookup = CrateDirectory | NotInTheWorkspace | WorkspaceUnreadable
-
-
-class CheckoutWorkspace:
-    def __init__(self, checkout: Path) -> None: ...
-
-    def directory_of(self, package: str) -> PackageLookup: ...
-```
-
-It reads the member manifests through `cli_member_manifests` once, on the
-first lookup, and keeps the result, readable or not.
-
-#### 2. Module-path files (red first)
+#### 3. The test's one file (red first)
 
 **File**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py`
 
-With a workspace of `accelerator → cli/launcher`,
-`accelerator-work → cli/work-cli`, `accelerator-corpus → cli/corpus-cli`,
-each asserting the exact candidate list in order:
+With a fake tree whose workspace holds `accelerator → cli/launcher`,
+`accelerator-work → cli/work-cli`, `accelerator-corpus → cli/corpus-cli`:
 
-- `test_a_library_test_names_every_file_on_its_module_path` —
-  `accelerator config_command::core::context::tests::t` gives the nine
-  files of the work item's Requirement 2.
-- `test_a_binary_test_names_each_root_and_its_module_files` —
-  `accelerator-work::bin/accelerator-work sync::t` gives, under
-  `cli/work-cli/`: `src/main.rs`, `src/sync.rs`, `src/sync/mod.rs`,
-  `src/bin/accelerator-work.rs`, `src/bin/sync.rs`, `src/bin/sync/mod.rs`,
-  `src/bin/accelerator-work/main.rs`, `src/bin/accelerator-work/sync.rs`,
-  `src/bin/accelerator-work/sync/mod.rs`.
-- `test_a_flat_integration_test_names_its_root_files` —
-  `accelerator-work::cli_show t` gives `cli/work-cli/tests/cli_show.rs`
-  and `cli/work-cli/tests/cli_show/main.rs`.
-- `test_an_integration_test_module_sits_beside_its_root` —
-  `accelerator-corpus::adr_goldens m::t` gives, under `cli/corpus-cli/`:
-  `tests/adr_goldens.rs`, `tests/m.rs`, `tests/m/mod.rs`,
-  `tests/adr_goldens/main.rs`, `tests/adr_goldens/m.rs`,
-  `tests/adr_goldens/m/mod.rs`.
-- `test_a_crate_root_test_names_only_its_root_files`, parametrised:
-  `accelerator t` gives `cli/launcher/src/lib.rs`;
-  `accelerator-work::bin/accelerator-work t` gives the three binary roots.
+- `test_a_library_tests_file_is_the_deepest_module_file_the_tree_holds`,
+  parametrised over trees holding the test in `src/lib.rs`, in
+  `config_command/core/mod.rs` and in `config_command/core/context.rs`
+  (each tree holding the files above it), for
+  `accelerator config_command::core::context::tests::t`: the one file is
+  the deepest of the nine files of the work item's Requirement 2 the tree
+  holds.
+- `test_a_binary_tests_file_is_found_across_its_roots` —
+  `accelerator-work::bin/accelerator-work sync::t` over a tree holding
+  `cli/work-cli/src/main.rs` and `cli/work-cli/src/sync.rs` gives
+  `cli/work-cli/src/sync.rs`; over one holding only `src/main.rs`, that.
+- `test_an_integration_tests_file_sits_beside_its_root` —
+  `accelerator-work::cli_show t` gives `cli/work-cli/tests/cli_show.rs`,
+  and `accelerator-corpus::adr_goldens m::t` over a tree holding
+  `tests/adr_goldens.rs` and `tests/m.rs` gives `cli/corpus-cli/tests/m.rs`.
 - `test_a_nextest_identity_that_does_not_fit`, parametrised: no binary
   (`a_test_with_no_binary`); a target kind the layout does not read
-  (`accelerator::example/demo t`).
-- `test_a_nextest_test_file_the_checkout_cannot_locate`, parametrised: a
-  package not in the workspace (`no-such-crate a::b`, its reason naming
-  the package and that the checkout's workspace does not hold it); an
-  unreadable workspace (its reason the workspace's). Each gives
+  (`accelerator::example/demo t`); a package the tree's workspace does not
+  hold (`no-such-crate a::b`, its reason naming the package).
+- `test_a_nextest_test_file_the_tree_cannot_locate`, parametrised: an
+  unreadable workspace (its reason the workspace's); a tree holding none
+  of the candidates (its reason naming them). Each gives
   `TestFileNotLocatable`.
-- `test_an_unreadable_workspace_leaves_other_layouts_unaffected` — with a
-  `CheckoutWorkspace` over an unreadable checkout, a pytest reference still
-  gives its `CandidateTestFiles`.
+- `test_an_unreadable_workspace_leaves_other_layouts_unaffected`.
 - Move `test:unit:cli` from the unknown parametrisation and the expected
-  mapping to the nextest layout; the inventory test now covers its 8,850
-  ids against the real workspace, and a package that has since left the
-  workspace gives `TestFileNotLocatable`, not an unfit id, so a later crate
-  rename does not fail it.
+  mapping to the nextest layout. The inventory test covers its 8,850 ids
+  through the identity's parse alone (binary, target and module path),
+  which reads no tree, so a later crate rename does not fail it.
 
 **File**: `tasks/shared/baseline_coverage/test_layouts.py`
 
-```python
-@dataclass(frozen=True, slots=True)
-class CrateRoot:
-    file: str
-    module_directory: str
-
-    def files_along(self, modules: Sequence[str]) -> Iterator[str]: ...
-
-
-@dataclass(frozen=True, slots=True)
-class LibraryTarget: ...
-
-
-@dataclass(frozen=True, slots=True)
-class BinaryTarget:
-    binary: str
-
-
-@dataclass(frozen=True, slots=True)
-class IntegrationTestTarget:
-    test: str
-
-
-type NextestTarget = LibraryTarget | BinaryTarget | IntegrationTestTarget
-```
-
-Each target's `roots()` gives its `CrateRoot`s: `src/lib.rs` in `src`;
-`src/main.rs` in `src`, `src/bin/<b>.rs` in `src/bin` and
+`TestLayouts.lookup` and `TestLayout.candidate_files` gain the record's
+commit, and `CandidateTestFiles` gives way to `TestFile(path)`. A pure
+`NextestIdentity.parse(identity)` gives the package, a `NextestTarget`
+(`LibraryTarget`, `BinaryTarget(binary)` or `IntegrationTestTarget(test)`;
+a `<kind>/<name>` target other than `bin/` does not fit) and the module
+path. Each target's `roots()` gives its `CrateRoot`s: `src/lib.rs` in
+`src`; `src/main.rs` in `src`, `src/bin/<b>.rs` in `src/bin` and
 `src/bin/<b>/main.rs` in `src/bin/<b>`; `tests/<t>.rs` in `tests` and
-`tests/<t>/main.rs` in `tests/<t>`. `files_along` yields the root file,
-then `<module_directory>/<m1>/…/<mj>.rs` and `…/<mj>/mod.rs` for each `j`.
+`tests/<t>/main.rs` in `tests/<t>`. `CrateRoot.files_along(modules)`
+yields the root file, then `<module_directory>/<m1>/…/<mj>.rs` and
+`…/<mj>/mod.rs` for each `j`. `NextestModulePath(history)` looks the
+package up in `TreeWorkspace(history.tree_before(commit))` and gives the
+deepest candidate the tree holds. `repository_test_layouts(history)` maps
+`test:unit:cli` to it.
 
-```python
-@dataclass(frozen=True, slots=True)
-class NextestModulePath:
-    workspace: Workspace
-    name: str = "nextest"
-
-    def candidate_files(self, identity: str) -> LayoutAnswer: ...
-```
-
-It splits the binary from the test path at the first space, parses the
-binary into a package and a `NextestTarget` (a `<kind>/<name>` target
-other than `bin/` does not fit), looks the package up (a package the
-workspace does not hold, or an unreadable workspace, cannot be located),
-and joins the
-crate directory to each root's `files_along` the test path's modules.
-`Workspace` is the protocol `CheckoutWorkspace` satisfies;
-`repository_test_layouts(workspace)` maps `test:unit:cli` to
-`NextestModulePath(workspace)`. From this phase the test helpers' default
-is `repository_test_layouts(EMPTY_WORKSPACE)`, a fake holding no crates;
-only the inventory test and the real-workspace test read
-`CheckoutWorkspace(REPO_ROOT)`.
-
-#### 3. The rule names every candidate
+#### 4. The rule names the one file
 
 **File**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py`
 
-Red first, with a fake workspace holding the three crates above:
+Red first, over real jj and git repositories whose parent commit holds a
+`cli/` workspace with the three crates above:
 
-- The library record is accepted when its commit changes only one of the
-  nine files, parametrised over all nine.
+- The library record is accepted when its commit changes the file that
+  held the test, tried with the test in `src/lib.rs`, in an intermediate
+  `mod.rs` and in the innermost module's file.
 - It is rejected when the commit changes only
-  `cli/launcher/src/config_command/core/get.rs`, with the reason "the
-  recorded commit changes none of <the nine files, comma-separated>, the
-  files that could hold the reference's test; record the commit that
-  removed or renamed the test".
-- The binary record is accepted for only `cli/work-cli/src/main.rs` or
-  only `cli/work-cli/src/sync.rs`, and rejected for only
-  `cli/work-cli/src/lib.rs`.
+  `cli/launcher/src/config_command/core/get.rs`, naming the file that held
+  the test in PP-1095's sentence.
+- The binary record is accepted for `cli/work-cli/src/main.rs` or
+  `cli/work-cli/src/sync.rs`, whichever held the test, and rejected for
+  only `cli/work-cli/src/lib.rs`.
 - The integration-test record is accepted for only
   `cli/work-cli/tests/cli_show.rs`, and rejected for only
   `cli/work-cli/tests/cli_list.rs`.
-- A record with no binary is rejected with a reason containing "does not
-  fit the nextest layout" and `test:unit:cli`.
-- A record naming a package the workspace does not hold is rejected with
-  the reason "the nextest layout of test:unit:cli cannot locate the
-  reference's test file: the checkout's workspace holds no package
-  no-such-crate; fix the checkout's cli/ workspace, or name a --checkout
-  whose workspace holds the crate".
+- A commit that deletes the whole crate the test sat in is accepted: the
+  crate is read from its parent.
+- A record with no binary, or naming `no-such-crate`, is rejected with a
+  reason containing "does not fit the nextest layout" and `test:unit:cli`.
+- A record whose parent's workspace cannot be read is rejected with the
+  reason "the nextest layout of test:unit:cli cannot locate the
+  reference's test file: <the workspace's reason>; correct the record's
+  commit, or the cli/ workspace it reads".
 
-**File**: `tasks/shared/baseline_coverage/named_commits.py`
+**File**: `tasks/shared/baseline_coverage/named_commits.py` —
+`_test_file_rule` gains the `TestFileNotLocatable` case.
 
-`_test_file_rule` gains the `TestFileNotLocatable` case, giving the reason
-above, and its candidate case becomes:
+#### 5. Wiring
 
-```python
-        case CandidateTestFiles(paths=paths) if not set(paths) & set(changed):
-            return _not_changing_the_test_file(_changes_none_of(paths))
-```
+**File**: `tasks/shared/baseline_coverage/wiring.py` —
+`live_test_layouts(history)` returns `repository_test_layouts(history)`,
+and `check_coverage` passes it the history it builds from the checkout.
+A `test_check_coverage_task.py` test records a `test:unit:cli` removal
+through the saved checkout and sees it "removed by a named commit".
 
-where `_changes_none_of` gives PP-1095's sentence for one path and the
-sentence above for several.
+#### 6. Documentation
 
-#### 4. Wiring
-
-**File**: `tests/unit/tasks/shared/baseline_coverage/test_wiring.py`
-
-- `test_the_live_test_layouts_read_the_checkouts_workspace` — over a
-  `tmp_path` checkout with a one-crate workspace, `live_test_layouts(root)`
-  looks a `test:unit:cli` reference of that crate up to its files.
-
-**File**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py`
-
-- `test_a_recorded_nextest_removal_is_judged_against_the_checkouts_workspace`
-  — the saved checkout gains a one-crate `cli/` workspace and a commit
-  removing a test from that crate's `src/lib.rs`; with a `test:unit:cli`
-  reference for it added to the saved inventory and recorded in the
-  ledger, and `--checkout` naming that checkout, the record is reported
-  "removed by a named commit".
-
-**File**: `tasks/shared/baseline_coverage/wiring.py`
-**Changes**: `live_test_layouts(root)` returns
-`repository_test_layouts(CheckoutWorkspace(root))`.
-
-#### 5. Documentation
-
-**File**: `tasks/README.md`
-**Changes**: add the nextest layout to the list: the binary's package,
-found through the checkout's workspace manifests, and any file on the test
-path's modules from each target root, with `[[bin]]`/`[[test]]` paths and
-`#[path]` modules not followed. Add to the inputs paragraph (lines
-1842-1854) that the checkout's working copy also gives the `cli/`
-workspace's manifests, read only for a nextest record. Say that a
-correct record is still rejected when its crate has left the checkout's
-workspace, or its test sits in a module only `#[path]` or an explicit
-target `path` reaches, and that the remedy is a `--checkout` whose
-workspace holds the crate.
+**File**: `tasks/README.md` — add the nextest layout to the list: the
+binary's package, found through the `cli/` workspace's manifests in the
+recorded commit's parent, and the deepest file on the test path's modules
+that the parent holds, with `[[bin]]`/`[[test]]` paths and `#[path]`
+modules not followed. Add to the inputs paragraph that a nextest record's
+commit's parent tree is read.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] The new tests fail before the code and pass after:
-      `mise run test:unit:tasks --filter "test_layouts or workspace or named_commit_judgement or wiring or check_coverage_task"`
+      `mise run test:unit:tasks --filter "test_layouts or workspace or history or named_commit_judgement or wiring or check_coverage_task"`
+- [ ] `mise run test:unit:tasks` passes
+- [ ] `mise run build-system:check` passes
+
+#### Manual Verification:
+
+- [ ] The README list reads correctly against the code
+
+---
+
+## Phase 4: The libtest layout
+
+### Overview
+
+Give `test:unit:visualiser` and `test:integration:visualiser` a libtest
+layout: the id names its target's root file under
+`cli/visualiser/server/`, and the module path is searched from that root
+as in Phase 3, with no crate lookup.
+
+### Changes Required:
+
+#### 1. Lookup tests (red first)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py`
+
+- `test_a_libtest_tests_file_is_the_deepest_module_file_the_tree_holds`,
+  parametrised over both lanes: `src/lib.rs activity_feed::tests::t` over
+  a tree holding `cli/visualiser/server/src/lib.rs` and
+  `cli/visualiser/server/src/activity_feed.rs` gives the latter;
+  `tests/api_docs.rs doc_fetch_rejects_path_escape` gives
+  `cli/visualiser/server/tests/api_docs.rs`.
+- `test_a_libtest_identity_that_does_not_fit` — no root file
+  (`a_test_with_no_root`), and a root file that is not `.rs`.
+- Move both lanes from the unknown parametrisation and the expected
+  mapping to the libtest layout; the inventory test covers their ids.
+
+**File**: `tasks/shared/baseline_coverage/test_layouts.py` —
+`LibtestModulePath(history, crate="cli/visualiser/server/")`, sharing
+Phase 3's `CrateRoot` and deepest-candidate search.
+
+#### 2. The rule (red first)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py`
+— a `test:unit:visualiser` record is accepted when its commit changes the
+file that held the test, and rejected naming it otherwise.
+
+#### 3. Documentation
+
+**File**: `tasks/README.md` — add the libtest layout to the list.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] The new tests fail before the code and pass after:
+      `mise run test:unit:tasks --filter "test_layouts or named_commit_judgement"`
 - [ ] `mise run test:unit:tasks` passes
 - [ ] `mise run build-system:check` passes
 - [ ] `mise run` exits 0
@@ -764,20 +739,22 @@ workspace holds the crate.
 
 ### Unit Tests:
 
-- Each layout as a pure function of an id, with a fake workspace.
+- Each layout as a function of an id and a fake tree.
 - The table against `LANE_RUNNERS` in both directions, each lane's
   decision against the work item's table, and every committed inventory id
-  in a lane with a layout looking up to candidate files.
-- The workspace over `tmp_path` checkouts, every unreadable case, the lazy
-  and single read, its effect confined to nextest, and the real checkout.
+  in a lane with a layout fitting it.
+- The workspace over fake trees, every unreadable case, the lazy and
+  single read, its effect confined to the Rust layouts, and the real
+  checkout.
 
 ### Integration Tests:
 
+- The tree before a commit over real jj and git repositories.
 - The rule over real jj and git repositories, through
   `judge_named_commits`, for each layout's accept and reject paths, the
-  move and rename cases, and an argument in a lane with no known layout.
-- One `measure:check-coverage` task test for a nextest record through the
-  `--checkout` workspace.
+  move and rename cases, a deleted crate, and an argument in a lane with
+  no known layout.
+- One `measure:check-coverage` task test for a nextest record.
 
 ### Manual Testing Steps:
 
@@ -786,9 +763,10 @@ workspace holds the crate.
 
 ## Performance Considerations
 
-The workspace is read at most once per check, and only when a nextest
-record is judged: `cli/Cargo.toml` and about 60 member manifests. The
-inventory test looks up about 12,000 ids, which is pure string work.
+Each Rust record reads its commit's parent's path list once, and the
+parent's `cli/Cargo.toml` and member manifests once. Every ledger record
+today is a pytest record, so no tree is read today. The inventory test
+looks up about 12,000 ids, which is pure string work.
 
 ## Migration Notes
 
@@ -801,3 +779,23 @@ change.
 - Codebase research: `meta/research/codebase/2026-12-29-PP-1110-test-id-layouts-of-the-repositorys-lanes.md`
 - The rule's origin: `meta/plans/2026-12-29-PP-1095-account-for-baseline-references-dropped-since-the-baseline.md`
 - `tasks/shared/ci_timing/lanes.py:46-76`, `tasks/shared/ci_timing/runner_reports.py:95-113,274-313`, `tasks/shared/paths.py:107-116`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+The questions raised with the user during planning were settled before
+implementation began:
+
+- 2026-12-29: the coordinator decided (Q1, option B) that a nextest id is
+  matched to the exact test file in the record's commit's parent tree, and
+  that the crate map comes from that parent, not the current checkout.
+- 2026-12-29: the coordinator decided (Q4, option A) that, with Q1's
+  answer, only a genuinely wrong crate name reaches "does not fit the
+  nextest layout", so Requirement 6 and its criterion stay as worded.
+- 2026-12-29: the coordinator decided (Q2) that the visualiser's
+  `cargo test` lanes get a libtest layout, in a phase of its own.
+- 2026-12-29: the coordinator decided (Q3) that the unknown-layout remedy
+  keeps this plan's wording.
