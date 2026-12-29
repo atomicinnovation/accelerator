@@ -350,16 +350,16 @@ and never mutated; pids are per case; no module-level state is mutable.
 
 #### Automated Verification:
 
-- [ ] The argv test now expects `--test-concurrency=19` and passes
-- [ ] Each of the three files passes alone; `daemon-lifetime.test.js` runs
+- [x] The argv test now expects `--test-concurrency=19` and passes
+- [x] Each of the three files passes alone; `daemon-lifetime.test.js` runs
       alone in under 12 s
-- [ ] The lane passes with 231 cases and 19 suites:
+- [x] The lane passes with 231 cases and 19 suites:
       `mise run test:unit:design-automation`
-- [ ] 20 consecutive local lane runs pass; `mise run check` exits 0
+- [x] 20 consecutive local lane runs pass; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] `jj diff` shows moves plus import and path rewrites only
+- [x] `jj diff` shows moves plus import and path rewrites only
 - [ ] Contention evidence passes; measurement recorded
 
 ---
@@ -755,8 +755,76 @@ setting was searched for.
 The contention evidence (at least 2 CI `test-unit` jobs per OS on that
 commit) is still to be taken: it needs the commit pushed.
 
-(Still to fill in: Shared state; Mutation runs; per-phase measurements
-from Phase 2 on; Final-code runs; CI comparison.)
+### Shared state
+
+`daemon-lifetime` split (`daemon-lifetime.test.js`,
+`daemon-latest-request-record.test.js`,
+`daemon-browser-acquisition.test.js`, helpers in
+`__fixtures__/forked-daemon.js`):
+
+- Each `withDaemon` makes its own `mkdtemp` state dir, holding its own
+  `playwright.log`, and removes it when the case ends; the parent-gone
+  case makes and removes its own.
+- Env is passed to each fork as a fresh object built from `process.env`
+  and the case's own additions; nothing assigns to `process.env`.
+- Daemon pids are per case: each `withDaemon` kills and awaits its own
+  child; the parent-gone case kills its parent and its orphan.
+- No module-level state is mutable: the fixture's module scope holds only
+  constants and functions, and so does each suite's.
+- The moved describes run in processes of their own, so nothing of one
+  file's process (listeners, timers, module state) reaches another.
+
+### Phase 2: `daemon-lifetime` split
+
+Measured on `201c0600` ("Split daemon-lifetime's describes into suite
+files of their own"), same machine and procedure as the baseline, each
+timing started at a one-minute load below 16; the suite runs started and
+ended at loads of 2.7 to 12.7.
+
+| Suite, run alone (median of 3) | Real |
+|---|---|
+| browser-warm-up | 19.35 s |
+| supervised-daemon | 17.77 s |
+| daemon | 9.96 s |
+| daemon-lifetime | 9.77 s |
+| daemon-test-declaration | 8.54 s |
+| daemon-latest-request-record | 5.66 s |
+| daemon-browser-acquisition | 4.66 s |
+| the other twelve | each ≤ 0.21 s |
+
+`daemon-lifetime` went from 19.92 s to 9.77 s; `browser-warm-up` now sets
+the lane's wall time, so Phase 3 splits it as planned.
+
+| Lane | Real / user / sys | Load before / after |
+|---|---|---|
+| `--test-concurrency=3` | 32.52 / 5.51 / 1.23 s | 2.7 / 13.5 |
+| `--test-concurrency=19` | 19.91 / 5.74 / 1.30 s | 13.5 / 11.1 |
+
+Both lane runs executed 231 cases, 231 passing, none skipped. The
+`--test-concurrency=19` TAP is kept at
+`meta/measurements/2026-12-29-PP-1107-phase-2-lane-all.tap`. Its cases of
+at least 1000 ms are the same 47 as the baseline's (an empty symmetric
+difference of their full names), the longest still `browser-warm-up`'s
+`:86` at 14299 ms. Case identity: the sorted full case names (describe >
+case) of that TAP equal the baseline's, an empty diff.
+
+20 consecutive `mise run test:unit:design-automation` runs: 20 passed,
+each with 231 cases, median 20.04 s (19.94–21.53 s), each started at a
+load below 16 (2.7–10.1); none ended above 9.8. The local figure stays
+near 20 s because the 16-core Mac already started every suite at once and
+`browser-warm-up` (19.35 s) is now the slowest.
+
+`jj diff` of the split: the describes and helpers moved unchanged; the
+only lines of the old file not found verbatim in the four new files are
+`run.js`'s path, now `'../../run.js'` from the fixture, and
+`recordWarnings`, which moved out of order with its only describe into
+`daemon-latest-request-record.test.js`.
+
+The contention evidence (at least 2 CI `test-unit` jobs per OS on
+`201c0600`) needs the commits pushed and is still to be taken.
+
+(Still to fill in: Mutation runs; measurements from Phase 3 on;
+Final-code runs; CI comparison.)
 
 ## References
 
