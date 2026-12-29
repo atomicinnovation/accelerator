@@ -1910,3 +1910,20 @@ written; the numbered entries after them are kept by implement-plan.
   - `.claude/skills/diagram-kit/tests/options.test.js::check-page refuses a browser named on the command line`
   - `.claude/skills/diagram-kit/tests/options.test.js::measure-fonts refuses a browser named on the command line`
   - `.claude/skills/diagram-kit/tests/options.test.js::with no browser among the candidates and no CHROME, the error says to set CHROME`
+
+### D24: Name a page's screenshots only by a plain basename the page supplies
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: sanitise the name (for example by replacing `/`), or
+  write under the page-supplied name as before
+- **Why**: a screenshot's name comes from the page's own drawing id, so a
+  page that `check-page.js` opens unprompted could steer the write into a
+  skill folder; a name outside `/^[A-Za-z0-9_.-]+$/`, or `.` or `..`, is
+  refused and reported, and the check fails, so nothing is silently renamed.
+- **Cost**: a drawing whose id holds any other character gets no picture,
+  and its page fails the check.
+- **Enforced at**: `.claude/skills/diagram-kit/tools/check-page.js` — `const PLAIN_FILE_NAME = /^[A-Za-z0-9_.-]+$/;`
+- **Pinned by**:
+  - `.claude/skills/diagram-kit/tests/options.test.js::a drawing id that is not a plain file name names no picture`
+  - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name is reported, and no picture is written for it`

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { requiredChrome } = require('../lib/browser.js');
+const { shotPath } = require('../tools/check-page.js');
 
 const CLI = path.join(__dirname, '..', 'bin', 'diagram.js');
 const CHECK = path.join(__dirname, '..', 'tools', 'check-page.js');
@@ -77,4 +78,15 @@ test('with no browser among the candidates and no CHROME, the error says to set 
 
 test('CHROME chooses the browser before any candidate', () => {
   assert.equal(requiredChrome('check a page', { environment: { CHROME: process.execPath }, candidates: ['/bin/sh'] }), process.execPath);
+});
+
+test('a drawing\'s picture is named by its id inside the shots directory', () => {
+  assert.equal(shotPath('/shots', 'd1'), path.join('/shots', 'd1'));
+  assert.equal(shotPath('/shots', 'class-diagram_2.v1'), path.join('/shots', 'class-diagram_2.v1'));
+});
+
+test('a drawing id that is not a plain file name names no picture', () => {
+  for (const hostile of ['../../.claude/skills/s/scripts/planted', 'a/b', '..', '.', '', 'a b', '/abs', null, 7]) {
+    assert.equal(shotPath('/shots', hostile), null, hostile);
+  }
 });
