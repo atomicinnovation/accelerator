@@ -45,7 +45,7 @@ build = [
     { name = "circus", specifier = ">=0.19.0" },
     { name = "cryptography", specifier = "==50.0.0" },
     { name = "httpx", specifier = "==0.28.1" },
-    { name = "invoke", specifier = ">=2.2.1" },
+    { name = "invoke", specifier = ">=3.0.3,<4" },
     { name = "keepachangelog", specifier = ">=2.0.0" },
     { name = "pathspec", specifier = ">=0.12" },
     { name = "psutil", specifier = ">=6" },
