@@ -493,15 +493,15 @@ following test's deadline (`:76`, `:86`).
 
 #### Automated Verification:
 
-- [ ] Each mutation fails its case before and after shortening, and the
+- [x] Each mutation fails its case before and after shortening, and the
       case passes once restored
-- [ ] The lane passes with 231 cases and 21 suites
-- [ ] 20 consecutive local lane runs pass
+- [x] The lane passes with 231 cases and 21 suites
+- [x] 20 consecutive local lane runs pass
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] No converted case has fewer `assert` calls; any changed assertion is
+- [x] No converted case has fewer `assert` calls; any changed assertion is
       listed beside its replacement
 - [ ] Contention evidence passes; final measurement recorded
 - [ ] Final-code runs: at least 5 CI `test-unit` jobs per OS pass
@@ -986,8 +986,113 @@ suites), at loads of 7.0 to 7.3:
 The contention evidence, and with it the burst under the runners' slower
 cores, comes from the pull request's own CI runs (D21).
 
-(Still to fill in: Mutation runs; measurements from Phase 5 on;
-Final-code runs; CI comparison.)
+### Phase 5: the slow-first-launch suite's controllable cases
+
+The branch was rebased onto `main@origin` `3d091160` before Phase 5 was
+measured; the rebase changed no file under `skills/design/` or `tasks/`,
+so the commits named in the earlier phases' notes are their pre-rebase
+ids, with the same trees under those paths.
+
+#### Mutation runs
+
+Each mutation was applied by hand to the working copy, the case run alone
+with `--test-name-pattern`, and the file restored; every mutated run
+exited 1 and every restored run passed.
+
+| Case | Mutation | Before shortening (slow-first-launch suite) | After shortening (`browser-warm-up.test.js`) |
+|---|---|---|---|
+| load case (`:100`) | (a) the fake's `await sleep(switches.importMs)` becomes `await payOnceAcrossProcesses('imported', switches.importMs)` | fails at the following test's `loadMs`: `{"totalMs":6,"loadMs":1,"launchMs":4,"pageSetupMs":1}` | fails at the following test's `loadMs`: `{"totalMs":5,"loadMs":2,"launchMs":2,"pageSetupMs":1}` |
+| load case (`:100`) | (b) `daemon.js` stamps `playwrightLoadBegan` again after `importPlaywright` returns | fails at the warm-up's `loadMs`: `{"totalMs":12009,"loadMs":2,"launchMs":12006,"pageSetupMs":1}` | fails at the warm-up's `loadMs`: `{"totalMs":6,"loadMs":0,"launchMs":5,"pageSetupMs":1}` |
+| pair case (`:113`) | (a) the fake's `payOnceAcrossProcesses('launched', …)` becomes `sleep(switches.firstLaunchMs)` | `2 !== 1`, both launches 12004 ms | `2 !== 1`, both launches 5054 ms |
+| pair case (`:113`) | (b) the fake never pays its first launch (the line removed) | `0 !== 1`, launches of 2 and 9 ms | `0 !== 1`, launches of 2 ms |
+| entry point (`:237`) | `warmUpReport` prints `describeColdStart({ ...coldStart, loadMs: coldStart.launchMs, launchMs: coldStart.loadMs })` | fails at `atLeast(launchMs, …)`: printed load 2004 ms, launch 2 ms | fails at `atLeast(launchMs, …)`: printed load 1004 ms, launch 2 ms |
+
+Restored, each case passes alone: the load case in 2712 ms (was ≈14.2 s),
+the pair case in 5117 ms (was ≈13.2 s), the entry point in 1110 ms (was
+≈2.1 s).
+
+The entry point's real load L, read from its printed report in five
+`--test-concurrency=21` lane runs (a temporary `console.log` of the
+output, not committed; loads 3.98 to 21.13): 2, 2, 3, 2 and 2 ms. The
+mutation margin `1000 − 50 − L` is at least 947 ms.
+
+`assert` calls per converted case are unchanged: the load case 2, the
+pair case 1, the entry point 5. The one changed comparison is the pair
+case's filter, `atLeast(launchMs, SLOW_FIRST_LAUNCH_MS)`, now
+`atLeast(launchMs, SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS)` (D18). No
+margin changed: `PER_PROCESS_LOAD_MS`, `FOLLOWING_TEST_DEADLINE_MS`,
+`SLOW_FIRST_LAUNCH_MS`, `WARM_UP_DEADLINE_MS` and
+`CONTENTION_ALLOWANCE_MS` keep their values, and `:76`, `:86` and `:156`
+their deadlines and bounds. `SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS`
+is new and used only by the pair case; `ENTRY_POINT_FIRST_LAUNCH_MS` is
+used only by the entry point.
+
+#### Measurement
+
+Measured on `6cf0a33d` ("Shorten the entry point's first launch to what
+tells it from its load"), same machine and procedure as the baseline,
+each timing started at a one-minute load below 16; the suite runs and
+both lane runs started and ended at loads of 3.9 to 14.2.
+
+| Suite, run alone (median of 3) | Real |
+|---|---|
+| browser-warm-up-slow-first-launch | 14.21 s |
+| supervised-daemon | 11.72 s |
+| browser-warm-up | 11.51 s |
+| daemon | 9.97 s |
+| daemon-lifetime | 9.81 s |
+| daemon-test-declaration | 8.51 s |
+| supervised-daemon-phases | 6.11 s |
+| daemon-latest-request-record | 5.69 s |
+| daemon-browser-acquisition | 4.70 s |
+| the other twelve | each ≤ 0.21 s |
+
+The slow-first-launch suite holds only `:76` (margin-bound) and `:86`
+(real-timing), so the loop ends: the suite that sets the lane's wall
+time has no controllable case left. `browser-warm-up` went from 5.44 s
+to 11.51 s rather than the plan's ≈8 s: its top-level describes run one
+after another, so the two moved cases' new describes (≈2.2 s and ≈5.1 s)
+add to its time instead of overlapping; it stays below the
+slow-first-launch suite.
+
+| Lane | Real / user / sys | Load before / after |
+|---|---|---|
+| `--test-concurrency=3` | 31.97 / 5.25 / 1.11 s | 3.9 / 4.1 |
+| `--test-concurrency=21` | 14.44 / 5.70 / 1.30 s | 4.1 / 4.3 |
+
+Both lane runs executed 231 cases, 231 passing, none skipped. The
+`--test-concurrency=21` TAP is kept at
+`meta/measurements/2026-12-29-PP-1107-phase-5-lane-all.tap`. As expected,
+the round saves no wall time (14.41 s after Phase 4).
+
+Its cases of at least 1000 ms in the slow-first-launch suite, the suite
+that sets the wall time:
+
+| Case | Class | `duration_ms` |
+|---|---|---|
+| a warm-up pays the slow first launch itself and reports it, so the following test is answered in time (`:86`) | real-timing | 14317 |
+| without a warm-up, the slow first launch fails the following test in its cold start (`:76`) | margin-bound | 7002 |
+
+Suite run alone: 14.21 s.
+
+Case names: the sorted case names of that TAP equal the baseline's. The
+sorted full names (describe > case) differ from the baseline's in
+exactly the two moved cases, whose describe is now "a runner that pays
+only its playwright-core load" and "a runner whose first launch only
+just outlasts a contended fast one", as this phase's changes specify.
+The TAP's cases of at least 1000 ms are the baseline's 47 under those
+full names; the load case now takes 2129 ms, the pair case 5115 ms and
+the entry point 1118 ms.
+
+20 consecutive `mise run test:unit:design-automation` runs: 20 passed,
+each with 231 cases, median 15.00 s (14.80–17.55 s), each started at a
+load below 16 (7.42–15.88); runs 3, 4, 6, 15, 16, 18, 19 and 20 ended
+above 16, the highest at 34.5.
+
+The contention evidence and the final-code runs come from the pull
+request's own CI runs (D21).
+
+(Still to fill in: final-code runs; CI comparison.)
 
 ## References
 
