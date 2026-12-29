@@ -725,3 +725,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   `ns.configure({"runners": {"local": WholeCharacterRunner}})`
 - **Pinned by**:
   `tests/unit/tasks/test_task_namespace_runner.py::test_a_task_in_the_namespace_captures_a_split_character_whole`
+
+### D9: Guard the namespace's runner with a scan of `tasks/`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on the namespace test and review alone
+- **Why**: a `Context` built in a task module, or a call of `invoke.run`,
+  silently runs on invoke's stock runner; only a scan of the source fails
+  the day a helper would bypass the namespace's runner.
+- **Cost**: the scan reads call shapes, so a `Context` reached under
+  another name would pass it.
+- **Enforced at**: `tests/unit/tasks/test_task_namespace_runner.py` —
+  `def runner_bypasses(module: Path) -> Iterator[str]:`
+- **Pinned by**:
+  `tests/unit/tasks/test_task_namespace_runner.py::test_no_task_module_builds_its_own_context_or_calls_invoke_run`
