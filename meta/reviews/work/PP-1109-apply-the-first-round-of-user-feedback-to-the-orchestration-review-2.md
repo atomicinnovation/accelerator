@@ -1,6 +1,6 @@
 ---
 type: "work-item-review"
-id: "PP-1109-apply-the-first-round-of-user-feedback-to-the-orchestration-review-1"
+id: "PP-1109-apply-the-first-round-of-user-feedback-to-the-orchestration-review-2"
 title: "Work Item Review: Apply the First Round of User Feedback to the Orchestration Skills"
 date: "2026-12-29T22:15:37+00:00"
 author: "Toby Clemson"
@@ -8,10 +8,11 @@ producer: "review-work-item"
 status: "complete"
 target: "work-item:PP-1109"
 work_item_id: "PP-1109"
+relates_to: ["work-item-review:draft-8nw3ds-apply-the-first-round-of-user-feedback-to-the-orchestration-review-1"]
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
-review_number: 1
+review_number: 2
 review_pass: 2
 tags: []
 last_updated: "2026-12-29T22:21:13+00:00"
@@ -23,12 +24,13 @@ schema_version: 1
 
 **Verdict:** REVISE
 
-The item is precise and close to ready. It maps each requirement to a
-criterion, defines its status vocabulary and the feedback's "session", and
-the sharpened decision framing now spells out what a target summary must hold
-for the user to switch back to a task. Four major findings, two on testability
-and two on clarity, concern the draft-ID rule's naming and the contradiction
-sweep's reach.
+This second review, after the owner's clarification of the decision target
+summary, found the item precise and close to ready: it maps each requirement
+to a criterion, defines its status vocabulary and the feedback's "session",
+and the sharpened decision framing now spells out what a target summary must
+hold for the user to switch back to a task. Four major findings, two on
+testability and two on clarity, concern the draft-ID rule's naming and the
+contradiction sweep's reach.
 
 ### Cross-Cutting Themes
 
