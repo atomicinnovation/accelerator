@@ -1,0 +1,617 @@
+import json
+
+import pytest
+
+AT = "2026-03-04T05:06:07+00:00"
+LATER = "2026-03-05T00:00:00+00:00"
+
+
+@pytest.fixture
+def run_state(script):
+    return script("run_state")
+
+
+@pytest.fixture
+def run_dir(tmp_path, run_state):
+    directory = tmp_path / "orchestration" / "run-1"
+    run_state.initialise(directory, "run-1", AT)
+    return directory
+
+
+def state_of(run_dir):
+    return json.loads((run_dir / "state.json").read_text())
+
+
+def events_of(run_dir):
+    return (run_dir / "events.log").read_text().splitlines()
+
+
+def item(status="ready", step="W5", **fields):
+    return {"status": status, "next": step, **fields}
+
+
+def test_a_new_run_ignores_every_orchestration_run(run_dir):
+    assert (run_dir.parent / ".gitignore").read_text() == "*\n"
+
+
+def test_a_new_run_starts_with_an_empty_register(run_dir):
+    assert state_of(run_dir) == {
+        "run_id": "run-1",
+        "started_at": AT,
+        "settings": {},
+        "items": {},
+        "waits": {},
+        "ticks": 0,
+    }
+
+
+def test_a_run_is_never_initialised_twice(run_dir, run_state):
+    with pytest.raises(FileExistsError):
+        run_state.initialise(run_dir, "run-1", AT)
+
+
+def test_setting_a_value_creates_the_path_to_it(run_dir, run_state):
+    run_state.update(run_dir, "items/0042/status", "ready", AT)
+
+    assert state_of(run_dir)["items"]["0042"] == {"status": "ready"}
+
+
+def test_setting_a_value_records_the_change(run_dir, run_state):
+    run_state.update(run_dir, "items/0042/status", "ready", AT)
+
+    assert events_of(run_dir) == [f'{AT}\t0042\tset status = "ready"']
+
+
+def test_setting_an_unchanged_value_records_nothing(run_dir, run_state):
+    run_state.update(run_dir, "items/0042/status", "ready", AT)
+
+    assert not run_state.update(run_dir, "items/0042/status", "ready", AT)
+    assert len(events_of(run_dir)) == 1
+
+
+def test_changes_outside_items_are_recorded_against_the_run(run_dir, run_state):
+    run_state.update(run_dir, "settings/level", 2, AT, by="coordinator")
+
+    assert events_of(run_dir) == [f"{AT}\trun\tset settings/level = 2"]
+
+
+def settings_copy_of(run_dir):
+    return json.loads((run_dir / "settings.lock.json").read_text())
+
+
+def test_a_new_run_records_a_copy_of_its_settings(run_dir):
+    assert settings_copy_of(run_dir) == {}
+
+
+def test_only_the_coordinator_changes_a_setting(run_dir, run_state):
+    with pytest.raises(PermissionError):
+        run_state.update(run_dir, "settings/hard_limits", [], AT)
+
+    assert state_of(run_dir)["settings"] == {}
+    assert events_of(run_dir) == []
+
+
+def test_only_the_coordinator_removes_a_setting(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    with pytest.raises(PermissionError):
+        run_state.remove(run_dir, "settings/merge_method", AT)
+
+    assert state_of(run_dir)["settings"] == {"merge_method": "squash"}
+
+
+def test_a_coordinator_setting_is_recorded_in_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    assert settings_copy_of(run_dir) == {"merge_method": "squash"}
+
+
+def test_a_coordinator_removal_is_recorded_in_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    run_state.remove(run_dir, "settings/merge_method", AT, by="coordinator")
+
+    assert settings_copy_of(run_dir) == {}
+
+
+def tamper(run_dir, settings):
+    state = state_of(run_dir)
+    state["settings"] = settings
+    (run_dir / "state.json").write_text(json.dumps(state))
+
+
+def test_the_coordinator_accepts_a_changed_setting_by_setting_it(
+    run_dir, run_state
+):
+    tamper(run_dir, {"merge_method": "squash"})
+
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    assert settings_copy_of(run_dir) == {"merge_method": "squash"}
+
+
+def test_a_tick_halts_on_settings_that_differ_from_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/hard_limits", ["no deploys"], AT, by="coordinator"
+    )
+    run_state.update(run_dir, "items/0042", item(), AT)
+    tamper(run_dir, {"hard_limits": [], "merge_authority": True})
+
+    lines = run_state.tick(run_dir, AT)
+
+    assert lines == [
+        "halt settings-changed settings/hard_limits settings/merge_authority"
+    ]
+    assert state_of(run_dir)["ticks"] == 0
+
+
+def test_a_tick_names_each_nested_setting_that_changed(run_dir, run_state):
+    run_state.update(
+        run_dir,
+        "settings/parallelism",
+        {"items": 1, "reviews": 2},
+        AT,
+        by="coordinator",
+    )
+    tamper(run_dir, {"parallelism": {"items": 4, "reviews": 2}})
+
+    assert run_state.tick(run_dir, AT) == [
+        "halt settings-changed settings/parallelism/items"
+    ]
+
+
+def test_a_setting_on_the_command_line_names_the_coordinator(
+    run_dir, run_state
+):
+    run_state.main(
+        [
+            "set",
+            str(run_dir),
+            "settings/merge_method",
+            "squash",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
+    )
+
+    assert state_of(run_dir)["settings"] == {"merge_method": "squash"}
+
+
+def test_a_setting_on_the_command_line_without_the_coordinator_is_refused(
+    run_dir, run_state, capsys
+):
+    with pytest.raises(SystemExit):
+        run_state.main(["set", str(run_dir), "settings/merge_method", "squash"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert state_of(run_dir)["settings"] == {}
+
+
+def test_a_removal_on_the_command_line_names_the_coordinator(
+    run_dir, run_state
+):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    run_state.main(
+        ["unset", str(run_dir), "settings/merge_method", "--as", "coordinator"]
+    )
+
+    assert state_of(run_dir)["settings"] == {}
+
+
+def test_removing_a_value_records_the_removal(run_dir, run_state):
+    run_state.update(
+        run_dir, "waits/w1", {"item": "0042"}, AT, by="coordinator"
+    )
+
+    run_state.remove(run_dir, "waits/w1", AT, by="coordinator")
+
+    assert state_of(run_dir)["waits"] == {}
+    assert events_of(run_dir)[-1] == f"{AT}\trun\tremoved waits/w1"
+
+
+def test_a_value_is_read_by_its_path(run_dir, run_state):
+    run_state.update(run_dir, "items/0042", item(), AT)
+
+    assert run_state.read(run_dir, "items/0042/next") == "W5"
+
+
+def test_an_event_is_appended_with_its_subject(run_dir, run_state):
+    run_state.record_event(run_dir, "0042", "W6 done: plan written", AT)
+
+    assert events_of(run_dir) == [f"{AT}\t0042\tW6 done: plan written"]
+
+
+def test_an_event_cannot_add_a_line_of_its_own(run_dir, run_state):
+    run_state.record_event(run_dir, "0042\tx", "done\n2026\t0043\tlanded", AT)
+
+    assert events_of(run_dir) == [f"{AT}\t0042 x\tdone 2026 0043 landed"]
+
+
+def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
+    (run_dir / ".lock").mkdir()
+
+    with pytest.raises(TimeoutError):
+        run_state.update(
+            run_dir, "items/0042/status", "ready", AT, patience=0.05
+        )
+
+
+def tick(run_state, items, settings=None, waits=None, now=AT):
+    state = {
+        "items": items,
+        "settings": (
+            {"parallelism": {"items": 2}} if settings is None else settings
+        ),
+        "waits": waits or {},
+    }
+    return run_state.plan_tick(state, now)
+
+
+def test_ready_items_are_dispatched_in_their_agreed_order(run_state):
+    items = {
+        "b": item(order=2),
+        "a": item(order=1),
+        "c": item(order=3),
+    }
+
+    assert tick(run_state, items) == [
+        "dispatch a W5",
+        "dispatch b W5",
+    ]
+
+
+def test_running_items_use_up_the_parallelism_budget(run_state):
+    items = {"a": item(status="running"), "b": item()}
+
+    assert tick(run_state, items, {"parallelism": {"items": 1}}) == []
+
+
+def test_the_budget_defaults_to_one_item(run_state):
+    items = {"a": item(), "b": item()}
+
+    assert tick(run_state, items, settings={}) == ["dispatch a W5"]
+
+
+def test_an_item_waits_for_its_dependencies_to_land(run_state):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_preparing_a_work_item_does_not_wait_for_dependencies(run_state):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(step="W4", depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == ["dispatch b W4"]
+
+
+def test_a_landed_dependency_releases_its_dependants(run_state):
+    items = {"a": item(status="landed", step=None), "b": item(depends_on=["a"])}
+
+    assert tick(run_state, items) == ["dispatch b W5"]
+
+
+def test_a_stacked_item_needs_only_its_base_pull_request(run_state):
+    items = {
+        "a": item(status="running", step="L7", pr=12),
+        "b": item(depends_on=["a"], stacked_on="a"),
+    }
+
+    assert tick(run_state, items) == ["dispatch b W5"]
+
+
+def test_a_dependency_outside_the_run_does_not_hold_an_item(run_state):
+    items = {"b": item(depends_on=["elsewhere"])}
+
+    assert tick(run_state, items) == ["dispatch b W5"]
+
+
+def test_a_stacked_item_is_watched_only_once_its_base_lands(run_state):
+    items = {
+        "a": item(status="running", step="L7", pr=12),
+        "b": item(step="L7", depends_on=["a"], stacked_on="a", pr=13),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_landing_steps_wait_for_dependencies(run_state):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(step="L3", depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_a_landed_item_runs_its_post_merge_steps(run_state):
+    assert tick(run_state, {"a": item(status="landed", step="W13")}) == [
+        "dispatch a W13"
+    ]
+
+
+def test_an_item_at_its_watch_is_watched_rather_than_dispatched(run_state):
+    assert tick(run_state, {"a": item(step="L7", pr=12)}) == ["watch a"]
+
+
+def test_items_that_are_not_ready_are_not_dispatched(run_state):
+    items = {
+        "a": item(status="needs-user"),
+        "b": item(status="blocked"),
+        "c": item(step=None),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_a_wait_whose_date_has_passed_is_due(run_state):
+    waits = {"w1": {"trigger": {"at": AT}}}
+
+    assert tick(run_state, {}, waits=waits, now=LATER) == ["due w1"]
+
+
+def test_a_wait_whose_date_is_ahead_is_quiet(run_state):
+    waits = {"w1": {"trigger": {"at": LATER}}}
+
+    assert tick(run_state, {}, waits=waits, now=AT) == []
+
+
+def test_a_wait_on_a_condition_is_checked_every_tick(run_state):
+    waits = {"w1": {"trigger": {"condition": "the release is published"}}}
+
+    assert tick(run_state, {}, waits=waits) == ["check w1"]
+
+
+def test_a_tick_is_counted(run_dir, run_state, capsys):
+    run_state.main(["tick", str(run_dir), "--as", "coordinator", "--at", AT])
+
+    assert state_of(run_dir)["ticks"] == 1
+    assert capsys.readouterr().out == "tick 1\n"
+
+
+def test_runs_are_listed_newest_first(tmp_path, run_state, capsys):
+    root = tmp_path / "orchestration"
+    run_state.initialise(root / "older", "older", AT)
+    run_state.initialise(root / "newer", "newer", LATER)
+
+    run_state.main(["runs", str(root)])
+
+    assert capsys.readouterr().out == f"newer\t{LATER}\nolder\t{AT}\n"
+
+
+def test_values_are_given_as_json_on_the_command_line(run_dir, run_state):
+    run_state.main(["set", str(run_dir), "items/0042/pr", "17", "--at", AT])
+
+    assert state_of(run_dir)["items"]["0042"]["pr"] == 17
+
+
+def test_a_value_that_is_not_json_is_taken_as_text(run_dir, run_state):
+    run_state.main(["set", str(run_dir), "items/0042/next", "W6", "--at", AT])
+
+    assert state_of(run_dir)["items"]["0042"]["next"] == "W6"
+
+
+def test_a_read_prints_compact_json(run_dir, run_state, capsys):
+    run_state.update(run_dir, "items/0042", item(), AT)
+
+    run_state.main(["get", str(run_dir), "items/0042"])
+
+    assert capsys.readouterr().out == ('{"status":"ready","next":"W5"}\n')
+
+
+def journal_tick(run_state, journal, settings=None, now=LATER):
+    state = {
+        "started_at": "2026-03-01T00:00:00+00:00",
+        "items": {},
+        "settings": settings or {},
+        "waits": {},
+        "journal": journal,
+    }
+    return run_state.plan_tick(state, now)
+
+
+def test_a_young_run_keeps_its_journal_pull_request_open(run_state):
+    journal = {"pr": 9}
+
+    assert (
+        journal_tick(run_state, journal, now="2026-03-02T23:00:00+00:00") == []
+    )
+
+
+def test_a_run_past_two_days_rolls_its_journal_over(run_state):
+    assert journal_tick(
+        run_state, {"pr": 9}, now="2026-03-03T00:00:00+00:00"
+    ) == ["journal-rollover"]
+
+
+def test_a_journal_merged_within_the_day_is_not_rolled_over(run_state):
+    journal = {"pr": 10, "last_merged_at": "2026-03-04T12:00:00+00:00"}
+
+    assert journal_tick(run_state, journal, now=LATER) == []
+
+
+def test_a_journal_merged_a_day_ago_rolls_over_again(run_state):
+    journal = {"pr": 10, "last_merged_at": "2026-03-04T00:00:00+00:00"}
+
+    assert journal_tick(run_state, journal, now=LATER) == ["journal-rollover"]
+
+
+def test_the_rollover_intervals_are_settings(run_state):
+    settings = {
+        "journal": {"rollover_after_hours": 1, "rollover_every_hours": 1}
+    }
+
+    assert journal_tick(
+        run_state, {"pr": 9}, settings, now="2026-03-01T01:00:00+00:00"
+    ) == ["journal-rollover"]
+
+
+def test_a_journal_without_a_pull_request_is_not_rolled_over(run_state):
+    assert journal_tick(run_state, {}, now=LATER) == []
+
+
+def test_a_tick_adds_one_to_the_hand_over_weight(run_dir, run_state):
+    run_state.tick(run_dir, AT)
+
+    assert state_of(run_dir)["handover_weight"] == 1
+
+
+def test_each_discussion_round_weighs_five_ticks(run_dir, run_state):
+    run_state.tick(run_dir, AT, discussion_rounds=2)
+
+    assert state_of(run_dir)["handover_weight"] == 11
+
+
+def test_a_hand_over_is_due_at_forty_ticks_of_weight(run_dir, run_state):
+    run_state.update(run_dir, "handover_weight", 39, AT, by="coordinator")
+
+    assert "hand-over-due" in run_state.tick(run_dir, AT)
+
+
+def test_a_hand_over_is_not_due_below_its_threshold(run_dir, run_state):
+    assert "hand-over-due" not in run_state.tick(run_dir, AT)
+
+
+def test_the_hand_over_weights_are_settings(run_dir, run_state):
+    run_state.update(
+        run_dir,
+        "settings/handover",
+        {"ticks": 3, "discussion_weight": 1},
+        AT,
+        by="coordinator",
+    )
+
+    assert "hand-over-due" in run_state.tick(run_dir, AT, discussion_rounds=2)
+
+
+def test_discussion_rounds_are_given_on_the_command_line(run_dir, run_state):
+    run_state.main(
+        [
+            "tick",
+            str(run_dir),
+            "--discussion-rounds",
+            "1",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
+    )
+
+    assert state_of(run_dir)["handover_weight"] == 6
+
+
+def test_claiming_a_run_records_the_coordinating_session(run_dir, run_state):
+    run_state.update(run_dir, "handover_weight", 30, AT, by="coordinator")
+
+    run_state.main(
+        [
+            "claim",
+            str(run_dir),
+            "--session",
+            "s-1",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
+    )
+
+    state = state_of(run_dir)
+    assert state["coordinator_session_id"] == "s-1"
+    assert state["handover_weight"] == 0
+
+
+def test_a_claim_takes_the_session_from_the_environment(
+    run_dir, run_state, monkeypatch
+):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-env")
+
+    run_state.main(["claim", str(run_dir), "--as", "coordinator", "--at", AT])
+
+    assert state_of(run_dir)["coordinator_session_id"] == "s-env"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "coordinator_session_id",
+        "run_id",
+        "started_at",
+        "closed_at",
+        "ticks",
+        "handover_weight",
+        "journal/pr",
+        "waits/w1",
+        "reporting/last_report_at",
+    ],
+)
+def test_only_the_coordinator_changes_the_run_record(run_dir, run_state, path):
+    before = state_of(run_dir)
+
+    with pytest.raises(PermissionError):
+        run_state.update(run_dir, path, "s-2", AT)
+
+    assert state_of(run_dir) == before
+    assert events_of(run_dir) == []
+
+
+def test_only_the_coordinator_removes_from_the_run_record(run_dir, run_state):
+    run_state.update(run_dir, "waits/w1", {}, AT, by="coordinator")
+
+    with pytest.raises(PermissionError):
+        run_state.remove(run_dir, "waits/w1", AT)
+
+    assert state_of(run_dir)["waits"] == {"w1": {}}
+
+
+def test_the_coordinator_changes_the_run_record(run_dir, run_state):
+    run_state.update(run_dir, "journal/pr", 9, AT, by="coordinator")
+
+    assert state_of(run_dir)["journal"] == {"pr": 9}
+
+
+def test_a_run_record_change_on_the_command_line_needs_the_coordinator(
+    run_dir, run_state, capsys
+):
+    with pytest.raises(SystemExit):
+        run_state.main(["set", str(run_dir), "coordinator_session_id", "s-2"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert "coordinator_session_id" not in state_of(run_dir)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["claim", "--session", "s-2"], ["tick"]],
+    ids=["claim", "tick"],
+)
+def test_a_claim_or_a_tick_names_the_coordinator(
+    run_dir, run_state, capsys, command
+):
+    name, *options = command
+    with pytest.raises(SystemExit):
+        run_state.main([name, str(run_dir), *options, "--at", AT])
+
+    assert "coordinator" in capsys.readouterr().err
+    state = state_of(run_dir)
+    assert state["ticks"] == 0
+    assert "coordinator_session_id" not in state

@@ -1,0 +1,249 @@
+import json
+
+import pytest
+
+EARLY = "2026-03-04T05:00:00+00:00"
+LAST_REPORT = "2026-03-04T06:00:00+00:00"
+LATE = "2026-03-04T07:00:00+00:00"
+
+
+@pytest.fixture
+def render(script):
+    return script("render_progress")
+
+
+def make_run(tmp_path, items, waits=None, events=(), reporting=None):
+    run_dir = tmp_path / "run-1"
+    run_dir.mkdir()
+    state = {
+        "run_id": "run-1",
+        "items": items,
+        "waits": waits or {},
+        "settings": {},
+    }
+    if reporting:
+        state["reporting"] = reporting
+    (run_dir / "state.json").write_text(json.dumps(state))
+    (run_dir / "events.log").write_text(
+        "".join(f"{at}\t{subject}\t{text}\n" for at, subject, text in events)
+    )
+    return run_dir
+
+
+def summary(render, tmp_path, items, **run):
+    return render.summarise(render.load_run(make_run(tmp_path, items, **run)))
+
+
+def item(status, step=None, **fields):
+    return {"status": status, "next": step, **fields}
+
+
+def test_a_run_with_work_in_hand_is_moving(render, tmp_path):
+    lines = summary(render, tmp_path, {"0042": item("running", "W6")})
+
+    assert lines[0] == "run-1: moving"
+
+
+def test_each_open_item_shows_its_step_and_status(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("running", "W6", title="Add sign-in")},
+    )
+
+    assert lines[1] == "0042 Add sign-in: W6 running"
+
+
+def test_an_item_with_a_pull_request_shows_its_checks(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("running", "L7", pr=17, checks="pending")},
+    )
+
+    assert lines[1] == "0042: L7 running, PR #17 checks pending"
+
+
+def test_an_item_that_needs_the_user_says_what_it_needs(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0042": item(
+                "needs-user", "W3", needs_user="Which provider first?"
+            ),
+            "0043": item("running", "W5"),
+        },
+    )
+
+    assert "0042: W3 needs-user; needs you: Which provider first?" in lines
+
+
+def test_a_blocked_item_names_its_blockers(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0042": item("blocked", "W9.1", blockers=["no API key", "outage"]),
+            "0043": item("running", "W5"),
+        },
+    )
+
+    assert "0042: W9.1 blocked; blocked by: no API key; outage" in lines
+
+
+def test_a_run_with_nothing_able_to_move_is_halted(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0042": item("needs-user", "W3"),
+            "0043": item("blocked", "W5"),
+            "0044": item("needs-user", "W8"),
+        },
+    )
+
+    assert lines[0] == (
+        "run-1: halted (2 need you: 0042, 0044; 1 blocked: 0043)"
+    )
+
+
+def test_a_run_moving_around_trouble_is_slow(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0042": item("running", "W6"),
+            "0043": item("failed", "W9.2"),
+            "0044": item("running", "L7", checks="failing: lint"),
+        },
+    )
+
+    assert lines[0] == (
+        "run-1: slow (1 failed: 0043; 1 with failing checks: 0044)"
+    )
+
+
+def test_ready_items_count_as_moving(render, tmp_path):
+    lines = summary(render, tmp_path, {"0042": item("ready", "W5")})
+
+    assert lines[0] == "run-1: moving"
+
+
+def test_a_run_with_every_item_settled_is_finished(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("landed"), "0043": item("done")},
+    )
+
+    assert lines[0] == "run-1: finished"
+
+
+def test_settled_items_share_one_line(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0042": item("landed"),
+            "0043": item("running", "W5"),
+            "0041": item("done"),
+        },
+    )
+
+    assert lines[1:] == ["0043: W5 running", "settled: 0041, 0042"]
+
+
+def test_what_finished_since_the_last_report_is_listed(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("running", "W6")},
+        reporting={"last_report_at": LAST_REPORT},
+        events=[
+            (EARLY, "0042", "W4 done: review approved"),
+            (LATE, "0042", "W5 done: research written"),
+            (LATE, "0042", 'set status = "running"'),
+        ],
+    )
+
+    assert lines[2:] == ["  since last report: W5 done: research written"]
+
+
+def test_waits_say_who_can_unblock_them(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("blocked", "W13")},
+        waits={
+            "w1": {
+                "item": "0042",
+                "waits_for": "the next release",
+                "unblocker": "the release manager",
+                "user_action": "nothing yet",
+                "expected": "2026-03-10",
+            }
+        },
+    )
+
+    assert lines[-2:] == [
+        "waits:",
+        "  w1 (0042): the next release; unblock: the release manager;"
+        " you can: nothing yet; expected: 2026-03-10",
+    ]
+
+
+def test_an_unchanged_summary_is_not_printed_again(render, tmp_path, capsys):
+    run_dir = make_run(tmp_path, {"0042": item("running", "W6")})
+    render.main([str(run_dir), "--if-changed"])
+    capsys.readouterr()
+
+    render.main([str(run_dir), "--if-changed"])
+
+    assert capsys.readouterr().out == ""
+
+
+def test_a_changed_summary_is_printed(render, tmp_path, capsys):
+    run_dir = make_run(tmp_path, {"0042": item("running", "W6")})
+    render.main([str(run_dir), "--if-changed"])
+    capsys.readouterr()
+    state = json.loads((run_dir / "state.json").read_text())
+    state["items"]["0042"]["status"] = "blocked"
+    (run_dir / "state.json").write_text(json.dumps(state))
+
+    render.main([str(run_dir), "--if-changed"])
+
+    assert capsys.readouterr().out.startswith(
+        "run-1: halted (1 blocked: 0042)\n"
+    )
+
+
+def test_an_events_line_without_three_fields_is_skipped(
+    render, tmp_path, capsys
+):
+    run_dir = make_run(tmp_path, {"0042": item("running", "W6")})
+    with (run_dir / "events.log").open("a") as log:
+        log.write("a stray\tline\n")
+
+    render.main([str(run_dir)])
+
+    assert capsys.readouterr().out.startswith("run-1: moving\n")
+
+
+def test_the_board_groups_items_by_status(render, tmp_path):
+    run_dir = make_run(
+        tmp_path,
+        {
+            "0042": item("running", "W6", title="<script>"),
+            "0043": item("landed"),
+        },
+    )
+    board = tmp_path / "board.html"
+
+    render.main([str(run_dir), "--board", str(board)])
+
+    page = board.read_text()
+    assert "&lt;script&gt;" in page
+    assert "<script>" not in page
+    assert page.index("running") < page.index("0042")
+    assert page.index("landed") < page.index("0043")
