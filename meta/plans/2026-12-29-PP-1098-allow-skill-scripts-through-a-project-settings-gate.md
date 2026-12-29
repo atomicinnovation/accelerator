@@ -2458,3 +2458,23 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::a drawing whose id is not a plain file name gets a safe name inside the shots directory`
   - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name gets its picture under a safe name in the shots directory`
+
+### D37: Judge a value's lexical join too, and match a place by its nearest existing folder
+
+- **Decided in**: implementation, after PR review 2
+- **Status**: active
+- **Alternatives**:
+  - refuse any judged value with a `..` component
+  - protect the folders that hold the git configuration files
+- **Why**: a script that joins an output path lexically (`path.resolve`,
+  `os.path.normpath`) writes where the physical resolution does not look,
+  when `..` follows a symlink, so the normalised join is judged by
+  spelling and by the name rules as well. A protected place that does not
+  exist yet had no identity, so a firmlink spelling escaped it; each place
+  now records the identity of its nearest existing folder and the
+  casefolded names below it, and a value matches when one of its existing
+  ancestors has that identity and the same names follow.
+- **Cost**: one more spelling comparison per judged value, and a few
+  `stat` calls per protected place each run.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `def holds_below(` and `joined = Path(os.path.normpath(cwd / value))`
+- **Pinned by**: `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[~/.config/git/config named by climbing out of a linked ~/.config folder, as a script's lexical join would]` and `[~/.config/git/config not yet written, spelt through the data volume's firmlink]`

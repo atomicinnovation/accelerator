@@ -146,7 +146,10 @@ cannot override a rule a user wrote.
      `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, or anything under
      `~/.config/jj/` or `$XDG_CONFIG_HOME/jj/`. Each is matched by its
      casefolded real path, so a file not yet written counts, and by file
-     identity.
+     identity, of the place itself or, for one not yet written, of its
+     nearest existing folder with the names below it. Every judged value's
+     lexical join with `cwd` (`..` removed by spelling, as a script's
+     `path.resolve` would) is judged by spelling and name as well.
 3. **Single plain command.** The raw command string is refused if it contains
    any of these:
    - `;`, `|` or `&` (which also covers `&&` and `||`);
