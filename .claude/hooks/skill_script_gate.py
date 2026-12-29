@@ -7,6 +7,7 @@ from enum import Enum
 from pathlib import Path
 
 SHELL_SYNTAX = frozenset(";|&$`><(){}\\\n\r\0*?[]~#^")
+GATED_FOLDERS = frozenset({"scripts", "bin", "tools"})
 
 
 @dataclass(frozen=True)
@@ -23,12 +24,8 @@ class Project:
         )
 
     def vouches_for(self, run: SkillScriptRun) -> bool:
-        script = os.path.realpath(run.script)
-        if not Path(script).is_relative_to(self.skills_root):
-            return False
-        return not run.form.requires_executable_bit or os.access(
-            script, os.X_OK
-        )
+        script = SkillScript.located(run.script, self.skills_root)
+        return script is not None and script.runs_as(run.form)
 
 
 @dataclass(frozen=True)
@@ -117,6 +114,29 @@ class SkillScriptRun:
             return None
         script, *arguments = rest
         return cls(form=form, script=script, arguments=tuple(arguments))
+
+
+@dataclass(frozen=True)
+class SkillScript:
+    real_path: Path
+
+    @classmethod
+    def located(cls, word: str, skills_root: Path) -> SkillScript | None:
+        if not Path(word).is_absolute():
+            return None
+        real_path = Path(os.path.realpath(word))
+        if not real_path.is_relative_to(skills_root):
+            return None
+        match real_path.relative_to(skills_root).parts:
+            case (_skill, folder, _file) if folder in GATED_FOLDERS:
+                return cls(real_path)
+            case _:
+                return None
+
+    def runs_as(self, form: RunForm) -> bool:
+        return not form.requires_executable_bit or os.access(
+            self.real_path, os.X_OK
+        )
 
 
 def allow_decision(run: SkillScriptRun) -> str:

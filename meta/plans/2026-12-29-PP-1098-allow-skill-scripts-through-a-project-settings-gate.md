@@ -1607,3 +1607,20 @@ written; the numbered entries after them are kept by implement-plan.
   also refuses it, so the assignment check is defence in depth.
 - **Enforced at**: `.claude/hooks/skill_script_gate.py` — `return bool(equals) and name.isidentifier()`
 - **Pinned by**: `.claude/hooks/tests/test_plain_command.py::test_a_plain_command_meets_its_expected_verdict[a leading environment assignment before a script run directly]`
+
+### D10: Pin the absolute-path rule with a script relative to the gate's own directory
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only the plan's `scripts/a.py` case, with `cwd` the skill
+- **Why**: the tests run the gate from a directory that differs from every
+  payload `cwd`, so `scripts/a.py` resolved from there was already outside
+  the skills root and could not demand the rule. The registered hook starts
+  in the payload's `cwd` (the Phase 1 evidence), where that relative path
+  would resolve into the skill. `../project/.claude/skills/s/scripts/a.py`
+  reaches the skills root from the gate's own directory, so it was red
+  until the rule existed.
+- **Cost**: the case depends on the fixture's layout of the gate's
+  directory beside the project.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `if not Path(word).is_absolute():`
+- **Pinned by**: `.claude/hooks/tests/test_skill_script_run.py::test_a_skill_script_run_meets_its_expected_verdict[a relative script path that reaches the skills root from the gate's own directory]`

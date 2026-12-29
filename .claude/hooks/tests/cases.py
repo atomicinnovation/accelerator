@@ -29,6 +29,17 @@ class Script:
 
 
 @dataclass(frozen=True)
+class Link:
+    path: str
+    target: str
+
+
+@dataclass(frozen=True)
+class Directory:
+    path: str
+
+
+@dataclass(frozen=True)
 class Invocation:
     command: object = "python3 {root}/s/scripts/a.py"
     cwd: object = "{project}"
@@ -70,7 +81,7 @@ class Change:
 @dataclass(frozen=True)
 class GateCase:
     name: str
-    layout: tuple[Script, ...]
+    layout: tuple[Script | Link | Directory, ...]
     baseline: Invocation
     expect: Outcome
     change: Change | None = None
@@ -265,7 +276,9 @@ PLAIN_COMMAND = (
 )
 
 
-def allowed(name: str, layout: tuple[Script, ...], command: str) -> GateCase:
+def allowed(
+    name: str, layout: tuple[Script | Link | Directory, ...], command: str
+) -> GateCase:
     return GateCase(
         name=name,
         layout=layout,
@@ -359,6 +372,139 @@ RUN_FORMS = (
 )
 
 
+def refused_script(
+    name: str, layout: tuple[Script | Link | Directory, ...], command: str
+) -> GateCase:
+    return replace(
+        ALLOWED_BASELINE,
+        name=name,
+        layout=(*ALLOWED_BASELINE.layout, *layout),
+        change=Change("command", command),
+        expect=Outcome.SILENT,
+    )
+
+
+LINKED_SCRIPT_LAYOUT = (
+    Script("{root}/t/scripts/a.py"),
+    Link("{root}/s/scripts/a.py", "{root}/t/scripts/a.py"),
+)
+
+
+LINKED_SCRIPT_BASELINE = allowed(
+    "a symlink in a gated folder to a script in another skill's gated folder",
+    LINKED_SCRIPT_LAYOUT,
+    "python3 {root}/s/scripts/a.py",
+)
+
+
+def project_and_script_spelling(project: str, script_project: str) -> GateCase:
+    return GateCase(
+        name=(
+            f"CLAUDE_PROJECT_DIR spelt {project} "
+            f"and the script spelt under {script_project}"
+        ),
+        layout=ALLOWED_BASELINE.layout,
+        baseline=Invocation(
+            command=f"python3 {script_project}/.claude/skills/s/scripts/a.py",
+            environment={"CLAUDE_PROJECT_DIR": project},
+        ),
+        expect=Outcome.ALLOWED,
+    )
+
+
+SCRIPT_LOCATIONS = (
+    allowed(
+        "node runs the diagram kit through a sibling skill's folder",
+        (
+            Directory("{root}/draw-x"),
+            Script("{root}/diagram-kit/bin/a.js"),
+        ),
+        "node {root}/draw-x/../diagram-kit/bin/a.js",
+    ),
+    LINKED_SCRIPT_BASELINE,
+    *(
+        project_and_script_spelling(project, script_project)
+        for project in ("{project}", "{alias}")
+        for script_project in ("{project}", "{alias}")
+    ),
+    GateCase(
+        name="a relative script path",
+        layout=ALLOWED_BASELINE.layout,
+        baseline=Invocation(cwd="{root}/s"),
+        change=Change("command", "python3 scripts/a.py"),
+        expect=Outcome.SILENT,
+    ),
+    refused(
+        "a relative script path that reaches the skills root from the gate's "
+        "own directory",
+        Change("command", "python3 ../project/.claude/skills/s/scripts/a.py"),
+    ),
+    refused_script(
+        "traversal out of a skill folder",
+        (Script("{project}/.claude/outside/a.py"),),
+        "python3 {root}/s/scripts/../../../outside/a.py",
+    ),
+    refused_from(
+        replace(
+            LINKED_SCRIPT_BASELINE,
+            layout=(
+                *LINKED_SCRIPT_LAYOUT,
+                Script("{project}/outside/b.py"),
+                Link("{root}/s/scripts/b.py", "{project}/outside/b.py"),
+            ),
+        ),
+        "a symlink in a gated folder to a script outside the skills root",
+        Change("command", "python3 {root}/s/scripts/b.py"),
+    ),
+    refused_script(
+        "a symlinked skill directory outside the skills root",
+        (
+            Script("{project}/elsewhere/u/scripts/a.py"),
+            Link("{root}/u", "{project}/elsewhere/u"),
+        ),
+        "python3 {root}/u/scripts/a.py",
+    ),
+    refused_script(
+        "a script nested below a gated folder",
+        (Script("{root}/s/scripts/lib/a.py"),),
+        "python3 {root}/s/scripts/lib/a.py",
+    ),
+    refused_script(
+        "a script directly in a skill",
+        (Script("{root}/s/a.py"),),
+        "python3 {root}/s/a.py",
+    ),
+    refused_from(
+        replace(
+            NODE_BASELINE,
+            layout=(*NODE_BASELINE.layout, Script("{root}/s/lib/a.js")),
+        ),
+        "a script in a skill folder that is not gated",
+        Change("command", "node {root}/s/lib/a.js"),
+    ),
+    refused_script(
+        "a script in a sibling of the skills root",
+        (Script("{project}/.claude/skills-other/s/scripts/a.py"),),
+        "python3 {project}/.claude/skills-other/s/scripts/a.py",
+    ),
+    refused_script(
+        "a script outside the skills root",
+        (Script("{project}/outside/a.py"),),
+        "python3 {project}/outside/a.py",
+    ),
+    refused_script(
+        "a script under a nested checkout's skills root",
+        (Script("{project}/workspaces/w/.claude/skills/s/scripts/a.py"),),
+        "python3 {project}/workspaces/w/.claude/skills/s/scripts/a.py",
+    ),
+    refused_script(
+        "a script under another project's skills root",
+        (Script(OTHER_SKILLS_ROOT + "/s/scripts/a.py"),),
+        "python3 " + OTHER_SKILLS_ROOT + "/s/scripts/a.py",
+    ),
+)
+
+
 SPACED_SKILLS_ROOT = "{spaced_project}/.claude/skills"
 
 
@@ -374,6 +520,7 @@ SKILL_SCRIPT_RUN = (
         expect=Outcome.ALLOWED,
     ),
     *RUN_FORMS,
+    *SCRIPT_LOCATIONS,
 )
 
 

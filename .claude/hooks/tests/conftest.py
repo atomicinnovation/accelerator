@@ -77,6 +77,13 @@ class SkillProject:
         self.other_directory = base / "other-project"
         self.spaced_directory = base / "skill project"
         self.directory.mkdir()
+        self.alias = self.linked_alias(base / "alias")
+
+    def linked_alias(self, home: Path) -> Path:
+        home.mkdir()
+        alias = home / "project"
+        alias.symlink_to(self.directory)
+        return alias
 
     @property
     def skills_root(self) -> Path:
@@ -99,6 +106,7 @@ class SkillProject:
             "root": self.skills_root,
             "other_project": self.other_directory,
             "spaced_project": self.spaced_directory,
+            "alias": self.alias,
         }
 
     def build(self, layout):
@@ -112,6 +120,17 @@ class SkillProject:
         script.write_text("print('skill script')\n")
         script.chmod(0o755 if executable else 0o644)
         return script
+
+    def add_link(self, path: str, target: str) -> Path:
+        link = Path(self.substitute(path))
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(self.substitute(target))
+        return link
+
+    def add_directory(self, path: str) -> Path:
+        directory = Path(self.substitute(path))
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
 
 
 @dataclass(frozen=True)
