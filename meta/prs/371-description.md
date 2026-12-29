@@ -14,7 +14,7 @@ pr_number: 371
 tags: ["build-system", "invoke", "ci"]
 revision: "80b043cfe35a46402d0f23c75e4fbf2781ffbc52"
 repository: "accelerator"
-last_updated: "2026-12-29T20:07:32+00:00"
+last_updated: "2026-12-29T20:33:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -44,7 +44,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 - Validation: `meta/validations/2026-12-29-PP-1104-decode-streamed-output-across-reads-validation.md` (result: pass)
 - PP-1045's merged record of the cause is left untouched, as the user decided; PP-1104 records the true cause and links back to it.
 
-The user's decisions of 2026-12-29 are recorded as dated lines in the work item: leave PP-1045's record as it is; land the inventory correction (PP-1095) before or with this fix; word the boundary input as writing the bytes before and after the split as separate writes; add the `tasks/CLAUDE.md` rule. Following the third decision, the coordinator reworded the invalid-bytes and cut-off criteria the same way, and that is recorded as its own dated line.
+The user's decisions of 2026-12-29 are recorded as dated lines in the work item: leave PP-1045's record as it is; land the inventory correction (PP-1095) before or with this fix; word the boundary input as writing the bytes before and after the split as separate writes; add the `tasks/CLAUDE.md` rule. Following the third decision, the coordinator reworded the invalid-bytes, cut-off and both-streams criteria the same way, each recorded as a dated line.
 
 ## Testing
 
@@ -64,5 +64,5 @@ The user's decisions of 2026-12-29 are recorded as dated lines in the work item:
 - **Precedence.** The runner is registered at collection level, invoke's lowest configuration precedence. A personal invoke config that sets `runners` overrides it; the `tasks/CLAUDE.md` rule says so.
 - **Stdin is out of scope.** Invoke's decoding of keyboard input in `Runner.handle_stdin` is unchanged; no task feeds multi-byte input through it.
 - **Saved logs are not corrected here.** The damaged ubuntu entry in `meta/measurements/PP-1014-baseline-inventory.md` is corrected by #370, and sealed log copies stay read-only.
-- **The first review is answered in follow-up commits.** The bypass guard moved into the shared scanners with snippet tests and alias resolution, the whole-split case now runs on every run path, and two test helpers were simplified. The findings on the rule's scope, a README section, an upper bound on invoke and the phrase checks on `tasks/CLAUDE.md` are left for a decision, with the reasons in their threads.
+- **The first review is answered in follow-up commits.** The bypass guard moved into the shared scanners with snippet tests and alias resolution, the whole-split case now runs on every run path, and two test helpers were simplified. Moving the rule's detail into a README section and dropping the phrase checks on `tasks/CLAUDE.md` were declined, with the reasons in their threads. The rule's scope and an upper bound on invoke are still waiting on the user, and their threads stay open.
 - **The tests sleep between writes.** Each piece is flushed and followed by a 0.3 s sleep so the kernel delivers the pieces as separate reads, which the stock-runner tests confirm.
