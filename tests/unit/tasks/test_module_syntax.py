@@ -22,11 +22,23 @@ def test_forgetting_per_source_memos_forgets_every_one(monkeypatch):
 
     @per_source
     def length(source: str) -> int:
-        computed.append(source)
+        computed.append(f"length of {source}")
         return len(source)
 
+    @per_source
+    def upper(source: str) -> str:
+        computed.append(f"upper of {source}")
+        return source.upper()
+
     length("x")
+    upper("x")
     forget_per_source_memos()
     length("x")
+    upper("x")
 
-    assert computed == ["x", "x"]
+    assert computed == [
+        "length of x",
+        "upper of x",
+        "length of x",
+        "upper of x",
+    ]
