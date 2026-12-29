@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1104-invoke-streamed-output-deco
 tags: ["build-system", "invoke", "ci"]
 revision: "fbc7696aa298935ba19bb3acd1a3584eea0a127c"
 repository: "accelerator"
-last_updated: "2026-12-29T17:24:56+00:00"
+last_updated: "2026-12-29T17:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -21,219 +21,288 @@ schema_version: 1
 
 ## Overview
 
-Invoke 3.0.3 decodes each 1000-byte read of a command's stdout and stderr on
-its own. A multi-byte UTF-8 character that straddles two reads therefore
-becomes U+FFFD in three places: the streamed output, `result.stdout`/
-`result.stderr`, and the watchers. This plan adds a runner that keeps one
-incremental decoder per stream and registers it once on the root task
-namespace, so every task gets it. It then corrects the two docstrings that
-explained the defect away.
+Invoke 3.0.3 decodes each read of a command's stdout and stderr on its own.
+A multi-byte UTF-8 character that falls across two reads therefore becomes
+U+FFFD in three places: the streamed output, `result.stdout`/`result.stderr`,
+and the watchers.
+
+This plan has three parts:
+
+1. Add a runner that keeps one incremental decoder per stream.
+2. Register it once on the root task namespace, so every task gets it.
+3. Correct the two docstrings that explained the defect away.
 
 ## Current State Analysis
 
+**How invoke decodes and dispatches output:**
+
 - `Runner.read_proc_output` (`invoke/runners.py:697-728`) yields
   `self.decode(data)` for every `reader(self.read_chunk_size)` read.
-  `Runner.decode` (`:1037-1045`) is a stateless
-  `data.decode(self.encoding, "replace")`. `_handle_output` (`:750-772`)
-  sends each piece to the streamed output, to the capture buffer and to the
-  watchers. Each stream has its own thread and its own `read_proc_output`
-  call.
+- `Runner.decode` (`:1037-1045`) is a stateless
+  `data.decode(self.encoding, "replace")`.
+- `_handle_output` (`:750-772`) sends each piece to the streamed output, the
+  capture buffer and the watchers. Each stream has its own thread and its own
+  `read_proc_output` call.
 - `Context.run` builds `self.config.runners.local(self)` (`context.py:121`).
-  `Executor` loads the collection's configuration on each call
-  (`executor.py:134-140`). `tasks/__init__.py:30` builds `ns = Collection()`
-  with no `configure` call, and nothing in `tasks/` builds its own `Context`,
-  calls `invoke.run`, or subclasses an invoke class.
-- A one-write command of 999 ASCII bytes then `→` ends `result.stdout` with
-  `a���`. This happens without a pty and with a real pty
-  (`pty=True, fallback=False, in_stream=False`). A `Local` subclass with an
-  incremental decoder, registered through `Collection.configure`, gives `→`
-  when a task runs through `Program(namespace=tasks.ns)`. Both were probed by
-  hand.
+- `Executor` loads the collection's configuration on each call, merged down
+  the collection path (`executor.py:134-140`).
+
+**How `tasks/` uses invoke today:**
+
+- `tasks/__init__.py:30` builds `ns = Collection()` with no `configure` call.
+- Nothing in `tasks/` builds its own `Context`, calls `invoke.run`, or
+  subclasses an invoke class.
+
+**What hand probes showed:**
+
+- The stock runner damages a split character in every setting tried: with no
+  pty, with a real pty, and inside pytest.
+- At `read_proc_output`, the scripted reads `b"a\xe2"`, `b"\x86\x92"` come
+  out as `["a�", "��"]`.
+- A `Local` subclass with an incremental decoder, registered through
+  `ns.configure`, gives `→` when a probe task runs through
+  `Program(namespace=tasks.ns)`.
+
+**Two pytest traps for pty runs:**
+
 - `Local.should_use_pty` (`runners.py:1256-1267`) silently falls back to a
-  pipe when `sys.stdin` has no fileno, which is the case under pytest. A pty
-  test therefore needs `fallback=False`, and `in_stream=False` keeps invoke
-  from reading pytest's stdin.
-- Workarounds:
-  - The `_generated` docstring in `tasks/notices.py:270-282` blames invoke's
-    1000-byte chunked decode.
-  - The `runner_report` docstring in
-    `tasks/shared/ci_timing/runner_reports.py:384-392` blames mise.
-  - In `tests/unit/tasks/shared/ci_timing/test_runner_reports.py:356-375`,
-    `test_a_line_whose_status_glyph_was_split_still_names_its_test` names its
-    line `split_by_mise`.
-  - Probes through `mise run --output prefix` and through parallel mise tasks
-    showed that mise passes split-prone output through intact.
+  pipe when `sys.stdin` has no fileno. A pty run therefore needs
+  `fallback=False` and `in_stream=False`.
+- Invoke's pty child calls `fcntl.ioctl(sys.stdout.fileno(), TIOCSWINSZ,
+  ...)` before it execs (`runners.py:1355-1356`). Under pytest's capture,
+  that fileno is a temporary file, so the child exits 1.
+  - A probe under pytest failed as written and passed once `sys.stdout` was
+    monkeypatched to `sys.__stdout__`. After the fork, fd 1 is the pty slave.
+
+**The existing workarounds:**
+
+- The `_generated` docstring (`tasks/notices.py:270-282`) blames invoke's
+  1000-byte chunked decode.
+- The `runner_report` docstring
+  (`tasks/shared/ci_timing/runner_reports.py:384-392`) blames mise.
+- In `tests/unit/tasks/shared/ci_timing/test_runner_reports.py`, the
+  Playwright-list test at line 312 and the Vitest test at line 356 both use
+  `SPLIT_GLYPH` (two U+FFFD). The Vitest one names its line `split_by_mise`.
+- Probes through `mise run --output prefix`, and through parallel mise tasks,
+  showed that mise passes split-prone output through intact.
 
 ## Desired End State
 
-- `context.run` from any task in `tasks.ns` decodes stdout and stderr, with
-  or without a pty, with decoder state that carries across reads.
-- Invalid bytes still decode to U+FFFD exactly as a whole-buffer
-  `decode("utf-8", "replace")` would. A sequence left incomplete at the end of
-  a stream becomes one U+FFFD.
-- Tests pin the stock runner's defect beside the fix, so the boundary input
-  is known to straddle a read. If a future invoke fixes the defect, those
-  control tests fail and show that the runner can go.
-- Neither docstring gives invoke's chunked decode or mise as a reason, and
-  `runner_report`'s docstring says that log copies saved before whole
-  decoding carry U+FFFD in place of split glyphs.
-- Verify with `mise run test:unit:tasks`, `mise run build-system:check` and
-  the bare `mise run`, then the post-merge CI log check under Manual
-  Verification.
+- `context.run` from any task in `tasks.ns` decodes stdout and stderr with
+  decoder state that carries across reads. This holds with or without a pty,
+  in the encoding invoke picks, for both root-level and nested tasks.
+- Invalid bytes decode exactly as a whole-buffer `decode(encoding,
+  "replace")` would.
+- A sequence still incomplete at the end of a stream becomes one U+FFFD.
+- The runner never yields an empty string.
+- Tests pin the stock runner's defect beside the fix:
+  - If a future invoke fixes the defect, those control tests fail and show
+    that the runner can go.
+  - If an invoke upgrade changes `read_proc_output`, the boundary tests fail.
+- Neither docstring gives invoke's chunked decode or mise as a reason.
+  `runner_report`'s docstring says a saved log copy may carry U+FFFD in place
+  of a split glyph.
+- `tasks/CLAUDE.md` records that commands run through the task's context,
+  which carries the whole-character runner.
+- Verified by `mise run test:unit:tasks`, `mise run build-system:check` and
+  the bare `mise run`, green on both CI legs, then by the post-merge log
+  check.
 
 ### Key Discoveries:
 
-- The only seam is `read_proc_output`. Overriding `decode` cannot work
-  because it does not know which stream it is decoding
+- **The only seam is `read_proc_output`.** Overriding `decode` cannot work,
+  because `decode` has no per-stream identity. The runner therefore stops
+  consulting `decode` for process output; this is accepted
   (`invoke/runners.py:697-728,1037-1045`).
-- Pyrefly's strict preset accepts the override only with the signature
+- **Pyrefly's strict preset accepts only one override signature:**
   `read_proc_output(self, reader: Callable[[int], bytes | None]) ->
   Generator[str]`. An `Iterator[str]` return is rejected as a bad override.
   Checked against the `.venv` invoke.
-- Tests that build `Context()` or `Context(Config(...))` directly keep the
-  stock `Local` (`tests/unit/tasks/test_notices.py:246-294`,
-  `tests/integration/tasks/test_unexecutable_build_script.py:69-96`). That
-  is what makes the stock control tests possible, and it leaves
-  `test_notices.py`'s ASCII-locale stand-in unaffected.
-- `Collection.tasks` is a mutable `Lexicon`. Pytest's
-  `monkeypatch.setitem(tasks.ns.tasks, "probe", probe)` adds a probe task for
-  one test and removes it afterwards. `Program(namespace=tasks.ns).run(
-  ["invoke", "probe"], exit=False)` then runs it exactly as `mise run` does.
-  Probed by hand.
-- Module naming in `tasks/shared/` uses snake_case domain nouns, and
-  overrides carry `typing.override` (`tasks/lint/crate_dependencies.py:126`).
+- **Separate writes make the split deterministic.** Writing the bytes before
+  and after the split as separate writes, with a flush and a pause between
+  them, puts the split between two reads regardless of invoke's read size or
+  how the kernel chunks a pipe or pty. A single write of 999 bytes plus `→`
+  depends on both, and CI runs ubuntu and macOS.
+- **Directly built contexts keep the stock runner.** Tests that build
+  `Context(Config(...))` themselves keep the stock `Local`
+  (`tests/integration/tasks/test_unexecutable_build_script.py:69-96`). That
+  makes the stock controls possible and leaves `test_notices.py`'s
+  ASCII-locale stand-in unaffected.
+- **Probes can run in-process against the real namespace.**
+  `Collection.tasks` and `Collection.collections` are mutable `Lexicon`s, so
+  `monkeypatch.setitem` can add a probe, or a sub-collection holding one, for
+  one test. `Program(namespace=tasks.ns).run([...], exit=False)` then runs it
+  in-process, as `mise run` runs tasks. The existing child-interpreter
+  pattern (`tests/unit/tasks/shared/test_dev_binary_claims.py:239-262`)
+  builds a fresh collection, so it would not exercise `tasks.ns`'s own
+  configuration.
+- **`Program.run(exit=False)` hides failures.** It swallows
+  `UnexpectedExit`, `Exit` and `ParseError` (`invoke/program.py:399-420`), so
+  assertions must be exact for a probe that never ran to fail clearly.
 
 ## What We're NOT Doing
 
-- Correcting `meta/measurements/PP-1014-baseline-inventory.md`'s damaged
-  ubuntu row or any saved log copy. That correction is a separate change made
-  alongside PP-1095, and it should land before or with Phase 2. See the
-  work item's Dependencies.
-- Editing PP-1045's merged record.
-- Changing `notices.py`'s generators back to stdout. They keep writing files.
-- Invoke's stdin decoding (`Runner.handle_stdin`).
-- Reporting the defect upstream.
-- Any change to `HumanReadableEcho` (`tasks/shared/cargo.py:56-77`). It
+- **Correcting saved data.** This covers the damaged ubuntu row in
+  `meta/measurements/PP-1014-baseline-inventory.md` and any saved log copy.
+  That correction is a separate change, made alongside PP-1095, and should
+  land before or with Phase 2.
+- **Editing PP-1045's merged record.**
+- **Changing `notices.py`'s generators back to stdout.**
+- **Invoke's stdin decoding** (`Runner.handle_stdin`).
+- **Reporting the defect upstream.**
+- **Changing the invoke constraint in `pyproject.toml`.** The boundary tests
+  guard an upgrade, and a lock bump runs `test:unit:tasks` in CI.
+- **Changing `HumanReadableEcho`** (`tasks/shared/cargo.py:56-77`). It
   receives whole characters after the fix, under the same contract.
 
 ## Implementation Approach
 
-The work is strict red-green-refactor, in three phases that each merge on
-their own, in order:
+The work follows strict red-green-refactor, in three phases. Each phase
+merges on its own, in order:
 
-1. **Phase 1** builds the runner, driven by behaviour tests that run real
-   subprocesses through a `Context` configured with it.
-2. **Phase 2** makes it the namespace's runner, driven by a test that runs a
-   probe task through invoke's `Program` over `tasks.ns`.
+1. **Phase 1** builds the runner. Subprocess tests drive it, backed by
+   deterministic tests at invoke's seam.
+2. **Phase 2** makes it the namespace's runner. Probe tasks drive this,
+   running through invoke's `Program`.
 3. **Phase 3** corrects the explanations once they have become false.
 
-The runner is named for what it guarantees, `WholeCharacterRunner`, and lives
-in `tasks/shared/streamed_output.py`.
+The runner is named for its guarantee, `WholeCharacterRunner`, and lives in
+`tasks/shared/streamed_output.py`.
 
-Every test runs commands through one helper module,
-`tests/unit/tasks/shared/streamed_output_commands.py`. Its
-`a_command_writing(stdout=b"", stderr=b"")` returns a shell command line that
-runs `sys.executable -c` with a script. The script writes each payload,
-given as `bytes.fromhex(...)`, in one write to its stream and flushes. The
-helper's payloads include:
+Test support lives in `tests/unit/tasks/shared/split_character_runs.py`:
 
-- `STRADDLING_ARROW = b"a" * 999 + "→".encode()`
-- `TRUNCATED_ARROW = b"a" * 999 + "→".encode()[:2]`
+- `a_command_writing(stdout=(), stderr=())` returns a shell command line that
+  runs `sys.executable -c` with a script. For each stream, the script writes
+  each given piece, flushes, and sleeps 0.3 s before the next piece.
+- Two inputs:
+  - `SPLIT_ARROW = (b"before " + "→".encode()[:1], "→".encode()[1:])`
+  - `CUT_OFF_ARROW = (b"before " + "→".encode()[:1], "→".encode()[1:2])`
+- Two context builders:
+  - `a_context_running_whole_characters()` builds
+    `Context(Config(overrides={"runners": {"local": WholeCharacterRunner},
+    "run": {"in_stream": False}}))`.
+  - `a_stock_context()` builds the same without the runner override.
+- `a_terminal_stdout(monkeypatch)` gives pty runs a `sys.stdout` backed by
+  fd 1.
 
-Tests pass `encoding="utf-8"` to every `run`, so the result does not depend on
-the CI runner's locale.
+The subprocess tests pass `encoding="utf-8"`. The exception is the one test
+that pins honouring a different encoding.
 
 ## Phase 1: Decode Each Stream Whole Across Reads
 
 ### Overview
 
 Add `WholeCharacterRunner`, a `Local` whose `read_proc_output` decodes each
-stream incrementally. This phase merges on its own: nothing uses the runner
+stream incrementally. The phase merges on its own: nothing uses the runner
 yet, and its tests prove its behaviour.
 
 ### Changes Required:
 
-#### 1. Tests, written first, one red-green cycle at a time
+#### 1. Test support
 
-**File**: `tests/unit/tasks/shared/streamed_output_commands.py` (new)
-**Changes**: Add `a_command_writing`, the payload constants, and two context
-builders:
-
-- `a_context_running_whole_characters()` builds
-  `Context(Config(overrides={"runners": {"local": WholeCharacterRunner},
-  "run": {"in_stream": False}}))`.
-- `a_stock_context()` builds the same without the `runners` override.
+**File**: `tests/unit/tasks/shared/split_character_runs.py` (new)
+**Changes**: The helpers named above.
 
 ```python
-STRADDLING_ARROW = b"a" * 999 + "→".encode()
-TRUNCATED_ARROW = b"a" * 999 + "→".encode()[:2]
+SPLIT_ARROW = (b"before " + "→".encode()[:1], "→".encode()[1:])
+CUT_OFF_ARROW = (b"before " + "→".encode()[:1], "→".encode()[1:2])
 
 
-def a_command_writing(stdout: bytes = b"", stderr: bytes = b"") -> str:
-    script = (
-        "import sys\n"
-        f"sys.stdout.buffer.write(bytes.fromhex('{stdout.hex()}'))\n"
-        "sys.stdout.flush()\n"
-        f"sys.stderr.buffer.write(bytes.fromhex('{stderr.hex()}'))\n"
-        "sys.stderr.flush()\n"
+def a_command_writing(
+    stdout: Sequence[bytes] = (), stderr: Sequence[bytes] = ()
+) -> str:
+    script = "import sys, time\n" + "".join(
+        f"sys.{stream}.buffer.write(bytes.fromhex('{piece.hex()}'))\n"
+        f"sys.{stream}.flush()\n"
+        "time.sleep(0.3)\n"
+        for stream, pieces in (("stdout", stdout), ("stderr", stderr))
+        for piece in pieces
     )
     return shlex.join([sys.executable, "-c", script])
+
+
+def a_terminal_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stdout", sys.__stdout__)
 ```
 
+`a_terminal_stdout` carries the one comment this plan keeps. It explains that
+invoke's pty child sizes its window through `sys.stdout.fileno()`, which
+pytest's capture replaces with a file. That is an external constraint, and
+no name can convey it.
+
+#### 2. Tests, written first, one red-green cycle at a time
+
 **File**: `tests/unit/tasks/shared/test_streamed_output.py` (new)
-**Changes**: Add the following tests in this order. Write each one, watch it
-fail, then make it pass.
+**Changes**: Add the tests below in this order. Write each test, watch it
+fail for the stated reason, then make it pass with the least code. Tests that
+pass on arrival are named as such: they pin behaviour that an earlier green
+step already gave.
 
-1. **The first red test.** `test_a_character_split_across_two_reads_is_captured_whole`
-   runs `a_command_writing(stdout=STRADDLING_ARROW)` with `hide=True` and
-   asserts `result.stdout == "a" * 999 + "→"`.
-   - Red, first as the import of the not-yet-existing runner fails.
-   - Then the minimal step: an empty `class WholeCharacterRunner(Local)`.
-     The test now fails on the real defect, with `result.stdout` ending
-     `���`.
-   - Green: the `read_proc_output` override below.
-2. `test_a_character_split_across_two_reads_is_streamed_whole` runs the same
-   command with `hide=False`, `out_stream=io.StringIO()`, and asserts the
-   stream's value. This goes green on arrival, which pins the streamed path
-   the fix already covers.
+1. **First red test.**
+   `test_a_character_split_across_two_reads_is_captured_whole` runs
+   `a_command_writing(stdout=SPLIT_ARROW)` with `hide=True` and asserts
+   `result.stdout == "before →"`.
+   - **Red:** first because the runner does not exist yet, so the import
+     fails.
+   - **Minimal step:** an empty `class WholeCharacterRunner(Local)`. The test
+     is now red on the real defect, `"before ���"`.
+   - **Green:** the decoding loop below, without the end-of-stream flush and
+     without the empty-text guard.
+2. `test_a_character_split_across_two_reads_is_streamed_whole` runs with
+   `hide=False, out_stream=io.StringIO()` and asserts the stream's value.
+   Green on arrival; it pins the streamed path.
 3. `test_a_character_split_across_two_reads_of_stderr_is_captured_whole`
-   asserts `result.stderr`.
-4. `test_stdout_and_stderr_each_keep_their_own_split_character` writes
-   `b"a"*999+"→"` to stdout and `b"b"*999+"→"` to stderr, and asserts both
-   results. Green here proves the decoder sits per stream, so a shared
-   decoder would fail it.
-5. `test_a_character_split_across_two_pty_reads_is_captured_whole` uses
-   `pty=True, fallback=False`.
-6. `test_invalid_bytes_decode_as_a_whole_buffer_decode_would` uses a
-   payload of `b"a"*999 + b"\xe2" + b"A" + b"a"*2000 + b"\xff\xfe"`. It
-   asserts that `result.stdout` equals `payload.decode("utf-8", "replace")`.
-   This pins that replacement semantics are kept; stock invoke happens to
-   agree on this input.
-7. `test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`
-   is parametrised over stdout, stderr and the pty. It writes
-   `TRUNCATED_ARROW` and asserts that the captured result and the
-   `out_stream`/`err_stream` text both equal `"a" * 999 + "�"`.
-   - Red against a decoder without the final flush: the held-back bytes are
-     dropped, so the output ends at the 999 `a`.
-   - Green with the flush.
-8. `test_the_stock_runner_breaks_a_character_split_across_two_reads` is
-   parametrised over:
-   - captured stdout
-   - streamed stdout
-   - captured stderr
-   - a pty
+   asserts `result.stderr`. Green on arrival.
+4. `test_a_character_split_across_two_pty_reads_is_captured_whole` calls
+   `a_terminal_stdout(monkeypatch)` and runs with `pty=True, fallback=False`.
+   Green on arrival.
+5. `test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`
+   is parametrised over named cases: stdout, stderr and the pty. Each case
+   object carries its run options, how to read its captured text, and its
+   streamed-to option. Each case writes `CUT_OFF_ARROW` and asserts that the
+   captured text and the streamed text both equal `"before �"`.
+   - **Red:** the flush-less loop drops the held-back bytes, so the text is
+     `"before "`.
+   - **Green:** add the guarded `final=True` flush.
+6. `test_a_read_holding_only_part_of_a_character_yields_no_text` works at
+   invoke's seam. It calls `read_proc_output` on
+   `WholeCharacterRunner(Context())` with `encoding = "utf-8"` and a reader
+   that replays `[b"\xe2", b"\x86", b"\x92", b""]`, then asserts the yielded
+   pieces are exactly `["→"]`.
+   - **Red:** the loop yields `""` twice.
+   - **Green:** guard the per-read yield the same way as the tail.
+7. `test_each_stream_keeps_its_own_partial_character` also works at the
+   seam. It interleaves `next()` over two generators taken from one runner,
+   replaying `[b"a\xe2", b"\x86\x92", b""]` and `[b"b\xe2", b"\x9c\x93",
+   b""]`, and asserts `"a→"` and `"b✓"`. Green on arrival. It guards against
+   moving the decoder onto the instance, which would make it fail
+   deterministically.
+8. `test_invalid_bytes_decode_as_a_whole_buffer_decode_would` uses the
+   pieces `(b"before \xe2", b"A after \xff\xfe")` and asserts
+   `result.stdout == b"before \xe2A after \xff\xfe".decode("utf-8",
+   "replace")`. Green on arrival; it pins that replacement semantics are
+   kept.
+9. `test_output_is_decoded_in_the_encoding_the_run_names` writes
+   `(b"caf", b"\xe9")` with `encoding="latin-1"` and asserts `"café"`. Green
+   on arrival; it pins that the runner decodes with `self.encoding`, not a
+   fixed codec.
+10. `test_the_stock_runner_breaks_a_character_split_across_two_reads` is
+    parametrised over named cases: captured stdout, streamed stdout, captured
+    stderr and a pty. Each case runs `SPLIT_ARROW` through
+    `a_stock_context()` and asserts the observed text is
+    `"before ���"`. A companion test,
+    `test_the_stock_runner_breaks_a_character_cut_off_by_the_end_of_the_stream`,
+    asserts `"before ��"` for `CUT_OFF_ARROW`. Together they pin
+    that each input really is split.
 
-   Each case runs `STRADDLING_ARROW` through `a_stock_context()` and asserts
-   that the observed text ends `"a���"`. A further case runs
-   `TRUNCATED_ARROW` and asserts it ends `"a��"`. These pin that
-   the inputs really straddle a read.
-
-#### 2. The runner
+#### 3. The runner
 
 **File**: `tasks/shared/streamed_output.py` (new)
-**Changes**: The minimal code that turns the tests green.
+**Changes**: The code the tests above demand.
 
 ```python
+"""The runner every task's commands stream their output through."""
+
 import codecs
 from collections.abc import Callable, Generator
 from typing import override
@@ -242,7 +311,7 @@ from invoke.runners import Local
 
 
 class WholeCharacterRunner(Local):
-    """Run commands locally, decoding each output stream whole across reads."""
+    """Run commands locally without splitting a character of their output."""
 
     @override
     def read_proc_output(
@@ -250,29 +319,33 @@ class WholeCharacterRunner(Local):
     ) -> Generator[str]:
         decoder = codecs.getincrementaldecoder(self.encoding)("replace")
         while chunk := reader(self.read_chunk_size):
-            yield decoder.decode(chunk)
+            if text := decoder.decode(chunk):
+                yield text
         if tail := decoder.decode(b"", final=True):
             yield tail
 ```
 
-Refactor step: keep the loop as written. It needs no comment, because the
-decoder's name and `final=True` carry the intent.
+Refactor step: the code needs no comment. The decoder's name and
+`final=True` carry the intent.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter "streamed_output or stock_runner"`
+- [ ] The new tests pass: `mise run test:unit:tasks --filter "streamed_output"`
 - [ ] The whole tasks suite passes: `mise run test:unit:tasks`
 - [ ] Format, lint and types pass: `mise run build-system:check`
-- [ ] Before each green step, the test named for it was seen failing for the
-  stated reason (the import, then `���`, then the dropped
-  tail).
+- [ ] Phase 1's CI is green on both the ubuntu and macOS `test-unit` legs
+- [ ] Each red step was seen failing for its stated reason:
+  - the import
+  - `"before ���"`
+  - the dropped tail
+  - the empty yields
 
 #### Manual Verification:
 
-- [ ] `tasks/shared/streamed_output.py` holds no comment, and its docstring
-  states the guarantee rather than the mechanism.
+- [ ] `tasks/shared/streamed_output.py` holds no comment, and its docstrings
+  state the guarantee
 
 ---
 
@@ -280,36 +353,54 @@ decoder's name and `final=True` carry the intent.
 
 ### Overview
 
-Register `WholeCharacterRunner` as `runners.local` on `tasks.ns`, driven by a
-test that runs a task the way `mise run` does.
+Register `WholeCharacterRunner` as `runners.local` on `tasks.ns`. Probe tasks
+drive the change, running the way `mise run` does. The phase also records the
+convention in `tasks/CLAUDE.md`, which holds the build system's other rules
+of this kind.
 
 ### Changes Required:
 
-#### 1. Test first
+#### 1. Tests first
 
 **File**: `tests/unit/tasks/test_task_namespace_runner.py` (new)
-**Changes**:
-`test_a_task_in_the_namespace_captures_a_split_character_whole`:
+**Changes**: Add
+`test_a_task_in_the_namespace_captures_a_split_character_whole`.
 
-- Define an `@task` probe that runs `a_command_writing(stdout=
-  STRADDLING_ARROW)` with `hide=True, in_stream=False, encoding="utf-8"` and
-  records `result.stdout`.
-- Add it with `monkeypatch.setitem(tasks.ns.tasks, "probe", probe)`.
-- Run `Program(namespace=tasks.ns).run(["invoke", "probe"], exit=False)`.
-- Assert that the recorded output ends with `"→"`.
-
-Red: before registration the recorded output ends `���`.
+- **Where the probe sits.** The test is parametrised over two placements:
+  - At the root: `monkeypatch.setitem(tasks.ns.tasks, "probe", probe)`, run
+    as `["invoke", "probe"]`.
+  - In a throwaway sub-collection: `monkeypatch.setitem(tasks.ns.collections,
+    "split-probe", Collection("split-probe", probe))`, run as
+    `["invoke", "split-probe.probe"]`.
+- **What the probe does.** It runs `a_command_writing(stdout=SPLIT_ARROW)`
+  with `hide=True, in_stream=False`. It leaves the encoding to invoke, so the
+  ambient locale on each CI leg is exercised. It appends `result.stdout` to a
+  list.
+- **The assertion.** After `Program(namespace=tasks.ns).run(argv,
+  exit=False)`, assert `recorded == ["before →"]`. This fails clearly if the
+  probe never ran, ran twice or lost a character.
+- **Red** before registration, with `["before ���"]`.
 
 #### 2. Registration
 
 **File**: `tasks/__init__.py`
-**Changes**: After `ns = Collection()`, add:
+**Changes**: Import `WholeCharacterRunner` from `tasks.shared.streamed_output`,
+and after `ns = Collection()` add:
 
 ```python
 ns.configure({"runners": {"local": WholeCharacterRunner}})
 ```
 
-Import it from `tasks.shared.streamed_output`.
+#### 3. The convention
+
+**File**: `tasks/CLAUDE.md`
+**Changes**: Add a bullet beside the `run_cargo` rule. It says three things:
+
+- Commands run through the task's `context`. Its runner, registered on
+  `tasks.ns`, never splits a character of their output.
+- Code in `tasks/` never builds a `Context` or calls `invoke.run`.
+- Collection-level configuration has invoke's lowest precedence, so a
+  personal invoke config that sets `runners` overrides it.
 
 ### Success Criteria:
 
@@ -322,8 +413,8 @@ Import it from `tasks.shared.streamed_output`.
 
 #### Manual Verification:
 
-- [ ] Run `mise run test:unit:frontend`. The terminal output prints Vitest's
-  `✓` marks and the `→` in `.hljs-diff-deleted → var(--tk-ddel)` intact.
+- [ ] `mise run test:unit:frontend` shows Vitest's `✓` marks intact, and the
+  `→` in `.hljs-diff-deleted → var(--tk-ddel)` intact too
 
 ---
 
@@ -331,26 +422,28 @@ Import it from `tasks.shared.streamed_output`.
 
 ### Overview
 
-Correct the two docstrings. Make the shape-reading test name the real
-provenance and cover both ways a `✓` can split.
+Correct the two docstrings. Make the shape-reading tests name where their
+damaged lines really come from. Cover both ways a `✓` can split, for both
+formats that read a status glyph.
 
 ### Changes Required:
 
-#### 1. Test first
+#### 1. Tests first
 
 **File**: `tests/unit/tasks/shared/ci_timing/test_runner_reports.py`
 **Changes**:
 
-- Rename `SPLIT_GLYPH` to `GLYPH_SPLIT_AFTER_TWO_BYTES`, and add
-  `GLYPH_SPLIT_AFTER_ONE_BYTE = "\N{REPLACEMENT CHARACTER}" * 3`.
-- Parametrise
-  `test_a_line_whose_status_glyph_was_split_still_names_its_test` over both.
-- Rename its local `split_by_mise` to `saved_before_whole_decoding`.
-- The existing nextest use at line 320 keeps `GLYPH_SPLIT_AFTER_TWO_BYTES`.
+- Replace `SPLIT_GLYPH` with two constants: `GLYPH_SPLIT_AFTER_TWO_BYTES`
+  (two U+FFFD) and `GLYPH_SPLIT_AFTER_ONE_BYTE` (three U+FFFD).
+- Parametrise both
+  `test_a_line_whose_status_glyph_was_split_still_names_its_test` tests over
+  the two constants: the Playwright-list one at line 312 and the Vitest one at
+  line 356.
+- Rename the Vitest local `split_by_mise` to `saved_with_a_split_glyph`.
 
-The three-replacement case passes on arrival, because `_VITEST_TEST` matches
-the status as `\S+`. That pins the behaviour the docstring promises, so it is
-a characterisation test rather than a red one.
+The one-byte cases pass on arrival, because both formats match the status as
+`\S+`. They are characterisation tests that pin what the docstring promises,
+not red tests.
 
 #### 2. Docstrings
 
@@ -362,8 +455,7 @@ a characterisation test rather than a red one.
 
     A retried test's attempts collapse to the test; a skipped test is not
     named. A line is recognised by its shape, never by its status glyph
-    alone: log copies saved before output was decoded whole across reads
-    carry U+FFFD in place of a split glyph.
+    alone: a saved log copy may carry U+FFFD in place of a split glyph.
     """
 ```
 
@@ -378,20 +470,20 @@ a characterisation test rather than a red one.
 
 #### Automated Verification:
 
-- [ ] Runner report tests pass: `mise run test:unit:tasks --filter "runner_report or vitest"`
-- [ ] No docstring in `tasks/` blames the split on invoke's reads or on
-  mise. This search returns nothing:
-  `grep -rnE "1000-byte|mise can split" tasks/`
+- [ ] The runner report tests pass: `mise run test:unit:tasks --filter "status_glyph_was_split"`
+- [ ] Neither docstring blames invoke's reads or mise:
+  `grep -rnE "1000-byte|mise can split" tasks/` returns nothing
 - [ ] The full local CI mirror is green: `mise run`
 
 #### Manual Verification:
 
-- [ ] Find the first `main` CI run after the merge, and fetch the logs of
-  both `test-unit` legs with `gh api repos/<repo>/actions/jobs/<id>/logs`.
-  The `code-syntax.test.ts` line for `.hljs-diff-deleted → var(--tk-ddel)`
-  must hold `E2 86 92`. This corroborates the fix; the boundary tests are the
-  verification of record. Any other `EF BF BD` found goes into a new work
-  item.
+- [ ] After the merge, check the first `main` CI run's logs:
+  1. Fetch the raw logs of both `test-unit` legs, for example with
+     `gh api repos/<repo>/actions/jobs/<id>/logs`.
+  2. Confirm that the `code-syntax.test.ts` line for
+     `.hljs-diff-deleted → var(--tk-ddel)` holds `E2 86 92`. This only
+     corroborates the fix; the boundary tests are the verification of record.
+  3. Record any other `EF BF BD` found in a new work item.
 
 ---
 
@@ -399,14 +491,23 @@ a characterisation test rather than a red one.
 
 ### Unit Tests:
 
-- Real subprocesses run through a `Context` configured with the runner,
-  covering:
-  - captured, streamed, stderr, both streams together, and a real pty
-  - invalid bytes and a truncated tail
-  - the same inputs through the stock runner, as controls
-- A probe task runs through invoke's `Program` over `tasks.ns`, the way
-  `mise run` runs tasks.
-- `runner_report` reads both two- and three-replacement glyphs.
+- **Real subprocesses.** Each command writes the two halves of a character
+  as separate writes and runs through a `Context` that uses the runner. The
+  cases cover:
+  - captured output
+  - streamed output
+  - stderr
+  - a real pty
+  - a cut-off tail
+  - invalid bytes
+  - a named encoding
+- **Deterministic replays at invoke's seam**, for per-stream state and for
+  the rule that no empty string is yielded.
+- **Stock-runner controls**, showing that each input really is split.
+- **Probe tasks through invoke's `Program` over `tasks.ns`**, at the root and
+  nested.
+- **`runner_report`** reading both two- and three-replacement glyphs, for
+  Vitest and for Playwright.
 
 ### Integration Tests:
 
@@ -415,25 +516,40 @@ a characterisation test rather than a red one.
 
 ### Manual Testing Steps:
 
-1. `mise run test:unit:frontend`: the `✓` marks and the title's `→` appear
-   intact.
-2. After merge, check the post-merge CI log as Phase 3 describes.
+1. Run `mise run test:unit:frontend` and check that the `✓` marks and the
+   title's `→` are intact.
+2. After the merge, check the CI logs as described in Phase 3.
 
 ## Performance Considerations
 
-An incremental decoder adds per-read work that is negligible next to the
-subprocess I/O. It holds back at most three bytes of an incomplete character
-until the next read, so streamed output can arrive a few bytes later than
-today. It never holds a whole line back.
+- **Decoding cost:** an incremental decoder adds negligible work per read.
+- **Output delay:** it holds back at most three bytes of an incomplete
+  character until the next read. Streamed output can therefore appear a few
+  bytes later than today, but never a whole line later.
+- **Test time:** the new tests pause about 0.3 s per piece written, which
+  adds a few seconds to `test:unit:tasks` in total.
 
 ## Migration Notes
 
 None. Saved and sealed log copies stay as they are. Readers keep matching by
-shape, so pre-fix copies stay readable.
+shape, so copies saved before the fix stay readable.
+
+## Deviation From the Work Item's Wording
+
+PP-1104's criteria describe the boundary input as "one write" of 999 ASCII
+bytes then `→`. That input only straddles a read because of invoke's
+`read_chunk_size` and the kernel's chunking, and the review showed this to be
+unsafe across two operating systems.
+
+The plan instead writes the two halves of the character as two writes with a
+pause between them. The character is still split between two reads, which is
+what the criteria test, and the stock controls show it. A pass-back proposes
+updating the criterion's wording to match.
 
 ## References
 
 - Work item: `meta/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read.md`
 - Research: `meta/research/codebase/2026-12-29-PP-1104-invoke-streamed-output-decoding.md`
-- Pattern for a real-subprocess `Context` in tests: `tests/integration/tasks/test_unexecutable_build_script.py:69-96`
-- Pattern for running a task through `Program`: `tests/unit/tasks/shared/test_dev_binary_claims.py:239-262`
+- Review: `meta/reviews/plans/2026-12-29-PP-1104-decode-streamed-output-across-reads-review-1.md`
+- Real-subprocess `Context` in tests: `tests/integration/tasks/test_unexecutable_build_script.py:69-96`
+- Child-interpreter `Program` pattern this plan departs from: `tests/unit/tasks/shared/test_dev_binary_claims.py:239-262`
