@@ -7,19 +7,19 @@ title: "Seed the request-limit tests' API-request ledger in one write"
 date: "2026-12-29T17:28:25+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1022", "work-item:PP-1083", "work-item:PP-1015"]
 tags: ["build-system", "tests", "performance"]
-last_updated: "2026-12-29T17:42:00+00:00"
+last_updated: "2026-12-29T21:17:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1105: Seed the request-limit tests' API-request ledger in one write
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -102,38 +102,38 @@ The analysis expects a saving of about 30 s on fast-class Ubuntu and about
 
 ## Acceptance Criteria
 
-- [ ] Given a ledger already holding M requests within the hour, when N
+- [x] Given a ledger already holding M requests within the hour, when N
       requests are seeded, then `ApiRequestRecord.count()` returns M + N.
-- [ ] Given N requests seeded at the World's clock, then each seeded
+- [x] Given N requests seeded at the World's clock, then each seeded
       request carries exactly the timestamp a `reserve()` at that clock
       records; and compared with N requests reserved at the same moment in
       another ledger, both ledgers agree at that moment, one tick before
       the hour has passed, and exactly at the hour.
-- [ ] Given `API_REQUEST_LIMIT` requests seeded, when `reserve()` is called,
+- [x] Given `API_REQUEST_LIMIT` requests seeded, when `reserve()` is called,
       then it refuses; given `API_REQUEST_LIMIT - 1` seeded, it admits one
       more.
-- [ ] Given the change, when `_seed_requests` seeds any number of
+- [x] Given the change, when `_seed_requests` seeds any number of
       requests, then it makes no `reserve()` call and writes the ledger
       once. This counts seeding writes only, not reservations made by the
       push under test or the rehearsal.
-- [ ] Given both request-limit tests run in one session, when run with
+- [x] Given both request-limit tests run in one session, when run with
       `--setup-show`, then the rehearsal fixture is set up once.
-- [ ] Given `uv run pytest tests/unit/tasks/ci_experiment/test_push.py -k
+- [x] Given `uv run pytest tests/unit/tasks/ci_experiment/test_push.py -k
       "request_limit or past_the_limit" --durations=0 -vv` is run three times
       before and three times after on the same machine, when the medians
       are compared, then the summed setup and call time of the two tests,
       shared fixtures included, falls by at least half.
-- [ ] Given `reserve()` is altered to admit the 1001st request in the hour,
+- [x] Given `reserve()` is altered to admit the 1001st request in the hour,
       then `test_one_request_past_the_limit_pushes_nothing` fails; and
       given it is altered to refuse the 1000th, then
       `test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
       fails.
-- [ ] Given each request-limit test is run alone by its node ID, and both
+- [x] Given each request-limit test is run alone by its node ID, and both
       are run with their node IDs given in reverse order, then each
       passes.
-- [ ] Given the other `_seed_requests` callers and `_limit_reached_on_push`,
+- [x] Given the other `_seed_requests` callers and `_limit_reached_on_push`,
       when the whole of `test_push.py` runs, then every test passes.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 The seeding criteria (additive count, timestamps, `reserve()` after
 seeding) are committed as tests of the helper. The single-write and
