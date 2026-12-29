@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -77,6 +78,7 @@ class SkillProject:
         self.other_directory = base / "other-project"
         self.spaced_directory = base / "skill project"
         self.directory.mkdir()
+        self.unsearchable: list[Path] = []
         self.alias = self.linked_alias(base / "alias")
 
     def linked_alias(self, home: Path) -> Path:
@@ -131,6 +133,16 @@ class SkillProject:
         directory = Path(self.substitute(path))
         directory.mkdir(parents=True, exist_ok=True)
         return directory
+
+    def add_unsearchable(self, path: str) -> Path:
+        directory = Path(self.substitute(path))
+        directory.chmod(0o600)
+        self.unsearchable.append(directory)
+        return directory
+
+    def restore_search_permission(self):
+        for directory in self.unsearchable:
+            directory.chmod(0o755)
 
 
 @dataclass(frozen=True)
@@ -232,8 +244,15 @@ class Judgement:
 
 
 @pytest.fixture
-def skill_project(tmp_path) -> SkillProject:
-    return SkillProject(tmp_path)
+def skill_project(tmp_path):
+    project = SkillProject(tmp_path)
+    yield project
+    project.restore_search_permission()
+
+
+def skip_unless_met(precondition):
+    if precondition is cases.Precondition.NOT_ROOT and os.geteuid() == 0:
+        pytest.skip(precondition.value)
 
 
 @pytest.fixture
@@ -255,6 +274,7 @@ def judge(skill_project, gate):
         )
 
     def judge_case(gate_case) -> Judgement:
+        skip_unless_met(gate_case.precondition)
         skill_project.build(gate_case.layout)
         return Judgement(
             baseline=consider(gate_case.baseline),

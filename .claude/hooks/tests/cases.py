@@ -40,6 +40,18 @@ class Directory:
 
 
 @dataclass(frozen=True)
+class Unsearchable:
+    path: str
+
+
+class Precondition(Enum):
+    NOT_ROOT = "search permission is not enforced for root"
+
+
+Step = Script | Link | Directory | Unsearchable
+
+
+@dataclass(frozen=True)
 class Invocation:
     command: object = "python3 {root}/s/scripts/a.py"
     cwd: object = "{project}"
@@ -81,10 +93,11 @@ class Change:
 @dataclass(frozen=True)
 class GateCase:
     name: str
-    layout: tuple[Script | Link | Directory, ...]
+    layout: tuple[Step, ...]
     baseline: Invocation
     expect: Outcome
     change: Change | None = None
+    precondition: Precondition | None = None
 
     @property
     def invocation(self) -> Invocation:
@@ -276,9 +289,7 @@ PLAIN_COMMAND = (
 )
 
 
-def allowed(
-    name: str, layout: tuple[Script | Link | Directory, ...], command: str
-) -> GateCase:
+def allowed(name: str, layout: tuple[Step, ...], command: str) -> GateCase:
     return GateCase(
         name=name,
         layout=layout,
@@ -373,7 +384,7 @@ RUN_FORMS = (
 
 
 def refused_script(
-    name: str, layout: tuple[Script | Link | Directory, ...], command: str
+    name: str, layout: tuple[Step, ...], command: str
 ) -> GateCase:
     return replace(
         ALLOWED_BASELINE,
@@ -505,6 +516,46 @@ SCRIPT_LOCATIONS = (
 )
 
 
+SCRIPT_FILES = (
+    refused_script(
+        "a directory run by python3",
+        (Directory("{root}/s/scripts/d"),),
+        "python3 {root}/s/scripts/d",
+    ),
+    refused_from(
+        replace(
+            NODE_BASELINE,
+            layout=(*NODE_BASELINE.layout, Directory("{root}/s/scripts/d")),
+        ),
+        "a directory run by node",
+        Change("command", "node {root}/s/scripts/d"),
+    ),
+    refused_from(
+        replace(
+            DIRECT_BASELINE,
+            layout=(*DIRECT_BASELINE.layout, Directory("{root}/s/bin/d")),
+        ),
+        "a directory run directly",
+        Change("command", "{root}/s/bin/d"),
+    ),
+    refused(
+        "a script that does not exist",
+        Change("command", "python3 {root}/s/scripts/missing.py"),
+    ),
+    replace(
+        refused_script(
+            "a script under a folder without search permission",
+            (
+                Script("{root}/u/scripts/a.py"),
+                Unsearchable("{root}/u/scripts"),
+            ),
+            "python3 {root}/u/scripts/a.py",
+        ),
+        precondition=Precondition.NOT_ROOT,
+    ),
+)
+
+
 SPACED_SKILLS_ROOT = "{spaced_project}/.claude/skills"
 
 
@@ -521,6 +572,7 @@ SKILL_SCRIPT_RUN = (
     ),
     *RUN_FORMS,
     *SCRIPT_LOCATIONS,
+    *SCRIPT_FILES,
 )
 
 

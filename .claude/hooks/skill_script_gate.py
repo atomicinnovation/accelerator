@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import stat
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -134,9 +135,19 @@ class SkillScript:
                 return None
 
     def runs_as(self, form: RunForm) -> bool:
+        if not self.is_regular_file:
+            return False
         return not form.requires_executable_bit or os.access(
             self.real_path, os.X_OK
         )
+
+    @property
+    def is_regular_file(self) -> bool:
+        try:
+            mode = self.real_path.stat().st_mode
+        except OSError:
+            return False
+        return stat.S_ISREG(mode)
 
 
 def allow_decision(run: SkillScriptRun) -> str:

@@ -733,15 +733,48 @@ Silent, each paired with the allowed case it changes:
 
 #### Automated Verification:
 
-- [ ] Red first:
+- [x] Red first:
   - each new allowed test fails against the Phase 2 gate;
   - each new refusal case fails against the interim gate before its check
     is added;
   - refusals the Phase 2 gate already makes are named in the commit as
     regression guards.
-- [ ] `uv run pytest -rs .claude/hooks/tests` passes from the repository
+- [x] `uv run pytest -rs .claude/hooks/tests` passes from the repository
   root.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run build-system:check` passes.
+
+Done 2026-12-29: 153 tests pass with no skip (22 `malformed_input`
+cases, 81 `plain_command` cases, 47 `skill_script_run` cases and three
+allow-reason tests, for `python3`, `node` and the direct form), and
+`mise run fix` and `mise run check` exit 0. The phase landed as five
+commits, one per concept: shell syntax characters, POSIX words,
+assignment and `=` words, run forms, and the script's location and file
+kind. Each commit names the cases that were red first and the regression
+guards.
+
+Deviations:
+
+- Not every new allowed test failed against the Phase 2 gate. That gate
+  took the second word as the script, so `python3 … x y`, the `node`
+  forms, `'pyth''on3'`, the `draw-x/../diagram-kit` path, the allowed
+  symlink and the four alias pairings were already allowed. They stay as
+  regression guards. The direct forms, the quoted spaced path and the
+  direct allow reason were red.
+- For the same reason the interpreter options, `python3 -I`, `..`
+  traversal, the outward symlinks, the sibling, outside, nested-checkout
+  and other-project roots, and `FOO=1 python3 …` were regression guards.
+  Two cases were added to demand the checks those could not: an
+  assignment before a direct script (D9), and a relative script that
+  reaches the skills root from the gate's own directory (D10).
+- `a command of only spaces` was added to demand the empty-words guard.
+- The quoted spaced path uses a `{spaced_project}` placeholder, a second
+  project named `skill project`, rather than renaming the main fixture
+  project. The `Unsearchable` step is restored by the `skill_project`
+  fixture's teardown, and the `NOT_ROOT` precondition is an enum whose
+  value is the skip reason.
+- `SkillScript` has two steps rather than one predicate: `located` judges
+  the word and its real path, and `runs_as` judges the file kind and the
+  executable bit. `Project.vouches_for` composes them.
 
 ---
 
@@ -1624,3 +1657,45 @@ written; the numbered entries after them are kept by implement-plan.
   directory beside the project.
 - **Enforced at**: `.claude/hooks/skill_script_gate.py` — `if not Path(word).is_absolute():`
 - **Pinned by**: `.claude/hooks/tests/test_skill_script_run.py::test_a_skill_script_run_meets_its_expected_verdict[a relative script path that reaches the skills root from the gate's own directory]`
+
+### D11: Refuse `#`, `^` and a word starting with `=` in the gate itself
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on Claude Code's command wrapper turning zsh's
+  `EXTENDED_GLOB` and `EQUALS` off
+- **Why**: the user's answer to Q8; the wrapper is not the gate's to
+  control, and a version that dropped those options would turn the
+  characters back into operators.
+- **Cost**: a skill example that ends in a `#` comment gets a prompt
+  instead of an allow.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `if any(word.startswith("=") for word in words):`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_plain_command.py::test_a_plain_command_meets_its_expected_verdict[a zsh extended glob # as a bare word]`
+  - `.claude/hooks/tests/test_plain_command.py::test_a_plain_command_meets_its_expected_verdict[a quoted word starting with =]`
+
+### D12: Judge every word after POSIX splitting, never the raw text
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: match the raw command against a pattern
+- **Why**: when the string holds no refused character, `shlex.split` and
+  bash give the same words, so a quoted path with a space is allowed and a
+  quoted concatenation is judged by the word it spells.
+- **Cost**: the gate relies on Claude Code's wrapper for `RC_QUOTES` and
+  `MAGIC_EQUAL_SUBST`, a residual risk.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `words = shlex.split(command, posix=True)`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_skill_script_run.py::test_a_skill_script_run_meets_its_expected_verdict[a quoted script path with a space]`
+  - `.claude/hooks/tests/test_plain_command.py::test_a_plain_command_meets_its_expected_verdict[an unterminated single quote]`
+
+### D13: A script that cannot be examined is not a skill script
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: catch only `FileNotFoundError`
+- **Why**: the work item makes a script that exists but cannot be examined
+  malformed input; any `OSError` from `stat` therefore means no allow.
+- **Cost**: none.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `mode = self.real_path.stat().st_mode`
+- **Pinned by**: `.claude/hooks/tests/test_skill_script_run.py::test_a_skill_script_run_meets_its_expected_verdict[a script under a folder without search permission]`
