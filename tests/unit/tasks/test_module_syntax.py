@@ -17,7 +17,7 @@ def test_a_source_is_parsed_once_however_often_its_tree_is_read(parses):
 
 
 def test_forgetting_per_source_memos_forgets_every_one(monkeypatch):
-    monkeypatch.setattr(module_syntax, "_SOURCE_MEMOS", [])
+    monkeypatch.setattr(module_syntax, "_MEMO_FORGETTERS", [])
     computed = []
 
     @per_source

@@ -2,17 +2,17 @@ import ast
 import functools
 from collections.abc import Callable
 
-_SOURCE_MEMOS: list[Callable[[], None]] = []
+_MEMO_FORGETTERS: list[Callable[[], None]] = []
 
 
 def per_source[R](function: Callable[[str], R]) -> Callable[[str], R]:
     memo = functools.cache(function)
-    _SOURCE_MEMOS.append(memo.cache_clear)
+    _MEMO_FORGETTERS.append(memo.cache_clear)
     return memo
 
 
 def forget_per_source_memos() -> None:
-    for forget in _SOURCE_MEMOS:
+    for forget in _MEMO_FORGETTERS:
         forget()
 
 
