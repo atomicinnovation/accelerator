@@ -1,6 +1,4 @@
-import ast
-from collections.abc import Callable, Iterator
-from pathlib import Path
+from collections.abc import Callable
 
 import pytest
 from invoke import Collection, Context, Program, task
@@ -12,6 +10,7 @@ from tests.unit.tasks.shared.split_character_runs import (
     SPLIT_ARROW,
     a_command_writing,
 )
+from tests.unit.tasks.task_source_scan import runner_bypasses
 
 type Placement = Callable[[pytest.MonkeyPatch, object], list[str]]
 
@@ -71,30 +70,14 @@ def test_a_task_in_the_namespace_captures_a_split_character_whole(
     assert recorded == ["before →"]
 
 
-def runner_bypasses(module: Path) -> Iterator[str]:
-    for node in ast.walk(ast.parse(module.read_text())):
-        match node:
-            case (
-                ast.Call(func=ast.Name(id="Context"))
-                | ast.Call(func=ast.Attribute(attr="Context"))
-            ):
-                yield f"{module}:{node.lineno} builds a Context"
-            case ast.Call(
-                func=ast.Attribute(value=ast.Name(id="invoke"), attr="run")
-            ):
-                yield f"{module}:{node.lineno} calls invoke.run"
-            case ast.ImportFrom(module="invoke", names=names) if any(
-                alias.name == "run" for alias in names
-            ):
-                yield f"{module}:{node.lineno} imports run from invoke"
-
-
 def test_no_task_module_builds_its_own_context_or_calls_invoke_run():
     task_modules = sorted((repo_root() / "tasks").rglob("*.py"))
 
     assert task_modules
     assert [
-        bypass for module in task_modules for bypass in runner_bypasses(module)
+        f"{module}:{bypass.line} {bypass.description}"
+        for module in task_modules
+        for bypass in runner_bypasses(module.read_text())
     ] == []
 
 
