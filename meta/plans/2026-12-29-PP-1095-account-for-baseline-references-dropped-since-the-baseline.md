@@ -1146,6 +1146,12 @@ append-only; a changed decision is a new entry that supersedes the old.
   entries as they are (option A), including the D26 judgement calls:
   `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
   re-parametrised cases recorded as removed.
+- 2026-12-29 (UTC): the user decided the first review's D13 finding,
+  option A. PR #370 merges as it is, with D13's limit kept: a leaf other
+  than `test:unit:frontend` is read as pytest, so a record for a Rust or
+  Playwright test is always refused. A separate follow-up item fixes it:
+  the rule learns the nextest and Playwright identity layouts and refuses
+  an unknown layout with an "unknown test layout" reason.
 
 ### D1: One entry grammar, shared by every ledger section
 
