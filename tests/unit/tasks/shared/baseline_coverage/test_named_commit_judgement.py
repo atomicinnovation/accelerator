@@ -2,6 +2,8 @@ import pytest
 
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
+    NamedCommitRule,
+    NamedCommitVerdict,
     OrdinaryChange,
     judge_named_commits,
 )
@@ -9,7 +11,14 @@ from tasks.shared.baseline_coverage.runs import run_standings
 from tasks.shared.baseline_coverage.wiring import live_history
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import NonQualifyingKind
+from tests.unit.tasks.shared.baseline_coverage.histories import (
+    BEFORE_BASELINE,
+    LATER,
+    FakeHistory,
+    baseline_history,
+)
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
+    BASELINE_COMMIT,
     RUNTIME_PIN_GUARD,
     TASKS,
     inventory,
@@ -26,6 +35,8 @@ from tests.unit.tasks.shared.build_measurement.repositories import (
     isolate,
 )
 
+ACCEPTED = NamedCommitVerdict.ACCEPTED
+REJECTED = NamedCommitVerdict.REJECTED
 PR = Pipeline.PULL_REQUEST
 MAIN = Pipeline.MAIN
 REFERENCE = reference(f"{TASKS}|ubuntu|tests/test_a.py::test_a")
@@ -81,7 +92,8 @@ def test_a_commit_after_the_baseline_reached_by_a_counted_run_is_accepted(
         pipeline_run(20, PR, later),
     )
 
-    assert judgement.accepted
+    assert judgement.verdict is ACCEPTED
+    assert judgement.broken is None
     assert judgement.reason is None
     assert judgement.named.kind is OrdinaryChange.RENAMED
 
@@ -97,7 +109,8 @@ def test_a_commit_changing_ci_is_rejected_naming_the_paths(repository, path):
         repository, baseline, _removed(removal), pipeline_run(20, PR, removal)
     )
 
-    assert not judgement.accepted
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.NO_CI_CHANGE
     assert judgement.reason == (
         f"the named commit is a CI change: it changes {path}; record a "
         "gate change instead"
@@ -115,7 +128,7 @@ def test_a_commit_changing_paths_only_named_like_ci_is_accepted(
         repository, baseline, _removed(removal), pipeline_run(20, PR, removal)
     )
 
-    assert judgement.accepted
+    assert judgement.verdict is ACCEPTED
 
 
 def test_a_merge_is_judged_by_its_first_parent_diff(repository):
@@ -139,9 +152,9 @@ def test_a_merge_is_judged_by_its_first_parent_diff(repository):
         pipeline_run(20, PR, bringing_removal),
     )
 
-    assert not rejected.accepted
+    assert rejected.verdict is REJECTED
     assert "tasks/a.py" in rejected.reason
-    assert accepted.accepted
+    assert accepted.verdict is ACCEPTED
 
 
 def test_a_commit_reached_only_by_runs_that_do_not_count_is_rejected(
@@ -164,7 +177,8 @@ def test_a_commit_reached_only_by_runs_that_do_not_count_is_rejected(
         ),
     )
 
-    assert not judgement.accepted
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.REACHED_BY_A_COUNTED_RUN
     assert judgement.reason == (
         "only runs that do not count contain the named commit: 21/1; name "
         "a later run that counts with --run"
@@ -183,7 +197,8 @@ def test_a_commit_reached_only_by_a_scheduled_run_is_rejected(repository):
         scheduled_run(21, RUNTIME_PIN_GUARD, removal),
     )
 
-    assert not judgement.accepted
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.REACHED_BY_A_COUNTED_RUN
     assert judgement.reason == (
         "only runs that do not count contain the named commit: 21/1; name "
         "a later run that counts with --run"
@@ -200,7 +215,8 @@ def test_a_commit_reached_by_no_run_in_the_set_is_rejected(repository):
         repository, baseline, _removed(removal), pipeline_run(20, PR, other)
     )
 
-    assert not judgement.accepted
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.REACHED_BY_A_COUNTED_RUN
     assert judgement.reason == (
         "no run in the set contains the named commit; name a later run "
         "with --run"
@@ -217,7 +233,8 @@ def test_the_baseline_and_its_ancestors_are_rejected(repository):
             repository, baseline, _removed(named), pipeline_run(20, PR, later)
         )
 
-        assert not judgement.accepted
+        assert judgement.verdict is REJECTED
+        assert judgement.broken.rule is NamedCommitRule.AFTER_THE_BASELINE
         assert judgement.reason == (
             "the baseline commit already contains the named commit; name "
             "the commit after the baseline that changed the test"
@@ -232,11 +249,32 @@ def test_a_commit_the_repository_does_not_hold_is_rejected(repository):
         repository, baseline, _removed(NOT_HELD), pipeline_run(20, PR, later)
     )
 
-    assert not judgement.accepted
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS
     assert judgement.reason == (
         "the checkout does not hold the named commit; fetch it, or name a "
         "checkout that holds it with --checkout"
     )
+
+
+def test_a_checkout_lacking_a_counted_head_breaks_the_holding_rule():
+    standings = run_standings(
+        [pipeline_run(20, PR, LATER)], inventory(), baseline_history()
+    )
+    checkout_without_the_head = FakeHistory(
+        parents={BEFORE_BASELINE: (), BASELINE_COMMIT: (BEFORE_BASELINE,)}
+    )
+
+    (judgement,) = judge_named_commits(
+        [_removed(NOT_HELD)],
+        standings,
+        [pipeline_run(20, PR, LATER)],
+        BASELINE_COMMIT,
+        checkout_without_the_head,
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.HELD_BY_THE_CHECKOUT
 
 
 def test_a_run_whose_commit_is_not_held_is_never_asked_about(repository):
@@ -253,7 +291,7 @@ def test_a_run_whose_commit_is_not_held_is_never_asked_about(repository):
         history=history,
     )
 
-    assert judgement.accepted
+    assert judgement.verdict is ACCEPTED
     assert NOT_HELD not in {
         commit for pair in history.ancestry_asked for commit in pair
     }

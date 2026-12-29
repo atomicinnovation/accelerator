@@ -7,6 +7,7 @@ from tasks.shared.baseline_coverage.coverage import Coverage, CoverageSources
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommitJudgement,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import (
@@ -288,7 +289,7 @@ def _named_commit(judgement: NamedCommitJudgement) -> NamedCommitEntry:
         kind=judgement.named.kind,
         reference=judgement.named.reference.text,
         commit=judgement.named.commit,
-        accepted=judgement.accepted,
+        accepted=judgement.verdict is NamedCommitVerdict.ACCEPTED,
         reason=judgement.reason,
     )
 

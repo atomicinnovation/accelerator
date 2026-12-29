@@ -9,6 +9,7 @@ from tasks.shared.baseline_coverage.gate_changes import (
 )
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommitJudgement,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import (
@@ -63,17 +64,18 @@ class _ReferenceJudge:
     def by_named_commit(
         self, reference: TestReference, named: NamedCommitJudgement
     ) -> ReferenceJudgement:
+        accepted = named.verdict is NamedCommitVerdict.ACCEPTED
         return ReferenceJudgement(
             reference=reference,
             accounting=_BY_NAMED_COMMIT[named.named.kind]
-            if named.accepted
+            if accepted
             else Accounting.MISSING,
             sightings=(),
             entries=(),
             replacements=(),
             named_commit=named,
             reasons=() if named.reason is None else (named.reason,),
-            found_on=() if named.accepted else self._found_on(reference),
+            found_on=() if accepted else self._found_on(reference),
         )
 
     def by_runs(self, reference: TestReference) -> ReferenceJudgement:
@@ -228,7 +230,10 @@ def _named_by_reference(
     by_reference: dict[TestReference, NamedCommitJudgement] = {}
     for judgement in named:
         reference = judgement.named.reference
-        if judgement.accepted or reference not in by_reference:
+        if (
+            judgement.verdict is NamedCommitVerdict.ACCEPTED
+            or reference not in by_reference
+        ):
             by_reference[reference] = judgement
     return by_reference
 

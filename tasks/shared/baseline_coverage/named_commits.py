@@ -75,11 +75,42 @@ def named_commit(
     return NamedCommit(kind=kind, reference=reference, commit=commit)
 
 
+@unique
+class NamedCommitRule(StrEnum):
+    HELD_BY_THE_CHECKOUT = "held by the checkout"
+    HELD_BEYOND_THE_COUNTED_RUNS = "held beyond the counted runs"
+    AFTER_THE_BASELINE = "after the baseline"
+    REACHED_BY_A_COUNTED_RUN = "reached by a counted run"
+    NO_CI_CHANGE = "no CI change"
+
+
+@unique
+class NamedCommitVerdict(StrEnum):
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class BrokenRule:
+    rule: NamedCommitRule
+    reason: str
+
+
+def verdict_of(broken: BrokenRule | None) -> NamedCommitVerdict:
+    if broken is None:
+        return NamedCommitVerdict.ACCEPTED
+    return NamedCommitVerdict.REJECTED
+
+
 @dataclass(frozen=True, slots=True)
 class NamedCommitJudgement:
     named: NamedCommit
-    accepted: bool
-    reason: str | None
+    verdict: NamedCommitVerdict
+    broken: BrokenRule | None
+
+    @property
+    def reason(self) -> str | None:
+        return None if self.broken is None else self.broken.reason
 
 
 def _is_ci_path(path: str) -> bool:
@@ -98,40 +129,52 @@ class _NamedCommitJudge:
     history: CommitHistory
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
-        reason = self._why_rejected(named.commit)
-        return NamedCommitJudgement(
-            named, accepted=reason is None, reason=reason
-        )
+        broken = self.broken_rule(named.commit)
+        return NamedCommitJudgement(named, verdict_of(broken), broken)
 
-    def _why_rejected(self, commit: str) -> str | None:
+    def broken_rule(self, commit: str) -> BrokenRule | None:
         if not self.history.has_commit(commit):
-            return (
+            return BrokenRule(
+                self._rule_for_a_commit_not_held(),
                 "the checkout does not hold the named commit; fetch it, or "
-                "name a checkout that holds it with --checkout"
+                "name a checkout that holds it with --checkout",
             )
         if self.history.is_ancestor(commit, self.baseline_commit):
-            return (
+            return BrokenRule(
+                NamedCommitRule.AFTER_THE_BASELINE,
                 "the baseline commit already contains the named commit; name "
-                "the commit after the baseline that changed the test"
+                "the commit after the baseline that changed the test",
             )
         if not self._reaching(commit, self.counted):
-            reaching = self._reaching(commit, self.not_counted)
-            if not reaching:
-                return (
-                    "no run in the set contains the named commit; name a "
-                    "later run with --run"
-                )
-            runs = ", ".join(attempt_id_of(run) for run in reaching)
-            return (
-                f"only runs that do not count contain the named commit: "
-                f"{runs}; name a later run that counts with --run"
+            return BrokenRule(
+                NamedCommitRule.REACHED_BY_A_COUNTED_RUN,
+                self._why_no_counted_run_reaches(commit),
             )
         if ci_paths := _ci_paths_among(self.history.changed_paths(commit)):
-            return (
+            return BrokenRule(
+                NamedCommitRule.NO_CI_CHANGE,
                 f"the named commit is a CI change: it changes "
-                f"{', '.join(ci_paths)}; record a gate change instead"
+                f"{', '.join(ci_paths)}; record a gate change instead",
             )
         return None
+
+    def _rule_for_a_commit_not_held(self) -> NamedCommitRule:
+        if all(self.history.has_commit(run.head_sha) for run in self.counted):
+            return NamedCommitRule.HELD_BEYOND_THE_COUNTED_RUNS
+        return NamedCommitRule.HELD_BY_THE_CHECKOUT
+
+    def _why_no_counted_run_reaches(self, commit: str) -> str:
+        reaching = self._reaching(commit, self.not_counted)
+        if not reaching:
+            return (
+                "no run in the set contains the named commit; name a later "
+                "run with --run"
+            )
+        runs = ", ".join(attempt_id_of(run) for run in reaching)
+        return (
+            f"only runs that do not count contain the named commit: {runs}; "
+            f"name a later run that counts with --run"
+        )
 
     def _reaching(
         self, commit: str, runs: Sequence[CiRunRecord]

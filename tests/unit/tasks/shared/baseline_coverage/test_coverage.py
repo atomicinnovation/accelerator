@@ -13,6 +13,7 @@ from tasks.shared.baseline_coverage.lane_counts import FallenLane
 from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
+    NamedCommitVerdict,
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import (
@@ -254,7 +255,7 @@ def test_a_rejected_removal_does_not_lower_the_expected_count():
     )
 
     (named,) = coverage.named_commits
-    assert not named.accepted
+    assert named.verdict is NamedCommitVerdict.REJECTED
     assert [
         (fallen.lane, fallen.run, fallen.expected) for fallen in coverage.fallen
     ] == [(lane_key(TASKS, UBUNTU), "20/1", 2)]
