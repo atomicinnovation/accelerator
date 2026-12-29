@@ -60,10 +60,11 @@ Record each item with `run_state.py set <run dir> items/<id> '<json>'`:
 }
 ```
 
-`run_state.py tick` holds an item at its preparation steps (`W1`–`W4`)
-regardless of dependencies, and from `W5` onwards until every dependency in
-the run is settled, or, for a stacked item, until the dependency it stacks
-on has a pull request.
+`run_state.py tick` releases an item's preparation steps (`W1`–`W4`)
+regardless of dependencies. From `W5` onwards, landing steps included, it
+holds the item until every dependency in the run is settled, or, for a
+stacked item, until the dependency it stacks on has a pull request. A
+stacked item's watch (`L7`) waits until that dependency is settled.
 
 ## The step plan
 

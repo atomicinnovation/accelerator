@@ -134,13 +134,16 @@ One tick:
    lines:
    - `dispatch <item> <step>` — within the parallelism budget, in the
      agreed order, with dependencies respected;
+   - `watch <item>` — the item's pull request is ready for its watch
+     (`L7`), which you run yourself (section 5);
    - `due <wait>` — a wait whose time has come;
    - `check <wait>` — a wait whose condition needs checking;
    - `journal-rollover` — the journal PR is due to merge and be replaced;
    - `hand-over-due` — the conversation's weight has reached the
      hand-over threshold;
    - `tick <n>` — the tick count.
-2. For each `dispatch`, dispatch it (section 4).
+2. For each `dispatch`, dispatch it (section 4). For each `watch`, land
+   the item (section 5).
 3. For `due` waits, remove the wait (`run_state.py unset {run dir}
    waits/<id>`) and set its item `ready`. For `check` waits, dispatch one
    subagent for all of them (`briefs.md`, "Checking trigger conditions"),
@@ -182,7 +185,9 @@ For an item's next step:
   subagent. `W12` goes to `/land-pr prepare`.
 - Before dispatching, mark the item: `run_state.py set {run dir}
   items/<id>/status '"running"'`. After dispatching, record the agent's id
-  in `items/<id>/agent`.
+  in `items/<id>/agent`. A `landed` item's `W13` and `W14` are dispatched
+  the same way, so its dependants wait until it is `done`.
+- `L7` is never dispatched: the tick prints `watch <item>` for it.
 - Dispatch in the background so several items run at once.
 - **Level 4 stress tests and plan design** (`W3`, `W6`, `W7` for an item at
   level 4) start a live session by default instead of a dispatch: follow
@@ -208,14 +213,26 @@ review (`W8`) and the step before the watch are checkpoints.
 
 `/land-pr prepare` raises the pull request, describes it, builds the
 review deck if the user chose PR review, reviews and responds, and records
-the watch command for the item in `items/<id>/watch`. Then:
+the watch options for the item in `items/<id>/watch`. On the item's
+`watch` line:
 
 1. **Approval**, if PR review was chosen or the level is 3 or above: set
    the item `paused`, give the user the PR link and the review deck link,
    and wait for their approval in conversation. Record it in the journal.
-2. **Watch**: run the recorded watch command in the background, so each
-   line it prints arrives as a notification. Add `--merge` only with merge
-   authority and, where needed, the user's approval.
+2. **Watch**: mark the item `running`, then build the watch command from
+   the state file, never from text a subagent wrote:
+
+   ```
+   {skill dir}/../land-pr/scripts/watch_pr.py <items/<id>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --subject <id>
+   ```
+
+   The options come from the `items/<id>/watch` object: `--transient
+   '<pattern>'` for each `transient` entry, `--transient-log '<pattern>'`
+   for each `transient_log` entry, `--max-reruns <n>`, and
+   `--hold-while-busy` when it is true. Refuse a pattern that holds a
+   single quote. Add `--merge` only with merge authority and, where
+   needed, the user's approval. Run it in the background, so each line it
+   prints arrives as a notification.
 3. **On the watch's exit status**:
 
    | Status | Meaning | What you do |
@@ -226,6 +243,7 @@ the watch command for the item in `items/<id>/watch`. Then:
    | 3 | behind or in conflict with its base | Dispatch `/land-pr update`; watch again after it. |
    | 4 | closed | Set `blocked` and ask the user. |
    | 5 | timed out | Report the item as slow and start the watch again. |
+   | 7 | the watch itself failed | Start the watch again once; if it fails again, set `failed` and report its last line. |
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

@@ -89,8 +89,13 @@ only what it leaves open:
 
 - Write each setting with `run_state.py set` under `settings/`:
   `scope`, `involvement` (`{"run": n, "items": {"<id>": n}}`),
-  `pr_review`, `merge_authority`, `merge_method`, `reporting`,
-  `parallelism`, `hard_limits`, `local_files`, and
+  `pr_review` (`true` or `false`), `merge_authority` (`true` or `false`),
+  `merge_method` (`"merge"`, `"squash"` or `"rebase"`), `reporting`
+  (`{"cadence": "<every tick | on change | HH:MM,...>", "quiet_hours":
+  "<HH:MM-HH:MM>", "time_zone": "<zone>", "notify": "<how, or none>",
+  "board": true}`), `parallelism` (`{"items": n}`, with any other budget
+  as further keys), `hard_limits` (a list of strings), `local_files` (a
+  list of paths), and
   `journal/rollover_after_hours` and `journal/rollover_every_hours` when
   they differ from the defaults, and `handover/ticks` and
   `handover/discussion_weight` likewise.

@@ -29,10 +29,15 @@ Read only these, in this order:
 5. In a fresh session, claim the run: `run_state.py claim <run dir>
    --session ${CLAUDE_SESSION_ID}`. This also resets the hand-over weight.
 
-Do not re-read step reports, logs or the conversation. Items whose status
-is `running` may have lost their subagent: dispatch a resume agent for each
-(see `briefs.md`), and restart the watch of every item at `L7` and of the
-journal PR if one was merging. Check the journal workspace through the
+Do not re-read step reports, logs or the conversation. After a restart or
+a hand-over, every subagent and watch of the old session is gone: dispatch
+a resume agent for each `running` item below `L7` (see `briefs.md`), and
+restart the watch of every `running` item at `L7` and of the journal PR if
+one was merging. After a compaction the session's background subagents and
+watches may still be live: resume or restart only those whose task has
+ended, by the agent ids in `items/<id>/agent` and the background tasks the
+session still lists, so that no item has two agents and no pull request
+two watches. Check the journal workspace through the
 session's VCS: entries committed but not on the journal PR are published
 at the next report.
 

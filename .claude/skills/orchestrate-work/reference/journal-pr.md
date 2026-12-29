@@ -68,8 +68,9 @@ calls for.
 1. Publish any unpublished entries, with "ready for review" in the brief,
    so the subagent marks the draft ready and refreshes the description
    through `/describe-pr`.
-2. Run the watch on the journal PR, with `--merge` only under merge
-   authority; without it, ask the user to merge and add a wait with the
+2. Run the watch on the journal PR, built as for an item (SKILL.md,
+   section 5) from `journal/pr`, with no options and `--subject run`, and
+   with `--merge` only under merge authority; without it, ask the user to merge and add a wait with the
    user as unblocker.
 3. When it merges, set `journal/last_merged_at` to the time from
    `now.py`, `journal/pr` to `null`, and bring the journal workspace onto

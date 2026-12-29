@@ -73,7 +73,9 @@ written; do not coin a synonym.
   **status** and a **next step**.
 - **Step** — one row of the work-item pipeline (`W1` to `W14`, with
   `W9.<phase>` for each implementation phase) or of landing (`L1` to
-  `L7`). Exactly one step runs per subagent.
+  `L7`: raise, describe, review deck, review, respond, record the watch
+  options, and the watch). Exactly one step runs per subagent; `L7` runs
+  in the coordinator.
 - **Step plan** — the steps an item will run, decided at scheduling: which
   optional steps (refine, stress tests) it takes and why.
 - **Item status** — one of:
@@ -188,8 +190,8 @@ written; do not coin a synonym.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,
-  does not block, and is never rerun. When the required set cannot be read, every check is
-  required.
+  does not block, and is never rerun. When the required set cannot be
+  read, or the base requires no check at all, every check is required.
 - **Transient failure** — a failed check the configuration names as safe
   to rerun, by check name or by a pattern in its failed log.
 - **Infrastructure failure** — a check that timed out, was cancelled or

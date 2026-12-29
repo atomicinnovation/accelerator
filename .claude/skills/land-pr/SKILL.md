@@ -122,10 +122,11 @@ request, release or deploy.
    authority block's review-findings rule lets you fix (judged by the
    effect of the fix), pass back the rest.
    After each change, push the branch and run `/describe-pr <n>` again.
-6. **Record the watch.** Build the watch command (below) and record it:
-   `{run-state} set {run dir} items/{item}/watch '"<command>"'`. Set
+6. **L6 Record the watch options** (below):
+   `{run-state} set {run dir} items/{item}/watch '<options>'`. Set
    `next` to `L7` and `status` to `ready` (or `paused` when the brief's
-   checkpoint calls for the user's approval before the watch).
+   checkpoint calls for the user's approval before the watch). `L7`, the
+   watch itself, is the coordinator's.
 
 ## Stage: update
 
@@ -164,24 +165,30 @@ changes. The brief carries the watch's last line and exit status.
    `needs-user`.
 6. Set `next` to `L7` and `status` to `ready`.
 
-## The watch command
+## The watch options
+
+A JSON object, with each field optional:
 
 ```
-{skill dir}/scripts/watch_pr.py <n> --method <merge method>
-  [--transient '<check name pattern>']... [--transient-log '<log pattern>']...
-  [--max-reruns <n>] [--hold-while-busy]
-  --events {run dir}/events.log --subject {item}
+{"transient": ["<check name pattern>"], "transient_log": ["<log pattern>"],
+ "max_reruns": <n>, "hold_while_busy": true}
 ```
 
-All on one line, with absolute paths. Leave out `--merge`: the coordinator
-adds it when it has merge authority and any approval the user must give.
+Take the patterns from the project's documented transient failures and
+this skill's customisation; no pattern may hold a single quote. The
+coordinator builds the watch command from these options, the pull request
+number and the run's merge method, and alone decides whether to add
+`--merge`.
+
 Only the checks the base branch's protection and rulesets require block
 the merge; the watch reads that set from the forge and reports a failure
-of any other check once, without blocking and without ever rerunning it. If the required set cannot be read,
+of any other check once, without blocking and without ever rerunning it.
+If the required set cannot be read, or the base requires no check at all,
 it says so and treats every check as required. The watch prints one line
-per change of state and exits with: 0 merged (or
-ready, without `--merge`), 1 checks failing, 2 merge refused, 3 behind or in
-conflict with its base, 4 closed, 5 timed out, 6 changes requested.
+per change of state and exits with: 0 merged (or ready, without
+`--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
+with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch
+itself failed.
 
 ## Record and return
 
