@@ -446,7 +446,7 @@ process with `:315`.
 - [x] The argv test expects `--test-concurrency=21` and passes
 - [x] Both files pass alone, each in under 13 s
 - [x] The lane passes with 231 cases and 21 suites
-- [ ] 20 consecutive local lane runs pass; `mise run check` exits 0
+- [x] 20 consecutive local lane runs pass; `mise run check` exits 0
 
 #### Manual Verification:
 
@@ -916,7 +916,75 @@ are untouched.
 The contention evidence (at least 2 CI `test-unit` jobs per OS on
 `61b76af6`) needs the commits pushed and is still to be taken.
 
-(Still to fill in: Mutation runs; measurements from Phase 4 on;
+### Phase 4: `supervised-daemon` split
+
+Measured on `ffa387d9` ("Split supervised-daemon's phases describe into
+a suite file"), same machine and procedure as the baseline, each timing
+started at a one-minute load below 16; the suite runs started and ended
+at loads of 3.0 to 14.1.
+
+| Suite, run alone (median of 3) | Real |
+|---|---|
+| browser-warm-up-slow-first-launch | 14.21 s |
+| supervised-daemon | 11.71 s |
+| daemon | 10.23 s |
+| daemon-lifetime | 9.77 s |
+| daemon-test-declaration | 8.50 s |
+| supervised-daemon-phases | 6.10 s |
+| daemon-latest-request-record | 5.65 s |
+| browser-warm-up | 5.44 s |
+| daemon-browser-acquisition | 4.66 s |
+| the other twelve | each ≤ 0.19 s |
+
+`supervised-daemon` went from 17.77 s to 11.71 s for the settling and
+cold-start describes and 6.10 s for the phases suite; the
+slow-first-launch suite now sets the lane's wall time, so Phase 5 follows
+as planned.
+
+| Lane | Real / user / sys | Load before / after |
+|---|---|---|
+| `--test-concurrency=3` | 31.41 / 5.64 / 1.31 s | 8.6 / 7.3 |
+| `--test-concurrency=21` | 14.41 / 5.66 / 1.36 s | 7.3 / 7.0 |
+
+Both lane runs executed 231 cases, 231 passing, none skipped. The
+`--test-concurrency=21` TAP is kept at
+`meta/measurements/2026-12-29-PP-1107-phase-4-lane-all.tap`. Its cases of
+at least 1000 ms are the same 47 as the baseline's (an empty symmetric
+difference of their full names); the longest are the slow-first-launch
+suite's `:86` at 14310 ms, `:100` at 14265 ms and `:113` at 13237 ms.
+Case identity: the sorted full case names (describe > case) of that TAP
+equal the baseline's, an empty diff.
+
+20 consecutive `mise run test:unit:design-automation` runs: 20 passed,
+each with 231 cases, median 14.97 s (14.83–15.16 s), each started at a
+load below 16 (2.35–15.40); none ended above 12.9.
+
+`jj diff` of the split: the describe, its two single-user helpers and
+`LAUNCH_THAT_NEVER_RETURNS` moved unchanged; the only lines of the old
+file not found verbatim in the two new files are imports. The fixture
+commit before it moved the deadline, the case timeout, the shared
+commands, `supervisedRejection` and `assertArrivedAtItsBound` unchanged,
+renaming `againstTheFakeBrowser` to `supervisionAgainstTheFakeBrowser`;
+the commit before that deleted the unused `IDENTITY_NEVER_HANDED_OVER`.
+
+Burst sizing at the Phase 4 setting (every suite file at once; 21
+suites), at loads of 7.0 to 7.3:
+
+- Peak live daemons, sampling `pgrep -f '<playwright dir>/run.js daemon'`
+  every 0.1 s during the `--test-concurrency=21` lane run: **61**.
+- One daemon's start-up and stop, user + sys of the same `withDaemon`
+  probe as after Phase 1 (median of 5): 0.07 s.
+- Start-up burst: 61 × 0.07 s = 4.27 CPU-seconds; over 4 CPUs (Ubuntu)
+  **1.07 s**, over 3 CPUs (macOS) **1.42 s**, against half the allowance,
+  2.5 s. It stays under on each OS. Unlike after Phase 1, it would not at
+  three times the per-daemon CPU, for the runners' slower cores (3.20 s
+  Ubuntu, 4.27 s macOS), so the contention evidence (D3) is what settles
+  it on the runners.
+
+The contention evidence (at least 2 CI `test-unit` jobs per OS on
+`ffa387d9`) needs the commits pushed and is still to be taken.
+
+(Still to fill in: Mutation runs; measurements from Phase 5 on;
 Final-code runs; CI comparison.)
 
 ## References
