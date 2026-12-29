@@ -1291,3 +1291,28 @@ append-only; a changed decision is a new entry that supersedes the old.
   destructure.
 - **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `) -> tuple[GateChangeLedger, tuple[MalformedLedgerEntry, ...]]:`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_malformed_record_loses_coverage`
+
+### D18: The coverage document moves to schema 2, naming each commit's verdict and origin
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `accepted` and add `not_applied` beside it, as
+  schema 1; read both versions
+- **Why**: a third verdict does not fit a flag, and a reader of the
+  document needs to know which record a commit came from to correct it.
+  No committed document depends on schema 1.
+- **Cost**: a saved schema-1 document no longer parses.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `schema_version: Literal[2] = 2`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_another_schema_version_is_refused`
+
+### D19: The document's malformed entry is `MalformedEntry`, not `MalformedLedgerEntry`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name it `MalformedLedgerEntry`, as the plan says
+- **Why**: the parsed entry already has that name in `ledger_entries.py`,
+  and the document module imports it to convert from, so the two would
+  collide in one module.
+- **Cost**: none beyond departing from the plan's name.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `class MalformedEntry(RecordModel):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_each_section_holds_the_text_reports_items`

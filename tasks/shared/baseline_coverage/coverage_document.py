@@ -1,12 +1,17 @@
 from collections.abc import Iterable, Sequence
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field
 
 from tasks.shared.baseline_coverage.accounting import Accounting
 from tasks.shared.baseline_coverage.checks import CheckJudgement
 from tasks.shared.baseline_coverage.coverage import Coverage, CoverageSources
 from tasks.shared.baseline_coverage.lane_counts import FallenLane
+from tasks.shared.baseline_coverage.ledger_entries import MalformedLedgerEntry
 from tasks.shared.baseline_coverage.named_commits import (
+    FromRecord,
     NamedCommitJudgement,
+    NamedCommitOrigin,
     NamedCommitVerdict,
     OrdinaryChange,
 )
@@ -57,18 +62,34 @@ class RunNotRead(RecordModel):
     error: str
 
 
-class MalformedGateChange(RecordModel):
+class MalformedEntry(RecordModel):
+    section: str
     entry: str
     field: str
     problem: str
+
+
+class ArgumentOrigin(RecordModel):
+    kind: Literal["argument"] = "argument"
+
+
+class RecordOrigin(RecordModel):
+    kind: Literal["record"] = "record"
+    entry: str
+
+
+type OriginEntry = Annotated[
+    ArgumentOrigin | RecordOrigin, Field(discriminator="kind")
+]
 
 
 class NamedCommitEntry(RecordModel):
     kind: OrdinaryChange
     reference: str
     commit: CommitSha
-    accepted: bool
+    verdict: NamedCommitVerdict
     reason: str | None
+    origin: OriginEntry
 
 
 class ReadingEntry(RecordModel):
@@ -160,14 +181,14 @@ class CoverageMapping(RecordModel):
 
 
 class CoverageDocument(RecordModel):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     inventory: str
     baseline_commit: CommitSha
     ledger: str
     runs_counted: tuple[CountedRun, ...]
     runs_listed_apart: tuple[RunListedApart, ...]
     runs_not_read: tuple[RunNotRead, ...]
-    malformed_entries: tuple[MalformedGateChange, ...]
+    malformed_entries: tuple[MalformedEntry, ...]
     named_commits: tuple[NamedCommitEntry, ...]
     readings_not_reported: tuple[ReadingEntry, ...]
     missing_references: tuple[MissingReference, ...]
@@ -284,13 +305,29 @@ def _run_listed_apart(
     )
 
 
+def _origin(origin: NamedCommitOrigin) -> ArgumentOrigin | RecordOrigin:
+    if isinstance(origin, FromRecord):
+        return RecordOrigin(entry=origin.entry)
+    return ArgumentOrigin()
+
+
 def _named_commit(judgement: NamedCommitJudgement) -> NamedCommitEntry:
     return NamedCommitEntry(
         kind=judgement.named.kind,
         reference=judgement.named.reference.text,
         commit=judgement.named.commit,
-        accepted=judgement.verdict is NamedCommitVerdict.ACCEPTED,
+        verdict=judgement.verdict,
         reason=judgement.reason,
+        origin=_origin(judgement.named.origin),
+    )
+
+
+def _malformed(malformed: MalformedLedgerEntry) -> MalformedEntry:
+    return MalformedEntry(
+        section=malformed.section,
+        entry=malformed.entry,
+        field=malformed.field,
+        problem=malformed.problem,
     )
 
 
@@ -448,12 +485,7 @@ def coverage_document(
             for unread in coverage.unread
         ),
         malformed_entries=tuple(
-            MalformedGateChange(
-                entry=malformed.entry,
-                field=malformed.field,
-                problem=malformed.problem,
-            )
-            for malformed in coverage.malformed
+            _malformed(malformed) for malformed in coverage.malformed
         ),
         named_commits=_named_commits(coverage.named_commits),
         readings_not_reported=tuple(

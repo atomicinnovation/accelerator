@@ -9,12 +9,13 @@ from tasks.shared.baseline_coverage.coverage_document import (
     FallenLaneCount,
     FoundIn,
     Losses,
-    MalformedGateChange,
+    MalformedEntry,
     MissingCheck,
     MissingReference,
     NamedCommitEntry,
     NotRunMarker,
     ReadingEntry,
+    RecordOrigin,
     ReferenceMapping,
     RunListedApart,
     RunNotRead,
@@ -61,20 +62,28 @@ def _run_not_read(run: RunNotRead) -> Iterator[str]:
     yield f"{_ITEM}{run.run}: {run.error}"
 
 
-def _malformed(entry: MalformedGateChange) -> Iterator[str]:
-    yield f"{_ITEM}{entry.entry}: {entry.field}: {entry.problem}"
+def _malformed(entry: MalformedEntry) -> Iterator[str]:
+    yield (
+        f"{_ITEM}{entry.section}: {entry.entry}: {entry.field}: {entry.problem}"
+    )
 
 
 def _judged(named: NamedCommitEntry) -> str:
-    if named.accepted:
-        return "accepted"
-    return f"rejected, {named.reason}"
+    if named.reason is None:
+        return str(named.verdict)
+    return f"{named.verdict}, {named.reason}"
+
+
+def _from(named: NamedCommitEntry) -> str:
+    if isinstance(named.origin, RecordOrigin):
+        return f"recorded in {named.origin.entry}"
+    return "argument"
 
 
 def _named_commit(named: NamedCommitEntry) -> Iterator[str]:
     yield (
         f"{_ITEM}{named.kind} {named.reference} at {named.commit}: "
-        f"{_judged(named)}"
+        f"{_judged(named)} ({_from(named)})"
     )
 
 
@@ -154,6 +163,8 @@ def _reference_mapping(mapped: ReferenceMapping) -> Iterator[str]:
     yield from _entries(mapped.entries)
     if (named := mapped.named_commit) is not None:
         yield f"{_MAPPED_DETAIL}named commit: {named.kind} at {named.commit}"
+        if isinstance(named.origin, RecordOrigin):
+            yield f"{_MAPPED_DETAIL}recorded in: {named.origin.entry}"
     yield from (f"{_MAPPED_DETAIL}{_where(found)}" for found in mapped.found_in)
     yield from (
         f"{_MAPPED_DETAIL}replacement {replaced.replacement} {_where(found)}"
@@ -184,7 +195,7 @@ def _lines(document: CoverageDocument) -> Iterator[str]:
     )
     yield from _section("Runs not read", document.runs_not_read, _run_not_read)
     yield from _section(
-        "Malformed gate-change entries", document.malformed_entries, _malformed
+        "Malformed ledger entries", document.malformed_entries, _malformed
     )
     yield from _section("Named commits", document.named_commits, _named_commit)
     yield from _section(
