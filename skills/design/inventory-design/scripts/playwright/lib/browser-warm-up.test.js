@@ -15,7 +15,15 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
-import { atLeast, CASE_TIMEOUT_MS, fakeBrowserRuntime, WARM_UP_DEADLINE_MS } from './__fixtures__/warm-up-runner.js';
+import {
+  atLeast,
+  CASE_TIMEOUT_MS,
+  fakeBrowserRuntime,
+  followingTest,
+  onARunnerThatPaysOnlyItsLoad,
+  PER_PROCESS_LOAD_MS,
+  WARM_UP_DEADLINE_MS,
+} from './__fixtures__/warm-up-runner.js';
 
 const ENTRY_POINT_FIRST_LAUNCH_MS = 2000;
 const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
@@ -75,6 +83,21 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
       killSurvivors(daemonsThatLoadedTheFake(pidLog));
       rmSync(scratch, { recursive: true, force: true });
     }
+  });
+});
+
+describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {
+  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
+    await onARunnerThatPaysOnlyItsLoad(async resolveRuntime => {
+      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
+      const following = await followingTest(resolveRuntime);
+
+      assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
+      assert.ok(
+        atLeast(following.coldStart.loadMs, PER_PROCESS_LOAD_MS),
+        `the following test reported ${JSON.stringify(following.coldStart)}`
+      );
+    });
   });
 });
 

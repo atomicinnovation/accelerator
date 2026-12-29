@@ -41,6 +41,10 @@ export function onARunnerWhoseFirstLaunchIsSlow(exercise) {
   return onARunner({ firstLaunchMs: SLOW_FIRST_LAUNCH_MS, importMs: PER_PROCESS_LOAD_MS }, exercise);
 }
 
+export function onARunnerThatPaysOnlyItsLoad(exercise) {
+  return onARunner({ firstLaunchMs: 0, importMs: PER_PROCESS_LOAD_MS }, exercise);
+}
+
 export async function followingTest(resolveRuntime) {
   let coldStart = null;
   const answer = await superviseDaemons(

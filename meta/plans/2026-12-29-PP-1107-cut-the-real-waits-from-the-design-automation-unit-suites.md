@@ -1264,3 +1264,20 @@ added the test, so every commit passes ruff on its own.
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `async function onARunner({ firstLaunchMs, importMs }, exercise) {`
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export async function followingTest(resolveRuntime) {`
 - **Pinned by**: none: a module boundary
+
+### D17: Run the load case on a runner that pays only its playwright-core load
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep it on the runner whose first launch is slow
+- **Why**: the case asserts only on each daemon's load, so the 12 s first
+  launch it waited through is incidental; with no first launch, a broken
+  per-process load still fails it.
+- **Cost**: the case no longer runs beside a slow first launch, so it no
+  longer shows that the warm-up's slow launch leaves the following
+  daemon's load in place; the warm-up case beside it still shows the
+  launch is paid once.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `export function onARunnerThatPaysOnlyItsLoad(exercise) {`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::a warm-up does not spare the following test its own daemon's load of playwright-core`

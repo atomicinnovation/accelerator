@@ -10,7 +10,6 @@ import {
   CASE_TIMEOUT_MS,
   followingTest,
   onARunnerWhoseFirstLaunchIsSlow,
-  PER_PROCESS_LOAD_MS,
   SLOW_FIRST_LAUNCH_MS,
   WARM_UP_DEADLINE_MS,
 } from './__fixtures__/warm-up-runner.js';
@@ -38,19 +37,6 @@ describe('a runner whose first Chromium launch is slow', { concurrency: true }, 
       assert.ok(atLeast(warmUp.launchMs, SLOW_FIRST_LAUNCH_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
       assert.ok(
         following.coldStart.launchMs < SLOW_FIRST_LAUNCH_MS - CONTENTION_ALLOWANCE_MS,
-        `the following test reported ${JSON.stringify(following.coldStart)}`
-      );
-    });
-  });
-
-  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
-    await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
-      const following = await followingTest(resolveRuntime);
-
-      assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
-      assert.ok(
-        atLeast(following.coldStart.loadMs, PER_PROCESS_LOAD_MS),
         `the following test reported ${JSON.stringify(following.coldStart)}`
       );
     });
