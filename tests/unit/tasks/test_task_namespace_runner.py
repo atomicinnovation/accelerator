@@ -87,6 +87,8 @@ BUILD_SYSTEM_RULES = repo_root() / "tasks/CLAUDE.md"
 @pytest.mark.parametrize(
     "named",
     [
+        "Every command run through invoke",
+        "`subprocess`",
         "`WholeCharacterRunner`",
         "`tasks/shared/streamed_output.py`",
         "`tasks.ns`",
