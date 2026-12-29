@@ -416,7 +416,7 @@ def runner_report(runner: RunnerFormat, lines: Iterable[str]) -> RunnerReport:
 
     A retried test's attempts collapse to the test; a skipped test is not
     named. A line is recognised by its shape, never by its status glyph
-    alone: mise can split a multi-byte glyph across two output chunks.
+    alone: a saved log copy may carry U+FFFD in place of a split glyph.
     """
     return _PARSERS[runner](lines)
 

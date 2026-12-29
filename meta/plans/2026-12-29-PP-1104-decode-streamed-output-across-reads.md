@@ -802,3 +802,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   — `after the split as separate writes, so the`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_split_character_on_every_run_path`
+
+### D14: Pin both ways a split status glyph reads in a saved copy
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the one two-replacement case per format
+- **Why**: a three-byte glyph split after its first byte reads as three
+  U+FFFD and after its second as two, and log copies saved before the fix
+  hold the first shape; the docstring promises both are read by shape.
+- **Cost**: two more characterisation cases, green on arrival.
+- **Enforced at**: `tests/unit/tasks/shared/ci_timing/test_runner_reports.py`
+  — `GLYPH_SPLIT_AFTER_ONE_BYTE = "\N{REPLACEMENT CHARACTER}" * 3`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_line_whose_status_glyph_was_split_still_names_its_test`

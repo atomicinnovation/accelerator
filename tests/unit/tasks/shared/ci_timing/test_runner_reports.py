@@ -48,7 +48,13 @@ from tasks.shared.ci_timing.runner_reports import (
 )
 from tests.unit.tasks.shared.ci_timing.doubles import runner_output
 
-SPLIT_GLYPH = "\N{REPLACEMENT CHARACTER}" * 2
+GLYPH_SPLIT_AFTER_TWO_BYTES = "\N{REPLACEMENT CHARACTER}" * 2
+GLYPH_SPLIT_AFTER_ONE_BYTE = "\N{REPLACEMENT CHARACTER}" * 3
+SPLIT_GLYPHS = pytest.mark.parametrize(
+    "split_glyph",
+    [GLYPH_SPLIT_AFTER_TWO_BYTES, GLYPH_SPLIT_AFTER_ONE_BYTE],
+    ids=["after-two-bytes", "after-one-byte"],
+)
 
 
 def _titled(*parts: str) -> str:
@@ -314,7 +320,10 @@ class TestPlaywrightList:
 
         assert report.runner_reported_run == 3
 
-    def test_a_line_whose_status_glyph_was_split_still_names_its_test(self):
+    @SPLIT_GLYPHS
+    def test_a_line_whose_status_glyph_was_split_still_names_its_test(
+        self, split_glyph: str
+    ):
         spec = (
             "tests/resolved-styles/"
             "dev-design-system-glyph-resolved-fill.spec.ts"
@@ -322,7 +331,7 @@ class TestPlaywrightList:
         report = runner_report(
             RunnerFormat.PLAYWRIGHT_LIST,
             [
-                f"  {SPLIT_GLYPH}   7 "
+                f"  {split_glyph}   7 "
                 + _titled(
                     "[resolved-styles]",
                     f"{spec}:16:7",
@@ -358,9 +367,12 @@ class TestVitestVerbose:
 
         assert report.runner_reported_run == 2
 
-    def test_a_line_whose_status_glyph_was_split_still_names_its_test(self):
-        split_by_mise = (
-            f" {SPLIT_GLYPH} src/styles/migration.test.ts > AC4: no px/rem/em "
+    @SPLIT_GLYPHS
+    def test_a_line_whose_status_glyph_was_split_still_names_its_test(
+        self, split_glyph: str
+    ):
+        saved_with_a_split_glyph = (
+            f" {split_glyph} src/styles/migration.test.ts > AC4: no px/rem/em "
             "literals outside EXCEPTIONS (0-resets auto-excluded) > "
             "../components/Toaster/Toaster.module.css px/rem/em literals all "
             "accounted for 0ms"
@@ -368,7 +380,7 @@ class TestVitestVerbose:
 
         report = runner_report(
             RunnerFormat.VITEST_VERBOSE,
-            [split_by_mise, "      Tests  1 passed (1)"],
+            [saved_with_a_split_glyph, "      Tests  1 passed (1)"],
         )
 
         assert report.tests == (
