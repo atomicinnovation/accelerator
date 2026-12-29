@@ -1835,7 +1835,8 @@ with the test files beside it. An inventory given with `--inventory` keeps
 its file name, and its `<stem>/tests/` directory sits beside it.
 The experiment ledger (default
 `meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
-under its `## Gate changes` section. The checkout's history (default the
+under its `## Gate changes` section, and the ordinary change records, under
+its `## Ordinary removals and renames` section. The checkout's history (default the
 working repository, or `--checkout`) is read through jj or git, read-only.
 
 **What counts.** A run of `main.yml` for `pull_request` or `push` counts for
@@ -1858,37 +1859,67 @@ does not parse is listed as malformed, and its well-formed items still
 apply.
 
 **Ordinary removals and renames.** A test removed or renamed by an ordinary
-commit, rather than a gate change, is named with `--removed` or `--renamed`
-as its reference and the full 40-character SHA of the commit, split at the
-last `=`. Quote it, since reference text holds `|`. A removal also lowers
-its lane's expected count; a rename does not, since the renamed test still
-runs in the lane, and nothing checks that the new name runs:
+commit, rather than a gate change, is recorded in the ledger's
+`## Ordinary removals and renames`, one entry per commit following the
+ledger's "Ordinary removal or rename" template, which states its item
+syntax and gives an example item. An entry names the commit by its full
+40-character SHA in its Commit field and by its first 12 characters at the
+start of its heading, and lists the references it removed or renamed.
+References are per OS, so a test removed on both OSes is listed once for
+each. A record applies to every later check with no argument. A record that
+does not parse, or that names a reference a gate change entry accounts for
+in every pipeline it ran in, is listed as malformed.
+
+The same claim can be passed for one check with `--removed` or `--renamed`,
+as the reference and the full SHA of the commit, split at the last `=`.
+Quote it, since reference text holds `|`. A removal also lowers its lane's
+expected count; a rename does not, since the renamed test still runs in
+the lane, and nothing checks that the new name runs:
 
 ```bash
 mise run measure:check-coverage -- --run 123/1 \
   --removed '<leaf>|<os>|<identity>=<commit>'
 ```
 
-The commit is accepted only when the checkout holds it, the baseline commit
+An argument adds to the records. One making the same claim as a record
+counts once, as the argument; one naming a recorded reference with another
+commit or kind is refused, naming the record.
+
+A commit is accepted only when the checkout holds it, the baseline commit
 does not already contain it, a counted pipeline run's commit contains it,
 and it is no CI change: its first-parent diff touches no path under
 `.github/` or `tasks/` and not the root `mise.toml`. A CI change goes
-through a gate change instead.
+through a gate change instead. A record is also held to one more rule, that
+it changes the test file: the first-parent diff touches the file before the
+identity's first `::`, or before its first ` > ` for `test:unit:frontend`,
+whose files sit under `cli/visualiser/frontend/`. A record is not applied,
+rather than rejected, when no counted run contains its commit yet, as when
+the checkout does not hold it; its reference is then judged by the runs.
+Any other broken rule rejects a record or an argument, and its reference is
+missing.
+
+A gate change's author records, in the same change, every ordinary removal
+or rename the check lists as missing, and records a reference that a CI
+change removed or renamed in a gate change entry for that change.
 
 **The report.** It lists the runs counted, listed apart and not read, the
-malformed entries, the named commits and how each was judged, the readings
-not reported that could hide a test or check, the missing references and
-checks with their reasons, the lanes whose count fell below the count
-expected after the gate changes and accepted removals, and the checks not
-run at the baseline. `--mapping` also prints how every baseline reference
-and check is accounted for, and `--json` prints the versioned document
-(`schema_version` 1) instead. It exits 1 when it lists a missing reference,
+"Malformed ledger entries" with the section each is in, the named commits
+with each one's verdict (accepted, rejected or not applied, with its
+reason) and its origin (an argument, or the record it is recorded in), the
+readings not reported that could hide a test or check, the missing
+references and checks with their reasons, the lanes whose count fell below
+the count expected after the gate changes and accepted removals, and the
+checks not run at the baseline. `--mapping` also prints how every baseline
+reference and check is accounted for, naming the record a named commit is
+recorded in, and `--json` prints the versioned document
+(`schema_version` 2) instead. It exits 1 when it lists a missing reference,
 a missing check, a fallen lane count, a malformed entry or a run not read;
-runs listed apart and checks not run at the baseline alone leave it at 0.
-A refusal (no `--run`, a run attempt named more than once, an unreadable
-inventory, ledger, `--removed` or `--renamed`, a baseline commit the
-checkout does not hold, or a checkout whose history cannot be read) exits 1
-naming its remedy. A `--run` that does
+runs listed apart, checks not run at the baseline and records not applied
+alone leave it at 0. A refusal (no `--run`, a run attempt named more than
+once, an unreadable inventory, ledger, `--removed` or `--renamed`, an
+argument that conflicts with a record, a baseline commit the checkout does
+not hold, or a checkout whose history cannot be read) exits 1 naming its
+remedy. A `--run` that does
 not parse is listed under the runs not read.
 Every invocation writes `API requests: <n>` to stderr.
 

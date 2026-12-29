@@ -1607,6 +1607,11 @@ class TestMeasureNamespaceDocs:
             "--mapping",
             "jj git import",
             "refs/pull/*/head",
+            "## Ordinary removals and renames",
+            "not applied",
+            "`schema_version` 2",
+            "changes the test file",
+            "Malformed ledger entries",
         ):
             assert required in section, required
 
