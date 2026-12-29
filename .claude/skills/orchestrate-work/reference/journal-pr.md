@@ -7,7 +7,8 @@ subagent or item PR ever writes the journal.
 
 ## State
 
-The `journal` object in the state file, written with `run_state.py set`:
+The `journal` object in the state file, written by the coordinator alone
+with `run_state.py set <run dir> journal/<field> <value> --as coordinator`:
 
 | Field | Holds |
 |---|---|

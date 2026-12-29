@@ -7,17 +7,20 @@ Usage:
   run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
   run_state.py unset RUN_DIR PATH [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
-  run_state.py tick RUN_DIR [--discussion-rounds N] [--at ISO]
-  run_state.py claim RUN_DIR [--session ID] [--at ISO]
+  run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
+                    [--at ISO]
+  run_state.py claim RUN_DIR --as coordinator [--session ID] [--at ISO]
   run_state.py runs ORCHESTRATION_DIR
 
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
 or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
 
-Only the coordinator changes settings/, and each change it makes is copied
-to settings.lock.json. A tick whose settings differ from that copy halts
-the run and names the settings that changed.
+A step changes only items/; everything else in the state file belongs to
+the coordinator, which names itself with --as coordinator. Each change the
+coordinator makes under settings/ is copied to settings.lock.json. A tick
+whose settings differ from that copy halts the run and names the settings
+that changed.
 """
 
 import argparse
@@ -87,7 +90,7 @@ def update(
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_settings_unless_coordinator(path, by)
+    _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
         *parents, last = _keys(path)
@@ -113,7 +116,7 @@ def remove(
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_settings_unless_coordinator(path, by)
+    _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
         *parents, last = _keys(path)
@@ -212,8 +215,8 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
         * handover.get("discussion_weight", DISCUSSION_WEIGHT)
     )
     count = state["ticks"] + 1
-    update(run_dir, "ticks", count, now)
-    update(run_dir, "handover_weight", weight, now)
+    update(run_dir, "ticks", count, now, by=COORDINATOR)
+    update(run_dir, "handover_weight", weight, now, by=COORDINATOR)
     lines = plan_tick(_load(run_dir), now)
     if weight >= handover.get("ticks", HANDOVER_TICKS):
         lines.append("hand-over-due")
@@ -221,8 +224,8 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
 
 
 def claim(run_dir: Path, session_id: str, now: str) -> None:
-    update(run_dir, "coordinator_session_id", session_id, now)
-    update(run_dir, "handover_weight", 0, now)
+    update(run_dir, "coordinator_session_id", session_id, now, by=COORDINATOR)
+    update(run_dir, "handover_weight", 0, now, by=COORDINATOR)
 
 
 def runs(root: Path) -> list[tuple[str, str]]:
@@ -268,10 +271,19 @@ def _is_setting(path: str) -> bool:
     return _keys(path)[:1] == ["settings"]
 
 
-def _refuse_settings_unless_coordinator(path: str, by: str | None) -> None:
-    if _is_setting(path) and by != COORDINATOR:
+def _belongs_to_the_coordinator(path: str) -> bool:
+    return _keys(path)[:1] != ["items"]
+
+
+def _refuse_unless_coordinator(path: str, by: str | None) -> None:
+    if _belongs_to_the_coordinator(path):
+        _require_coordinator(f"changes {path}", by)
+
+
+def _require_coordinator(action: str, by: str | None) -> None:
+    if by != COORDINATOR:
         raise PermissionError(
-            f"only the coordinator changes {path}: pass --as {COORDINATOR}"
+            f"only the coordinator {action}: pass --as {COORDINATOR}"
         )
 
 
@@ -361,7 +373,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["set"].add_argument("path")
     commands.choices["set"].add_argument("value")
     commands.choices["unset"].add_argument("path")
-    for name in ("set", "unset"):
+    for name in ("set", "unset", "tick", "claim"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
         )
@@ -414,6 +426,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "runs": lambda: _print_runs(args.root),
     }
     try:
+        if args.command in {"tick", "claim"}:
+            _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
     except PermissionError as refusal:
         parser.error(str(refusal))

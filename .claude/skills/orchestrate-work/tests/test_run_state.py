@@ -212,9 +212,11 @@ def test_a_removal_on_the_command_line_names_the_coordinator(
 
 
 def test_removing_a_value_records_the_removal(run_dir, run_state):
-    run_state.update(run_dir, "waits/w1", {"item": "0042"}, AT)
+    run_state.update(
+        run_dir, "waits/w1", {"item": "0042"}, AT, by="coordinator"
+    )
 
-    run_state.remove(run_dir, "waits/w1", AT)
+    run_state.remove(run_dir, "waits/w1", AT, by="coordinator")
 
     assert state_of(run_dir)["waits"] == {}
     assert events_of(run_dir)[-1] == f"{AT}\trun\tremoved waits/w1"
@@ -242,7 +244,9 @@ def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
     (run_dir / ".lock").mkdir()
 
     with pytest.raises(TimeoutError):
-        run_state.update(run_dir, "waits/w1", {}, AT, patience=0.05)
+        run_state.update(
+            run_dir, "items/0042/status", "ready", AT, patience=0.05
+        )
 
 
 def tick(run_state, items, settings=None, waits=None, now=AT):
@@ -377,7 +381,7 @@ def test_a_wait_on_a_condition_is_checked_every_tick(run_state):
 
 
 def test_a_tick_is_counted(run_dir, run_state, capsys):
-    run_state.main(["tick", str(run_dir), "--at", AT])
+    run_state.main(["tick", str(run_dir), "--as", "coordinator", "--at", AT])
 
     assert state_of(run_dir)["ticks"] == 1
     assert capsys.readouterr().out == "tick 1\n"
@@ -477,7 +481,7 @@ def test_each_discussion_round_weighs_five_ticks(run_dir, run_state):
 
 
 def test_a_hand_over_is_due_at_forty_ticks_of_weight(run_dir, run_state):
-    run_state.update(run_dir, "handover_weight", 39, AT)
+    run_state.update(run_dir, "handover_weight", 39, AT, by="coordinator")
 
     assert "hand-over-due" in run_state.tick(run_dir, AT)
 
@@ -500,16 +504,36 @@ def test_the_hand_over_weights_are_settings(run_dir, run_state):
 
 def test_discussion_rounds_are_given_on_the_command_line(run_dir, run_state):
     run_state.main(
-        ["tick", str(run_dir), "--discussion-rounds", "1", "--at", AT]
+        [
+            "tick",
+            str(run_dir),
+            "--discussion-rounds",
+            "1",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
     )
 
     assert state_of(run_dir)["handover_weight"] == 6
 
 
 def test_claiming_a_run_records_the_coordinating_session(run_dir, run_state):
-    run_state.update(run_dir, "handover_weight", 30, AT)
+    run_state.update(run_dir, "handover_weight", 30, AT, by="coordinator")
 
-    run_state.main(["claim", str(run_dir), "--session", "s-1", "--at", AT])
+    run_state.main(
+        [
+            "claim",
+            str(run_dir),
+            "--session",
+            "s-1",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
+    )
 
     state = state_of(run_dir)
     assert state["coordinator_session_id"] == "s-1"
@@ -521,6 +545,73 @@ def test_a_claim_takes_the_session_from_the_environment(
 ):
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-env")
 
-    run_state.main(["claim", str(run_dir), "--at", AT])
+    run_state.main(["claim", str(run_dir), "--as", "coordinator", "--at", AT])
 
     assert state_of(run_dir)["coordinator_session_id"] == "s-env"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "coordinator_session_id",
+        "run_id",
+        "started_at",
+        "closed_at",
+        "ticks",
+        "handover_weight",
+        "journal/pr",
+        "waits/w1",
+        "reporting/last_report_at",
+    ],
+)
+def test_only_the_coordinator_changes_the_run_record(run_dir, run_state, path):
+    before = state_of(run_dir)
+
+    with pytest.raises(PermissionError):
+        run_state.update(run_dir, path, "s-2", AT)
+
+    assert state_of(run_dir) == before
+    assert events_of(run_dir) == []
+
+
+def test_only_the_coordinator_removes_from_the_run_record(run_dir, run_state):
+    run_state.update(run_dir, "waits/w1", {}, AT, by="coordinator")
+
+    with pytest.raises(PermissionError):
+        run_state.remove(run_dir, "waits/w1", AT)
+
+    assert state_of(run_dir)["waits"] == {"w1": {}}
+
+
+def test_the_coordinator_changes_the_run_record(run_dir, run_state):
+    run_state.update(run_dir, "journal/pr", 9, AT, by="coordinator")
+
+    assert state_of(run_dir)["journal"] == {"pr": 9}
+
+
+def test_a_run_record_change_on_the_command_line_needs_the_coordinator(
+    run_dir, run_state, capsys
+):
+    with pytest.raises(SystemExit):
+        run_state.main(["set", str(run_dir), "coordinator_session_id", "s-2"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert "coordinator_session_id" not in state_of(run_dir)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["claim", "--session", "s-2"], ["tick"]],
+    ids=["claim", "tick"],
+)
+def test_a_claim_or_a_tick_names_the_coordinator(
+    run_dir, run_state, capsys, command
+):
+    name, *options = command
+    with pytest.raises(SystemExit):
+        run_state.main([name, str(run_dir), *options, "--at", AT])
+
+    assert "coordinator" in capsys.readouterr().err
+    state = state_of(run_dir)
+    assert state["ticks"] == 0
+    assert "coordinator_session_id" not in state

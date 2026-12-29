@@ -87,7 +87,8 @@ Commit and PR attribution: <the user's rule>
    placeholder body.
 3. Ready for review: yes → mark the draft ready.
 4. Run /describe-pr <n> for its description; never write it by hand.
-5. Record journal/pr with run_state.py set if it was opened.
+5. Do not change the state file. Return the journal PR's number; the
+   coordinator records it.
 ```
 
 ## Resolving a large scope

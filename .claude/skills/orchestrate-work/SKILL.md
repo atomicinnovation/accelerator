@@ -101,7 +101,7 @@ grow with it.
    creates the run directory and the self-ignoring `.gitignore`; nothing in
    the repository changes.
 3. Claim the run for this session: `{skill dir}/scripts/run_state.py claim
-   {run dir} --session ${CLAUDE_SESSION_ID}`. The compaction hook uses the
+   {run dir} --session ${CLAUDE_SESSION_ID} --as coordinator`. The compaction hook uses the
    recorded session id to resume this session, and only this one.
 4. Open the journal workspace and the decision journal, and publish the
    first journal PR as a draft, as `{skill dir}/reference/journal-pr.md`
@@ -128,11 +128,11 @@ you decided.
 
 One tick:
 
-1. `{skill dir}/scripts/run_state.py tick {run dir} --discussion-rounds
-   <n>`, where `<n>` counts the long discussions or decision rounds with
+1. `{skill dir}/scripts/run_state.py tick {run dir} --as coordinator
+   --discussion-rounds <n>`, where `<n>` counts the long discussions or decision rounds with
    the user since the last tick (usually 0). If the settings differ from
    the settings copy, it prints only `halt settings-changed <paths>`
-   and changes nothing (see "Settings belong to the coordinator").
+   and changes nothing (see "The run record belongs to the coordinator").
    Otherwise it prints at most a few lines:
    - `dispatch <item> <step>` — within the parallelism budget, in the
      agreed order, with dependencies respected;
@@ -147,7 +147,7 @@ One tick:
 2. For each `dispatch`, dispatch it (section 4). For each `watch`, land
    the item (section 5).
 3. For `due` waits, remove the wait (`run_state.py unset {run dir}
-   waits/<id>`) and set its item `ready`. For `check` waits, dispatch one
+   waits/<id> --as coordinator`) and set its item `ready`. For `check` waits, dispatch one
    subagent for all of them (`briefs.md`, "Checking trigger conditions"),
    at most once per reporting interval, and release the waits that hold.
 4. On `journal-rollover`, merge the journal PR and open the next, as
@@ -173,11 +173,15 @@ installed (it allows the skills' own scripts in every turn). Without the
 hook, the usual permission prompts appear. Where a turn has several
 script calls to make, prefer to make them in the next tick.
 
-### Settings belong to the coordinator
+### The run record belongs to the coordinator
 
-Only you change `settings/`, and always with `--as coordinator`; the
-script refuses anyone else and copies every change you make to the
-settings copy. A change the user asks for goes through you the same way,
+A step changes only its own item's record (`items/<id>/…`). Everything
+else in the state file is yours: the settings, the waits register, the
+journal fields, the reporting time, the session id, the tick counts and
+the run's own fields. Every `run_state.py` call you make that writes
+outside `items/` (`set`, `unset`, `tick`, `claim`) passes `--as
+coordinator`; the script refuses any call that does not. It copies every
+change you make under `settings/` to the settings copy. A change the user asks for goes through you the same way,
 which updates both.
 
 On `halt settings-changed <paths>`, something other than you changed those
@@ -275,7 +279,7 @@ Render progress by script, never by hand:
 
 Add `--board <run dir>/board.html` if the user keeps a board. Relay the
 output as it is. After reporting, record the time with `run_state.py set
-{run dir} reporting/last_report_at '"<now>"'`, and publish any unpublished
+{run dir} reporting/last_report_at '"<now>"' --as coordinator`, and publish any unpublished
 journal entries to the journal PR (`journal-pr.md`).
 
 - Report on the user's cadence, and at once for anything they must act on
@@ -327,7 +331,7 @@ entry to the decision journal (what landed, what was split off, what waits
 remain) and set its status to `closed`. Merge the journal PR
 (`journal-pr.md`), then remove the journal workspace. Tell the user where
 the journal is. Close the run with `run_state.py set {run dir} closed_at
-'"<now>"'`, so the compaction hook no longer resumes it. Leave the run
+'"<now>"' --as coordinator`, so the compaction hook no longer resumes it. Leave the run
 directory in place; the user removes it.
 
 !`accelerator config instructions orchestrate-work --fail-safe`

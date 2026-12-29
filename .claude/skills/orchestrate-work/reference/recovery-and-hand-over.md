@@ -27,7 +27,7 @@ Read only these, in this order:
 4. `run_state.py get <run dir> settings`, `run_state.py get <run dir>
    journal` and `render_progress.py <run dir>`.
 5. In a fresh session, claim the run: `run_state.py claim <run dir>
-   --session ${CLAUDE_SESSION_ID}`. This also resets the hand-over weight.
+   --session ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over weight.
 
 Do not re-read step reports, logs or the conversation. After a restart or
 a hand-over, every subagent and watch of the old session is gone: dispatch
