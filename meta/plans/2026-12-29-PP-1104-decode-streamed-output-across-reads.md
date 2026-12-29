@@ -688,3 +688,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   `if text := decoder.decode(chunk):`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_streamed_output.py::test_a_read_holding_only_part_of_a_character_yields_no_text`
+
+### D7: Pin the stock runner's defect beside the fix
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: test only the runner, trusting that the inputs split a
+  character
+- **Why**: the replayed control fails the day invoke decodes across reads
+  itself, which says the runner can go; the subprocess controls show each
+  input really is split between two reads.
+- **Cost**: the subprocess controls rest on the pause between writes; one
+  failing while the replayed control passes means a slow reader merged two
+  reads, not that invoke changed.
+- **Enforced at**: `tests/unit/tasks/shared/split_character_runs.py` —
+  `def a_stock_context() -> Context:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_character_split_across_two_reads`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_split_character_on_every_run_path`
+  - `tests/unit/tasks/shared/test_streamed_output.py::test_the_stock_runner_breaks_a_cut_off_character_on_every_run_path`

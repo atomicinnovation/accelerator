@@ -29,6 +29,10 @@ def a_command_writing(
     return shlex.join([sys.executable, "-c", script])
 
 
+def a_stock_context() -> Context:
+    return Context(Config(overrides={"run": {"in_stream": False}}))
+
+
 def a_context_running_whole_characters() -> Context:
     return Context(
         Config(

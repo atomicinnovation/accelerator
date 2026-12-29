@@ -1,6 +1,7 @@
 import io
 
 import pytest
+from invoke.runners import Local
 
 from tests.unit.tasks.shared.split_character_runs import (
     CUT_OFF_ARROW,
@@ -11,6 +12,7 @@ from tests.unit.tasks.shared.split_character_runs import (
     a_command_writing,
     a_context_running_whole_characters,
     a_runner_replaying,
+    a_stock_context,
     a_terminal_stdout,
     a_utf8_runner,
     replaying,
@@ -109,3 +111,31 @@ def test_output_is_decoded_in_the_encoding_the_run_names():
     )
 
     assert result.stdout == "café"
+
+
+def test_the_stock_runner_breaks_a_character_split_across_two_reads():
+    pieces = a_runner_replaying(
+        [b"before \xe2", b"\x86\x92", b""], runner=Local
+    )
+
+    assert "".join(pieces) == "before \ufffd\ufffd\ufffd"
+
+
+@RUN_PATHS
+def test_the_stock_runner_breaks_a_split_character_on_every_run_path(
+    run_path: RunPath, monkeypatch: pytest.MonkeyPatch
+):
+    output = run_path.run(a_stock_context(), SPLIT_ARROW, monkeypatch)
+
+    broken = "before \ufffd\ufffd\ufffd"
+    assert output == RunOutput(captured=broken, streamed=broken)
+
+
+@RUN_PATHS
+def test_the_stock_runner_breaks_a_cut_off_character_on_every_run_path(
+    run_path: RunPath, monkeypatch: pytest.MonkeyPatch
+):
+    output = run_path.run(a_stock_context(), CUT_OFF_ARROW, monkeypatch)
+
+    broken = "before \ufffd\ufffd"
+    assert output == RunOutput(captured=broken, streamed=broken)
