@@ -11,7 +11,7 @@ status: "draft"
 kind: "task"
 priority: "medium"
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T13:48:43+00:00"
+last_updated: "2026-12-29T20:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -63,6 +63,10 @@ prompts rather than the skills.
   resumes, then it continues the same run without the user re-invoking it.
 - [ ] Given the trial ends, then a note records its findings, and every
   defect found is either fixed or recorded as a work item.
+- [ ] Given the PP-1098 gate installed, in a normal interactive session in
+  default permission mode (not auto mode), when an `explore-pr` script call
+  (`python3 ${CLAUDE_SKILL_DIR}/scripts/…`) is made in a later turn than
+  the one that invoked the skill, then it runs without a permission prompt.
 
 ## Open Questions
 
@@ -78,6 +82,14 @@ prompts rather than the skills.
 
 - The trial runs in a separate workspace, on `main` with both changes
   merged.
+
+## Decision Log
+
+- 2026-12-29: the user decided (PP-1098's D11, option C) that PP-1098's
+  interactive check, that a later turn's `explore-pr` script call runs
+  without a prompt in default permission mode with the gate installed,
+  moves to this trial, so it is an acceptance criterion here. See the
+  Decision Log of `meta/work/PP-1098-allow-skill-scripts-through-a-gating-pretooluse-hook-in-the.md`.
 
 ## References
 
