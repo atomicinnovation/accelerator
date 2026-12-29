@@ -2499,7 +2499,10 @@ first run.
         `Finished` line, it is 22.6 s, a window that also holds
         pre-existing work. The success lines are block-buffered, so
         their timestamps lag to the next cargo build's first line and
-        the launcher checks share one flush with the last scan.
+        the launcher checks share one flush with the last scan, which
+        inflated the 22.6 s; `flush=True` in PR #359 fixed it. The
+        user decided on 2026-12-29 that the falsifier is judged as
+        defined, so it does not fire (D43).
         `prerelease:prepare` took 1121 s, against 1261, 2925 (no rust
         cache) and 1221 s in the three prereleases before the merge.
         Recorded in `release-guard-canary-ubuntu`'s notes in the
@@ -3156,3 +3159,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the logs still cannot show the scan over each asset, and the visualiser servers stay unscanned until PP-1096 lands.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Met on stand-in evidence, which the user accepted on 2026-12-28`
 - **Pinned by**: none: a work item record
+
+### D43: Judge the 22 s falsifier by the reading the plan defines
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option A)
+- **Status**: active
+- **Alternatives**: judge it by the wider reading measured as 5.6 was, under which prerelease 1's 22.6 s fires it
+- **Why**: read as defined, the three post-merge prereleases took at most 15.6 s, then 5.6 s and 4.6 s; prerelease 1's 22.6 s was inflated by block-buffered success lines, fixed by `flush=True` in PR #359, and includes older work PP-1022 did not add.
+- **Cost**: the wider readings (22.6, 13.9 and 12.9 s) stay recorded as context only.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `2026-12-29 (UTC): the user decided that the 22 s merge-to-prerelease`
+- **Pinned by**: none: a ledger record

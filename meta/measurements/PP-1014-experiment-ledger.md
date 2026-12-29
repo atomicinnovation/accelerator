@@ -1296,6 +1296,12 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   change in PR #362: a gate change entry amended after its pull request
   merged carries one dated note above its fields saying when, on whose
   decision and why.
+- 2026-12-29 (UTC): the user decided that the 22 s merge-to-prerelease
+  falsifier is judged by the reading the plan defines (option A): read
+  as defined, the three post-merge prereleases took at most 15.6 s,
+  then 5.6 s and 4.6 s, so it does not fire. The readings measured as
+  5.6 was (22.6, 13.9 and 12.9 s) stay recorded as context, not as the
+  falsifier's figure.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on
@@ -1710,7 +1716,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   not fire, and every new release-path check passed in all three.
   Measured as 5.6 was, a window that also holds pre-existing work, the
   three read 22.6, 13.9 and 12.9 s, prerelease 1's 0.6 s over the bound
-  on buffered timestamps.
+  on buffered timestamps. Its 22.6 s was inflated by success lines
+  block-buffered until the next cargo build's first line, which
+  `flush=True` in PR #359 fixed, and includes older work PP-1022 did
+  not add; the user decided on 2026-12-29 that these readings are
+  context and the falsifier is judged as defined.
 - Post-merge, the prerelease's `_assert_no_test_loopback` set
   (2026-12-28, UTC): the last prerelease before the merge,
   `v1.24.0-pre.145` (run 52238986961/2, job 161633981128), and the
