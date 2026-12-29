@@ -576,8 +576,154 @@ SKILL_SCRIPT_RUN = (
 )
 
 
+def run_with(arguments: str) -> str:
+    return f"python3 {{root}}/s/scripts/a.py {arguments}"
+
+
+def allowed_arguments(
+    name: str,
+    arguments: str,
+    layout: tuple[Step, ...] = ALLOWED_BASELINE.layout,
+    environment: Mapping[str, str | None] | None = None,
+) -> GateCase:
+    return GateCase(
+        name=name,
+        layout=layout,
+        baseline=Invocation(
+            command=run_with(arguments), environment=environment or {}
+        ),
+        expect=Outcome.ALLOWED,
+    )
+
+
+def refused_arguments(
+    baseline: GateCase, name: str, arguments: str
+) -> GateCase:
+    return refused_from(baseline, name, Change("command", run_with(arguments)))
+
+
+OUTPUT_OUTSIDE = allowed_arguments(
+    "an --out= path outside .claude", "--out={project}/meta/x.json"
+)
+
+
+RELATIVE_OUTPUT_OUTSIDE = allowed_arguments(
+    "a relative output path that resolves outside .claude", "out/x.json"
+)
+
+
+TWO_EQUALS_OUTSIDE = allowed_arguments(
+    "a word with two = naming a path outside .claude", "a=b={project}/meta/x"
+)
+
+
+def project_and_argument_spelling(
+    project: str, argument_project: str
+) -> GateCase:
+    return refused_arguments(
+        allowed_arguments(
+            f"CLAUDE_PROJECT_DIR spelt {project} and an argument outside "
+            f".claude spelt under {argument_project}",
+            f"{argument_project}/meta/x",
+            environment={"CLAUDE_PROJECT_DIR": project},
+        ),
+        f"CLAUDE_PROJECT_DIR spelt {project} and an argument inside .claude "
+        f"spelt under {argument_project}",
+        f"{argument_project}/.claude/x",
+    )
+
+
+CLAUDE_DIRECTORY_NAMED = (
+    OUTPUT_OUTSIDE,
+    RELATIVE_OUTPUT_OUTSIDE,
+    allowed_arguments(
+        "an option value and a list of numbers", "--pass 3 --chapters 1,2"
+    ),
+    allowed_arguments("a short option", "-v"),
+    allowed_arguments(
+        "a sibling of .claude whose name extends it",
+        "--out={project}/.claude-backup/x",
+    ),
+    allowed_arguments(
+        "a sibling of .claude that shares its prefix",
+        "--out={project}/.claudex",
+    ),
+    TWO_EQUALS_OUTSIDE,
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "an absolute argument inside .claude",
+        "{project}/.claude/skills/s/scripts/planted.py",
+    ),
+    refused_arguments(
+        RELATIVE_OUTPUT_OUTSIDE,
+        "a relative argument inside .claude",
+        ".claude/x",
+    ),
+    refused_arguments(OUTPUT_OUTSIDE, ".claude itself", "{project}/.claude"),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "an --out= value inside .claude",
+        "--out={project}/.claude/x",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a key= value inside .claude",
+        "key={project}/.claude/x",
+    ),
+    refused_arguments(
+        TWO_EQUALS_OUTSIDE,
+        "a word with two = naming a path inside .claude",
+        "a=b={project}/.claude/x",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a short option's attached path inside .claude",
+        "-o{project}/.claude/x",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a clustered short option's attached path inside .claude",
+        "-vo{project}/.claude/x",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a positional path inside .claude holding =",
+        "{project}/.claude/skills/s/scripts/p=q.py",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a positional path inside .claude ending in a=/..",
+        "{project}/.claude/skills/a=/..",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a .. path that climbs back into .claude",
+        "--out={project}/meta/../.claude/x",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a case variant of .claude",
+        "--out={project}/.CLAUDE/skills/s/scripts/planted.py",
+    ),
+    refused_arguments(
+        OUTPUT_OUTSIDE,
+        "a nested checkout's .claude",
+        "{project}/workspaces/w/.claude/skills/s/scripts/planted.py",
+    ),
+    *(
+        project_and_argument_spelling(project, argument_project)
+        for project in ("{project}", "{alias}")
+        for argument_project in ("{project}", "{alias}")
+    ),
+)
+
+
+PROTECTED_TREE_ARGUMENTS = (*CLAUDE_DIRECTORY_NAMED,)
+
+
 GROUPS: dict[str, tuple[GateCase, ...]] = {
     "malformed_input": MALFORMED_INPUT,
     "plain_command": PLAIN_COMMAND,
     "skill_script_run": SKILL_SCRIPT_RUN,
+    "protected_tree_arguments": PROTECTED_TREE_ARGUMENTS,
 }

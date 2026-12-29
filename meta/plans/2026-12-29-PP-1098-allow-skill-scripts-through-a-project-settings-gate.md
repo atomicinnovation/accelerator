@@ -1699,3 +1699,19 @@ written; the numbered entries after them are kept by implement-plan.
 - **Cost**: none.
 - **Enforced at**: `.claude/hooks/skill_script_gate.py` — `mode = self.real_path.stat().st_mode`
 - **Pinned by**: `.claude/hooks/tests/test_skill_script_run.py::test_a_skill_script_run_meets_its_expected_verdict[a script under a folder without search permission]`
+
+### D14: Refuse an argument with a component that casefolds to `.claude`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare the component case-sensitively, or judge only
+  by identity
+- **Why**: the user's answer to Q4; on case-insensitive APFS `.CLAUDE` is
+  the real `.claude`, and the name also protects other checkouts'
+  `.claude/` directories that this project's tree does not contain.
+- **Cost**: an argument naming any `.claude` component, such as another
+  project's settings, prompts instead of running unprompted.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `part.casefold() == CLAUDE_DIRECTORY for part in value.split("/")`
+- **Pinned by**:
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a case variant of .claude]`
+  - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a nested checkout's .claude]`
