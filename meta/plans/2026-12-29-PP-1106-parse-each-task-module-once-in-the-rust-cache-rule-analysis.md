@@ -777,7 +777,7 @@ this plan.
 
 - [x] The comparison prints `0 differ` and exits 0.
 - [x] Median after ≤ 40% of median before.
-- [ ] `mise run` (the default task) exits 0.
+- [x] `mise run` (the default task) exits 0.
 
 #### Manual Verification:
 
@@ -1081,3 +1081,5 @@ consumer changes one in place.
   repository (1.93 s), the share is about 42%.
 - Copy share, cProfile: `shutil.copytree` cumulative 1.086 s of 9.998 s
   summed test-function cumulative time, 10.9%. Below 50%.
+- `mise run` (the default task), after the measurements commit: exit 0
+  in 747.60 s.

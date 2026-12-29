@@ -135,22 +135,22 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given an empty reuse memo and empty per-root import-graph and
+- [x] Given an empty reuse memo and empty per-root import-graph and
   call-graph caches, when `rust_cache_findings` runs once over
   the real repository, then each distinct module source is parsed exactly
   once across every rule, the import graph and the call graph, shown by a
   test that fails before the change.
-- [ ] Given an empty reuse memo, empty per-root graph caches and one
+- [x] Given an empty reuse memo, empty per-root graph caches and one
   completed `rust_cache_findings`
   call over the real repository, when a second call runs over the same
   repository, then it parses no module, shown by a test that fails before
   the change.
-- [ ] Given an empty reuse memo, one completed call over the real
+- [x] Given an empty reuse memo, one completed call over the real
   repository, and a copied repository in which one module's source has
   been changed to one not seen before, when `rust_cache_findings` runs over
   the copy, then only that module is parsed and its breakage is reported
   with the copy's `where` text, shown by a test.
-- [ ] Given a module whose source changes at the same path between two
+- [x] Given a module whose source changes at the same path between two
   calls in one session, when the second call runs, then it reports
   findings for the new source, not the old, shown by a test.
 - [ ] Given a snapshot taken before the change of the full findings list
@@ -160,19 +160,24 @@ Out of scope:
   `MinimalRepository` case, when the same cases run after the change on
   the same `tasks/` revision, then every list is identical to its
   snapshot, and the comparison is recorded in the plan's or PR's notes.
-- [ ] Given every existing test in the five named files, when they run
+- [x] Given every existing test in the five named files, when they run
   after the change, then all pass with their assertions unchanged.
-- [ ] Given the pytest session time (`N passed in X s`) of
+- [x] Given the pytest session time (`N passed in X s`) of
   `mise exec -- uv run pytest tests/unit/tasks/test_rust_cache_workflow.py
   --durations=15`, taken as the median of 3 runs before and 3 after on the
   same idle machine, then the median after is at most 40% of the median
   before, and all six figures are recorded. If it is not, the copy share
   is reported with the shortfall for a decision; the item does not close
   on its own.
-- [ ] Given one cProfile run of the copying fixture cases after the
+- [x] Given one cProfile run of the copying fixture cases after the
   change, then the copy share is recorded, with whether it exceeds 50%.
-- [ ] Given `mise run` (the default task), when it runs after the change,
+- [x] Given `mise run` (the default task), when it runs after the change,
   then it exits 0.
+
+- The snapshot criterion stays open: the findings match the snapshot
+  exactly for a fixed hash seed and as sets for every seed, but the
+  order on the base itself depends on the hash seed, so whether "in
+  order" is met awaits the user's reading.
 
 ## Open Questions
 
