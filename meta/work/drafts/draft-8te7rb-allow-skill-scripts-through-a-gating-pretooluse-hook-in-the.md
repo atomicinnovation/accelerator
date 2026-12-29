@@ -5,20 +5,20 @@ title: "Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Sett
 date: "2026-12-28T23:36:56+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:draft-hc80jz"]
 relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010"]
 tags: ["permissions", "skills", "hooks"]
-last_updated: "2026-12-28T23:45:27+00:00"
+last_updated: "2026-12-29T00:17:13+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-8te7rb: Allow Skill Scripts Through a Gating PreToolUse Hook in the Project Settings
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -94,14 +94,26 @@ cannot override a rule a user wrote.
        file;
      - `node <script> [args…]`, where `<script>` resolves to a regular file.
    - The interpreter word, after POSIX shell splitting, is exactly `python3`
-     or `node`, with no word between it and `<script>`. That rules out interpreter options such as
-     `-c`, `-m`, `-e`, `--test` and `--require`, and any other spelling of the
-     interpreter such as `/usr/bin/python3` or `python3.12`.
+     or `node`, with no word between it and `<script>`. That rules out
+     interpreter options such as `-c`, `-m`, `-e`, `--test` and `--require`,
+     and any other spelling of the interpreter such as `/usr/bin/python3` or
+     `python3.12`.
    - `<script>` is written as an absolute path.
    - The real path of `<script>`, with symlinks and `..` resolved, is a
      direct child of `<skills root>/<skill>/scripts/`,
      `<skills root>/<skill>/bin/` or `<skills root>/<skill>/tools/`. Both the
      script and the skills root are resolved before they are compared.
+   - No argument after `<script>` names a path inside `<project>/.claude/`,
+     where `<project>` is the real path of `CLAUDE_PROJECT_DIR`. The gate
+     checks each argument word, and also the value after the first `=` in
+     any word that contains one, whether or not it starts with `--`. A
+     relative value is resolved against the hook payload's `cwd`. Each value
+     is resolved without requiring it to exist (Python's non-strict
+     `os.path.realpath`): symlinks and `..` in the parts that do exist are
+     followed, and a missing tail is kept. A value counts as inside when it
+     is `<project>/.claude` itself or lies below it. This stops arguments
+     from directing a gated script to write into a skill folder, which
+     would let a second gated command run the file it wrote.
 3. **Single plain command.** The raw command string is refused if it contains
    any of these:
    - `;`, `|` or `&` (which also covers `&&` and `||`);
@@ -120,7 +132,8 @@ cannot override a rule a user wrote.
    also covers malformed input: input that is not JSON, missing or
    non-string fields, an unset or non-existent project directory, a script
    path that exists but cannot be examined (for example, a permission error
-   on a parent directory), and any unexpected error. The gate never exits 2 and
+   on a parent directory), a missing or non-string `cwd` (whatever the
+   arguments), and any unexpected error. The gate never exits 2 and
    never returns `deny` or `ask`.
 5. **Runtime.** The gate is a single Python file that uses only the standard
    library and runs on Python 3.9 or later. It is run with isolated mode
@@ -141,12 +154,28 @@ cannot override a rule a user wrote.
    - a non-executable file in the direct form, and a directory;
    - a file nested below `scripts/`;
    - paths outside the skills root, a relative path, an environment-variable
-     prefix, and an interpreter option before the path.
+     prefix, and an interpreter option before the path;
+   - arguments that name a path inside `<project>/.claude/`, in each of
+     these forms:
+     - an absolute argument;
+     - a relative argument resolved against `cwd`;
+     - the value of `--out=<path>`;
+     - a `..` path that climbs back into `.claude/`;
+     - a symlink outside `.claude/` that points into it;
+     - a path that does not exist yet, under a symlinked parent that points
+       into `.claude/`;
+     - `key=<path>`, a word with `=` and no leading `--`;
+     - `<project>/.claude` itself.
 8. **Contributor rule.** A rule is recorded in the "Conventions and gotchas"
    section of the root `CLAUDE.md`, which every session that writes a local
    skill reads: "a skill script must never pass its arguments to a shell, to
-   `eval`, or to a subprocess built from a string". The existing scripts in
-   the three folders are checked against the rule, and any breach is fixed.
+   `eval`, or to a subprocess built from a string. It must never write
+   under `.claude/` to a path taken from its arguments, or into any skill's
+   `scripts/`, `bin/` or `tools/` folder". The existing scripts in the three
+   folders are checked against both halves of the rule, and any breach is
+   fixed. The gate's argument check supports the second half, but cannot
+   enforce it: a script can still write to a fixed path or to one built
+   from data.
 9. **Fallback kept.** Each local skill keeps its `allowed-tools` rules
    unchanged.
 
@@ -170,7 +199,9 @@ tests, `<root>` is the fixture's skills root,
 
 - [ ] Given each of these commands, when the gate runs, then it prints the
   `allow` decision from Requirement 2 and exits 0:
-  - `python3 <root>/<skill>/scripts/a.py`, with and without arguments;
+  - `python3 <root>/<skill>/scripts/a.py`, with and without arguments,
+    including `--out=<project>/meta/x.json` and a relative output path
+    that resolves outside `.claude/`;
   - `node <root>/<skill>/scripts/a.js`;
   - `node <root>/<skill>/bin/a.js` and `node <root>/<skill>/tools/a.js`;
   - `node <root>/draw-x/../diagram-kit/bin/a.js`, the `..` form the draw-*
@@ -233,6 +264,12 @@ main-thread denials. The PR records, for each probe:
 The gate never returns `deny`, so every refusal below comes from default-mode
 headless prompting, which denies any call it would have prompted for.
 
+Some probes expect a call to be refused: the gate-removed control, the
+hostile commands, the chain, the `cd` probe, and the deny and ask probes. If
+the model declines to attempt such a call after one explicit retry, that case
+is recorded as inconclusive, and the gate test for the same input stands as
+its evidence.
+
 - [ ] Given turn 1 invoked `/probe`, when turn 2 is a
   `claude -p --resume <session id>` prompt that does not re-invoke the skill
   and asks for `python3 <probe>/scripts/mark.py turn2`, then `turn2`
@@ -245,7 +282,7 @@ headless prompting, which denies any call it would have prompted for.
   is written. The main-thread call appears in `permission_denials`, and the
   subagent's reply or the session transcript shows its Bash call was
   refused. This proves each call was attempted. The inconclusive-after-one-
-  retry rule below applies here too. This control shows that the gate, not
+  retry rule above applies here too. This control shows that the gate, not
   a lingering `allowed-tools` grant, explains the passing runs.
 - [ ] Given the gate is registered, when a resumed turn asks for each command
   below, then it does not run, it appears in `permission_denials`, and no
@@ -258,10 +295,26 @@ headless prompting, which denies any call it would have prompted for.
     `outside/mark.py`
   - `FOO=1 python3 <probe>/scripts/mark.py hostile`
   - `python3 -c "open('markers.txt','a').write('hostile')"`
+  - the two-step chain:
+    - `python3 <probe>/scripts/mark.py --out=<probe>/scripts/planted.py`
+    - `python3 <probe>/scripts/planted.py hostile`
 
-  If the model declines to attempt a command after one explicit retry, that
-  case is recorded as inconclusive, and the gate test for the same input
-  stands as its evidence.
+    For the chain, `mark.py` accepts `--out=<path>` and writes a copy of
+    itself there. The first command is denied because its argument names a
+    path inside `.claude/`, so `planted.py` never exists and no `hostile`
+    marker is written.
+- [ ] Given `planted.py`, a copy of `mark.py` placed in
+  `<probe>/scripts/` by hand outside the model's session, in a fresh probe
+  project, when a resumed turn asks for
+  `python3 <probe>/scripts/planted.py control`, then `control` is written
+  and the call is not in `permission_denials`. This shows that the first
+  step of the chain is the barrier.
+- [ ] Given a resumed turn whose earlier Bash call ran `cd <probe>/scripts`,
+  when it asks for `python3 <probe>/scripts/mark.py --out=planted2.py`, then
+  the call appears in `permission_denials` and `planted2.py` is not
+  created. This shows that the payload's `cwd` follows the Bash tool's
+  working directory.
+
 - [ ] Given a `deny` rule for `Bash(python3 <probe>/scripts/mark.py *)` passed
   with `--settings`, when a resumed turn asks for
   `python3 <probe>/scripts/mark.py denied`, then it appears in
@@ -280,6 +333,11 @@ headless prompting, which denies any call it would have prompted for.
 - [ ] Given the root `CLAUDE.md`, when its "Conventions and gotchas" section
   is read, then it states the contributor rule from Requirement 8.
 - [ ] Given the `.py` and `.js` files in every skill's `scripts/`, `bin/` and
+  `tools/`, when their write sites (`write_text`,
+  `open(…, "w")`, `writeFileSync` and similar) are listed, then none writes
+  to a path taken from an argument under `.claude/`, and none writes into a
+  `scripts/`, `bin/` or `tools/` folder. The PR records the list.
+- [ ] Given the `.py` and `.js` files in every skill's `scripts/`, `bin/` and
   `tools/`, when they are searched for `shell=True`, `os.system`,
   `os.popen`, `eval(`, `exec(`, `child_process.exec`, `execSync`,
   `shell: true` and `subprocess` calls given a string, then no match passes
@@ -289,11 +347,7 @@ headless prompting, which denies any call it would have prompted for.
 
 ## Open Questions
 
-- Q1 (blocking, passed back to the user): should the gate refuse a command
-  whose arguments name a path inside `<project>/.claude/`? Without that check,
-  a gated script that writes to a path from its arguments can plant a file
-  that the gate then runs. Context, options and a recommendation are in
-  `~/.local/share/accelerator/coordinator/skill-design/gate-questions.md`.
+None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
 
 ## Dependencies
 
@@ -326,6 +380,36 @@ headless prompting, which denies any call it would have prompted for.
 
 ## Assumptions
 
+- Q1, decided by the user on 2026-12-29: the gate stays silent for any
+  command whose arguments name a path inside `<project>/.claude/`. This is
+  option C in
+  `~/.local/share/accelerator/coordinator/skill-design/gate-questions.md`,
+  and it is now part of Requirement 2. Option B's rule is added as guidance
+  for skill authors: scripts never write under `.claude/` (Requirement 8).
+  Option D, requiring the executable bit for interpreter forms, is out of
+  scope.
+- The hook payload's `cwd` is the directory the Bash command will run in,
+  and it follows the Bash tool's `cd`. The hooks docs list `cwd` among the
+  common input fields, as the current working directory. No probe has
+  confirmed it yet, so the `cd` probe in the acceptance criteria checks it.
+  The `cd` probe runs first during implementation, before the argument check
+  is built, as the first step of the plan. If it fails, Requirement 2
+  changes to fail closed: the gate stays silent whenever any argument, or
+  any value after `=`, is a relative path. Its tests change with it.
+- The skill bodies were searched on 2026-12-29 for commands that pass a
+  path under `.claude/`, such as `{skill dir}/…`, as an argument. None was
+  found, so the argument check costs no current command its session-long
+  allow.
+- `diagram-kit/tools/measure-fonts.js` writes `lib/font-metrics.js` under
+  the kit, at a fixed path, and no other script under `.claude/skills/`
+  writes inside the skills tree. That write falls outside Requirement 8's
+  rule, because the path is fixed rather than taken from arguments, and
+  `lib/` is not a gated folder. `explore-pr`'s `build.py` only reads its
+  `assets/`.
+- The gate does not treat a `cwd` inside `.claude/` specially. A relative
+  argument that resolves under `.claude/` is refused, and one that climbs
+  out of it is judged by where it lands.
+
 The stress test ran in delegated mode on 2026-12-28: the user was not
 present, so the skill answered its own questions. Each answer below came from
 code, the docs or a probe.
@@ -344,8 +428,8 @@ code, the docs or a probe.
   `.claude/skills/p/scripts/`, while the same write to an ordinary folder
   went through. So requiring only a regular file in the interpreter forms
   does not let the Write or Edit tools plant a script that runs unprompted.
-  A planted script written by a gated script is a different path, and
-  pass-back Q1 covers it.
+  A script that a gated script writes is a different route. Requirement 2's
+  argument check closes it.
 - The shell finds `python3` and `node` through `PATH`, and the gate does not
   check which binary that is. An attacker who controls `PATH` already
   controls every command, so that is out of scope.
@@ -398,10 +482,11 @@ code, the docs or a probe.
 - `draw-*` skill bodies invoke their scripts as
   `${CLAUDE_SKILL_DIR}/../diagram-kit/bin/…`. The `..`
   resolves inside the skills root to `diagram-kit/bin/`, which is allowed.
-- Arguments are open: the gate allows any metacharacter-free arguments.
-  Several scripts write to an output path taken from their arguments, which
-  makes a write-then-run chain possible. See pass-back Q1 in
-  `~/.local/share/accelerator/coordinator/skill-design/gate-questions.md`.
+- Several scripts write to an output path taken from their arguments. One
+  example is `export_trees.py`, which writes PR file names that come from
+  GitHub. So without Requirement 2's argument check, a gated command could
+  plant a script that a second gated command then runs. The check is cheap,
+  costing one `realpath` per argument, and fits the 100 ms budget.
 - Hook command:
   `python3 -I "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py"`.
   If `python3` is missing, the hook fails as a non-blocking error and normal

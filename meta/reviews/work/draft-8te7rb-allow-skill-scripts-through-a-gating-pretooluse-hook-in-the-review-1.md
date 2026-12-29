@@ -12,9 +12,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 4
 tags: []
-last_updated: "2026-12-28T23:45:40+00:00"
+last_updated: "2026-12-29T00:21:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -262,3 +262,60 @@ No critical or major findings remain, and the item is acceptable as
 written. It stays `draft` only because Open Question Q1 is passed back to
 the user and is blocking. Q1 asks whether gated script arguments may name
 paths inside `.claude/`.
+
+## Re-Review (Pass 3) — 2026-12-29T00:21:00+00:00
+
+**Verdict:** REVISE
+
+The user decided Q1 on 2026-12-29: option C, plus option B's rule. The item
+now carries the argument check. This pass reviewed that change.
+
+### New Issues Introduced
+
+- 🟡 **Testability**: The chain's control run wrote the `hostile` marker
+  that the criterion forbids.
+- 🟡 **Clarity**: The gate cannot enforce "never write under `.claude/`",
+  and the existing scripts' write sites were not checked.
+- 🟡 **Dependency**: The item assumed, without saying so, that the payload's
+  `cwd` matches the Bash tool's working directory, and nothing checked it.
+- 🔵 **Scope**: Skills that pass `.claude/` paths as arguments were not
+  considered.
+- 🔵 **Clarity**: How `realpath` treats a path that does not exist was not
+  stated.
+- 🔵 **Clarity**: It was unclear which words containing `=` have their
+  value checked.
+- 🔵 **Testability**: The missing-`cwd` case had no positive counterpart.
+
+## Re-Review (Pass 4) — 2026-12-29T00:21:00+00:00
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+All seven pass-3 findings are resolved:
+
+- The chain control is now a separate criterion with its own label.
+- Requirement 8 says the check supports the rule but does not enforce it,
+  and a criterion lists the scripts' write sites.
+- The `cwd` assumption is stated, a `cd` probe checks it, and there is a
+  fallback that fails closed.
+- The search of the skill bodies is recorded.
+- Resolution no longer requires the path to exist, and the rule for `=` is
+  explicit.
+- The gate stays silent whenever `cwd` is missing.
+
+### New Issues Introduced
+
+These three minor findings were fixed after pass 4:
+
+- 🔵 **Clarity**: The assumption about a `cwd` inside `.claude/` was
+  overstated. It is now reworded.
+- 🔵 **Dependency**: The fallback for a failed `cwd` probe was tied to the
+  wrong phase. The probe now runs first, during implementation.
+- 🔵 **Clarity**: The scope of the inconclusive-after-retry rule was
+  unclear. It is now in the probes' introduction, with its probes named.
+
+### Assessment
+
+No critical or major findings remain, and no question is still open. The
+item is ready.
