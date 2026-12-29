@@ -77,6 +77,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     repetition_job,
     runs_listed_for,
 )
+from tests.unit.tasks.ci_experiment.state_home import isolated_state_home
 from tests.unit.tasks.shared.build_measurement.repositories import isolate
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
     MACOS_ON_3,
@@ -390,16 +391,19 @@ def test_every_budget_limit_refuses_the_push_with_exit_75(world, limit):
     assert world.repository.pushes == []
 
 
-def _requests_a_first_push_makes(tmp_path) -> int:
-    rehearsal = World(tmp_path / "rehearsal")
-    push_with(FIRST_PUSH, rehearsal.ports())
-    return rehearsal.request_count()
+@pytest.fixture(scope="module")
+def requests_a_first_push_makes(tmp_path_factory) -> int:
+    with pytest.MonkeyPatch.context() as environment:
+        isolated_state_home(environment, tmp_path_factory.mktemp("state-home"))
+        rehearsal = World(tmp_path_factory.mktemp("rehearsal"))
+        push_with(FIRST_PUSH, rehearsal.ports())
+        return rehearsal.request_count()
 
 
 def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
-    world, tmp_path
+    world, requests_a_first_push_makes
 ):
-    whole_push = _requests_a_first_push_makes(tmp_path)
+    whole_push = requests_a_first_push_makes
     listing = 2
     world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing))
 
@@ -411,8 +415,10 @@ def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
     assert _push_lock_is_free(world)
 
 
-def test_one_request_past_the_limit_pushes_nothing(world, tmp_path):
-    whole_push = _requests_a_first_push_makes(tmp_path)
+def test_one_request_past_the_limit_pushes_nothing(
+    world, requests_a_first_push_makes
+):
+    whole_push = requests_a_first_push_makes
     listing = 2
     world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing) + 1)
 

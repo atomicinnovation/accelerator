@@ -690,3 +690,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_state_home.py::test_harness_state_lives_under_the_isolated_state_home`
   - `tests/unit/tasks/ci_experiment/test_state_home.py::test_the_isolation_is_undone_with_the_environment_it_was_made_in`
+
+### D4: Rehearse the first push once per module, in its own state home, sharing only the request count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep one rehearsal per test
+  - a session-scoped rehearsal, or one that shares its `World`
+- **Why**: the rehearsal is deterministic, so both request-limit tests can
+  share its count; returning an `int` keeps them from sharing a `World` or
+  a record. A module-scoped fixture is set up before the function-scoped
+  autouse isolation, so it isolates its own state home rather than take
+  the push lock under the real `~/.local/state`.
+- **Cost**: the fixture's setup time is reported against whichever of the
+  two tests runs first.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/test_push.py` —
+  `def requests_a_first_push_makes(tmp_path_factory) -> int:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_one_request_past_the_limit_pushes_nothing`
