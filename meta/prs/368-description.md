@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1097", "work-item:PP-1099"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/368"
 pr_number: 368
 tags: ["permissions", "skills", "hooks"]
-revision: "7c640355ec6b6bb12bbe560cbdbd122a8e1e4c20"
+revision: "a412b8d9a45191265a7148878f8cc6826737ffb7"
 repository: "accelerator"
-last_updated: "2026-12-29T20:00:00+00:00"
+last_updated: "2026-12-29T20:15:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,15 +33,15 @@ Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (se
   - the raw command holds none of ``; | & $ ` > < ( ) { } \``, newline, CR, NUL, `* ? [ ] ~`, `#` or `^`, and splits under POSIX quoting;
   - no first word is an assignment and no word starts with `=`;
   - the script is absolute and its real path is a direct child of a skill's `scripts/`, `bin/` or `tools/`, a regular file, and executable in the direct form;
-  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece, applied again to each value they give, so `--dirs=.claude,x` is judged piece by piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`). Relative values resolve non-strictly against the payload's `cwd`;
+  - no argument, judged as the whole word and as every value a script might split out of it (after `=`, a short option's attached value, from the first `/`, each `:` and `,` piece, applied again to each value they give, so `--dirs=.claude,x` is judged piece by piece), reaches the project's `.claude/` by file identity or by a component that casefolds to `.claude`, or names a file that runs without an executable bit (`*.pth`, `sitecustomize.py`, `usercustomize.py`, `.git/…/config`, `.jj/…/config.toml`). Relative values resolve non-strictly against the payload's `cwd`;
   - no judged value's path, followed link by link, passes a symlink named `.claude` (casefolded), so a nested workspace's `.claude` that is itself a symlink is refused through a link by any name;
   - no judged value reaches Claude Code's own files: `CLAUDE.md`, `CLAUDE.local.md` or `.mcp.json` at any level of the project, `~/.claude.json` or anything under `~/.claude/`, by casefolded name anywhere and by identity for the project's and home directory's copies;
-  - no judged value reaches the global git or jj configuration: `~/.gitconfig`, `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, or anything under `~/.config/jj/` or `$XDG_CONFIG_HOME/jj/`, by casefolded real path and by identity, for a file not yet written by its nearest existing folder's identity and the names below it. Each judged value's lexical join with `cwd` is judged by spelling and name as well, so a script that resolves `..` lexically cannot write past the gate.
+  - no judged value reaches the global git or jj configuration: `~/.gitconfig`, `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config`, `/etc/gitconfig`, `/opt/homebrew/etc/gitconfig`, or anything under `~/.config/jj/`, `$XDG_CONFIG_HOME/jj/` or `~/Library/Application Support/jj/`, by casefolded real path and by identity, for a file not yet written by its nearest existing folder's identity and the names below it. Each judged value's lexical join with `cwd` is judged by spelling and name as well, so a script that resolves `..` lexically cannot write past the gate.
 
   Anything else, including malformed input (an unset or relative `HOME` among it) and any unexpected error, gives no output and exit 0. It never exits 2 and never returns `deny` or `ask`.
 - **Registration** (`.claude/settings.json`): one `PreToolUse` hook, matcher `Bash`, `"timeout": 5`, command `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`, so a missing gate file fails open to normal prompting.
-- **Gate tests** (`.claude/hooks/tests/`, 322 tests, including a direct run's arguments). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
-- **Contributor rule** in the root `CLAUDE.md` "Conventions and gotchas": a skill script never passes its arguments to a shell, `eval` or a string-built subprocess; never loads or runs code from an argument-named path (an argument-named page only in headless Chrome with its default sandbox and file-origin isolation, whose returned values never form a file path); never writes under `.claude/` to an argument-taken path or into a gated folder. A test pins the text.
+- **Gate tests** (`.claude/hooks/tests/`, 330 tests, including a direct run's arguments). They drive the gate as a `-I -S` subprocess against fixture projects from a case table. No lane runs them; the root `CLAUDE.md` gives the command, `uv run pytest -rs .claude/hooks/tests`.
+- **Contributor rule** in the root `CLAUDE.md` "Conventions and gotchas": a skill script never passes its arguments to a shell, `eval` or a string-built subprocess; never loads or runs code from an argument-named path (an argument-named page only in headless Chrome with its default sandbox and file-origin isolation, whose returned values never form a file path, except as a made-safe plain file name inside the script's own output folder); never writes under `.claude/` to an argument-taken path or into a gated folder. A test pins the text.
 - **Skill script fixes** that bring every local skill module under that rule:
   - `--chrome` is removed from `check-page.js`, `measure-fonts.js` and `smoke.js`; `CHROME` and a fixed candidate list choose the browser.
   - `--notations` is removed from `diagram.js`; `DIAGRAM_KIT_NOTATIONS` replaces it.
@@ -65,10 +65,10 @@ Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (se
 
 ## Testing
 
-- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 322 passed, none skipped
+- [x] `uv run pytest -rs .claude/hooks/tests` from the repository root: 330 passed, none skipped
 - [x] The skills' own suites, run by hand: `node --test` 411 diagram-kit, 599 explore-pr and 379 `draw-*` tests, and `uv run pytest -rs .claude/skills/explore-pr/tests` 936 tests, none skipped
 - [x] A full `smoke.js` run against the built `tests/fixtures/plan-deck` deck reports `ok`, with all seven version-swap cases holding on the file origin
-- [x] After the user's decisions and the rebase onto `main` at `d3b0fccf` (PR #367 merged), `mise run fix && mise run check` and the bare `mise run` exit 0. After review 2's fixes and the rebase onto `main` at `77461975`, both exit 0 again. One earlier bare run failed only `test_a_live_owner_resets_the_lock_wait`, a lock-timing entrypoint test this PR does not touch, under a load average near 290; it passed alone and in the full rerun
+- [x] After the user's decisions and the rebase onto `main` at `d3b0fccf` (PR #367 merged), `mise run fix && mise run check` and the bare `mise run` exit 0. After review 2's fixes and the rebase onto `main` at `77461975`, both exit 0 again; after the last round (the coordinator's D13 extension and the reworded rule, which touch only `.claude/hooks/`, `CLAUDE.md` and records) `mise run fix && mise run check` exit 0. One earlier bare run failed only `test_a_live_owner_resets_the_lock_wait`, a lock-timing entrypoint test this PR does not touch, under a load average near 290; it passed alone and in the full rerun
 - [x] Every test was red before the code it covers
 - [x] The 20 headless probes and the Phase 1 `cwd` probe below, each meeting its expected result
 - [x] The six headless probes re-run after the user's decisions (below), each meeting its expected result
@@ -84,6 +84,8 @@ Every PP-1098 criterion is now met, after the user's decisions of 2026-12-29 (se
 - **Interactive check** (D11, C): moved to PP-1103.
 - **Claude Code's own files** (D12, A) and **global git and jj configuration** (D13, A): added to what the gate protects.
 - **`check-page.js` screenshot names** (D14, B): derived safely from each id.
+- **More self-running configuration** (the coordinator, extending D13): `~/Library/Application Support/jj/`, `/opt/homebrew/etc/gitconfig`, and `.jj/repo/config.toml` at any level of the project (by the `.git/config` rule) are protected too.
+- **Contributor rule** (option A): its headless-Chrome clause now reads "values the page returns never form a file path, except as a made-safe plain file name inside the script's own output folder", in `CLAUDE.md`, its pinned test, Requirement 8 and its criterion.
 
 ### Residual risks
 
