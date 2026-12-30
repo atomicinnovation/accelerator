@@ -16,7 +16,6 @@ from tasks.shared.ci_timing.speed_calibration import (
     MAXIMUM_CALIBRATION_REPETITIONS,
     MINIMUM_WARM_REPETITIONS,
     SEPARATION_IN_GUARD_BANDS,
-    SPEED_GROUPING_TASK,
     CalibrationResult,
     CalibrationSelection,
     Fails,
@@ -102,7 +101,9 @@ def _place(repetition: _Placed) -> str:
     return f"  {repetition.run} rep {repetition.repetition} {repetition.arm}"
 
 
-def _usable(repetition: UsableRepetition, group: str | None) -> str:
+def _usable(
+    repetition: UsableRepetition, group: str | None, grouping_task: str
+) -> str:
     parts = "; ".join(
         f"{reading.part} {_seconds(reading.figure)} (lowest "
         f"{_seconds(reading.lowest)}, highest {_seconds(reading.highest)})"
@@ -116,7 +117,7 @@ def _usable(repetition: UsableRepetition, group: str | None) -> str:
     placed = f"; {group}" if group else ""
     return (
         f"{_place(repetition)}: {parts}; probe step "
-        f"{_seconds(repetition.probe_step_seconds)}; {SPEED_GROUPING_TASK} "
+        f"{_seconds(repetition.probe_step_seconds)}; {grouping_task} "
         f"{_seconds(repetition.grouping_seconds)}; {warmth}{placed}"
     )
 
@@ -131,7 +132,9 @@ def _considered(
     for repetition in selection.considered:
         if isinstance(repetition, UsableRepetition):
             yield _usable(
-                repetition, groups.get((repetition.run, repetition.job))
+                repetition,
+                groups.get((repetition.run, repetition.job)),
+                selection.grouping_task,
             )
         else:
             reasons = "; ".join(str(each) for each in repetition.reasons)
@@ -181,7 +184,7 @@ def _gap(
 
 
 def _separation(
-    separation: PartSeparation, names: Sequence[str]
+    separation: PartSeparation, names: Sequence[str], grouping_task: str
 ) -> Iterator[str]:
     yield f"  {separation.part}: guard band {_seconds(separation.guard_band)}"
     order = [names[index] for index in separation.group_order]
@@ -194,7 +197,7 @@ def _separation(
     if not separation.order_matches:
         yield (
             f"    its figures order the groups {', '.join(order)}, not as "
-            f"{SPEED_GROUPING_TASK} orders them: {', '.join(names)}"
+            f"{grouping_task} orders them: {', '.join(names)}"
         )
 
 
@@ -204,7 +207,9 @@ def _parts(result: CalibrationResult) -> Iterator[str]:
             yield "Parts:"
             names = _named_groups(result)
             for separation in separations:
-                yield from _separation(separation, names)
+                yield from _separation(
+                    separation, names, result.selection.grouping_task
+                )
         case OneGroupObserved(classifying_part=part, guard_band=band):
             yield "Parts:"
             yield f"  {part}: guard band {_seconds(band)}"
@@ -229,11 +234,11 @@ def _outcome(result: CalibrationResult, experiment: str) -> Iterator[str]:
     match result:
         case Holds() | OneGroupObserved():
             yield from _classes(result)
-        case Fails():
+        case Fails(selection=selection):
             yield (
                 f"  no part separates the groups by more than "
                 f"{SEPARATION_IN_GUARD_BANDS} guard bands in "
-                f"{SPEED_GROUPING_TASK} order"
+                f"{selection.grouping_task} order"
             )
         case TooFewWarmYet(
             selection=selection,
