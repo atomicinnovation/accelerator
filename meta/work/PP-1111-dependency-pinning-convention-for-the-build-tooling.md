@@ -152,10 +152,10 @@ the convention documentation states this next to the rules.
   when the drift check's command is run, then it exits non-zero and its output
   says the lock needs updating; after `uv lock` it exits zero. The
   `check-build-system` job, which the documentation names, runs that same
-  command on every pull request: it runs `mise run build-system:check`
-  (`.github/workflows/main.yml:402`), which depends on `lint:uv-lock:check`
-  (`mise.toml:774`). "CI passed" needs that job
-  (`.github/workflows/main.yml:941`).
+  command on every pull request: it runs `mise run build-system:check`, which
+  depends on `lint:uv-lock:check` (`[tasks."build-system:check"]` in
+  `mise.toml`). "CI passed" needs that job (the `needs` list of `ci-passed` in
+  `.github/workflows/main.yml`).
 - [ ] Given the update mechanism's committed configuration, when it is read,
   then it covers only `pyproject.toml` and `uv.lock`, checks daily, allows one
   open version update at a time, one update per pull request, and waits seven
@@ -200,7 +200,8 @@ test enforces rules 2 and 3.
   on install.
 - `pyyaml` appears in both groups (`==6.0.3` in `build`, `>=6` in `dev`).
 - The `prerelease` and `release` jobs install only the `build` group
-  (`mise.toml:56`, `.github/workflows/main.yml:1187,1378`). The `dev` group
+  (`postinstall` in `mise.toml`, and those jobs in
+  `.github/workflows/main.yml`). The `dev` group
   arrives only through `deps:install:python` (`tasks/deps.py:32`) and the
   `uv run --frozen` calls that name no group, none of which those jobs reach.
 - `uv.lock` records groups only for direct dependencies
