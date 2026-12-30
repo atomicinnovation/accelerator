@@ -164,21 +164,51 @@ impl RegisteredHost {
         ]));
     }
 
-    fn await_answers(&self, addresses: &[IpAddr]) {
-        let deadline = Instant::now() + REGISTRATION_LIMIT;
-        let mut wait = FIRST_REGISTRATION_LOOKUP;
-        while !RunningTool::looking_up(&self.name)
-            .answer_after(wait)
-            .includes(addresses)
-        {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(
-                !remaining.is_zero(),
-                "{} was not answered within {REGISTRATION_LIMIT:?}",
+    fn await_answers(&mut self, addresses: &[IpAddr]) {
+        let heard = await_addresses(addresses, REGISTRATION_LIMIT, |wait| {
+            RunningTool::looking_up(&self.name).answer_after(wait)
+        });
+        if let Err(last_answer) = heard {
+            let registration_output = self.stop_registering();
+            panic!(
+                "{} was not answered within {REGISTRATION_LIMIT:?}\n\
+                 last lookup: {last_answer:?}\n\
+                 registering dns-sd: {registration_output}",
                 self.name
             );
-            wait = (wait * 2).min(remaining);
         }
+    }
+
+    fn stop_registering(&mut self) -> String {
+        self.registrations
+            .drain(..)
+            .map(RunningTool::stop)
+            .collect()
+    }
+}
+
+/// Repeats `look_up`, for longer each time, until it finds `addresses`, or
+/// returns the last answer once `limit` has passed. A lookup that ends early
+/// is not repeated until its wait has passed.
+fn await_addresses(
+    addresses: &[IpAddr],
+    limit: Duration,
+    mut look_up: impl FnMut(Duration) -> SystemLookup,
+) -> Result<(), SystemLookup> {
+    let deadline = Instant::now() + limit;
+    let mut wait = FIRST_REGISTRATION_LOOKUP;
+    loop {
+        let started = Instant::now();
+        let answer = look_up(wait);
+        if answer.includes(addresses) {
+            return Ok(());
+        }
+        thread::sleep(wait.saturating_sub(started.elapsed()));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(answer);
+        }
+        wait = (wait * 2).min(remaining);
     }
 }
 
@@ -476,6 +506,21 @@ Timestamp     A/R  Flags         IF  Hostname      Address      TTL
             ),
             SystemLookup::Refused(-65563)
         );
+    }
+
+    #[test]
+    fn a_refused_lookup_is_not_repeated_until_its_wait_has_passed() {
+        let refused = SystemLookup::Refused(-65563);
+        let limit = FIRST_REGISTRATION_LOOKUP * 2;
+        let mut lookups = 0;
+
+        let heard = await_addresses(&[], limit, |_| {
+            lookups += 1;
+            refused.clone()
+        });
+
+        assert_eq!(heard, Err(refused));
+        assert!(lookups <= 2, "{lookups} lookups");
     }
 
     #[test]

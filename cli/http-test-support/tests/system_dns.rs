@@ -35,12 +35,17 @@ fn run_inside_the_sandbox(mut sandboxed: Command, test: &str) -> Output {
         .unwrap()
 }
 
-fn assert_one_test_passed(run: &Output) {
+fn output_of(run: &Output) -> String {
     let stdout = String::from_utf8_lossy(&run.stdout);
     let stderr = String::from_utf8_lossy(&run.stderr);
+    format!("{stdout}{stderr}")
+}
+
+fn assert_one_test_passed(run: &Output) {
+    let output = output_of(run);
     assert!(
-        run.status.success() && stdout.contains("1 passed"),
-        "{stdout}{stderr}"
+        run.status.success() && output.contains("1 passed"),
+        "{output}"
     );
 }
 
@@ -149,6 +154,33 @@ fn denying_the_daemons_socket_refuses_a_lookup() {
     );
 
     assert_one_test_passed(&run);
+}
+
+#[test]
+fn a_registration_that_fails_says_what_the_daemon_answered() {
+    if is_inside_the_sandbox() {
+        let _ = RegisteredHost::at(&[IPV4_LOOPBACK]);
+        return;
+    }
+    let Some(sandboxed) = this_test_binary_denied_the_daemon() else {
+        return;
+    };
+
+    let run = run_inside_the_sandbox(
+        sandboxed,
+        "a_registration_that_fails_says_what_the_daemon_answered",
+    );
+
+    let output = output_of(&run);
+    assert!(!run.status.success(), "{output}");
+    assert!(
+        output.contains(&format!("Refused({DAEMON_NOT_RUNNING})")),
+        "{output}"
+    );
+    assert!(
+        output.contains(&format!("returned {DAEMON_NOT_RUNNING}")),
+        "{output}"
+    );
 }
 
 #[test]
