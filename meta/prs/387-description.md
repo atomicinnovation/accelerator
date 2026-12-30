@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1116"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/387"
 pr_number: 387
 tags: ["build-system", "dependencies", "uv", "dependabot"]
-revision: "4ad4deb42e965b61e779c735c2663f59ea608cc8"
+revision: "ad9166a6de2a606745786ff991325c1bbdd59d11"
 repository: "accelerator"
-last_updated: "2026-12-30T11:26:43+00:00"
+last_updated: "2026-12-30T11:32:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,7 +31,7 @@ The build tooling's Python dependencies had no consistent pinning rule, and CI d
 
 - **The convention.** `tasks/README.md` has a new section, "Python build-dependency pins". It states the five rules, how to add or update a dependency, how updates arrive, what to run before merging one, how to repair one, when to give one up, and how to back one out. `pyproject.toml` and `tasks/CLAUDE.md` point to it.
 - **The drift check.** `lint:uv-lock:check` runs `uv lock --check`. It is part of `build-system:check`, so the `check-build-system` job runs it on every pull request, and "CI passed" needs that job.
-- **No silent relock.** Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the workflows passes `--frozen`, so no task or test can repair a drifted lock before the check reads it. A test holds this. After editing `pyproject.toml`, run `uv lock` yourself.
+- **No silent relock.** Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the workflows passes `--frozen`, so no task or test can repair a drifted lock before the check reads it. A test holds this, and holds the commands in the `.claude/` documents to it. After editing `pyproject.toml`, run `uv lock` yourself.
 - **The declarations.** Each requirement is now `>=<locked version>,<<next breaking release>`. The exceptions are `pydantic`, `ruff` and `pyrefly`, which stay exact, each with a comment that names the check that would notice a move. `pyyaml` is declared once, in `build`.
 - **A conformance test.** `test_python_dependency_pins.py` fails if a floor is not the locked version, a ceiling is not the next breaking release, an exact pin names no existing check, or a dependency is declared outside the groups. The small model behind it is `tasks/shared/python_requirements.py`.
 - **`rich` is removed**, in a commit of its own, with no change of behaviour. Nothing imports it and no locked package depends on it.
@@ -64,8 +64,8 @@ No locked version moves and no package is added.
 
 ## Testing
 
-- [x] The bare `mise run` exits 0 on 50f8461a. Only documents under `meta/` and the Linear sync record have changed since
-- [x] `mise run fix && mise run check` exits 0, and `fix` changed nothing, on the same commit
+- [x] The bare `mise run` exits 0 on 50f8461a. Since then the guard that holds `--frozen` also reads the `.claude/` documents, the README says so, and records under `meta/` and `.accelerator/` have changed
+- [x] `mise run fix && mise run check` exits 0, and `fix` changed nothing, on the same commit. `mise run check`, the guard's tests and the `.claude` hook tests pass again on ad9166a6
 - [x] With a requirement edited and no relock, `test_mise.py` leaves `uv.lock` alone. Without the fix, the same test rewrote it
 - [x] With an unsupported version in `uv.lock`, only the tests that read the lock fail, and each names the package
 - [x] With a requirement edited and no relock, `mise run build-system:check` fails, says the lock "needs to be updated" and leaves `uv.lock` alone. On a scratch copy, `uv lock` then makes the check pass
