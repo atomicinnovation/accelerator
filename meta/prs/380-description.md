@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/380"
 pr_number: 380
 tags: ["skills", "orchestration", "work-items", "run-state"]
-revision: "c69f807e1d7cd3031d71f019b7493ae46f1232ce"
+revision: "413ecef6a2fd19cd19f4a9c9fd8e18e4fb6825a9"
 repository: "accelerator"
-last_updated: "2026-12-30T11:02:32+00:00"
+last_updated: "2026-12-30T13:00:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -123,11 +123,12 @@ lacked nothing:
 ## Testing
 
 - [x] The suites of `orchestrate-work`, `land-pr` and `report-progress` pass
-  together (526 tests), and `report-progress` passes on its own (70 tests), which
+  together (531 tests), and `report-progress` passes on its own (70 tests), which
   shows that it finds the shared module by itself.
 - [x] The skill script gate's own tests pass (330 tests).
-- [x] `mise run fix` and `mise run check` exit 0, and they changed no file. The
-  bare `mise run` last passed before the third review's fixes.
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
+  of the stack, #390, which holds this PR's commits. Only the stack's PR
+  descriptions changed after that run.
 - [x] The eleven rules that the second review found untested, and the main rules
   the scripts gained since, were each broken on a copy. A test now fails for each.
 - [x] Each document test added for the third review was seen to fail on the old
@@ -140,6 +141,10 @@ lacked nothing:
 
 ## Notes for Reviewers
 
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389,
+  #383, #387 and #390 are stacked in this order on #384. This PR sits on #386
+  and holds the commits below it until they merge. #390 is merged with a merge
+  commit, which brings all eight to `main`.
 - **Phase 7 is still to come, in a later PR.** PP-1115 gives the work-item skills
   the abilities it needs. It then names the skill for the text changes of `W2`,
   `W3`, `W4` and `W11`, and searches the finished text as the item asks.
@@ -150,9 +155,7 @@ lacked nothing:
 - **PP-1109 has no `blocked_by` link to PP-1115 yet.** That item's file is not on
   `main`, and a link to it fails the corpus check. The item's "Dependencies"
   section names it, and the link returns once the file has landed.
-- **The Linear sync record is not in this PR yet.** PP-1109's missing record lands
-  with #371. This PR changes the item's text, so it gets a record commit of its
-  own after #371 merges, and should not merge before that.
+- **The Linear sync record** changes for PP-1109 only, in a commit of its own.
 - **CI does not run the skills' tests.** It runs only ruff over them, so the
   results above come from a local run.
 - **Runs that are already open** need one `/orchestrate-work resume <run-id>`
