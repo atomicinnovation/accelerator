@@ -425,7 +425,56 @@ requirement has the locked version as its floor and the next breaking release
 as its ceiling, or is an exact pin whose comment names an existing check. The
 `# Exact pin:` comments in `pyproject.toml` list the current exact pins and
 their reasons. The same test refuses a package declared in both groups, a
-pre-release in `uv.lock` and a change to `[tool.uv]`. Rule 5 rests on review.
+pre-release in `uv.lock` and a change to `[tool.uv]`.
+
+`tests/unit/tasks/test_dependabot_config.py` holds the settings that rule 5
+relies on in `.github/dependabot.yml`. Which updates may merge rests on review.
+
+**How updates arrive:** Dependabot looks for new versions every weekday and
+proposes one package at a time, raising its floor and relocking. It waits until
+a release is seven days old, so that a bad or malicious one has time to be
+found. The relock can also move transitive packages, which may be newer than
+that, so read the `uv.lock` diff.
+
+Only one version update is open at a time. Nothing further is proposed until a
+maintainer merges or closes it, and Dependabot reports the limit as an error
+meanwhile. Security updates are bound by neither the wait nor that limit.
+
+A person merges every update. Rule 5 lets an in-range `dev` update merge on
+green CI alone, but nothing does that yet.
+
+**Before merging an update**, run the check that pull-request CI leaves out:
+
+| Package                     | Command                                  |
+| --------------------------- | ---------------------------------------- |
+| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs` |
+| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`       |
+
+**When an update fails its checks**, fix it on its branch and merge it by hand:
+
+- `lint:uv-lock:check` fails when the pinned `uv` would lock something
+  different. Dependabot relocks with its own, newer `uv`. Run `uv lock`. A
+  different `revision` at the top of `uv.lock` is not a failure: Dependabot
+  writes 5, the pinned `uv` writes 3, and the check accepts either.
+- `test_python_dependency_pins.py` fails when a security update moves a
+  declared package in `uv.lock` alone. Raise its floor in `pyproject.toml` to
+  the locked version, then run `uv lock`.
+
+**To back out an update**, revert it, and in the same pull request add an
+`ignore` entry to `.github/dependabot.yml` that names the package and the bad
+version. Without it, Dependabot may propose the same version again. Remove the
+entry once a fixed release exists.
+
+```yaml
+    ignore:
+      - dependency-name: <name>
+        versions: ["<bad version>"]
+```
+
+**Accepted risk:** two pull requests merged against the same `main`, such as an
+update and a person's change, or a version update and a security update, can
+land a combination that no CI run checked. If that leaves the lock drifted, run
+`uv lock` on the tip of `main` and raise a pull request with the result.
 
 ### Contract-suite filtering
 
