@@ -29,6 +29,7 @@ from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
+    JobConclusion,
     JobRecord,
     MainCriticalPath,
     NotReported,
@@ -47,7 +48,11 @@ from tests.unit.tasks.shared.baseline_inventory.set_records import (
     lane,
     run,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import job_record, task_record
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    job_record,
+    mac_vm_job_record,
+    task_record,
+)
 
 MACOS_INTEL = OperatingSystem.MACOS_INTEL
 UBUNTU_STRATUM = Stratum(os=UBUNTU, cpus=None)
@@ -761,3 +766,45 @@ def test_a_figure_is_an_integer_or_rounded_half_even_to_three_places(
     value, text
 ):
     assert figure_text(value) == text
+
+
+class TestAMacVmJob:
+    MAC_VM = "Run unit tests (Mac VM)"
+
+    def _figures(self, *mac_vm_jobs: JobRecord) -> PipelineFigures:
+        return pipeline_figures(
+            Pipeline.PULL_REQUEST,
+            [
+                *_pull_request_runs(),
+                run(
+                    6,
+                    _job(CHECK_CLI, os=UBUNTU, seconds=20.0, queue=2.0),
+                    *mac_vm_jobs,
+                    event=RunEvent.PULL_REQUEST,
+                ),
+            ],
+        )
+
+    @pytest.mark.parametrize("cpus", [None, 3, 4])
+    def test_it_is_left_out_once_and_is_in_no_figure_or_queue(self, cpus):
+        without = self._figures()
+        with_it = self._figures(mac_vm_job_record(self.MAC_VM, cpus=cpus))
+
+        assert without.mac_vm_jobs == ()
+        assert with_it.mac_vm_jobs == (
+            SetLeftOut(
+                run="6/1",
+                figure=None,
+                job=self.MAC_VM,
+                reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+            ),
+        )
+        assert with_it.strata == without.strata
+        assert with_it.critical_path == without.critical_path
+
+    def test_a_skipped_one_is_not_listed(self):
+        skipped = mac_vm_job_record(
+            self.MAC_VM, conclusion=JobConclusion.SKIPPED
+        )
+
+        assert self._figures(skipped).mac_vm_jobs == ()
