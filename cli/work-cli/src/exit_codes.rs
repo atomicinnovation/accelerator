@@ -174,41 +174,40 @@
 //! full reference and the line of each. An item without a check box is no
 //! refusal: the listing is `[]`.
 //!
-//! `work criteria` exits `1` with `E_CRITERIA_SECTION_MISSING` for an item
-//! without an `## Acceptance Criteria` section. `work update --criteria`
-//! prints `Error: <code>: <what>. <remedy>` for the refusals below, changing
-//! nothing but where the last two say otherwise; where several apply, the
-//! first is given. A file that cannot be read, locked or, for a tick,
-//! written, broken frontmatter and a bad field change exit `1` with a plain
-//! message and no code, as they do without `--criteria`:
+//! `work update --checklists` prints `Error: <code>: <what>. <remedy>` for the
+//! refusals below, changing nothing but where the last two say otherwise;
+//! where several apply, the first is given. A file that cannot be read,
+//! locked or, for a tick, written, broken frontmatter and a bad field change
+//! exit `1` with a plain message and no code, as they do without
+//! `--checklists`:
 //!
-//! - `2` — `E_CRITERIA_REQUEST`: the request file is missing, is not JSON,
-//!   names no criterion, or has an unknown key, a repeated one or a
-//!   malformed entry.
-//! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the item to move to is not a file, or has
-//!   no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either item is
-//!   named by a symbolic link to it, which a write would replace),
-//!   `E_CRITERIA_SECTION_MISSING`
-//!   (in either item), `E_CRITERION_NOT_FOUND` (no such number or text) and
-//!   `E_CRITERION_AMBIGUOUS` (several texts hold the part, listed beneath with
-//!   their numbers).
-//! - `4` — `E_CRITERION_CHANGED`: a criterion named by its listed entry has
-//!   another box now, its text is gone, or several criteria have its text and
-//!   none its number, so a person looks again.
-//! - `1` — `E_CRITERION_CONFLICT` (one criterion named for more than one of
-//!   tick, untick and move) and `E_CRITERION_NO_BOX`.
-//! - `4` — `E_CRITERION_DUPLICATE`: the follow-up already holds the text of a
-//!   criterion to move, as an interrupted move leaves it, or two of those to
-//!   move have the same one.
-//! - `1` — `E_CRITERION_MISPLACED` (the changed text would not read back as
-//!   the expected criteria) and `E_MOVE_UNDONE` (a write failed, and both
-//!   items are as they were).
+//! - `2` — `E_CHECKLIST_REQUEST`: the request file is missing, is not JSON,
+//!   names no item, or has an unknown key, a repeated one or a malformed
+//!   entry, as one whose `section` is `null`.
+//! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the work item to move to is not a file, or
+//!   has no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either
+//!   work item is named by a symbolic link to it, which a write would
+//!   replace), `E_SECTION_NOT_FOUND` and `E_SECTION_AMBIGUOUS` (as above, in
+//!   either work item), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has no such
+//!   number or text) and `E_CHECKLIST_ITEM_AMBIGUOUS` (several texts of the
+//!   section hold the part, listed beneath with their numbers).
+//! - `4` — `E_CHECKLIST_ITEM_CHANGED`: an item named by its listed entry has
+//!   another box now, its text is gone from the section, or several items have
+//!   its text and none its number, so a person looks again.
+//! - `1` — `E_CHECKLIST_ITEM_CONFLICT` (one item named for more than one of
+//!   tick, untick and move) and `E_CHECKLIST_ITEM_NO_BOX`.
+//! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
+//!   text of an item to move, as an interrupted move leaves it, or two of
+//!   those to move have the same one.
+//! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back
+//!   as the expected headings and items) and `E_MOVE_UNDONE` (a write failed,
+//!   and both work items are as they were).
 //! - `4` — `E_FOLLOW_UP_CHANGED`: a program that takes no lock changed or
 //!   removed the follow-up during the move. The source is as it was; the
 //!   follow-up may hold a copy.
-//! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and an item could not
-//!   be put back. The message names each item left changed and what it holds;
-//!   the move itself never leaves a criterion in neither.
+//! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and a work item could
+//!   not be put back. The message names each one left changed and what it
+//!   holds; the move itself never leaves a checklist item in neither.
 //!
 //! Every command that reads the ID scheme (`create`, `create-batch`,
 //! `id next`, `id check`, `resolve`, `list`, `promote`, `rekey` and `sync`)
@@ -217,8 +216,8 @@
 //! `E_WORK_KEY_REQUIRED`. `list` reads the scheme without requiring a key, so
 //! it never gives `E_WORK_KEY_REQUIRED`, and `id canonicalise` maps them to
 //! its own `E_PATTERN*` codes. Commands that never read the scheme (`show`,
-//! `checklists`, `criteria`, `diff`, `update`, `template-hints`,
-//! `link-external-id`) do not refuse.
+//! `checklists`, `diff`, `update`, `template-hints`, `link-external-id`) do
+//! not refuse.
 //!
 //! `work sync`, `work promote`, `work create`, `work create-batch`,
 //! `work id next`, `work id check` and `work update --push` hold the

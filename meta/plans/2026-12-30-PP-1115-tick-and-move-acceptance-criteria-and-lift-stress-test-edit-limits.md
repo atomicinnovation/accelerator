@@ -1345,6 +1345,173 @@ that is a string, or without `section`; a missing target section leaves both
 files and the directory as they were and names the sections that the follow-up
 has; the old flag and command are unknown.
 
+**What became of each old test.** All 126 tests of the six deleted files have a
+successor. "The same name" means the same test on the new types. Where a name
+differs by more than the words, the first design's rule was another one, or one
+test became several. The tests of moves in `work-adapters` are in the commit
+that adds the target section, and those of the reader in phase 2a.
+
+`cli/work/src/criteria.rs`, now in `cli/work/src/checklists.rs`:
+
+| Old test | New test |
+|---|---|
+| `criteria_are_numbered_from_one_with_their_white_space_folded` | `items_are_numbered_from_one_with_their_white_space_folded` |
+| `a_non_breaking_space_is_not_folded` | the same name |
+| `each_way_of_naming_ticks_the_criterion_it_names` | `each_way_of_naming_ticks_the_item_it_names` |
+| `unticking_clears_the_box` | the same name |
+| `a_part_that_spans_a_wrapped_line_matches` | the same name |
+| `a_part_that_matches_nothing_is_not_found` | the same name |
+| `a_part_that_matches_several_lists_them_with_their_numbers` | the same name |
+| `a_number_outside_the_criteria_is_not_found` | `a_number_outside_the_items_is_not_found` |
+| `a_previewed_criterion_is_followed_to_its_new_number` | `a_previewed_item_is_followed_to_its_new_number` |
+| `a_previewed_text_is_compared_with_its_white_space_folded` | the same name |
+| `of_two_equal_texts_the_one_at_the_previewed_number_is_meant` | the same name |
+| `a_previewed_text_that_is_gone_shows_what_the_number_holds_now` | the same name |
+| `a_previewed_part_of_a_text_is_not_that_text` | the same name |
+| `a_box_that_differs_from_the_preview_shows_that_criterion_now` | `a_box_that_differs_from_the_preview_shows_that_item_now` |
+| `ticking_and_unticking_one_criterion_conflicts` | `ticking_and_unticking_one_item_conflicts` |
+| `a_criterion_without_a_box_is_neither_ticked_nor_unticked` | `an_item_without_a_box_is_neither_ticked_nor_unticked` |
+| `a_box_already_in_the_wanted_state_is_left_alone` | the same name |
+| `naming_a_criterion_twice_is_naming_it_once` | `naming_an_item_twice_is_naming_it_once` |
+| `references_are_read_against_the_document_before_any_edit` | the same name |
+| `a_document_without_the_section_is_refused` | `a_section_that_is_not_there_is_refused_with_those_that_are` |
+| `the_refusal_that_ranks_first_is_given_whatever_the_request_order` | the same name |
+| `a_criterion_that_does_not_read_back_as_expected_is_misplaced` | `an_item_that_does_not_read_back_as_expected_is_misplaced` |
+| `a_criterion_lost_from_the_read_back_is_misplaced` | `an_item_lost_from_the_read_back_is_misplaced` |
+| `a_section_that_does_not_read_back_as_expected_is_misplaced` | the same name |
+| `a_moved_criterion_leaves_the_source_and_joins_the_follow_up` | `a_moved_item_leaves_the_source_and_joins_the_follow_up` |
+| `moved_criteria_keep_the_order_of_the_source` | `moved_items_keep_the_order_of_the_source` |
+| `the_criteria_that_stay_are_ticked_in_the_same_change` | `the_items_that_stay_are_ticked_in_the_same_change` |
+| `moving_and_marking_one_criterion_conflicts` | `moving_and_marking_one_item_conflicts` |
+| `two_moved_criteria_with_one_text_are_refused` | `two_moved_items_with_one_text_are_refused` |
+| `a_text_the_follow_up_holds_is_refused_and_compared` | the same name |
+| `every_criterion_the_follow_up_holds_is_reported` | `every_item_the_follow_up_holds_is_reported` |
+| `a_section_missing_from_either_document_names_that_document` | `a_refusal_names_the_work_item_whose_section_it_is_about` |
+| `a_refused_move_is_reported_in_the_order_of_the_refusals` | the same name |
+
+`cli/work-adapters/tests/criteria.rs`, now in `cli/corpus-adapters/tests/checklists.rs`:
+
+| Old test | New test |
+|---|---|
+| `numbering_runs_on_across_subheadings_and_lists` | `items_are_counted_on_across_the_lists_of_one_section` and `each_section_counts_its_own_items` |
+| `every_form_of_box_is_read` | the same name |
+| `the_state_offset_is_the_byte_between_the_brackets` | the same name |
+| `wrapped_lines_belong_to_the_criterion` | `wrapped_lines_belong_to_the_item` |
+| `a_nested_list_ends_the_text_and_its_boxes_do_not_count` | the same name |
+| `the_first_of_several_nested_blocks_ends_the_text` | the same name |
+| `a_list_that_is_the_whole_criterion_leaves_its_text_empty` | `a_list_that_is_the_whole_item_leaves_its_text_empty` |
+| `a_fenced_line_is_never_a_criterion` | `a_fenced_line_is_never_an_item` |
+| `an_item_in_an_html_comment_is_not_a_criterion` | `a_line_in_an_html_comment_is_never_an_item` |
+| `a_list_in_a_quotation_holds_no_criterion` | `a_list_in_a_quotation_holds_no_item` |
+| `every_list_marker_is_left_out_of_the_text` | the same name |
+| `an_indented_criterion_spans_its_whole_line` | `an_indented_item_spans_its_whole_line` |
+| `blank_lines_after_a_criterion_are_not_its_own` | `blank_lines_after_an_item_are_not_its_own` |
+| `a_file_with_carriage_returns_is_read_alike` | the same name |
+| `a_file_without_a_final_newline_is_read_to_its_last_byte` | the same name |
+| `a_section_can_hold_no_criteria` | `a_section_can_hold_no_items` |
+| `the_section_ends_at_the_next_heading_of_its_level_or_above` | `a_section_ends_at_the_next_heading_of_any_level` |
+| `a_heading_inside_a_list_or_a_quotation_ends_no_section` | the same name |
+| `only_the_first_section_is_read` | `every_section_of_one_name_is_read` |
+| `a_document_without_the_section_has_none` | `a_document_without_a_heading_or_a_list_has_no_section`, `a_heading_in_a_fence_a_comment_a_list_or_a_quotation_is_none` and `frontmatter_that_never_closes_is_an_error` |
+| `a_document_without_frontmatter_is_read_from_its_start` | the same name |
+| `a_criterion_keeps_its_markup` | `an_item_keeps_its_markup` |
+
+`cli/work-adapters/tests/criteria.rs`, now in `cli/work-adapters/tests/checklists.rs`:
+
+| Old test | New test |
+|---|---|
+| `ticking_then_unticking_restores_every_byte` | the same name |
+| `every_line_of_a_criterion_moves_with_it` | `every_line_of_an_item_moves_with_it` |
+| `a_moved_criterion_goes_under_the_last_subheading_with_criteria` | `a_moved_item_goes_under_the_named_heading_before_its_first_subheading` |
+| `taking_a_criterion_out_leaves_no_doubled_blank_line` | `taking_an_item_out_leaves_no_doubled_blank_line` |
+| `a_moved_criterion_keeps_the_blank_lines_around_its_new_place` | `a_moved_item_keeps_the_blank_lines_around_its_new_place` |
+| `moved_criteria_keep_their_order_whatever_the_request_order` | `moved_items_keep_their_order_whatever_the_request_order` |
+| `numbers_of_a_move_and_a_tick_both_count_from_the_file_as_it_was` | the same name |
+| `moved_lines_keep_their_endings_and_added_ones_take_the_follow_ups` | the same name |
+| `added_lines_take_the_ending_of_the_section_not_of_the_frontmatter` | the same name |
+| `an_ordered_criterion_moves_after_a_bullet_list` | `an_ordered_item_moves_after_a_bullet_list` |
+| `a_move_that_would_not_read_back_names_the_criterion_out_of_place` | `a_move_that_would_not_read_back_names_the_item_out_of_place` |
+| `a_criterion_that_stays_is_not_nested_by_the_removal_of_another` | `an_item_that_stays_is_not_nested_by_the_removal_of_another` |
+| `a_criterion_the_follow_up_holds_is_compared_line_by_line` | `an_item_the_follow_up_holds_is_compared_line_by_line` |
+
+`cli/work-cli/src/criteria.rs`, now in `cli/work-cli/src/checklist_refusals.rs`:
+
+| Old test | New test |
+|---|---|
+| `a_misplaced_criterion_is_named_with_its_likely_cause` | `a_misplaced_item_is_named_with_its_likely_cause` |
+| `a_missing_section_names_the_item_that_lacks_it` | `a_missing_section_names_the_work_item_that_lacks_it` |
+| `two_moved_criteria_with_one_text_are_named_by_number` | `two_moved_items_with_one_text_are_named_by_section_and_number` |
+| `only_an_identical_copy_in_the_follow_up_may_be_deleted` | the same name |
+| `several_identical_copies_are_deleted_from_the_highest_number_down` | the same name |
+| `a_move_that_was_undone_names_its_cause_and_changed_nothing` | the same name |
+| `a_follow_up_left_changed_is_to_be_searched_for_a_second_copy` | the same name |
+| `an_undo_that_failed_says_why` | the same name |
+| `a_source_left_changed_is_to_be_compared_with_the_follow_up` | the same name |
+| `a_file_that_cannot_be_looked_into_is_to_be_recovered_first` | the same name |
+| `a_follow_up_changed_during_the_move_is_to_be_cleared_of_the_copy` | the same name |
+
+`cli/work-cli/src/criteria_request.rs`, now in `cli/work-cli/src/checklist_request.rs`:
+
+| Old test | New test |
+|---|---|
+| `each_way_of_naming_a_criterion_is_read` | `each_way_of_naming_an_item_is_read` |
+| `a_move_is_read_with_its_follow_up_and_the_other_changes` | `a_move_is_read_with_its_target_and_the_other_changes` |
+| `a_request_of_the_wrong_shape_names_the_key_at_fault` | `a_request_of_the_wrong_shape_names_the_key_at_fault` and `a_malformed_move_names_the_key_at_fault` |
+| `a_repeated_key_is_refused_at_any_depth` | the same name |
+| `a_malformed_entry_is_named_by_its_operation_and_position` | the same name |
+
+`cli/work-cli/tests/cli_criteria.rs`, now in `cli/work-cli/tests/cli_checklists.rs`:
+
+| Old test | New test |
+|---|---|
+| `lists_each_criterion_with_its_number_text_and_box` | `lists_each_checklist_with_its_headings_and_items` |
+| `a_text_survives_json_whatever_it_holds` | `texts_and_headings_survive_json_whatever_they_hold` |
+| `a_section_without_criteria_lists_none` | `an_item_without_a_checklist_lists_none` and `one_section_is_listed_also_without_a_box_or_an_item` |
+| `an_item_without_the_section_is_refused_with_its_remedy` | `a_section_that_is_not_there_is_met_with_the_references_that_are` |
+| `frontmatter_that_never_closes_is_reported_before_the_section` | `frontmatter_that_never_closes_is_reported` |
+| `a_missing_file_is_named` | the same name |
+| `listing_changes_neither_the_file_nor_its_directory` | the same name |
+
+`cli/work-cli/tests/cli_update_criteria.rs`, now in `cli/work-cli/tests/cli_update_checklists.rs`:
+
+| Old test | New test |
+|---|---|
+| `a_tick_changes_one_byte_and_the_untick_restores_it` | the same name |
+| `ticks_and_unticks_apply_together_with_field_changes` | the same name |
+| `every_criterion_is_ticked_together_with_a_status_change` | `every_item_is_ticked_together_with_a_status_change` |
+| `one_operation_that_is_refused_stops_every_other` | the same name |
+| `a_criterion_already_ticked_does_not_stop_the_rest` | `an_item_already_ticked_does_not_stop_the_rest` |
+| `a_request_that_changes_nothing_writes_nothing` | the same name |
+| `a_field_value_that_is_already_there_keeps_the_frontmatter_as_written` | the same name |
+| `a_change_elsewhere_since_the_listing_does_not_count` | the same name |
+| `an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds` | `an_entry_of_the_listing_names_its_item_whatever_its_text_holds` |
+| `each_refusal_names_the_item_the_cause_and_the_remedy` | the same name |
+| `an_item_without_the_section_is_refused` | `a_work_item_without_the_section_is_refused` |
+| `frontmatter_that_never_closes_is_reported_before_the_criteria` | `frontmatter_that_never_closes_is_reported_before_the_checklists` |
+| `a_request_file_that_is_missing_or_not_json_is_refused` | the same name |
+| `of_two_causes_the_first_is_reported` | the same name |
+| `a_criteria_request_is_neither_pushed_nor_an_accepted_rewrite` | `a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite` |
+| `a_criterion_moves_to_a_sibling_or_to_a_draft` | `an_item_moves_to_a_sibling_or_to_a_draft` |
+| `a_move_applies_with_ticks_and_field_changes` | the same name |
+| `a_follow_up_is_the_same_item_however_its_path_is_spelt` | the same name |
+| `a_follow_up_can_be_a_bare_file_name` | the same name |
+| `a_change_in_place_touches_no_other_file` | the same name |
+| `a_refused_move_changes_neither_item` | the same name |
+| `a_follow_up_with_broken_frontmatter_is_named_and_kept` | the same name |
+| `a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it` | `an_item_out_of_place_is_named_as_the_unchanged_files_hold_it` |
+| `a_listed_text_now_at_several_other_numbers_is_not_guessed` | the same name |
+| `two_moved_criteria_with_one_text_are_refused` | `two_moved_items_with_one_text_are_refused` |
+| `a_follow_up_that_is_no_file_is_refused_and_nothing_is_created` | the same name |
+| `an_item_is_not_its_own_follow_up_however_it_is_spelt` | the same name |
+| `a_source_that_cannot_be_read_is_reported_as_for_any_update` | the same name |
+| `a_symbolic_link_to_an_item_is_refused_and_its_file_named` | the same name |
+| `an_item_in_a_linked_directory_is_ticked` | the same name |
+| `a_source_that_cannot_be_written_leaves_both_items_as_they_were` | the same name |
+| `an_interrupted_move_is_finished_by_following_its_message` | the same name |
+| `an_edit_of_the_follow_up_before_its_lock_is_free_is_kept` | the same name |
+| `a_follow_up_deleted_before_its_lock_is_free_is_not_found` | the same name |
+| `two_opposite_moves_at_one_time_both_finish` | the same name |
+
 #### 5. Changelog, last search and description
 
 - Read the help, the golden file, the exit codes and the API snapshots of `work`
@@ -1858,10 +2025,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   meant.
 - **Cost**: a criterion moved within the section since the preview is changed
   without a word about the move.
-- **Enforced at**: `cli/work/src/criteria.rs` — `fn resolve_previewed(`
+- **Enforced at**: `cli/work/src/checklists.rs` — `fn index_of_previewed(`
 - **Pinned by**:
-  - `cli/work/src/criteria.rs::a_previewed_criterion_is_followed_to_its_new_number`
-  - `cli/work/src/criteria.rs::of_two_equal_texts_the_one_at_the_previewed_number_is_meant`
+  - `cli/work/src/checklists.rs::a_previewed_item_is_followed_to_its_new_number`
+  - `cli/work/src/checklists.rs::of_two_equal_texts_the_one_at_the_previewed_number_is_meant`
 
 ### D2: Look at the whole request before choosing the refusal to report
 
@@ -1871,9 +2038,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the plan orders the refusals. Stopping early would report whichever
   entry the request happened to name first.
 - **Cost**: only one cause is reported, though all were found.
-- **Enforced at**: `cli/work/src/criteria.rs` —
+- **Enforced at**: `cli/work/src/checklists.rs` —
   `const fn rank(&self) -> usize {`
-- **Pinned by**: `cli/work/src/criteria.rs::the_refusal_that_ranks_first_is_given_whatever_the_request_order`
+- **Pinned by**: `cli/work/src/checklists.rs::the_refusal_that_ranks_first_is_given_whatever_the_request_order`
 
 ### D3: Show the previewed criterion itself when only its box differs
 
@@ -1884,8 +2051,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: when the criterion has moved as well, its old number holds another
   one, which would tell the user nothing about the change of box.
 - **Cost**: the message can show another number than the one previewed.
-- **Enforced at**: `cli/work/src/criteria.rs` — `.or(at_number)`
-- **Pinned by**: `cli/work/src/criteria.rs::a_box_that_differs_from_the_preview_shows_that_criterion_now`
+- **Enforced at**: `cli/work/src/checklists.rs` — `.or(at_number)`
+- **Pinned by**: `cli/work/src/checklists.rs::a_box_that_differs_from_the_preview_shows_that_item_now`
 
 ### D4: Read criteria with the Markdown parser, not line by line
 
@@ -1896,9 +2063,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   continuation lines, HTML comments and fences.
 - **Cost**: text is read as nested where Markdown nests it, even if its author
   meant a new criterion.
-- **Enforced at**: `cli/work-adapters/src/criteria.rs` —
-  `impl CriteriaReader for MarkdownCriteria {`
-- **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_fenced_line_is_never_a_criterion`
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `impl SectionReader for MarkdownSections {`
+- **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_fenced_line_is_never_an_item`
 
 ### D5: List criteria without reading any configuration
 
@@ -1909,8 +2076,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   re-key is in progress or a setting is wrong.
 - **Cost**: the caller resolves an ID to a path itself.
 - **Enforced at**: `cli/work-cli/src/main.rs` —
-  `fn run_criteria(path: &Path) -> ExitCode {`
-- **Pinned by**: `cli/work-cli/tests/cli_criteria.rs::lists_each_criterion_with_its_number_text_and_box`
+  `fn run_checklists(path: &Path, section: Option<&str>) -> ExitCode {`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::lists_each_checklist_with_its_headings_and_items`
 
 ### D6: Name criteria in a JSON request file, never on the command line
 
@@ -1920,9 +2087,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a criterion holds backticks, `$` and quotes, which a shell would run
   or strip.
 - **Cost**: a tick by hand needs a file.
-- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
   `pub fn read(path: &Path) -> Result<RequestedChange, String> {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_entry_of_the_listing_names_its_item_whatever_its_text_holds`
 
 ### D7: Keep the frontmatter's bytes unless a field changed
 
@@ -1935,7 +2102,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: `work update` has two write paths, and only one normalises.
 - **Enforced at**: `cli/work-cli/src/update.rs` —
   `fn over(&self, content: String) -> Result<String, String> {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_field_value_that_is_already_there_keeps_the_frontmatter_as_written`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_field_value_that_is_already_there_keeps_the_frontmatter_as_written`
 
 ### D8: Refuse a criteria request together with a push
 
@@ -1946,7 +2113,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   could no longer apply everything or nothing.
 - **Cost**: a second call pushes the item.
 - **Enforced at**: `cli/work-cli/src/cli.rs` — `conflicts_with = "push",`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_criteria_request_is_neither_pushed_nor_an_accepted_rewrite`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite`
 
 ### D9: Report only the first problem of a malformed request
 
@@ -1957,9 +2124,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   so several faults at once are rare. One line keeps the shape of the other
   refusals.
 - **Cost**: a hand-written request with two faults is corrected in two steps.
-- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
   `fn parse(text: &str) -> Result<RequestedChange, String> {`
-- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
+- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
 
 ### D10: Refuse a request that repeats a key
 
@@ -1972,7 +2139,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   of `work-cli`.
 - **Enforced at**: `cli/work-cli/src/distinct_keys.rs` —
   `if object.contains_key(&key) {`
-- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_repeated_key_is_refused_at_any_depth`
+- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_repeated_key_is_refused_at_any_depth`
 
 ### D11: Refuse to move a criterion whose text the follow-up already holds
 
@@ -1985,11 +2152,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   person can say which, and a guess could lose lines that exist nowhere else.
 - **Cost**: after an interrupted move, the user deletes the copy by hand before
   running the move again.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `refusals.extend(already_held(&source, &moves, &follow_up));`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `fn already_held(`
 - **Pinned by**:
-  - `cli/work/src/criteria.rs::a_text_the_follow_up_holds_is_refused_and_compared`
-  - `cli/work-adapters/tests/criteria.rs::a_criterion_the_follow_up_holds_is_compared_line_by_line`
+  - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
+  - `cli/work-adapters/tests/checklists.rs::an_item_the_follow_up_holds_is_compared_line_by_line`
 
 ### D12: Work out where each criterion must lie after an edit, and check that
 
@@ -2001,11 +2168,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   criterion is known. The same place in a text we edited ourselves is the same
   source text, and one check serves ticks and moves.
 - **Cost**: every edit has to keep the expected places in step with the text.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `*now = now.starting_at(now.span.start - removed);`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `*now = starting_at(now, moved(now.span.start));`
 - **Pinned by**:
-  - `cli/work/src/criteria.rs::a_criterion_that_does_not_read_back_as_expected_is_misplaced`
-  - `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
+  - `cli/work/src/checklists.rs::an_item_that_does_not_read_back_as_expected_is_misplaced`
+  - `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_item_out_of_place`
 
 ### D13: Name the criterion that was absorbed, not the one that absorbed it
 
@@ -2015,9 +2182,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: an indented criterion changes how the one above it reads. The one
   above is in order, and its indentation is not what the user has to correct.
 - **Cost**: none known.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `let is_absorbed = |criterion: &EditedCriterion| {`
-- **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let is_absorbed = |place: &ItemPlace| {`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_item_out_of_place`
 
 ### D14: Write the follow-up before the source
 
@@ -2072,7 +2239,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: works on Unix only, as the rest of the CLI does.
 - **Enforced at**: `cli/work-cli/src/item_file.rs` —
   `Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
 
 ### D18: Refuse a follow-up without frontmatter
 
@@ -2084,7 +2251,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the source and the follow-up are held to different rules.
 - **Enforced at**: `cli/work-cli/src/update.rs` —
   `if split.frontmatter.trim().is_empty() {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_refused_move_changes_neither_item`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_refused_move_changes_neither_item`
 
 ### D19: Refuse a move that names no criterion, also beside a tick
 
@@ -2095,9 +2262,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   hide that.
 - **Cost**: a caller leaves `move` out when nothing is to be moved, although an
   empty `tick` or `untick` is accepted.
-- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
   `if moves.is_empty() {`
-- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_request_of_the_wrong_shape_names_the_key_at_fault`
+- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_request_of_the_wrong_shape_names_the_key_at_fault`
 
 ### D20: Refuse to change criteria through a symbolic link to an item
 
@@ -2115,8 +2282,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/item_file.rs` —
   `pub fn target_of_link(path: &Path) -> Option<PathBuf> {`
 - **Pinned by**:
-  - `cli/work-cli/tests/cli_update_criteria.rs::a_symbolic_link_to_an_item_is_refused_and_its_file_named`
-  - `cli/work-cli/tests/cli_update_criteria.rs::an_item_in_a_linked_directory_is_ticked`
+  - `cli/work-cli/tests/cli_update_checklists.rs::a_symbolic_link_to_an_item_is_refused_and_its_file_named`
+  - `cli/work-cli/tests/cli_update_checklists.rs::an_item_in_a_linked_directory_is_ticked`
 
 ### D21: Read the follow-up again before the source is written
 
@@ -2141,9 +2308,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   another criterion, or to none. A moved criterion's lines are in the source,
   where its indentation has to be corrected. D13 still decides which one it is.
 - **Cost**: the message names two files when a moved criterion is misplaced.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `return Err(misplaced(Some(self.criteria[index].before.clone())));`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let item = self.edited_at(place).before.clone();`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_out_of_place_is_named_as_the_unchanged_files_hold_it`
 
 ### D23: Give the order of the steps wherever a remedy uses numbers
 
@@ -2154,11 +2321,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   move, or a second deletion by its old number, would hit another criterion. So
   the tick goes first, and copies are deleted from the highest number down.
 - **Cost**: longer messages.
-- **Enforced at**: `cli/work-cli/src/criteria.rs` —
-  `identical.sort_unstable_by(|one, other| other.cmp(one));`
+- **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
+  `identical.sort_unstable_by_key(|held| Reverse(held.number));`
 - **Pinned by**:
-  - `cli/work-cli/src/criteria.rs::several_identical_copies_are_deleted_from_the_highest_number_down`
-  - `cli/work-cli/tests/cli_update_criteria.rs::a_refused_move_changes_neither_item`
+  - `cli/work-cli/src/checklist_refusals.rs::several_identical_copies_are_deleted_from_the_highest_number_down`
+  - `cli/work-cli/tests/cli_update_checklists.rs::a_refused_move_changes_neither_item`
 
 ### D24: List the criteria that share a previewed text, and guess none
 
@@ -2169,9 +2336,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   edit that nobody had made. The code stays `E_CRITERION_CHANGED`, as the
   remedy is the same: list and preview again.
 - **Cost**: one code with two messages.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `return Err(CriteriaRefusal::NotAtItsNumber {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_listed_text_now_at_several_other_numbers_is_not_guessed`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `return Err(ChecklistRefusal::NotAtItsNumber {`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_listed_text_now_at_several_other_numbers_is_not_guessed`
 
 ### D25: End an added line as the section's heading ends
 
@@ -2181,9 +2348,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a field change writes the frontmatter with line feeds and leaves the
   body as it was, so the first line can differ from the section.
 - **Cost**: none known.
-- **Enforced at**: `cli/work/src/criteria.rs` —
-  `let heading = self.text[self.span.start..].split_inclusive('\n');`
-- **Pinned by**: `cli/work-adapters/tests/criteria.rs::added_lines_take_the_ending_of_the_section_not_of_the_frontmatter`
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let heading = self.text[start..].split_inclusive('\n');`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::added_lines_take_the_ending_of_the_section_not_of_the_frontmatter`
 
 ### D26: Keep the checks of the two paths of a move in the command
 
@@ -2196,7 +2363,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   cannot forget them.
 - **Cost**: a second caller would have to repeat the checks, or move them then.
 - **Enforced at**: `cli/work-cli/src/update.rs` — `fn move_to_follow_up(`
-- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
 
 ### D27: Name the parts of a change by what they do
 
@@ -2208,7 +2375,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   allowed, so it is `MovedWithSameText`. `Conflict` is two refusals,
   `TickedAndUnticked` and `MovedAndMarked`, as their remedies differ.
 - **Cost**: the code blocks above show the first names.
-- **Enforced at**: `cli/work/src/criteria.rs` — `pub struct BoxChanges {`
+- **Enforced at**: `cli/work/src/checklists.rs` — `pub struct BoxChanges {`
 - **Pinned by**: `cli/work/tests/fixtures/public-api.txt`
 
 ### D34: Speak of sections, checklists and checklist items
@@ -2419,3 +2586,40 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/work-adapters/tests/checklists.rs::items_of_two_sections_move_into_one_of_another_name`
   - `cli/work-adapters/tests/checklists.rs::a_target_that_no_reference_names_alone_is_refused`
+
+### D50: Refuse a `null` or malformed section as a malformed request
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: answer it as a section that is not there, as D43 does for
+  `--section`
+- **Why**: a request is copied from the listing. A `null` there means that the
+  heading needs a name, and a list of the other references would not say so.
+- **Cost**: one malformed reference has two answers, by where it is given.
+- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
+  `Some(Value::Null) => Err("'section' is null, as no reference names \`
+- **Pinned by**: `cli/work-cli/src/checklist_request.rs::an_entry_without_a_usable_section_says_so`
+
+### D51: Remove the first command and its option without an alias
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `work criteria` and `--criteria` beside the new ones
+- **Why**: no release has them. An alias would keep a second request format and
+  one template's word.
+- **Cost**: none; nobody uses them.
+- **Enforced at**: `cli/work-cli/src/cli.rs` —
+  `pub checklists: Option<PathBuf>,`
+- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::the_words_of_acceptance_criteria_name_no_command_and_no_option`
+
+### D52: Word the refusals of a change in a module of their own
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: in `checklists.rs` beside the listing, as the plan has it
+- **Why**: the listing is 200 lines and the refusals with their tests are 1,000.
+  The two share the messages about a section only.
+- **Cost**: one more module.
+- **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
+  `pub fn checklist_refusal(`
+- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_missing_section_names_the_work_item_that_lacks_it`

@@ -1,4 +1,4 @@
-//! Changes the two items of a move together, or puts both back.
+//! Changes the two work items of a move together, or puts both back.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -34,15 +34,15 @@ pub enum FoundOnDisk {
 pub struct Unrestored {
     pub path: PathBuf,
     pub found: FoundOnDisk,
-    /// Why putting the item back failed, when that was tried.
+    /// Why putting the work item back failed, when that was tried.
     pub failed_write: Option<StoreError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MoveFailure {
-    /// Both items are as they were.
+    /// Both work items are as they were.
     RolledBack { cause: StoreError },
-    /// `unrestored` names each item left changed, the source before the
+    /// `unrestored` names each work item left changed, the source before the
     /// follow-up.
     RestoreIncomplete {
         cause: StoreError,
@@ -98,7 +98,7 @@ impl ItemChange<'_> {
     }
 }
 
-/// Locks both items in the order of their canonical paths, so two holders
+/// Locks both work items in the order of their canonical paths, so two holders
 /// never wait on each other.
 ///
 /// # Errors
@@ -126,14 +126,14 @@ fn canonical(path: &Path) -> Result<PathBuf, StoreError> {
 }
 
 /// Writes the follow-up before the source: a move that is cut short then
-/// leaves its criteria in both items, never in neither.
+/// leaves its checklist items in both work items, never in neither.
 ///
 /// The follow-up is read again in between, as a program that takes no lock may
 /// have replaced it.
 ///
 /// # Errors
 ///
-/// A [`MoveFailure`] when either item could not be written, or the follow-up
+/// A [`MoveFailure`] when either work item could not be written, or the follow-up
 /// did not stay as it was written.
 pub fn write_move(
     change: &Move<'_>,
@@ -156,8 +156,8 @@ pub fn write_move(
     Ok(())
 }
 
-/// Stops at the first item that cannot be put back. Were the source left
-/// without its criteria, taking them out of the follow-up would lose them.
+/// Stops at the first work item that cannot be put back. Were the source left
+/// without the moved items, taking them out of the follow-up would lose them.
 fn undo(
     cause: StoreError,
     written: &[&ItemChange<'_>],

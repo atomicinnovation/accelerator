@@ -9,7 +9,7 @@ use clap::Parser;
 use clap::Subcommand;
 
 /// The `accelerator-work` command-line surface: work-item lifecycle
-/// primitives (`create`, `create-batch`, `show`, `checklists`, `criteria`, `resolve`,
+/// primitives (`create`, `create-batch`, `show`, `checklists`, `resolve`,
 /// `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility
 /// subcommands used by the skills that orchestrate them.
 #[derive(Parser)]
@@ -61,7 +61,8 @@ pub enum Command {
     /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
     /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
     /// without a box of its own. A box in a nested list is part of the item
-    /// around it and has no entry.
+    /// around it and has no entry. `work update --checklists` takes these
+    /// objects as they are printed.
     Checklists {
         /// The work-item file to read.
         path: PathBuf,
@@ -69,17 +70,6 @@ pub enum Command {
         /// check box. A longer reference than needed is accepted.
         #[arg(long, value_name = "REFERENCE")]
         section: Option<String>,
-    },
-    /// List a work item's acceptance criteria as JSON, each with its number,
-    /// text and box. Read-only.
-    ///
-    /// Prints an array of `{"box": …, "number": …, "text": …}` objects, with
-    /// `box` one of `"ticked"`, `"unticked"` or `null` for a criterion
-    /// without one. `work update --criteria` takes these objects as they are
-    /// printed.
-    Criteria {
-        /// The work-item file to read.
-        path: PathBuf,
     },
     /// Show a per-section diff between two work-item-shaped files, for
     /// conflict-resolution review. `local` is the `-` side, `remote` is the
@@ -111,7 +101,7 @@ pub enum Command {
     /// parent cycle exits 2 before anything is written.
     CreateBatch(Box<CreateBatchArgs>),
     /// Atomically apply field, tag and list-field edits to an existing work
-    /// item, and tick, untick or move its acceptance criteria.
+    /// item, and tick, untick or move the items of its checklists.
     Update(Box<UpdateArgs>),
     /// Write an already-created remote id into a local draft's
     /// `external_id` frontmatter field (upsert).
@@ -383,40 +373,54 @@ pub struct UpdateArgs {
     /// repeatable.
     #[arg(long = "remove", value_parser = parse_key_value)]
     pub removes: Vec<(String, String)>,
-    /// A JSON file naming the acceptance criteria to tick, to untick and to
-    /// move to a follow-up item.
+    /// A JSON file naming the checklist items to tick, to untick and to move
+    /// to a follow-up item.
     /// Applied together with the field changes, or not at all:
     ///
     ///   {
     ///     "tick": [
-    ///       {"box": "unticked", "number": 1, "text": "Given `a`, …"}
+    ///       {
+    ///         "box": "unticked",
+    ///         "number": 1,
+    ///         "section": "acceptance-criteria",
+    ///         "text": "Given `a`, …"
+    ///       }
     ///     ],
-    ///     "untick": [{"number": 3}, {"matching": "part of its text"}],
+    ///     "untick": [
+    ///       {"number": 3, "section": "acceptance-criteria"},
+    ///       {"matching": "part of its text", "section": "release/checks"}
+    ///     ],
     ///     "move": {
-    ///       "to": "meta/work/drafts/draft-k7mq3x-later.md",
-    ///       "criteria": [{"number": 4}]
+    ///       "to": {
+    ///         "path": "meta/work/drafts/draft-k7mq3x-later.md",
+    ///         "section": "acceptance-criteria"
+    ///       },
+    ///       "items": [{"number": 4, "section": "acceptance-criteria"}]
     ///     }
     ///   }
     ///
-    /// Each entry names one criterion in one of three ways:
+    /// Each entry has the `section` that `work checklists` gives, and names
+    /// one item of it in one of three ways:
     ///
-    ///   number, text and box  as `work criteria` listed it; refused when its
-    ///                         text is gone, its box has changed, or several
-    ///                         criteria have its text and none its number
-    ///   number                the criterion at that place in the file now
-    ///   matching              the only one whose text contains this part
+    ///   number, text and box  as `work checklists` listed it; refused when
+    ///                         its text is gone from the section, its box has
+    ///                         changed, or several items have its text and
+    ///                         none its number
+    ///   number                the item at that place in the section now
+    ///   matching              the only one of the section whose text contains
+    ///                         this part
     ///
     /// `tick`, `untick` and `move` may each be left out; `move` needs both of
-    /// its keys. A criterion already in the wanted state is left as it is. A
+    /// its keys. An item already in the wanted state is left as it is. A
     /// refusal changes nothing and names its cause; one that begins with an
     /// `E_` code names its remedy too (see `exit_codes`). Cannot be used with
-    /// `--push`: push the item afterwards.
+    /// `--push`: push the work item afterwards.
     ///
-    /// A moved criterion goes with its box and every line it holds to the end
-    /// of the follow-up's `## Acceptance Criteria`. `to` is an existing work
-    /// item, and a relative path starts at the working directory. A failed
-    /// move is undone. If it is cut short or cannot be undone, a criterion can
-    /// be left in both files, but the move never takes it from both; the
+    /// A moved item goes with its box and every line it holds after the last
+    /// item of the section that `to` names, which must exist. `path` is an
+    /// existing work item, and a relative one starts at the working directory.
+    /// A failed move is undone. If it is cut short or cannot be undone, an item
+    /// can be left in both files, but the move never takes it from both; the
     /// message, or that of the next attempt, says what each file holds.
     ///
     /// Neither file may be named by a symbolic link to it. A link to its
@@ -427,7 +431,7 @@ pub struct UpdateArgs {
         conflicts_with = "push",
         verbatim_doc_comment
     )]
-    pub criteria: Option<PathBuf>,
+    pub checklists: Option<PathBuf>,
     /// Replace the item's remote issue with its whole rendered content
     /// before writing the edit locally. Refused when the item has no
     /// `external_id` — see `create --push` for an unsynced item. Unlike
@@ -445,7 +449,7 @@ pub struct UpdateArgs {
         long,
         conflicts_with_all = [
             "sets", "add_tags", "remove_tags", "appends", "removes",
-            "criteria", "push"
+            "checklists", "push"
         ]
     )]
     pub accept_rewrite: bool,
@@ -710,7 +714,7 @@ mod tests {
             vec!["--remove-tag", "api"],
             vec!["--append", "blocks=0002"],
             vec!["--remove", "blocks=0002"],
-            vec!["--criteria", "request.json"],
+            vec!["--checklists", "request.json"],
         ] {
             let parsed = Cli::try_parse_from(
                 ["work", "update", "0001.md", "--accept-rewrite"]

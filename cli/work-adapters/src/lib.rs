@@ -6,7 +6,6 @@ pub mod config;
 pub mod corpus_trust;
 pub mod create_request_fields;
 pub mod creation;
-pub mod criteria;
 pub mod diff;
 pub mod draft_id;
 pub mod filesystem;

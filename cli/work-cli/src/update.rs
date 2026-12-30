@@ -1,9 +1,9 @@
 //! Adapter/binary wiring for `work update`: validates every `--set`/
 //! `--append`/`--remove` key before touching anything, then applies the
 //! validated mutations as one `document::Yaml` tree edit, with any change of
-//! criteria as an edit of the text, and performs one atomic write, under a
-//! per-file mkdir-lock. A move of criteria locks and writes the follow-up
-//! too.
+//! checklists as an edit of the text, and performs one atomic write, under a
+//! per-file mkdir-lock. A move of checklist items locks and writes the
+//! follow-up too.
 
 use std::io::Write;
 use std::path::Path;
@@ -15,6 +15,7 @@ use corpus::lock::HeldLock;
 use corpus::lock::LockName;
 use corpus::AtomicWrite;
 use corpus::StoreError;
+use corpus_adapters::checklists::MarkdownSections;
 use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::LockdirLock;
@@ -23,11 +24,11 @@ use document::Mapping;
 use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
-use work::criteria::change_criteria;
-use work::criteria::move_criteria;
-use work::criteria::BoxChanges;
-use work::criteria::ItemDocuments;
-use work::criteria::MoveRequest;
+use work::checklists::change_checklists;
+use work::checklists::move_items;
+use work::checklists::BoxChanges;
+use work::checklists::MoveRequest;
+use work::checklists::WorkItemDocuments;
 use work::sync::PushOrigin;
 use work::sync::PushedItem;
 use work::tags::mutate_tags;
@@ -41,7 +42,6 @@ use work::update::ListAction;
 use work::update::ListMutation;
 use work::update::UpdateError;
 use work::update::LIST_FIELDS;
-use work_adapters::criteria::MarkdownCriteria;
 use work_adapters::item_changes::lock_both;
 use work_adapters::item_changes::write_move;
 use work_adapters::item_changes::ItemChange;
@@ -50,18 +50,19 @@ use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
 
+use crate::checklist_refusals::checklist_refusal;
+use crate::checklist_refusals::follow_up_is_source;
+use crate::checklist_refusals::follow_up_not_a_file;
+use crate::checklist_refusals::follow_up_not_an_item;
+use crate::checklist_refusals::follow_up_unreadable;
+use crate::checklist_refusals::item_is_link;
+use crate::checklist_refusals::move_failure;
+use crate::checklist_refusals::request_refusal;
+use crate::checklist_refusals::ReadWorkItem;
+use crate::checklist_request;
+use crate::checklist_request::RequestedChange;
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
-use crate::criteria::criteria_refusal;
-use crate::criteria::follow_up_is_source;
-use crate::criteria::follow_up_not_a_file;
-use crate::criteria::follow_up_not_an_item;
-use crate::criteria::follow_up_unreadable;
-use crate::criteria::item_is_link;
-use crate::criteria::move_failure;
-use crate::criteria::request_refusal;
-use crate::criteria_request;
-use crate::criteria_request::RequestedChange;
 use crate::exit_codes;
 use crate::item_file::is_one_file;
 use crate::item_file::target_of_link;
@@ -86,7 +87,7 @@ pub enum RunOutcome {
     PushTerminal(String),
     PushRejected(String),
     /// The identity run an `update --push` needs could not begin, or the
-    /// criteria could not be changed as asked. Nothing was changed, but for
+    /// checklists could not be changed as asked. Nothing was changed, but for
     /// what the refusal of a move that could not be undone names.
     Refused(Refusal),
 }
@@ -479,9 +480,9 @@ fn try_run(
     }
 
     let request = args
-        .criteria
+        .checklists
         .as_deref()
-        .map(criteria_request::read)
+        .map(checklist_request::read)
         .transpose()
         .map_err(|problem| request_refusal(&problem, &args.path))?;
 
@@ -532,13 +533,24 @@ fn move_to_follow_up(
 
     let source_before = read(source)?;
     let fields = EditedFields::of(&source_before, args)?;
-    let before = ItemDocuments {
+    let before = WorkItemDocuments {
         source: source_before,
         follow_up: read_follow_up(source, follow_up)?,
     };
-    let after = move_criteria(&before, request, &MarkdownCriteria).map_err(
-        |refusal| criteria_refusal(&refusal, source, Some(follow_up)),
-    )?;
+    let after =
+        move_items(&before, request, &MarkdownSections).map_err(|refusal| {
+            checklist_refusal(
+                &refusal,
+                ReadWorkItem {
+                    path: source,
+                    document: &before.source,
+                },
+                Some(ReadWorkItem {
+                    path: follow_up,
+                    document: &before.follow_up,
+                }),
+            )
+        })?;
     let source_after = fields.over(after.source)?;
     write_move(
         &Move {
@@ -596,8 +608,14 @@ fn change_in_place(
 
     let content = read(path)?;
     let fields = EditedFields::of(&content, args)?;
-    let edited = change_criteria(&content, request, &MarkdownCriteria)
-        .map_err(|refusal| criteria_refusal(&refusal, path, None))?;
+    let edited = change_checklists(&content, request, &MarkdownSections)
+        .map_err(|refusal| {
+            let source = ReadWorkItem {
+                path,
+                document: &content,
+            };
+            checklist_refusal(&refusal, source, None)
+        })?;
     let changed = fields.over(edited)?;
     if changed != content {
         write(path, &changed)?;
@@ -849,7 +867,7 @@ mod tests {
             remove_tags: Vec::new(),
             appends: Vec::new(),
             removes: Vec::new(),
-            criteria: None,
+            checklists: None,
             push,
             accept_rewrite: false,
         }

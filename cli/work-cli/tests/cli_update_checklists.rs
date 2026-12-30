@@ -1,4 +1,4 @@
-//! CLI-boundary tests for `work update --criteria`.
+//! CLI-boundary tests for `work update --checklists`.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -33,7 +33,7 @@ relates_to: [\"work-item:0002\"]
 
 ## Summary
 
-- [ ] Not a criterion
+- [ ] Agreed with the team
 
 ## Acceptance Criteria
 
@@ -58,6 +58,14 @@ relates_to: [\"work-item:0002\"]
 None.
 ";
 
+fn at(section: &str, number: usize) -> Value {
+    json!({"section": section, "number": number})
+}
+
+fn part_of(section: &str, text: &str) -> Value {
+    json!({"section": section, "matching": text})
+}
+
 struct Item {
     dir: tempfile::TempDir,
     content: String,
@@ -66,7 +74,7 @@ struct Item {
 impl Item {
     fn holding(content: &str) -> Result<Self, TestError> {
         let dir = tempfile::Builder::new()
-            .prefix("work-cli-update-criteria-")
+            .prefix("work-cli-update-checklists-")
             .tempdir()?;
         fs::create_dir(dir.path().join(".jj"))?;
         fs::create_dir(dir.path().join("work"))?;
@@ -106,15 +114,27 @@ impl Item {
         let command = [
             "update",
             "work/0001-search.md",
-            "--criteria",
+            "--checklists",
             "request.json",
         ];
         self.work(&[&command, fields].concat())
     }
 
+    /// The items that the listing gives, of every section with a box.
     fn listed(&self) -> Result<Vec<Value>, TestError> {
-        let output = self.work(&["criteria", "work/0001-search.md"])?;
-        Ok(serde_json::from_slice(&output.stdout)?)
+        let output = self.work(&["checklists", "work/0001-search.md"])?;
+        let sections: Vec<Value> = serde_json::from_slice(&output.stdout)?;
+        Ok(sections
+            .iter()
+            .filter_map(|section| section["items"].as_array())
+            .flatten()
+            .cloned()
+            .collect())
+    }
+
+    fn boxes(&self) -> Result<Value, TestError> {
+        let items = self.listed()?;
+        Ok(items.iter().map(|item| item["box"].clone()).collect())
     }
 
     fn assert_applied(
@@ -154,9 +174,10 @@ fn a_tick_changes_one_byte_and_the_untick_restores_it() -> Result<(), TestError>
 {
     let item = Item::holding(ITEM)?;
 
-    let ticked = item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+    let ticked = item.update(&json!({"tick": [at("searching", 1)]}), &[])?;
     item.assert_applied(&ticked, &first_ticked())?;
-    let unticked = item.update(&json!({"untick": [{"number": 1}]}), &[])?;
+    let unticked =
+        item.update(&json!({"untick": [at("searching", 1)]}), &[])?;
     item.assert_applied(&unticked, ITEM)
 }
 
@@ -167,8 +188,8 @@ fn ticks_and_unticks_apply_together_with_field_changes() -> Result<(), TestError
 
     let output = item.update(
         &json!({
-            "tick": [{"number": 1}, {"matching": "by author"}],
-            "untick": [{"number": 2}],
+            "tick": [at("searching", 1), part_of("speed", "by author")],
+            "untick": [at("searching", 2)],
         }),
         &["--set", "status=done"],
     )?;
@@ -176,12 +197,10 @@ fn ticks_and_unticks_apply_together_with_field_changes() -> Result<(), TestError
     assert!(output.status.success(), "{output:?}");
     let changed = document::split(&fs::read_to_string(item.path())?)?;
     assert!(changed.frontmatter.contains("status: \"done\""));
-    let boxes: Vec<_> = item
-        .listed()?
-        .iter()
-        .map(|criterion| criterion["box"].clone())
-        .collect();
-    assert_eq!(json!(boxes), json!(["ticked", "unticked", null, "ticked"]));
+    assert_eq!(
+        item.boxes()?,
+        json!(["unticked", "ticked", "unticked", null, "ticked"])
+    );
     assert_eq!(
         changed.body,
         document::split(
@@ -195,20 +214,18 @@ fn ticks_and_unticks_apply_together_with_field_changes() -> Result<(), TestError
 }
 
 #[test]
-fn every_criterion_is_ticked_together_with_a_status_change(
-) -> Result<(), TestError> {
+fn every_item_is_ticked_together_with_a_status_change() -> Result<(), TestError>
+{
     let item = Item::holding(&ITEM.replace("- Is fast\n", ""))?;
 
     let output = item
         .update(&json!({"tick": item.listed()?}), &["--set", "status=done"])?;
 
     assert!(output.status.success(), "{output:?}");
-    let boxes: Vec<_> = item
-        .listed()?
-        .iter()
-        .map(|criterion| criterion["box"].clone())
-        .collect();
-    assert_eq!(json!(boxes), json!(["ticked", "ticked", "ticked"]));
+    assert_eq!(
+        item.boxes()?,
+        json!(["ticked", "ticked", "ticked", "ticked"])
+    );
     let changed = document::split(&fs::read_to_string(item.path())?)?;
     assert!(changed.frontmatter.contains("status: \"done\""));
     Ok(())
@@ -219,22 +236,23 @@ fn one_operation_that_is_refused_stops_every_other() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
     let bad_reference = item.update(
-        &json!({"tick": [{"number": 1}, {"number": 9}]}),
+        &json!({"tick": [at("searching", 1), at("searching", 9)]}),
         &["--set", "status=done"],
     )?;
-    item.assert_refused(&bad_reference, 1, &["E_CRITERION_NOT_FOUND"])?;
-    let bad_key =
-        item.update(&json!({"tick": [{"number": 1}]}), &["--set", "tags=api"])?;
+    item.assert_refused(&bad_reference, 1, &["E_CHECKLIST_ITEM_NOT_FOUND"])?;
+    let bad_key = item.update(
+        &json!({"tick": [at("searching", 1)]}),
+        &["--set", "tags=api"],
+    )?;
     item.assert_refused(&bad_key, 1, &["'tags' is not a valid --set target"])
 }
 
 #[test]
-fn a_criterion_already_ticked_does_not_stop_the_rest() -> Result<(), TestError>
-{
+fn an_item_already_ticked_does_not_stop_the_rest() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
     let output = item.update(
-        &json!({"tick": [{"number": 1}, {"number": 2}, {"number": 4}]}),
+        &json!({"tick": [at("searching", 1), at("searching", 2), at("speed", 2)]}),
         &[],
     )?;
 
@@ -251,7 +269,7 @@ fn a_request_that_changes_nothing_writes_nothing() -> Result<(), TestError> {
     let modified = fs::metadata(item.path())?.modified()?;
 
     let output = item.update(
-        &json!({"tick": [{"number": 2}], "untick": [{"number": 1}]}),
+        &json!({"tick": [at("searching", 2)], "untick": [at("searching", 1)]}),
         &["--set", "status=ready", "--add-tag", "api"],
     )?;
 
@@ -272,7 +290,8 @@ fn a_field_value_that_is_already_there_keeps_the_frontmatter_as_written(
     ] {
         let item = Item::holding(ITEM)?;
 
-        let output = item.update(&json!({"tick": [{"number": 1}]}), &field)?;
+        let output =
+            item.update(&json!({"tick": [at("searching", 1)]}), &field)?;
 
         item.assert_applied(&output, &first_ticked())?;
     }
@@ -283,7 +302,7 @@ fn a_field_value_that_is_already_there_keeps_the_frontmatter_as_written(
 fn a_change_elsewhere_since_the_listing_does_not_count() -> Result<(), TestError>
 {
     let item = Item::holding(ITEM)?;
-    let previewed = item.listed()?[0].clone();
+    let previewed = item.listed()?[1].clone();
     let edited = ITEM
         .replace("None.", "Some.")
         .replace("### Searching\n", "### Searching\n\n- [ ] Added above");
@@ -298,15 +317,15 @@ fn a_change_elsewhere_since_the_listing_does_not_count() -> Result<(), TestError
 }
 
 #[test]
-fn an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds(
+fn an_entry_of_the_listing_names_its_item_whatever_its_text_holds(
 ) -> Result<(), TestError> {
     let text = r#"Given `a`, "b" and 'c', when $(d), then \"#;
     let content =
         format!("## Acceptance Criteria\n\n- [ ] Given `a`\n- [ ] {text}\n");
     let item = Item::holding(&content)?;
-    let listing = item.work(&["criteria", "work/0001-search.md"])?;
+    let listing = item.work(&["checklists", "work/0001-search.md"])?;
     let listing = String::from_utf8(listing.stdout)?;
-    let entry = listing.lines().nth(2).ok_or("no second entry")?;
+    let entry = listing.lines().nth(3).ok_or("no second entry")?;
 
     let output =
         item.update_as_written(&format!("{{\"tick\": [{entry}]}}"), &[])?;
@@ -320,80 +339,91 @@ fn an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds(
 #[test]
 fn each_refusal_names_the_item_the_cause_and_the_remedy(
 ) -> Result<(), TestError> {
-    let preview = |number: usize, text: &str, state: &str| json!({"number": number, "text": text, "box": state});
+    let preview = |number: usize, text: &str, state: &str| {
+        json!({
+            "section": "searching",
+            "number": number,
+            "text": text,
+            "box": state
+        })
+    };
     for (request, code, parts) in [
         (
-            json!({"tick": [{"number": 9}]}),
+            json!({"tick": [at("searching", 9)]}),
             1,
             vec![
-                "E_CRITERION_NOT_FOUND",
-                "no criterion 9",
-                "accelerator work criteria work/0001-search.md",
+                "E_CHECKLIST_ITEM_NOT_FOUND",
+                "section 'searching' of work/0001-search.md has no item 9",
+                "`accelerator work checklists work/0001-search.md --section \
+                 searching`",
             ],
         ),
         (
-            json!({"tick": [{"matching": "BY TITLE"}]}),
+            json!({"tick": [part_of("searching", "BY TITLE")]}),
             1,
-            vec!["E_CRITERION_NOT_FOUND", "BY TITLE", "case"],
+            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "BY TITLE", "case"],
         ),
         (
-            json!({"tick": [{"matching": "Searches by"}]}),
+            json!({"tick": [part_of("searching", "s ")]}),
             1,
             vec![
-                "E_CRITERION_AMBIGUOUS",
+                "E_CHECKLIST_ITEM_AMBIGUOUS",
                 "by its number",
-                "\n    1. [ ] Searches by title\n",
-                "\n    4. [ ] Searches by author\n",
+                "\n    searching 1. [ ] Searches by title\n",
+                "\n    searching 2. [x] Lists the matching items\n",
             ],
         ),
         (
             json!({"tick": [preview(2, "Gone", "unticked")]}),
             4,
             vec![
-                "E_CRITERION_CHANGED",
+                "E_CHECKLIST_ITEM_CHANGED",
                 "[ ] Gone",
-                "2. [x] Lists the matching items",
+                "searching 2. [x] Lists the matching items",
                 "preview",
             ],
         ),
         (
             json!({"tick": [preview(9, "Gone", "unticked")]}),
             4,
-            vec!["E_CRITERION_CHANGED", "no criterion 9"],
+            vec!["E_CHECKLIST_ITEM_CHANGED", "there is no item 9 now"],
         ),
         (
             json!({"tick": [preview(1, "Searches by title", "ticked")]}),
             4,
-            vec!["E_CRITERION_CHANGED", "1. [ ] Searches by title"],
+            vec![
+                "E_CHECKLIST_ITEM_CHANGED",
+                "searching 1. [ ] Searches by title",
+            ],
         ),
         (
             json!({
-                "tick": [{"number": 1}],
-                "untick": [{"matching": "by title"}]
+                "tick": [at("searching", 1)],
+                "untick": [part_of("searching", "by title")]
             }),
             1,
             vec![
-                "E_CRITERION_CONFLICT",
+                "E_CHECKLIST_ITEM_CONFLICT",
                 "both ticks and unticks",
                 "Searches by title",
                 "Drop one of the two",
             ],
         ),
         (
-            json!({"untick": [{"number": 3}]}),
+            json!({"untick": [at("speed", 1)]}),
             1,
             vec![
-                "E_CRITERION_NO_BOX",
-                "3. Is fast",
+                "E_CHECKLIST_ITEM_NO_BOX",
+                "speed 1. Is fast",
                 "Leave it out",
                 "put `[ ]` after its list marker",
             ],
         ),
         (
-            json!({"tick": [{"number": 0}]}),
+            json!({"tick": [at("searching", 0)]}),
             2,
             vec![
-                "E_CRITERIA_REQUEST",
+                "E_CHECKLIST_REQUEST",
                 "request.json",
                 "'tick' entry 1",
                 "accelerator work update --help",
@@ -414,26 +444,22 @@ fn each_refusal_names_the_item_the_cause_and_the_remedy(
 }
 
 #[test]
-fn an_item_without_the_section_is_refused() -> Result<(), TestError> {
+fn a_work_item_without_the_section_is_refused() -> Result<(), TestError> {
     let item = Item::holding("---\nid: \"0001\"\n---\n\n# An item\n")?;
 
-    let output = item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+    let output = item.update(&json!({"tick": [at("searching", 1)]}), &[])?;
 
-    item.assert_refused(
-        &output,
-        1,
-        &["E_CRITERIA_SECTION_MISSING", "0001-search.md"],
-    )
+    item.assert_refused(&output, 1, &["E_SECTION_NOT_FOUND", "0001-search.md"])
 }
 
 #[test]
-fn frontmatter_that_never_closes_is_reported_before_the_criteria(
+fn frontmatter_that_never_closes_is_reported_before_the_checklists(
 ) -> Result<(), TestError> {
     let item = Item::holding(
         "---\nid: \"0001\"\n\n## Acceptance Criteria\n\n- [ ] a\n",
     )?;
 
-    let output = item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+    let output = item.update(&json!({"tick": [at("searching", 1)]}), &[])?;
 
     item.assert_refused(&output, 1, &["unterminated frontmatter"])
 }
@@ -446,19 +472,19 @@ fn a_request_file_that_is_missing_or_not_json_is_refused(
     let missing = item.work(&[
         "update",
         "work/0001-search.md",
-        "--criteria",
+        "--checklists",
         "absent.json",
     ])?;
     item.assert_refused(
         &missing,
         2,
-        &["E_CRITERIA_REQUEST", "could not read absent.json"],
+        &["E_CHECKLIST_REQUEST", "could not read absent.json"],
     )?;
     let malformed = item.update_as_written("tick 1", &[])?;
     item.assert_refused(
         &malformed,
         2,
-        &["E_CRITERIA_REQUEST", "not valid JSON"],
+        &["E_CHECKLIST_REQUEST", "not valid JSON"],
     )
 }
 
@@ -466,19 +492,19 @@ fn a_request_file_that_is_missing_or_not_json_is_refused(
 fn of_two_causes_the_first_is_reported() -> Result<(), TestError> {
     for (request, fields, code) in [
         (
-            json!({"tick": [{"number": 9}]}),
+            json!({"tick": [at("searching", 9)]}),
             vec!["--set", "id=0002"],
             "own-identity (id) cannot be changed",
         ),
         (
-            json!({"tick": [{"number": 3}, {"number": 9}]}),
+            json!({"tick": [at("speed", 1), at("searching", 9)]}),
             vec![],
-            "E_CRITERION_NOT_FOUND",
+            "E_CHECKLIST_ITEM_NOT_FOUND",
         ),
         (
-            json!({"tick": [{"number": 3}], "untick": [{"number": 3}]}),
+            json!({"tick": [at("speed", 1)], "untick": [at("speed", 1)]}),
             vec![],
-            "E_CRITERION_CONFLICT",
+            "E_CHECKLIST_ITEM_CONFLICT",
         ),
     ] {
         let item = Item::holding(ITEM)?;
@@ -491,12 +517,13 @@ fn of_two_causes_the_first_is_reported() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_criteria_request_is_neither_pushed_nor_an_accepted_rewrite(
+fn a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite(
 ) -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
     for flag in ["--push", "--accept-rewrite"] {
-        let output = item.update(&json!({"tick": [{"number": 1}]}), &[flag])?;
+        let output =
+            item.update(&json!({"tick": [at("searching", 1)]}), &[flag])?;
 
         item.assert_refused(&output, 2, &["cannot be used with"])?;
     }
@@ -524,8 +551,16 @@ None.
 const SIBLING: &str = "work/0002-later.md";
 const DRAFT: &str = "work/drafts/draft-k7mq3x-later.md";
 
-fn move_to(follow_up: &str, criteria: &Value) -> Value {
-    json!({"move": {"to": follow_up, "criteria": criteria}})
+fn move_to(follow_up: &str, items: &Value) -> Value {
+    json!({"move": {
+        "to": {"path": follow_up, "section": "acceptance-criteria"},
+        "items": items
+    }})
+}
+
+fn with_ticks(mut request: Value, ticks: Value) -> Value {
+    request["tick"] = ticks;
+    request
 }
 
 fn without_the_second() -> String {
@@ -539,7 +574,7 @@ fn later_with_the_second() -> String {
     )
 }
 
-/// An item and the follow-up that takes its criteria.
+/// A work item and the follow-up that takes its items.
 struct Pair {
     item: Item,
     follow_up: PathBuf,
@@ -609,13 +644,13 @@ fn assert_reported(
 }
 
 #[test]
-fn a_criterion_moves_to_a_sibling_or_to_a_draft() -> Result<(), TestError> {
+fn an_item_moves_to_a_sibling_or_to_a_draft() -> Result<(), TestError> {
     for follow_up in [SIBLING, DRAFT] {
         let pair = Pair::holding(ITEM, follow_up, LATER)?;
 
         let output = pair
             .item
-            .update(&move_to(follow_up, &json!([{"number": 2}])), &[])?;
+            .update(&move_to(follow_up, &json!([at("searching", 2)])), &[])?;
 
         pair.assert_moved(
             &output,
@@ -631,10 +666,10 @@ fn a_move_applies_with_ticks_and_field_changes() -> Result<(), TestError> {
     let pair = Pair::holding(ITEM, SIBLING, LATER)?;
 
     let output = pair.item.update(
-        &json!({
-            "tick": [{"number": 1}],
-            "move": {"to": SIBLING, "criteria": [{"matching": "Lists"}]},
-        }),
+        &with_ticks(
+            move_to(SIBLING, &json!([part_of("searching", "Lists")])),
+            json!([at("searching", 1)]),
+        ),
         &["--set", "status=done"],
     )?;
 
@@ -664,7 +699,7 @@ fn a_follow_up_is_the_same_item_however_its_path_is_spelt(
     std::os::unix::fs::symlink(dir.join("work"), dir.join("linked"))?;
 
     let through_a_link = pair.item.update(
-        &move_to("linked/0002-later.md", &json!([{"number": 2}])),
+        &move_to("linked/0002-later.md", &json!([at("searching", 2)])),
         &[],
     )?;
     pair.assert_moved(
@@ -674,7 +709,7 @@ fn a_follow_up_is_the_same_item_however_its_path_is_spelt(
     )?;
 
     let dotted = pair.item.update(
-        &move_to("./work/../work/0002-later.md", &json!([{"number": 1}])),
+        &move_to("./work/../work/0002-later.md", &json!([at("searching", 1)])),
         &[],
     )?;
     assert!(dotted.status.success(), "{dotted:?}");
@@ -689,7 +724,7 @@ fn a_follow_up_can_be_a_bare_file_name() -> Result<(), TestError> {
 
     let output = pair
         .item
-        .update(&move_to("0002-later.md", &json!([{"number": 2}])), &[])?;
+        .update(&move_to("0002-later.md", &json!([at("searching", 2)])), &[])?;
 
     pair.assert_moved(&output, &without_the_second(), &later_with_the_second())
 }
@@ -699,7 +734,9 @@ fn a_change_in_place_touches_no_other_file() -> Result<(), TestError> {
     let pair = Pair::holding(ITEM, SIBLING, LATER)?;
     let modified = fs::metadata(&pair.follow_up)?.modified()?;
 
-    let output = pair.item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+    let output = pair
+        .item
+        .update(&json!({"tick": [at("searching", 1)]}), &[])?;
 
     pair.assert_moved(&output, &first_ticked(), LATER)?;
     assert_eq!(fs::metadata(&pair.follow_up)?.modified()?, modified);
@@ -708,36 +745,29 @@ fn a_change_in_place_touches_no_other_file() -> Result<(), TestError> {
 
 #[test]
 fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
-    let second = || json!([{"number": 2}]);
-    let holding =
-        |criterion: &str| LATER.replace("- [ ] Exports the items\n", criterion);
+    let second = || json!([at("searching", 2)]);
+    let holding = |item: &str| LATER.replace("- [ ] Exports the items\n", item);
     for (follow_up, request, code, parts) in [
         (
             LATER.to_owned(),
-            json!({
-                "tick": [{"number": 3}],
-                "move": {"to": SIBLING, "criteria": second()},
-            }),
+            with_ticks(move_to(SIBLING, &second()), json!([at("speed", 1)])),
             1,
-            vec!["E_CRITERION_NO_BOX", "3. Is fast"],
+            vec!["E_CHECKLIST_ITEM_NO_BOX", "speed 1. Is fast"],
         ),
         (
             LATER.to_owned(),
-            move_to(SIBLING, &json!([{"number": 9}])),
+            move_to(SIBLING, &json!([at("searching", 9)])),
             1,
-            vec!["E_CRITERION_NOT_FOUND", "no criterion 9"],
+            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "has no item 9"],
         ),
         (
             LATER.to_owned(),
-            json!({
-                "tick": [{"number": 2}],
-                "move": {"to": SIBLING, "criteria": second()},
-            }),
+            with_ticks(move_to(SIBLING, &second()), second()),
             1,
             vec![
-                "E_CRITERION_CONFLICT",
-                "2. [x] Lists the matching items",
-                "Tick or untick it first, list the criteria again, then \
+                "E_CHECKLIST_ITEM_CONFLICT",
+                "searching 2. [x] Lists the matching items",
+                "Tick or untick it first, list the checklists again, then \
                  move it",
             ],
         ),
@@ -745,14 +775,14 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             "---\nid: \"0002\"\n---\n\n# Later\n".to_owned(),
             move_to(SIBLING, &second()),
             1,
-            vec!["E_CRITERIA_SECTION_MISSING", "0002-later.md has no"],
+            vec!["E_SECTION_NOT_FOUND", "0002-later.md has no"],
         ),
         (
             holding("- [x] Lists the matching items\n"),
             move_to(SIBLING, &second()),
             4,
             vec![
-                "E_CRITERION_DUPLICATE",
+                "E_CHECKLIST_ITEM_DUPLICATE",
                 "0002-later.md already holds",
                 "merge them by hand",
             ],
@@ -762,7 +792,7 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             move_to(SIBLING, &second()),
             1,
             vec![
-                "E_CRITERION_MISPLACED",
+                "E_CHECKLIST_ITEM_MISPLACED",
                 "Lists the matching items",
                 "0002-later.md",
             ],
@@ -779,9 +809,9 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
         ),
         (
             LATER.to_owned(),
-            json!({"move": {"to": SIBLING}}),
+            move_to(SIBLING, &json!([])),
             2,
-            vec!["E_CRITERIA_REQUEST", "'move' names no criterion"],
+            vec!["E_CHECKLIST_REQUEST", "'move' names no item"],
         ),
     ] {
         let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
@@ -811,7 +841,7 @@ fn a_follow_up_with_broken_frontmatter_is_named_and_kept(
 
         let output = pair
             .item
-            .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+            .update(&move_to(SIBLING, &json!([at("searching", 2)])), &[])?;
 
         assert_reported(&output, 1, &["to work/0002-later.md", problem])?;
         pair.assert_hold(ITEM, &follow_up)?;
@@ -820,14 +850,14 @@ fn a_follow_up_with_broken_frontmatter_is_named_and_kept(
 }
 
 #[test]
-fn a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it(
+fn an_item_out_of_place_is_named_as_the_unchanged_files_hold_it(
 ) -> Result<(), TestError> {
     for (section, moved, parts) in [
         (
             "- [ ] one\n- [ ] two\n\nProse.\n\n  - [x] three\n",
             3,
             [
-                "criterion \"3. [x] three\" of work/0001-search.md",
+                "item \"acceptance-criteria 3. [x] three\" of work/0001-search.md",
                 "in work/0002-later.md",
                 "indentation",
             ],
@@ -836,7 +866,7 @@ fn a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it(
             "Prose.\n1. [ ] one\n2. [ ] two\n",
             1,
             [
-                "criterion \"2. [ ] two\" of work/0001-search.md",
+                "item \"acceptance-criteria 2. [ ] two\" of work/0001-search.md",
                 "in work/0001-search.md",
                 "a missing blank line",
             ],
@@ -847,12 +877,12 @@ fn a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it(
 
         let output = pair
             .item
-            .update(&move_to(SIBLING, &json!([{"number": moved}])), &[])?;
+            .update(&move_to(SIBLING, &json!([at("acceptance-criteria", moved)])), &[])?;
 
         assert_reported(
             &output,
             1,
-            &[&["E_CRITERION_MISPLACED"], &parts[..]].concat(),
+            &[&["E_CHECKLIST_ITEM_MISPLACED"], &parts[..]].concat(),
         )?;
         pair.assert_hold(&source, LATER)?;
     }
@@ -867,7 +897,12 @@ fn a_listed_text_now_at_several_other_numbers_is_not_guessed(
 
     let output = item.update(
         &json!({
-            "tick": [{"number": 3, "text": "Same", "box": "unticked"}]
+            "tick": [{
+                "section": "acceptance-criteria",
+                "number": 3,
+                "text": "Same",
+                "box": "unticked"
+            }]
         }),
         &[],
     )?;
@@ -876,22 +911,29 @@ fn a_listed_text_now_at_several_other_numbers_is_not_guessed(
         &output,
         4,
         &[
-            "E_CRITERION_CHANGED",
-            "\"3. [ ] Same\" of work/0001-search.md",
+            "E_CHECKLIST_ITEM_CHANGED",
+            "\"acceptance-criteria 3. [ ] Same\" of work/0001-search.md",
             "no longer at that number",
-            "\n    1. [ ] Same\n    2. [x] Same\n",
+            "\n    acceptance-criteria 1. [ ] Same\n    \
+             acceptance-criteria 2. [x] Same\n",
             "preview again",
         ],
     )
 }
 
 #[test]
-fn two_moved_criteria_with_one_text_are_refused() -> Result<(), TestError> {
+fn two_moved_items_with_one_text_are_refused() -> Result<(), TestError> {
     let twins = "## Acceptance Criteria\n\n- [ ] Same\n- [ ] Same\n";
     let pair = Pair::holding(twins, SIBLING, LATER)?;
 
     let output = pair.item.update(
-        &move_to(SIBLING, &json!([{"number": 1}, {"number": 2}])),
+        &move_to(
+            SIBLING,
+            &json!([
+                at("acceptance-criteria", 1),
+                at("acceptance-criteria", 2)
+            ]),
+        ),
         &[],
     )?;
 
@@ -899,8 +941,8 @@ fn two_moved_criteria_with_one_text_are_refused() -> Result<(), TestError> {
         &output,
         4,
         &[
-            "E_CRITERION_DUPLICATE",
-            "criteria 1 and 2",
+            "E_CHECKLIST_ITEM_DUPLICATE",
+            "item 1 of acceptance-criteria and item 2 of",
             "0001-search.md",
         ],
     )?;
@@ -914,7 +956,7 @@ fn a_follow_up_that_is_no_file_is_refused_and_nothing_is_created(
         let item = Item::holding(ITEM)?;
 
         let output =
-            item.update(&move_to(absent, &json!([{"number": 2}])), &[])?;
+            item.update(&move_to(absent, &json!([at("searching", 2)])), &[])?;
 
         item.assert_refused(
             &output,
@@ -941,7 +983,7 @@ fn an_item_is_not_its_own_follow_up_however_it_is_spelt(
         "links/hard.md",
     ] {
         let output =
-            item.update(&move_to(same, &json!([{"number": 2}])), &[])?;
+            item.update(&move_to(same, &json!([at("searching", 2)])), &[])?;
 
         item.assert_refused(
             &output,
@@ -960,7 +1002,7 @@ fn a_source_that_cannot_be_read_is_reported_as_for_any_update(
 
     let output = pair
         .item
-        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+        .update(&move_to(SIBLING, &json!([at("searching", 2)])), &[])?;
 
     assert_reported(&output, 1, &["could not read work/0001-search.md"])?;
     assert_eq!(fs::read_to_string(&pair.follow_up)?, LATER);
@@ -970,13 +1012,13 @@ fn a_source_that_cannot_be_read_is_reported_as_for_any_update(
 #[test]
 fn a_symbolic_link_to_an_item_is_refused_and_its_file_named(
 ) -> Result<(), TestError> {
-    let second = json!([{"number": 2}]);
+    let second = json!([at("searching", 2)]);
     let work = |dir: &Path, name: &str| dir.join("work").join(name);
     for (file, link, request) in [
         (
             "0001-search.md",
             "0001-real.md",
-            json!({"tick": [{"number": 1}]}),
+            json!({"tick": [at("searching", 1)]}),
         ),
         ("0001-search.md", "0001-real.md", move_to(SIBLING, &second)),
         ("0002-later.md", "0002-real.md", move_to(SIBLING, &second)),
@@ -1011,13 +1053,13 @@ fn an_item_in_a_linked_directory_is_ticked() -> Result<(), TestError> {
     std::os::unix::fs::symlink(dir.join("work"), dir.join("linked"))?;
     fs::write(
         dir.join("request.json"),
-        json!({"tick": [{"number": 1}]}).to_string(),
+        json!({"tick": [at("searching", 1)]}).to_string(),
     )?;
 
     let output = item.work(&[
         "update",
         "linked/0001-search.md",
-        "--criteria",
+        "--checklists",
         "request.json",
     ])?;
 
@@ -1050,7 +1092,7 @@ fn a_source_that_cannot_be_written_leaves_both_items_as_they_were(
 fn an_interrupted_move_is_finished_by_following_its_message(
 ) -> Result<(), TestError> {
     let pair = Pair::holding(ITEM, SIBLING, &later_with_the_second())?;
-    let request = move_to(SIBLING, &json!([{"number": 2}]));
+    let request = move_to(SIBLING, &json!([at("searching", 2)]));
 
     let refused = pair.item.update(&request, &[])?;
 
@@ -1058,9 +1100,9 @@ fn an_interrupted_move_is_finished_by_following_its_message(
         &refused,
         4,
         &[
-            "E_CRITERION_DUPLICATE",
-            "delete criterion 2 from work/0002-later.md and run the move \
-             again",
+            "E_CHECKLIST_ITEM_DUPLICATE",
+            "delete item 2 of acceptance-criteria from work/0002-later.md \
+             and run the move again",
         ],
     )?;
     pair.assert_hold(ITEM, &later_with_the_second())?;
@@ -1076,14 +1118,15 @@ fn start_move(
     source: &str,
     follow_up: &str,
     request: &str,
+    moved: &Value,
 ) -> Result<Child, TestError> {
     let request_file = dir.join(request);
     fs::write(
         &request_file,
-        move_to(follow_up, &json!([{"number": 1}])).to_string(),
+        move_to(follow_up, &json!([moved])).to_string(),
     )?;
     Ok(Command::new(env!("CARGO_BIN_EXE_accelerator-work"))
-        .args(["update", source, "--criteria", request])
+        .args(["update", source, "--checklists", request])
         .current_dir(dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1102,8 +1145,13 @@ fn moved_after(
     let dir = pair.item.dir.path();
     let held = LockdirLock::new(dir.join("work"))
         .acquire(&LockName::ForFile(pair.follow_up.clone()))?;
-    let mut child =
-        start_move(dir, "work/0001-search.md", follow_up, "request.json")?;
+    let mut child = start_move(
+        dir,
+        "work/0001-search.md",
+        follow_up,
+        "request.json",
+        &at("searching", 1),
+    )?;
     let source_lock = dir.join("work/0001-search.md.lockdir");
     let started = Instant::now();
     while !source_lock.exists() {
@@ -1164,8 +1212,11 @@ fn two_opposite_moves_at_one_time_both_finish() -> Result<(), TestError> {
     let pair = Pair::holding(source, SIBLING, follow_up)?;
     let dir = pair.item.dir.path();
 
-    let forth = start_move(dir, "work/0001-search.md", SIBLING, "forth.json")?;
-    let back = start_move(dir, SIBLING, "work/0001-search.md", "back.json")?;
+    let first = at("acceptance-criteria", 1);
+    let forth =
+        start_move(dir, "work/0001-search.md", SIBLING, "forth.json", &first)?;
+    let back =
+        start_move(dir, SIBLING, "work/0001-search.md", "back.json", &first)?;
     let outputs = [forth.wait_with_output()?, back.wait_with_output()?];
 
     assert!(
@@ -1182,4 +1233,229 @@ fn two_opposite_moves_at_one_time_both_finish() -> Result<(), TestError> {
             "- [ ] stays in two\n- [ ] from one\n",
         ),
     )
+}
+
+#[test]
+fn entries_of_two_sections_go_from_the_listing_into_one_request(
+) -> Result<(), TestError> {
+    let item = Item::holding(ITEM)?;
+    let listed = item.listed()?;
+
+    let output = item.update(
+        &json!({"tick": [listed[4], listed[0]], "untick": [listed[2]]}),
+        &[],
+    )?;
+
+    item.assert_applied(
+        &output,
+        &ITEM
+            .replace("[ ] Agreed", "[x] Agreed")
+            .replace("[x] Lists", "[ ] Lists")
+            .replace("[ ] Searches by author", "[x] Searches by author"),
+    )
+}
+
+#[test]
+fn an_item_is_named_within_its_section_only() -> Result<(), TestError> {
+    for (reference, code, parts) in [
+        (
+            part_of("speed", "by title"),
+            1,
+            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "section 'speed'"],
+        ),
+        (
+            json!({
+                "section": "speed",
+                "number": 1,
+                "text": "Searches by title",
+                "box": "unticked"
+            }),
+            4,
+            vec!["E_CHECKLIST_ITEM_CHANGED", "speed 1. Is fast"],
+        ),
+        (
+            at("notes", 1),
+            1,
+            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "section 'notes'"],
+        ),
+    ] {
+        let item = Item::holding(ITEM)?;
+
+        let output = item.update(&json!({"tick": [reference]}), &[])?;
+
+        item.assert_refused(&output, code, &parts)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_section_that_a_reference_does_not_name_alone_is_refused(
+) -> Result<(), TestError> {
+    let item = Item::holding(
+        "# Search\n\n## One\n\n### Notes\n\n- [ ] a\n\n## Two\n\n### Notes\n",
+    )?;
+
+    let ambiguous = item.update(&json!({"tick": [at("notes", 1)]}), &[])?;
+    item.assert_refused(
+        &ambiguous,
+        1,
+        &[
+            "E_SECTION_AMBIGUOUS: 'notes' fits several sections of \
+             work/0001-search.md",
+            "\n    search/one/notes (line 5)\n    search/two/notes (line 11)\n",
+        ],
+    )?;
+    let missing = item.update(&json!({"tick": [at("three", 1)]}), &[])?;
+    item.assert_refused(
+        &missing,
+        1,
+        &[
+            "E_SECTION_NOT_FOUND: work/0001-search.md has no section 'three'",
+            "\n    search\n    one\n    one/notes\n    two\n    two/notes\n",
+        ],
+    )?;
+
+    let full =
+        item.update(&json!({"tick": [at("search/one/notes", 1)]}), &[])?;
+    item.assert_applied(&full, &item.content.replace("[ ]", "[x]"))
+}
+
+#[test]
+fn an_entry_with_no_section_or_a_null_one_is_refused() -> Result<(), TestError>
+{
+    let item = Item::holding("# ???\n\n- [ ] a\n")?;
+
+    let without = item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+    item.assert_refused(
+        &without,
+        2,
+        &["E_CHECKLIST_REQUEST", "'tick' entry 1: has no 'section'"],
+    )?;
+    let null = item.update(&json!({"tick": item.listed()?}), &[])?;
+    item.assert_refused(
+        &null,
+        2,
+        &[
+            "E_CHECKLIST_REQUEST",
+            "'section' is null",
+            "a heading with a name of its own",
+        ],
+    )
+}
+
+#[test]
+fn a_section_whose_heading_is_null_is_named_by_that_text(
+) -> Result<(), TestError> {
+    let content = "# Null\n\n- [ ] a\n";
+    let item = Item::holding(content)?;
+
+    let output = item.update(&json!({"tick": item.listed()?}), &[])?;
+
+    item.assert_applied(&output, &content.replace("[ ]", "[x]"))
+}
+
+#[test]
+fn a_target_that_the_follow_up_does_not_have_is_not_created(
+) -> Result<(), TestError> {
+    let follow_up = LATER.replace("## Acceptance Criteria", "## Parity");
+    let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([at("searching", 2)])), &[])?;
+
+    assert_reported(
+        &output,
+        1,
+        &[
+            "E_SECTION_NOT_FOUND: work/0002-later.md has no section \
+             'acceptance-criteria' to move to, and a move creates none",
+            "\n    later\n    parity\n    notes\n",
+        ],
+    )?;
+    pair.assert_hold(ITEM, &follow_up)?;
+    assert_eq!(fs::read_dir(pair.item.dir.path().join("work"))?.count(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_target_that_fits_two_sections_of_the_follow_up_is_refused(
+) -> Result<(), TestError> {
+    let follow_up = format!("{LATER}\n## Release\n\n### Acceptance Criteria\n");
+    let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([at("searching", 2)])), &[])?;
+
+    assert_reported(
+        &output,
+        1,
+        &[
+            "E_SECTION_AMBIGUOUS",
+            "sections of work/0002-later.md",
+            "\n    later/acceptance-criteria (line 8)\
+             \n    later/release/acceptance-criteria (line 18)\n",
+        ],
+    )?;
+    pair.assert_hold(ITEM, &follow_up)
+}
+
+#[test]
+fn items_of_two_sections_move_together() -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+
+    let output = pair.item.update(
+        &move_to(SIBLING, &json!([at("speed", 1), at("searching", 2)])),
+        &[],
+    )?;
+
+    pair.assert_moved(
+        &output,
+        &without_the_second().replace("- Is fast\n", ""),
+        &later_with_the_second()
+            .replace("  matching items\n", "  matching items\n- Is fast\n"),
+    )
+}
+
+#[test]
+fn a_move_that_would_make_a_heading_names_it() -> Result<(), TestError> {
+    let source = "## Search\n\nProse.\n- [ ] a\n---\n";
+    let pair = Pair::holding(source, SIBLING, LATER)?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([at("search", 1)])), &[])?;
+
+    assert_reported(
+        &output,
+        1,
+        &[
+            "E_CHECKLIST_ITEM_MISPLACED",
+            "work/0001-search.md would have a new heading \"Prose.\"",
+            "a blank line before a line such as `---`",
+        ],
+    )?;
+    pair.assert_hold(source, LATER)
+}
+
+#[test]
+fn the_words_of_acceptance_criteria_name_no_command_and_no_option(
+) -> Result<(), TestError> {
+    let item = Item::holding(ITEM)?;
+
+    for arguments in [
+        ["criteria", "work/0001-search.md"].as_slice(),
+        &[
+            "update",
+            "work/0001-search.md",
+            "--criteria",
+            "request.json",
+        ],
+    ] {
+        let output = item.work(arguments)?;
+
+        item.assert_refused(&output, 2, &["error: un"])?;
+    }
+    Ok(())
 }

@@ -82,35 +82,57 @@ fn section_refusal(
     item: &Path,
     document: &str,
 ) -> Refusal {
-    let item = item.display();
     match problem {
-        SectionProblem::NotFound { known } if known.is_empty() => {
-            failed(&format!(
-                "E_SECTION_NOT_FOUND: {item} has no section '{reference}', \
-                 and no heading that names one. Add a heading above the list."
-            ))
+        SectionProblem::NotFound { known } => {
+            section_not_found(reference, item, known)
         }
-        SectionProblem::NotFound { known } => failed(&format!(
-            "E_SECTION_NOT_FOUND: {item} has no section '{reference}'. Use \
-             one of the references it has:{}",
-            indented(known)
-        )),
         SectionProblem::Ambiguous { candidates } => {
-            let lines = candidates.iter().map(|candidate| {
-                let line = line_at(document, candidate.starts_at);
-                format!("{} (line {line})", candidate.reference)
-            });
-            failed(&format!(
-                "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of \
-                 {item}:{}\n{}",
-                indented(lines),
-                remedy_for(candidates)
-            ))
+            section_ambiguous(reference, item, document, candidates)
         }
     }
 }
 
-fn indented<Line: ToString>(lines: impl IntoIterator<Item = Line>) -> String {
+pub fn section_not_found(
+    reference: &str,
+    item: &Path,
+    known: &[SectionReference],
+) -> Refusal {
+    let item = item.display();
+    if known.is_empty() {
+        return failed(&format!(
+            "E_SECTION_NOT_FOUND: {item} has no section '{reference}', and \
+             no heading that names one. Add a heading above the list."
+        ));
+    }
+    failed(&format!(
+        "E_SECTION_NOT_FOUND: {item} has no section '{reference}'. Use one \
+         of the references it has:{}",
+        indented(known)
+    ))
+}
+
+/// `document` is the text of `item`, in which the lines are counted.
+pub fn section_ambiguous(
+    reference: &str,
+    item: &Path,
+    document: &str,
+    candidates: &[SectionCandidate],
+) -> Refusal {
+    let lines = candidates.iter().map(|candidate| {
+        let line = line_at(document, candidate.starts_at);
+        format!("{} (line {line})", candidate.reference)
+    });
+    failed(&format!(
+        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n{}",
+        item.display(),
+        indented(lines),
+        remedy_for(candidates)
+    ))
+}
+
+pub fn indented<Line: ToString>(
+    lines: impl IntoIterator<Item = Line>,
+) -> String {
     lines
         .into_iter()
         .flat_map(|line| ["\n    ".to_owned(), line.to_string()])

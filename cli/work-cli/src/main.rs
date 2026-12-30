@@ -4,14 +4,14 @@
 mod batch_journal;
 mod batch_manifest;
 mod bounded_roots;
+mod checklist_refusals;
+mod checklist_request;
 mod checklists;
 mod cli;
 mod config;
 mod corpus_trust;
 mod create;
 mod create_batch;
-mod criteria;
-mod criteria_request;
 mod diff;
 mod distinct_keys;
 mod exit_codes;
@@ -212,15 +212,7 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
 }
 
 fn run_checklists(path: &Path, section: Option<&str>) -> ExitCode {
-    print_listing(checklists::list(path, section))
-}
-
-fn run_criteria(path: &Path) -> ExitCode {
-    print_listing(criteria::list(path))
-}
-
-fn print_listing(listing: Result<String, refusal::Refusal>) -> ExitCode {
-    match listing {
+    match checklists::list(path, section) {
         Ok(listing) => {
             println!("{listing}");
             ExitCode::SUCCESS
@@ -510,7 +502,6 @@ fn main() -> ExitCode {
         Command::Checklists { path, section } => {
             run_checklists(&path, section.as_deref())
         }
-        Command::Criteria { path } => run_criteria(&path),
         Command::Diff { local, remote } => run_diff(&local, &remote),
         Command::Create(args) => run_create(*args),
         Command::CreateBatch(args) => run_create_batch(&args),

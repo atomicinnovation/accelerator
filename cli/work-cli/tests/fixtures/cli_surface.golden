@@ -1,5 +1,5 @@
 === accelerator-work --help ===
-The `accelerator-work` command-line surface: work-item lifecycle primitives (`create`, `create-batch`, `show`, `checklists`, `criteria`, `resolve`, `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used by the skills that orchestrate them
+The `accelerator-work` command-line surface: work-item lifecycle primitives (`create`, `create-batch`, `show`, `checklists`, `resolve`, `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used by the skills that orchestrate them
 
 Usage: accelerator-work <COMMAND>
 
@@ -8,11 +8,10 @@ Commands:
   template-hints    Print the work-item template's hint values for a frontmatter field (e.g. `kind`, `status`, `priority`), one per line. Always exits 0
   show              Print a work item: the whole file, or a single frontmatter field
   checklists        List the checklists of a work item as JSON: each section with check boxes, its reference and its items. Read-only
-  criteria          List a work item's acceptance criteria as JSON, each with its number, text and box. Read-only
   diff              Show a per-section diff between two work-item-shaped files, for conflict-resolution review. `local` is the `-` side, `remote` is the `+` side
   create            Atomically create a new work item under the configured pattern, allocating its own ID unless `--id` names it
   create-batch      Create every item a JSON manifest describes, parents first, each as `create` would, linking each child's `parent` to the ID its parent took
-  update            Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move its acceptance criteria
+  update            Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move the items of its checklists
   link-external-id  Write an already-created remote id into a local draft's `external_id` frontmatter field (upsert)
   id                Work-item IDs: canonicalise an existing item's ID, see the IDs allocation would give next, or check an ID for a new item
   list              List work items from the configured directory, filtered and rendered as a table — or as a parent/child tree with `--hierarchy`. Carries a sync-status column when `work.integration` names a tracker. Read-only: never writes a file and never contacts the remote to mutate it
@@ -65,7 +64,7 @@ Prints an array of `{"section": …, "headings": […], "items": […]}` objects
 
 `section` is the reference: the heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`. It is `null` for a section that no reference names alone, until it has a heading with a name of its own. `headings` has the texts of the headings, the outermost first.
 
-Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. A box in a nested list is part of the item around it and has no entry.
+Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. A box in a nested list is part of the item around it and has no entry. `work update --checklists` takes these objects as they are printed.
 
 Usage: accelerator-work checklists [OPTIONS] <PATH>
 
@@ -77,21 +76,6 @@ Options:
       --section <REFERENCE>
           List only the section with this reference, also when it has no check box. A longer reference than needed is accepted
 
-  -h, --help
-          Print help (see a summary with '-h')
-
-=== accelerator-work criteria --help ===
-List a work item's acceptance criteria as JSON, each with its number, text and box. Read-only.
-
-Prints an array of `{"box": …, "number": …, "text": …}` objects, with `box` one of `"ticked"`, `"unticked"` or `null` for a criterion without one. `work update --criteria` takes these objects as they are printed.
-
-Usage: accelerator-work criteria <PATH>
-
-Arguments:
-  <PATH>
-          The work-item file to read
-
-Options:
   -h, --help
           Print help (see a summary with '-h')
 
@@ -163,7 +147,7 @@ Options:
           Print help (see a summary with '-h')
 
 === accelerator-work update --help ===
-Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move its acceptance criteria
+Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move the items of its checklists
 
 Usage: accelerator-work update [OPTIONS] <PATH>
 
@@ -187,41 +171,55 @@ Options:
       --remove <REMOVES>
           A `KEY=VALUE` pair removing `VALUE` from list-typed field `KEY`; repeatable
 
-      --criteria <FILE>
-          A JSON file naming the acceptance criteria to tick, to untick and to
-          move to a follow-up item.
+      --checklists <FILE>
+          A JSON file naming the checklist items to tick, to untick and to move
+          to a follow-up item.
           Applied together with the field changes, or not at all:
           
             {
               "tick": [
-                {"box": "unticked", "number": 1, "text": "Given `a`, …"}
+                {
+                  "box": "unticked",
+                  "number": 1,
+                  "section": "acceptance-criteria",
+                  "text": "Given `a`, …"
+                }
               ],
-              "untick": [{"number": 3}, {"matching": "part of its text"}],
+              "untick": [
+                {"number": 3, "section": "acceptance-criteria"},
+                {"matching": "part of its text", "section": "release/checks"}
+              ],
               "move": {
-                "to": "meta/work/drafts/draft-k7mq3x-later.md",
-                "criteria": [{"number": 4}]
+                "to": {
+                  "path": "meta/work/drafts/draft-k7mq3x-later.md",
+                  "section": "acceptance-criteria"
+                },
+                "items": [{"number": 4, "section": "acceptance-criteria"}]
               }
             }
           
-          Each entry names one criterion in one of three ways:
+          Each entry has the `section` that `work checklists` gives, and names
+          one item of it in one of three ways:
           
-            number, text and box  as `work criteria` listed it; refused when its
-                                  text is gone, its box has changed, or several
-                                  criteria have its text and none its number
-            number                the criterion at that place in the file now
-            matching              the only one whose text contains this part
+            number, text and box  as `work checklists` listed it; refused when
+                                  its text is gone from the section, its box has
+                                  changed, or several items have its text and
+                                  none its number
+            number                the item at that place in the section now
+            matching              the only one of the section whose text contains
+                                  this part
           
           `tick`, `untick` and `move` may each be left out; `move` needs both of
-          its keys. A criterion already in the wanted state is left as it is. A
+          its keys. An item already in the wanted state is left as it is. A
           refusal changes nothing and names its cause; one that begins with an
           `E_` code names its remedy too (see `exit_codes`). Cannot be used with
-          `--push`: push the item afterwards.
+          `--push`: push the work item afterwards.
           
-          A moved criterion goes with its box and every line it holds to the end
-          of the follow-up's `## Acceptance Criteria`. `to` is an existing work
-          item, and a relative path starts at the working directory. A failed
-          move is undone. If it is cut short or cannot be undone, a criterion can
-          be left in both files, but the move never takes it from both; the
+          A moved item goes with its box and every line it holds after the last
+          item of the section that `to` names, which must exist. `path` is an
+          existing work item, and a relative one starts at the working directory.
+          A failed move is undone. If it is cut short or cannot be undone, an item
+          can be left in both files, but the move never takes it from both; the
           message, or that of the next attempt, says what each file holds.
           
           Neither file may be named by a symbolic link to it. A link to its

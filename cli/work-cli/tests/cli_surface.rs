@@ -14,7 +14,6 @@ const SUBCOMMANDS: &[&[&str]] = &[
     &["template-hints"],
     &["show"],
     &["checklists"],
-    &["criteria"],
     &["diff"],
     &["create"],
     &["create-batch"],
