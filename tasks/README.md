@@ -984,11 +984,21 @@ cache. Count any new job that builds or signs what we ship as a release job,
 in `RELEASE_BUILDING_JOB_KEYS`. When the version of `mise-action` or
 `rust-cache` changes, check again what it restores.
 
-If a download fails, mise retries it three times; the download of mise itself
-is tried once. If the install still fails, nothing has been signed or
-published. The next push to `main` makes a new prerelease. For a stable
-release, re-run the failed job. A re-run uses the files of its own commit, so
-it helps only when a download failed.
+`assemble-runtime` is the exception. It builds the driver and browser archives
+that the release jobs sign, but it keeps the shared tools cache and is not in
+that list. This is safe because both release jobs check its archives against
+`pins.toml` before they sign anything.
+
+If a download fails in the "Install dependencies" step, mise retries it three
+times; the download of mise itself is tried once. If that step still fails, the
+job has signed and published nothing. The next push to `main` makes a new
+prerelease. For a stable release, re-run the failed job. A re-run uses the files
+of its own commit, so it helps only when a download failed.
+
+This advice is for that step only. `release` downloads again after "Finalise
+stable release", when the stable release is already public. If it fails there,
+do not re-run it: see "If a prepare-time check refuses" in
+[`RELEASING.md`](../RELEASING.md#if-a-prepare-time-check-refuses).
 
 To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
 entries on `main` by hand. The next build is then cold.
@@ -1014,6 +1024,8 @@ hand:
 
 1. Download the Linux archive, which serves both Linux platforms, and the
    macOS archive, which serves both macOS ones, each with its `.minisig` file.
+   The macOS archive of 0.12 holds an ARM program only. An Intel Mac installs
+   it but cannot run it, so do the next step on another machine.
 2. Check both signatures with the `minisign` you already have and this key,
    which signed 0.12:
    `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`. If they need
