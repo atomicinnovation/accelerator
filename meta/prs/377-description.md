@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1095", "work-item:PP-1049", "work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/377"
 pr_number: 377
 tags: ["build-system", "baseline-coverage", "measurement"]
-revision: "7d15040d8b4934d707ab01c95f480a03b2647afb"
+revision: "311dfc6f2ab6c09a0c180db89eb02429493df568"
 repository: "accelerator"
-last_updated: "2026-12-30T02:57:54+00:00"
+last_updated: "2026-12-30T09:42:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -47,7 +47,7 @@ No verdict changes today: every record in the ledger is of a pytest test.
 - **The judge takes the layouts as an argument.** `judge_coverage` and `judge_named_commits` gain `test_layouts`, and `test_file_of` is gone. `--removed` and `--renamed` arguments are still not held to this rule.
 - **A stricter read-only guard.** The history adapters' test now requires every jj read, except the comparison with the working copy, to pass `--ignore-working-copy`.
 - **Docs.** `tasks/README.md` describes each layout, each rejection and the limits of the Rust search.
-- **Work item, research, plan, reviews and validation** for PP-1110 under `meta/`. The Linear sync record is not part of this PR; a later PR updates it for all open PRs together.
+- **Work item, research, plan, reviews and validation** for PP-1110 under `meta/`. The Linear sync record gains PP-1110's entry and changes no other.
 
 ## Context
 
@@ -60,14 +60,15 @@ No verdict changes today: every record in the ledger is of a pytest test.
 
 ## Testing
 
-After the review changes:
+On the rebased branch, after the review changes:
 
-- [x] `mise run test:unit:tasks`: 13,395 passed, 1 skipped
+- [x] The bare `mise run` exits 0. Its `test:unit:tasks` lane, which holds all of this PR's tests: 13,490 passed, 1 skipped
 - [x] `mise run fix && mise run check` exits 0
+
+After the review changes, but before the last rebase:
+
 - [x] `mise run measure:check-coverage` over the three runs PP-1095 used (`52288254054/1`, `52295065038/3`, `52339719958/1`) exits 0, with nothing missing and the 7 recorded renames accepted
 - [x] A one-off script looked up every nextest and libtest reference in the committed inventory at the baseline commit. All 19,467 find a file that holds the test's name, so the name check refuses none of them
-
-The bare `mise run` last exited 0 before the rebase and the review changes.
 
 The rule's accept and reject paths for each new layout are tested over real jj and git repositories.
 
