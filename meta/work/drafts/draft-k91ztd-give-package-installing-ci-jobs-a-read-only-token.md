@@ -28,18 +28,19 @@ packages while holding a job token (the run's built-in `GITHUB_TOKEN`) that
 can write to almost everything in the repository. They declare no
 `permissions:`, so they get the repository's default, which is `write`. Each
 gets `contents: read`, and a test fails when any job that installs packages
-declares no permissions.
+is left with the repository's default permissions.
 
 ## Context
 
-On 2026-12-30 (UTC) the user decided to narrow three jobs that declare no
-permissions: `check-build-system`, `check-docs` and `check-measure-harness`.
+On 2026-12-30 (UTC) the maintainer, Toby Clemson, decided to narrow three
+jobs that declare no permissions: `check-build-system`, `check-docs` and
+`check-measure-harness`.
 They only read the code, but a compromised package in one of them could use
 the token to push code, change releases or alter pull requests.
 
 Reading every workflow file found two more jobs in the same state,
-`check-supply-chain` and `check-visualiser-frontend`. The guard the user
-asked for would fail on them, so they belong here too.
+`check-supply-chain` and `check-visualiser-frontend`. The guard the
+maintainer asked for would fail on them, so they belong here too.
 
 | Job without `permissions:` | Installs packages | In this item |
 | --- | --- | --- |
@@ -73,7 +74,8 @@ The logs of `main` run 52667541532 (2026-12-30) confirm the default: the
 
 Out of scope:
 
-- The repository's default token permission, which only the user can change.
+- The repository's default token permission, which only the
+  maintainer can change.
 - `approve-release`, which installs nothing.
 - The breadth of permissions other jobs already declare.
 
@@ -96,10 +98,15 @@ Out of scope:
       Permissions" group in each log lists only `Contents: read` and
       `Metadata: read`, which GitHub always adds.
 - [ ] Given the first push run on `main` after the merge, when the logs of
-      both `check-measure-harness` jobs are read, then that group lists only
-      the same two permissions, and no step fails with a 401, a 403 or
-      "Resource not accessible by integration". The job runs only on pushes
-      and may fail without failing the run, so its log has to be read.
+      `check-measure-harness` on `ubuntu-latest` and on `macos-latest` are
+      read, then each reaches its "Run the measurement harness smoke check"
+      step, its permissions group lists only the same two permissions, and
+      no step fails with a 401, a 403 or "Resource not accessible by
+      integration". If either stops earlier, the check is repeated on the
+      next push run. The job runs only on pushes and may fail without
+      failing the run, so its logs have to be read.
+- [ ] Given the change's diff, when `.github/workflows` is read, then the
+      only differences are the `permissions:` blocks added to the five jobs.
 - [ ] Given the change, when `mise run` runs locally, then it exits 0.
 
 ## Open Questions
@@ -113,7 +120,7 @@ None that block the work.
 
 ## Assumptions
 
-- The user's decision to protect jobs that install packages extends to the
+- The maintainer's decision to protect jobs that install packages extends to the
   two further jobs, because the guard cannot pass without them.
 
 ## Technical Notes
@@ -161,4 +168,6 @@ workflows do not change.
 
 ## References
 
-- Related: PP-1066, PP-1067
+- Related: PP-1066, which gave mise the job token in every workflow and
+  withdraws mise's copy of it off `main`
+- Related: PP-1067, follow-ups to PP-1066 on confining the job token
