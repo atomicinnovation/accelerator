@@ -195,7 +195,7 @@ with a module constant
 `SPACED = "test_lane.py::test_a_failing_test[1.2.3 - 1.4.0]"`:
 
 ```python
-    def test_a_summary_line_without_a_message_names_the_whole_node_id(
+    def test_a_failure_without_a_message_is_named_by_its_whole_node_id(
         self,
     ):
         assert (

@@ -489,7 +489,7 @@ class TestTheFirstFailingTest:
     ):
         assert first_failing_test(runner, runner_output(fixture)) == test
 
-    def test_a_summary_line_without_a_message_names_the_whole_node_id(self):
+    def test_a_failure_without_a_message_is_named_by_its_whole_node_id(self):
         assert (
             first_failing_test(
                 RunnerFormat.PYTEST_VERBOSE,
