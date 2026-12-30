@@ -7,7 +7,7 @@ title: "Name each asset the prerelease scan checks and cover the visualiser serv
 date: "2026-12-28T18:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
@@ -20,7 +20,7 @@ schema_version: 1
 # PP-1096: Name each asset the prerelease scan checks and cover the visualiser servers
 
 **Kind**: Task
-**Status**: Ready
+**Status**: In Progress
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -70,13 +70,16 @@ servers. Once the servers are scanned, the scan covers 52 binaries.
 
 ## Acceptance Criteria
 
-- [ ] Given a prerelease whose binaries are clean, when `prerelease:prepare`
+- [x] Given a prerelease whose binaries are clean, when `prerelease:prepare`
       runs, then its log has one line for each binary scanned, 52 at today's
       counts (48 CLI binaries and 4 visualiser servers), giving the staged file
       name, such as `accelerator-visualiser-darwin-arm64`, and its triple. Unit
       tests show the lines from both cross-compile tasks, and that each is
       flushed when printed.
-- [ ] Given a visualiser server file that carries the test-loopback marker, when
+      - 2026-12-30: met by the two `names_each` tests in
+        `tests/unit/tasks/test_build.py`, which run both tasks over all 52 names.
+        A real prepare log is read under the third criterion.
+- [x] Given a visualiser server file that carries the test-loopback marker, when
       `server_cross_compile` runs over it, then the task fails with an error
       that names that server, and the file is not staged. A unit test shows it.
       - 2026-12-29: the user decided (D7, option A, on the research's open
@@ -92,13 +95,13 @@ servers. Once the servers are scanned, the scan covers 52 binaries.
         `browser` archives are out of scope, because they hold third-party
         binaries that are pinned by digest. The 4 `accelerator-verify` shims
         ship inside the plugin, not as release assets.
-- [ ] Given the release's upload set and the names in the scan's lines from both
+- [x] Given the release's upload set and the names in the scan's lines from both
       cross-compile tasks, when any unarchived binary in the upload set is
       missing from the scanned set, then a unit test fails and names that binary.
       - 2026-12-30: the user decided (D17, option A, on Q3 from this item's first
         review) to add this criterion and its test, so that a binary attached
         later cannot go unscanned unnoticed.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
