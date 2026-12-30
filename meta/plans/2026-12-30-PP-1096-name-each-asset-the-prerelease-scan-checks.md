@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
 revision: "aeed79375b76f25dbe17f9ff0a6543466dcc6739"
 repository: "accelerator"
-last_updated: "2026-12-30T00:12:23+00:00"
+last_updated: "2026-12-30T00:19:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -109,13 +109,13 @@ Checked against the code at `aeed7937`:
   buffered before it. The tests below read the pipe at the moment each
   binary is staged.
 - `cli_binary_path` and `subbinary_asset_path` bind `RELEASE_STAGING` as a
-  default argument (`tasks/shared/paths.py:119-135`). Patching
-  `tb.RELEASE_STAGING` alone lets an unstubbed copy write into the real
-  `dist/release/`. A test that copies must patch both functions.
-- The code and tests below were run together as a prototype, then removed.
-  With them, `test_build.py` and `mise run build-system:check` pass. Against
-  today's code each new test fails, and without `flush=True` both naming
-  tests fail.
+  default argument (`tasks/shared/paths.py:119-135`), so patching
+  `tb.RELEASE_STAGING` alone would let an unstubbed copy write into the real
+  `dist/release/`. Both loops therefore pass the directory explicitly.
+- The code and tests below, Phase 3's included, were run together as a
+  prototype, then removed. With them, `test_build.py` and
+  `mise run build-system:check` pass. Each red state described for
+  `test_build.py` was seen. The document edits were not prototyped.
 
 ## Decisions Taken Outside This Plan
 
@@ -150,10 +150,10 @@ nothing else depends on it.
 
 ## Implementation Approach
 
-One helper, `_scan_release_binary`, runs the scan on a built file, gives a
-refusal the staged name, and prints the line on a pass. Both staging loops
-call it just before the copy. Each phase is red, green, refactor. No planned
-code carries a comment.
+One helper, `_stage_release_binary`, scans a built file, gives a refusal the
+staged name, prints the line on a pass, and copies the file into place. Both
+staging loops stage through it, so neither can stage a file without scanning
+it. Each phase is red, green, refactor. No planned code carries a comment.
 
 ### Documents this plan reads or changes
 
@@ -165,7 +165,7 @@ code carries a comment.
 | this file | plan | boxes and decision log kept current |
 | `RELEASING.md` | maintainer's runbook (how-to, with reference tables) | changed in Phase 2 |
 | `tasks/README.md` | build-system reference | changed in Phase 2 |
-| three docstrings in `tasks/build.py` | code reference | changed in Phases 1 and 2 |
+| three docstrings in `tasks/build.py`, one description in `mise.toml` | code reference | changed in Phases 1 and 2 |
 
 ---
 
@@ -182,8 +182,7 @@ its refusals give the staged name. What it scans does not change.
 
 **File**: `tests/unit/tasks/test_build.py`
 **Changes**: split the pipe out of `_delivered_through_a_pipe`, so that a test
-can read it while a task runs. Import `Iterator`, `contextmanager` and
-`functools.partial`.
+can read it while a task runs. Import `Iterator` and `contextmanager`.
 
 ```python
 @contextmanager
@@ -205,9 +204,8 @@ def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
 #### 2. Failing tests
 
 **File**: `tests/unit/tasks/test_build.py`
-**Changes**: add these after `TestCompilingBuilds`. Import `cli_binary_path`
-and `subbinary_asset_path` from `tasks.shared.paths`. Write one test at a
-time: see it fail, then make it pass.
+**Changes**: add these after `TestCompilingBuilds`. Write one test at a time:
+see it fail, then make it pass.
 
 ```python
 def _last_line_delivered_before_each_staging(
@@ -216,7 +214,7 @@ def _last_line_delivered_before_each_staging(
     delivered = []
     with _piped_stdout() as pipe:
 
-        def record(_built: Path, asset: Path) -> None:
+        def record(_source: Path, asset: Path) -> None:
             lines = pipe.getvalue().decode().splitlines()
             delivered.append((asset.name, lines[-1] if lines else ""))
 
@@ -232,7 +230,9 @@ def _pass_line(asset: str, triple: str) -> str:
 _MARKER = b"\0ACCELERATOR_ANY_TEST_LOOPBACK_MARKER\0"
 
 
-def _built(target: Path, triple: str, name: str, contents: bytes = b"") -> None:
+def _write_release_binary(
+    target: Path, triple: str, name: str, *, contents: bytes = b""
+) -> None:
     magic = b"\xcf\xfa\xed\xfe" if "darwin" in triple else b"\x7fELF"
     binary = target / triple / "release" / name
     binary.parent.mkdir(parents=True, exist_ok=True)
@@ -244,14 +244,6 @@ def staging(monkeypatch, tmp_path) -> Path:
     directory = tmp_path / "staging"
     monkeypatch.setattr(tb, "raise_descriptor_limit", lambda: None)
     monkeypatch.setattr(tb, "RELEASE_STAGING", directory)
-    monkeypatch.setattr(
-        tb, "cli_binary_path", partial(cli_binary_path, staging_dir=directory)
-    )
-    monkeypatch.setattr(
-        tb,
-        "subbinary_asset_path",
-        partial(subbinary_asset_path, staging_dir=directory),
-    )
     return directory
 
 
@@ -273,10 +265,13 @@ class TestScanningReleaseBinaries:
         self, cargo, staging, monkeypatch, tmp_path, capsys
     ):
         triple, platform = TARGETS[0]
+        target = tmp_path / "target"
         monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
         for name in tb._CLI_RELEASE_BINARIES:
-            _built(tmp_path / "target", triple, name)
-        _built(tmp_path / "target", triple, "accelerator-linear", _MARKER)
+            _write_release_binary(target, triple, name)
+        _write_release_binary(
+            target, triple, "accelerator-linear", contents=_MARKER
+        )
         refused = f"accelerator-linear-{platform}"
 
         with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
@@ -286,8 +281,10 @@ class TestScanningReleaseBinaries:
         assert refused not in capsys.readouterr().out
 ```
 
-Expected failures today: the first test finds an empty line before every
-staging. The second finds an error that begins with the built path.
+Expected failures today: the first test finds an empty line before each
+staging on the first triple, and the previous triple's canary line before each
+staging on the other three. The second finds an error that begins with the
+built path.
 
 #### 3. The helper and the CLI loop
 
@@ -295,7 +292,7 @@ staging. The second finds an error that begins with the built path.
 **Changes**: add the helper after `_assert_no_test_loopback`.
 
 ```python
-def _scan_release_binary(built: Path, asset: Path, triple: str) -> None:
+def _stage_release_binary(built: Path, asset: Path, triple: str) -> None:
     try:
         _assert_no_test_loopback(built)
     except RuntimeError as refusal:
@@ -304,29 +301,35 @@ def _scan_release_binary(built: Path, asset: Path, triple: str) -> None:
         f"test-loopback scan: {asset.name} ({triple}) carries no marker",
         flush=True,
     )
+    shutil.copy2(built, asset)
 ```
 
-The staging loop in `cli_cross_compile` becomes:
+The staging loop in `cli_cross_compile` becomes as below. The static-linking
+check moves ahead of the scan, so nothing can refuse a binary after its line
+is printed.
 
 ```python
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name
-            asset = cli_binary_path(name, platform)
             _assert_magic_bytes(src, triple)
-            _scan_release_binary(src, asset, triple)
             if "musl" in triple:
                 _assert_static_elf(src)
-            shutil.copy2(src, asset)
+            asset = cli_binary_path(name, platform, RELEASE_STAGING)
+            _stage_release_binary(src, asset, triple)
 ```
 
-#### 4. The CLI task's docstring
+#### 4. The CLI task's docstring and description
 
-**File**: `tasks/build.py`
-**Changes**: `cli_cross_compile`'s second paragraph becomes:
+**Files**: `tasks/build.py`, `mise.toml`
+**Changes**: `cli_cross_compile`'s docstring becomes the text below, and the
+`build:cli:cross-compile` description says "Cross-compile the cli release
+binaries" in place of "the cli launcher + verify shim".
 
 ```text
+    Cross-compile the cli release binaries for all four targets.
+
     Stages each `_CLI_RELEASE_BINARIES` name into dist/release/ after
-    magic-byte, test-loopback and (musl) static-linking assertions, and
+    magic-byte, (musl) static-linking and test-loopback assertions, and
     prints one line naming each binary the test-loopback scan passes.
     On each triple it also proves the test-loopback scan sees the marker in
     a canary cross-compiled with test-loopback, staging nothing from it.
@@ -395,8 +398,10 @@ documents change in the same phase, because their claims become true with it.
     ):
         monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
         for triple, _ in TARGETS:
-            _built(tmp_path, triple, "accelerator-visualiser")
-        _built(tmp_path, marked_triple, "accelerator-visualiser", _MARKER)
+            _write_release_binary(tmp_path, triple, "accelerator-visualiser")
+        _write_release_binary(
+            tmp_path, marked_triple, "accelerator-visualiser", contents=_MARKER
+        )
         refused = f"accelerator-visualiser-{platform}"
 
         with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
@@ -409,7 +414,47 @@ documents change in the same phase, because their claims become true with it.
 Expected failures after Phase 1: an empty line before every staging, and
 `DID NOT RAISE` on all four platforms.
 
-#### 2. The server loop
+#### 2. Tests that hold the loop's existing behaviour
+
+**File**: `tests/unit/tasks/test_build.py`
+**Changes**: add to `TestScanningReleaseBinaries` before the loop changes.
+They pass at once, because they pin what the edit must keep: the
+insecure-bypass check, and that the second build of the server is never
+staged over the first.
+
+```python
+    def test_the_server_cross_compile_refuses_a_server_with_the_e2e_bypass(
+        self, cargo, staging, monkeypatch, tmp_path
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_release_binary(
+            tmp_path,
+            triple,
+            "accelerator-visualiser",
+            contents=b"\0ACCELERATOR_VISUALISER_E2E_INSECURE\0",
+        )
+
+        with pytest.raises(RuntimeError, match="E2E_INSECURE"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / f"accelerator-visualiser-{platform}").exists()
+
+    def test_the_cross_compiles_stage_no_binary_twice(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        staged = []
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        assert sorted(staged) == sorted(set(staged))
+```
+
+#### 3. The server loop
 
 **File**: `tasks/build.py`
 **Changes**: the end of the loop in `server_cross_compile` becomes:
@@ -417,40 +462,45 @@ Expected failures after Phase 1: an empty line before every staging, and
 ```python
         _assert_magic_bytes(src, triple)
         _assert_no_e2e_insecure(src)
-        asset = subbinary_asset_path("visualiser", platform)
-        _scan_release_binary(src, asset, triple)
-        shutil.copy2(src, asset)
+        asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
+        _stage_release_binary(src, asset, triple)
 ```
 
-#### 3. Docstrings
+#### 4. Docstrings
 
 **File**: `tasks/build.py`
 
 - `_assert_no_test_loopback`: its last sentence becomes "Without the feature
-  this is a no-op. Both cross-compile tasks run it on every binary they
-  stage, so a binary that takes the seam is covered once either task stages
-  it."
+  this is a no-op." The clause about `_CLI_RELEASE_BINARIES` goes, because
+  coverage is described in `tasks/README.md`.
 - `server_cross_compile`: its second paragraph ends "after asserting the
   artifact carries neither the dev-frontend insecure-bypass symbol nor a
   test-loopback marker. Prints one line naming each server the test-loopback
   scan passes."
 
-#### 4. The maintainer's runbook
+#### 5. The maintainer's runbook
 
 **File**: `RELEASING.md`
 
-- `prerelease_prepare` step 5: after "via `cargo zigbuild`", say that it
-  scans each binary for the test-loopback marker before staging it and
-  prints the staged name of each one that passes. The canary clause stays.
-- "If a prepare-time check refuses": "the scan of every shipped artefact"
-  becomes "the scan of every binary we build and ship, the visualiser
-  servers included". The third-party archives are not scanned, so "every
-  shipped artefact" would still be untrue.
-- After that sentence, add: "Its refusal begins with the staged file name
-  and says the artifact contains a `TEST_LOOPBACK_MARKER`. That binary was
-  built with the test feature: fix the build, and never remove the scan."
+- `prerelease_prepare` step 5: "the visualiser + cli launcher" becomes "the
+  visualiser server and the cli release binaries". Say that it scans each for
+  the test-loopback marker before staging it, and prints the staged name of
+  each one that passes. The canary clause stays.
+- "If a prepare-time check refuses": before "Re-run the refusing job once",
+  add a paragraph for the exception:
 
-#### 5. The build-system reference
+  > A refusal that begins with a staged file name and says the artifact
+  > contains a `TEST_LOOPBACK_MARKER` is different: do not re-run the job, and
+  > never remove the scan. The binary holds the marker's bytes. Either it was
+  > built with the `test-loopback` feature or, for a binary without that
+  > feature, such as the visualiser server, the seam or its marker text has
+  > reached it. Find the source and remove it.
+
+- In the same section, "the scan of every shipped artefact" becomes "the scan
+  of every unarchived binary a release attaches, the visualiser servers
+  included".
+
+#### 6. The build-system reference and its guard
 
 **File**: `tasks/README.md`
 
@@ -461,17 +511,25 @@ Expected failures after Phase 1: an empty line before every staging, and
   show the example line from Desired End State.
 - Add a paragraph on coverage:
   - Together the tasks scan every unarchived binary a release attaches, and
-    the `accelerator-verify` shims.
-  - The third-party `driver` and `browser` archives are not scanned. They are
-    pinned by digest.
+    the `accelerator-verify` shims they build. Those shims are not attached.
+    The plugin ships the copies in `bin/`, which `build:vendor-verify-shims`
+    refreshes from the staged ones on demand.
+  - The debug archives are not scanned separately: each wraps a staged server
+    that was. The third-party `driver` and `browser` archives are not scanned.
+    They are pinned by digest.
   - The server is scanned in its own task because the CLI workspace build
     compiles it again, into the same path, after the shipped copy is staged.
   - The server has no `test-loopback` feature. The scan would catch a marker
     if it ever took the seam.
-- "Registering a dispatched sub-binary", step 8: a crate that needs its own
-  staging task also owes a `_scan_release_binary` call, beside
-  `_assert_static_elf`. Keep every name that `test_registration_docs.py`
-  looks for.
+- "Registering a dispatched sub-binary", step 8: the `_CLI_RELEASE_BINARIES`
+  loop also gives the binary its test-loopback scan, through
+  `_stage_release_binary`. A crate that needs its own staging task must stage
+  through that helper, besides `_assert_static_elf`.
+
+**File**: `tests/unit/tasks/test_registration_docs.py`
+**Changes**: before editing step 8, add `"_stage_release_binary"` to `_NAMED`
+and `("tasks/build.py", "_stage_release_binary")` to `_RESOLVES`. The `_NAMED`
+entry fails until the README names the helper.
 
 ### Success Criteria:
 
@@ -482,8 +540,15 @@ Expected failures after Phase 1: an empty line before every staging, and
 - [ ] `mise run test:unit:tasks --filter 'test_build or registration_docs'`
       passes.
 - [ ] `mise run build-system:check` exits 0.
-- [ ] `_CLI_RELEASE_BINARIES` is unchanged and does not name
-      `accelerator-visualiser`.
+- [ ] With `accelerator-visualiser` added for a moment to
+      `_CLI_RELEASE_BINARIES`,
+      `test_the_cross_compiles_stage_no_binary_twice` fails. Restore it.
+- [ ] With `_assert_no_e2e_insecure(src)` removed for a moment from the
+      server loop, the bypass test fails. Restore it.
+- [ ] `grep -rlI TEST_LOOPBACK_MARKER cli --exclude-dir=target
+      --exclude-dir=node_modules` lists only `cli/launcher/src/main.rs` and
+      `cli/test-loopback-seam/src/lib.rs`, neither of which the server
+      builds in.
 - [ ] `grep -n "scan of every shipped artefact" RELEASING.md` finds nothing.
 
 #### Manual Verification:
@@ -546,16 +611,23 @@ This test pins behaviour that Phases 1 and 2 already deliver, so it passes
 when first written. Its red state is shown by breaking the code, as below. No
 production code changes.
 
+#### 2. The registration checklist
+
+**File**: `tasks/README.md`
+**Changes**: step 8 adds that a crate with its own staging task must also have
+that task run in `test_every_attached_binary_is_scanned`, or the test reports
+the binary as unscanned.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] `mise run test:unit:tasks --filter test_every_attached_binary` passes.
-- [ ] With the scan call removed for a moment from `server_cross_compile`,
-      it fails and names the 4 servers. Restore it.
+- [ ] With `server_cross_compile` changed for a moment to call
+      `shutil.copy2` directly, it fails and names the 4 servers. Restore it.
 - [ ] With `accelerator-linear` removed for a moment from
       `_CLI_RELEASE_BINARIES`, it fails and names that binary on 4
-      platforms. Restore it.
+      platforms. The CLI refusal test fails too. Restore it.
 - [ ] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
@@ -621,8 +693,8 @@ After merge, on the first prerelease that publishes:
 - [ ] `attached.txt` has 48 names at today's counts, and `comm -13` prints
       nothing: every attached binary was scanned.
 - [ ] `comm -23` prints exactly the 4 `accelerator-verify-<platform>` shims.
-- [ ] The run, job, tag and counts are recorded on the item through the
-      work-item skills, and the third criterion is ticked there.
+- [ ] The run, job, tag and counts are recorded under the item's third
+      criterion, and it is ticked, through `/accelerator:refine-work-item`.
 
 ---
 
@@ -643,7 +715,8 @@ Neither changes.
 No pull-request lane runs a real cross-compile, so the server's scan first
 meets a real binary in the first prerelease after merge. A false refusal there
 is unlikely: PP-1022's manual search found no marker in the servers of
-`v1.24.0-pre.145` or `v1.24.0-pre.146`.
+`v1.24.0-pre.145` or `v1.24.0-pre.146`, and Phase 2 checks that no source the
+server builds in holds the marker's text.
 
 ## Performance Considerations
 
@@ -659,18 +732,23 @@ None. A revert restores today's behaviour.
 The numbering skips D7 and D8, which are the user's decisions above. An
 implementer's own entries start at D9.
 
-### D1: Scan inside each staging loop
+### D1: Scan and stage in one step
 
 - **Decided in**: plan
 - **Status**: active
 - **Alternatives**: scan `dist/release/` once, after both cross-compiles; add
-  the server to `_CLI_RELEASE_BINARIES`
+  the server to `_CLI_RELEASE_BINARIES`; a helper that scans but leaves the
+  copy to each loop
 - **Why**: a refused binary is never staged, both standalone build tasks stay
   covered, and `tasks/release.py` does not change. Adding the server to the
-  CLI list would ship the wrong build.
-- **Cost**: a future staging task must remember the call. Phase 3's test
-  would catch an omission.
-- **Enforced at**: `tasks/build.py` — `_scan_release_binary(src, asset, triple)`
+  CLI list would ship the wrong build. A separate copy call is how the server
+  came to be staged unscanned.
+- **Cost**: a future staging task must use the helper. Phase 3's test would
+  catch an omission. The static-linking check now runs before the scan.
+- **For PP-1026**: what lasts is that every attached binary is scanned and
+  named, on a flushed line, before anything is signed. Scanning before the
+  copy, and tests that observe `copy2`, belong to today's single-job layout.
+- **Enforced at**: `tasks/build.py` — `_stage_release_binary(src, asset, triple)`
 - **Pinned by**: both `names_each` tests in
   `tests/unit/tasks/test_build.py::TestScanningReleaseBinaries`
 
@@ -683,7 +761,7 @@ implementer's own entries start at D9.
 - **Why**: the canary proof and the shipped binaries keep one guard with one
   signature, and the error keeps the built path for diagnosis.
 - **Cost**: the error carries two names for one binary.
-- **Enforced at**: `tasks/build.py` — `def _scan_release_binary(`
+- **Enforced at**: `tasks/build.py` — `def _stage_release_binary(`
 - **Pinned by**: both refusal tests in
   `tests/unit/tasks/test_build.py::TestScanningReleaseBinaries`
 
@@ -695,7 +773,7 @@ implementer's own entries start at D9.
 - **Why**: one helper gives one error form, and Q4's answer speaks of any
   refused file.
 - **Cost**: one more test.
-- **Enforced at**: `tasks/build.py` — `def _scan_release_binary(`
+- **Enforced at**: `tasks/build.py` — `def _stage_release_binary(`
 - **Pinned by**: `tests/unit/tasks/test_build.py::TestScanningReleaseBinaries::test_the_cli_cross_compile_refuses_a_marked_binary_by_its_staged_name`
 
 ### D4: The line follows the canary's wording
