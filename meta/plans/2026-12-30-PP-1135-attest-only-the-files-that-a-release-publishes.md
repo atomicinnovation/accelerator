@@ -54,7 +54,11 @@ the signed manifest, not provenance. Nothing suggests that it has happened.
 - **The attest action accepts a checksums file.** At the pinned commit,
   `subject-checksums` takes `<sha256>  <name>` lines, expands no glob and opens
   no listed file. With no input at all it fails. With `subject-path`, every line
-  is a glob, and a line that matches nothing is ignored.
+  is a glob, and a line that matches nothing is ignored. The limit on a
+  checksums file is 512 KiB; 135 lines are about 15 KiB.
+- **A path that does not exist does not fail it.** The action then reads the
+  path itself as checksums text and finds no subject. So the task writes the
+  file first and the output last, and no step stands between check and attest.
 - **The names stay as they are.** With `subject-path` the action uses each
   file's base name, so the checksums file uses base names too.
 - **Nothing else is staged in `dist/release`.** The writers are the two
@@ -62,7 +66,9 @@ the signed manifest, not provenance. Nothing suggests that it has happened.
   temporary file is renamed. The job starts from a fresh checkout.
 - **Tasks and workflow can come from different commits.** Each prepare task runs
   `git pull`, so later steps run the newest `main`'s tasks under the workflow of
-  the run's own commit. The failure and undo sections below depend on this.
+  the run's own commit. Prepare itself is the exception: it has loaded the
+  tasks of the run's commit before it pulls, so it stages what that commit
+  stages. The failure and undo sections below depend on both.
 - **The literal in `test_registration_docs.py:86` would keep passing.** It looks
   for `dist/release/accelerator-*` in `main.yml`, and `assemble-runtime`'s
   upload steps also contain that text. It must be replaced, not only left alone.
@@ -71,7 +77,9 @@ the signed manifest, not provenance. Nothing suggests that it has happened.
 - **A trial on a copy of the tree worked.** The task passed with the 135 real
   names, refused every case below, and the edited workflow passed the rules and
   `actionlint` 1.7.7 (without ShellCheck), but for a runner label that this
-  older version does not know. The snippets below come from the trial.
+  older version does not know. The snippets below come from the trial. The
+  review added the rules about the token and finalise steps, `defaults` and
+  `timeout-minutes` later; today's workflow already has the shape they ask for.
 
 ## Decisions
 
@@ -86,6 +94,7 @@ the signed manifest, not provenance. Nothing suggests that it has happened.
 | The same task serves all three cuts | The prerelease then runs the very command that `release` runs, and the release-time estimate needs no new allowance |
 | Four download steps, one exact name each | `download-artifact` accepts one name for each step and fails if it is absent. A step that calls `gh` would need a token |
 | `*:finalise` does not require that the check ran | Runs that already wait for approval use the old workflow with new tasks, and would then break. The workflow test is the guard |
+| The check also refuses extra files, although a checksums file made from the list would already keep them out of the attestation | Requirement 3. An unexpected file in this folder is a warning sign that a person should see. The price is the exception for the four programs and the refusals named in "If the Check Refuses" |
 
 ### Why a checksums file
 
@@ -100,7 +109,8 @@ the first cut's output.
 
 ## Desired End State
 
-- The attested names and digests equal those of the release's files.
+- For every cut that completes, the attested names and digests equal those of
+  the release's files.
 - An extra, missing, linked or folder entry stops the job before it attests, and
   the message names every such path.
 - The workflow test names the job and step if any of this is weakened.
@@ -112,6 +122,13 @@ the first cut's output.
 - Checking what the listed files contain beyond today's pins and signatures.
 - Changing existing attestations, or the local `prerelease` and `release` tasks.
 - Checking for extra entries in the debug archives' folder.
+- Comparing the files again at upload. `*:finalise` reads them from disk after
+  the attest step, and only a token step runs in between, which the rules
+  enforce. It verifies signatures, but not the notices file or the debug
+  archives. If one of those changed in that minute, it would be published
+  without valid provenance, and `gh attestation verify` would refuse it.
+- Taking back an attestation when its cut fails later. If `*:finalise` stops,
+  for example because `main` moved, the attestation of that cut stays, as today.
 
 ## Implementation Approach
 
@@ -141,23 +158,29 @@ notices file.
 **Files**: `tasks/attestation.py` (new), `tests/unit/tasks/test_attestation.py`
 (new), `tasks/__init__.py`, `mise.toml`
 
-The tests stage every real published name under `tmp_path`. Write them in this
+The tests stage every real published name under `tmp_path`, at its path relative
+to the repository root, and replace `StagedRelease.in_checkout` with one for
+that folder. No test reads or writes the real `dist/release`. Write them in this
 order, each failing first:
 
-1. The published files and the four programs pass. The task writes one line for
-   each published file, none for a program, and the output names that file.
+1. The published files and the four programs pass. The checksums file is exactly
+   one `<sha256>  <base name>` line for each published file, with two spaces,
+   and none for a program. The output line is exactly `subject-checksums=`
+   and the path of that file.
 2. One extra entry is refused by name: `accelerator-extra`, another name, a
    hidden file, a folder, and a link that points nowhere.
 3. A missing binary, signature, manifest, runtime archive or debug archive is
    refused by name.
-4. A link, then a folder, in place of a listed file is refused by name.
+4. A link, then a folder, in place of a listed file is refused by name. The
+   cases include `manifest.json`.
 5. A link that has the name of an `accelerator-verify` program is refused. An
    absent program is not. The four names are written out in the test.
 6. Two extra entries and one missing file: the message names all three.
 7. No runtime archives and a manifest that lists none: the message names the
    archives.
 8. All files present, but the manifest lists no runtime archives: refused, and
-   the message says so.
+   the message says so. A manifest that lists only one of the two
+   `TREE_ARTEFACTS` names is refused too, and the message names the other.
 9. A refusal writes no checksums file and no output.
 10. Two cuts in one folder, with the files rewritten between them: the second
     output has the second cut's digests.
@@ -209,8 +232,8 @@ def check_published_files(context: Context) -> None:
 the list from `github.published_files()` and the programs from
 `cli_binary_path("accelerator-verify", platform)` for the four platforms.
 `_runtime_archives_the_manifest_omits` expects every `TREE_ARTEFACTS` name in
-the manifest's `artifacts`, and leaves an absent manifest to the missing-file
-rule.
+the manifest's `artifacts`. It reads the manifest only if that is a regular
+file, and leaves every other case to the rule about unusable files.
 
 Register it as `attestation:check-published-files`, with no `depends`, like the
 sign tasks. First extend `test_mise_task_graph.py` so that this name must
@@ -235,9 +258,11 @@ restore it.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "attestation or signing or build"`
+- [ ] `mise run test:unit:tasks`, without a filter, because the renamed
+      function's callers and the task graph's test are in other files
 - [ ] `mise run test:integration:tasks --filter github`
 - [ ] `mise run build-system:check`
+- [ ] `mise run` exits 0, if this phase merges alone
 
 #### Manual Verification
 
@@ -258,15 +283,26 @@ restore it.
 empty. It fails on today's workflow and names all three attest steps and both
 downloads. It follows `release_cache_rules.py` from PR #396.
 
-The rules accept one exact shape and nothing else:
+The rules accept one exact shape for the steps that carry the protection:
 
-- Each attest step has only `name`, `uses` and `with`. Its only input is
-  `subject-checksums`, set to the output of the step directly before it.
-- That step has only `name`, `id` and `run`, and runs exactly
-  `mise run attestation:check-published-files`.
-- The step before that is the sign step. The sign commands are, in order,
-  `prerelease:sign` in `prerelease`, then `release:sign` and `prerelease:sign`
-  in `release`. A deleted attest step is therefore found too.
+- Each attest step has only `name`, `uses`, `with` and, if wanted,
+  `timeout-minutes`. Its only input is `subject-checksums`, set to the output of
+  the step directly before it. The expected expression is built from
+  `SUBJECT_CHECKSUMS_OUTPUT`, so the two sides cannot drift apart.
+- That step has only `name`, `id`, `run` and, if wanted, `timeout-minutes`, and
+  runs exactly `mise run attestation:check-published-files`.
+- The sign commands are, in order, `prerelease:sign` in `prerelease`, then
+  `release:sign` and `prerelease:sign` in `release`. Each is followed by its own
+  check and attest step before the next sign or finalise step. A deleted attest
+  step is therefore found too. Another step may stand between sign and check,
+  because the check sees what it did.
+- The step directly after attest is the `create-github-app-token` step that
+  `test_each_finalise_is_preceded_by_a_fresh_push_token` requires directly
+  before finalise. So nothing else runs between attest and finalise.
+- No sign, token or finalise step of a cut has an `if` or `continue-on-error`. A
+  finalise step with `if: always()` would publish what the check refused.
+- Neither the workflow nor the two jobs have `defaults`, which could change how
+  the check's command runs. There are none today.
 - The download steps have only `name`, `uses` and `with`, and only the inputs
   `name` and `path: dist/release`. Their names are the four platforms of
   `TARGETS`, each once, and equal those that `assemble-runtime` uploads.
@@ -275,10 +311,23 @@ A list of what is allowed is harder to weaken than a list of what is forbidden:
 an `if`, `continue-on-error`, `env`, `|| true` or second input needs no rule of
 its own.
 
+Ordinary changes stay possible without touching the rules: a step's name or id,
+a newer commit of an action, a time limit, a new platform in `TARGETS` with its
+artifact, and any step outside check to finalise. An `env` on the check or
+attest step is refused; a change that needs one also changes the rule, in one
+place.
+
+Work in this order. Write the first test and only the rules that it needs to
+report the five steps, then edit `main.yml` until it passes. Then add one
+changed workflow at a time, see it accepted, and write its rule.
+
 `test_release_attestation_rules.py` then changes a correct workflow in each way
 that requirement 6 lists, on each step or job that it names. Every finding must
-name the job and the step. Two more cases: an attest step that takes the other
-cut's output, and a deleted attest step.
+name the job and the step. More cases: an attest step that takes the other cut's
+output, a deleted attest step, a step added between attest and finalise, an `if`
+and a `continue-on-error` on a sign, token and finalise step, and `defaults` on
+the workflow and on each job. One test shows that a new step name, action commit
+and `timeout-minutes` give no finding.
 
 Remove `test_every_attest_block_declares_the_same_subjects`,
 `test_attest_globs_cover_every_published_asset`, `_subject_paths` and
@@ -334,7 +383,9 @@ today:
   keeps fourteen points. Correct point 12's reference to point 9.
 - **`RELEASING.md`**: the flow becomes prepare, sign, check, attest, finalise.
   Both step tables gain the check. A new section, "If the check of the published
-  files refuses", states the table and the undo below.
+  files refuses", states the table and the undo below. The existing text on
+  forward-fixing a preserved draft gains one sentence: upload only files that
+  `gh attestation verify` accepts, or abandon the draft.
 - **Comments that name the glob**: `tasks/build.py:71` and `:815`,
   `tasks/shared/paths.py:77`, `:82` and `:143`,
   `tasks/shared/vendor/assemble.py:244` and `.gitignore:67`. Shorten them, or
@@ -350,8 +401,10 @@ name a file that no release contains", and give no steps.
 - [ ] `mise run test:unit:tasks --filter "attestation or workflows"`
 - [ ] `mise run test:unit:tasks --filter registration`
 - [ ] `mise run lint:workflows:check`
-- [ ] No text says that a wildcard selects the attested files. This prints
-      nothing:
+- [ ] No text says that a wildcard selects the attested files. Read each place
+      listed above: `tasks/build.py:71` and `tasks/shared/paths.py:143` break
+      the phrase across lines, so the search does not find them. As a second
+      check, this prints nothing:
 
       ```bash
       grep -rnEi \
@@ -373,21 +426,32 @@ name a file that no release contains", and give no steps.
 
 ## If the Check Refuses
 
-The check runs before `*:finalise`, the first step that pushes, tags or creates
-a release. So the cut that it refuses leaves nothing behind.
+The check runs before `*:finalise`, the first step that commits, tags, pushes or
+creates a release. So the cut that it refuses leaves nothing behind. The same
+holds, and the same table applies, if the attest step itself fails.
 
 | Where | What users have | What to do |
 | --- | --- | --- |
-| Prerelease | The previous prerelease. No commit, tag, draft or attestation. Stable releases wait too, because they need this job | Correct the cause and merge. The next push cuts the same version |
-| Stable release | The previous stable release. No commit, tag, draft or attestation. The post-stable cut and the docs deployment are skipped | Correct the cause, then re-run the job. It is safe, because no tag exists |
-| Prerelease after a stable release | The new stable release, complete | **Do not re-run the job**: the stable tag exists. The next push cuts the prerelease. Deploy the docs by hand, as `RELEASING.md` says today |
+| Prerelease | The previous prerelease. No commit, tag, draft or attestation. This run's stable release cannot start | Correct the cause and merge. That push cuts the same version. Approve no waiting run until the cause is known: older runs do not depend on this job, and those with the old workflow have no check |
+| Stable release | The previous stable release. No commit, tag, draft or attestation. The post-stable cut and the docs deployment are skipped | Correct the cause and merge, and wait until that push's prerelease has succeeded. Then approve that newer run. See below before you re-run the old one |
+| Prerelease after a stable release | The new stable release, complete. No commit, tag, draft or attestation for the prerelease | **Do not re-run the job**: the stable tag exists. Correct the cause and merge. That push cuts the prerelease. Approve no waiting run before it has succeeded: until then `main` holds the released version, and a stable job would build that version again and fail. Deploy the docs by hand, as `RELEASING.md` says today |
 
+- **Re-running a refused stable job is safe only under two conditions.** No
+  other stable release was published since the refusal, and the newest `main`
+  has cut a prerelease successfully. A re-run finalises whatever version `main`
+  holds then, and does not ask for approval again. After another stable release
+  it would publish the next minor version, which nobody approved. Use "Re-run
+  failed jobs", never "Re-run all jobs", which also cuts a prerelease.
 - **A re-run takes only some corrections.** It pulls the newest tasks after
-  prepare has loaded its own. So it takes a correction to the list, the check or
-  signing, but not one to the build or to `main.yml`. Those need a new run.
-- **One harmless refusal is possible.** If a change that stops publishing a file
-  merges while a release job runs, the old file is still in the folder. The
-  message names it, and the next push succeeds.
+  prepare has loaded those of the run's commit. So it takes a correction to the
+  list, the check or signing, but not one to the build or to `main.yml`. It also
+  downloads the same runtime artifacts again. All of these need a new run.
+- **One harmless refusal is possible.** If a change to the set of published
+  files merges after a run's commit and before its job pulls, prepare stages the
+  old set and the check expects the new one. The message names the file. For a
+  prerelease, the next push succeeds. For a stable release, no re-run helps:
+  approve a run that started after that change. Most additions already stop such
+  a run today, at the sign step.
 - **Never make a refusal go away by adding the named file to an exception.**
   Find out first what put it there.
 
@@ -410,7 +474,8 @@ On 2026-12-30, 36 `main` runs were waiting for a stable-release approval. Each
 keeps its old workflow, so a release approved from one of them still downloads
 by pattern and attests by wildcard. It works, because the old task names stay.
 To get this change in a stable release, approve a run that started after the
-merge.
+merge. GitHub ends a wait for approval after 30 days, so the last old run is
+gone 30 days after the merge.
 
 ## Testing Strategy
 
@@ -449,11 +514,12 @@ RUN=<run id>
 gh run view "$RUN" -R "$R" --json jobs --jq '.jobs[]
   | select(.name == "Create prerelease") | .conclusion, (.steps[]
   | select(.name | test("Check the|Attest|Finalise"))
-  | "\(.name) \(.conclusion) \(.completedAt)")'
+  | "\(.name) \(.conclusion) \(.startedAt) \(.completedAt)")'
 gh release list -R "$R" --limit 10 --json tagName,publishedAt
 ```
 
-Take the tag that was published while "Finalise prerelease" ran:
+Take the tag whose `publishedAt` lies between the two times of "Finalise
+prerelease". The lock lets only one release job run at a time, so there is one:
 
 ```bash
 TAG=<tag>
@@ -496,7 +562,8 @@ It no longer succeeds for the `accelerator-verify` programs of new releases.
 
 **What should happen to the 36 waiting runs?** Recommendation: approve stable
 releases only from a run that started after this merge, and reject the older
-ones when convenient. This plan does not depend on the answer.
+ones soon after it, because they would release without the check. This plan does
+not depend on the answer.
 
 ## References
 
