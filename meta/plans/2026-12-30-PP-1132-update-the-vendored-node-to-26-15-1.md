@@ -50,11 +50,9 @@ with Node and `playwright-core`; "the browser" is the archive with Chromium.
 | 6 | The lane looks for a kept archive before it asks the launcher | This plan |
 | 7 | The change to the executor (phase 2) goes in pull request 2, before the new Node | This plan |
 
-**Waiting for the user:** macOS 13.5 as the minimum, and `libatomic` as a new
-need on Linux. The plan assumes "yes" to both.
-[If the answer is "no"](#if-the-answer-is-no) says what changes. Only phases 3
-and 4 depend on the answer. The notice names `libatomic` in phase 3 for that
-reason.
+**Decided by the user on 2026-12-30:** macOS 13.5 as the minimum and `libatomic`
+as a new need on Linux are both accepted, so
+[If the answer is "no"](#if-the-answer-is-no) no longer applies.
 
 ## Current State Analysis
 
@@ -131,10 +129,11 @@ where it says otherwise.
 
 ## Desired End State
 
-- A pull request that changes a pin of macOS arm64 or Linux x64 passes the lane
-  only if the verified publishers' files give exactly that pin. The other two
-  platforms are proved by two assemblies before the merge, and by
-  `smoke-runtime` after it.
+- A pull request that changes a pin of Linux x64 passes the lane only if the
+  verified publishers' files give exactly that pin. For macOS arm64, the lane on
+  `main` gives the same proof before a prerelease, and a run on a Mac gives it
+  before the merge. The other two platforms are proved by two assemblies before
+  the merge, and by `smoke-runtime` after it.
 - The lane tests the Node that `pins.toml` names.
 - `pins.toml` holds Node 26.15.1 or a newer 26, and a prerelease has it.
 - A user without `libatomic` reads a notice that names it.
@@ -177,7 +176,8 @@ does not hold it.
 
 | Attempt | What stops it |
 |---------|---------------|
-| A pin of a changed archive, for macOS arm64 or Linux x64 | The lane builds from files whose publisher signatures it checks, so its digest differs from the pin, and the lane fails |
+| A pin of a changed archive, for Linux x64 | The lane builds from files whose publisher signatures it checks, so its digest differs from the pin, and the lane fails |
+| The same for macOS arm64 | The same check, but only on `main`: a pull request has no macOS integration job. The lane then fails on `main`, and no prerelease comes out. Before the merge, the reviewer compares the digest, as in the next row |
 | The same for macOS x64 or Linux arm64 | Not the lane, which runs on no such machine. The reviewer compares these digests with an assembly that the pull request's author did not make (phase 3). `prerelease:prepare` refuses a wrong one |
 | A new `node.version` with the old digests | The launcher then accepts the old driver, but the `ping` test compares the daemon's Node with `node.version`, and fails |
 | A changed archive in a cache | A pull request can save only in its own scope. In every scope, the digest is compared at every run, and the launcher or a build takes over when it differs |
@@ -452,17 +452,23 @@ It uses two pushes, and nobody starts a workflow by hand.
    `test:integration:design-automation` alone. So the lane builds in its normal
    place, beside the other lanes, with commits 1 to 4 unchanged. The paths are
    new, so no cache matches. The log shows "archives built now", 39 passes and
-   no skip, on Linux and macOS. Record how long the lane took. This push also
-   installs every job's tools once, because `mise.toml` is in the name of the
-   tools caches.
-2. Wait until both `test-integration` jobs have **ended green**. A push before
-   that cancels them, and only a green job saves its cache.
+   no skip, on Linux. Record how long the lane took. This push also installs
+   every job's tools once, because `mise.toml` is in the name of the tools
+   caches.
+2. Wait until the `test-integration` job has **ended green**. A push before that
+   cancels it, and only a green job saves its cache.
 3. **The second push** removes that commit. Its log shows a cache hit and
    "archives that an earlier run of this lane built". This proves the cache rule
    before the merge.
 
-The pull request quotes, for each system, the digests, the counts and both run
-ids.
+The pull request quotes the digests, the counts and both run ids.
+
+A pull request has no macOS integration job, so the same two runs on a Mac
+stand in for it. They do not show whether the hosted macOS machine has `gpg` and
+enough memory. The first run on `main` with a pin that no release has shows
+that, and the runner's image list names `gpg`. To know it earlier, "Prove the
+lane's own build" can also take the exclusion of macOS out of
+`test-integration`. That costs one macOS job, and the coordinator decides it.
 
 **On a developer's machine**, with the same script, also:
 
@@ -484,7 +490,8 @@ ids.
 
 #### Manual Verification
 
-- [ ] The two CI pushes show what is described above, on Linux and macOS
+- [ ] The two CI pushes show what is described above on Linux, and the same two
+      runs on a Mac are quoted in the pull request
 - [ ] The three local proofs above are quoted in the pull request
 - [ ] After the merge, the log of the second `main` run shows a cache hit and
       "the launcher's trees", because today's pins are published
@@ -849,7 +856,8 @@ macOS runners are this repository's bottleneck, so this is per job
 | Cold, with an unpublished pin | About 1 minute, at most 2 | Every run of pull request 2 until one `test-integration` job on macOS ends green, again after each change of `pins.toml`, the same on `main`, and other pull requests that take in that `main` before its cache is saved |
 | Warm, with kept archives | A few seconds, to compare and unpack | The normal case after pull request 2, until the next change of `pins.toml` |
 
-The figures are estimates for the runner. Their basis:
+A pull request has no macOS integration job, so all macOS times below fall on
+`main`. The figures are estimates for the runner. Their basis:
 
 - `assemble-runtime` on Linux, last 8 `main` runs: 7 to 13 seconds to fetch and
   verify all four platforms, and 108 to 185 seconds to assemble them. So 27 to
@@ -907,3 +915,22 @@ each developer runs `mise install`.
   `meta/reviews/work/draft-y69fvz-update-the-vendored-node-to-26-15-1-review-1.md`
 - `RELEASING.md`, "Vendored-runtime trust anchors"
 - PP-1126, PP-1127 and PP-1128, which are not on `main` yet
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Prove macOS on a Mac before the merge and on `main` after it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - prove Linux and macOS with two pushes, as the plan first said
+  - always take the exclusion of macOS out for the proving push
+- **Why**: since the plan was written, `main` stopped running the macOS
+  integration job on pull requests, because hosted macOS machines are scarce.
+- **Cost**: a wrong macOS arm64 pin, or a macOS runner that cannot build, shows
+  only on `main`. It stops the next prerelease, but ships nothing.
+- **Enforced at**: `tasks/README.md` — `| `test-integration` | Linux           |`
