@@ -8,6 +8,7 @@ COORDINATOR = SKILL / "SKILL.md"
 GLOSSARY = SKILL / "reference" / "glossary.md"
 SCHEDULING = SKILL / "reference" / "scheduling.md"
 BRIEFS = SKILL / "reference" / "briefs.md"
+RECOVERY = SKILL / "reference" / "recovery-and-hand-over.md"
 HAND_OVER_TEMPLATE = SKILL / "templates" / "hand-over.md"
 INVOLVEMENT_LEVELS = SKILL / "reference" / "involvement-levels.md"
 SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
@@ -185,6 +186,25 @@ def test_the_deferral_names_the_command_that_records_it():
     assert "items/<key>/status deferred" in passage(
         SCHEDULING, "## Deferring an item", NEXT_HEADING
     )
+
+
+def test_a_deferred_item_lands_its_file_before_it_is_recorded_as_deferred():
+    deferral = passage(SCHEDULING, "## Deferring an item", NEXT_HEADING)
+
+    assert deferral.index("land the item's file") < deferral.index(
+        "items/<key>/status deferred"
+    )
+
+
+def test_a_deferred_items_file_is_landed_under_a_field_of_its_own():
+    brief = passage(BRIEFS, "## Landing a deferred item's file", NEXT_HEADING)
+
+    assert "items/<key>/deferral_pr" in brief
+    assert "items/<key>/pr" not in brief
+
+
+def test_a_resumed_deferral_looks_for_the_pull_request_it_already_has():
+    assert "`deferral_pr`" in passage(RECOVERY, "- **`on_hold`**", r"\n- \*\*")
 
 
 def test_the_long_wait_names_the_command_that_blocks_the_follow_up():

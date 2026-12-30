@@ -131,15 +131,21 @@ written; do not coin a synonym.
   the items that depend on it.
 - **Closed for this run** — an item that is settled or deferred.
 - **Deferral** — the user's explicit decision, recorded in the decision
-  journal, to leave an item to a future run. Never the coordinator's own. See
+  journal, to leave an item to a future run. Never the coordinator's own. The
+  item's file is on the default branch before the item is `deferred`. See
   "Deferring an item" in `scheduling.md`.
+- **Deferral PR** — the pull request that brings a deferred item's file to the
+  default branch, and nothing else. Its number is held as
+  `items/<key>/deferral_pr`, never as `pr`, which is the item's own pull
+  request.
 - **On hold** — an item whose record holds a reason in `items/<key>/on_hold`.
   The coordinator sets it while it defers or unstacks the item. The tick
   neither dispatches nor watches a held item, whatever its status, so a step
   that returns meanwhile cannot set it going again. It prints
   `held <key> <reason>` instead. No agent is started on a held item except by
   the deferral itself. An answer to one of its questions is written to the
-  answers file, and acted on when the hold ends.
+  answers file, and acted on when the hold ends, or at once when the landing of
+  its file waits for it.
 - **Open obligation** — something the user agreed or was asked that is not
   finished yet. Four fields of an item's record hold one: `split_off` (items
   split off it that have no record yet), `proposals` (proposed items the user

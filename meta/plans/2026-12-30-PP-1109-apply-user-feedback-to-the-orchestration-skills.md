@@ -176,8 +176,8 @@ scripts test-first, then the other documents. Where a later phase completes a
 rule, the earlier one says what holds until then.
 
 Phases 1 to 6 wait for nothing and can land first. Phase 7 waits for PP-1115 to
-merge. It is always last, because its search must read the final text. PP-1109 is closed only after
-Phase 7.
+merge. It is always last, because its search must read the final text. PP-1109
+is closed only after Phase 7.
 
 New detail goes under `reference/`. `OW` gets short sentences that point there.
 A test holds it below 20,000 bytes. A draft with this plan's edits for it
@@ -1877,13 +1877,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the coordinator opens the reference at a `held` line.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/SKILL.md` — `- `held <key> <reason>` — an item held for a deferral: go on with it`
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `**On a `held` line**, go on at step 4, unless an agent is at work on an item of`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `**On a `held` line**, go on at step 4, unless one of these holds for an item of`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_knows_the_line_for_an_item_on_hold`
 
 ### D31: Let neither a wait nor a watch hold a deferral up
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D43
 - **Alternatives**: do nothing on a `held` line while a wait for the item stands
   or its watch runs, as the plan's wording would
 - **Why**: a deferred item keeps its external wait, so an interrupted deferral
@@ -1905,7 +1905,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   running step has returned.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Hold the items: `run_state.py set <run dir> items/<key>/on_hold <reason>`.`
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `7. Unset the deferred item's `on_hold`. An interruption before this repeats the`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `8. Unset the deferred item's `on_hold`. An interruption before this repeats the`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_deferral_names_the_command_that_records_it`
 
 ### D33: Give a merged item that cannot be cleaned up no next step
@@ -2021,3 +2021,77 @@ append-only; a changed decision is a new entry that supersedes the old.
   brought in.
 - **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — ``/sync-work-items --target <work_item>`, and never without the target: it would`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_final_sync_names_the_one_item_it_syncs`
+
+### D43: Let only the landing of an item's own file hold its deferral up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D31
+- **Alternatives**:
+  - let no wait and no watch hold a deferral up, as before
+  - let every wait and watch of the item hold it up
+- **Why**: the deferral now waits for a pull request and, for a draft, for the
+  tracker, so going on at each tick would dispatch the same work twice. The
+  item's own external wait and the watch of its own pull request still must not
+  hold it up, for the reasons D31 gives.
+- **Cost**: a further wait or watch that a deferral may add must be named in this
+  list too.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `- a wait stands for the tracker, or for the merge of its `deferral_pr`.`
+
+### D44: Land a deferred item's file before the item is deferred
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - rely on a later sync, which pulls the tracker's issue into a new file
+  - put the file in the journal's pull request
+- **Why**: a deferred item raises no pull request of its own, so its file would
+  be lost with its workspace, and the tracker does not hold every field.
+- **Cost**: one small pull request for each deferred item, and dependents that
+  stay in the run are held until it has merged. The tracker's sync record does
+  not come along, so a later sync may first report such an item as changed on
+  both sides.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `5. Land the item's file on the default branch (below), and go on only when it is`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferred_item_lands_its_file_before_it_is_recorded_as_deferred`
+
+### D45: Hold the deferral's pull request in a field of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: use `pr`, and land it through `/land-pr`
+- **Why**: `/land-pr` ends by setting the item `ready` for its watch, so the run
+  could merge the item the user deferred; and an item may already have a pull
+  request of its own.
+- **Cost**: a second brief that raises and repairs a pull request, and a field
+  that the progress report does not show.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `5. Record the number with run_state.py set <run dir> items/<key>/deferral_pr`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `watch's last line. Never use `/land-pr update` or `repair` here: both set the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferred_items_file_is_landed_under_a_field_of_its_own`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_resumed_deferral_looks_for_the_pull_request_it_already_has`
+
+### D46: Land the file as it was before its criteria were closed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - land the current text, whatever step the item has reached
+  - reset the ticks and the status through a work-item skill
+- **Why**: an item can be deferred after its criteria are ticked and its status
+  is `done`, but before its change has merged. That text would tell the default
+  branch that the work is delivered.
+- **Cost**: the item's own branch then holds a later version of the file, which
+  meets the landed one when the item is taken back.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/briefs.md` — `next step is W11 or later, take the file as it was before W11 changed it,`
+
+### D47: Finish a deferral under way before the item is taken back
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: stop the deferral and close its pull request
+- **Why**: landing the file takes as long as a merge, so the user can change
+  their mind meanwhile. A pull request left without the hold would be forgotten
+  after a compaction, and the file does no harm on the default branch.
+- **Cost**: the item waits for that merge before it continues.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `("Letting an item continue"). If the deferral is still under way, finish it`

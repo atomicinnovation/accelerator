@@ -13,8 +13,9 @@ Run state: write only items/<key>/… with run_state.py, and append to the
 events log. Never change settings/ or any other part of the state file.
 ```
 
-Every step brief, "Preparing a decision" and "Unstacking an item" also carry the
-decision protocol, because the subagent does not see the glossary's:
+Every step brief, "Preparing a decision", "Unstacking an item" and "Landing a
+deferred item's file" also carry the decision protocol, because the subagent
+does not see the glossary's:
 
 ```
 Putting a decision to the user: never use a discrete-option prompt tool. Give
@@ -219,6 +220,57 @@ Write what you did to <run dir>/items/<key>/steps/unstacking.md.
 If the commits cannot be separated with certainty, change nothing on the host.
 Write the question to <run dir>/items/<key>/questions/unstacking.md, from <abs
 path of advance-work-item/templates/questions.md>, and return needs-user.
+```
+
+## Landing a deferred item's file
+
+For an item to defer, before it is marked `deferred`. The branch is given in
+full, because `/raise-pr` would otherwise reuse the one `W1.1` named. The
+workspace is `<run-id>-<key>-file`, beside the main checkout.
+
+```
+Land one work item's file on the default branch, and nothing else. The item is
+deferred, not implemented. Change nothing in the run state but deferral_pr.
+
+Run directory: <abs path>
+Item: <key>   Work item: <work_item>
+File: <abs path, in the item workspace or a split-off/ folder>
+Next step of the item: <its record's next>
+Workspace to make: <abs path>   Default branch: <name>
+Branch: <work_item>-work-item
+Pull request: <n, or none yet>
+Watch result (to repair it only): <the watch's last line and exit status>
+Commit and PR attribution: <the user's rule>
+Hard limits: <the list>
+<the decision protocol, as above>
+
+If the work-item ID starts "draft-", raise no pull request and return failed.
+An earlier attempt may have been interrupted: look for the workspace, the branch
+and an open pull request of that branch first, and do only what is left.
+1. Fetch, and make the workspace from the latest default branch. Never work in
+   the item workspace: its unfinished work must not come along.
+2. Copy the file, unchanged, to the work items directory there. If the item's
+   next step is W11 or later, take the file as it was before W11 changed it,
+   from the VCS: the ticks and the status W11 sets say that the change is done,
+   and it has not landed. If the default branch already holds the same text,
+   stop: remove the workspace and return done with "pr: none". If the default
+   branch has changed the file since the item's branch left it, do not overwrite
+   that change: ask the user.
+3. Commit the file alone, and name the branch as above.
+4. Run /raise-pr <work_item> for that branch, based on the default branch. Its
+   title and its description, which /describe-pr writes, say that the pull
+   request adds or updates the work item, not that it implements it.
+5. Record the number with run_state.py set <run dir> items/<key>/deferral_pr
+   <n>, never in the item's pr field.
+6. Check on the host that the pull request changes the work item's file and its
+   own description, and no other file. Remove any other from the branch.
+To repair it, find the cause from the watch result, bring the branch onto the
+latest default branch, push it by name and check it as in step 6. A failure that
+only a change to the file could end, a change a reviewer requests, or a conflict
+in the file is a question for the user.
+Write what you did to <run dir>/items/<key>/steps/deferral.md. Write a question
+to <run dir>/items/<key>/questions/deferral.md, from <abs path of
+advance-work-item/templates/questions.md>, and return needs-user.
 ```
 
 ## Resuming after an interruption

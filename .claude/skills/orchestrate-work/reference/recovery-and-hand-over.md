@@ -83,16 +83,20 @@ Then settle what the records hold:
   the answer.
 - **`on_hold`**: go on with the deferral or the unstacking at step 4 of
   "Deferring an item". If `needs_user` holds a question of your own, put it to
-  the user again first. Never restart the watch of a held item: set one that was
-  `running` at `L7` `ready` instead. When a held item is `running` and its agent
-  is gone, an item to defer needs no new agent: its step counts as returned. An
-  item to unstack gets its resume agent now, and is unstacked when that returns.
+  the user again first. Never restart the watch of a held item's own pull
+  request: set an item that was `running` at `L7` `ready` instead. When the item
+  has a `deferral_pr`, check that pull request, and watch it again if it is
+  still open; never raise a second one. When a held item is `running` and its
+  agent is gone, an item to defer needs no new agent: its step counts as
+  returned, unless it is `W1` or `W1.1`, which gets a resume agent, as the file
+  cannot land without it. An item to unstack gets its resume agent now, and is
+  unstacked when that returns.
 - **`needs_user`** on an item that is neither `needs-user`, `paused` nor
   deferred: the question was not answered. Ask it.
 
-**A deferred item's file.** When its workspace, or a `split-off/` folder in the
-run directory, holds the only copy of the file, name that place to the user when
-the run closes. Tell them to keep it until the file is on the default branch.
+**What a deferred item leaves behind.** Its file is on the default branch. Its
+unfinished work is only in its workspace and in any open pull request of its
+own: name both to the user when the run closes.
 
 ## When a subagent stops
 

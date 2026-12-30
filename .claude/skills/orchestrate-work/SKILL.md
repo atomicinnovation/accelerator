@@ -348,6 +348,7 @@ and each added item with its outcome or its deferral) and set its status to
 workspace. Tell the user where the journal is. Close the run with
 `run_state.py set {run dir} closed_at '"<now>"' --as coordinator`, so the
 compaction hook no longer resumes it. Leave the run directory in place; the
-user removes it, but first name any only copy of a deferred item's file.
+user removes it. Name what each deferred item leaves behind
+(`recovery-and-hand-over.md`).
 
 !`accelerator config instructions orchestrate-work --fail-safe`

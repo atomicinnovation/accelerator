@@ -234,31 +234,73 @@ a compaction they are the only sign that you asked.
 2. Append a journal entry that names the item, the user's words deferring it,
    the reason, what is left open, what they decided about each dependent, and
    where the item's file is: its workspace, or a `split-off/` folder in the run
-   directory. Whatever holds the only copy of the file is kept.
+   directory. Whatever holds the only copy of the file is kept until step 5 has
+   landed it.
 3. Hold the items: `run_state.py set <run dir> items/<key>/on_hold <reason>`.
    First each item that stays and is stacked on one to defer, directly or
    through another, with the reason `unstacking`. Last the items to defer, with
    the reason `deferral`, so that an interruption never leaves one of the others
    free to land the deferred commits.
-4. Stop the watch of a held item, if one runs: it could still merge the pull
-   request. Let a running step of a held item return. For an item to defer, do
-   not act on the result: name any open question in a journal entry. If its pull
-   request has merged after all, it is landed, not deferred. Set its `next` to
-   `W13` (or `W14`) and then its status to `landed`, say so in a new journal
+4. Stop the watch of a held item's own pull request, if one runs: it could still
+   merge it. Let a running step of a held item return. For an item to defer, do
+   not act on the result: name any open question in a journal entry. If its own
+   pull request has merged after all, it is landed, not deferred. Set its `next`
+   to `W13` (or `W14`) and then its status to `landed`, say so in a new journal
    entry, unset the holds with the reason `unstacking` and then its own, and
    stop here. If dependents were to be deferred with it, ask whether that still
    stands, and keep their hold until the user answers.
-5. Record the deferral with `run_state.py set <run dir> items/<key>/status
+5. Land the item's file on the default branch (below), and go on only when it is
+   there. The item stays on hold meanwhile, and so do those stacked on it.
+6. Record the deferral with `run_state.py set <run dir> items/<key>/status
    deferred`, and unset `needs_user`. Leave the wait, the workspace and any open
-   pull request as they are.
-6. Re-plan each dependent that stays with `run_state.py set <run dir>
+   pull request of the item's own as they are.
+7. Re-plan each dependent that stays with `run_state.py set <run dir>
    items/<key>/depends_on '<json>'`, then unstack the held ones (below).
-7. Unset the deferred item's `on_hold`. An interruption before this repeats the
+8. Unset the deferred item's `on_hold`. An interruption before this repeats the
    steps from step 4, which does no harm.
 
-**On a `held` line**, go on at step 4, unless an agent is at work on an item of
-this deferral, or one waits for the user (its `needs_user` is set). A question
-that a step of an item to defer raised does not count: the deferral answers it.
+**On a `held` line**, go on at step 4, unless one of these holds for an item of
+this deferral:
+
+- an agent is at work on it;
+- it waits for the user (its `needs_user` is set). A question that a step of an
+  item to defer raised does not count, since the deferral answers it, unless the
+  file cannot land without the answer: one from `W1`, `W1.1` or the landing of
+  the file;
+- the watch of its `deferral_pr` runs;
+- a wait stands for the tracker, or for the merge of its `deferral_pr`.
+
+No other wait and no other watch holds the deferral up.
+
+**Landing the item's file.** A deferred item raises no pull request of its own,
+so its file would be lost with its workspace. Take these in order:
+
+1. When the item has no work-item ID yet or a draft ID, dispatch its `W1` or its
+   `W1.1` first, with no checkpoint: no pull request is raised for a draft, and
+   the tick passes over a held item, so you do not wait for a `dispatch` line.
+   Put a question or a failure of that step to the user, also one from before
+   the deferral: the file cannot land without an answer. While the tracker is
+   unreachable, the item stays on hold and the run stays open ("An unreachable
+   tracker"). Once that wait is released, the `held` line brings you back here.
+2. When the item has no `deferral_pr`, dispatch "Landing a deferred item's file"
+   (`briefs.md`), and record the agent in `items/<key>/agent`. It raises a pull
+   request that holds the file alone, and records its number in `deferral_pr`,
+   never in `pr`, which is the item's own. If it returns `done` with `pr: none`,
+   the default branch already holds the file and its text: the file is landed.
+   When you put a question of this brief to the user, set the item's
+   `needs_user` and `questions`, as for one of your own.
+3. Watch `deferral_pr` as `journal-pr.md` says of the journal PR, with
+   `--subject <key>`: under the same merge authority, required checks and
+   approval. An approval of it goes into the journal, never into `approved`. A
+   wait for the user's merge names the item.
+4. When the watch ends with failing checks, a refused merge, requested changes
+   or a base that moved, dispatch the same brief again, with the number and the
+   watch's last line. Never use `/land-pr update` or `repair` here: both set the
+   item `ready` for its watch, and the run could then merge the item the user
+   deferred. For any other end of the watch, do as for an item (SKILL.md,
+   section 5), but ask the user in place of setting the item's status.
+5. When it has merged, name it in a journal entry, and remove the workspace it
+   was made in. The file is landed.
 
 **Unstacking.** The branches of the held items that stay hold the deferred
 commits. Take them one at a time, from the lowest up:
@@ -277,9 +319,10 @@ commits. Take them one at a time, from the lowest up:
 fails, is blocked or needs the user, and the user leaves it there, set its
 `next` to `null` and its status back to `landed`, and unset `needs_user`.
 
-**If the user takes a deferred item back**, journal it and let it continue
-("Letting an item continue"). The stacking rules see to a base that has merged
-since.
+**If the user takes a deferred item back**, journal it, unset `deferral_pr`, so
+that a later deferral lands the text of that day, and let the item continue
+("Letting an item continue"). If the deferral is still under way, finish it
+first. The stacking rules see to a base that has merged since.
 
 An item that the user agrees to and defers in the same answer is journalled as
 both. Record a split-off one with `on_hold` already set to `deferral`, and go on
