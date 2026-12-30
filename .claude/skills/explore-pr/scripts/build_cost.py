@@ -9,6 +9,7 @@ turns all count, however long it ran past the window. A line of the
 transcript repeats its API message's usage for every block it carries, so
 usage is counted once per message. Prices are list prices, in dollars per
 million tokens, with each cache write at the rate of its recorded lifetime.
+Fast mode, US-only inference and web searches are not counted.
 
 Given the build's WORKSPACE, a pass's changed lines come from its bundle
 manifest, `briefs/bundle-<pass>.json`, or else from the paths its files
@@ -477,7 +478,12 @@ def report(agents: list[Agent], workspace: Path | None) -> dict:
     total["dollarsPerThousandLines"] = per_thousand_lines(
         total["dollars"], total_lines
     )
-    return {"agents": rows, "roles": roles, "total": total}
+    return {
+        "prices": {"readOn": PRICES_READ_ON, "source": PRICES_SOURCE},
+        "agents": rows,
+        "roles": roles,
+        "total": total,
+    }
 
 
 FIGURE_HEADINGS = (
@@ -492,8 +498,12 @@ FIGURE_HEADINGS = (
     "$ per 1,000 lines",
 )
 UNKNOWN = "-"
+CHARGES_LEFT_OUT = (
+    "Fast mode, US-only inference and web searches are not counted."
+)
 CAPTION = (
-    "Dollars are at list prices. Context is a turn's input, cache writes "
+    f"Dollars are at the list prices read on {PRICES_READ_ON} from "
+    f"{PRICES_SOURCE}. {CHARGES_LEFT_OUT} Context is a turn's input, cache writes "
     "and cache reads. A role's changed lines, and its cost per 1,000 of "
     "them, count only the passes whose lines are known; the total's are "
     "the whole pull request's."
@@ -574,6 +584,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="build_cost.py",
         description="What a deck's build cost, per pass, from its session.",
+        epilog=CHARGES_LEFT_OUT,
     )
     parser.add_argument("session", type=Path)
     parser.add_argument("--workspace", type=Path)

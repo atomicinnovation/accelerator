@@ -509,3 +509,26 @@ def test_a_message_without_cache_writes_needs_no_lifetimes(cost, tmp_path):
     turns = cost.turns_in(transcript, cost.Window())
 
     assert turns == (cost.Turn(OPUS, 0, 0, 0, 0, 40),)
+
+
+def test_a_report_gives_the_date_and_source_of_its_prices(cost, session):
+    markdown = run(session)
+    as_json = run(session, "--json")
+
+    assert json.loads(as_json.stdout)["prices"] == {
+        "readOn": cost.PRICES_READ_ON,
+        "source": cost.PRICES_SOURCE,
+    }
+    assert cost.PRICES_READ_ON in markdown.stdout
+    assert cost.PRICES_SOURCE in markdown.stdout
+
+
+def test_the_help_names_the_charges_that_are_not_counted(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "1000")
+
+    result = run("--help")
+
+    assert (
+        "Fast mode, US-only inference and web searches are not counted"
+        in result.stdout
+    )
