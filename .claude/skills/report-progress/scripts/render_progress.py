@@ -18,7 +18,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-SETTLED = ("landed", "done")
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[2] / "orchestrate-work" / "scripts"),
+)
+
+from item_status import is_settled
+
 IN_HAND = ("running", "ready")
 BOARD_COLUMNS = (
     "ready",
@@ -74,7 +80,7 @@ def flow_state(run: Run) -> str:
     open_items = {
         item_id: item
         for item_id, item in run.items.items()
-        if item["status"] not in SETTLED
+        if not is_settled(item)
     }
     if not open_items:
         return "finished"
@@ -130,7 +136,7 @@ def summarise(run: Run, since: str | None = None) -> list[str]:
     lines = [f"{run.state['run_id']}: {flow_state(run)}"]
     settled = []
     for item_id, item in run.ordered_items():
-        if item["status"] in SETTLED:
+        if is_settled(item):
             settled.append(item_id)
             continue
         lines.append(item_line(item_id, item))

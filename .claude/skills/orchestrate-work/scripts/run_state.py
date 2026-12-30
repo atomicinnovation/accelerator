@@ -35,6 +35,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from item_status import is_settled
 from now import utc_now
 
 STATE = "state.json"
@@ -42,7 +43,6 @@ SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
-SETTLED = {"landed", "done"}
 DISPATCHABLE = {"ready", "landed"}
 PREPARATION_STEPS = 4
 WATCH_STEP = "L7"
@@ -250,7 +250,7 @@ def _released(item: dict[str, object], items: dict[str, object]) -> bool:
     for dependency in item.get("depends_on", []):
         if dependency not in items:
             continue
-        if items[dependency]["status"] in SETTLED:
+        if is_settled(items[dependency]):
             continue
         if (
             item.get("stacked_on") == dependency
