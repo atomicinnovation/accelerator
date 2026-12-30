@@ -3341,11 +3341,13 @@ stopped, and its stderr. When it arrives depends on what ended the wait. A
 test's *daemon deadline* is its declared timeout less 1 s, extended by the time
 its daemons' cold starts spend, up to the *cold-start bound*
 (`COLD_START_BOUND_MS`, 32 s, in `daemon-test-declaration.js`) for all of its
-cold starts together. So a declared timeout is the time a test may take apart
-from its cold start, and `daemonTest` adds the bound to it for `node --test`. A
-test that passes its daemon deadline fails; if no daemon wait was pending then,
-the failure says the test body itself overran, and carries no evidence. A cold
-start still running when the bound is spent fails then, naming `cold-start`.
+cold starts together. A cold start that ends in an error counts like one that
+succeeds, and time that two spend side by side counts once. So a declared
+timeout is the time a test may take apart from its cold start, and `daemonTest`
+adds the bound to it for `node --test`. A test that passes its daemon deadline
+fails; if no daemon wait was pending then, the failure says the test body
+itself overran, and carries no evidence. A cold start still running when the
+bound is spent fails then, naming `cold-start`.
 Either failure comes at least 1 s before the `node --test` timeout, and long
 before the daemon's own 180 s limit on acquiring its browser. A daemon that has
 not started within the suite's own start-up budget (10 s in
@@ -3362,9 +3364,8 @@ itself.
 
 Before the suites start, filtered or not, the lane warms the browser up once:
 `run-browser-warm-up.js` starts one supervised daemon and opens a blank page,
-so Chromium's first launch on the runner, its slowest, and that launch's page
-setup use up no test's cold-start bound, and are not paid by both suites at
-once. It does not shorten any test's own load of playwright-core: every test's
+so Chromium's first launch on the runner, and that launch's page setup, use up
+no test's cold-start bound and are not paid by both suites at once. It does not shorten any test's own load of playwright-core: every test's
 daemon is a fresh Node process that loads it again, so a `cold-start` failure
 in the load phase is not something the warm-up absorbed. What does shorten that
 load a little is Node's compile cache: the lane points `NODE_COMPILE_CACHE` at
@@ -3376,9 +3377,9 @@ and gives up after 120 s; the lane cuts it off after 150 s if it has not exited
 by then. A warm-up that does not complete prints its failure, naming the phase
 it waited on where there was one, and then `the Chromium warm-up did not
 complete (see above); the suites run on a cold browser`; the lane still runs
-the suites, and only they decide it. After that notice, the suites' first tests
-make the runner's first launch themselves, and fail in `cold-start` if it
-outlasts the bound.
+the suites, and only they decide it. After that notice, each suite's first
+browser test may make the runner's first launch itself, and fails in
+`cold-start` if that outlasts the bound.
 
 ### Opt-in research lanes
 
