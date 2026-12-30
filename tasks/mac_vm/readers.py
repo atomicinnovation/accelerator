@@ -51,7 +51,7 @@ class ApiAnswers:
     activity: object
 
 
-def job_named_by(labels: object, run: int | None, prefix: str) -> str | None:
+def job_named_by(labels: object, run: object, prefix: str) -> str | None:
     for job in allowed.LONGEST_FIRST:
         if labels == [f"{prefix}{run}-{job.name}"]:
             return job.id

@@ -1467,3 +1467,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the made-up event has only the fields that the check reads.
 - **Enforced at**: `tasks/mac_vm/guest/probe.py` — `def _allowed_event(probe: Probe) -> tuple[bool, object]:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_probe.py::test_it_passes_the_real_start_check`
+
+### D17: Hand the label to the code that runs without the repository
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - import the label's module in `tasks/mac_vm`, as the plan allowed
+  - repeat the label's beginning in `tasks/mac_vm`
+- **Why**: the program on the Mac holds `tasks/mac_vm` alone, and the gate of the
+  experiments holds `tasks/ci_experiment` alone. Neither can import from the
+  other. So the functions take the label as an argument, and the starting file
+  passes the one definition.
+- **Cost**: the registrar must be handed the label too, when it is written.
+- **Enforced at**: `tasks/mac_vm_on_github.py` — `from tasks.ci_experiment.mac_vm_label import (`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_on_github.py::test_the_choice_needs_no_installed_package`
