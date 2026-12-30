@@ -2991,6 +2991,7 @@ dependencies = [
  "adf",
  "config",
  "config-adapters",
+ "http-client",
  "http-test-support",
  "rand 0.9.5",
  "remote-projection",

@@ -13,7 +13,7 @@ use std::io::Read as _;
 use std::time::Duration;
 use std::time::Instant;
 
-use reqwest::blocking::Client;
+use http_client::blocking::Client;
 use reqwest::Method;
 pub use reqwest::Url;
 use tracker_support::Jitter;
@@ -84,6 +84,7 @@ impl Transport {
             // defeat the site validator: it inspects the initial host only.
             .redirect(reqwest::redirect::Policy::none())
             .build()
+            .map(Client::from)
             .map_err(|error| ClientError::TlsUnavailable {
                 detail: error.to_string(),
             })?;
