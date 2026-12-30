@@ -14,7 +14,7 @@ pr_number: 399
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T21:58:31+00:00"
+last_updated: "2026-12-30T22:46:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -64,7 +64,7 @@ and `main` would lose their unit test jobs. To merge: change the base of #399 to
   phase D gains two notes.
 
 - The fixes for the reviews of #397, #398 and #399. The plan's Decision Log has
-  the choices, D22 to D40. The most important one: the tests of the start hook no
+  the choices, D22 to D42. The most important one: the tests of the start hook no
   longer stop the GitHub machine that runs them.
 
 ## The SHA-256 sums

@@ -14,7 +14,7 @@ pr_number: 398
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T21:58:31+00:00"
+last_updated: "2026-12-30T22:46:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -115,7 +115,10 @@ with this code. These are open:
   would land in a separate account with no personal files, no GitHub sign-in and
   no administrator right. From there it could still reach services on the Mac and
   the home network.
-- Softnet starts with root rights. Only the VM account can start it.
+- Softnet starts with root rights. Only the VM account can start it. Five public
+  reports on version 0.26.0 have no fix. The maintainer accepted on 30 December
+  2026 that hostile code which escapes into that account can start Softnet with
+  options that keep root rights or redirect ports of the Mac.
 - A VM can use the open internet for up to an hour.
 
 **How to undo it.** Before any set-up step, revert this pull request. After one,

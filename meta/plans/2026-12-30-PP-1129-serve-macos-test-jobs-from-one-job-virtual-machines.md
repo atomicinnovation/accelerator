@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-30T21:45:02+00:00"
+last_updated: "2026-12-30T22:46:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1173,7 +1173,7 @@ differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. T
 | Heavy local work | One VM uses at most 3 of 16 cores and 7 of 128 GB; two use 6 and 14. The trial measures the effect both ways | stop, if the work or the jobs suffer |
 | Disk | Plan for 120 GB: base 50, job image 15, one VM 15 to 25 each, Apple's image 20 while building. The volume cannot pass 150. Below 50 GB free on the Mac, no VM starts and no image is built | `/opt/ci-vm/program/ci-vm image prune` in the VM account |
 | Every month (U12) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as U6 and U7 |
-| New Tart or Softnet | Never by itself. A pull request changes the pins | the list "Upgrade" below (45 min) |
+| New Tart or Softnet | Never by itself. A pull request changes the pins. For Softnet, it first says whether the open reports are fixed (D42) | the list "Upgrade" below (45 min) |
 | `macos-latest` moves to a new macOS | The switch stays off until a new base exists | U5 and U6 again |
 
 An image that is not rebuilt gives a warning after 45 days and stops after 60.
@@ -1181,6 +1181,10 @@ GitHub may refuse an old runner program sooner, perhaps after 30 days. Then the
 jobs move to GitHub's machines, and the image must be rebuilt.
 
 ### Upgrade (45 minutes, asks for the password)
+
+Before a pull request changes the pin of Softnet, look whether its maintainers
+have fixed what pull requests 252 to 256 of its repository report, and write the
+answer into that pull request.
 
 Run `mise run mac-vm:stop` first, once phase D exists. Then:
 
@@ -1280,8 +1284,9 @@ U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
   way out of a VM in this set-up. A hostile process **in the account `ci-vm`**
   could use them: keep Softnet running as root (`--user`, `--group`), steer it
   (`--control-fd`), take over ports of the Mac (`--expose`), or write another
-  lease time into a setting of the system. **Open: the maintainer decides before
-  U4** whether to accept this or to build a Softnet without these options.
+  lease time into a setting of the system. **The maintainer accepted this risk on
+  30 December 2026** (D42): hostile code that escapes into the account `ci-vm` can
+  start Softnet with options that keep root rights or redirect ports of the Mac.
 - **A job can probably read the runner's one-time configuration.** GitHub's runner
   keeps it in files and in its memory, and the job runs as the same user in the
   same VM. The configuration is for one runner and one job, and the VM is deleted
@@ -1870,4 +1875,36 @@ append-only; a changed decision is a new entry that supersedes the old.
   followed. The tests of PR #398 without them end the runner that runs them.
 - **Cost**: PR #397 and PR #398 must not merge alone.
 - **Enforced at**: nothing in code. The three descriptions say it
+- **Pinned by**: no test
+
+### D41: Answer for the macOS tools in the test of what a VM left behind
+
+- **Decided in**: a failed run of PR #399
+- **Status**: active
+- **Alternatives**:
+  - make the probe work without a keychain
+  - run the test on macOS only
+- **Why**: the probe asks `/usr/bin/security`, which only macOS has. On Linux
+  that is an error, and an error counts as "nothing found". The probe itself only
+  ever runs in a macOS guest, so its code stays as it is. A probe that went on
+  without the tool could miss a keychain entry in silence. With a stand-in for
+  the two tools, the test runs on both systems and compares each mark by name.
+- **Cost**: the real `security` and `pgrep` are tried in stage 1 only.
+- **Enforced at**: `tasks/mac_vm/guest/probe.py` — `"/usr/bin/security", "find-generic-password", "-s", mark`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_probe.py::test_what_macos_finds_counts_too`
+
+### D42: Use the official Softnet 0.26.0 and accept its open reports
+
+- **Decided in**: the maintainer's choice (decision D61) of 30 December 2026
+- **Status**: active
+- **Alternatives**:
+  - a cut-down Softnet without these options: 12 lines added and 142 removed.
+    It was not compiled
+  - the official one for the trial only, and a decision again before stage 3
+- **Why**: it is the maintainer's choice.
+- **Cost**: the risk is accepted. Hostile code that escapes into the account
+  `ci-vm` can start Softnet with options that keep root rights or redirect ports
+  of the Mac. Each later change of the Softnet pin first checks whether the open
+  reports are fixed.
+- **Enforced at**: `tasks/mac_vm/pins.toml` — `8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82`
 - **Pinned by**: no test
