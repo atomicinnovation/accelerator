@@ -1362,3 +1362,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none
 - **Enforced at**: `tasks/mac_vm/network_rules.py` — `return (_FILTER, _BLOCK + ",".join(blocks))`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_network_rules.py::test_a_second_list_is_refused_because_it_would_replace_the_first`
+
+### D3: Let a VM live exactly as long as its connection to the keeper
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the VM when the registrar goes away, and let it come
+  back
+- **Why**: no VM can be forgotten. A crash of the registrar deletes its VM.
+- **Cost**: a restart of the registrar loses the running job, and the watcher
+  moves it.
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `def _watch_the_job(`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_a_job_that_the_other_end_cancels_leaves_nothing`
+
+### D4: Compute the image's whole sum before each VM
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: compare only the file's size and time between starts
+- **Why**: it is the strict reading of "refuse a changed image".
+- **Cost**: reading 50 GB before each start. The live test measures it.
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `if sum_of_vm(self.layout.disk_of(image.name)) != image.sum:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_a_changed_image_is_refused`

@@ -31,7 +31,7 @@ class UnsafeNetworkError(Exception):
     pass
 
 
-def _one_address(text: str) -> str:
+def require_one_address(text: str) -> str:
     try:
         return str(ipaddress.IPv4Address(text))
     except ValueError:
@@ -67,7 +67,7 @@ class OpenedNetwork:
     is_the_vm_gateway: bool = False
 
     def __post_init__(self) -> None:
-        _one_address(self.target)
+        require_one_address(self.target)
 
     @property
     def lifted(self) -> frozenset[str]:
@@ -89,7 +89,7 @@ def closed_network(own: Iterable[str], public_address: str) -> ClosedNetwork:
     if not own_rules:
         raise UnsafeNetworkError("this Mac has no network address")
     try:
-        public_rule = f"{_one_address(public_address)}/32"
+        public_rule = f"{require_one_address(public_address)}/32"
     except UnsafeNetworkError as error:
         raise UnsafeNetworkError(f"no public address: {error}") from None
     return ClosedNetwork(
