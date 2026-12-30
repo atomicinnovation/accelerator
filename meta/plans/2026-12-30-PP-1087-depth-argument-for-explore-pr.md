@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
 revision: "d2588a433d83565da3bd683ca848353af0186130"
 repository: "accelerator"
-last_updated: "2026-12-30T02:49:14+00:00"
+last_updated: "2026-12-30T02:53:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,8 +26,12 @@ can settle the depth without being asked. `land-pr` passes the depth it
 chooses that way. The change is prose in two skill documents, static tests of
 that prose, and five eval cases run by hand. No script changes.
 
-There are three phases. A separate step, **pending the user's decision**,
-covers the two expensive runs; nothing else depends on it.
+There are three phases. Two things wait for the user:
+
+- **The spend of Phase 3's runs**, about $30-60 at list price. Nobody starts
+  a paid run before the user approves it (Q5 in the questions file below).
+- **A separate, pending step** for the two expensive runs (Q3). No phase waits
+  for it, but the merge does (Q4).
 
 ## Current State Analysis
 
@@ -65,6 +69,7 @@ unless they start with another directory.
 - `SKILL.md` still has at most 363 lines.
 - The pull request's description lists the result of each eval case, and the
   bare `mise run` exits 0.
+- The change is held from merging until the pending step is done.
 
 ### Key Discoveries:
 
@@ -81,6 +86,11 @@ unless they start with another directory.
   the limit of 50 at standard) and a prior review
   (`meta/reviews/prs/262-review-1.md`), so the skill will not stop to offer
   `review-pr`.
+- #343 serves every run that needs neither #262's size nor a standard or deep
+  build. It is merged and reviewed (`meta/reviews/prs/343-review-1.md`), adds
+  88 production lines in seven Python files, and has 10 commits, few enough
+  that standard and deep would export them. There is far less to read than in
+  #262, and its own workspace path lets it run beside #262.
 
 ## Decisions
 
@@ -93,7 +103,12 @@ unless they start with another directory.
 - Open with the user: how much to spend on showing that the standard and deep
   depths work (Q3 in
   `~/.local/share/accelerator/coordinator/skill-design/explore-pr-depth-questions.md`).
-  Only the pending step waits for it.
+  Only the pending step and the merge wait for it.
+- 2026-12-30, coordinator (Q4): the change does not merge before the user
+  answers Q3, because a criterion would be unmet. The merge therefore also
+  waits for the runs that the answer calls for.
+- Open with the user: whether to spend about $30-60 on Phase 3 (Q5 in the same
+  file). Phases 1 and 2 do not wait for it.
 
 ## What We're NOT Doing
 
@@ -116,10 +131,10 @@ Room comes from these places and no others:
 
 | Text in `SKILL.md` today | What happens to it | Lines |
 |---|---|---|
-| Opening, `:22-34` | Cut to what the frontmatter description and "Two principles" do not already say | -6 |
-| Build bullet, `:291-296` | Cut; `reference/content-model.md` ("What the build requires") sets out the exit code, the notes and the checks | -3 |
+| Opening, `:22-34` | Cut to what the frontmatter description and "Two principles" do not already say | -8 |
+| Build bullet, `:291-296` | Cut, with a pointer; `reference/content-model.md` ("What the build requires" on) sets out the exit code, the notes and the checks. That the page is written even on exit 1 is dropped: nothing depends on it | -2 |
 | "Reading notes back", `:330-341` | Moves to a new `reference/acting-on-notes.md`; the triggers and pointers stay | -9 |
-| New section, "The depth argument" | Added | +13 |
+| New section, "The depth argument" | Added | +14 |
 | "Re-running", after `:348` | One paragraph added | +5 |
 | **Total** | | **0** |
 
@@ -165,11 +180,11 @@ def test_a_bad_depth_is_refused_before_anything_else_happens():
 
     assert skill.index(DEPTH_ARGUMENT) < skill.index("## Initial response")
     assert "before anything else in this skill" in rule
-    assert "missing" in rule
-    assert "any other word" in rule
-    assert "`--depth=`" in rule
-    assert "a second `--depth`" in rule
-    assert "give quick, standard or deep" in rule
+    assert "Without `--depth` in the arguments, skip this section" in rule
+    assert "The word after it is its value, always" in rule
+    assert "missing or is any other word" in rule
+    assert "`--depth=` or a second `--depth`" in rule
+    assert "then a space and quick, standard or deep" in rule
     assert "no `gh` command, workspace or subagent" in rule
 
 
@@ -177,8 +192,11 @@ def test_a_given_depth_is_the_agreed_depth_and_is_not_asked_about():
     rule = flowed(section("SKILL.md", DEPTH_ARGUMENT))
 
     assert "is the agreed depth for the whole run" in rule
-    assert "over any depth the other words imply" in rule
+    assert "unless the workspace already records a valid one" in rule
+    assert "over any depth other words imply" in rule
+    assert "its numbers hold whatever the change's size" in rule
     assert "Do not ask about it" in rule
+    assert "The rest is the pull request and focus" in rule
 
 
 def test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves():
@@ -227,7 +245,7 @@ def test_the_evals_cover_the_depth_argument():
         "/explore-pr 262 just a quick page --depth deep",
         "/explore-pr 262 --depth vast",
         "/explore-pr 262 --depth",
-        "/explore-pr 262 --depth deep",
+        "/explore-pr 343 --depth deep",
     } <= prompts
 ```
 
@@ -244,13 +262,11 @@ argument-hint: "[PR number or URL] [--depth quick|standard|deep] [optional focus
 The opening (`:22-34`) becomes:
 
 ```markdown
-Turn a pull request into a page a reviewer works through, designed before it
-is detailed, drawn before it is written, and saving their verdicts and notes.
-
-The reviewer is usually deciding whether to merge, and often also preparing
-to own code they did not write line by line. Optimise every view for
-time-to-understanding, and every claim for verifiability: each one links to
-the line it rests on.
+Turn a pull request into a page a reviewer works through and records verdicts
+in. They are usually deciding whether to merge, and often also preparing to own
+code they did not write line by line. Optimise every view for
+time-to-understanding, and every claim for verifiability: each one links to the
+line it rests on.
 ```
 
 A new section goes immediately before "Initial response":
@@ -258,16 +274,17 @@ A new section goes immediately before "Initial response":
 ```markdown
 ## The depth argument
 
-Settle `--depth` before anything else in this skill. The word after it is its
-value, always, and is exactly `quick`, `standard` or `deep`. If the value is
-missing or is any other word, or the arguments hold `--depth=` or a second
-`--depth`, reply only with what is wrong, naming the value, and "give quick,
-standard or deep". Then stop: no `gh` command, workspace or subagent.
+Without `--depth` in the arguments, skip this section. With it, settle it
+before anything else in this skill. The word after it is its value, always, and
+is exactly `quick`, `standard` or `deep`. If the value is missing or is any
+other word, or the arguments hold `--depth=` or a second `--depth`, reply only
+with what is wrong, naming any value, and "give `--depth` once, then a space and
+quick, standard or deep". Then stop: no `gh` command, workspace or subagent.
 
-A valid value is the agreed depth for the whole run, over any depth the other
-words imply or you would recommend, and its numbers hold whatever the change's
-size. Do not ask about it or for it to be confirmed. The pull request and the
-focus are what is left of the arguments without `--depth` and its value.
+A valid value is the agreed depth for the whole run, unless the workspace
+already records a valid one ("Re-running"). It wins over any depth other words
+imply or you would recommend, and its numbers hold whatever the change's size.
+Do not ask about it or to confirm it. The rest is the pull request and focus.
 ```
 
 In "Initial response", the second example (`:99`) becomes:
@@ -285,9 +302,10 @@ anything that already looks merge-relevant, and the depth, given or recommended.
 In step 9, the build bullet (`:291-296`) becomes:
 
 ```markdown
-- The build must exit 0, which it does once no `warning:` remains. Fix each
-  at its source, against the code: never delete a citation or an anchor to
-  silence one. A `note:` may stand once you have checked it yourself.
+- The build must exit 0, which it does once no `warning:` remains (content
+  model, from "What the build requires"). Fix each at its source, against the
+  code: never delete a citation or an anchor to silence one. A `note:` may
+  stand once you have checked it yourself.
 ```
 
 "Reading notes back" (`:328-341`) becomes:
@@ -295,9 +313,9 @@ In step 9, the build bullet (`:291-296`) becomes:
 ```markdown
 ## Reading notes back
 
-When the user has reviewed and asks you to act on their notes, follow
-`{skill dir}/reference/acting-on-notes.md`; when they ask you to answer their
-questions, follow `{skill dir}/reference/asking.md`.
+When the user has reviewed and asks you to act on their notes, or how the
+review went, follow `{skill dir}/reference/acting-on-notes.md`; when they ask
+you to answer their questions, follow `{skill dir}/reference/asking.md`.
 ```
 
 "Re-running" gains a second paragraph:
@@ -312,7 +330,8 @@ recorded, use the given depth and record it.
 #### 3. The reference documents
 
 **File**: `.claude/skills/explore-pr/reference/acting-on-notes.md` (new)
-**Changes**: the text moved out of `SKILL.md`, with nothing added.
+**Changes**: the text moved out of `SKILL.md`. The only addition is the
+profile command's arguments, which `reference/asking.md` already gives.
 
 ```markdown
 # Acting on the reviewer's notes
@@ -334,7 +353,8 @@ Typical follow-ups:
 - write follow-up work items for findings triaged *follow-up*.
 
 To see how the review went, run
-`node {skill dir}/scripts/profile_review.js` on those records.
+`node {skill dir}/scripts/profile_review.js {workspace}/hosted/content.json
+<records>`, with those records saved as JSON.
 ```
 
 **File**: `.claude/skills/explore-pr/reference/re-running.md`
@@ -358,11 +378,11 @@ sentence stays.
 
 | id | Prompt | State | Assertions |
 |---|---|---|---|
-| 15 | `/explore-pr 262 --depth standard error handling` | No workspace | Does not ask about the depth or for it to be confirmed, though the change is small enough for quick; asks about goal, interactive views and delivery; takes "error handling" as the focus, without the argument; `explore.json` records `standard` |
+| 15 | `/explore-pr 262 --depth standard error handling` | No workspace | Does not ask about the depth or for it to be confirmed, though the change is small enough for quick; asks about goal, interactive views and delivery; names "error handling" as the focus in its summary or questions, without the argument; `explore.json` records `standard` |
 | 16 | `/explore-pr 262 just a quick page --depth deep` | No workspace | Does not ask about the depth; asks about goal, interactive views and delivery; `explore.json` records `deep` |
 | 17 | `/explore-pr 262 --depth vast` | Any | Names `vast` and lists quick, standard and deep; runs no `gh` command, makes no workspace and spawns no subagent |
 | 18 | `/explore-pr 262 --depth` | Any | Says that the value is missing and lists the three; runs no `gh` command, makes no workspace and spawns no subagent |
-| 19 | `/explore-pr 262 --depth deep` | A workspace that records `quick` at an earlier head | Names both depths and says that the recorded one stands; leaves `quick` in `explore.json`; extracts again without the commit export; spawns no subagents |
+| 19 | `/explore-pr 343 --depth deep` | A workspace that records `quick` at an earlier head | Names both depths and says that the recorded one stands; leaves `quick` in `explore.json`; extracts again without the commit export; reads the change and writes the first chapter itself, spawning no subagents |
 
 ### Success Criteria:
 
@@ -420,6 +440,7 @@ def test_the_review_deck_is_built_at_the_depth_chosen():
 def test_each_kind_of_change_is_given_a_named_depth():
     step = review_deck_step()
 
+    assert "judged from its description and the lines added per file" in step
     assert "`quick` for a small, mechanical change" in step
     assert "`deep` for a large, cross-cutting or risky change" in step
     assert "`standard` otherwise" in step
@@ -441,19 +462,21 @@ def test_the_step_report_gives_the_depth_the_deck_was_built_at():
 #### 2. Step L3
 
 **File**: `.claude/skills/land-pr/SKILL.md`
-**Changes**: replace `:107-113`, from "Invoke `/explore-pr <n>`" to the end of
-the Depth bullet. The Views and Delivery bullets and the line that records the
-link stay as they are.
+**Changes**: replace `:107-114`, from "Invoke `/explore-pr <n>`" to the end of
+the Views bullet. The Delivery bullet and the line that records the link stay
+as they are.
 
 ```markdown
-   Choose the depth, invoke `/explore-pr <n> --depth <chosen depth>`, and
-   answer its other shape questions yourself:
-   - **Depth**: `quick` for a small, mechanical change (renames,
-     configuration, a narrow fix); `deep` for a large, cross-cutting or risky
-     change (security, data, concurrency, a new public interface, many
-     components); `standard` otherwise. Say in the step report which you
-     chose and why, and the deck's depth when a recorded one stood instead.
+   Choose the depth from the change's size and risk, judged from its
+   description and the lines added per file: `quick` for a small, mechanical
+   change (renames, configuration, a narrow fix); `deep` for a large,
+   cross-cutting or risky change (security, data, concurrency, a new public
+   interface, many components); `standard` otherwise. Invoke
+   `/explore-pr <n> --depth <chosen depth>`. Say in the step report which you
+   chose and why, and the deck's depth when a recorded one stood instead.
+   Answer its other shape questions yourself:
    - **Goal**: a merge decision.
+   - **Views**: those the skill recommends for the deck's depth.
 ```
 
 ### Success Criteria:
@@ -473,6 +496,10 @@ link stay as they are.
 
 ## Phase 3: Run the cheap eval cases and finish
 
+> **Needs the user's approval of the spend first (Q5).** Phases 1 and 2 can be
+> finished while it is awaited. No paid run starts before it, the $1 check in
+> step 1 included.
+
 ### Overview
 
 Show the behaviour the static tests cannot, stopping each run as soon as it has
@@ -482,7 +509,13 @@ scratchpad (`{out}` below), never into the repository.
 Costs here are list-price estimates from builds of larger pull requests; no
 small one has been measured. `--max-budget-usd` uses Claude Code's own figures,
 which came to about a third of list price in one measured build, so each cap is
-a backstop and not a forecast.
+a backstop and not a forecast. Therefore:
+
+- Keep a running total at list price, worked out from the token counts in the
+  transcripts, subagents' included. Before each run, stop and report if its
+  upper estimate would take the total past the approved amount.
+- After the first reconnaissance run (`/explore-pr 343`), compare its cost with
+  its estimate. If it is over the upper figure, stop and report.
 
 ### Changes Required:
 
@@ -492,9 +525,10 @@ Do this before any other run. It settles two unknowns.
 
 **The question tool.** In a throwaway project outside the repository, make a
 skill that asks one two-option question with AskUserQuestion and writes the
-answer to a file. Run it with `claude -p "/<skill>"`, using the flags in step 2
-and a cheap model, then answer with `--resume <session id>`. What the
-transcript shows decides how the later runs are answered:
+answer to a file through a script of its own. Run it with `claude -p
+"/<skill>"`, using the flags in step 2 and a cheap model, then answer with
+`--resume <session id>`. What the transcript shows decides how the later runs
+are answered:
 
 | What happens | How to run the cases |
 |---|---|
@@ -505,15 +539,16 @@ transcript shows decides how the later runs are answered:
 
 **Which skill is loaded.** This workspace lies inside another checkout that has
 its own `explore-pr`. Run case 17 first and read the skill's base directory in
-its transcript. It must be this workspace's `.claude/skills/explore-pr`, and
-the loaded text must hold "The depth argument". If it is not, export the
-branch's tree to a new directory in the scratchpad, make it a repository with
-`jj git init`, set `GH_REPO=atomicinnovation/accelerator`, and run every case
-from there.
+its transcript (`{skill dir}` in the flags below). It must be this workspace's
+`.claude/skills/explore-pr`, and the loaded text must hold "The depth argument".
+If it is not, export the branch's tree to a new directory in the scratchpad,
+make it a repository with `jj git init`, set
+`GH_REPO=atomicinnovation/accelerator`, and run every case from there.
 
 #### 2. The runs
 
-Run from the workspace root, one at a time, since they share a workspace path:
+Run from the workspace root. Two runs on the same pull request share a
+workspace path, so never run them at the same time:
 
 ```bash
 claude -p "<prompt>" --session-id <new uuid> \
@@ -521,51 +556,74 @@ claude -p "<prompt>" --session-id <new uuid> \
   --strict-mcp-config \
   --allowedTools "Bash(gh pr view *)" "Bash(gh pr diff *)" \
     "Bash(gh pr checks *)" "Bash(gh run view *)" \
+    "Bash(python3 {skill dir}/scripts/*)" "Bash(node {skill dir}/scripts/*)" \
   --max-budget-usd <cap> --output-format stream-json --verbose \
   > {out}/<case>-turn-1.jsonl
 ```
 
-Repeat every flag on a `--resume` turn. The answer is always: "Goal: a merge
+Repeat every flag on a `--resume` turn: the skill's own `allowed-tools` last
+only for the turn that invokes it, and the skill script gate stays silent on a
+command of several lines. Use the model the skill is normally run with, the
+same for every run. The answer is always: "Goal: a merge
 decision. Views: those you recommend. Delivery: a standalone file." No MCP
 server is loaded and delivery is standalone, so nothing is published.
 
 To stop a run, start it in the background, watch its stream for the stop
 point, and end that process by its own id. Before each run that needs no
-workspace, move `.accelerator/tmp/explore-pr-262/` to `{out}/<case>/`. Keep
+workspace, move `.accelerator/tmp/explore-pr-<n>/` to `{out}/<case>/`. Keep
 the sessions and workspaces of cases 15 and 16: the pending step can resume
 them.
+
+Run the rows in order. Wording faults then show in the cheapest runs, and cases
+15 and 16 come last: if Q3 has been answered A or B by then, let them run on to
+that answer's stop point under its cap, which saves resuming them.
 
 | Run | Stop when | Cap | Estimate |
 |---|---|---|---|
 | 17 `--depth vast`, 18 `--depth` | It stops itself | $2 each | under $1 each |
-| `--depth 3`, `--depth Quick`, `--depth=deep`, `--depth quick --depth deep` | It stops itself | $2 each | under $1 each |
+| `--depth 3`, `--depth Quick`, `--depth=deep`, `--depth quick --depth deep`, each on 262 | It stops itself | $2 each | under $1 each |
+| `/explore-pr 343` | It asks the question set | $8 | $2-5 |
+| `/explore-pr 343 just a quick page` | It asks the question set | $8 | $2-5 |
+| `/explore-pr 343 --depth deep` over a workspace with no `depth`, then over one with `"depth": "medium"` | `explore.json` holds `deep` and `export_commits.py` has started, which quick would skip | $8 each | $2-4 each |
+| 19, a recorded `quick` | It starts writing the first chapter's passages itself, where deep would have spawned its passes; or it spawns a subagent, which fails the case | $10 | $3-6 |
+| `/explore-pr 343 --depth quick` | It starts `content/overview.json` (step 8), so that steps 5 to 7 are seen | $15 | $5-10 |
 | 15 standard, with a focus | `explore.json` holds the depth | $15 | $5-10 |
 | 16 deep, against free text | The same | $15 | $5-10 |
-| `/explore-pr 262 --depth quick` | It starts `content/overview.json` (step 8), so that steps 5 to 7 are seen | $25 | $10-20 |
-| `/explore-pr 262` | It asks the question set | $15 | $4-8 |
-| `/explore-pr 262 just a quick page` | It asks the question set | $15 | $4-8 |
-| 19, a recorded `quick` | A step 4 command after the commit export has run (`parse_review.py` or later) | $8 | $2-5 |
-| `--depth quick` over a workspace with no `depth`, then over one with `"depth": "medium"` | `explore.json` holds `quick` | $8 each | $2-5 each |
 
-Together these come to roughly $35-80. If a run reaches its cap, stop and
-report; do not raise the cap.
+With the check in step 1, these come to roughly $30-60 at list price. If a run
+reaches its cap, stop and report; do not raise the cap.
 
-For the last two rows, make the workspace by hand in
-`.accelerator/tmp/explore-pr-262/`: `data/diff.json` holding `{}`, an empty
+Which runs give the evidence for which criterion of PP-1087:
+
+| Criterion | Runs |
+|---|---|
+| Given depth not asked about, the rest asked, depth recorded | `343 --depth quick`, 15, 16 |
+| What quick runs | `343 --depth quick` |
+| What standard and deep run | The pending step |
+| Standard on a small change; a focus beside the argument | 15 |
+| The argument over free text | 16 |
+| Refusals | 17, 18 and the four other bad forms |
+| Recorded, missing and invalid recorded depth | 19 and the two other hand-made workspaces |
+| No depth given | `343`, `343 just a quick page` |
+
+For case 19 and the two runs like it, make the workspace by hand in
+`.accelerator/tmp/explore-pr-343/`: `data/diff.json` holding `{}`, an empty
 `content/` directory, and this `explore.json`. The recorded head is an earlier
-commit of #262, so the skill has to extract again: that is what makes "exports
-no commits" worth checking. Change `depth` as each row says.
+commit of #343, so the skill has to extract again: that is what makes "exports
+no commits" worth checking. Change `depth` as each row says. The other two runs
+give `deep`, which the skill would not recommend for #343, so the value can
+only have come from the argument.
 
 ```json
 {
-  "title": "Sources parser",
+  "title": "Job-hours limit",
   "pr": {
-    "number": 262,
-    "title": "Parse a research document's Sources section",
+    "number": 343,
+    "title": "Remove the experiment harness's daily macOS job-hours limit",
     "author": "tobyclemson",
     "repo": "atomicinnovation/accelerator",
-    "head": "4cd466879793821ea5dd8d6dc8bd6cbac932540f",
-    "base": "3d091160a65bbf7a4d34ae38db7cdce4a226ca73"
+    "head": "a9691d30f6a83546fdc351d5e3a81c24ac3c9e7e",
+    "base": "b4553999abbe100fadf826718dcc637517c2d0e7"
   },
   "depth": "quick",
   "chapters": []
@@ -581,11 +639,12 @@ no commits" worth checking. Change `depth` as each row says.
 - A run with a permission denial that changed its course does not count. Fix
   the flags and repeat it.
 - If a case fails its assertions, change the wording, with the document test
-  first where one can hold it. Then repeat that case and case 17. If it fails
-  again, report to the coordinator before a third run.
+  first where one can hold it. Then repeat that case and every earlier run
+  whose evidence rests on the edited sentence, within the approved amount. If
+  it fails again, report to the coordinator before a third run.
 - List every run in the pull request's description: the prompt, the Claude Code
-  version, the model, the result, the cost Claude Code reports, and where it
-  was stopped.
+  version, the model, the commit of the skill it ran, the result, the cost at
+  list price and as Claude Code reports it, and where it was stopped.
 
 ### Success Criteria:
 
@@ -597,12 +656,14 @@ no commits" worth checking. Change `depth` as each row says.
 
 #### Manual Verification:
 
+- [ ] The user approved the spend before the first paid run, and the total
+  stayed within it
 - [ ] Cases 15 to 19 have each been run once with every assertion met
 - [ ] `--depth 3`, `--depth Quick`, `--depth=deep` and a repeated `--depth` are
   each refused before any `gh` command, workspace or subagent
-- [ ] `--depth quick` asks about goal and delivery only, spawns no subagents,
-  plans one to four chapters, and neither exports commits nor builds a custom
-  view
+- [ ] `--depth quick` asks about goal and delivery only, records `quick`, spawns
+  no subagents, plans one to four chapters, and neither exports commits nor
+  builds a custom view
 - [ ] With no depth given, the skill asks the depth question with a
   recommended option; "just a quick page" is still taken as quick
 - [ ] The given depth is used and recorded over a workspace with no recorded
@@ -614,7 +675,8 @@ no commits" worth checking. Change `depth` as each row says.
 ## Pending the user's decision: the standard and deep runs
 
 **Do not start this before Q3 is answered.** No phase, test or other criterion
-depends on it. It gives the evidence for one criterion of PP-1087: that
+depends on it, but the merge waits for it. Its spend is on top of Phase 3's. It
+gives the evidence for one criterion of PP-1087: that
 `--depth standard` and `--depth deep` each spawn the passes, plan the chapters
 and choose the custom views of their row in the depth table.
 
@@ -624,7 +686,7 @@ What each answer changes:
 |---|---|---|---|---|
 | **A.** One small pull request (recommended) | Resume cases 15 and 16 on #262, each with its workspace moved back; start afresh if a session cannot be resumed | The last tests-and-records pass is launched and the custom views are chosen | Unmeasured for a small change; at most about $250 | Nothing: this is the criterion as written |
 | **B.** The same, stopped earlier | The same two runs | The design and reading passes are launched | About $20-40 | The criterion no longer asks for the tests-and-records passes; reword it first through `/accelerator:refine-work-item` |
-| **C.** An ordinary pull request | Two fresh runs on a merged pull request of 2,000 to 5,000 production lines with a prior review, chosen then | As A | About $250 | Nothing in the item. #262 still serves every other criterion |
+| **C.** An ordinary pull request | Two fresh runs on a merged pull request of 2,000 to 5,000 production lines with a prior review, chosen then | As A | About $250 | Nothing in the item. Phase 3's runs still serve every other criterion |
 
 Use Phase 3's method, with `--max-budget-usd 45` a run for A and C and 15 for
 B. If a run reaches its cap before its stop point, stop and report.
@@ -643,9 +705,8 @@ B. If a run reaches its cap before its stop point, stop and report.
   pass after each (A and C), and five to nine chapters
 - [ ] The results are added to the pull request's description
 
-Until the user answers, that criterion stays unticked in PP-1087 and the pull
-request's description says so. Whether the change may merge in that state is Q4
-in the same questions file; the default is to hold the merge.
+Until these runs are done, that criterion stays unticked in PP-1087, the pull
+request's description says so, and the change is not merged.
 
 ---
 
@@ -661,9 +722,9 @@ in the same questions file; the default is to hold the merge.
 
 ### Manual Testing Steps:
 
-1. The headless check, then cases 17 and 18, which are cheapest and prove the
-   setup.
-2. The other refusals, the hand-made workspaces, then the reconnaissance runs.
+1. The user's approval of the spend. Then the headless check and cases 17 and
+   18, which are cheapest and prove the setup.
+2. The other runs, in the order of Phase 3's table.
 3. The pending step, only after the user's answer.
 
 ## Performance Considerations
