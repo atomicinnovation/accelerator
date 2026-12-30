@@ -3,8 +3,9 @@ name: report-progress
 description: Show where an orchestration run stands — its flow state (moving,
   slow, halted or finished) and why, each open item's step, status, pull
   request and checks, what finished since the last report, the settled
-  items and the waits register — rendered by script from the run's state
-  file, optionally with an HTML board. Use when the user asks how an
+  items, the deferred items, the items the run added and the waits
+  register — rendered by script from the run's state file, optionally with
+  an HTML board. Use when the user asks how an
   orchestration run is going, or when orchestrate-work reports on its
   cadence.
 argument-hint: "[run-id] [--board]"
@@ -50,11 +51,15 @@ hand and never assembled by reading step reports, logs or diffs.
 ## Reading the summary
 
 - The first line is the run's flow state: **moving**, **slow** with what
-  is in trouble, **halted** with what holds it, or **finished**.
+  is in trouble, **halted** with what holds it, or **finished**, which
+  means that every item is settled or deferred.
 - Then one line per open item: its step, status, pull request and checks,
   what it needs from the user and what blocks it, followed by what it
   finished since the last report.
 - `settled:` lists items that landed or are done.
+- `deferred:` lists items the user left to a future run.
+- `added:` lists every item the run added, each with its status. One that is
+  still open has its own line above as well.
 - `waits:` lists each wait: what it waits for, who can unblock it, what
   the user can do now, and when it is expected.
 

@@ -1,3 +1,4 @@
+import importlib
 import json
 
 import pytest
@@ -10,6 +11,11 @@ LATE = "2026-03-04T07:00:00+00:00"
 @pytest.fixture
 def render(script):
     return script("render_progress")
+
+
+@pytest.fixture
+def run_state(render):
+    return importlib.import_module("run_state")
 
 
 def make_run(tmp_path, items, waits=None, events=(), reporting=None):
@@ -140,6 +146,54 @@ def test_a_run_with_every_item_settled_is_finished(render, tmp_path):
     assert lines[0] == "run-1: finished"
 
 
+@pytest.mark.parametrize(
+    "status", ["ready", "running", "needs-user", "paused", "blocked", "failed"]
+)
+def test_a_run_with_an_open_item_is_not_finished(render, tmp_path, status):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("landed"), "0043": item(status, "W5")},
+    )
+
+    assert lines[0] != "run-1: finished"
+
+
+def test_a_run_of_settled_and_deferred_items_is_finished(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"0042": item("landed"), "0043": item("deferred", "W5")},
+    )
+
+    assert lines[0] == "run-1: finished"
+
+
+@pytest.mark.parametrize(
+    ("status", "closed", "dispatched"),
+    [
+        ("ready", False, True),
+        ("running", False, False),
+        ("needs-user", False, False),
+        ("paused", False, False),
+        ("blocked", False, False),
+        ("failed", False, False),
+        ("landed", True, False),
+        ("done", True, False),
+        ("deferred", True, False),
+    ],
+)
+def test_the_report_and_the_dispatch_agree_on_what_is_closed(
+    render, run_state, tmp_path, status, closed, dispatched
+):
+    run = render.load_run(make_run(tmp_path, {"0042": item(status, "W5")}))
+
+    assert (render.flow_state(run) == "finished") == closed
+    assert run_state.plan_tick(run.state, LATE) == (
+        ["dispatch 0042 W5"] if dispatched else []
+    )
+
+
 def test_settled_items_share_one_line(render, tmp_path):
     lines = summary(
         render,
@@ -152,6 +206,43 @@ def test_settled_items_share_one_line(render, tmp_path):
     )
 
     assert lines[1:] == ["0043: W5 running", "settled: 0041, 0042"]
+
+
+def test_deferred_items_are_marked_apart_from_the_settled_ones(
+    render, tmp_path
+):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0043": item("deferred", "W5"),
+            "0042": item("deferred", "W1", added=True),
+            "0041": item("landed"),
+        },
+    )
+
+    assert lines[1:3] == ["settled: 0041", "deferred: 0042, 0043"]
+
+
+def test_added_items_are_listed_with_their_state(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "0041": item("landed", added=True),
+            "0042": item("deferred", "W5", added=True),
+            "0043": item("needs-user", "W3", added=True, needs_user="Which?"),
+            "0044": item("running", "W6"),
+        },
+    )
+
+    assert lines[1:] == [
+        "0043: W3 needs-user; needs you: Which?",
+        "0044: W6 running",
+        "settled: 0041",
+        "deferred: 0042",
+        "added: 0041 (landed), 0042 (deferred), 0043 (needs-user)",
+    ]
 
 
 def test_what_finished_since_the_last_report_is_listed(render, tmp_path):
@@ -247,3 +338,11 @@ def test_the_board_groups_items_by_status(render, tmp_path):
     assert "<script>" not in page
     assert page.index("running") < page.index("0042")
     assert page.index("landed") < page.index("0043")
+
+
+def test_the_board_shows_deferred_items_in_their_own_column(render, tmp_path):
+    run_dir = make_run(tmp_path, {"0042": item("deferred", "W5")})
+
+    page = render.board(render.load_run(run_dir))
+
+    assert "<h2>deferred</h2><ul><li><b>0042</b>" in page

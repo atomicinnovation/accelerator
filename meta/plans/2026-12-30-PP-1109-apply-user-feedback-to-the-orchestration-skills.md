@@ -1569,3 +1569,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   pushed after its merge.
 - **Cost**: such a record keeps a `stacked_on` that no longer means anything.
 - **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `unless the item itself has merged (`W13`, `W14`):`
+
+### D8: The report imports the dispatch's definition from its own location
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a copy of the definition in each script
+- **Why**: dispatch and the finished flow state must agree on what is closed,
+  and two copies had already been kept by hand.
+- **Cost**: `report-progress` no longer works without `orchestrate-work`
+  beside it.
+- **Enforced at**: `.claude/skills/report-progress/scripts/render_progress.py` — `from item_status import is_closed_for_this_run, is_deferred, is_settled`
+- **Pinned by**: `.claude/skills/report-progress/tests/test_render_progress.py::test_the_report_and_the_dispatch_agree_on_what_is_closed`

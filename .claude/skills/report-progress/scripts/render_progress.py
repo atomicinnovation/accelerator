@@ -5,8 +5,9 @@ Usage: render_progress.py RUN_DIR [--since ISO] [--if-changed]
        [--board PATH]
 
 Prints the summary: the run's flow state, one line per open item, what
-each item finished since the last report, the settled items, and the
-waits register. --if-changed prints nothing when the summary matches the
+each item finished since the last report, the settled items, the deferred
+items, the items the run added, each with its status, and the waits
+register. --if-changed prints nothing when the summary matches the
 last one printed. --board also writes a static HTML board.
 """
 
@@ -23,7 +24,7 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[2] / "orchestrate-work" / "scripts"),
 )
 
-from item_status import is_settled
+from item_status import is_closed_for_this_run, is_deferred, is_settled
 
 IN_HAND = ("running", "ready")
 BOARD_COLUMNS = (
@@ -80,7 +81,7 @@ def flow_state(run: Run) -> str:
     open_items = {
         item_id: item
         for item_id, item in run.items.items()
-        if not is_settled(item)
+        if not is_closed_for_this_run(item)
     }
     if not open_items:
         return "finished"
@@ -134,10 +135,8 @@ def item_line(item_id: str, item: dict) -> str:
 def summarise(run: Run, since: str | None = None) -> list[str]:
     since = since or run.state.get("reporting", {}).get("last_report_at")
     lines = [f"{run.state['run_id']}: {flow_state(run)}"]
-    settled = []
     for item_id, item in run.ordered_items():
-        if is_settled(item):
-            settled.append(item_id)
+        if is_closed_for_this_run(item):
             continue
         lines.append(item_line(item_id, item))
         finished = [
@@ -150,8 +149,7 @@ def summarise(run: Run, since: str | None = None) -> list[str]:
         ]
         if finished:
             lines.append(f"  since last report: {'; '.join(finished)}")
-    if settled:
-        lines.append(f"settled: {', '.join(sorted(settled))}")
+    lines.extend(_group_lines(run.items))
     waits = run.state.get("waits", {})
     if waits:
         lines.append("waits:")
@@ -159,6 +157,23 @@ def summarise(run: Run, since: str | None = None) -> list[str]:
             _wait_line(wait_id, wait) for wait_id, wait in sorted(waits.items())
         )
     return lines
+
+
+def _group_lines(items: dict[str, dict]) -> list[str]:
+    groups = {
+        "settled": [i for i, item in items.items() if is_settled(item)],
+        "deferred": [i for i, item in items.items() if is_deferred(item)],
+        "added": [
+            f"{i} ({item['status']})"
+            for i, item in items.items()
+            if item.get("added")
+        ],
+    }
+    return [
+        f"{name}: {', '.join(sorted(members))}"
+        for name, members in groups.items()
+        if members
+    ]
 
 
 def _wait_line(wait_id: str, wait: dict) -> str:
