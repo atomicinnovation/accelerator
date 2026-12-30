@@ -62,9 +62,10 @@ The committed `ubuntu` entry, in
 PP-1022 merged on 2026-12-28 as `d66ee540`. The research read the 37 warm
 ubuntu `test-integration` jobs that had run since and that the committed
 entry places: 19 fast and 18 slow. It judged the five tasks of the job
-that run a cargo build:
+that run a cargo build. A task's **class gap** is how far its lowest slow
+figure lies above its highest fast one; below means the classes overlap:
 
-| Task | Lowest slow figure against highest fast figure |
+| Task | Class gap |
 | --- | --- |
 | `build:cli:fixture-size` | 3.5% above |
 | `test:integration:release-guard` | 1.5% below |
@@ -89,9 +90,10 @@ class. The committed classes still fit these jobs: every slow
   over the search for a figure. Until PP-1076 lands, `ubuntu` has no
   working way to recalibrate.
 - 2026-12-30: the user decided that the fresh calibration experiment does
-  not run. In 2,000 random draws of 20 of the existing warm jobs, no
-  candidate held more than 17 times, and a result that does not hold is
-  not written.
+  not run. In 2,000 random draws of 20 for each task, no task held more
+  than 17 times, and a result that does not hold is not written. The draws
+  came from 39 warm jobs: the 37 and two that the committed entry places
+  in no class.
 
 These decisions close the calibration criterion this item carried from
 PP-1022, which allowed the user's dated decision in place of a holding
@@ -99,10 +101,11 @@ calibration.
 
 ## Requirements
 
-1. The caller chooses a calibration's grouping task. The grouping, the
-   reason given for a repetition without that task's figure, the
-   calibration report and the entry written by `--write` all use the task
-   the caller chose. `measure:calibrate-speed` keeps choosing
+1. The code that invokes a calibration, either the
+   `measure:calibrate-speed` task or a test, passes in the grouping task.
+   The grouping, the reason given for a repetition without that task's
+   figure, the calibration report and the entry written by `--write` all
+   use that task. `measure:calibrate-speed` keeps passing
    `test:integration:release-guard`, so its output does not change.
 2. A test protects today's `ubuntu` entry: a checked-in copy of it loads
    and places runs as it does today, so a later change of grouping task
@@ -110,9 +113,11 @@ calibration.
 3. The ledger records the search as an entry under "Classifying measure
    searches": the calibration in force, the runs read, the rule, the five
    figures, the outcome, how to reproduce it, the reason the calibration
-   experiment did not run, and PP-1076 as the follow-up. The calibration
-   item of the design note in the `release-guard-canary-ubuntu` iteration
-   gains a dated line citing that entry.
+   experiment did not run, and PP-1076 as the follow-up. In the
+   `release-guard-canary-ubuntu` iteration, the design note's bullet that
+   begins "Calibration: the lane keeps its name" gains a dated line citing
+   that entry. Its decision 7 is a record of 2026-12-26 and stays as it
+   is.
 
 ### Out of scope
 
@@ -141,26 +146,37 @@ calibration.
       that task (unit test).
 - [ ] Given `measure:calibrate-speed`, when it runs, then it groups on
       `test:integration:release-guard` and the five calibration report
-      goldens are unchanged.
-- [ ] Given a checked-in copy of today's `ubuntu` entry, when it is
-      loaded and `ubuntu-latest` jobs are placed by it, then single-core
-      figures 0.0519 and 0.0785 s are placed fast, 0.0926 and 0.1042 s
-      slow, and 0.0855 s in neither class (unit test).
-- [ ] `tasks/shared/ci_timing/runner_speed_calibration.toml` still has the
-      sha256
+      goldens, which the task's own output is compared with and which name
+      the task on every usable repetition, are unchanged.
+- [ ] Given a checked-in copy of today's calibration file (its sha256 is in
+      the next criterion), when it is loaded and `ubuntu-latest` jobs are
+      placed by it, then single-core figures 0.0519 and 0.0785 s are
+      placed fast, 0.0926 and 0.1042 s slow, and 0.0855 s in neither class
+      (unit test).
+- [ ] This item does not change
+      `tasks/shared/ci_timing/runner_speed_calibration.toml`, whose sha256
+      is
       `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
 - [ ] The ledger's "Classifying measure searches" holds an entry for this
-      item that fills in every field of its template. It lists the 37 jobs
-      by run ID and attempt under their class, says that each was warm and
-      that each checkout includes `d66ee540`, states the 10% rule and that
-      it was applied to all 37, and gives each of the five tasks' fast
-      range, slow range, class gap and groups. It records the user's
-      decisions of 2026-12-30 and why no calibration experiment ran, and
-      names PP-1076 as the follow-up.
-- [ ] The design note's calibration item in the
-      `release-guard-canary-ubuntu` iteration has a dated line saying that
-      no figure qualified and that PP-1076 takes the search over, citing
-      that entry.
+      item that fills in every field of its template. It gives the 10%
+      rule, says that it was applied to all 37 jobs, and gives each of the
+      five tasks' fast range, slow range, class gap and groups. Its
+      placing figure and guard band are those in force for every
+      candidate, since the search varied only the grouping task.
+- [ ] That entry lists the 37 jobs by run ID and attempt under their
+      class, says that each was warm and that each checkout includes
+      `d66ee540`, and names the three jobs read but left out and why: one
+      cold, two placed in no class.
+- [ ] That entry records the user's decisions of 2026-12-30, says why no
+      calibration experiment ran, and names PP-1076 as the follow-up.
+- [ ] That entry's Reproduction gives a script that recomputes the five
+      figures from the research's appendix, its expected output, how to
+      fetch the runs again and until when. The 2,000 draws are reported,
+      not reproducible.
+- [ ] The design note's bullet that begins "Calibration: the lane keeps
+      its name", in the `release-guard-canary-ubuntu` iteration, has a
+      dated line saying that no figure qualified and that PP-1076 takes
+      the search over, citing that entry.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
@@ -173,7 +189,15 @@ calibration.
 - Blocks: none. PP-1076 can start without this item, and gains a
   swappable grouping task if this lands first.
 - PP-1076 takes over the search for a grouping figure and the next
-  `ubuntu` calibration.
+  `ubuntu` calibration. This item is expected to merge first. If PP-1076
+  replaces the `ubuntu` entry first, the checked-in copy is still the
+  `speed-calibration-ubuntu-2` entry, whose file has the sha256 above.
+- Until PP-1076 lands, no change that invalidates the `ubuntu` entry, such
+  as a new probe checksum, can be followed by a recalibration. PP-1068,
+  which sizes the probe's workload for Intel macOS, is the open item to
+  watch; it already requires the `ubuntu` checksum to stay valid.
+- External: GitHub keeps the 37 jobs' logs until about 2027-03-28. After
+  that the research's appendix is the only copy of the figures.
 - PP-1065 restructures the same modules (`calibration_file.py`, the
   repetition types). Whichever merges second rebases onto the other. Its
   criterion that the calibration report goldens stay unchanged is not
