@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-30-PP-1109-apply-user-feedback-to-the-orchestration-skills"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "documentation", "compatibility", "safety"]
 review_number: 1
-review_pass: 3
+review_pass: 4
 tags: []
-last_updated: "2026-12-30T03:37:05+00:00"
+last_updated: "2026-12-30T03:38:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -3108,3 +3108,232 @@ when a split-off item is recorded.
 Each needs a sentence, and all are fixed. The glossary now defines a merged
 base once, and the tick prints a line for each held item, so that a deferral
 cannot stop halfway without notice. The minor findings are fixed too.
+
+## Re-Review (Pass 4) — 2026-12-30T03:38:45+00:00
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- ✅ **Architecture**: The stacking rule misses a base that has moved on from `landed` — Resolved
+- ✅ **Architecture**: After a restart, a held item that is still `running` has no safe path — Resolved
+- ✅ **Architecture**: An item found to have merged during its deferral is not recorded as landed — Resolved
+- ✅ **Architecture**: Nothing repeats a held draft's W1.1 once the tracker is back — Resolved
+- ✅ **Correctness**: The derived landing update can miss a base that is `done`, or an update that was interrupted — Resolved
+- ✅ **Correctness**: At level 5, the checkpoint after `W14` leaves the item open for good — Resolved
+- ✅ **Correctness**: Recovery of a held item does not say what to do when its agent is gone, or still live — Resolved
+- ✅ **Correctness**: Nothing prompts the coordinator to go on with a held item — Resolved
+- ✅ **Correctness**: The re-plan of an unstacked dependent is not recorded before the deferral closes — Resolved
+- ✅ **Correctness**: An item found merged during its deferral is not actually set `landed` — Resolved
+- ✅ **Documentation**: The landing update is skipped once the base is no longer `landed` — Resolved
+- ✅ **Documentation**: The coordinator's documents do not say when a split-off item is recorded — Resolved
+- ✅ **Documentation**: 'That file' lost its antecedent when the approval bullet was inserted — Resolved
+- ✅ **Compatibility**: A stacked item misses its landing update once its base is `done` — Resolved
+- ✅ **Safety**: The update of a stacked item is tied to a "landed" base, but the base is often `done` when the watch is released — Resolved
+- ✅ **Safety**: A resumed `prepare` can unset `stacked_on` without retargeting the open pull request — Resolved
+- ✅ **Safety**: An approval survives an unstacking that changes the approved code — Resolved
+- ✅ **Safety**: An interruption between the deferral and the re-planning loses an unstacked dependent's re-plan — Resolved
+- ✅ **Safety**: An item found to have merged is not given the status `landed` — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Documentation**: The `held` line restarts work that is waiting for the user or the tracker (major)
+  **Location**: Phase 4, Section 6: The coordinator (the `held` line), with
+  Section 5, step 6, and Phase 6
+
+  The new rule reads: '`held <key> <reason>` — go on with "Deferring an item"
+  at step 4, unless an agent or a watch is still at work on it.' The tick
+  prints this line every time while the item is held. A held item can also be
+  waiting for something that is neither an agent nor a watch, such as the
+  user's answer after 'If the commits cannot be separated, the user decides
+  again'. In Phase 6 it can be waiting for the tracker or for the user's merge.
+
+  **Impact**: 'Unstacking an item' returns `needs-user` because the commits
+  cannot be separated, and the coordinator asks the user. Before they answer,
+  another item's result causes a tick. It prints `held new-2 unstacking`, no
+  agent is at work, so the coordinator goes to step 4 and dispatches the same
+  unstacking again. This repeats at every tick, each time with a new subagent
+  and the same question. In Phase 6 an unreachable tracker has the same effect
+  on the directly dispatched `W1.1`.
+
+  **Suggestion**: Widen the exception: 'unless an agent or a watch is still at
+  work on it, a wait for it stands, or a question about it waits for the user'.
+  To make the last case readable after a compaction, have the coordinator set
+  `needs_user` on the item when it asks, and unset it on the answer.
+
+- 🔵 **Architecture**: The `held` line repeats work that waits for the user (minor)
+  **Location**: Phase 4, Section 5 (step 6) and Section 6: The coordinator (the
+  `held` line)
+
+  On a `held` line the coordinator goes on at step 4 'unless an agent or a
+  watch is still at work on it'. When the unstacking agent finds that the
+  commits cannot be separated, it returns `needs-user` and 'changes no state',
+  and step 6 says 'the user decides again'. The item then stays on hold with no
+  agent, no watch and nothing on its record to show that a question is open. In
+  Phase 6, a file's pull request that is ready but needs the user to merge it
+  is in the same position.
+
+  **Impact**: While the user is away, each tick tells the coordinator to
+  dispatch the same unstacking again. After a compaction it has no record that
+  the question was asked, so it repeats the attempt instead of asking.
+
+  **Suggestion**: Have the coordinator set `needs_user` and `questions` on the
+  held item when it puts such a decision to the user, and unset them after the
+  answer. Extend the exception to 'unless an agent or a watch is still at work
+  on it, or it waits for the user'.
+
+- 🔵 **Architecture**: A hold stops only the tick, and its exception looks at one item only (minor)
+  **Location**: Phase 1, Section 1 (On hold); Phase 4, Section 5 (steps 4 to 7)
+  and Section 6 (the `held` line)
+
+  Two routes can still put a second agent on a held item. First, the hold binds
+  only the tick: the result table still tells the coordinator to resume a
+  subagent when the user answers its questions, and to dispatch a repair or a
+  diagnosis after a failure. Second, the exception for a `held` line is about
+  that item alone. The deferred item X keeps its hold until step 7, so its own
+  line sends the coordinator from step 4 to step 6 while an agent is still
+  unstacking its dependent Y. Step 7 says such a repeat 'does no harm', which
+  is true only when no agent is at work.
+
+  **Impact**: If the user answers Y's earlier question while Y is being
+  unstacked, the resumed step and the unstacking agent work in the same
+  workspace. The second route is less likely, since Y's own line says to wait,
+  but the text for X does not.
+
+  **Suggestion**: Define 'on hold' as: no agent is started on the item except
+  by 'Deferring an item', and an answer to its question is written to the
+  answers file but acted on only after the hold ends. Word the exception as
+  'unless an agent or a watch is still at work on any item of this deferral'.
+
+- 🔵 **Correctness**: Recovery can record a split-off item before its parent's `W2` has produced it (minor)
+  **Location**: Phase 4, Section 7: Open obligations; Section 2: Adding an item
+
+  "Adding an item" says that a split-off item is journalled when the user
+  agrees and recorded only when the parent's `W2` returns `done`. The recovery
+  rule has no such exception: "Record an agreed item that has no record." If
+  the session restarts or compacts while `W2` is still splitting, the journal
+  holds the agreement and no record exists. The same window affects a follow-up
+  that the user defers when agreeing to the split: "Deferring an item" step 3
+  would set `on_hold` on a key with no record, which creates a record without
+  `status`, and the next tick fails on it.
+
+  **Impact**: Read on its own, the recovery rule records the item early,
+  starting at `W1`. When `W2` returns, the same item is recorded again from its
+  folder, and two issues can be created.
+
+  **Suggestion**: Add to the recovery rule: "except a split-off item whose
+  parent is still at `W2`: it is recorded when that step returns". Say that a
+  follow-up deferred at the split is first recorded, with `on_hold` already in
+  its JSON, and then deferred from step 4.
+
+- 🔵 **Correctness**: "The lowest" is ambiguous when a chain is unstacked over several ticks (minor)
+  **Location**: Phase 4, Section 5: Deferring an item, step 6
+
+  Step 6 unstacks "the held ones" from the lowest up and says "The lowest is
+  then stacked on nothing, so unset its `stacked_on`". Take A deferred, B
+  stacked on A, and C on B. Once B is unstacked, its `on_hold` is gone, and the
+  next tick's `held` line sends the coordinator back to step 4. The lowest item
+  still held is now C, which should stay stacked on B.
+
+  **Impact**: A coordinator that resumes after a compaction could unset C's
+  `stacked_on` while its pull request still targets B's branch. No landing
+  update would then follow B's merge, and C could merge into B's old branch.
+
+  **Suggestion**: Define it by the record: "The item whose `stacked_on` names
+  the deferred item is then stacked on nothing: unset its `stacked_on`. Every
+  other keeps it."
+
+- 🔵 **Correctness**: When the item turns out to have merged, dependents deferred with it are released without asking (minor)
+  **Location**: Phase 4, Section 5: Deferring an item, step 4
+
+  In step 1 the user may defer the dependents too. If the first item is then
+  found merged, step 4 says to "unset every `on_hold` of this deferral, and
+  stop here". That also frees a dependent that the user chose to defer, before
+  its status was set to `deferred`.
+
+  **Impact**: The dependent goes on in the run, and could be merged, against
+  the user's recorded words. This needs a merge to land in the short time
+  before the watch is stopped.
+
+  **Suggestion**: Limit the sentence to the items held for `unstacking`. For a
+  dependent that was to be deferred as well, tell the user that its base has
+  merged and ask whether the deferral stands; keep its hold until they answer.
+
+- 🔵 **Documentation**: Not said what to do with the result of a held item's last step (minor)
+  **Location**: Phase 4, Section 5: Deferring an item (step 4)
+
+  Step 4 says 'Let a running step of a held item return', but not how to treat
+  its result. The result table still applies: `needs-user` puts the questions
+  to the user, a checkpoint asks for a go-ahead, and `failed` dispatches a
+  diagnosis.
+
+  **Impact**: The user defers an item while its `W6` runs. `W6` returns
+  `needs-user`, and the coordinator asks the user three design questions about
+  an item they have just deferred.
+
+  **Suggestion**: Add to step 4: 'For the item to defer, do not act on that
+  result: name any open question in a journal entry instead.' An item to
+  unstack keeps the normal handling.
+
+- 🔵 **Documentation**: `OW` still says every `done` is a checkpoint at level 5 (minor)
+  **Location**: Phase 3, Section 3: A safeguard for checkpoints
+
+  The plan says no checkpoint follows `W14`, 'not even at level 5', and that
+  `involvement-levels.md` and the authority block say so. It does not list
+  `OW:229`, which reads 'At level 5 every `done` is a checkpoint'.
+
+  **Impact**: The coordinator reads `OW` on every tick and would ask for a
+  go-ahead on a finished item. The rule 'An item with no next step becomes
+  `done`' limits the harm to a needless question and a short reopening of the
+  item.
+
+  **Suggestion**: Add `OW:229` to the changes: 'At level 5 every `done` but
+  `W14`'s is a checkpoint.'
+
+- 🔵 **Safety**: A held item that waits for the user is worked on again at every tick (minor)
+  **Location**: Phase 4, Section 6: The coordinator (the `held` line); Phase 6,
+  Changes Required
+
+  The text that fails: "`held <key> <reason>` — go on with "Deferring an item"
+  at step 4, unless an agent or a watch is still at work on it." Two states
+  have neither an agent nor a watch and still must not go on. In the first,
+  "Unstacking an item" returned `needs-user` because the commits cannot be
+  separated. In the second, the deferral's pull request is ready but the run
+  has no merge authority, so its watch has ended and the user must merge.
+
+  **Impact**: The user is away overnight while other items keep the run
+  ticking. Each tick dispatches the unstacking again in the same workspace, or
+  dispatches "Landing a deferred item's file" again for a pull request that is
+  already open. Nothing is merged or lost, but the run spends subagents without
+  limit and may push or raise the same thing more than once.
+
+  **Suggestion**: Extend the condition to "unless an agent, a watch or the user
+  is still at work on it", and record that state so that it survives a
+  compaction. For an unstacking that cannot be done, set `needs_user` on the
+  item. For a pull request that waits for the user, add a wait. When a
+  `deferral_pr` exists, always check or watch it instead of dispatching the
+  brief for a new one.
+
+- 🔵 **Documentation**: The safeguard no longer names who acts (suggestion)
+  **Location**: Phase 3, Section 3: A safeguard for checkpoints
+
+  The bullet now reads 'for a subagent that forgot … it sets `paused` before
+  any tick. Without a question on file, it prepares one'. The coordinator is no
+  longer mentioned, so 'it' appears to mean the subagent.
+
+  **Impact**: An implementer could put the safeguard in `AWI`, where it cannot
+  catch the subagent that forgot.
+
+  **Suggestion**: Write 'the coordinator sets `paused` before any tick' and
+  name the place, the `done` row of `OW`'s result table.
+
+### Assessment
+
+Every third-pass finding is resolved. Four of the five lenses found no major
+problem. One remains, which two other lenses rated minor: the `held` line sends
+the coordinator back to work that waits for the user or the tracker. The plan
+is acceptable, so the verdict is COMMENT.
+
+That finding and the minor ones were fixed after this pass, each with a
+sentence or two. Those last edits were read against the text but not reviewed
+again.
