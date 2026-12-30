@@ -748,12 +748,12 @@ each job the harness supports.
 
 #### Automated Verification
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter
+- [x] The new tests pass: `mise run test:unit:tasks --filter
       "mise_checksum or mise_action or gate_job"`
-- [ ] The harness's tests pass: `mise run test:unit:tasks --filter
+- [x] The harness's tests pass: `mise run test:unit:tasks --filter
       "ci_experiment"`
-- [ ] actionlint accepts both files, as part of `mise run check`
-- [ ] `mise run check` exits 0
+- [x] actionlint accepts both files, as part of `mise run check`
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
@@ -762,7 +762,7 @@ each job the harness supports.
       of commit `e6a8b397…` with `node`, with `HOME` and every `MISE_*_DIR` in a
       new scratch folder, `INPUT_VERSION=2026.10.8`, `INPUT_INSTALL=false`,
       `INPUT_CACHE=false` and a wrong `INPUT_SHA256`
-- [ ] The same command with the right checksum passes
+- [x] The same command with the right checksum passes
 
 ---
 
