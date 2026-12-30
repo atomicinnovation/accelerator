@@ -94,19 +94,21 @@ Out of scope:
 - [x] Given a workflow that declares permissions for the whole workflow,
       with an installing job that declares none of its own, when the guard
       runs over it, then it passes.
-- [ ] Given the change's own pull request, when its CI run completes, then
+- [x] Given the change's own pull request, when its CI run completes, then
       `check-build-system`, `check-docs`, `check-supply-chain` and
       `check-visualiser-frontend` succeed, and the "GITHUB_TOKEN
       Permissions" group in each log lists only `Contents: read` and
       `Metadata: read`, which GitHub always adds.
 - [ ] Given the first push run on `main` after the merge, when the logs of
-      `check-measure-harness` on `ubuntu-latest` and on `macos-latest` are
-      read, then each reaches its "Run the measurement harness smoke check"
-      step, its permissions group lists only the same two permissions, and
-      no step fails with a 401, a 403 or "Resource not accessible by
-      integration". If either stops earlier, the check is repeated on the
-      next push run. The job runs only on pushes and may fail without
-      failing the run, so its logs have to be read.
+      all five jobs are read, `check-measure-harness` on both
+      `ubuntu-latest` and `macos-latest`, then each permissions group lists
+      only the same two permissions, and no step fails with a 401, a 403 or
+      "Resource not accessible by integration". The other four jobs
+      succeed, and `check-measure-harness` reaches its "Run the measurement
+      harness smoke check" step on both systems. If a job stops earlier, its
+      check is repeated on the next push run. `check-measure-harness` runs
+      only on pushes and may fail without failing the run, so its result
+      alone says nothing.
 - [x] Given the change's diff, when `.github/workflows` is read, then the
       only differences are the `permissions:` blocks added to the five jobs.
 - [x] Given the change, when `mise run` runs locally, then it exits 0.
@@ -145,15 +147,27 @@ What each job uses, and why `contents: read` is enough:
   by printing `::error` go through the runner's log, not the token.
 - **What the jobs run**: `build-system:check`, `scripts:check`,
   `docs:check`, `deny:check`, `frontend:check` and
-  `test:integration:measure` read no token. The measurement harness
-  downloads the published launcher from a public release URL with no
-  credentials (`bin/accelerator`), and the repository is public.
+  `test:integration:measure` ask for no token themselves. The measurement
+  harness downloads the published launcher from a public release URL with
+  no credentials (`bin/accelerator`), and the repository is public.
+- **mise on `main`**: the step that withdraws mise's copy of the token is
+  skipped there. mise, and any program a later step runs, can still read the
+  token on `main`. On a pull request those steps run with it blank.
+- **What the pull request run did not try**: the four jobs that ran there
+  restored mise's cache. A full install and a cache save with the narrower
+  token were not tried, so the first run on `main` has to confirm all five
+  jobs.
 
 The guard fits `tests/unit/tasks/test_workflows.py`, beside
 `test_every_mise_action_installs_the_mise_floor`, which already covers every
 workflow file. `Job.effective_permissions` and
 `Permissions.is_repository_default` in `tasks/ci_experiment/workflow.py`
 already model a job's own and inherited permissions.
+
+The guard goes further than Requirement 2 asks. It names every job that
+holds the repository's default, however the job installs packages. The one
+exception is `approve-release`, for as long as it has no `jdx/mise-action`
+step. This closes the gap that the first drafting note describes.
 
 The CI experiment generator replaces the permissions of the job it copies
 (`narrow_permissions` in `tasks/ci_experiment/generator.py`), so generated
