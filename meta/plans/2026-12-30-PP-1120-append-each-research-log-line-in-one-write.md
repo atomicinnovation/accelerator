@@ -11,7 +11,7 @@ parent: "work-item:PP-1120"
 tags: ["research", "flakes", "ci"]
 revision: "c388ad431445a8d7552a07888a14e28c39e3aba9"
 repository: "accelerator"
-last_updated: "2026-12-30T07:03:56+00:00"
+last_updated: "2026-12-30T07:06:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,11 +33,14 @@ schema_version: 1
   (`cli/research-adapters/src/pacing.rs:163-168`) and
   `FileContentionLog::record`
   (`cli/research-adapters/src/contention.rs:67`).
-- No product code reads either log, so pacing is unaffected. The strict reader
-  is the test helper `Project::service_requests`
+- No Rust product code reads either log, so pacing is unaffected. People read
+  both, and the `research-topic` skill sends its agent to `contention.log` when
+  lock contention recurs. The reader that failed in CI is the test helper
+  `Project::service_requests`
   (`cli/research-cli/tests/support/mod.rs:367-376`).
-- No test covers `append_line` directly. The callers' tests count lines, and
-  the line count stays right when lines are joined.
+- No test covers `append_line` directly. The callers' tests in
+  `cli/research-adapters/tests/` append from one process, so nothing can write
+  between the text and its newline, and they pass with the fault present.
 
 ## Desired End State
 
@@ -68,7 +71,9 @@ A unit test counts the writes and fails if the line is ever split again.
 
 `append_line` opens its own `File`, so a test cannot see its writes. Extract
 the write into a private function over `impl Write`, with `writeln!` unchanged.
-The new test then fails for the right reason before the fix goes in.
+The new test then fails for the right reason before the fix goes in. The
+function is named `write_whole_line`, so that the single write reads as
+deliberate and is not tidied back to `writeln!`.
 
 ## Phase 1: Write each line whole
 
@@ -113,11 +118,11 @@ use std::io::Write;
 ```
 
 ```rust
-            .and_then(|mut log| write_line(&mut log, line))
+            .and_then(|mut log| write_whole_line(&mut log, line))
 ```
 
 ```rust
-fn write_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
+fn write_whole_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
     writeln!(log, "{line}")
 }
 ```
@@ -134,7 +139,7 @@ two writes where one is expected.
 mod tests {
     use std::io::Write;
 
-    use super::write_line;
+    use super::write_whole_line;
 
     #[derive(Default)]
     struct WriteRecorder {
@@ -156,7 +161,7 @@ mod tests {
     fn a_line_and_its_newline_go_out_in_one_write() {
         let mut log = WriteRecorder::default();
 
-        write_line(&mut log, "1798598059379").expect("written");
+        write_whole_line(&mut log, "1798598059379").expect("written");
 
         assert_eq!(log.writes, [b"1798598059379\n".to_vec()]);
     }
@@ -168,7 +173,7 @@ mod tests {
 **File**: `cli/research-adapters/src/scratch.rs`
 
 ```rust
-fn write_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
+fn write_whole_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
     log.write_all(format!("{line}\n").as_bytes())
 }
 ```
@@ -199,7 +204,7 @@ fn write_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
 - [ ] The tests that failed in CI pass: `mise run test:unit:cli --filter
       'binary_id(accelerator-research::fetch_doi) & test(pool)'`
 - [ ] `mise run public-api:check` passes with no snapshot change, because
-      `write_line` is private.
+      `write_whole_line` is private.
 - [ ] `jj diff --stat` lists only `scratch.rs`, `tests/scratch.rs` and
       `CHANGELOG.md`, apart from this plan and the work item. So the callers
       and the tests' strict parsing are unchanged.
@@ -207,7 +212,8 @@ fn write_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
 
 #### Manual Verification:
 
-- [ ] In the diff, `append_line` writes to the log only through `write_line`.
+- [ ] In the diff, `append_line` writes to the log only through
+      `write_whole_line`.
 
 ---
 
@@ -232,8 +238,9 @@ One write per line instead of two, and one small allocation.
 
 ## Migration Notes
 
-None. Lines already joined in an existing log stay as they are, and nothing
-reads them.
+None. Lines already joined in an existing log stay as they are. No Rust
+product code parses them, and a person or agent reading `contention.log` can
+still see the reason each line names.
 
 ## References
 
