@@ -116,6 +116,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-latest ]
+        # GitHub-hosted macOS machines are too scarce to hold up every merge.
+        exclude:
+          - os: >-
+              ${{ github.event_name == 'pull_request' && 'macos-latest'
+              || 'none' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -222,6 +227,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-latest ]
+        # GitHub-hosted macOS machines are too scarce to hold up every merge.
+        exclude:
+          - os: >-
+              ${{ github.event_name == 'pull_request' && 'macos-latest'
+              || 'none' }}
     # ubuntu-latest is Ubuntu 26.04, which the pinned Playwright cannot
     # install Chromium on.
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}

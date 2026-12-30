@@ -1,7 +1,11 @@
+import pytest
+
 from tasks.shared.baseline_coverage.accounting import Accounting
 from tasks.shared.baseline_coverage.gate_changes import (
     GateChange,
     GateChangeLedger,
+    LaneRemoval,
+    LaneRemovalExtent,
     ReferenceRemoval,
     ReferenceReplacement,
 )
@@ -76,12 +80,12 @@ def _ledger(*changes):
     return GateChangeLedger(gate_changes=tuple(changes))
 
 
-def _change(entry=ENTRY, *, removals=(), replacements=()):
+def _change(entry=ENTRY, *, removals=(), replacements=(), lane_removals=()):
     return GateChange(
         entry=entry,
         reference_removals=tuple(removals),
         reference_replacements=tuple(replacements),
-        lane_removals=(),
+        lane_removals=tuple(lane_removals),
         check_removals=(),
         check_moves=(),
     )
@@ -276,6 +280,54 @@ def test_a_replacement_that_does_not_run_leaves_the_reference_missing():
 
     assert judgement.accounting is Accounting.MISSING
     assert any(NEW.text in reason for reason in judgement.reasons)
+
+
+@pytest.mark.parametrize(
+    ("extent", "accounting"),
+    [
+        (LaneRemovalExtent.EVERY_RUN, Accounting.REPLACED_BY_GATE_CHANGE),
+        (LaneRemovalExtent.SOME_RUNS, Accounting.MISSING),
+    ],
+)
+def test_a_replacement_is_not_expected_where_its_lane_no_longer_runs(
+    extent, accounting
+):
+    lane_removal = LaneRemoval(
+        lane_key(TASKS, UBUNTU), extent, frozenset({PR}), OTHER_ENTRY
+    )
+
+    judgement = _judge(
+        _run(20, PR, _tests(MACOS, TEST_A)),
+        _run(21, MAIN, _tests(UBUNTU, NEW_TEST)),
+        ledger=_ledger(
+            _change(replacements=[_replacement(UBUNTU_A, NEW)]),
+            _change(OTHER_ENTRY, lane_removals=[lane_removal]),
+        ),
+    )[UBUNTU_A]
+
+    assert judgement.accounting is accounting
+
+
+def test_a_replacement_is_still_expected_where_its_lane_runs():
+    lane_removal = LaneRemoval(
+        lane_key(TASKS, UBUNTU),
+        LaneRemovalExtent.EVERY_RUN,
+        frozenset({PR}),
+        OTHER_ENTRY,
+    )
+
+    judgement = _judge(
+        _run(20, PR, _tests(MACOS, TEST_A)),
+        _run(21, MAIN, _tests(UBUNTU, TEST_B)),
+        ledger=_ledger(
+            _change(replacements=[_replacement(UBUNTU_A, NEW)]),
+            _change(OTHER_ENTRY, lane_removals=[lane_removal]),
+        ),
+    )[UBUNTU_A]
+
+    assert judgement.reasons == (
+        f"replacement {NEW.text} not found in a counted run of push to main",
+    )
 
 
 def test_two_replacements_found_in_different_runs_replace_the_reference():

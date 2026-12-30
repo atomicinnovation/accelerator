@@ -3229,6 +3229,37 @@ Recorded on 2026-12-29 (UTC), after the merge, on the user's decision in PP-1095
 - **Baseline checks removed**: none
 - **Baseline checks moved**: none
 
+#### test-integration and test-e2e: run their macOS jobs only on pushes to main (PP-1133)
+
+- **Gate**: the `macos-latest` jobs of `test-integration` and `test-e2e` on pull requests, until the last stage of PP-1129 puts them back
+- **Replaced by**: the same jobs on pushes to `main`, which the prerelease still needs
+- **Baseline references removed**: none
+- **Baseline references replaced**: none
+- **Lanes removed from a pipeline**:
+  - test:e2e:visualiser|macos on every run in pull request
+  - test:integration:conformance|macos on every run in pull request
+  - test:integration:deny|macos on every run in pull request
+  - test:integration:design-automation|macos on every run in pull request
+  - test:integration:dev|macos on every run in pull request
+  - test:integration:entrypoint|macos on every run in pull request
+  - test:integration:eval-fixtures|macos on every run in pull request
+  - test:integration:evals|macos on every run in pull request
+  - test:integration:fixture-size|macos on every run in pull request
+  - test:integration:hooks|macos on every run in pull request
+  - test:integration:release-guard|macos on every run in pull request
+  - test:integration:research|macos on every run in pull request
+  - test:integration:skill-invocation|macos on every run in pull request
+  - test:integration:tasks|macos on every run in pull request
+  - test:integration:visualiser|macos on every run in pull request
+- **Baseline checks removed**:
+  - macos|step|actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 in pull request
+  - macos|task|build:cli:dev in pull request
+  - macos|task|build:cli:fixture-size in pull request
+  - macos|task|build:server:dev in pull request
+  - macos|task|deps:install:cargo-sources in pull request
+  - macos|task|deps:install:playwright in pull request
+- **Baseline checks moved**: none
+
 ## Ordinary removals and renames
 
 #### e94535710672: Guard the gate's tools step against removal and reordering

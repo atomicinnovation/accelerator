@@ -159,13 +159,15 @@ class _ReferenceJudge:
         self, replacement: ReferenceReplacement, pipelines: frozenset[Pipeline]
     ) -> list[str]:
         expected = replacement.replacement
+        lane = LaneKey(leaf=expected.leaf, os=expected.os)
         return [
             f"replacement {expected.text} not found in a counted run of "
             f"{pipeline}"
             if self.shown.has_counted_run(pipeline)
             else f"replacement {expected.text}: {no_counted_run_of(pipeline)}"
             for pipeline in _in_order(replacement.pipelines & pipelines)
-            if not self._counted_sightings(expected, pipeline)
+            if not self.ledger.removes_from_every_run(lane, pipeline)
+            and not self._counted_sightings(expected, pipeline)
         ]
 
     def _not_sighted(
