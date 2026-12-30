@@ -503,10 +503,10 @@ CHARGES_LEFT_OUT = (
 )
 CAPTION = (
     f"Dollars are at the list prices read on {PRICES_READ_ON} from "
-    f"{PRICES_SOURCE}. {CHARGES_LEFT_OUT} Context is a turn's input, cache writes "
-    "and cache reads. A role's changed lines, and its cost per 1,000 of "
-    "them, count only the passes whose lines are known; the total's are "
-    "the whole pull request's."
+    f"{PRICES_SOURCE}. {CHARGES_LEFT_OUT} Context is a turn's input, "
+    "cache writes and cache reads. A role's changed lines, and its cost per "
+    "1,000 of them, count only the passes whose lines are known; the total's "
+    "are the whole pull request's."
 )
 
 
