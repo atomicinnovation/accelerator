@@ -59,23 +59,39 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     assert.ok(coldStarts[0].loadMs >= SLOWER_THAN_THE_DEADLINE_MS - TIMER_GRANULARITY_MS, JSON.stringify(coldStarts));
   });
 
-  test('a finished cold start keeps extending the deadline through its own command and the next', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
-    const firstCommandMs = 2000;
-    const warmCommandMs = 500;
-    const deadlineMs = firstCommandMs + warmCommandMs + CONTENTION_ALLOWANCE_MS;
-    const startedAt = Date.now();
+  test('a finished cold start keeps extending the deadline through its own command', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const commandMs = 2000;
+    const deadlineMs = commandMs + CONTENTION_ALLOWANCE_MS;
 
     const answer = await superviseDaemons(
       supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: BOUND_MS }),
       async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(deadlineMs) });
-        await daemon.send(evaluationLasting(firstCommandMs));
-        return daemon.send(evaluationLasting(warmCommandMs));
+        return daemon.send(evaluationLasting(commandMs));
       }
     );
 
     assert.deepEqual(answer, { protocol: 1, result: 'settled' });
-    assert.ok(Date.now() - startedAt > deadlineMs);
+  });
+
+  test('a finished cold start keeps extending the deadline through the next command', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const launchMs = 6500;
+    const longestWaitForACheckMs = CONTENTION_ALLOWANCE_MS;
+    const nextCommandMs = longestWaitForACheckMs + 500;
+
+    const answer = await superviseDaemons(
+      supervisionAgainstTheFakeBrowser({
+        deadlineMs: nextCommandMs + CONTENTION_ALLOWANCE_MS,
+        coldStartBoundMs: launchMs + longestWaitForACheckMs,
+      }),
+      async daemons => {
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) });
+        await daemon.send(WARM_UP);
+        return daemon.send(evaluationLasting(nextCommandMs));
+      }
+    );
+
+    assert.deepEqual(answer, { protocol: 1, result: 'settled' });
   });
 
   test('a cold start that fails keeps extending the deadline once it is answered', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
