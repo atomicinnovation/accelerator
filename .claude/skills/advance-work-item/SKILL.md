@@ -129,6 +129,10 @@ unless the item itself has merged (`W13`, `W14`):
 Leave `next` as it is. Pass back a conflict you cannot resolve with
 certainty.
 
+When the record has `added: true`, the item's work-item status is `blocked` and
+the step is any but `W1` or `W1.1`, the item's long wait has ended: first set
+that status to `ready` with `/update-work-item`, and commit it.
+
 ### 3. Run the step
 
 Follow `{skill dir}/reference/steps.md` for what the step does, which

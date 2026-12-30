@@ -1926,3 +1926,36 @@ append-only; a changed decision is a new entry that supersedes the old.
   deferral would hold them.
 - **Cost**: such an item stays `landed`, and its workspace may stay behind.
 - **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `**An item whose change has merged is never deferred.** If its `W13` or `W14``
+
+### D34: Let the follow-up's next step end its blocked work-item status
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the coordinator dispatches a subagent for the change when
+  the wait ends, or asks for it in the brief
+- **Why**: the step already works in the item's workspace, and the record and
+  the item's own status say all it needs to know.
+- **Cost**: the work-item status stays `blocked` until that step starts.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/SKILL.md` — `When the record has `added: true`, the item's work-item status is `blocked` and`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `next step then sets its work-item status `ready` through `/update-work-item`;`
+
+### D35: Record the user's choice to wait in the wait itself
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the journal entry alone
+- **Why**: the coordinator does not read the journal at a tick, so it would ask
+  the same question again; the report also shows this field.
+- **Cost**: a field meant for the user's action also holds their decision.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — ``user_action`, and ask again only if the expected date passes.`
+
+### D36: Let a parent land with the criterion its follow-up verifies unticked
+
+- **Decided in**: plan, `[PENDING Q1]`
+- **Status**: active
+- **Alternatives**: hold the parent until the follow-up is done
+- **Why**: the parent delivers the change and must be settled in the run, and no
+  work-item skill moves a criterion to another item yet.
+- **Cost**: the parent's work-item status is not `done` when it lands.
+- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `**W10 and W11 with a follow-up item.** A criterion that a follow-up item was`

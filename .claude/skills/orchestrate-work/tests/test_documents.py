@@ -185,6 +185,12 @@ def test_the_deferral_names_the_command_that_records_it():
     )
 
 
+def test_the_long_wait_names_the_command_that_blocks_the_follow_up():
+    assert "items/<key>/status blocked" in passage(
+        SCHEDULING, "## Long external waits", NEXT_HEADING
+    )
+
+
 def test_the_coordinator_knows_the_line_for_an_item_on_hold():
     assert "`held <key> <reason>`" in passage(
         COORDINATOR, "## 3. The tick loop", NEXT_HEADING

@@ -279,7 +279,8 @@ touches.
   what the user can do now, when it is expected, and its **trigger
   condition**: a time (`at`) or a condition a subagent checks.
 - **Follow-up item** — the part of a split item that verifies a result
-  after a long external wait; it starts when its trigger condition holds.
+  after a long external wait; it starts when its trigger condition holds. It is
+  an added item, finished in the run unless the user defers it.
 - **Flow state** — the run's state in one word, with its reason:
   - **moving** — work is in hand and nothing is in trouble;
   - **slow** — work is in hand, but items need the user, are blocked,

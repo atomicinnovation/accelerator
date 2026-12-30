@@ -147,9 +147,11 @@ An item must finish in a reasonable time. When its criteria need a long
 wait outside the team's control (later runs of something, a release, a
 date, another team):
 
-1. Split it at `W2`: one item delivers the change; a follow-up item
-   verifies it once a stated condition holds.
-2. Add a wait for the follow-up to the waits register:
+1. Split it at `W2` with `/refine-work-item`: the parent delivers the change,
+   and a follow-up item verifies it once a stated condition holds. The parent is
+   settled in this run, whatever happens to the follow-up.
+2. Add a wait for the follow-up to the waits register, under the record key you
+   choose for it:
 
    ```json
    {
@@ -163,9 +165,24 @@ date, another team):
    ```
 
    or `"trigger": {"condition": "<what must hold, and how to check it>"}`.
-3. Mark the follow-up `blocked` at once, unless it has a draft ID. A blocked
-   item is never dispatched, so an item with a draft ID runs `W1.1` first, and
-   `W1.1` marks it `blocked` when it ends.
+   Only then record the follow-up, as an added item ("Adding an item"). In the
+   other order, a tick between the two could dispatch it with no wait.
+3. Its `blocked` is two records. The parent's `W2` has set the work-item status
+   through `/update-work-item`. The run item status becomes `blocked` with
+   `run_state.py set <run dir> items/<key>/status blocked`, which `W1.1` runs
+   when it ends: a blocked item is never dispatched, so a follow-up with a draft
+   ID is recorded `ready`. Without a `W1.1`, record it with `"status":
+   "blocked"` from the start.
+4. When the wait ends, release it ("Releasing a wait"). This sets the run item
+   status with `run_state.py set <run dir> items/<key>/status ready`. The item's
+   next step then sets its work-item status `ready` through `/update-work-item`;
+   its brief need not say so.
+5. A wait that cannot end within the run is never carried over silently. Put it
+   to the user, by the decision protocol: keep the run open and wait, or defer
+   the follow-up ("Deferring an item"). Ask when the split is agreed, if the
+   expected date is already later than the rest of the run needs. Otherwise ask
+   when only such waits remain. If they choose to wait, say so in the wait's
+   `user_action`, and ask again only if the expected date passes.
 
 ## An unreachable tracker
 

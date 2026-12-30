@@ -17,7 +17,7 @@ documentation state it.
 | W7 | Stress-test plan | `/stress-test-plan` | The stress test ran to its end and its agreed changes are applied. | W8 |
 | W8 | Review plan | `/review-plan` | The verdict is `COMMENT` or `APPROVE`. | W9.1 |
 | W9.n | Implement phase n | `/implement-plan` | Phase n is implemented, its checks pass, its boxes are ticked and it is committed. | W9.n+1 or W10 |
-| W10 | Validate | `/validate-plan` | A validation report exists and finds no unmet criterion, or the gaps are fixed. | W11 |
+| W10 | Validate | `/validate-plan` | A validation report exists and finds no unmet criterion but one that a follow-up item verifies, or the gaps are fixed. | W11 |
 | W11 | Close criteria | `/update-work-item` | Every met criterion is ticked; status `done` only when all are met. | W12 |
 | W12 | Land | `/land-pr` | — (the coordinator dispatches it, not this skill) | — |
 | W13 | Sync | `/sync-work-items` | The item matches the tracker. | W14 |
@@ -103,12 +103,18 @@ for the user. Keep the plan current: tick its boxes, and keep its decision
 log as `/implement-plan` describes. Commit as `/implement-plan` and the
 project's rules say, with the user's attribution rule.
 
+**W10 and W11 with a follow-up item.** A criterion that a follow-up item was
+split off to verify does not stop this item at `W10` or `W11`. The step report
+of this item's `W2` names it. Leave it unticked and the work-item status as it
+is, name the follow-up in the step report, and return `done`.
+
 **W10 Validate.** If the report finds a gap, fix it when the fix is within
 the plan and the policy, then validate again; otherwise pass it back.
 
 **W11 Close criteria.** Tick the criteria the validation shows met. Status
 `done` only when every criterion is met; otherwise leave the status and
-list the unmet criteria in the step report and `needs-user`.
+list the unmet criteria in the step report and, unless a follow-up item verifies
+them all, `needs-user`.
 
 **W13 Sync.** Only when a tracker integration is configured. A conflict
 the sync cannot resolve is passed back.
