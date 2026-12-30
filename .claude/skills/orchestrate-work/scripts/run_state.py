@@ -265,27 +265,45 @@ def _has_a_post_landing_step(item: dict[str, object]) -> bool:
 def _waits_on_a_deferred_item(
     wait: dict[str, object], items: dict[str, object]
 ) -> bool:
-    item = items.get(wait.get("item"))
+    item = _item_named(wait.get("item"), items)
     return item is not None and is_deferred(item)
 
 
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
     if item["next"] in PREPARATION_STEPS:
         return True
-    for dependency in item.get("depends_on", []):
-        if dependency not in items:
-            continue
-        if is_settled(items[dependency]):
+    base = _item_named(item.get("stacked_on"), items)
+    for name in item.get("depends_on", []):
+        dependency = _item_named(name, items)
+        if dependency is None or is_settled(dependency):
             continue
         if (
-            item.get("stacked_on") == dependency
-            and not is_deferred(items[dependency])
-            and items[dependency].get("pr")
+            dependency is base
+            and not is_deferred(dependency)
+            and dependency.get("pr")
             and item["next"] != WATCH_STEP
         ):
             continue
         return False
     return True
+
+
+def _item_named(
+    name: object, items: dict[str, object]
+) -> dict[str, object] | None:
+    if name is None:
+        return None
+    key_or_work_item = str(name)
+    if key_or_work_item in items:
+        return items[key_or_work_item]
+    return next(
+        (
+            item
+            for item in items.values()
+            if str(item.get("work_item")) == key_or_work_item
+        ),
+        None,
+    )
 
 
 def _is_setting(path: str) -> bool:

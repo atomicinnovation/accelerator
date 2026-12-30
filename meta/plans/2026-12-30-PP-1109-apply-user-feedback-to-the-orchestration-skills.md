@@ -1493,7 +1493,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a caller has to choose the right one of two similar names.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_closed_for_this_run(`
-  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if is_settled(items[dependency]):`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if dependency is None or is_settled(dependency):`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_deferred_item_does_not_release_its_dependants`
 
 ### D2: A dependent of a deferred item may still be prepared
@@ -1593,3 +1593,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   `scheduling.md`.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_step_outside_preparation_waits_for_dependencies`
+
+### D10: Find an item by its record key or by its work-item ID
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept the record key only
+- **Why**: the report shows only the work-item ID, so a dependency may be
+  written with it; it would count as outside the run and release its dependent
+  without a message.
+- **Cost**: a draft ID also matches until the item takes its tracker key, so
+  the documents have to forbid it.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if str(item.get("work_item")) == key_or_work_item`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependency_named_by_its_work_item_holds_its_dependant`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_base_named_by_its_work_item_releases_the_item_stacked_on_it`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_wait_on_a_deferred_item_named_by_its_work_item_is_silent`

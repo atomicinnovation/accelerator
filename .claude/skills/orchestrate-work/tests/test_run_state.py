@@ -502,6 +502,61 @@ def test_items_on_hold_are_reported_after_the_dispatches(run_state):
     assert tick(run_state, items) == ["dispatch b W5", "held a deferral"]
 
 
+@pytest.mark.parametrize(
+    ("work_item", "dependency"),
+    [("PP-1200", "PP-1200"), (1235, "1235"), (1235, 1235)],
+)
+def test_a_dependency_named_by_its_work_item_holds_its_dependant(
+    run_state, work_item, dependency
+):
+    items = {
+        "new-1": item(status="running", work_item=work_item),
+        "b": item(depends_on=[dependency]),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_a_base_named_by_its_work_item_releases_the_item_stacked_on_it(
+    run_state,
+):
+    items = {
+        "new-1": item(status="running", step="L7", pr=12, work_item="PP-1200"),
+        "b": item(depends_on=["new-1"], stacked_on="PP-1200"),
+    }
+
+    assert tick(run_state, items) == ["dispatch b W5"]
+
+
+@pytest.mark.parametrize("trigger", WAIT_TRIGGERS)
+def test_a_wait_on_a_deferred_item_named_by_its_work_item_is_silent(
+    run_state, trigger
+):
+    items = {"new-1": item(status="deferred", work_item="PP-1200")}
+    waits = {"w1": {"item": "PP-1200", "trigger": trigger}}
+
+    assert tick(run_state, items, waits=waits) == []
+
+
+def test_a_new_tracker_key_leaves_an_item_under_its_record_key(
+    run_dir, run_state
+):
+    items = {
+        "new-1": item(status="landed", step=None, work_item="draft-8nw3ds"),
+        "b": item(depends_on=["new-1"]),
+    }
+    waits = {"w1": {"item": "new-1", "trigger": {"at": AT}}}
+    run_state.update(run_dir, "items", items, AT)
+    run_state.update(run_dir, "waits", waits, AT, by="coordinator")
+
+    run_state.update(run_dir, "items/new-1/work_item", "PP-1200", AT)
+
+    state = state_of(run_dir)
+    assert list(state["items"]) == ["new-1", "b"]
+    assert run_state.plan_tick(state, AT) == ["dispatch b W5", "due w1"]
+    assert events_of(run_dir)[-1] == (f'{AT}\tnew-1\tset work_item = "PP-1200"')
+
+
 def test_a_wait_whose_date_has_passed_is_due(run_state):
     waits = {"w1": {"trigger": {"at": AT}}}
 
