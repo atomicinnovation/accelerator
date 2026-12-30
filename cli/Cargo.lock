@@ -11,6 +11,7 @@ dependencies = [
  "config-adapters",
  "exacl",
  "flate2",
+ "http-client",
  "http-test-support",
  "kernel",
  "lease",

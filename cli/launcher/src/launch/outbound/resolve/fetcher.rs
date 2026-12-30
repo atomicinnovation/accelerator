@@ -5,7 +5,7 @@
 use std::io::Read as _;
 use std::time::{Duration, Instant};
 
-use reqwest::blocking::Client;
+use http_client::blocking::Client;
 use reqwest::redirect::{Attempt, Policy};
 use reqwest::StatusCode;
 use sha2::{Digest as _, Sha256};
@@ -273,6 +273,7 @@ impl Fetcher {
             .redirect(redirect_policy())
             .https_only(require_https)
             .build()
+            .map(Client::from)
             .map_err(|error| error.to_string())?;
         Ok(Self {
             client,
