@@ -168,7 +168,7 @@ def _history(checkout: Path) -> History:
             {
                 "README.md": "baseline\n",
                 **workspace_files({"accelerator": "launcher"}),
-                "cli/launcher/src/lib.rs": "baseline\n",
+                "cli/launcher/src/lib.rs": "fn a_dropped_test() {}\n",
             },
             "baseline",
         ),

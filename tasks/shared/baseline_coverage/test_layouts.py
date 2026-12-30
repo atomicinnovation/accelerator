@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -183,9 +184,18 @@ class IntegrationTestTarget:
         )
 
 
-def _modules_of(test_path: str) -> tuple[str, ...]:
-    *modules, _test = test_path.split("::")
-    return tuple(modules)
+@dataclass(frozen=True, slots=True)
+class RustTestPath:
+    modules: tuple[str, ...]
+    test: str
+
+    @classmethod
+    def parse(cls, text: str) -> RustTestPath:
+        *modules, test = text.split("::")
+        return cls(tuple(modules), test)
+
+    def is_named_in(self, source: str) -> bool:
+        return bool(re.search(rf"\b{re.escape(self.test)}\b", source))
 
 
 type NextestTarget = LibraryTarget | BinaryTarget | IntegrationTestTarget
@@ -195,7 +205,7 @@ type NextestTarget = LibraryTarget | BinaryTarget | IntegrationTestTarget
 class NextestIdentity:
     package: str
     target: NextestTarget
-    modules: tuple[str, ...]
+    test_path: RustTestPath
 
     @classmethod
     def parse(cls, identity: str) -> NextestIdentity | DoesNotFit:
@@ -208,7 +218,7 @@ class NextestIdentity:
             return DoesNotFit(
                 f"{binary!r} is no library, binary or integration test"
             )
-        return cls(package, target, _modules_of(test_path))
+        return cls(package, target, RustTestPath.parse(test_path))
 
     @staticmethod
     def _target(name: str) -> NextestTarget | None:
@@ -224,6 +234,22 @@ class NextestIdentity:
 
 
 @dataclass(frozen=True, slots=True)
+class RememberedTree:
+    tree: CommitTree
+    _texts: dict[str, str | None] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def holds(self, path: str) -> bool:
+        return self.tree.holds(path)
+
+    def text_of(self, path: str) -> str | None:
+        if path not in self._texts:
+            self._texts[path] = self.tree.text_of(path)
+        return self._texts[path]
+
+
+@dataclass(frozen=True, slots=True)
 class ParentWorkspaces:
     history: CommitHistory
     _by_commit: dict[CommitSha, TreeWorkspace] = field(
@@ -233,7 +259,7 @@ class ParentWorkspaces:
     def before(self, commit: CommitSha) -> TreeWorkspace:
         if commit not in self._by_commit:
             self._by_commit[commit] = TreeWorkspace(
-                self.history.tree_before(commit)
+                RememberedTree(self.history.tree_before(commit))
             )
         return self._by_commit[commit]
 
@@ -258,15 +284,15 @@ class NextestModulePath:
                     f"cli/ workspace"
                 )
             case CrateDirectory(path=crate):
-                return _file_along_modules(
-                    parsed.target.roots(crate), parsed.modules, workspace.tree
+                return _file_holding(
+                    parsed.test_path, parsed.target.roots(crate), workspace.tree
                 )
 
 
 @dataclass(frozen=True, slots=True)
 class LibtestIdentity:
     root_file: PurePosixPath
-    modules: tuple[str, ...]
+    test_path: RustTestPath
 
     @classmethod
     def parse(cls, identity: str) -> LibtestIdentity | DoesNotFit:
@@ -275,7 +301,7 @@ class LibtestIdentity:
             return DoesNotFit("it names no root file and test")
         if not root_file.endswith(".rs"):
             return DoesNotFit(f"{root_file!r} is no Rust source file")
-        return cls(PurePosixPath(root_file), _modules_of(test_path))
+        return cls(PurePosixPath(root_file), RustTestPath.parse(test_path))
 
     def root(self, crate: str) -> CrateRoot:
         file = PurePosixPath(crate) / self.root_file
@@ -292,19 +318,26 @@ class LibtestModulePath:
         parsed = LibtestIdentity.parse(identity)
         if isinstance(parsed, DoesNotFit):
             return parsed
-        return _file_along_modules(
+        return _file_holding(
+            parsed.test_path,
             (parsed.root(self.crate),),
-            parsed.modules,
             self.workspaces.before(commit).tree,
         )
 
 
-def _file_along_modules(
-    roots: Sequence[CrateRoot], modules: Sequence[str], tree: CommitTree
+def _file_holding(
+    test_path: RustTestPath, roots: Sequence[CrateRoot], tree: CommitTree
 ) -> LayoutAnswer:
-    return _deepest_held(
-        _files_along(_roots_to_search(roots, tree), modules), tree
-    )
+    files = _files_along(_roots_to_search(roots, tree), test_path.modules)
+    file = _deepest_held(files, tree)
+    if file is None:
+        return CannotLocate(f"the parent tree holds none of {', '.join(files)}")
+    if not test_path.is_named_in(tree.text_of(file) or ""):
+        return CannotLocate(
+            f"{file}, the deepest of the test's files that the parent tree "
+            f"holds, does not name {test_path.test}"
+        )
+    return TestFile(file)
 
 
 def _roots_to_search(
@@ -316,11 +349,11 @@ def _roots_to_search(
     return roots
 
 
-def _deepest_held(files: Sequence[str], tree: CommitTree) -> LayoutAnswer:
+def _deepest_held(files: Sequence[str], tree: CommitTree) -> str | None:
     for file in reversed(files):
         if tree.holds(file):
-            return TestFile(file)
-    return CannotLocate(f"the parent tree holds none of {', '.join(files)}")
+            return file
+    return None
 
 
 PYTEST: Final = FileBeforeSeparator("pytest", root="", separator="::")

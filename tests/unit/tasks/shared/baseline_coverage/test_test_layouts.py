@@ -69,6 +69,7 @@ WORKSPACE = workspace_files(
         "accelerator-corpus": "corpus-cli",
     }
 )
+SOURCE_NAMING_T = "fn t() {}"
 LIBRARY_TEST = "accelerator config_command::core::context::tests::t"
 LIBRARY_TEST_CANDIDATES = (
     "cli/launcher/src/lib.rs",
@@ -88,7 +89,9 @@ def _history_before_later(files):
 
 
 def _lookup_among(sources, identity):
-    history = _history_before_later({**WORKSPACE, **dict.fromkeys(sources, "")})
+    history = _history_before_later(
+        {**WORKSPACE, **dict.fromkeys(sources, SOURCE_NAMING_T)}
+    )
     return _lookup(NEXTEST_LANE, identity, history)
 
 
@@ -303,6 +306,26 @@ def test_a_module_file_of_another_target_does_not_hold_the_test(
     ) == TestFile(f"cli/work-cli/{file}")
 
 
+def test_an_inline_module_is_not_taken_for_a_neighbouring_targets_file():
+    neighbour = "cli/work-cli/tests/credentials.rs"
+    history = _history_before_later(
+        {
+            **WORKSPACE,
+            "cli/work-cli/tests/consent.rs": "mod credentials { fn t() {} }",
+            neighbour: "fn other() {}",
+        }
+    )
+
+    assert _lookup(
+        NEXTEST_LANE, "accelerator-work::consent credentials::t", history
+    ) == TestFileNotLocatable(
+        "nextest",
+        NEXTEST_LANE,
+        f"{neighbour}, the deepest of the test's files that the parent tree "
+        "holds, does not name t",
+    )
+
+
 def test_every_root_is_searched_when_the_tree_holds_none_of_them():
     assert _lookup_among(
         ["cli/work-cli/src/sync.rs"], "accelerator-work::bin/tidy sync::t"
@@ -329,6 +352,21 @@ def test_a_nextest_identity_that_does_not_fit(identity, reason):
     assert _lookup_among(
         ["cli/launcher/src/lib.rs"], identity
     ) == UnfitTestIdentity("nextest", NEXTEST_LANE, reason)
+
+
+def test_a_test_whose_module_file_was_already_deleted_cannot_be_located():
+    history = _history_before_later(
+        {**WORKSPACE, "cli/launcher/src/lib.rs": "mod other;"}
+    )
+
+    assert _lookup(
+        NEXTEST_LANE, "accelerator foo::tests::t", history
+    ) == TestFileNotLocatable(
+        "nextest",
+        NEXTEST_LANE,
+        "cli/launcher/src/lib.rs, the deepest of the test's files that the "
+        "parent tree holds, does not name t",
+    )
 
 
 def test_a_nextest_test_file_in_an_unreadable_workspace_cannot_be_located():
@@ -376,7 +414,7 @@ def test_a_lane_whose_identities_name_their_files_reads_no_tree():
             "src/orchestration/mod.rs",
         ),
         (
-            "tests/api_docs.rs doc_fetch_rejects_path_escape",
+            "tests/api_docs.rs t",
             ["src/lib.rs", "tests/api_docs.rs"],
             "tests/api_docs.rs",
         ),
@@ -398,7 +436,7 @@ def test_a_libtest_tests_file_is_the_deepest_module_file_the_tree_holds(
     lane, identity, held, file
 ):
     history = _history_before_later(
-        {f"cli/visualiser/server/{path}": "" for path in held}
+        {f"cli/visualiser/server/{path}": SOURCE_NAMING_T for path in held}
     )
 
     assert _lookup(lane, identity, history) == TestFile(
@@ -433,12 +471,29 @@ def test_a_libtest_test_file_the_tree_does_not_hold_cannot_be_located():
     )
 
 
+@pytest.mark.parametrize("lane", LIBTEST_LANES)
+def test_a_libtest_test_whose_module_file_was_already_deleted_cannot_be_located(
+    lane,
+):
+    root = "cli/visualiser/server/src/lib.rs"
+    history = _history_before_later({root: "mod other;"})
+
+    assert _lookup(
+        lane, "src/lib.rs activity_feed::t", history
+    ) == TestFileNotLocatable(
+        "libtest",
+        lane,
+        f"{root}, the deepest of the test's files that the parent tree "
+        "holds, does not name t",
+    )
+
+
 def test_a_commits_tree_is_read_once_for_all_its_rust_lanes():
     history = _history_before_later(
         {
             **WORKSPACE,
-            "cli/launcher/src/lib.rs": "",
-            "cli/visualiser/server/src/lib.rs": "",
+            "cli/launcher/src/lib.rs": SOURCE_NAMING_T,
+            "cli/visualiser/server/src/lib.rs": SOURCE_NAMING_T,
         }
     )
     layouts = repository_test_layouts(history)
@@ -469,7 +524,9 @@ def test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests():
         )
 
     assert history.trees_asked == [LATER]
-    assert sorted(history.trees[LATER].texts_asked) == sorted(WORKSPACE)
+    assert sorted(history.trees[LATER].texts_asked) == sorted(
+        [*WORKSPACE, "cli/launcher/src/lib.rs"]
+    )
 
 
 @pytest.mark.parametrize("lane", LANES_WITH_NO_KNOWN_LAYOUT)

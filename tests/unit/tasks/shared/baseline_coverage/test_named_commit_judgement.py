@@ -735,7 +735,7 @@ def _nextest_reference(identity):
 
 def _judge_change(repository, identity, held, changed):
     baseline = repository.commit(
-        {**WORKSPACE, **dict.fromkeys(held, "before")}, "baseline"
+        {**WORKSPACE, **dict.fromkeys(held, "fn t() {}")}, "baseline"
     )
     removal = repository.commit(
         dict.fromkeys(changed, "after"), "remove a test"
@@ -827,11 +827,33 @@ def test_a_nextest_record_whose_commit_changes_another_file_is_rejected(
     )
 
 
+def test_a_nextest_record_after_its_tests_file_was_deleted_is_rejected(
+    repository,
+):
+    root, module = f"{LAUNCHER}/lib.rs", f"{LAUNCHER}/foo.rs"
+    baseline = repository.commit(
+        {**WORKSPACE, root: "mod foo;", module: "fn t() {}"}, "baseline"
+    )
+    (repository.root / module).unlink()
+    repository.commit({root: ""}, "remove a test's module")
+    later = repository.commit({root: "mod other;"}, "change the root")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(later, _nextest_reference("accelerator foo::tests::t")),
+        pipeline_run(20, PR, later),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+
+
 def test_a_nextest_record_at_a_commit_deleting_the_whole_crate_is_accepted(
     repository,
 ):
     baseline = repository.commit(
-        {**WORKSPACE, f"{LAUNCHER}/lib.rs": "a test"}, "baseline"
+        {**WORKSPACE, f"{LAUNCHER}/lib.rs": "fn t() {}"}, "baseline"
     )
     shutil.rmtree(repository.root / "cli/launcher")
     removal = repository.commit(
@@ -916,7 +938,7 @@ def test_a_libtest_record_is_held_to_the_file_that_held_its_test(
     repository, lane, identity, held
 ):
     root = "cli/visualiser/server/src/lib.rs"
-    baseline = repository.commit({root: "a", held: "a test"}, "baseline")
+    baseline = repository.commit({root: "a", held: "fn t() {}"}, "baseline")
     of_the_root = repository.commit({root: "b"}, "change the root")
     of_the_test = repository.commit({held: "no test"}, "remove a test")
     recorded = reference(f"{lane}|ubuntu|{escaped_field(identity)}")
