@@ -220,7 +220,7 @@ These documents say the same as the scripts:
 - An item for which no approval is required. Its watch merges as it does today,
   whoever pushed.
 - The pull requests of the journal and of a deferred item's file, whose watches
-  run without a record (see Open Questions).
+  run without a record (settled on 2026-12-30, see Open Questions).
 - A new pipeline step for the sync commit.
 - A change of the pull request's base branch from outside the run.
 - Repositories with a merge queue.
@@ -329,27 +329,22 @@ The texts:
 
 ## Open Questions
 
-Neither question blocks the work. The Requirements follow the recommendation,
-and work goes on with it unless the user decides otherwise before the plan is
-approved.
+None is open.
 
-- **May a commit that changes only the description file keep the approval?** In
-  this repository the description is a file on the branch, so a new description
-  is a new commit.
-  - Option A, recommended: no. The user decided that any other new commit needs
-    a new approval, and the description is a text that they rely on. The cost is
-    one more question when the run describes an approved pull request again.
-  - Option B: yes, by leaving the file out of the comparison, like the sync
-    record. It saves that question, but the description could then claim
-    something that the user never read.
-- **Should the pull requests of the journal and of a deferred item's file get
-  the same protection?** Their approval stands in the journal, and their watches
-  run without `--run`.
-  - Option A, recommended: not in this item. They hold only documents, and the
-    item stays small. The trial (PP-1103) shows whether the gap matters.
-  - Option B: give the watch an option that names the approved commit, for these
-    two callers. It is a small change to the script, but adds rules to two more
-    procedures.
+Settled on 2026-12-30 by the coordinator, both as this item recommended:
+
+- **A commit that changes only the description file ends the approval**, like
+  any other new commit. The user decided that any other new commit needs a new
+  approval, and the description is a text that they rely on. The cost is one
+  more question when the run describes an approved pull request again. The
+  rejected option was to leave the file out of the comparison, like the sync
+  record: the description could then claim something that the user never read.
+- **The pull requests of the journal and of a deferred item's file are out of
+  scope.** Their approval stands in the journal, and their watches run without
+  `--run`. They hold only documents, and the item stays small. The trial
+  (PP-1103) shows whether the gap matters. The rejected option was a watch
+  option that names the approved commit, for these two callers: a small change
+  to the script, but it adds rules to two more procedures.
 
 ## Dependencies
 
