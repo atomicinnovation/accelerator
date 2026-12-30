@@ -421,6 +421,12 @@ def test_sums_that_the_person_does_not_find_again_install_nothing(desk):
     assert not desk.mac.exists("/opt/ci-vm-install")
 
 
+def test_the_downloads_do_not_stay_after_the_installation(desk):
+    desk.finish("u2", "u3", "u4")
+
+    assert not [path for path in desk.mac.files if "build-1" in path]
+
+
 def test_the_sums_are_read_in_the_folder_of_root(desk):
     desk.finish("u2", "u3", "u4")
 

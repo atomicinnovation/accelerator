@@ -20,6 +20,11 @@ _ARCHIVES = ("tart", "softnet", "python", "program")
 _IN_ROOTS_FOLDER = tuple(f"{ARRIVALS}/{name}.tar.gz" for name in _ARCHIVES)
 _READ_THE_SUMS = sudo("/usr/bin/shasum", "-a", "256", *_IN_ROOTS_FOLDER)
 
+_DELETE_THE_DOWNLOADS = Do(
+    "deletes the downloaded archives",
+    lambda context: context.work.forget_the_downloads(),
+)
+
 
 def _fetch(context: Context) -> None:
     context.found["build"] = context.work.fetch()
@@ -109,6 +114,7 @@ def _parts(context: Context) -> tuple[Part, ...]:
             *("/usr/bin/install", "-d", "-o", ACCOUNT, "-g", ACCOUNT),
             *("-m", "755", f"{ROOT}/run"),
         ),
+        _DELETE_THE_DOWNLOADS,
     )
 
 
@@ -116,10 +122,7 @@ def delete_the_programs() -> tuple[Part, ...]:
     return (
         sudo("/bin/rm", "-rf", ROOT, unless=facts.is_missing(ROOT)),
         _remove_arrivals(),
-        Do(
-            "deletes the downloaded archives",
-            lambda context: context.work.forget_the_downloads(),
-        ),
+        _DELETE_THE_DOWNLOADS,
     )
 
 
