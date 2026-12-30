@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/381"
 pr_number: 381
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
-revision: "576dd9e56831f881fe8ad9d3d0c6bd210a1b01a8"
+revision: "b26dc8b79c3b1b5f9190e056ff7ed2b74a4482b7"
 repository: "accelerator"
-last_updated: "2026-12-30T07:34:43+00:00"
+last_updated: "2026-12-30T07:46:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,10 +34,11 @@ Each release build scans its binaries for the marker of the test-only `test-loop
   ```
 
 - **The visualiser servers are scanned.** `server_cross_compile` scans each server before staging it, on all 4 platforms. A marked server now stops a prerelease or a release, as a marked CLI binary already did.
-- **A refusal names the staged file.** The error begins with the staged name, such as `accelerator-visualiser-darwin-arm64`, followed by the built path. Before, it gave only the built path.
+- **A refusal names the staged file.** The error begins with the staged name, such as `accelerator-visualiser-darwin-arm64`, followed by the built path, and it is the only message shown. Before, it gave only the built path.
 - **The static-linking check runs before the scan.** Nothing can now refuse a binary after its line is printed.
 - **A test ties the scan to the release's attachments.** `test_every_attached_binary_is_scanned` fails, and names the binary, when a release would attach an unarchived binary that no cross-compile task scans.
-- **Documents.** `RELEASING.md` tells a maintainer what to do when the marker scan refuses: find the cause, and do not re-run the job or remove the scan. `tasks/README.md` says which binaries are scanned and which are not, and its checklist for a new sub-binary asks for the scan.
+- **Tests hold each staged file to its own build.** They check which file is staged under each name, and that a binary of the wrong format is neither staged nor named.
+- **Documents.** `RELEASING.md` tells a maintainer what to do when the marker scan refuses: find the cause, and do not re-run the job or remove the scan. `tasks/README.md` says which binaries are scanned and which are not, and its checklist for a new sub-binary asks for the scan and says that a pull request catches a binary left out of it.
 
 The remaining files are the work item, research, plan, reviews, validation report and Linear sync record.
 
@@ -51,11 +52,10 @@ PP-1022 could not show from the logs which binaries the scan had covered, which 
 
 ## Testing
 
-After the rebase onto `main`:
-
-- [x] The bare `mise run` exits 0
-- [x] `mise run build-system:check` exits 0
+- [x] After the rebase onto `main`, and before the review's changes, the bare `mise run` exits 0
+- [x] With the review's changes, `mise run test:unit:tasks`, `mise run fix` and `mise run check` exit 0
 - [x] Seven deliberate breaks each fail at least one of the new tests. They include removing the flush, staging the server without the scan, and dropping a CLI binary from the list
+- [x] Eight more breaks, tried with the review's changes, each fail at least one test. They include staging a file other than the scanned one, building every CLI binary's path from the first target, and dropping the format check or moving it after staging
 - [ ] On the first prerelease after the merge, the prepare log names every attached binary: 52 names at today's counts, which are the 48 attached binaries and the 4 `accelerator-verify` shims, which are not attached
 
 ## Notes for Reviewers
