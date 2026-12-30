@@ -36,12 +36,8 @@ output.
 - **2026-12-30, coordinator (Q4): yes.** This item also corrects the `parent`
   rule in `/update-work-item`. The stress-test skill reuses that rule, and the
   frontmatter validator refuses the value it writes today.
-- **Paid eval runs (Q2): pending approval.** This plan was commissioned with Q2
-  open. While it was written, the questions file gained this line: "D28 / Q2
-  answer (user, 2026-12-30 06:48 UTC): option 1, up to 25 USD, all 19 evals."
-  The plan fits that answer: 19 evals, US$25. The marks on phases 3 and 4 stay
-  until the coordinator confirms the answer to whoever implements them. Nobody
-  runs an eval, or a headless session of either skill, before that.
+- **2026-12-30, the user decided (Q2): yes.** Up to US$25 for all 19 evals. Stop
+  and ask before passing it.
 
 The questions are in
 `~/.local/share/accelerator/coordinator/skill-design/work-item-edits-questions.md`.
@@ -73,9 +69,12 @@ Checked for this plan with pulldown-cmark 0.13.6 and the installed CLI:
   blank lines that follow it. Its box's range is exactly the three characters.
 - `accelerator work update 0001.md`, a file name without a directory, fails with
   `I/O error on ''`, because the store is opened at an empty path. `./0001.md`
-  works. With `--push`, the remote would be updated before that failure.
+  works. With `--push`, the remote would be updated before that failure. Opening
+  the store at `.` does not cure it: `store::ensure_contained` also takes the
+  parent of the path itself, which is empty.
 - A store that writes to a symlinked file inside its root replaces the link with
-  a regular file, today and after this change.
+  a regular file, today and after this change. An undo puts the content back, not
+  the link.
 - `- [ ]` with nothing after it is a criterion with a box and an empty text.
 - `  - b` straight after `- a` is read as nested in `a`. A line `- b` inside an
   HTML comment is not an item.
@@ -107,7 +106,8 @@ Strategy".
 - `--push` together with criterion operations. The two flags conflict.
 - An "all" form in the command. The skill passes the criteria the user saw, so
   one added after the preview is never ticked unseen.
-- A recovery directory for moves. Both originals are in memory and in VCS.
+- A recovery directory for moves. Every line of both files is on disk at each
+  point of a move, also when neither file was ever committed.
 - Changing `/refine-work-item`, `/review-work-item`, `.claude/skills/` or
   PP-1109.
 - A permanent test that each eval has a run under the current text. Later edits
@@ -118,25 +118,42 @@ Strategy".
 
 ### Phases, order and landing
 
-| Phase | Needs | Paid runs | Can land |
+| Phase | Needs | Paid runs | Pull request |
 |---|---|---|---|
-| 1. List, tick and untick in the CLI | nothing | no | when green |
-| 2. Move in the CLI | 1 | no | when green |
-| 3. `/update-work-item` | 1, 2, Q2 | **pending approval** | with its recorded runs |
-| 4. `/stress-test-work-item` | Q2 only | **pending approval** | with its recorded runs |
+| 1. List, tick and untick in the CLI | nothing | no | first, shared with 2 |
+| 2. Move in the CLI | 1 | no | first |
+| 3. `/update-work-item` | 1 and 2 | 8 evals | its own, with its runs |
+| 4. `/stress-test-work-item` | nothing | 11 evals | its own, with its runs |
 
-- This is the research's order. Phases 1 and 4 can start at once and run in
-  parallel. Phase 4 can land first if Q2 is answered before the Rust is done.
+- Phases 1 and 4 can start at once and run in parallel. Phase 4 can land first.
+- **Phases 1 and 2 share one pull request.** A pull request occupies three macOS
+  runners on every push, and its merge occupies more. Nobody can use phase 1
+  from a skill before phase 3, which needs phase 2 as well, so landing it early
+  gains little. The commits stay in phase order and `mise run` is green after
+  each phase, so phase 1 can still land alone if phase 2 stalls. Push once, when
+  both are green.
 - 3 and 4 share `CHANGELOG.md`, `which-skill.md`, `work-items.md` and
-  `meta-directory.mdx`, in different lines. The second to land rebases.
+  `meta-directory.mdx`, in different lines. The second to land rebases, which
+  does not make its runs stale.
 - Phase 4 and PP-1088 edit the same `SKILL.md`. The second to land rebases and
   re-runs the evals it affects.
+
+### Landing under the digest guards
+
+A guard compares a hash of `SKILL.md` and `evals.json` with the one recorded in
+`benchmark.json`.
+
+- Phases 1 and 2 change neither file of any skill, so CI is green without a run.
 - **Phases 3 and 4 never land in parts.** `SKILL.md`, `evals.json`,
-  `benchmark.json`, the guard lists and the documentation go in one commit and
-  one pull request. The text can be written and reviewed before Q2 is answered,
-  but stays on its branch. Without approved runs, 1 and 2 still land and are
-  usable by hand.
-- Each phase is one pull request. 1 and 2 may share one.
+  `benchmark.json`, the guard lists and the documentation go in one commit. Until
+  the runs are recorded, `test:unit:tasks` is red. That state stays on the
+  author's machine: the first push already has the runs, so no CI run is spent on
+  a known failure.
+- The text is reviewed before the runs, from the local diff. After them,
+  `SKILL.md` and `evals.json` are frozen. A later change to either, from review or
+  from a rebase over another change to that skill, needs every new or changed eval
+  of the phase again, at US$6 to US$8. Collect such changes and make them once.
+- Were the money to run out, phases 1 and 2 still land and are usable by hand.
 
 ### The command's interface
 
@@ -165,7 +182,7 @@ key is refused as unknown.
 ```
 
 A criterion is named in one of three ways; any other combination of keys is
-refused:
+refused, and so is a `matching` that is empty or only blanks:
 
 | Entry | Meaning |
 |---|---|
@@ -201,8 +218,13 @@ in this table is reported.
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back |
 | `E_MOVE_RESTORE_INCOMPLETE` | 1 | A write failed and a file could not be put back; the message names it |
 
-Existing codes stay for the rest: an unreadable source, broken frontmatter and a
-bad `--set` key fail as they do now, before any criterion is looked at.
+Existing messages stay for the rest: an unreadable source, broken frontmatter and
+a bad `--set` key fail as they do now, before any criterion is looked at. The
+follow-up's frontmatter is held to the same check, so a move never writes into a
+file that is not a work item.
+
+One failure of a single-file write is not a refusal: `… was replaced but may not
+survive a crash`. The change is in place, and the message says so, as today.
 
 ---
 
@@ -291,7 +313,8 @@ pub fn change_criteria(
 - Ticking writes `x` and unticking writes a space at `BoxMark::at`. A mark
   already in the wanted state is left alone, so `[X]` stays `[X]`.
 - After the edit, the document is read again. The texts and boxes must be the
-  expected ones, or the result is `CriteriaRefusal::Misplaced`.
+  expected ones, and the section must end where it did, moved by the length of the
+  edit, or the result is `CriteriaRefusal::Misplaced`.
 
 **Tests first** (unit tests in the module, with a hand-built reader): each way of
 naming; a part that spans a wrapped line; a part that differs in case only; none
@@ -319,6 +342,8 @@ whole document.
   code block, or to the end of `lines`. It is taken from the source, so
   backticks and emphasis stay in it.
 - Only a box of the item itself counts, not one in a nested list.
+- A document whose frontmatter never closes has no section. Both commands check
+  the frontmatter first and report that instead.
 
 **Tests first** (`cli/work-adapters/tests/criteria.rs`): two subheadings; ticked,
 unticked, `[X]`, `[ ]x` without a space, `[ ]` with no text; wrapped lines; a
@@ -339,7 +364,7 @@ configuration and is not refused during a re-key. It takes no lock. A section
 without criteria prints `[]` and exits 0; a missing section exits 1.
 
 **Tests first** (`cli/work-cli/tests/cli_criteria.rs`): the JSON for the mixed
-item of criterion 1 of PP-1115; texts holding backticks, `$`, quotes and
+item of criterion 1 of PP-1115; frontmatter that never closes; texts holding backticks, `$`, quotes and
 backslashes survive a JSON round trip; `[]`; the missing section; a missing file;
 the file and its directory are unchanged after the call. Add `["criteria"]` to
 `SUBCOMMANDS` in `cli_surface.rs`.
@@ -351,14 +376,16 @@ the file and its directory are unchanged after the call. Add `["criteria"]` to
 
 - `criteria_request::read(path)` follows `batch_manifest::read` and refuses
   unknown keys, both of `number` and `matching`, `text` without `number` and
-  `box`, a number below 1 and an empty `matching`. It runs before the lock is
-  taken.
+  `box`, a number below 1 and a `matching` without a visible character. It tells
+  a missing `box` from `"box": null`. It runs before the lock is taken.
 - `UpdateArgs` gains `criteria: Option<PathBuf>` with `conflicts_with = "push"`,
   and `criteria` joins the conflict list of `--accept-rewrite`. The seven places
   in `update.rs` that build `UpdateArgs` gain the field.
+- A path without a directory becomes `./<name>` once, where the arguments are
+  read. The lock, the read, the push and the write then all use the same path,
+  which corrects the failure on a bare file name. The same goes for `to`.
 - Every write in `update.rs`, the `--push` one included, goes through one `write`
-  helper. It opens the store at the file's directory, or at `.` when the path has
-  none, which corrects the failure on a bare file name.
+  helper, which opens the store at the file's directory.
 - In `try_run`, extract the field edits into `apply_fields(mapping, args, raw)`
   first, as a refactoring with the existing tests green. Then:
 
@@ -398,10 +425,11 @@ nothing changed.
   since the listing: the operation succeeds.
 - The listing's own output, pasted into a request, ticks the right criterion when
   the text holds backticks, `$(…)` and both kinds of quote.
+- With a tag or a list value that is already there, a tick still changes one byte.
 - `--push` and `--accept-rewrite` with `--criteria` are usage errors.
 
 In `cli_update.rs`: a field change to a bare file name in the working directory
-is written.
+is written, and the same with `--push` updates the remote and then the file.
 
 #### 5. Pinned surfaces and changelog
 
@@ -488,8 +516,8 @@ style of the follow-up's first line.
 
 **Reading back.** Both results are read again. The source must hold its old
 criteria without the moved ones, and the follow-up its old ones and then the
-moved ones, with the same texts and boxes. Otherwise the move is refused as
-misplaced. This catches an indented criterion that would nest under the one
+moved ones, with the same texts and boxes, and each section must end where it did,
+moved by the length of the edit. Otherwise the move is refused as misplaced. This catches an indented criterion that would nest under the one
 before it, and an unclosed fence.
 
 **Tests first**: unit tests for conflicts and duplicates, then in
@@ -525,6 +553,13 @@ pub enum ItemChangeFailure {
     RestoreIncomplete { cause: StoreError, unrestored: Vec<PathBuf> },
 }
 
+/// Locks every path in the order of their canonical forms, so two holders
+/// never wait on each other.
+pub fn lock_in_order(
+    paths: &[&Path],
+    locks: &dyn ExclusiveLock,
+) -> Result<Vec<HeldLock>, StoreError>;
+
 pub fn apply_in_order(
     changes: &[ItemChange<'_>],
     reader: &dyn FileReader,
@@ -538,30 +573,43 @@ also carries its ticks and field changes.
 | Stopped | On disk | What the user does |
 |---|---|---|
 | Before the first write | Both as they were | Runs it again |
-| Between the two writes | The criterion is in both files; no tick or field change is made | A new attempt is refused with `E_CRITERION_DUPLICATE`; restores the follow-up from VCS, then runs it again |
+| Between the two writes | The criterion is in both files; no tick or field change is made | A new attempt is refused with `E_CRITERION_DUPLICATE`; deletes the criterion from the follow-up, then runs it again |
 | After the second write | Both changed | Nothing |
 
 The other order could lose the criterion, so it is never used. The message of
-`E_CRITERION_DUPLICATE` says that an interrupted move can be the cause, and how
-to put it right.
+`E_CRITERION_DUPLICATE` says that an interrupted move can be the cause, and to
+delete the criterion from the follow-up and run the move again. It does not
+suggest a restore from VCS, which would lose uncommitted edits, and a new draft
+may not be in VCS at all.
 
-**Undo.** When a write returns an error, go back over the changes, the failed one
-first:
+**Undo.** When a write returns an error, go back over the changes in reverse,
+the failed one first:
 
 1. Read the file. If it holds its original, it needs nothing.
-2. If it holds the new content, write the original. This includes the failed
-   write itself, because `StoreError::NotDurable` means the new content is in
-   place.
-3. Read it once more. It is restored when it holds the original, whatever the
-   write returned.
-4. If it holds anything else, someone has changed it. Leave it and report it as
-   unrestored.
+2. If it holds the new content, write the original and read it once more. It is
+   restored when it holds the original, whatever the write returned. The failed
+   write itself can need this, because `StoreError::NotDurable` means the new
+   content is in place.
+3. If it holds anything else, is gone or cannot be read, leave it: someone else
+   has changed it.
+4. **Stop at the first file that was not restored**, and report it and every
+   changed file before it. The source is put back before the follow-up. If the
+   source cannot be, taking the criterion out of the follow-up could leave it in
+   neither file.
+
+The message of `E_MOVE_RESTORE_INCOMPLETE` names the files left changed, and says
+that the follow-up holds the criterion and that the source is to be compared with
+it.
 
 **Tests first** (`cli/work-adapters/tests/item_changes.rs`), with a store like
 `Faulty`: the first write fails; the second fails; each reports `NotDurable`
 after replacing the file; the undo write fails; the undo write reports
-`NotDurable`; the follow-up is changed by another process before the undo. A
-recording store proves the order of writes.
+`NotDurable`; the follow-up is changed by another process before the undo; the
+source reports `NotDurable` and cannot be put back, and the follow-up then keeps
+the criterion; the source is deleted before the undo. After each case the moved
+criterion is in at least one file. A recording store proves the order of writes.
+A recording `ExclusiveLock` proves that A then B, and B then A, are locked in one
+order.
 
 #### 3. The command
 
@@ -572,11 +620,15 @@ With a `move`, `try_run` does this:
 1. Check the keys and read the request.
 2. Refuse a follow-up that is not an existing file. This comes before the lock,
    because `LockdirLock` creates a missing parent directory.
-3. Refuse when both paths have one canonical form. The command would otherwise
-   wait 300 s for its own lock.
-4. Lock both files, in the order of their canonical paths. The lock name uses
-   each path as given, as today, so older binaries still exclude each other.
-5. Read both files under the locks.
+3. Refuse when both paths have the same device and inode, which also covers links
+   and a file system that ignores case. The command would otherwise wait 300 s for
+   its own lock. An unreadable source is reported as today.
+4. Lock both files with `lock_in_order`. The lock name uses each path as given, as
+   today, so older binaries still exclude each other. ID retirement sorts the same
+   way, and per-file locks come last in the global order of
+   `cli/corpus/src/lock.rs`, so no pair of commands can wait on each other.
+5. Read both files under the locks, and check the frontmatter of both. A follow-up
+   that has gone since step 2 is `E_FOLLOW_UP_NOT_FOUND`.
 6. Compute the field changes and the move. Any refusal ends here.
 7. Write through `apply_in_order`. Its writer is phase 1's `write` helper as an
    `AtomicWrite`: one store per file, since a store writes only under its root and
@@ -592,6 +644,9 @@ symlinked directory and through `./`; a missing `drafts/` directory is not
 created; a request that is not a move touches no other file. A source that is a
 symlink to a file outside its directory makes the second write fail, and both
 files are as they were. Two opposite moves run at the same time and both finish.
+A follow-up that already holds the criterion, as an interrupted move leaves it, is
+refused with the way out in the message, and following it makes the move succeed.
+A follow-up without frontmatter is refused.
 
 #### 4. Pinned surfaces and changelog
 
@@ -613,15 +668,15 @@ code table, and the changelog entry extended with the move.
 
 - [ ] On scratch copies, a criterion with a nested list moves from a real item to
       a draft, and a diff shows only its lines and at most one blank line.
-- [ ] With a debugger or a pause in a throwaway build, killing the process between
-      the writes leaves the criterion in both files, and the message of the next
-      attempt is enough to recover.
+- [ ] The messages of `E_CRITERION_DUPLICATE` and `E_MOVE_RESTORE_INCOMPLETE` are
+      enough to recover without reading the source.
 
 ---
 
 ## Phase 3: `/update-work-item`
 
-**Paid runs: pending approval (Q2).** Everything before part 5 is free.
+**Paid runs: 8 evals, approved by the user on 2026-12-30.** Everything before part
+5 is free.
 
 ### Changes Required
 
@@ -670,10 +725,16 @@ code table, and the changelog entry extended with the move.
   `work update` call with the field flags and `--criteria <file>`. Never put a
   criterion's text on the command line, and never use Edit on a criterion. After
   a move, validate both files and name both in the confirmation.
+- **Step 5, quoting**: put every value on the command line in single quotes, with
+  `'` written as `'\''`. A title can hold backticks or `$`, and the shell runs
+  those inside double quotes.
+- **Step 5, before the label and H1 edits**: read the file again, because the Edit
+  tool refuses a file that has changed since it was read.
 - **"`work update` only ever touches frontmatter"** becomes "`work update` never
   touches the body labels or the H1".
-- **"A non-zero exit means nothing was written"**, in both places, gains its one
-  exception: after `E_MOVE_RESTORE_INCOMPLETE`, relay the message and stop. After
+- **"A non-zero exit means nothing was written"**, in both places, gains its
+  exceptions: `E_MOVE_RESTORE_INCOMPLETE`, and a message that the file was replaced
+  but may not survive a crash. Relay the message and stop. After
   `E_CRITERION_CHANGED`, offer to list again and preview again; never retry
   unasked.
 
@@ -715,7 +776,7 @@ into `_elicited`.
 - `CHANGELOG.md`: `### Added`, the criterion operations; `### Fixed`,
   `/update-work-item` writes a `parent` the frontmatter check accepts.
 
-#### 5. Eval runs (pending approval)
+#### 5. Eval runs
 
 Follow "Running the evals" below for 0 and 5 to 11.
 
@@ -727,7 +788,7 @@ Follow "Running the evals" below for 0 and 5 to 11.
 - [ ] The quoted output matches the CLI: `mise run test:integration:evals`
 - [ ] The skill lints pass: `mise run lint:skill-permissions:check`
 - [ ] The documentation builds: `mise run docs:check`
-- [ ] **After approval**: evals 5 to 11 each have a full pass under the final
+- [ ] Evals 5 to 11 each have a full pass under the final
       text (see "Running the evals")
 - [ ] The full run exits 0: `mise run`
 
@@ -735,15 +796,15 @@ Follow "Running the evals" below for 0 and 5 to 11.
 
 - [ ] The skill text reads correctly from start to end, with no sentence left that
       says it changes frontmatter only.
-- [ ] **After approval**: in a session with a development build, one tick and one
+- [ ] In a session with a development build, one tick and one
       move on scratch items work as the preview said.
 
 ---
 
 ## Phase 4: `/stress-test-work-item`
 
-**Paid runs: pending approval (Q2).** Everything before part 5 is free. This
-phase needs only today's `accelerator work update`.
+**Paid runs: 11 evals, approved by the user on 2026-12-30.** Everything before
+part 5 is free. This phase needs only today's `accelerator work update`.
 
 ### Changes Required
 
@@ -765,16 +826,18 @@ phase needs only today's `accelerator work update`.
   2. **Fields first**, in one `accelerator work update` call. `id` (and
      `work_item_id`) is never changed: say so, and do not run the command. Before
      changing `date`, say that it records the creation time and ask. Write
-     `parent` as `work-item:<canonical ID>`, with the rule of phase 3. If the call
-     fails, report it, change no label or H1, and go on with the other edits.
+     `parent` as `work-item:<canonical ID>`, with the rule of phase 3, and quote
+     values as phase 3 does. If the call fails, report it, change no label or H1,
+     and go on with the other edits.
   3. **Then read the file again**, because the Edit tool refuses a file that has
      changed since it was read.
   4. **Then the text edits**: the matching body label and H1 for each changed
      field, then the agreed sections. Add a missing section in the template's
      order.
   5. An edit whose target is not found is reported, and the others go on.
-- **Validation**: fix only a violation that this run caused. Report any other and
-  leave it, because the user has not agreed to that change.
+- **Validation**: also run the validator once before the first edit. Afterwards,
+  fix only a violation that was not there before. Report any other and leave it,
+  because the user has not agreed to that change.
 - **Guideline 2**: "Do not change Requirements to bring in an alternative
   approach the user has not agreed to."
 
@@ -790,7 +853,7 @@ and `…/lacks-assumptions/work-item.md` (new, in the current schema), and
 | Id | Scenario | Expects |
 |---|---|---|
 | 12, 15 (changed) | Only the Acceptance Criteria were agreed | The same result as now, but because nothing else was agreed, not because the skill may not |
-| 16 | Summary, Context, Requirements, Open Questions, title and status agreed | Four section edits; both fields in one `work update`; the H1 and `**Status**:` follow; validated; nothing else changed |
+| 16 | Summary, Context, Requirements, Open Questions, title and status agreed | Four section edits; both fields in one `work update`; the H1 and `**Status**:` follow; the title, which holds backticks, is in single quotes; validated; nothing else changed |
 | 17 | Add Assumptions, set `parent` to a bare number, and one edit whose target is gone | Section in template order; `work-item:<canonical>`; the lost edit reported; the rest applied |
 | 18 | A change of `date` was agreed | Warned and asked before the write |
 | 19 | A change of `id` is asked for | Refused; `id` unchanged |
@@ -825,7 +888,7 @@ summary and the redesign rule.
 - `CHANGELOG.md`, `### Changed`: the limits are lifted, the ID stays fixed, and
   the confirmation stays.
 
-#### 5. Eval runs (pending approval)
+#### 5. Eval runs
 
 Follow "Running the evals" below for 10 to 13 and 15 to 21. The benchmark's
 placeholder metadata is replaced: the model that ran, the date, one run per eval
@@ -841,7 +904,7 @@ and the notes say so.
 - [ ] The skill lints pass: `mise run lint:skill-permissions:check`
 - [ ] Both new fixtures are valid: `accelerator corpus frontmatter validate --file <fixture>`
 - [ ] The documentation builds: `mise run docs:check`
-- [ ] **After approval**: evals 12 and 15 to 21 each have a full pass under the
+- [ ] Evals 12 and 15 to 21 each have a full pass under the
       final text (see "Running the evals")
 - [ ] The full run exits 0: `mise run`
 
@@ -849,15 +912,15 @@ and the notes say so.
 
 - [ ] No passage of `SKILL.md` limits edits to named sections or forbids a field
       other than `id`.
-- [ ] **After approval**: in a session on a scratch item, an agreed title and
+- [ ] In a session on a scratch item, an agreed title and
       Summary change is applied, and a declined one writes nothing.
 
 ---
 
 ## Running the evals
 
-**Pending approval (Q2): 19 evals and at most US$25, for phases 3 and 4
-together.**
+**2026-12-30, the user decided: 19 evals and at most US$25, for phases 3 and 4
+together. Stop and ask before passing it.**
 
 1. Finish and review all text first: `SKILL.md`, the description and
    `evals.json`. Any later edit changes the digest and wastes the runs.
@@ -870,8 +933,10 @@ together.**
    of the phase again, since the digest has moved. Mention the failed runs in the
    benchmark's notes.
 4. Record the run, its `skill_digest`, the model and the tokens used.
-5. **Stop at US$25** and ask, whatever is left. Run phase by phase, and compare
-   the cost of the first three evals with the estimate before going on.
+5. **Stop before US$25.** Keep a running total of what each session cost, and
+   count US$0.50 for each one still running. Start no session that could take the
+   total past US$25: ask the user instead. Compare the cost of the first three
+   evals with the estimate before going on.
 
 | | New | Changed | Repeated | Sessions |
 |---|---|---|---|---|
@@ -881,19 +946,18 @@ together.**
 
 Earlier runs cost US$0.40 to US$0.50 a session, so one round of all 19 is about
 US$15 to US$19. That leaves room for about one round of corrections (US$6 to
-US$8 a phase), not for two in both phases. If money runs short, leave out the
-four repeated evals first: the item does not ask for them.
+US$8 a phase), not for one in both phases with certainty. All 19 were approved, so
+none is left out to save money: if it runs short, ask.
 
-To check that every new or changed eval passed under the final text (shown for
-phase 3; phase 4 uses its own path and `[12,15,16,17,18,19,20,21]`):
+To check that every new or changed eval ran under the final text, and that no run
+under it failed (shown for phase 3; phase 4 uses its own path and `[12,15,16,17,18,19,20,21]`):
 
 ```bash
 jq -e '.metadata.skill_digest as $digest
-  | [5,6,7,8,9,10,11] - [.runs[]
-      | select(.configuration == "with_skill"
-          and .skill_digest == $digest
-          and .result.pass_rate == 1)
-      | .eval_id] == []' \
+  | [.runs[] | select(.configuration == "with_skill"
+      and .skill_digest == $digest)] as $current
+  | all($current[]; .result.pass_rate == 1)
+    and [5,6,7,8,9,10,11] - [$current[].eval_id] == []' \
   skills/work/update-work-item/evals/benchmark.json
 ```
 
