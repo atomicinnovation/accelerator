@@ -69,12 +69,8 @@ _CLI_RELEASE_BINARIES = (
 
 # The linked/stubbed pair whose size delta proves the VCS dependency trees are
 # actually linked. Deliberately NOT in _CLI_RELEASE_BINARIES: that constant
-# means "binaries we ship" and drives staging into dist/release/, the tree the
-# signed manifest is assembled from and whose `accelerator-*` members are
-# provenance-attested. Nothing would be published today, but two unshipped
-# diagnostic binaries that print absolute repository paths would sit in the
-# release staging directory on every release run, one glob change away from
-# being product. The names avoid the `accelerator-` prefix for the same reason.
+# means "binaries we ship" and drives staging into dist/release/, where any file
+# that no release publishes stops the release before it is attested.
 _CLI_FIXTURE_BINARIES = (
     "vcs-adapters-fixture",
     "vcs-adapters-fixture-stub",
@@ -812,7 +808,7 @@ def create_debug_archives(context: Context) -> None:
     """Archive each cross-compiled sub-binary that ships symbolication data.
 
     Archives the shared dist/release binary into the sub-binary's committed
-    tree, where the provenance glob covers it.
+    tree.
     """
     _write_debug_archives(_debug_archive_targets())
 

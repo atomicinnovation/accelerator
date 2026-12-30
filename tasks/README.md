@@ -3578,16 +3578,13 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    see the rest of a separate task's wiring: one left out of a prepare task
    surfaces only in the release job, and nothing catches a missing
    `_assert_static_elf`. **[PR]**
-9. **Update** all three `attest-build-provenance` blocks in
-   `.github/workflows/main.yml`, identically, **only when** the release
-   publishes an artefact that no existing `subject-path` glob matches — today, a
-   symbolication archive written into a committed `bin/` tree (point 12). The
-   condition is about the published *artefact*, not the sub-binary: the
-   sub-binary is always staged in `dist/release/`, which
-   `dist/release/accelerator-*` covers — but `manifest.json` and
-   `manifest.minisig` live there too and were matched by nothing until they were
-   added explicitly, which is why the rule is stated this way. **[PR]** — a test
-   derives the expected coverage from `published_files()`.
+9. **Add** the file to `published_files()` (`tasks/github.py`) when the release
+   publishes something that is neither the sub-binary, its signature nor its
+   debug archive. The upload and the attestation both read that list, so the
+   workflow needs no change. `attestation:check-published-files` stops a
+   release if `dist/release/` holds an unlisted file or a listed file is
+   missing. **No action when** the release publishes only those three: points 1
+   and 12 put them on the list. **[release]**
 10. **Update** `BUILTIN_SUBCOMMANDS` (`tasks/shared/dispatch_coherence.py`) in
     lockstep whenever the launcher's built-in set changes in either direction.
     **No action when** you are only adding a dispatch token — but note a name in
@@ -3607,11 +3604,11 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
     sub-binary ships a symbolication archive, and update the registry pin in
     `tests/unit/tasks/shared/test_paths.py`. The value must be a `bin/`
     directory — `.gitignore`'s rule is `**/bin/*.debug.tar.gz`, so an archive
-    written elsewhere would be committed by the release path's `git add .`. This
-    is what triggers point 9's obligation. **No action when** the sub-binary
-    ships no symbolication archive — omitting an entry silently ships no archive
-    and nothing catches it, though the shape of an entry you *do* add is checked
-    by `_debug_archive_targets`. **[author]**
+    written elsewhere would be committed by the release path's `git add .`. The
+    entry also puts the archive on point 9's list. **No action when** the
+    sub-binary ships no symbolication archive — omitting an entry silently
+    ships no archive and nothing catches it, though the shape of an entry you
+    *do* add is checked by `_debug_archive_targets`. **[author]**
 13. **Extend** `cli/deny.toml` when the new crate's dependency graph needs a
     licence or advisory exception, with a comment giving the justification. **No
     action when** `mise run deny:check` is already green. **[PR]**

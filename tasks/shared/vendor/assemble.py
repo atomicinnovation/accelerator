@@ -241,7 +241,7 @@ def assemble_specs(
 
     Staging happens under ``staging_dir`` (kept outside the checkout in CI) and
     the finished ``.tar.gz`` lands flat in ``dist_dir`` under the same asset
-    name the launcher fetches, so the provenance attest globs cover it.
+    name the launcher fetches.
     """
     results: dict[str, ArchiveStats] = {}
     for spec in specs:
