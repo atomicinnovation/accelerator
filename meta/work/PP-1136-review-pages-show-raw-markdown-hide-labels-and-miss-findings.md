@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-44k2vh"
+id: "PP-1136"
+external_id: "PP-1136"
+aliases: ["draft-44k2vh"]
 title: "Review Pages Show Raw Markdown, Hide Labels and Miss Findings"
 date: "2026-12-30T22:46:08+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-30T22:46:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-44k2vh: Review Pages Show Raw Markdown, Hide Labels and Miss Findings
+# PP-1136: Review Pages Show Raw Markdown, Hide Labels and Miss Findings
 
 **Kind**: Bug
 **Status**: Ready
