@@ -1,0 +1,240 @@
+---
+type: "work-item"
+id: "draft-2ahkmx"
+title: "Make slow Chromium cold starts visible in the design-automation integration lane"
+date: "2026-12-30T07:03:43+00:00"
+author: "Toby Clemson"
+producer: "create-work-item"
+status: "ready"
+kind: "task"
+priority: "medium"
+parent: "work-item:PP-1024"
+blocked_by: ["work-item:PP-1107", "work-item:PP-1114"]
+relates_to: ["work-item:PP-1080"]
+tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
+last_updated: "2026-12-30T07:03:43+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+# draft-2ahkmx: Make slow Chromium cold starts visible in the design-automation integration lane
+
+**Kind**: Task
+**Status**: Ready
+**Priority**: Medium
+**Author**: Toby Clemson
+
+## Summary
+
+When a daemon test in `test:integration:design-automation` fails during its
+Chromium cold start, its evidence should include Playwright's own browser
+launch log, which shows how far the launch got. When a run's cold starts are
+far slower than usual, the CI job should carry a warning annotation that
+fails nothing. PP-1114 made the lane tolerate slow cold starts; this item keeps
+them visible.
+
+## Context
+
+**Terms.** *Daemon test*, *cold start* and *cold-start bound* are PP-1114's.
+A daemon test runs under the supervisor in
+`skills/design/inventory-design/scripts/playwright/supervised-daemon.js`,
+which starts the daemon and, when a wait on it fails, prints the phase waited
+on, `server-stopped.json` and the daemon's stderr. A cold start is one
+daemon's playwright-core load, Chromium launch and first page setup. Every
+one that finishes prints `# cold start <n>ms (…)` in the lane's TAP output.
+The cold-start bound, 32 s, is the most cold start a test may spend before it
+fails. The *warm-up* is the one Chromium launch the lane makes, under the same
+supervisor, before its two suites start.
+
+The supervisor sits among the plugin's scripts but only tests and the warm-up
+use it. The *shipped daemon* is what a real crawl runs: `run.js` and the
+modules in `lib/` that it loads.
+
+**Slow or stuck.** Two of the macOS failures behind PP-1114 were launches
+still running after about 26 s. Nothing showed whether Chromium had started,
+complained or done nothing, because the daemon's stderr holds nothing about
+the launch.
+
+**Slow but passing.** Since PP-1114, a test tolerates up to 32 s of cold
+start. The usual one takes 3 s. A Chromium or Playwright update that made
+every cold start take 25 s would leave the lane green and minutes slower, and
+nobody would be told.
+
+**Decision.** On 2026-12-30 the user decided on two changes, in one item:
+
+1. When a daemon test fails while a cold start runs, its evidence includes
+   Playwright's own browser launch log, so that a slow launch can be told from
+   a stuck one.
+2. The CI run gets an annotation, which fails nothing, when a run's median
+   cold start is far above normal (about 10 s; the usual is 3 s).
+
+The log meets the first aim only in part: it separates a Chromium that never
+started, exited or complained from one that is running, but not a slow one
+from a stuck one. See "What it cannot show" below.
+
+## Requirements
+
+1. When a wait on a supervised daemon fails while its cold start is running,
+   the failure's evidence includes Playwright's browser launch log: the
+   `pw:browser` lines, each with the time it was written. This covers the
+   warm-up too. A failure after the cold start may also carry the log; nothing
+   filters it out.
+2. Only daemons started by the supervisor write that log. The shipped daemon
+   does not turn it on, because the log repeats what pages print to their
+   console.
+3. When the lane runs without `--filter` and the median of its suites'
+   finished cold starts (the mean of the middle two for an even count) is
+   above 10 000 ms, it raises one warning annotation
+   through `tasks/shared/workflow_annotations.py`. The warm-up does not count.
+   The annotation gives the median, the number of cold starts and the
+   threshold. It never changes whether the lane passes, and it is raised
+   whether or not tests failed. Each CI job's lane judges its own median.
+   Outside CI that module prints the annotation to stderr.
+4. `tasks/README.md`'s design-automation runtime lane section says what the
+   launch log shows, what it cannot show, and when the annotation appears.
+
+Out of scope:
+
+- Changing the cold-start bound, any timeout, or what fails the lane.
+- Finding or fixing the cause of slow launches.
+- The shipped daemon, the launcher and `PROTOCOL.md`.
+- Workflow changes. The `test-integration` job already prints the annotations
+  file in its last step.
+
+## Acceptance Criteria
+
+- [ ] Given the real playwright-core and a browser executable that starts but
+      never answers, when the wait on the daemon fails after Playwright has
+      launched it, then the failure names `cold-start` and its daemon stderr
+      holds the `<launching>` line and the `<launched> pid=<n>` line, each
+      starting with an ISO 8601 UTC time.
+- [ ] Given a launch that has begun and never finishes, when it outlasts the
+      cold-start bound, then the failure that says so carries the launch log's
+      `<launching>` line in its daemon stderr. A fake Playwright that writes
+      the line may stand in for the real one here, and the same holds for the
+      warm-up.
+- [ ] Given a daemon test that passes, when it ends, then no `pw:browser`
+      line appears in the lane's output.
+- [ ] The setting that turns the log on names `pw:browser` alone and is made
+      only in the supervisor. `run.js` and the non-test modules in `lib/` are
+      unchanged by this item's diff.
+- [ ] Given an unfiltered run whose finished cold starts have a median above
+      10 000 ms, when the lane ends, then exactly one warning, with the
+      median, the count and the threshold, is in the annotations file that the
+      `test-integration` job prints. If every test passed, the lane passes; if
+      one failed, the lane fails with its usual message.
+- [ ] Given a median of 10 000 ms or less, a filtered run whose median is
+      above it, a run with no finished cold start, or a slow warm-up before
+      cold starts of the usual length, when the lane ends, then no annotation
+      is raised.
+- [ ] A test fails if the line `describeColdStart` renders for a cold start
+      and the pattern the lane reads it with stop matching.
+- [ ] `tasks/README.md`'s section on the lane says what no `<launching>`
+      line, `<launching>` alone, and `<launched>` followed by silence each
+      mean, and that the annotation needs an unfiltered run. It states the
+      threshold, and a test holds that to the code's.
+- [ ] `mise run` exits 0.
+
+## Open Questions
+
+- Should the evidence also show how much CPU time the browser has used? The
+  launch log cannot tell a slow launch from a stuck one once Chromium has
+  started and printed nothing (see Technical Notes). The question is with the
+  user. It is out of scope unless they say yes, and then this item is amended
+  first. It does not block the work above.
+
+## Dependencies
+
+- Blocked by: PP-1107 (PR #375), then PP-1114 (PR #379), which is stacked on
+  it. This item changes the supervisor, tests and README section as PP-1114
+  leaves them. It can be built on PR #379's branch. The block ends when that
+  pull request merges, not when PP-1114's post-merge check of 20 macOS jobs is
+  done.
+- Blocks: none.
+- Related: PP-1024, the parent for recurring flakes; PP-1080, which added the
+  supervisor and the phase diagnosis. PP-1114 sends a launch found to hang to
+  a sibling item under PP-1024; this item's log is evidence for that.
+- External: Playwright's `DEBUG` namespaces and the wording of its launch
+  log, which a Playwright update can change. The first criterion's test
+  fails if it does.
+- External: GitHub's hosted runners. A new image, or a change to what runs
+  beside the lane, such as PP-1022's release-guard work, can move the usual
+  median.
+
+## Assumptions
+
+- One threshold serves the macOS and Ubuntu jobs. The evidence is from macOS;
+  the one Ubuntu job read had a median of 1241 ms, so Ubuntu has more room.
+
+## Technical Notes
+
+### The launch log
+
+Tried on 2026-12-30 with the pinned Playwright 1.64.1 and its Chromium, on
+macOS:
+
+| Way to get the log | Result |
+|---|---|
+| `DEBUG=pw:browser` in the daemon's environment | Playwright writes the log to the daemon's stderr, which the supervisor already keeps and prints on failure. No daemon change. |
+| The `logger` launch option | Needs a daemon change, and Playwright marks it deprecated because its logs are incomplete. |
+| Adding `pw:protocol` | Records protocol message bodies, which can carry the auth header the daemon adds to requests. Not used. |
+| Chromium's own verbose logging | Needs an extra launch argument in the daemon and prints dozens of lines per launch. Not used. |
+
+- **Size.** About 2.2 KB for a launch that never answers, nearly all of it
+  the Chromium command line. A test that fails later in its run adds a few
+  lines.
+- **Privacy.** The log holds the browser's path and arguments, a temporary
+  profile directory, the process id and whatever Chromium prints to its
+  stderr. That includes pages' console messages. In this lane the pages are
+  the suites' own fixtures. The daemon's token and the auth header are not
+  Chromium arguments.
+- **What it shows.** No `<launching>` line: Playwright had not got as far as
+  starting Chromium. `<launching>` alone: the process was never created.
+  `<launched>` with Chromium's own messages or a `<process did exit>` line:
+  the launch went wrong, and how.
+- **What it cannot show.** A healthy Chromium prints nothing while it starts.
+  With a stand-in browser that slept for 3 s and then ran normally, and one
+  that slept for ever, the log was the same until the slow one answered. So
+  `<launched>` followed by silence means that Chromium started and had not
+  answered, which is either slow or stuck.
+
+### The threshold
+
+The 32 macOS jobs that PP-1114 records (1053 finished cold starts), read
+again for each job's median:
+
+| | Milliseconds |
+|---|---|
+| Median of all cold starts | 2992 |
+| Lowest job median | 1934 |
+| Middle job median | 2855 |
+| Highest job median | 4444 |
+
+Job medians hold steady when single cold starts do not: the job with the
+21 640 ms cold start had a median of 3336 ms, and the one with 16 264 ms had
+3615 ms. 10 000 ms is more than twice the highest job median and a third of
+the 32 s bound, so ordinary contention does not reach it, and a slowdown does
+well before tests start to fail.
+
+A failed test may print no cold start, so the median covers only the ones
+that finished. A run in which most of them do not finish fails anyway.
+
+## Drafting Notes
+
+- "CI run" in the decision is read as the CI job: annotations belong to a
+  job, and each runner's lane has its own median.
+- "Far above normal (about 10 s)" is read as strictly above 10 000 ms.
+- Filtered runs raise nothing, because the median of one or two cold starts
+  says little about the runner. CI runs the lane unfiltered.
+- "Never changes whether the lane passes" is about the median. An error while
+  writing the annotations file is not caught, as for the file's other writers.
+- Kind is task and priority medium: nothing fails today for want of it.
+
+## References
+
+- Decision: the coordinator's D14, option A (2026-12-30), kept outside this
+  repository
+- Related: `meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`,
+  whose Findings hold the 32 jobs
+- Related: `meta/plans/2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline.md`
+- Pull requests: https://github.com/atomicinnovation/accelerator/pull/375,
+  https://github.com/atomicinnovation/accelerator/pull/379
