@@ -1293,3 +1293,60 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/ci_experiment/test_gate_job.py` — `assert inputs.get("sha256") == mise_program_sha256(`
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_verifies_its_mise_binary_against_its_release_checksum`
+
+### D6: Hold mise's checksums in one map per workflow file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - write a checksum for each platform into every step
+  - one map in a file that every job reads in a step of its own
+- **Why**: a step runs on up to four platforms but takes one value. With a map,
+  an upgrade changes the values in two places, not in 19.
+- **Cost**: `main.yml` has a workflow-level `env`, so every step of every job
+  sees the variable. Its name must start with neither `MISE_` nor a prefix that
+  `rust-cache` hashes.
+- **Enforced at**:
+  - `.github/workflows/main.yml` — `PINNED_MISE_SHA256: >-`
+  - `.github/workflows/runtime-pin-guard.yml` — `PINNED_MISE_SHA256: >-`
+  - `tests/unit/tasks/ci_experiment/test_generator.py` — `assert job["env"] == {**main["env"], **main_job.get("env", {})}`
+- **Pinned by**:
+  - `tests/unit/tasks/test_workflows.py::test_every_mise_action_checks_mise_against_its_release_checksum`
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_the_job_under_test_keeps_its_id_runner_and_environment`
+
+### D7: Give a runner without a pinned checksum a text that no checksum matches
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the lookup come out empty
+- **Why**: the action checks nothing when the value is empty, and says nothing
+  about it. With the text, the step stops with "SHA256 mismatch".
+- **Cost**: a job on a new platform fails until its checksum is pinned.
+- **Enforced at**: `tests/unit/tasks/mise_checksum_rules.py` — `f"|| '{NO_CHECKSUM_PINNED}' }}}}"`
+- **Pinned by**:
+  `tests/unit/tasks/test_mise_checksum_rules.py::test_any_other_expression_is_found`
+
+### D8: Accept only the one expression that the workflows use
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: evaluate any GitHub expression in the test
+- **Why**: any other text counts as a fixed value and so fails. The test needs
+  no copy of GitHub's evaluator, whose mistakes could hide an empty value.
+- **Cost**: a reworded expression that would work must be changed in the test
+  too.
+- **Enforced at**: `tests/unit/tasks/mise_checksum_rules.py` — `if sha256 != PINNED_SHA256_OF_THIS_RUNNER:`
+- **Pinned by**:
+  `tests/unit/tasks/test_mise_checksum_rules.py::test_any_other_expression_is_found`
+
+### D9: Refuse a runner whose platform the test does not know
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: pass over it, because the step would fail at run time
+- **Why**: the test cannot say what such a step gets, and a silent pass would
+  look like a proof.
+- **Cost**: a new runner label must be added to the test's table.
+- **Enforced at**: `tests/unit/tasks/mise_checksum_rules.py` — `if platform is None:`
+- **Pinned by**:
+  `tests/unit/tasks/test_mise_checksum_rules.py::test_a_runner_of_an_unknown_platform_is_found`
