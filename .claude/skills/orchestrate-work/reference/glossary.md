@@ -58,7 +58,9 @@ written; do not coin a synonym.
 
 ## Settings agreed with the user
 
-- **Scope** — the work items a run covers, resolved to a concrete list.
+- **Scope** — the work items a run covers, resolved to a concrete list. The
+  list grows with each added item: the records under `items/` are the current
+  list, and `settings/scope` keeps what the user first agreed.
 - **Involvement level** — how much the user decides, from 1 (hands-off) to
   5 (paired). Set for the run and overridable per item. Defined in
   `involvement-levels.md`.

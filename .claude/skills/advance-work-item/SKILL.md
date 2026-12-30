@@ -236,6 +236,13 @@ next: <the next step or none>
 - Never write the decision journal: record decisions and assumptions in
   the step report; the coordinator journals them through the journal PR.
 - A problem outside the item goes in the step report under "Problems
-  outside this item", not into the item's changes.
+  outside this item", not into the item's changes. The coordinator never reads
+  that report. So when the problem needs an item of its own, also propose the
+  item (title, kind, purpose, dependencies) as a `scope` question in the
+  questions file, in live mode too. Name it in the result block's `needs-user:`
+  line, and record it with `{run-state} set {run dir}
+  items/{item}/proposals/{step} '"<questions file>"'`. Set this field only,
+  never `needs_user`, which a later step would overwrite. The step's outcome and
+  the item's status do not change.
 
 !`accelerator config instructions advance-work-item --fail-safe`

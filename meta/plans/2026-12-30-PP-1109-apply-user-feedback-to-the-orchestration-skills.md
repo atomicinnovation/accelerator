@@ -1823,3 +1823,54 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/reference/glossary.md` — `4. **Options**, each with its trade-offs, how big it is, and whether it reaches`
   - `.claude/skills/orchestrate-work/reference/briefs.md` — `4. Options, each with its trade-offs, how big it is, and whether it reaches`
   - `.claude/skills/advance-work-item/templates/questions.md` — `reach: {how big it is, and whether it reaches beyond this item}.`
+
+### D26: Journal an agreed item before recording it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: record the item first, then journal the decision
+- **Why**: the agreement exists only in the conversation, so an interruption
+  before the journal entry would lose it; a missing record can be rebuilt from
+  the entry.
+- **Cost**: recovery has to compare the journal with the records.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `1. Record the decision in the journal, before anything else, with the item's`
+
+### D27: Hand over split-off items by a folder on the parent's record
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the step that splits the item writes the new records itself
+- **Why**: a step writes only its own item's record, and the coordinator reads
+  no step report, so it needs the folder and the questions file to be enough.
+- **Cost**: the follow-up's trigger, unblocker and date must be in the
+  questions file, or the coordinator cannot schedule it.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/reference/steps.md` — `record the folder with `run_state.py set <run dir> items/<key>/split_off`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `When the record holds `split_off`, add those items (`scheduling.md`) before you tick.`
+
+### D28: Keep the path of an item's file on its record
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - derive the path from the parent's folder each time
+  - recognise a split-off item by its work-item ID alone
+- **Why**: a split-off item's ID changes at `W1.1` while the copy in the folder
+  keeps its old name, so a second split of the same parent would record the
+  first item twice; and after a compaction the coordinator still has to name the
+  file in a brief.
+- **Cost**: one more optional field on a record.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `branch, `item_file` holds its absolute path: name it in the item's briefs until`
+
+### D29: Hold a proposed item in a field of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: use `needs_user`, as for any other question
+- **Why**: the step's item moves on while the proposal waits, and its next step
+  would overwrite `needs_user`.
+- **Cost**: the progress report does not show an unanswered proposal; the
+  coordinator asks at once, and again after an interruption.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/SKILL.md` — `never `needs_user`, which a later step would overwrite. The step's outcome and`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — ``items/<key>/proposals/<step>` only when the answer is in the journal and an`

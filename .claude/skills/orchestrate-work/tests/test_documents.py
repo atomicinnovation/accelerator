@@ -173,6 +173,12 @@ def test_a_passage_on_asking_the_user_refers_to_the_decision_protocol(
     assert "decision protocol" in passage(document, start, NEXT_HEADING)
 
 
+def test_an_agreed_item_is_recorded_as_added():
+    assert '"added": true' in passage(
+        SCHEDULING, "## Adding an item", NEXT_HEADING
+    )
+
+
 def test_the_questions_file_entry_leaves_the_protocol_to_its_definition():
     entry = passage(GLOSSARY, "- **Questions file**", NEXT_GLOSSARY_ENTRY)
 

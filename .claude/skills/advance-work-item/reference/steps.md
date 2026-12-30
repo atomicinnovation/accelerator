@@ -59,17 +59,23 @@ conflict it cannot resolve or refuses for any other reason, return `needs-user`
 with the recovery the skill names. In particular, never repeat a run that
 reported `remote-may-exist`: it could create a second issue.
 
-**W2 Refine.** Split an item too big to finish in reasonable time. Split
-off a follow-up item when a criterion needs a long external wait (a later
-run, a release, a date, another team): one part delivers the change, the
-follow-up verifies it. For each follow-up, return its trigger condition,
-who can unblock it and when it is expected, in the step report, so the
-coordinator adds the wait. Adding items is `scope`: pass it back unless the
-brief's policy lets you decide it. Move the file of each item you split off,
+**W2 Refine.** Split an item too big to finish in reasonable time. Split off a
+follow-up item when a criterion needs a long external wait (a later run, a
+release, a date, another team): one part delivers the change, the follow-up
+verifies it. Adding items is `scope`, which every level passes back. The
+questions file gives, for each proposed item, its title, kind, purpose and
+dependencies and, for a follow-up, its trigger condition, who can unblock it and
+when it is expected: the coordinator schedules the item from that file.
+
+Once the user agrees, split with `/refine-work-item`. Set each follow-up's
+work-item status `blocked` with `/update-work-item`, and name the criterion it
+verifies in the step report. Then move the file of each item you split off,
 unchanged, out of this workspace to `<run dir>/items/<this item's
 key>/split-off/` before you commit: it belongs on its own item's branch, not on
-this one. Name each file in the result block's `wrote:`. The coordinator records
-the item and names the file in the brief of its first step.
+this one. Name each file in the result block's `wrote:`. Before you set `next`,
+record the folder with `run_state.py set <run dir> items/<key>/split_off
+<folder>`. The coordinator adds each item in it to the run's scope and
+dependency graph, and names the file in the brief of its first step.
 
 **W3 and W7 Stress tests.** See "Delegated stress tests" in SKILL.md.
 

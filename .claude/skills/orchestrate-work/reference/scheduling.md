@@ -17,8 +17,7 @@ A scope is any combination of:
 - a filter on status, tag, kind or priority, through `accelerator work
   list` with the filter flags `/list-work-items` documents;
 - a free description: propose the items to create (title, kind, one-line
-  summary, dependencies) and create them only once the user agrees, as
-  step `W1` of each.
+  summary, dependencies), and add those the user agrees to ("Adding an item").
 
 Then:
 
@@ -28,6 +27,8 @@ Then:
    is not done) and propose whether to include the dependency, wait for
    it, or drop the item.
 4. Give each item its record key, as the glossary says.
+
+The scope grows with each item the run adds.
 
 A draft in the scope may also exist, uncommitted, in another working copy, such
 as the main checkout. Tell the user not to sync it there, and to remove that
@@ -73,7 +74,9 @@ it needs no permission prompt. For example, `items/new-1`:
 ```
 
 Leave out `work_item` for an item that does not exist yet: `W1` records it.
-Write `added` only for an added item. `depends_on` and `stacked_on` hold record
+Write `added` only for an added item. When the item's file is not on the default
+branch, `item_file` holds its absolute path: name it in the item's briefs until
+the file is in the item's own workspace. `depends_on` and `stacked_on` hold record
 keys, never a draft ID: translate each ID from `blocked_by` when you record the
 item. A draft ID would match only until `W1.1`, and then release the item too
 early.
@@ -111,6 +114,32 @@ The full pipeline is in `advance-work-item`. For each item decide:
 When `L1` refuses an item because it still has a draft ID, set the item's `next`
 to `W1.1` and its status to `ready`, and let the brief of that `W1.1` name `W12`
 as the step that follows. The user has nothing to decide.
+
+## Adding an item
+
+Scope is the user's at every involvement level: propose, and add only what they
+agree to. A proposal they decline is not added. For each item agreed:
+
+1. Record the decision in the journal, before anything else, with the item's
+   title, kind, purpose and dependencies. After an interruption it is the only
+   trace of what the user agreed.
+2. Choose its record key, its place in the dependency graph and its step plan.
+   An item to create starts at `W1`. A split-off item starts at `W1.1` when it
+   has a draft ID.
+3. Record it with `run_state.py set <run dir> items/<key> '<json>'`, with
+   `"added": true`, and with `work_item` when it already has an ID. If another
+   record holds the same ID, put the clash to the user first. Check again when a
+   `W1` returns with a new ID.
+
+From then on it is scheduled like any other item, and the run is not finished
+until it is settled or the user defers it.
+
+**A split-off item** is journalled when the user agrees to the split, and
+recorded when the parent's `W2` returns `done`. The parent's `split_off` names
+the folder that holds the files. Record each file there that no record's
+`item_file` names: its ID is in the file's name, and everything else is in the
+questions file of that `W2`. A follow-up's `depends_on` holds the parent's
+record key. Then unset the parent's `split_off`, before the next tick.
 
 ## Long external waits
 
@@ -171,7 +200,8 @@ step still runs.
 
 ## New work found on the way
 
-When a step reports a problem outside its item's scope, propose a new item
-(title, kind, why, where it goes in the graph) to the user. Scope is the
-user's at every involvement level: add the item to the run only once they
-agree, and record the decision in the journal.
+When a step proposes an item outside its own item's scope, put it to the user,
+and say where it would go in the graph. If they agree, add it as "Adding an
+item" says; `/create-work-item` creates it, as its step `W1`. Unset
+`items/<key>/proposals/<step>` only when the answer is in the journal and an
+agreed item is recorded.
