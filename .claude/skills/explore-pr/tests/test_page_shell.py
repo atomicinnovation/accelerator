@@ -1,5 +1,9 @@
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 SHELL = Path(__file__).resolve().parent.parent / "assets/page.html"
 INLINE_MARKDOWN_CONTAINER = re.compile(
@@ -656,3 +660,126 @@ def test_the_page_draws_the_shape_of_a_view_while_its_content_loads():
     assert "loading" not in re.findall(r'class="([^"]*)"', body)
     assert len(skeletons) >= 3
     assert all('aria-hidden="true"' in skeleton for skeleton in skeletons)
+
+
+SKILLS = SHELL.parents[2]
+STYLE = re.compile(r"<style>(.*?)</style>", re.DOTALL)
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+DECLARATION = re.compile(
+    r"^(?:async )?(?:function\*?|const|let|var|class) (\w+)", re.MULTILINE
+)
+SHARED_NAME = re.compile(r"\b(?:root|window|globalThis)\.([A-Za-z]\w*) = ")
+LIBRARY_NAMES = {"marked", "hljs"}
+DRAWN_CLASSES = re.compile(r'class="([^"]*)"')
+INTERPOLATION = re.compile(r"\$\{[^}]*\}")
+
+
+def rules():
+    css = CSS_COMMENT.sub("", STYLE.search(SHELL.read_text())[1])
+    return CSS_RULE.findall(css)
+
+
+def names_shared_with_the_page():
+    assets = SHELL.parent.glob("*.js")
+    kit = (SKILLS / "diagram-kit/lib").glob("*.js")
+    return LIBRARY_NAMES.union(
+        *(SHARED_NAME.findall(path.read_text()) for path in (*assets, *kit))
+    )
+
+
+def test_no_name_the_page_declares_hides_a_library_or_a_model():
+    declared = {
+        name
+        for script in SCRIPT.findall(SHELL.read_text())
+        for name in DECLARATION.findall(script)
+    }
+
+    shared = names_shared_with_the_page()
+    assert {"ProseReferences", "DiagramKit"} <= shared
+    assert "md" in declared
+    assert declared & shared == set()
+
+
+def classes_notations_draw():
+    drawn = (SKILLS / "diagram-kit/lib").glob("*.js")
+    self_drawn = SKILLS.glob("draw-*/notation.js")
+    return {
+        name
+        for path in (*drawn, *self_drawn)
+        for written in DRAWN_CLASSES.findall(path.read_text())
+        for name in INTERPOLATION.sub(" ", written).split()
+    }
+
+
+def classes_styled_wherever_they_appear():
+    selectors = (
+        selector.strip()
+        for names, _ in rules()
+        for selector in names.split(",")
+    )
+    return {
+        match[1]
+        for selector in selectors
+        if (match := re.match(r"\.([\w-]+)[^\s>+~]*$", selector))
+    }
+
+
+def test_no_class_of_the_page_also_styles_what_a_notation_draws():
+    drawn, styled = (
+        classes_notations_draw(),
+        classes_styled_wherever_they_appear(),
+    )
+
+    assert "mark" in drawn
+    assert "chip" in styled
+    assert drawn & styled == set()
+
+
+def clears_the_bars(anchor):
+    return any(
+        "[id]" in selector or f'[id^="{anchor}"]' in selector
+        for selector, body in rules()
+        if "scroll-margin-top" in body
+    )
+
+
+def test_every_item_an_address_opens_lands_below_the_bars():
+    places = SHELL.read_text().split("const PLACE_ANCHORS = [", 1)[1]
+    anchors = re.findall(r"'([\w-]+-)'", places.partition("]")[0])
+
+    assert "design-" in anchors
+    landing = [*anchors, "term-", "test-"]
+    assert [each for each in landing if not clears_the_bars(each)] == []
+
+
+def test_only_what_the_filters_stay_above_lands_below_them():
+    under_filters = [
+        selector
+        for selector, body in rules()
+        if "scroll-margin-top" in body and "--filters-h" in body
+    ]
+
+    assert len(under_filters) == 1
+    assert ".filters ~ [id]" in under_filters[0]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_finding_without_a_line_is_recorded_at_its_file_alone():
+    shell = SHELL.read_text()
+    source = re.search(r"^const findingMeta = .*$", shell, re.MULTILINE)[0]
+    asked = "[{file: 'a.rs', start: null}, {file: 'a.rs', start: 3}, {}]"
+
+    said = subprocess.run(
+        [
+            "node",
+            "-p",
+            f"{source} {asked}.map(f => findingMeta(f).where).join()",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert said.stdout.strip() == "a.rs,a.rs:3,"
