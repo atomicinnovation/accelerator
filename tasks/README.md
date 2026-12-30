@@ -3178,16 +3178,27 @@ CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
 
 `test:unit:design-automation` starts every suite file it discovers at once
 (`--test-concurrency` equal to the suite count), so its wall time is its
-slowest suite's, not the sum of a few rounds of them. That is safe on the
-3–4 CPUs of a CI runner because the suites mostly sleep: their time is
-waiting on forked daemons and on the fake browser's delays, not CPU. A suite
-whose top-level `describe` blocks would serialise long waits is split into
-files of its own rather than nesting the blocks under one concurrent
-`describe`, so each runs in its own process with no shared process state. A
-suite that brings real CPU load is a reason to revisit the setting: measure
-the daemons' start-up burst again (peak live daemons times one daemon's
-start-up CPU, over the runner's CPUs) and keep it under half of
-`CONTENTION_ALLOWANCE_MS`; the sizing at 21 suites is in
+slowest suite's, not the sum of a few rounds of them. The suites mostly sleep,
+waiting on forked daemons and on the fake browser's delays, but their daemons
+all start together, and on a CI runner's 3–4 CPUs that burst slows each
+start-up: by about 2 s on macOS, and by up to 3.2 s in the slowest case seen.
+Starting them together is safe because of the suites' limits, not because the
+burst is cheap: a limit that covers a daemon's start-up allows for the start-up
+and for every fixed wait inside it, such as an idle budget or the daemon's
+forced exit, and then leaves `CONTENTION_ALLOWANCE_MS` on top.
+`DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS` is that limit for a case with no
+fixed wait.
+
+A suite whose top-level `describe` blocks would serialise long waits is split
+into files of its own rather than nesting the blocks under one concurrent
+`describe`, so each runs in its own process with no shared process state.
+
+Revisit the setting when a daemon's start-up fails a case in this lane, or
+when a change adds another suite that forks daemons or brings real CPU load:
+the time the burst adds to a start-up on the runners, read from the cases'
+`duration_ms` in the CI logs against a quiet local run, should have a median
+under half of `CONTENTION_ALLOWANCE_MS`. The fallback is
+`--test-concurrency=4` on macOS. The measurements are in
 `meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`.
 
 ### The design-automation runtime lane
