@@ -175,7 +175,7 @@
 //! refusal: the listing is `[]`.
 //!
 //! `work update --checklists` prints `Error: <code>: <what>. <remedy>` for the
-//! refusals below, changing nothing but where the last two say otherwise;
+//! refusals below, changing nothing but where the last three say otherwise;
 //! where several apply, the first is given. A file that cannot be read,
 //! locked or, for a tick, written, broken frontmatter and a bad field change
 //! exit `1` with a plain message and no code, as they do without
@@ -202,9 +202,12 @@
 //! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back
 //!   as the expected headings and items) and `E_MOVE_UNDONE` (a write failed,
 //!   and both work items are as they were).
-//! - `4` — `E_FOLLOW_UP_CHANGED`: a program that takes no lock changed or
-//!   removed the follow-up during the move. The source is as it was; the
-//!   follow-up may hold a copy.
+//! - `4` — `E_SOURCE_CHANGED`: a program that takes no lock changed or removed
+//!   the source during the move. It is left so, and the follow-up is as it
+//!   was.
+//! - `4` — `E_FOLLOW_UP_CHANGED`: such a program changed or removed the
+//!   follow-up. It is left so, perhaps with a copy, and the move did not
+//!   change the source.
 //! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and a work item could
 //!   not be put back. The message names each one left changed and what it
 //!   holds; the move itself never leaves a checklist item in neither.

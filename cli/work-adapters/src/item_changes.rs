@@ -39,17 +39,24 @@ pub struct Unrestored {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveObstacle {
+    FailedWrite(StoreError),
+    /// Another program changed or removed the source since it was read.
+    SourceChanged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MoveFailure {
-    /// Both work items are as they were.
-    RolledBack { cause: StoreError },
+    /// The move left neither work item changed.
+    RolledBack { cause: MoveObstacle },
     /// `unrestored` names each work item left changed, the source before the
     /// follow-up.
     RestoreIncomplete {
-        cause: StoreError,
+        cause: MoveObstacle,
         unrestored: Vec<Unrestored>,
     },
-    /// Another program changed or removed the follow-up once it was written.
-    /// The source is as it was.
+    /// Another program changed or removed the follow-up, which is left as
+    /// found. The move did not change the source.
     FollowUpChanged,
 }
 
@@ -65,6 +72,10 @@ impl ItemChange<'_> {
             Ok(None) => Some(FoundOnDisk::Missing),
             Err(_) => Some(FoundOnDisk::Unreadable),
         }
+    }
+
+    fn write(&self, writer: &dyn AtomicWrite) -> Result<(), StoreError> {
+        writer.write(self.path, self.content.as_bytes())
     }
 
     fn put_back(
@@ -128,13 +139,13 @@ fn canonical(path: &Path) -> Result<PathBuf, StoreError> {
 /// Writes the follow-up before the source: a move that is cut short then
 /// leaves its checklist items in both work items, never in neither.
 ///
-/// The follow-up is read again in between, as a program that takes no lock may
-/// have replaced it.
+/// A program that takes no lock may save either work item meanwhile, so each
+/// is read again just before a write that would overwrite its save.
 ///
 /// # Errors
 ///
-/// A [`MoveFailure`] when either work item could not be written, or the follow-up
-/// did not stay as it was written.
+/// A [`MoveFailure`] when either work item could not be written, or did not
+/// stay as it was read or written.
 pub fn write_move(
     change: &Move<'_>,
     _locks: &[HeldLock; 2],
@@ -142,16 +153,27 @@ pub fn write_move(
     writer: &dyn AtomicWrite,
 ) -> Result<(), MoveFailure> {
     let Move { source, follow_up } = change;
-    if let Err(cause) =
-        writer.write(follow_up.path, follow_up.content.as_bytes())
-    {
-        return Err(undo(cause, &[follow_up], reader, writer));
+    let undo = |cause, written: &[_]| undo(cause, written, reader, writer);
+    if source.found(reader).is_some() {
+        return Err(undo(MoveObstacle::SourceChanged, &[]));
+    }
+    if follow_up.found(reader).is_some() {
+        return Err(MoveFailure::FollowUpChanged);
+    }
+    if let Err(error) = follow_up.write(writer) {
+        return Err(undo(MoveObstacle::FailedWrite(error), &[follow_up]));
     }
     if follow_up.found(reader) != Some(FoundOnDisk::NewContent) {
         return Err(MoveFailure::FollowUpChanged);
     }
-    if let Err(cause) = writer.write(source.path, source.content.as_bytes()) {
-        return Err(undo(cause, &[source, follow_up], reader, writer));
+    if source.found(reader).is_some() {
+        return Err(undo(MoveObstacle::SourceChanged, &[follow_up]));
+    }
+    if let Err(error) = source.write(writer) {
+        return Err(undo(
+            MoveObstacle::FailedWrite(error),
+            &[source, follow_up],
+        ));
     }
     Ok(())
 }
@@ -159,7 +181,7 @@ pub fn write_move(
 /// Stops at the first work item that cannot be put back. Were the source left
 /// without the moved items, taking them out of the follow-up would lose them.
 fn undo(
-    cause: StoreError,
+    cause: MoveObstacle,
     written: &[&ItemChange<'_>],
     reader: &dyn FileReader,
     writer: &dyn AtomicWrite,

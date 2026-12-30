@@ -18,6 +18,7 @@ use work::checklists::SectionName;
 use work::checklists::WorkItemRole;
 use work_adapters::item_changes::FoundOnDisk;
 use work_adapters::item_changes::MoveFailure;
+use work_adapters::item_changes::MoveObstacle;
 use work_adapters::item_changes::Unrestored;
 
 use crate::checklists::failed;
@@ -447,40 +448,46 @@ pub fn move_failure(
     follow_up: &Path,
 ) -> Refusal {
     match failure {
-        MoveFailure::RolledBack { cause } => failed(&format!(
+        MoveFailure::RolledBack {
+            cause: MoveObstacle::SourceChanged,
+        } => for_a_person(&format!(
+            "E_SOURCE_CHANGED: another program changed or removed {source} \
+             while its checklist items were moved. {source} is as that \
+             program left it, and {} is as it was. {} and run the move again.",
+            follow_up.display(),
+            list_again(source),
+            source = source.display()
+        )),
+        MoveFailure::RolledBack {
+            cause: MoveObstacle::FailedWrite(error),
+        } => failed(&format!(
             "E_MOVE_UNDONE: no checklist item was moved, and {} and {} are as \
              they were: {}. Correct that cause and run the move again.",
             source.display(),
             follow_up.display(),
-            failed_write(cause)
+            failed_write(error)
         )),
-        MoveFailure::RestoreIncomplete { cause, unrestored } => Refusal {
-            message: restore_incomplete(cause, unrestored, source, follow_up),
-            code: exit_codes::UNRESOLVED,
-        },
-        MoveFailure::FollowUpChanged => {
-            let (source, follow_up) = (source.display(), follow_up.display());
-            Refusal {
-                message: format!(
-                    "Error: E_FOLLOW_UP_CHANGED: another program changed or \
-                     removed {follow_up} while checklist items of {source} \
-                     were moved to it. {source} is as it was. If {follow_up} \
-                     holds a copy of those items, delete it there. Then \
-                     run the move again."
-                ),
-                code: exit_codes::UNRESOLVED,
-            }
+        MoveFailure::RestoreIncomplete { cause, unrestored } => {
+            restore_incomplete(cause, unrestored, source, follow_up)
         }
+        MoveFailure::FollowUpChanged => for_a_person(&format!(
+            "E_FOLLOW_UP_CHANGED: another program changed or removed \
+             {follow_up} while checklist items of {source} were moved to it. \
+             The move did not change {source}. If {follow_up} holds a copy of \
+             those items, delete it there. Then run the move again.",
+            source = source.display(),
+            follow_up = follow_up.display()
+        )),
     }
 }
 
 fn restore_incomplete(
-    cause: &StoreError,
+    cause: &MoveObstacle,
     unrestored: &[Unrestored],
     source: &Path,
     follow_up: &Path,
-) -> String {
-    let left: Vec<_> = unrestored.iter().map(left_as).collect();
+) -> Refusal {
+    let left = unrestored.iter().map(left_as);
     let is_source_left = unrestored.iter().any(|item| item.path == source);
     let out_of_reach: Vec<_> = unrestored
         .iter()
@@ -490,10 +497,17 @@ fn restore_incomplete(
         .map(|item| item.path.display().to_string())
         .collect();
     let (source, follow_up) = (source.display(), follow_up.display());
+    let (obstacle, source_now) = match cause {
+        MoveObstacle::FailedWrite(error) => (failed_write(error), "it was"),
+        MoveObstacle::SourceChanged => (
+            format!("another program changed or removed {source}"),
+            "that program left it",
+        ),
+    };
     let outcome = if is_source_left {
         format!("The move wrote the items to {follow_up}.")
     } else {
-        format!("{source} is as it was.")
+        format!("{source} is as {source_now}.")
     };
     let advice = if !out_of_reach.is_empty() {
         format!("Recover {} first.", out_of_reach.join(" and "))
@@ -502,13 +516,12 @@ fn restore_incomplete(
     } else {
         format!("Look in {follow_up} for a second copy of the items.")
     };
-    format!(
-        "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed ({}) and could \
-         not be undone:\n    {}\n{outcome} {advice} Before you delete an \
-         item from one file, make sure that the other holds it.",
-        failed_write(cause),
-        left.join("\n    ")
-    )
+    for_a_person(&format!(
+        "E_MOVE_RESTORE_INCOMPLETE: the move failed ({obstacle}) and could \
+         not be undone:{}\n{outcome} {advice} Before you delete an item from \
+         one file, make sure that the other holds it.",
+        indented(left)
+    ))
 }
 
 fn left_as(item: &Unrestored) -> String {
@@ -837,6 +850,13 @@ mod tests {
         }
     }
 
+    fn not_durable(path: &str) -> StoreError {
+        StoreError::NotDurable {
+            path: path.to_owned(),
+            detail: "input/output error".to_owned(),
+        }
+    }
+
     fn assert_move_failure(failure: &MoveFailure, code: u8, message: &str) {
         let refusal =
             move_failure(failure, Path::new(SOURCE), Path::new(FOLLOW_UP));
@@ -847,20 +867,18 @@ mod tests {
 
     #[test]
     fn a_move_that_was_undone_names_its_cause_and_changed_nothing() {
-        let not_durable = StoreError::NotDurable {
-            path: "0001.md".to_owned(),
-            detail: "input/output error".to_owned(),
-        };
         for (cause, named) in [
             (disk_full("0001.md"), "I/O error on '0001.md': disk full"),
             (
-                not_durable,
+                not_durable("0001.md"),
                 "the directory of '0001.md' could not be synced: \
                  input/output error",
             ),
         ] {
             assert_move_failure(
-                &MoveFailure::RolledBack { cause },
+                &MoveFailure::RolledBack {
+                    cause: MoveObstacle::FailedWrite(cause),
+                },
                 exit_codes::ERROR,
                 &format!(
                     "Error: E_MOVE_UNDONE: no checklist item was moved, and \
@@ -887,18 +905,55 @@ mod tests {
         left: &str,
         advice: &str,
     ) {
+        assert_restore_incomplete_after(
+            MoveObstacle::FailedWrite(disk_full("0001.md")),
+            "I/O error on '0001.md': disk full",
+            unrestored,
+            &format!("{left}\n{advice}"),
+        );
+    }
+
+    fn assert_restore_incomplete_after(
+        cause: MoveObstacle,
+        named: &str,
+        unrestored: Vec<Unrestored>,
+        rest: &str,
+    ) {
         assert_move_failure(
-            &MoveFailure::RestoreIncomplete {
-                cause: disk_full("0001.md"),
-                unrestored,
-            },
+            &MoveFailure::RestoreIncomplete { cause, unrestored },
             exit_codes::UNRESOLVED,
             &format!(
-                "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O \
-                 error on '0001.md': disk full) and could not be undone:\
-                 \n    {left}\n{advice} {CHECK}"
+                "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed ({named}) \
+                 and could not be undone:\n    {rest} {CHECK}"
             ),
         );
+    }
+
+    #[test]
+    fn a_move_that_could_not_be_undone_names_what_stopped_it() {
+        for (cause, named, source) in [
+            (
+                MoveObstacle::FailedWrite(not_durable("0001.md")),
+                "the directory of '0001.md' could not be synced: \
+                 input/output error",
+                "0001.md is as it was.",
+            ),
+            (
+                MoveObstacle::SourceChanged,
+                "another program changed or removed 0001.md",
+                "0001.md is as that program left it.",
+            ),
+        ] {
+            assert_restore_incomplete_after(
+                cause,
+                named,
+                vec![unrestored(FOLLOW_UP, FoundOnDisk::NewContent)],
+                &format!(
+                    "drafts/later.md holds what the move wrote\n{source} Look \
+                     in drafts/later.md for a second copy of the items."
+                ),
+            );
+        }
     }
 
     #[test]
@@ -995,8 +1050,23 @@ mod tests {
             exit_codes::UNRESOLVED,
             "Error: E_FOLLOW_UP_CHANGED: another program changed or removed \
              drafts/later.md while checklist items of 0001.md were moved to it. \
-             0001.md is as it was. If drafts/later.md holds a copy of those \
-             items, delete it there. Then run the move again.",
+             The move did not change 0001.md. If drafts/later.md holds a copy \
+             of those items, delete it there. Then run the move again.",
+        );
+    }
+
+    #[test]
+    fn a_source_changed_during_the_move_is_kept_and_to_be_listed_again() {
+        assert_move_failure(
+            &MoveFailure::RolledBack {
+                cause: MoveObstacle::SourceChanged,
+            },
+            exit_codes::UNRESOLVED,
+            "Error: E_SOURCE_CHANGED: another program changed or removed \
+             0001.md while its checklist items were moved. 0001.md is as that \
+             program left it, and drafts/later.md is as it was. List the \
+             checklists with `accelerator work checklists 0001.md` and run \
+             the move again.",
         );
     }
 }

@@ -19,6 +19,7 @@ use work_adapters::item_changes::FoundOnDisk;
 use work_adapters::item_changes::ItemChange;
 use work_adapters::item_changes::Move;
 use work_adapters::item_changes::MoveFailure;
+use work_adapters::item_changes::MoveObstacle;
 use work_adapters::item_changes::Unrestored;
 
 type TestError = Box<dyn std::error::Error>;
@@ -203,8 +204,9 @@ fn assert_rolled_back(outcome: &Outcome, failed_write: &str) {
     assert!(
         matches!(
             &outcome.result,
-            Err(MoveFailure::RolledBack { cause })
-                if cause.to_string().contains(failed_write)
+            Err(MoveFailure::RolledBack {
+                cause: MoveObstacle::FailedWrite(error)
+            }) if error.to_string().contains(failed_write)
         ),
         "{:?}",
         outcome.result
@@ -405,6 +407,102 @@ fn a_follow_up_changed_since_its_write_keeps_the_source_as_it_was(
         assert_eq!(outcome.written, [items.follow_up()]);
         assert_eq!(fs::read_to_string(items.source())?, SOURCE);
     }
+    Ok(())
+}
+
+const NOTHING: [PathBuf; 0] = [];
+const SAVED: &str = "- [ ] stays\n- [ ] moved\nsaved by someone else\n";
+
+const SOURCE_CHANGED: Result<(), MoveFailure> = Err(MoveFailure::RolledBack {
+    cause: MoveObstacle::SourceChanged,
+});
+
+#[test]
+fn an_item_changed_before_the_first_write_stops_the_move(
+) -> Result<(), TestError> {
+    let items = Items::new()?;
+    fs::write(items.source(), SAVED)?;
+
+    let outcome = items.write_move(Vec::new(), None);
+
+    assert_eq!(outcome.result, SOURCE_CHANGED);
+    assert_eq!(outcome.written, NOTHING);
+    items.assert_holds(Some(SAVED), FOLLOW_UP);
+
+    let items = Items::new()?;
+    fs::write(items.follow_up(), EDITED)?;
+
+    let outcome = items.write_move(Vec::new(), None);
+
+    assert_eq!(outcome.result, Err(MoveFailure::FollowUpChanged));
+    assert_eq!(outcome.written, NOTHING);
+    items.assert_holds(Some(SOURCE), EDITED);
+    Ok(())
+}
+
+#[test]
+fn a_source_changed_between_the_writes_is_kept_and_the_follow_up_put_back(
+) -> Result<(), TestError> {
+    type Meddle = fn(&Items) -> std::io::Result<()>;
+    let meddlings: [(Meddle, Option<&str>); 2] = [
+        (|items| fs::write(items.source(), SAVED), Some(SAVED)),
+        (|items| fs::remove_file(items.source()), None),
+    ];
+    for (meddle, source) in meddlings {
+        let items = Items::new()?;
+
+        let outcome = items.write_move(
+            Vec::new(),
+            Some((
+                0,
+                Box::new(move |items| {
+                    let _ = meddle(items);
+                }),
+            )),
+        );
+
+        assert_eq!(outcome.result, SOURCE_CHANGED);
+        assert_eq!(outcome.written, [items.follow_up(), items.follow_up()]);
+        assert_eq!(fs::read_to_string(items.source()).ok().as_deref(), source);
+        assert_eq!(fs::read_to_string(items.follow_up())?, FOLLOW_UP);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_not_put_back_after_a_change_of_the_source_is_named(
+) -> Result<(), TestError> {
+    let items = Items::new()?;
+    let save = |items: &Items| {
+        let _ = fs::write(items.source(), SAVED);
+    };
+
+    let outcome = items
+        .write_move(vec![(1, Fault::NotWritten)], Some((0, Box::new(save))));
+
+    items.assert_restore_incomplete(
+        &outcome,
+        None,
+        FoundOnDisk::NewContent,
+        Some(Fault::NotWritten.of_write(1, &items.follow_up())),
+    );
+    items.assert_holds(Some(SAVED), FOLLOW_UP_AFTER);
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_changed_together_with_the_source_is_left_alone(
+) -> Result<(), TestError> {
+    let items = Items::new()?;
+    let save_both = |items: &Items| {
+        let _ = fs::write(items.source(), SAVED);
+        let _ = fs::write(items.follow_up(), EDITED);
+    };
+
+    let outcome = items.write_move(Vec::new(), Some((0, Box::new(save_both))));
+
+    assert_eq!(outcome.result, Err(MoveFailure::FollowUpChanged));
+    items.assert_holds(Some(SAVED), EDITED);
     Ok(())
 }
 
