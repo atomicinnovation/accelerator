@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
 revision: "d2588a433d83565da3bd683ca848353af0186130"
 repository: "accelerator"
-last_updated: "2026-12-30T03:02:15+00:00"
+last_updated: "2026-12-30T03:10:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -487,13 +487,13 @@ as they are.
 
 #### Automated Verification:
 
-- [ ] Three of the four new tests fail before the edit
-- [ ] `uv run pytest .claude/skills/land-pr/tests` passes
-- [ ] `mise run check` exits 0
+- [x] Three of the four new tests fail before the edit
+- [x] `uv run pytest .claude/skills/land-pr/tests` passes
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] Read step L3 whole: it invokes the skill once, with the depth chosen
+- [x] Read step L3 whole: it invokes the skill once, with the depth chosen
   first, and still answers goal, views and delivery
 
 ---
