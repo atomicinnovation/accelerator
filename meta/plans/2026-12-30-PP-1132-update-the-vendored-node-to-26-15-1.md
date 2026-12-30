@@ -956,3 +956,47 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `lib/supervised-daemon.test.js::a daemon starts once, on the named Node`
   - `lib/supervised-daemon.test.js::no option of the test runner's Node reaches
     the named Node`
+
+### D3: Keep the built archives, and compare them with the pins at every run
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the unpacked trees, which need no unpacking
+- **Why**: the pins name an archive's digest. An unpacked tree from a cache could
+  not be compared with anything reviewed.
+- **Cost**: each run that uses them hashes and unpacks both archives again.
+- **Enforced at**: `tasks/test/runtime_trees.py` —
+  `def equal_their_pins(self) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_built_archives.py::test_a_changed_kept_archive_is_not_used`
+  - `tests/unit/tasks/test_design_automation_built_archives.py::test_a_run_leaves_only_the_kept_archives_behind`
+
+### D4: Look for kept archives before asking the launcher
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask the launcher first, and fall back to kept archives
+- **Why**: a saved CI cache is never overwritten. The cache of a new pin holds no
+  launcher tree, so a lane that asked first would download at every run.
+- **Cost**: a machine that has built archives no longer tests the launcher's own
+  download, until the pins change or the archives are deleted.
+- **Enforced at**: `tasks/test/runtime_trees.py` —
+  `if archives.equal_their_pins():`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_built_archives.py::test_kept_archives_need_neither_the_launcher_nor_a_second_build`
+
+### D5: Build only when the launcher's cause is `digest-mismatch`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - build whenever the launcher fails
+  - give a damaged download a cause of its own in the launcher
+- **Why**: any other cause is a fault of the launcher, the release or the
+  network, and a build would hide it.
+- **Cost**: a damaged download of a good release has the same cause, so the lane
+  builds then too. It prints the launcher's text first.
+- **Enforced at**: `tasks/test/runtime_trees.py` —
+  `if refusal.cause != _DIGEST_MISMATCH:`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_built_archives.py::test_any_other_refusal_fails_the_lane_and_builds_nothing`

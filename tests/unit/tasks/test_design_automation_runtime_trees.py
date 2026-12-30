@@ -6,7 +6,7 @@ from invoke.exceptions import CommandTimedOut
 
 from tasks.shared.paths import CLI_TARGET_DIR
 from tasks.shared.vendor import pins
-from tasks.test import integration
+from tasks.test import integration, runtime_trees
 from tasks.test.helpers import accelerator_env
 from tests.unit.tasks.design_automation_lane_runs import (
     suite_run,
@@ -25,6 +25,11 @@ _COLD_SUITES_NOTICE = (
 @pytest.fixture
 def context(mocker):
     return mocker.MagicMock(spec=Context)
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_archives(tmp_path, monkeypatch):
+    monkeypatch.setattr(runtime_trees, "BUILT_ARCHIVES", tmp_path / "kept")
 
 
 @pytest.fixture
