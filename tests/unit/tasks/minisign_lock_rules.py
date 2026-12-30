@@ -1,12 +1,10 @@
-import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
 from tests.unit.tasks.mise_platforms import MisePlatform
+from tests.unit.tasks.tool_lock_rules import has_sha256_checksum, source_of
 
 MINISIGN_REPOSITORY = "jedisct1/minisign"
-
-_SHA256_CHECKSUM = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def minisign_lock_findings(
@@ -30,7 +28,7 @@ def minisign_lock_findings(
 
 def _minisign_entries(tools: Mapping[str, Any]) -> dict[str, Any]:
     return {
-        name.partition("[")[0]: tool
+        source_of(name): tool
         for name, tool in tools.items()
         if MINISIGN_REPOSITORY in name
     }
@@ -43,8 +41,8 @@ def _entry_findings(version: str, entry: Mapping[str, Any]) -> Iterator[str]:
             f"mise.toml has {version}"
         )
     for platform in MisePlatform:
-        locked = entry.get(f"platforms.{platform}", {})
-        if not _SHA256_CHECKSUM.fullmatch(locked.get("checksum", "")):
+        if not has_sha256_checksum(entry, platform):
             yield f"minisign {platform}: no SHA-256 checksum in mise.lock"
+        locked = entry.get(f"platforms.{platform}", {})
         if f"/{version}/" not in locked.get("url", ""):
             yield f"minisign {platform}: mise.lock's url is not for {version}"

@@ -1025,7 +1025,11 @@ At every upgrade of `minisign`, check that the Linux archive still holds the
 two folders that `bin_path` in `mise.toml` names. No job runs `minisign` on
 Linux on ARM, so nothing else would find a wrong one there.
 
-`test_workflows.py` fails if a `minisign` checksum is missing.
+`test_workflows.py` fails if any tool but `rust` and `cosign` has no checksum on
+one of the four platforms. If `mise lock` writes none for a new tool, take it
+from a source that records them, or add them by hand as for `minisign`. Add a
+tool to the exceptions in `tool_lock_rules.py` only with a reason, and give the
+reason here.
 
 ### The measure namespace
 

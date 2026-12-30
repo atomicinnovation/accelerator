@@ -47,6 +47,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_run_by,
 )
 from tests.unit.tasks.release_cache_rules import release_cache_findings
+from tests.unit.tasks.tool_lock_rules import unchecked_tool_findings
 from tests.unit.tasks.workflow_copies import repository_workflows
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION_USES_PREFIX,
@@ -766,6 +767,13 @@ def test_the_lock_holds_a_checksum_of_minisign_for_every_platform():
     lock = tomllib.loads((REPO_ROOT / "mise.lock").read_text())
 
     assert minisign_lock_findings(tools, lock) == []
+
+
+def test_the_lock_holds_a_checksum_of_every_tool_but_rust_and_cosign():
+    tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text())["tools"]
+    lock = tomllib.loads((REPO_ROOT / "mise.lock").read_text())
+
+    assert unchecked_tool_findings(tools, lock) == []
 
 
 @pytest.mark.parametrize(
