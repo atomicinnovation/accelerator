@@ -44,6 +44,7 @@ _TOO_OLD = timedelta(days=60)
 _GUEST_JOB = "/opt/ci-guest/job.py"
 _REQUEST_SECONDS = 10
 _PROBE_SECONDS = 300
+FINISH = b"finish"
 
 
 class KeeperLog:
@@ -105,6 +106,7 @@ class Keeper:
         self._stay_awake = stay_awake
         self._places = threading.Lock()
         self._taken: set[str] = set()
+        self._processes: dict[str, int] = {}
 
     def clean_up(self) -> None:
         for vm in self._tart.vms():
@@ -217,6 +219,7 @@ class Keeper:
                 watch.watching(),
             ):
                 self._stay_awake(process.pid)
+                self._processes[request.vm] = process.pid
                 vm = RunningVm(request.vm, process, watch)
                 return self._use(request, vm, warning, channel)
         except (TartError, RefusedError) as error:
@@ -226,6 +229,7 @@ class Keeper:
                 raise
             return Answer(Word.ENDED, Reason.VM_FAILED)
         finally:
+            self._processes.pop(request.vm, None)
             self._tart.remove(request.vm)
 
     def _use(
@@ -238,7 +242,9 @@ class Keeper:
         self._tart.wait_until_running(vm.name, self.timing.answer_limit)
         if isinstance(request, TestCopyRequest):
             channel.answer(Answer(Word.READY, warning))
-            return self._probe_until_the_client_leaves(vm, channel)
+            return self._probe_until_the_client_leaves(
+                vm, channel, request.limit or self.timing.job_limit
+            )
         self._require_a_start_check_that_refuses(vm.name)
         self._in_guest(vm.name, "choose", request.chosen())
         channel.answer(Answer(Word.READY, warning))
@@ -289,9 +295,12 @@ class Keeper:
             time.sleep(min(1, self.timing.look_every))
 
     def _probe_until_the_client_leaves(
-        self, vm: RunningVm, channel: Channel
+        self, vm: RunningVm, channel: Channel, limit: float
     ) -> Answer:
+        deadline = time.monotonic() + limit
         while True:
+            if time.monotonic() > deadline:
+                return Answer(Word.ENDED, Reason.TOO_LONG)
             if vm.watch.reason:
                 return Answer(Word.ENDED, vm.watch.reason)
             if channel.is_closed():
@@ -299,7 +308,10 @@ class Keeper:
             if not channel.has_input(min(1, self.timing.look_every)):
                 continue
             try:
-                program = probe_program(channel.read_line(_REQUEST_SECONDS))
+                line = channel.read_line(_REQUEST_SECONDS)
+                if line == FINISH:
+                    return Answer(Word.ENDED)
+                program = probe_program(line)
             except ValueError, ChannelError:
                 return Answer(Word.ENDED, Reason.BAD_REQUEST)
             answer = self._tart.execute(
@@ -315,11 +327,51 @@ class Keeper:
             else None,
             "image": image.sum if image else None,
             "vms": [
-                {"name": vm.name, "running": vm.is_running}
+                {
+                    "name": vm.name,
+                    "running": vm.is_running,
+                    "listens": _listens(self._processes.get(vm.name)),
+                    "sockets": sorted(
+                        socket.name
+                        for socket in self.layout.disk_of(vm.name).glob(
+                            "*.sock"
+                        )
+                    ),
+                }
                 for vm in self._tart.vms()
             ],
             "account": account_facts(self.layout, request.planted),
+            "sums": self._sums(image) if request.with_sums and image else None,
         }
+
+    def _sums(self, image: ImageRecord) -> dict[str, str | None]:
+        copies = [name for name in self._processes if name.startswith(TEST)]
+        return {
+            "recorded": image.sum,
+            "now": sum_of_vm(self.layout.disk_of(image.name)),
+            "used copy": sum_of_vm(self.layout.disk_of(copies[0]))
+            if copies
+            else None,
+        }
+
+
+def _listens(process: int | None) -> bool:
+    if process is None:
+        return False
+    found = subprocess.run(
+        [
+            "/usr/sbin/lsof",
+            "-nP",
+            "-a",
+            "-p",
+            str(process),
+            "-iTCP",
+            "-sTCP:LISTEN",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    return bool(found.stdout)
 
 
 def _can_read(path: str) -> bool:

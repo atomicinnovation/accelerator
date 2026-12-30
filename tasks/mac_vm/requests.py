@@ -37,6 +37,7 @@ class TestCopyRequest:
     opened: str | None = None
     opens_the_gateway: bool = False
     device: Device | None = None
+    limit: int | None = None
 
     @property
     def vm(self) -> str:
@@ -46,6 +47,7 @@ class TestCopyRequest:
 @dataclass(frozen=True)
 class ReportRequest:
     planted: str | None = None
+    with_sums: bool = False
 
 
 type Request = JobRequest | TestCopyRequest | ReportRequest
@@ -81,11 +83,13 @@ def _job(fields: dict[str, object]) -> JobRequest:
 def _test_copy(fields: dict[str, object]) -> TestCopyRequest:
     opened = fields.pop("opened", None)
     device = fields.pop("device", None)
+    limit = fields.pop("limit", None)
     return TestCopyRequest(
         number=_whole_number(fields.pop("number")),
         opened=require_one_address(str(opened)) if opened else None,
         opens_the_gateway=_flag(fields.pop("gateway", False)),
         device=Device[str(device)] if device else None,
+        limit=_whole_number(limit) if limit else None,
     )
 
 
@@ -93,7 +97,7 @@ def _report(fields: dict[str, object]) -> ReportRequest:
     planted = fields.pop("planted", None)
     if planted is not None and not isinstance(planted, str):
         raise BadRequestError
-    return ReportRequest(planted)
+    return ReportRequest(planted, _flag(fields.pop("sums", False)))
 
 
 _READERS = {"job": _job, "test copy": _test_copy, "report": _report}
