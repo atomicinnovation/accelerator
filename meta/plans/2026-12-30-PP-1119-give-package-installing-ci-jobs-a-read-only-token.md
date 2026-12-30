@@ -5,7 +5,7 @@ title: "Give Package-Installing CI Jobs a Read-Only Token Implementation Plan"
 date: "2026-12-30T07:05:04+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1119"
 parent: "work-item:PP-1119"
 tags: ["ci", "security", "github-actions"]

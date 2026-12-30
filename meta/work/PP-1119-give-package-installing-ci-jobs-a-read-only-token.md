@@ -83,15 +83,15 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given `main.yml`, when the workflow tests run, then they confirm that
+- [x] Given `main.yml`, when the workflow tests run, then they confirm that
       each of the five jobs declares exactly `contents: read`.
-- [ ] Given any workflow file in `.github/workflows`, when the guard runs,
+- [x] Given any workflow file in `.github/workflows`, when the guard runs,
       then it passes with every job that has a `jdx/mise-action` step
       holding declared permissions.
-- [ ] Given a copy of `main.yml` with `permissions:` removed from one
+- [x] Given a copy of `main.yml` with `permissions:` removed from one
       installing job, when the guard runs over it, then it fails and names
       that job.
-- [ ] Given a workflow that declares permissions for the whole workflow,
+- [x] Given a workflow that declares permissions for the whole workflow,
       with an installing job that declares none of its own, when the guard
       runs over it, then it passes.
 - [ ] Given the change's own pull request, when its CI run completes, then
@@ -107,9 +107,9 @@ Out of scope:
       integration". If either stops earlier, the check is repeated on the
       next push run. The job runs only on pushes and may fail without
       failing the run, so its logs have to be read.
-- [ ] Given the change's diff, when `.github/workflows` is read, then the
+- [x] Given the change's diff, when `.github/workflows` is read, then the
       only differences are the `permissions:` blocks added to the five jobs.
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
 
 ## Open Questions
 
