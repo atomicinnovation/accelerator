@@ -61,6 +61,11 @@ criteria. Instead the CLI should list sections with check boxes and identify
 them by a kebab case name based on their nearest heading, allowing them to be
 listed and checked based on that reference. This makes it generalised."
 
+**2026-12-30, the user approved this design (D51 of the coordinator's list):** the
+commands `work checklists <path> [--section <ref>]` and `work update
+--checklists`, a section named by its nearest heading in kebab case, and the
+words "section", "checklist" and "checklist item".
+
 What this plan adds to that. The Decision Log takes each of these over in the
 commit whose code enforces it, from D34 on:
 
