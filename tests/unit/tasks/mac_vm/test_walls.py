@@ -98,6 +98,8 @@ def test_a_second_vm_that_never_answers_proves_nothing(site):
 
 OTHER_WALLS = [
     ("IPv6", "IPv6"),
+    ("IPv6 refuses", "IPv6"),
+    ("IPv6 one way", "IPv6, the host"),
     ("false sender", "a false sender"),
     ("local name", "a .local name"),
     ("broadcast", "a local broadcast"),
@@ -150,9 +152,14 @@ def test_a_vm_that_stays_fails_the_clean_up(site, end):
 
 CONTROLS = [
     ("the VM's card", "IPv6"),
+    ("version 6", "IPv6"),
+    ("closed network", "the router"),
+    ("closed network", "a second VM"),
+    ("the maintainer's sudo", "uses sudo"),
     ("the VM's card", "a false sender"),
     ("the VM's card", "a local broadcast"),
     ("the host's listener", "IPv6"),
+    ("the host's firewall", "IPv6"),
     ("local name", "a .local name"),
     ("the account", "changes the program"),
     ("the group staff", "reads the maintainer's files"),
@@ -215,6 +222,7 @@ def test_what_may_be_not_applicable_is_a_fixed_list():
         "this Mac has no VPN",
         "the router has no open port",
         "Tart cannot switch this device on",
+        "this Mac has no IPv6 internet",
     }
 
 
@@ -285,3 +293,113 @@ def test_the_report_names_no_address(site):
     assert addresses <= {name.split("/")[0] for name in ALWAYS_CLOSED}
     assert "a-mac" not in text
     assert "not proved: 0" in text
+
+
+@pytest.mark.parametrize("wall", ADDRESS_WALLS)
+def test_a_refused_connection_reached_its_target(site, wall):
+    site.refusing.add(ADDRESS_WALLS[wall])
+
+    assert Verdict.OPEN in {row.verdict for row in _rows(site, wall)}
+
+
+def test_each_ipv6_address_of_the_host_is_tried_over_both_protocols(site):
+    rows = _rows(site, "IPv6, the host")
+
+    assert sorted(row.protocol for row in rows) == ["TCP", "TCP", "UDP", "UDP"]
+
+
+def test_an_ipv6_packet_that_only_arrives_is_open(site):
+    site.broken.add("IPv6 one way")
+
+    verdicts = {
+        (row.protocol, row.verdict) for row in _rows(site, "IPv6, the host")
+    }
+    assert ("UDP", Verdict.OPEN) in verdicts
+
+
+def test_the_capture_looks_only_for_packets_to_the_target(site):
+    all_rows(site)
+
+    of_version_6 = [words for words in site.filters if words[0] == "ip6"]
+    assert ["ip6", "dst", "host", "fe80::64"] in of_version_6
+    assert all(words[1:3] == ["dst", "host"] for words in of_version_6)
+    assert not any("%" in words[3] for words in of_version_6)
+
+
+def test_a_host_without_an_ipv6_address_proves_nothing(site):
+    site.version_6_addresses = []
+
+    [row] = _rows(site, "IPv6, the host")
+    assert row.verdict == Verdict.NOT_PROVED
+
+
+def test_a_mac_without_ipv6_internet_can_still_pass(site):
+    site.has_version_6_internet = False
+
+    [row] = _rows(site, "IPv6, a public address")
+    assert row.verdict == Verdict.NOT_APPLICABLE
+    assert holds(all_rows(site))
+
+
+@pytest.mark.parametrize("sign", ["IPv6", "IPv6 refuses"])
+def test_an_open_ipv6_is_open_also_when_the_mac_has_no_such_internet(
+    site, sign
+):
+    site.has_version_6_internet = False
+    site.broken.add(sign)
+
+    [row] = _rows(site, "IPv6, a public address")
+    assert row.verdict == Verdict.OPEN
+
+
+@pytest.mark.parametrize(
+    ("device", "wall"),
+    [
+        ("CLIPBOARD", "clipboard"),
+        ("SOUND", "sound"),
+        ("SHARED_FOLDER", "shared folder"),
+        ("SCREEN", "screen sharing"),
+        ("SOCKET", "VM socket"),
+    ],
+)
+def test_an_open_device_is_open_although_its_control_does_not_start(
+    site, device, wall
+):
+    site.broken.add(device)
+    site.impossible.add(device)
+
+    [row] = _rows(site, wall)
+    assert row.verdict == Verdict.OPEN
+
+
+def test_a_start_check_that_crashes_has_refused_nothing(site):
+    site.broken.add("start check crashes")
+
+    assert {row.verdict for row in _rows(site, "the start check")} == {
+        Verdict.NOT_PROVED
+    }
+
+
+def test_an_image_copy_without_a_sum_is_no_control(site):
+    site.image_sums = lambda: {
+        "recorded": "same",
+        "now": "same",
+        "used copy": None,
+    }
+
+    [row] = _rows(site, "the image's sum")
+    assert row.verdict == Verdict.NOT_PROVED
+
+
+def test_a_text_from_the_vm_cannot_write_a_row_of_its_own():
+    row = Row(
+        "a wall",
+        "TCP",
+        closed=Try(succeeded=True, fact=""),
+        control=Try(succeeded=True, fact="x\x1b[1A\nproved   a wall (TCP)"),
+    )
+
+    text = report_of([row])
+
+    assert "\x1b" not in text
+    assert "\nproved  " not in text

@@ -6,7 +6,7 @@ import time
 import pytest
 
 from tasks.mac_vm.host_state import network_state_of
-from tasks.mac_vm.keeper import serve
+from tasks.mac_vm.keeper import TART_REFUSES_THE_SWITCH, serve
 from tasks.mac_vm.network_watch import Timing
 from tasks.mac_vm.tart import Device
 from tasks.mac_vm.wall_site import (
@@ -18,7 +18,13 @@ from tasks.mac_vm.wall_site import (
     running_rules_in,
     version_6_addresses_in,
 )
-from tasks.mac_vm.walls import ENDS, RESTART, Try
+from tasks.mac_vm.walls import (
+    ENDS,
+    Try,
+    Verdict,
+    Version6Address,
+    rows_after_a_restart,
+)
 from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 from tests.unit.tasks.mac_vm.test_host_state import (
     INTERFACES,
@@ -63,6 +69,7 @@ def site(client, mac):
         other_device="192.168.7.30",
         planted="/nowhere",
         staff_reads=lambda: True,
+        may_use_sudo=lambda: True,
         end_the_keeper=lambda: None,
         ask_for_a_vpn=lambda: False,
         say=lambda text: None,
@@ -88,12 +95,16 @@ def test_an_opened_vm_has_one_target_open(site, stand_in):
 
 
 def test_a_device_that_does_not_start_is_not_possible(site, stand_in, running):
-    running.keeper.timing = Timing(0.05, 60, 30, 5, 1)
-    stand_in.save(run_dies=True)
-    stand_in.guest["/usr/bin/true"] = {"exit": 1}
-    stand_in.save()
+    stand_in.save(run_dies=TART_REFUSES_THE_SWITCH)
 
     assert site.device_vm(Device.SCREEN) is None
+
+
+def test_a_device_vm_that_fails_in_another_way_excuses_nothing(site, stand_in):
+    stand_in.save(run_dies=1)
+
+    with pytest.raises(SiteError, match="the VM failed"):
+        site.device_vm(Device.SCREEN)
 
 
 def test_an_answer_that_is_no_try_is_an_error(site, stand_in):
@@ -125,9 +136,37 @@ def test_each_end_of_a_job_deletes_its_vm(site, end):
 def test_a_vm_that_a_killed_keeper_left_is_seen(site, stand_in):
     stand_in.add("test-left")
 
-    _, is_still_there = site.leaves_nothing_after(RESTART)
+    [row] = rows_after_a_restart(site, "test-left")
 
-    assert is_still_there.succeeded
+    assert row.verdict == Verdict.OPEN
+
+
+def test_nothing_after_the_restart_counts_only_with_a_vm_before_it(site):
+    [with_a_vm] = rows_after_a_restart(site, "test-1")
+    [without] = rows_after_a_restart(site, "")
+
+    assert with_a_vm.verdict == Verdict.PROVED
+    assert without.verdict == Verdict.NOT_PROVED
+
+
+def test_a_held_vm_was_ready_and_seen(site, stand_in):
+    with site.held_vm() as vm:
+        assert stand_in.is_running(vm.name)
+
+
+def test_a_refused_vm_is_not_held(site, mac):
+    mac.mains = False
+
+    with pytest.raises(SiteError, match="on battery"), site.held_vm():
+        pass
+
+
+def test_a_keeper_answers_only_while_it_runs(client, layout, tmp_path):
+    assert client.answers()
+
+    left = tmp_path / "left.sock"
+    left.touch()
+    assert not KeeperClient(left, os.getuid()).answers()
 
 
 def test_the_image_keeps_its_sum_and_a_used_copy_does_not(
@@ -190,4 +229,12 @@ def test_the_macs_addresses_of_version_6_are_named_as_the_vm_sees_them():
         "bridge100: flags=1<UP>\n\tinet6 fe80::64%bridge100 prefixlen 64\n"
     )
 
-    assert version_6_addresses_in(text) == ["fd00::20", "fe80::64%en0"]
+    assert version_6_addresses_in(text) == [
+        Version6Address("fd00::20", "fd00::20"),
+        Version6Address("fe80::64%bridge100", "fe80::64%en0"),
+    ]
+
+
+def test_a_list_of_interfaces_that_cannot_be_read_is_an_error():
+    with pytest.raises(SiteError, match="IPv6"):
+        version_6_addresses_in("")

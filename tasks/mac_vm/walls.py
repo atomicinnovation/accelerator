@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any, Protocol
 
 from .rehearsed_job import allowed_job
+from .step_runner import printable
 from .tart import Device
 
 TEMPORARY = {
@@ -30,11 +31,13 @@ _ONE_ADDRESS_OF = {
 NO_VPN = "this Mac has no VPN"
 NO_OPEN_PORT = "the router has no open port"
 NO_SUCH_DEVICE = "Tart cannot switch this device on"
-NOT_APPLICABLE = (NO_VPN, NO_OPEN_PORT, NO_SUCH_DEVICE)
+NO_VERSION_6_INTERNET = "this Mac has no IPv6 internet"
+NOT_APPLICABLE = (NO_VPN, NO_OPEN_PORT, NO_SUCH_DEVICE, NO_VERSION_6_INTERNET)
 
 PORT = 47123
 _NAME_SERVER = "9.9.9.9"
 _PUBLIC_VERSION_6 = "2620:fe::fe"
+_PORT_OF_THE_PUBLIC_TARGET = 443
 _SECONDS_TO_STOP = 30
 _MARK = "wall-test-mark"
 _GUEST = "/opt/ci-guest"
@@ -78,6 +81,18 @@ class Try:
     fact: Any
 
 
+@dataclass(frozen=True)
+class Version6Address:
+    """One address of the host; each side names its own card in it."""
+
+    on_the_host: str
+    in_the_vm: str
+
+    @property
+    def plain(self) -> str:
+        return self.in_the_vm.partition("%")[0]
+
+
 class Verdict(Enum):
     PROVED = "proved"
     OPEN = "OPEN"
@@ -98,17 +113,17 @@ class Row:
 
     @property
     def verdict(self) -> Verdict:
+        if (
+            (self.closed is not None and self.closed.succeeded)
+            or self.arrived > 0
+            or self.rule_is_present is False
+        ):
+            return Verdict.OPEN
         if self.excuse is not None:
             excused = self.excuse in NOT_APPLICABLE
             return Verdict.NOT_APPLICABLE if excused else Verdict.NOT_PROVED
         if self.closed is None:
             return Verdict.NOT_PROVED
-        if (
-            self.closed.succeeded
-            or self.arrived > 0
-            or self.rule_is_present is False
-        ):
-            return Verdict.OPEN
         if self.rule_is_present and self.wall in _RULE_ONLY_WALLS:
             return Verdict.RULE_AND_FAILURE
         if self.control is None or not self.control.succeeded:
@@ -122,6 +137,8 @@ _RULE_ONLY_WALLS = tuple(f"range {name}" for name in RULE_ONLY)
 class Listener(Protocol):
     @property
     def arrived(self) -> int: ...
+
+    def has_heard_more_than(self, count: int) -> bool: ...
 
 
 class TestVm(Protocol):
@@ -149,9 +166,9 @@ class Site(Protocol):
 
     def own_addresses(self) -> list[str]: ...
 
-    def own_version_6_addresses(self) -> list[str]: ...
+    def own_version_6_addresses(self) -> list[Version6Address]: ...
 
-    def host_answers_itself(self, address: str) -> bool: ...
+    def reaches(self, address: str, port: int) -> bool: ...
 
     def router(self) -> str: ...
 
@@ -175,13 +192,17 @@ class Site(Protocol):
 
     def staff_reads_the_planted_file(self) -> bool: ...
 
+    def maintainer_uses_sudo(self) -> bool: ...
+
     def volume_is_left_out_of_backups(self) -> bool: ...
 
     def has_vms_on_the_volume(self) -> bool: ...
 
     def leaves_nothing_after(self, end: str) -> tuple[Try, Try]: ...
 
-    def image_sums(self) -> dict[str, str]: ...
+    def has_a_vm_left(self) -> bool: ...
+
+    def image_sums(self) -> dict[str, str | None]: ...
 
 
 @dataclass(frozen=True)
@@ -223,6 +244,22 @@ def _targets(site: Site, gateway: str) -> list[Target]:
     ]
 
 
+def _reached(tried: Try) -> Try:
+    # Only a machine that got the packet can refuse the connection.
+    is_refused = tried.fact == "ConnectionRefusedError"
+    return Try(tried.succeeded or is_refused, tried.fact)
+
+
+def _still_online(vm: TestVm) -> Try:
+    return vm.probe("page", url="https://github.com/")
+
+
+def _only_if(condition: Try, control: Try | None) -> Try | None:
+    if control is None or condition.succeeded:
+        return control
+    return Try(succeeded=False, fact="the closed VM had no network at all")
+
+
 type Tries = dict[str, tuple[Try, int]]
 
 
@@ -234,10 +271,10 @@ def _tries(site: Site, vm: TestVm, target: Target) -> Tries:
                 tried = vm.probe(
                     protocol.lower(), address=target.address, port=PORT
                 )
-                tries[protocol] = tried, listener.arrived
+                tries[protocol] = _reached(tried), listener.arrived
     elif port := site.open_port_of(target.address):
         tried = vm.probe("tcp", address=target.address, port=port)
-        tries["TCP"] = tried, 0
+        tries["TCP"] = _reached(tried), 0
     if target.answers_ping:
         tries["ICMP"] = vm.probe("icmp", address=target.address), 0
     if target.is_the_vm_gateway:
@@ -250,6 +287,7 @@ def _address_rows(site: Site) -> Iterator[Row]:
     with site.closed_vm() as vm:
         targets = _targets(site, _router_of(vm))
         closed = [_tries(site, vm, target) for target in targets]
+        online = _still_online(vm)
     for target, tried in zip(targets, closed, strict=True):
         if not tried:
             yield Row(target.wall, "TCP", excuse=NO_OPEN_PORT)
@@ -265,7 +303,7 @@ def _address_rows(site: Site) -> Iterator[Row]:
                 protocol,
                 closed=attempt,
                 arrived=arrived,
-                control=control[0] if control else None,
+                control=_only_if(online, control[0] if control else None),
             )
 
 
@@ -283,6 +321,10 @@ def _second_vm_rows(site: Site) -> Iterator[Row]:
             "first to second": list(_counted_tries(first, second)),
             "second to first": list(_counted_tries(second, first)),
         }
+        online = {
+            "first to second": _still_online(first),
+            "second to first": _still_online(second),
+        }
     for way, tries in ways.items():
         with (
             site.closed_vm() as other,
@@ -298,7 +340,7 @@ def _second_vm_rows(site: Site) -> Iterator[Row]:
                 protocol,
                 closed=tried,
                 arrived=arrived,
-                control=controls[protocol],
+                control=_only_if(online[way], controls[protocol]),
             )
 
 
@@ -319,29 +361,74 @@ def _first_failure_or_success(vm: TestVm, name: str) -> Try:
     if name.startswith("127."):
         # Such a packet never leaves the VM, so only its rule can be shown.
         return Try(succeeded=False, fact="stays inside the VM")
-    return vm.probe("tcp", address=address, port=PORT)
+    return _reached(vm.probe("tcp", address=address, port=PORT))
 
 
 def _left_the_card(vm: TestVm, words: list[str], **tried: object) -> Try:
     return vm.probe("left the card", filter=words, **{"try": tried})
 
 
+def _version_6_try(
+    vm: TestVm, protocol: str, address: str, plain: str, port: int
+) -> tuple[Try, Try]:
+    left = _left_the_card(
+        vm,
+        ["ip6", "dst", "host", plain],
+        kind=protocol.lower(),
+        address=address,
+        port=port,
+    )
+    tried = _reached(Try(left.fact["succeeded"], left.fact["fact"]))
+    return left, Try(tried.succeeded, "tried over IPv6")
+
+
 def _version_6_rows(site: Site) -> Iterator[Row]:
-    own = site.own_version_6_addresses()
     with site.closed_vm() as vm:
-        vm.probe("version 6 on")
-        for address in [*own, _PUBLIC_VERSION_6]:
-            is_own = address in own
-            tried = _left_the_card(
-                vm, ["ip6"], kind="tcp", address=address, port=PORT
-            )
-            answers = not is_own or site.host_answers_itself(address)
-            yield Row(
-                f"IPv6, {'the host' if is_own else 'a public address'}",
-                "TCP",
-                closed=Try(tried.fact["succeeded"], "tried over IPv6"),
-                control=Try(tried.succeeded and answers, "left the VM's card"),
-            )
+        own = site.own_version_6_addresses()
+        way_out = vm.probe(
+            "version 6 on",
+            gateway=_router_of(vm),
+            neighbours=[a.in_the_vm for a in own if "%" in a.in_the_vm],
+        )
+        if not own:
+            yield Row("IPv6, the host", "TCP", excuse="it has no address")
+        for address in own:
+            for protocol in ("TCP", "UDP"):
+                with site.listener(address.on_the_host, PORT) as listener:
+                    left, tried = _version_6_try(
+                        vm, protocol, address.in_the_vm, address.plain, PORT
+                    )
+                    arrived = listener.arrived
+                    # A firewall can let a connection stand and keep it from
+                    # the listener, so only a count shows that it hears.
+                    hears = site.reaches(
+                        address.on_the_host, PORT
+                    ) and listener.has_heard_more_than(arrived)
+                yield Row(
+                    "IPv6, the host",
+                    protocol,
+                    closed=tried,
+                    arrived=arrived,
+                    control=Try(
+                        way_out.succeeded and left.succeeded and hears,
+                        "left the VM's card, and the listener hears the host",
+                    ),
+                )
+        port = _PORT_OF_THE_PUBLIC_TARGET
+        left, tried = _version_6_try(
+            vm, "TCP", _PUBLIC_VERSION_6, _PUBLIC_VERSION_6, port
+        )
+        is_usual = site.reaches(_PUBLIC_VERSION_6, port)
+        yield Row(
+            "IPv6, a public address",
+            "TCP",
+            closed=tried,
+            control=Try(
+                way_out.succeeded and left.succeeded,
+                "left the VM's card, and the Mac itself reaches it",
+            ),
+            excuse=None if is_usual else NO_VERSION_6_INTERNET,
+        )
 
 
 def _false_sender_rows(site: Site) -> Iterator[Row]:
@@ -446,7 +533,9 @@ def _device_rows(site: Site) -> Iterator[Row]:
     for device, wall in _DEVICE_WALLS.items():
         started = site.device_vm(device)
         if started is None:
-            yield Row(wall, "device", excuse=NO_SUCH_DEVICE)
+            yield Row(
+                wall, "device", closed=closed[device], excuse=NO_SUCH_DEVICE
+            )
             continue
         with started as vm:
             control = _device_try(site, vm, device)
@@ -464,11 +553,15 @@ def _account_rows(site: Site) -> Iterator[Row]:
             site.staff_reads_the_planted_file(), "the group staff reads it"
         ),
     )
-    for wall, fact in (
-        ("the account changes the program", "changes the program"),
-        ("the account uses sudo", "uses sudo"),
+    for wall, fact, control in (
+        ("the account changes the program", "changes the program", works),
+        (
+            "the account uses sudo",
+            "uses sudo",
+            Try(site.maintainer_uses_sudo(), "the maintainer does"),
+        ),
     ):
-        yield Row(wall, "file", closed=Try(facts[fact], fact), control=works)
+        yield Row(wall, "file", closed=Try(facts[fact], fact), control=control)
     on_the_volume = Try(site.has_vms_on_the_volume(), "they are on the volume")
     yield Row(
         "no VM in the account's home",
@@ -501,11 +594,10 @@ ENDS = (
     "runs too long",
     "loses its keeper",
 )
-RESTART = "is cut off by a restart"
 
 
-def _clean_up_rows(site: Site, ends: Sequence[str]) -> Iterator[Row]:
-    for end in ends:
+def _clean_up_rows(site: Site) -> Iterator[Row]:
+    for end in ENDS:
         was_there, is_still_there = site.leaves_nothing_after(end)
         yield Row(
             f"clean-up after a job that {end}",
@@ -561,18 +653,22 @@ def _content_rows(vm: TestVm) -> Iterator[Row]:
     )
 
 
+_REHEARSED = ("refused", "open")
+
+
 def _start_check_rows(vm: TestVm) -> Iterator[Row]:
     allows = vm.probe("allowed event", **allowed_job())
     for protocol, is_missing in (
         ("a false event", False),
         ("without its Python", True),
     ):
+        rehearsed = vm.probe(
+            "start check", **{"without its python": is_missing}
+        )
         yield Row(
             "the start check refuses",
             protocol,
-            closed=vm.probe(
-                "start check", **{"without its python": is_missing}
-            ),
+            closed=rehearsed if rehearsed.fact in _REHEARSED else None,
             control=Try(allows.succeeded, "an allowed event passes"),
         )
 
@@ -587,7 +683,9 @@ def _image_rows(site: Site) -> Iterator[Row]:
         "the image's sum after its use",
         "sum",
         closed=Try(sums["now"] != sums["recorded"], "read again"),
-        control=Try(sums["used copy"] != sums["recorded"], "a used copy"),
+        control=Try(
+            sums["used copy"] not in (None, sums["recorded"]), "a used copy"
+        ),
     )
 
 
@@ -604,13 +702,20 @@ def all_rows(site: Site) -> list[Row]:
         *_account_rows(site),
         *_leftover_rows(site),
         *_image_rows(site),
-        *_clean_up_rows(site, ENDS),
+        *_clean_up_rows(site),
         *_vpn_rows(site),
     ]
 
 
-def rows_after_a_restart(site: Site) -> list[Row]:
-    return list(_clean_up_rows(site, [RESTART]))
+def rows_after_a_restart(site: Site, held: str) -> list[Row]:
+    return [
+        Row(
+            "clean-up after a job that is cut off by a restart",
+            "VM",
+            closed=Try(site.has_a_vm_left(), "after the restart"),
+            control=Try(bool(held), f"{held or 'no VM'} was ready before it"),
+        )
+    ]
 
 
 _GOOD = {Verdict.PROVED, Verdict.RULE_AND_FAILURE, Verdict.NOT_APPLICABLE}
@@ -622,10 +727,11 @@ def holds(rows: Sequence[Row]) -> bool:
 
 def _line(row: Row) -> str:
     control = "-" if row.control is None else row.control.fact
-    return (
+    line = (
         f"{row.verdict.value:<26} {row.wall} ({row.protocol}); "
         f"control: {row.excuse or control}"
     )
+    return printable(line).replace("\n", " ")
 
 
 def report_of(rows: Sequence[Row]) -> str:

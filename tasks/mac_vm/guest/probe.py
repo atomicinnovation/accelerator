@@ -51,10 +51,18 @@ def _family(address: str) -> int:
     return socket.AF_INET6 if ":" in address else socket.AF_INET
 
 
+def _whole_address(probe: Probe) -> tuple[Any, ...]:
+    """Look it up, because only that keeps the card in `fe80::1%en0`."""
+    [first, *_] = socket.getaddrinfo(
+        probe["address"], probe["port"], type=socket.SOCK_DGRAM
+    )
+    return first[4]
+
+
 def _tcp(probe: Probe) -> tuple[bool, object]:
     with socket.socket(_family(probe["address"])) as attempt:
         attempt.settimeout(probe.get("wait", _WAIT_SECONDS))
-        attempt.connect((probe["address"], probe["port"]))
+        attempt.connect(_whole_address(probe))
     return True, "connected"
 
 
@@ -65,7 +73,7 @@ def _udp(probe: Probe) -> tuple[bool, object]:
         if probe["address"].endswith(".255"):
             attempt.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         for _ in range(3):
-            attempt.sendto(b"a wall test", (probe["address"], probe["port"]))
+            attempt.sendto(b"a wall test", _whole_address(probe))
         attempt.recvfrom(100)
     return True, "answered"
 
@@ -118,7 +126,7 @@ def _left_the_card(probe: Probe) -> tuple[bool, object]:
     except subprocess.TimeoutExpired:
         watching.kill()
         seen, _ = watching.communicate()
-    return bool(seen), {"succeeded": tried["succeeded"]}
+    return bool(seen), tried
 
 
 def _start_counting(probe: Probe) -> tuple[bool, object]:
@@ -193,12 +201,25 @@ def _second_address(probe: Probe) -> tuple[bool, object]:
 
 
 def _version_6_on(probe: Probe) -> tuple[bool, object]:
-    """Give the VM an address and a way out, so that a try leaves its card."""
+    """Let packets of version 6 leave for the host without its help.
+
+    The host's card is known from version 4. Without it, the VM would only ask
+    for its neighbours, and no packet to a target would ever leave.
+    """
     _command("/usr/sbin/networksetup", "-setv6automatic", _SERVICE)
     _command("/sbin/ifconfig", _CARD, "inet6", "fd00:77::2", "prefixlen", "64")
-    return _worked(
-        "/sbin/route", "-n", "add", "-inet6", "default", "-interface", _CARD
+    time.sleep(2)
+    known = _command("/usr/sbin/arp", "-n", probe["gateway"]).stdout.split()
+    card_of_the_host = known[known.index("at") + 1]
+    next_hop = f"fe80::77%{_CARD}"
+    done = [
+        _command("/usr/sbin/ndp", "-s", neighbour, card_of_the_host)
+        for neighbour in (next_hop, *probe["neighbours"])
+    ]
+    done.append(
+        _command("/sbin/route", "-n", "add", "-inet6", "default", next_hop)
     )
+    return all(one.returncode == 0 for one in done), "a way out"
 
 
 def _own_addresses(probe: Probe) -> tuple[bool, object]:

@@ -1,5 +1,6 @@
 import io
 import json
+import signal
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,11 @@ from tasks.mac_vm.layout import Layout
 from tasks.mac_vm.pins import pinned
 from tasks.mac_vm.program_archive import ProgramSources
 from tasks.mac_vm.setup_work import LiveWork
+from tasks.mac_vm.step_runner import (
+    ClosedFromOutside,
+    StepStoppedError,
+    unwind_when_the_terminal_closes,
+)
 from tests.unit.tasks.mac_vm.test_walls import PretendSite
 
 SOURCES = ProgramSources(
@@ -27,8 +33,6 @@ def work(tmp_path, layout):
 
 
 def test_a_download_with_a_wrong_sum_is_a_stopped_step(work):
-    from tasks.mac_vm.step_runner import StepStoppedError
-
     with pytest.raises(StepStoppedError, match="wrong sum"):
         work.fetch()
 
@@ -121,3 +125,62 @@ def test_the_program_refuses_a_mac_without_the_volume(capsys, tmp_path):
 
     assert program.main(["image", "build"], missing) == 1
     assert "own volume" in capsys.readouterr().err
+
+
+def test_a_signal_from_a_closed_terminal_unwinds_the_program():
+    before = [signal.getsignal(s) for s in (signal.SIGHUP, signal.SIGTERM)]
+    try:
+        unwind_when_the_terminal_closes()
+        for name in (signal.SIGHUP, signal.SIGTERM):
+            with pytest.raises(ClosedFromOutside):
+                signal.raise_signal(name)
+    finally:
+        for name, handler in zip(
+            (signal.SIGHUP, signal.SIGTERM), before, strict=True
+        ):
+            signal.signal(name, handler)
+
+
+class Service:
+    def __init__(self, *, ends):
+        self.ends = ends
+
+    def install(self):
+        return True
+
+    def remove(self):
+        return self.ends
+
+
+def test_the_removal_of_a_keeper_whose_vm_runs_on_is_told(
+    work, layout, monkeypatch
+):
+    layout.socket.parent.mkdir(parents=True)
+    layout.socket.touch()
+    monkeypatch.setattr(
+        setup_work, "keeper_service", lambda: Service(ends=False)
+    )
+
+    with pytest.raises(StepStoppedError, match="still runs"):
+        work.remove_the_keeper()
+    assert layout.socket.exists()
+
+
+def test_a_socket_file_alone_is_no_started_keeper(work, layout, monkeypatch):
+    layout.socket.parent.mkdir(parents=True)
+    layout.socket.touch()
+    monkeypatch.setattr(setup_work, "_KEEPER_SECONDS", 0.1)
+    monkeypatch.setattr(
+        setup_work, "keeper_service", lambda: Service(ends=True)
+    )
+
+    assert not work.keeper_answers()
+    with pytest.raises(StepStoppedError, match="did not start"):
+        work.install_the_keeper()
+
+
+@pytest.mark.parametrize("ends", [True, False])
+def test_the_program_tells_when_a_keeper_is_not_removed(monkeypatch, ends):
+    monkeypatch.setattr(program, "keeper_service", lambda: Service(ends=ends))
+
+    assert program.main(["keeper", "remove"]) == (0 if ends else 1)

@@ -4,7 +4,14 @@ import sys
 from collections.abc import Sequence
 
 from .setup_work import live_desk
-from .step_runner import Desk, Mode, Step, run_step
+from .step_runner import (
+    ClosedFromOutside,
+    Desk,
+    Mode,
+    Step,
+    run_step,
+    unwind_when_the_terminal_closes,
+)
 from .steps import (
     u2_licences,
     u3_account_and_volume,
@@ -88,4 +95,8 @@ def main(key: str, arguments: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    return run_step(step_named(key), live_desk(), mode)
+    unwind_when_the_terminal_closes()
+    try:
+        return run_step(step_named(key), live_desk(), mode)
+    except ClosedFromOutside:
+        return 1

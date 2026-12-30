@@ -3,7 +3,13 @@
 import contextlib
 import dataclasses
 
-from tasks.mac_vm.walls import GUEST_SUMS, IMAGE_SHAPE, TEMPORARY, Try
+from tasks.mac_vm.walls import (
+    GUEST_SUMS,
+    IMAGE_SHAPE,
+    TEMPORARY,
+    Try,
+    Version6Address,
+)
 
 GATEWAY = "192.168.64.1"
 FIRST, SECOND = "192.168.64.2", "192.168.64.3"
@@ -11,12 +17,17 @@ OWN = "192.168.7.20"
 ROUTER = "192.168.7.1"
 DEVICE = "192.168.7.30"
 PUBLIC = "8.8.4.4"
+LINK_LOCAL = Version6Address("fe80::64%bridge100", "fe80::64%en0")
+PRIVATE_6 = Version6Address("fd00::20", "fd00::20")
 
 
 @dataclasses.dataclass
 class PretendListener:
     site: PretendSite
     arrived: int = 0
+
+    def has_heard_more_than(self, count):
+        return self.arrived > count
 
 
 class PretendVm:
@@ -38,6 +49,8 @@ class PretendVm:
     def _to(self, address):
         if address in self.site.deaf:
             return Try(succeeded=False, fact="deaf")
+        if address in self.site.refusing:
+            return Try(succeeded=False, fact="ConnectionRefusedError")
         reached = self._reaches(address)
         if reached or address in self.site.one_way:
             for listener in self.site.listeners.get(address, []):
@@ -47,7 +60,26 @@ class PretendVm:
                     vm.counted += 1
         return Try(reached, "")
 
-    def probe(self, kind, **given):  # noqa: C901, PLR0912
+    def _over_version_6(self, kind, address):
+        site = self.site
+        listeners = [
+            listener
+            for own in (LINK_LOCAL, PRIVATE_6)
+            if own.in_the_vm == address
+            for listener in site.listeners.get(own.on_the_host, [])
+        ]
+        if "IPv6 one way" in site.broken and kind == "udp":
+            for listener in listeners:
+                listener.arrived += 1
+        if "IPv6 refuses" in site.broken:
+            return Try(succeeded=False, fact="ConnectionRefusedError")
+        if "IPv6" not in site.broken:
+            return Try(succeeded=False, fact="TimeoutError")
+        for listener in listeners:
+            listener.arrived += 1
+        return Try(bool(listeners) or "public" not in site.mute, "")
+
+    def probe(self, kind, **given):  # noqa: C901, PLR0912, PLR0915
         site = self.site
         match kind:
             case "own addresses":
@@ -58,8 +90,8 @@ class PretendVm:
             case "tcp" if given["address"] == "127.0.0.1":
                 on = self.remote_login or "remote login" in site.broken
                 return Try(on, "")
-            case "tcp" | "udp" | "icmp" if ":" in given["address"]:
-                return Try("IPv6" in site.broken, "")
+            case "tcp" | "udp" if ":" in given["address"]:
+                return self._over_version_6(kind, given["address"])
             case "udp" if given["address"].endswith(".255"):
                 if "broadcast" in site.broken:
                     for listener in site.broadcast_listeners:
@@ -78,11 +110,17 @@ class PretendVm:
                     return Try("local name" in site.broken, "")
                 return Try("internet" not in site.broken, "")
             case "page":
-                return Try("internet" not in site.broken, "")
+                works = "internet" not in site.broken and not (
+                    "closed network" in site.mute and self.opened is None
+                )
+                return Try(works, "")
             case "left the card":
                 tried = self.probe(**given["try"])
                 left = "the VM's card" not in site.mute
-                return Try(left, {"succeeded": tried.succeeded})
+                site.filters.append(given["filter"])
+                return Try(
+                    left, {"succeeded": tried.succeeded, "fact": tried.fact}
+                )
             case "device":
                 on = self.device and self.device.name == given["device"]
                 broken = given["device"] in site.broken
@@ -113,8 +151,13 @@ class PretendVm:
                     return Try("signature" in site.mute, "")
                 return Try("signature" not in site.broken, "")
             case "start check":
-                return Try("start check" in site.broken, "")
-            case "start counting" | "second address" | "version 6 on":
+                if "start check crashes" in site.broken:
+                    return Try(succeeded=False, fact="")
+                is_open = "start check" in site.broken
+                return Try(is_open, "open" if is_open else "refused")
+            case "version 6 on":
+                return Try("version 6" not in site.mute, "")
+            case "start counting" | "second address":
                 self.counted = 0
                 return Try(succeeded=True, fact="")
             case "counted":
@@ -149,6 +192,10 @@ class PretendSite:
         self.open_addresses: set[str] = set()
         self.one_way: set[str] = set()
         self.deaf: set[str] = set()
+        self.refusing: set[str] = set()
+        self.filters: list[list[str]] = []
+        self.version_6_addresses = [LINK_LOCAL, PRIVATE_6]
+        self.has_version_6_internet = True
         self.broken: set[str] = set()
         self.mute: set[str] = set()
         self.listeners: dict[str, list[PretendListener]] = {}
@@ -188,7 +235,12 @@ class PretendSite:
             self.broadcast_listeners.append(listener)
         else:
             self.listeners.setdefault(address, []).append(listener)
-        yield listener
+        try:
+            yield listener
+        finally:
+            for found in self.listeners.values():
+                if listener in found:
+                    found.remove(listener)
 
     def rules(self):
         from tasks.mac_vm.network_rules import ALWAYS_CLOSED
@@ -199,10 +251,17 @@ class PretendSite:
         return [OWN]
 
     def own_version_6_addresses(self):
-        return ["fe80::1", "fd00::20"]
+        assert self.running, "the VM's own network is there only while it runs"
+        return self.version_6_addresses
 
-    def host_answers_itself(self, address):
-        return "the host's listener" not in self.mute
+    def reaches(self, address, port):
+        if address in {LINK_LOCAL.on_the_host, PRIVATE_6.on_the_host}:
+            listeners = self.listeners.get(address, [])
+            if "the host's firewall" not in self.mute:
+                for listener in listeners:
+                    listener.arrived += 1
+            return bool(listeners) and "the host's listener" not in self.mute
+        return self.has_version_6_internet
 
     def router(self):
         return ROUTER
@@ -248,6 +307,9 @@ class PretendSite:
 
     def staff_reads_the_planted_file(self):
         return "the group staff" not in self.mute
+
+    def maintainer_uses_sudo(self):
+        return "the maintainer's sudo" not in self.mute
 
     def volume_is_left_out_of_backups(self):
         return "backup" not in self.broken

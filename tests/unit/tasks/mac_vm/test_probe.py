@@ -10,6 +10,7 @@ import pytest
 from tasks.mac_vm.guest import probe
 from tasks.mac_vm.guest_programs import probe_program
 from tasks.mac_vm.rehearsed_job import allowed_job
+from tasks.mac_vm.wall_site import LiveListener, address_to_bind
 from tests.unit.tasks.mac_vm.prepared_guest import PreparedGuest
 from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 
@@ -202,3 +203,66 @@ def test_every_probe_of_the_walls_is_known(monkeypatch):
     all_rows(pretend_site.PretendSite())
 
     assert asked <= set(probe._PROBES)
+
+
+@only_on_a_mac
+@pytest.mark.parametrize("kind", ["tcp", "udp"])
+def test_a_try_over_ipv6_reaches_an_open_listener(kind):
+    with LiveListener("::1", 0) as listener:
+        answer = _answer(
+            {"kind": kind, "address": "::1", "port": listener.port}
+        )
+
+        assert answer["succeeded"], answer
+        assert listener.has_heard_more_than(0)
+
+
+@only_on_a_mac
+def test_both_ends_of_a_link_local_try_name_their_card():
+    # No packet is sent: the firewall of a Mac may hold it back and ask.
+    loopback = socket.if_nametoindex("lo0")
+    given = {"address": "fe80::1%lo0", "port": 47123}
+
+    assert probe._whole_address(given)[3] == loopback
+    assert address_to_bind("fe80::1%lo0", 47123)[3] == loopback
+
+
+def test_an_ended_rehearsal_without_an_answer_is_told_apart(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(probe, "_GUEST", tmp_path)
+    (tmp_path / "python/bin").mkdir(parents=True)
+    (tmp_path / "python/bin/python3").symlink_to(sys.executable)
+    (tmp_path / "job.py").write_text("raise SystemExit('crashed')")
+
+    assert probe.answer_to(
+        {"kind": "start check", "without its python": False}
+    ) == {"succeeded": False, "fact": ""}
+
+
+def test_ipv6_gets_a_way_out_that_needs_no_answer_from_a_neighbour(
+    monkeypatch,
+):
+    commands = []
+
+    def command(*words, seconds=30):
+        commands.append(" ".join(words))
+        text = "? (192.168.64.1) at 1:2:3:4:5:6 on en0 [ethernet]\n"
+        return subprocess.CompletedProcess(words, 0, text, "")
+
+    monkeypatch.setattr(probe, "_command", command)
+    monkeypatch.setattr(probe.time, "sleep", lambda seconds: None)
+
+    answer = probe.answer_to(
+        {
+            "kind": "version 6 on",
+            "gateway": "192.168.64.1",
+            "neighbours": ["fe80::64%en0"],
+        }
+    )
+
+    assert answer["succeeded"]
+    assert "/usr/sbin/ndp -s fe80::64%en0 1:2:3:4:5:6" in commands
+    [route] = [text for text in commands if "/sbin/route" in text]
+    next_hop = route.split()[-1]
+    assert f"/usr/sbin/ndp -s {next_hop} 1:2:3:4:5:6" in commands

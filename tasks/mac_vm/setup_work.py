@@ -18,6 +18,7 @@ from .fetching import (
 from .host_state import HostStateError, ThisMac
 from .image import ImageError
 from .image_record import ImageRecord
+from .keeper import may_use_sudo
 from .layout import ACCOUNT, Layout
 from .pins import pinned
 from .program import images_of, keeper_service
@@ -116,17 +117,24 @@ class LiveWork:
         if not keeper_service().install():
             raise StepStoppedError("the keeper cannot be started")
         deadline = time.monotonic() + _KEEPER_SECONDS
-        while not self._layout.socket.exists():
+        while not self.keeper_answers():
             if time.monotonic() > deadline:
                 raise StepStoppedError("the keeper did not start")
             time.sleep(0.5)
 
     def remove_the_keeper(self) -> None:
-        keeper_service().remove()
+        if not keeper_service().remove():
+            raise StepStoppedError(
+                "the keeper or one of its machines still runs. Run this again; "
+                "if it stays so, restart the Mac"
+            )
         self._layout.socket.unlink(missing_ok=True)
 
     def keeper_is_installed(self) -> bool:
         return keeper_service().is_installed()
+
+    def keeper_answers(self) -> bool:
+        return KeeperClient(self._layout.socket, account=0).answers()
 
     def _commit(self) -> str | None:
         try:
@@ -169,6 +177,7 @@ class LiveWork:
             other_device=device,
             planted=str(planted),
             staff_reads=lambda: machine.run(reading_as_staff),
+            may_use_sudo=may_use_sudo,
             end_the_keeper=lambda: self._end(machine, end_the_keeper),
             ask_for_a_vpn=lambda: console.confirm(
                 "Does this Mac have a VPN that you can connect now?"
@@ -206,25 +215,31 @@ class LiveWork:
         finally:
             planted.unlink()
 
-    def hold_a_vm_until_the_restart(self) -> None:
-        channel = self._client().connect({"ask": "test copy", "number": 1})
-        with channel.connection:
-            channel.read_answer(600)
-            while not channel.is_closed():
-                time.sleep(1)
-
-    def try_after_the_restart(self) -> tuple[bool, str]:
-        site = LiveSite(
+    def _plain_site(self) -> LiveSite:
+        return LiveSite(
             self._client(),
             ThisMac(),
             other_device="",
             planted="",
             staff_reads=lambda: False,
+            may_use_sudo=lambda: False,
             end_the_keeper=lambda: None,
             ask_for_a_vpn=lambda: False,
             say=lambda _: None,
         )
-        return self._judge(lambda: rows_after_a_restart(site))
+
+    def hold_a_vm_until_the_restart(self, note: Callable[[str], None]) -> None:
+        try:
+            with self._plain_site().held_vm() as vm:
+                note(vm.name)
+                while not vm.channel.is_closed():
+                    time.sleep(1)
+        except (ChannelError, SiteError) as error:
+            raise StepStoppedError(str(error)) from None
+
+    def try_after_the_restart(self, held: str) -> tuple[bool, str]:
+        site = self._plain_site()
+        return self._judge(lambda: rows_after_a_restart(site, held))
 
 
 def live_desk() -> Desk:

@@ -19,7 +19,7 @@ from .keeper import FINISH
 from .layout import Layout
 from .network_rules import blocks_in
 from .tart import JOB, TEST, Device
-from .walls import RESTART, TEMPORARY, TestVm, Try
+from .walls import TEMPORARY, TestVm, Try, Version6Address
 
 _READY_SECONDS = 600
 _PROBE_SECONDS = 330
@@ -55,6 +55,15 @@ class KeeperClient:
         channel.send_line(json.dumps(request).encode())
         return channel
 
+    def answers(self) -> bool:
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(5)
+            try:
+                connection.connect(str(self._address))
+            except OSError:
+                return False
+        return True
+
     def report(self, **given: object) -> dict[str, Any]:
         channel = self.connect({"ask": "report", **given})
         with channel.connection:
@@ -82,17 +91,24 @@ class LiveVm:
         return Try(succeeded, fact)
 
 
+def address_to_bind(host: str, port: int) -> tuple[Any, ...]:
+    # Only a looked-up address keeps the card that `fe80::1%en0` names.
+    [first, *_] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return first[4]
+
+
 class LiveListener:
     """Answers on one address, over TCP and UDP, and counts what arrives."""
 
     def __init__(self, address: str, port: int) -> None:
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
         self._is_for_everyone = address.endswith(".255")
-        bound = "" if self._is_for_everyone else address
-        self._tcp = socket.create_server((bound, port), family=family)
+        host = "0.0.0.0" if self._is_for_everyone else address  # noqa: S104
+        bound = address_to_bind(host, port)
+        self._tcp = socket.create_server(bound, family=family)
         self.port = int(self._tcp.getsockname()[1])
         self._udp = socket.socket(family, socket.SOCK_DGRAM)
-        self._udp.bind((bound, self.port))
+        self._udp.bind((bound[0], self.port, *bound[2:]))
         self._stop = threading.Event()
         self._threads = [
             threading.Thread(target=self._accept, daemon=True),
@@ -116,6 +132,12 @@ class LiveListener:
             thread.join()
         self._tcp.close()
         self._udp.close()
+
+    def has_heard_more_than(self, count: int) -> bool:
+        deadline = time.monotonic() + 2
+        while self.arrived <= count and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self.arrived > count
 
     def _accept(self) -> None:
         self._tcp.settimeout(0.1)
@@ -160,8 +182,10 @@ def own_addresses_in(state: NetworkState) -> list[str]:
     ]
 
 
-def version_6_addresses_in(interfaces: str) -> list[str]:
-    found: list[str] = []
+def version_6_addresses_in(interfaces: str) -> list[Version6Address]:
+    if not interfaces:
+        raise SiteError("the Mac's IPv6 addresses cannot be read")
+    found: list[Version6Address] = []
     interface = ""
     for line in interfaces.splitlines():
         if not line.startswith("\t"):
@@ -170,9 +194,11 @@ def version_6_addresses_in(interfaces: str) -> list[str]:
             address, _, _ = line.split()[1].partition("%")
             is_local = address.startswith("fe80")
             if is_local and interface.startswith("bridge1"):
-                found.append(f"{address}%en0")
+                found.append(
+                    Version6Address(f"{address}%{interface}", f"{address}%en0")
+                )
             elif not is_local and interface != "lo0":
-                found.append(address)
+                found.append(Version6Address(address, address))
     return found
 
 
@@ -193,6 +219,7 @@ class LiveSite:
         other_device: str,
         planted: str,
         staff_reads: Callable[[], bool],
+        may_use_sudo: Callable[[], bool],
         end_the_keeper: Callable[[], None],
         ask_for_a_vpn: Callable[[], bool],
         say: Callable[[str], None],
@@ -202,6 +229,7 @@ class LiveSite:
         self._other_device = other_device
         self._planted = planted
         self._staff_reads = staff_reads
+        self._may_use_sudo = may_use_sudo
         self._end_the_keeper = end_the_keeper
         self._ask_for_a_vpn = ask_for_a_vpn
         self._say = say
@@ -230,6 +258,13 @@ class LiveSite:
             yield started
         self.wait_until_gone(started.name)
 
+    @contextmanager
+    def held_vm(self) -> Iterator[LiveVm]:
+        with self._vm() as vm:
+            if vm.name not in self._names():
+                raise SiteError("the keeper does not list its new VM")
+            yield vm
+
     def closed_vm(self) -> AbstractContextManager[LiveVm]:
         return self._vm()
 
@@ -243,7 +278,7 @@ class LiveSite:
     ) -> AbstractContextManager[LiveVm] | None:
         started = self._started(device=device.name)
         if isinstance(started, Reason):
-            if started == Reason.VM_FAILED:
+            if started == Reason.DEVICE_IS_IMPOSSIBLE:
                 return None
             raise SiteError(f"no test VM: {started.value}")
         return self._already_started(started)
@@ -291,18 +326,11 @@ class LiveSite:
     def own_addresses(self) -> list[str]:
         return own_addresses_in(self._mac.network())
 
-    def own_version_6_addresses(self) -> list[str]:
+    def own_version_6_addresses(self) -> list[Version6Address]:
         return version_6_addresses_in(_output("/sbin/ifconfig", "-a"))
 
-    def host_answers_itself(self, address: str) -> bool:
-        plain = address.partition("%")[0]
-        if plain.startswith("fe80"):
-            return True
-        try:
-            with LiveListener(plain, 0) as listener:
-                return _connects(plain, listener.port)
-        except OSError:
-            return False
+    def reaches(self, address: str, port: int) -> bool:
+        return _connects(address, port)
 
     def router(self) -> str:
         words = _output("/sbin/route", "-n", "get", "default").split()
@@ -376,6 +404,9 @@ class LiveSite:
     def staff_reads_the_planted_file(self) -> bool:
         return self._staff_reads()
 
+    def maintainer_uses_sudo(self) -> bool:
+        return self._may_use_sudo()
+
     def volume_is_left_out_of_backups(self) -> bool:
         return "[Excluded]" in _output(
             "/usr/bin/tmutil", "isexcluded", "/Volumes/ci-vm"
@@ -412,11 +443,6 @@ class LiveSite:
         return LiveVm(f"{JOB}{number}", channel)
 
     def leaves_nothing_after(self, end: str) -> tuple[Try, Try]:
-        if end == RESTART:
-            return (
-                Try(succeeded=True, fact="noted before the restart"),
-                Try(not self._is_empty(), "after the restart"),
-            )
         if end == "fails":
             vm = self._failing_job()
             was_there = vm.name in self._names()
@@ -435,6 +461,9 @@ class LiveSite:
         vm.channel.connection.close()
         return Try(was_there, "it was listed"), Try(not is_gone, "listed again")
 
-    def image_sums(self) -> dict[str, str]:
+    def has_a_vm_left(self) -> bool:
+        return not self._is_empty()
+
+    def image_sums(self) -> dict[str, str | None]:
         with self.closed_vm():
             return dict(self._keeper.report(sums=True)["sums"])
