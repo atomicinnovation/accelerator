@@ -588,6 +588,14 @@ def test_the_escape_starts_only_without_a_network(desk):
     assert "network" in desk.console.text
 
 
+def test_a_way_out_without_a_router_is_a_network_too(desk):
+    desk.finish(*IN_ORDER[:5])
+    desk.mac.way_out = "interface: utun9\n"
+
+    assert desk.run("escape") == 1
+    assert "ci-vm" in desk.mac.users
+
+
 def test_the_escape_works_without_the_help_of_the_vm_account(desk):
     desk.finish(*IN_ORDER[:5])
     desk.mac.online = False

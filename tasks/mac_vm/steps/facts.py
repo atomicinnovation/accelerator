@@ -122,7 +122,7 @@ def folder_of_opt_is_roots(context: Context) -> bool:
 
 
 def is_offline(context: Context) -> bool:
-    return "gateway:" not in context.mac.output(
+    return "interface:" not in context.mac.output(
         ["/sbin/route", "-n", "get", "default"]
     )
 

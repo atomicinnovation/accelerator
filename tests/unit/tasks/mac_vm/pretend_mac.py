@@ -34,6 +34,7 @@ class PretendMac:
         self.token = "DISABLED"
         self.boot = "1"
         self.online = True
+        self.way_out = "gateway: 192.168.7.1\ninterface: en0\n"
         self.new_users_join = set()
         self.commands: list[tuple[str, ...]] = []
         self.changes: list[tuple[str, ...]] = []
@@ -297,7 +298,7 @@ class PretendMac:
         return None
 
     def _route(self, *words, given=None):
-        return "gateway: 192.168.7.1\n" if self.online else False
+        return self.way_out if self.online else False
 
     def _defaults(self, *words, given=None):
         match words:
