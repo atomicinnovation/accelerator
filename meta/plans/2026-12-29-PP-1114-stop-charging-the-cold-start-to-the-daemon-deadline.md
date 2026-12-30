@@ -661,3 +661,17 @@ Questions passed back while planning:
 - **Enforced at**: `tasks/test/design_automation.py` — `_STRING_OR_COMMENT = re.compile(`
 - **Pinned by**:
   `tests/unit/tasks/test_design_automation_declarations.py::test_a_runtime_suite_that_reaches_node_test_itself_is_refused`
+
+### D4: Cap the extension at one bound for the whole supervision
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: allow each daemon's cold start a bound of its own
+- **Why**: the supervision then always settles by its deadline plus one
+  bound, whatever its body starts, so one fixed `node --test` timeout can
+  cover it.
+- **Cost**: a test whose daemons pay several slow cold starts can spend the
+  bound on them together, though each is within it.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-deadline.js` — `return Math.min(spentTogether(coldStarts), this.#coldStartBoundMs);`
+- **Pinned by**:
+  `skills/design/inventory-design/scripts/playwright/lib/daemon-deadline.test.js::is extended by the cold starts spent, together, up to the bound`

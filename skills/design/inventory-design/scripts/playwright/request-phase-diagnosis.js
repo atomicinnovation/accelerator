@@ -8,7 +8,7 @@ export const PHASES = Object.freeze({
   REPLY: 'reply',
 });
 
-function recordOfRequest(record, requestId) {
+export function recordOfRequest(record, requestId) {
   return record?.request_id === requestId ? record : null;
 }
 
