@@ -4,7 +4,7 @@ import { describeColdStart } from './request-phase-diagnosis.js';
 import { superviseDaemons } from './supervised-daemon.js';
 
 export const DIAGNOSIS_ALLOWANCE_MS = 1000;
-export const COLD_START_BOUND_MS = 0;
+export const COLD_START_BOUND_MS = 32000;
 
 function refuseATimeoutWithNoRoomToDiagnose(name, timeout) {
   if (Number.isFinite(timeout) && timeout > DIAGNOSIS_ALLOWANCE_MS) return;

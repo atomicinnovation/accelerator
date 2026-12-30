@@ -709,3 +709,45 @@ Questions passed back while planning:
 - **Cost**: the supervisor reads two clocks.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `const startedAtMs = performance.now();`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a wall clock set back during a supervision does not postpone its deadline`
+
+### D7: Add the bound to every daemon test's `node --test` timeout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - have each test opt in to a bound
+  - raise the declared timeouts instead
+- **Why**: any test in the lane can meet a slow cold start, and a declared
+  timeout then keeps one meaning: the time the test may take apart from its
+  cold start.
+- **Cost**: a test body that hangs without honouring its supervision is cut
+  off by `node --test` up to 32 s later.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `return test(name, { timeout: timeout + coldStartBoundMs, ...options }, t =>`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::is given time for its cold starts, up to their bound, on top of its own timeout`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::passes despite a cold start slower than its deadline, and fails at the bound when one never finishes`
+
+### D8: Bound a daemon test's cold starts at 32 s
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: about 18 s, counting only the cold starts that finished
+- **Why**: the two launches still running after about 26 s count as floors,
+  and the bound leaves at least 5 s above the larger.
+- **Cost**: a cold start that hangs fails its test at 32 s, where it used to
+  fail at the test's deadline.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `export const COLD_START_BOUND_MS = 32000;`
+- **Pinned by**: `tests/unit/tasks/test_design_automation_declarations.py::test_the_documented_cold_start_bound_is_the_one_daemon_tests_get`
+
+### D9: Run the slow cold starts as a declared suite of their own
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add them to the declared suite that is already there
+- **Why**: a declared suite's tests run one after another; together they took
+  17.9 s and made the unit lane 3.5 s slower, where two suites side by side
+  leave it as it was.
+- **Cost**: neither slow cold start follows another daemon test in its file,
+  as one does in the runtime lane; the fake browser delays every launch alike.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `withDeclaredSuite('slow-cold-starts.js',`
+- **Pinned by**: nothing; it only affects how long the lane takes.

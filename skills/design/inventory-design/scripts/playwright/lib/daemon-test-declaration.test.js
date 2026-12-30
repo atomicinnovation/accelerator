@@ -5,37 +5,44 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { daemonTestsAgainst } from '../daemon-test-declaration.js';
+import { COLD_START_BOUND_MS, daemonTestsAgainst } from '../daemon-test-declaration.js';
 import { DaemonDeadlinePassed } from '../supervised-daemon.js';
+import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { AGAINST_THE_FAKE_BROWSER } from './__fixtures__/daemon-test-declaration/against-the-fake-browser.js';
 import {
-  BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 
-const DECLARED_SUITE = resolve(import.meta.dirname, '__fixtures__/daemon-test-declaration/suite.js');
+const DECLARED_SUITES = resolve(import.meta.dirname, '__fixtures__/daemon-test-declaration');
 
-const AGAINST_THE_FAKE_BROWSER = {
-  token: 'declarationtokendeclarationtoke0',
-  tmpPrefix: 'daemon-test-declaration-',
-  resolveRuntime: () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE }),
-  baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
-};
-
-function runDeclaredSuite(pidLog) {
+function runDeclaredSuite(suite, pidLog) {
   const env = { ...process.env, DECLARATION_PID_LOG: pidLog };
   delete env.NODE_TEST_CONTEXT;
   return new Promise(settle => {
     execFile(
       process.execPath,
-      ['--test', '--test-reporter=tap', DECLARED_SUITE],
+      ['--test', '--test-reporter=tap', resolve(DECLARED_SUITES, suite)],
       { env },
       (_error, stdout) => settle(stdout)
     );
   });
+}
+
+async function withDeclaredSuite(suite, examine) {
+  const scratch = mkdtempSync(resolve(tmpdir(), 'daemon-test-declaration-'));
+  const pidLog = resolve(scratch, 'pids');
+  let pids = [];
+  try {
+    const tap = await runDeclaredSuite(suite, pidLog);
+    pids = existsSync(pidLog) ? readFileSync(pidLog, 'utf8').trim().split('\n').map(Number) : [];
+    examine({ tap, pids });
+  } finally {
+    killSurvivors(pids);
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 function reportOf(tap, name) {
@@ -51,14 +58,8 @@ function reportOf(tap, name) {
 }
 
 describe('a declared daemon test', { concurrency: true }, () => {
-  test('runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon', { timeout: 30000 }, async () => {
-    const scratch = mkdtempSync(resolve(tmpdir(), 'daemon-test-declaration-'));
-    const pidLog = resolve(scratch, 'pids');
-    let pids = [];
-    try {
-      const tap = await runDeclaredSuite(pidLog);
-      pids = existsSync(pidLog) ? readFileSync(pidLog, 'utf8').trim().split('\n').map(Number) : [];
-
+  test('runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon', { timeout: 30000 }, () =>
+    withDeclaredSuite('suite.js', ({ tap, pids }) => {
       const hung = reportOf(tap, 'a command that never settles');
       assert.match(hung.verdict, /^not ok/, tap);
       assert.match(hung.report, /waiting on command/, tap);
@@ -74,11 +75,26 @@ describe('a declared daemon test', { concurrency: true }, () => {
 
       assert.equal(pids.length, 3, tap);
       assert.deepEqual(pids.filter(isAlive), []);
-    } finally {
-      killSurvivors(pids);
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
+    }));
+
+  test('passes despite a cold start slower than its deadline, and fails at the bound when one never finishes', { timeout: 90000 }, () =>
+    withDeclaredSuite('slow-cold-starts.js', ({ tap, pids }) => {
+      const slow = reportOf(tap, 'a cold start slower than its deadline');
+      assert.match(slow.verdict, /^ok/, tap);
+      const launchMs = Number(/^# cold start .*, launch (\d+)ms,/m.exec(slow.report)?.[1]);
+      assert.ok(launchMs >= 6000 - TIMER_GRANULARITY_MS, tap);
+
+      const endless = reportOf(tap, 'a cold start that never finishes');
+      assert.match(endless.verdict, /^not ok/, tap);
+      assert.match(endless.report, /waiting on cold-start/, tap);
+      assert.match(endless.report, /server-stopped\.json: none/, tap);
+      assert.doesNotMatch(endless.report, /timed out after/, tap);
+      assert.ok(endless.durationMs >= 3000 - TIMER_GRANULARITY_MS, tap);
+      assert.ok(endless.durationMs < 9000 - TIMER_GRANULARITY_MS, tap);
+
+      assert.equal(pids.length, 2, tap);
+      assert.deepEqual(pids.filter(isAlive), []);
+    }));
 
   test("stops its daemon when the test's signal aborts", { timeout: 30000 }, async () => {
     const scratch = mkdtempSync(resolve(tmpdir(), 'daemon-test-declaration-'));
@@ -107,7 +123,7 @@ describe('a declared daemon test', { concurrency: true }, () => {
       });
 
       assert.equal(registered.name, 'aborted mid-command');
-      assert.equal(registered.options.timeout, 20000);
+      assert.equal(registered.options.timeout, 20000 + COLD_START_BOUND_MS);
       const failure = await registered
         .callback({ signal: aborting.signal, diagnostic: () => {} })
         .then(() => assert.fail('the aborted test passed'), error => error);
