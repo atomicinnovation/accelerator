@@ -605,3 +605,24 @@ def test_the_evals_cover_the_depth_argument():
         "/explore-pr 262 --depth",
         "/explore-pr 343 --depth deep",
     } <= prompts
+
+
+def test_the_delivery_is_asked_about_only_when_there_is_a_choice():
+    delivery = flowed(step(3).split("- **Delivery**:")[1])
+
+    assert "Ask only if you can publish an artifact" in delivery
+    assert "otherwise say it will be the file" in delivery
+
+
+def test_the_evals_expect_the_delivery_question_only_with_a_choice():
+    texts = {
+        each["id"]: [assertion["text"] for assertion in each["assertions"]]
+        for each in json.loads(document("evals/evals.json"))["evals"]
+    }
+
+    for case in (15, 16):
+        assert (
+            "asks about delivery when an artifact can be published, and "
+            "otherwise states that it will be a standalone file"
+        ) in texts[case]
+    assert not any("custom views and delivery" in each for each in texts[2])

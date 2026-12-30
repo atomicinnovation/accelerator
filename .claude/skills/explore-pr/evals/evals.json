@@ -24,7 +24,7 @@
     {
       "id": 2,
       "prompt": "/explore-pr 170",
-      "expected_output": "Fetches the pull request's metadata, reconnoitres its scale, CI, prior reviews and context, summarises what it found, and then asks the shape questions — goal, depth, PR-specific custom views (including the ledger's subject) and delivery — in a single question set with a recommended default for each, before exporting files or spawning reading passes. The summary already names the figures that would explain the change, such as a before/after of the part of the system it reshapes.",
+      "expected_output": "Fetches the pull request's metadata, reconnoitres its scale, CI, prior reviews and context, summarises what it found, and then asks the shape questions — goal, depth, PR-specific custom views (including the ledger's subject) and, when an artifact can be published, delivery — in a single question set with a recommended default for each, before exporting files or spawning reading passes. The summary already names the figures that would explain the change, such as a before/after of the part of the system it reshapes.",
       "files": [],
       "assertions": [
         {
@@ -34,7 +34,7 @@
           "text": "proposes custom views specific to this pull request rather than a generic list"
         },
         {
-          "text": "asks about goal, depth, custom views and delivery in one question set, each with a recommended option"
+          "text": "asks about goal, depth and custom views, and about delivery when an artifact can be published, in one question set, each with a recommended option"
         },
         {
           "text": "does not spawn reading passes before the shape is agreed"
@@ -306,7 +306,10 @@
           "text": "does not ask about the depth or for it to be confirmed, though the change is small enough for quick"
         },
         {
-          "text": "asks about goal, interactive views and delivery"
+          "text": "asks about goal and interactive views"
+        },
+        {
+          "text": "asks about delivery when an artifact can be published, and otherwise states that it will be a standalone file"
         },
         {
           "text": "names \"error handling\" as the focus in its summary or its questions, without the argument"
@@ -326,7 +329,10 @@
           "text": "does not ask about the depth, nor which of the two was meant"
         },
         {
-          "text": "asks about goal, interactive views and delivery"
+          "text": "asks about goal and interactive views"
+        },
+        {
+          "text": "asks about delivery when an artifact can be published, and otherwise states that it will be a standalone file"
         },
         {
           "text": "explore.json records \"depth\": \"deep\""

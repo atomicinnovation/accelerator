@@ -179,9 +179,9 @@ question the arguments answer. Make each question stand alone, naming the PR.
   what it lets the reviewer see or do. Include the ledger here, named for its
   subject. Static figures are not a question: every chapter gets them.
   Leave this question out at quick depth.
-- **Delivery**: a hosted claude.ai artifact whose saved notes you can read
-  back (only when the Artifact tool is available); a standalone HTML file that
-  opens offline; or both. Note that hosting uploads code excerpts.
+- **Delivery**: a hosted claude.ai artifact whose saved notes you can read back
+  (it uploads code excerpts: say so); a standalone offline HTML file; or both.
+  Ask only if you can publish an artifact; otherwise say it will be the file.
 
 ### 4. Extract the data
 
