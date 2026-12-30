@@ -5,14 +5,14 @@ title: "Pass the Grouping Task into the Runner Speed Calibration Implementation 
 date: "2026-12-30T06:34:32+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1100"
 parent: "work-item:PP-1100"
 derived_from: ["codebase-research:2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration"]
 tags: ["build-system", "ci", "measurement"]
 revision: "e1c35400590f201b96613bb72ed149f3d37f6820"
 repository: "accelerator"
-last_updated: "2026-12-30T08:11:37+00:00"
+last_updated: "2026-12-30T08:46:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
