@@ -74,6 +74,13 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
     steps: []
+  unit-mac-vm:
+    name: Run unit tests (Mac VM)
+    runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+    steps: []
+  other-mac-vm:
+    runs-on: accelerator-mac-vm-${{ github.sha }}-unit
+    steps: []
   self-hosted:
     runs-on: self-hosted
     steps: []
@@ -258,3 +265,16 @@ def test_an_instance_the_job_lacks_has_no_labels(jobs):
 def test_an_os_is_read_as_before_from_a_runs_on_with_no_labels(jobs):
     with pytest.raises(UnreadableRunnerOsError, match="'by-runner-axis'"):
         jobs["by-runner-axis"].os_of("by-runner-axis (ubuntu-latest)")
+
+
+def test_only_the_known_form_of_the_mac_vm_label_is_a_mac_vm_job(jobs):
+    assert [key for key, job in jobs.items() if job.runs_in_a_mac_vm] == [
+        "unit-mac-vm"
+    ]
+
+
+def test_any_other_expression_in_the_mac_vm_label_is_still_refused(jobs):
+    with pytest.raises(UnresolvableRunnerLabelsError, match=r"github\.sha"):
+        jobs["other-mac-vm"].labels_of("other-mac-vm")
+    with pytest.raises(UnreadableRunnerOsError, match="'other-mac-vm'"):
+        jobs["other-mac-vm"].os_of("other-mac-vm")

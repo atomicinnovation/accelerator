@@ -15,6 +15,7 @@ from tasks.shared.ci_timing.workflow import (
     WorkflowJob,
     WorkflowStep,
 )
+from tasks.shared.mac_vm_label import MAC_VM_LABEL_PREFIX, asks_for_a_mac_vm
 
 _MATRIX_OS = re.compile(r"^\$\{\{\s*matrix\.os\s*\}\}$")
 _MATRIX_OS_SUBSTITUTED = re.compile(
@@ -22,6 +23,16 @@ _MATRIX_OS_SUBSTITUTED = re.compile(
     r"'(?P<substitute>[^']+)'\s*\|\|\s*matrix\.os\s*\}\}$"
 )
 _EXPRESSION = "${{"
+_MAC_VM_LABEL_OF_THE_RUN = re.compile(
+    rf"^{re.escape(MAC_VM_LABEL_PREFIX)}"
+    r"\$\{\{\s*github\.run_id\s*\}\}-[a-z0-9-]+$"
+)
+
+
+def _is_a_mac_vm_label(label: str) -> bool:
+    if _EXPRESSION in label:
+        return _MAC_VM_LABEL_OF_THE_RUN.match(label) is not None
+    return asks_for_a_mac_vm((label,))
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +56,13 @@ class WorkflowJobSpec:
     @property
     def instance_names(self) -> tuple[str, ...]:
         return tuple(instance.name for instance in self.instances)
+
+    @property
+    def runs_in_a_mac_vm(self) -> bool:
+        labels = (
+            (self.runs_on,) if isinstance(self.runs_on, str) else self.runs_on
+        )
+        return any(_is_a_mac_vm_label(str(label)) for label in labels)
 
     def os_of(self, instance: str) -> OperatingSystem:
         combination = self._combination_of(instance)
