@@ -848,3 +848,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   the newest. `uv lock --upgrade-package '<name>==<version>'` locks the floor.
 - **Cost**: a longer command, with the version typed twice.
 - **Enforced at**: `tasks/README.md` — `uv lock --upgrade-package '<name>==<version>'`
+
+### D6: Read requirements and versions with a narrow parser of our own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - declare `packaging` as a dependency and use its parsers
+  - use `packaging` undeclared, as `pytest` happens to install it
+- **Why**: only the convention's two shapes need reading, and anything else is
+  a departure from it, so an unknown shape can fail closed without a general
+  parser.
+- **Cost**: a requirement with an extra or a marker is refused until the
+  parser learns it, and versions compare for equality only.
+- **Enforced at**: `tasks/shared/python_requirements.py` — `class UnrecognisedRequirement:`
+- **Pinned by**: `tests/unit/tasks/shared/test_python_requirements.py::test_any_other_requirement_is_unrecognised`
