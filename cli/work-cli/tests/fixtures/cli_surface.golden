@@ -212,17 +212,22 @@ Options:
                                   this part
           
           `tick`, `untick` and `move` may each be left out; `move` needs both of
-          its keys. An item already in the wanted state is left as it is. A
-          refusal changes nothing and names its cause; one that begins with an
-          `E_` code names its remedy too (see `exit_codes`). Cannot be used with
-          `--push`: push the work item afterwards.
+          its keys. An item named by `number` or `matching` that is already in the
+          wanted state is left as it is. Cannot be used with `--push`: push the
+          work item afterwards.
+          
+          A refusal changes nothing, names its cause and, after `Error: E_…`, its
+          remedy. It exits 2 when the request itself is at fault, 4 when a person
+          has to look at the work items before the next attempt, and 1 otherwise.
           
           A moved item goes with its box and every line it holds after the last
           item of the section that `to` names, which must exist. `path` is an
           existing work item, and a relative one starts at the working directory.
           A failed move is undone. If it is cut short or cannot be undone, an item
           can be left in both files, but the move never takes it from both; the
-          message, or that of the next attempt, says what each file holds.
+          message, or that of the next attempt, says what each file holds. A move
+          also stops when it finds that another program has saved either file since
+          it began, and keeps that save.
           
           Neither file may be named by a symbolic link to it. A link to its
           directory is followed.
