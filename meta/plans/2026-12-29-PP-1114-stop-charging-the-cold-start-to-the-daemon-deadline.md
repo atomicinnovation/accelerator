@@ -179,15 +179,15 @@ or `from "node:test"` (so a multi-line import is caught too) and any
 
 #### Automated Verification:
 
-- [ ] The new cases fail first, then pass:
+- [x] The new cases fail first, then pass:
       `mise run test:unit:tasks --filter "design_automation_declarations"`
-- [ ] `mise run test:unit:tasks`
-- [ ] `mise run test:integration:design-automation`
-- [ ] `mise run check`
+- [x] `mise run test:unit:tasks`
+- [x] `mise run test:integration:design-automation`
+- [x] `mise run check`
 
 #### Manual Verification:
 
-- [ ] Adding `import { test } from 'node:test';` to `test-run.js` makes the
+- [x] Adding `import { test } from 'node:test';` to `test-run.js` makes the
       lane refuse it, naming the file.
 
 ---
@@ -618,3 +618,46 @@ Questions passed back while planning:
   count as floors.
 - 2026-12-30: the coordinator decided that PP-1114 does not block PP-1022,
   which needs only prereleases and has no macOS experiment left.
+
+### D1: Refuse an unsupervised runtime suite by reading its source
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: have `daemonTest` record what it declared and compare
+  that with the TAP the lane reads
+- **Why**: a source guard refuses the suite before any browser starts, and
+  sits beside the bare-return guard, which works the same way.
+- **Cost**: a suite that reaches `node:test` through another module it
+  imports is not caught.
+- **Enforced at**:
+  - `tasks/test/design_automation.py` — `def refuse_unsupervised_runtime_suite(name: str, source: str) -> None:`
+  - `tasks/test/integration.py` — `refuse_unsupervised_runtime_suite(suite.name, source)`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_declarations.py::test_the_runtime_lane_refuses_an_unsupervised_suite_before_running_any`
+
+### D2: Refuse any quoted `node:test`, not only a `from 'node:test'`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: match only `from 'node:test'`, as the plan described
+- **Why**: `await import('node:test')` and `require('node:test')` declare
+  unsupervised tests just as well.
+- **Cost**: a runtime suite cannot hold the string `'node:test'` for any
+  other purpose.
+- **Enforced at**: `tasks/test/design_automation.py` — `"node:test": re.compile(`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_declarations.py::test_a_runtime_suite_that_reaches_node_test_itself_is_refused`
+
+### D3: Recognise strings while stripping comments
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: strip `//` and `/* */` wherever they appear
+- **Why**: the runtime suites hold URLs; a `//` inside a string would hide
+  the rest of its line from the guard, and a `/*` everything up to the next
+  `*/`.
+- **Cost**: regular expression literals are not recognised, so a quote or
+  `//` inside one is read as the start of a string or comment.
+- **Enforced at**: `tasks/test/design_automation.py` — `_STRING_OR_COMMENT = re.compile(`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_declarations.py::test_a_runtime_suite_that_reaches_node_test_itself_is_refused`
