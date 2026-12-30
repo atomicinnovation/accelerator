@@ -1913,7 +1913,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a deferral takes several writes, and the item stays open until the
   running step has returned.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Hold each item to defer: `run_state.py set <run dir> items/<key>/on_hold`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Hold the items: `run_state.py set <run dir> items/<key>/on_hold <reason>`.`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `7. Unset the deferred item's `on_hold`. An interruption before this repeats the`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_deferral_names_the_command_that_records_it`
 
@@ -1959,3 +1959,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   work-item skill moves a criterion to another item yet.
 - **Cost**: the parent's work-item status is not `done` when it lands.
 - **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `**W10 and W11 with a follow-up item.** A criterion that a follow-up item was`
+
+### D37: Settle open obligations before a resumed run ticks
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on the tick, which prints a held item
+- **Why**: the tick shows neither an unrecorded split, an unanswered proposal,
+  nor a decision that is only in the journal, and each would be lost without a
+  message.
+- **Cost**: every resume, after a compaction too, reads all the records once.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `the "Open obligations" (below), before you resume an agent, restart a watch or`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `settled or deferred by the user, and no obligation is open ("Open obligations",`
+
+### D38: Hold the stacked items before the item they are stacked on
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: hold the item to defer first, as the plan's order has it
+- **Why**: an interruption between the two would go on with the deferral while a
+  stacked item is free, and it could land the deferred commits.
+- **Cost**: the item to defer is held a few writes later; its journal entry
+  covers the gap.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `through another, with the reason `unstacking`. Last the items to defer, with`

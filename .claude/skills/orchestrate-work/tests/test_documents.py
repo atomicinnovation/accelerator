@@ -8,6 +8,7 @@ COORDINATOR = SKILL / "SKILL.md"
 GLOSSARY = SKILL / "reference" / "glossary.md"
 SCHEDULING = SKILL / "reference" / "scheduling.md"
 BRIEFS = SKILL / "reference" / "briefs.md"
+HAND_OVER_TEMPLATE = SKILL / "templates" / "hand-over.md"
 INVOLVEMENT_LEVELS = SKILL / "reference" / "involvement-levels.md"
 SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
 SKILLS = SKILL.parent
@@ -194,6 +195,12 @@ def test_the_long_wait_names_the_command_that_blocks_the_follow_up():
 def test_the_coordinator_knows_the_line_for_an_item_on_hold():
     assert "`held <key> <reason>`" in passage(
         COORDINATOR, "## 3. The tick loop", NEXT_HEADING
+    )
+
+
+def test_a_hand_over_passes_on_the_items_the_run_added():
+    assert "must finish every added item" in passage(
+        HAND_OVER_TEMPLATE, "## Items added during the run", NEXT_HEADING
     )
 
 

@@ -22,7 +22,8 @@ Read only these, in this order:
 
 1. `run_state.py runs .accelerator/state/orchestration` to find the run,
    if the user did not name it.
-2. The latest hand-over file in the run directory, if one exists.
+2. The latest hand-over file in the run directory, if one exists. Its list of
+   added items says what this session must still finish.
 3. The tail of the decision journal (its last five entries).
 4. `run_state.py get <run dir> settings`, `run_state.py get <run dir>
    journal` and `render_progress.py <run dir>`.
@@ -30,9 +31,10 @@ Read only these, in this order:
    --session ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over weight.
 
 Do not re-read step reports, logs or the conversation. After a restart or
-a hand-over, every subagent and watch of the old session is gone. Before the
-first tick, go by each item's status and `next`; the first rule that fits
-applies:
+a hand-over, every subagent and watch of the old session is gone. First settle
+the "Open obligations" (below), before you resume an agent, restart a watch or
+tick. Then, still before the first tick, go by the status and `next` of each
+item that is not on hold; the first rule that fits applies:
 
 - **`running` at `W13` or `W14`**: it has merged. Set it back to `landed`
   and tick.
@@ -56,6 +58,41 @@ session still lists, so that no item has two agents and no pull request
 two watches. Check the journal workspace through the
 session's VCS: entries committed but not on the journal PR are published
 at the next report.
+
+## Open obligations
+
+After a restart, a compaction or a hand-over, and again before the run is
+closed, read `run_state.py get <run dir> items` once, settled items included.
+
+First compare the journal's entries since the last hand-over with the records.
+The latest entry about an item counts.
+
+- Record an agreed item that has no record, except a split-off item whose parent
+  is still at `W2`: it is recorded when that step returns.
+- For an item deferred there and still open here, start at step 3 of "Deferring
+  an item" (`scheduling.md`), once the item has been created. A settled item is
+  never deferred.
+
+Then settle what the records hold:
+
+- **`split_off`**: record the items in that folder, and unset the field, as
+  "Adding an item" (`scheduling.md`) says. A follow-up's wait goes into the
+  register first, if it is not there. While the parent is still `running` at
+  `W2`, leave this until that step returns.
+- **`proposals`**: put each to the user again, unless the journal already holds
+  the answer.
+- **`on_hold`**: go on with the deferral or the unstacking at step 4 of
+  "Deferring an item". If `needs_user` holds a question of your own, put it to
+  the user again first. Never restart the watch of a held item: set one that was
+  `running` at `L7` `ready` instead. When a held item is `running` and its agent
+  is gone, an item to defer needs no new agent: its step counts as returned. An
+  item to unstack gets its resume agent now, and is unstacked when that returns.
+- **`needs_user`** on an item that is neither `needs-user`, `paused` nor
+  deferred: the question was not answered. Ask it.
+
+**A deferred item's file.** When its workspace, or a `split-off/` folder in the
+run directory, holds the only copy of the file, name that place to the user when
+the run closes. Tell them to keep it until the file is on the default branch.
 
 ## When a subagent stops
 
@@ -92,7 +129,8 @@ session resets the weight.
 
 1. Wait for the subagents running now to return, or note their agent ids.
 2. Write `<run dir>/hand-over-<filename stamp>.md` from
-   `{skill dir}/templates/hand-over.md`.
+   `{skill dir}/templates/hand-over.md`. Fill "Items added during the run" from
+   the `added:` line of the report and the deferrals in the journal.
 3. Record the hand-over in the events log and the decision journal, then
    merge the journal PR (`journal-pr.md`), so the next session starts
    from a journal on the default branch.

@@ -53,7 +53,8 @@ written; do not coin a synonym.
   each long discussion or decision round with the user.
 - **Hand-over** — a file the coordinator writes to the run directory before
   a fresh coordinator session takes over, so the run continues without the
-  old conversation. Deliberate hand-overs happen only at quiet moments; a
+  old conversation. It passes on the obligation to finish every added item,
+  and does not end it. Deliberate hand-overs happen only at quiet moments; a
   compaction is an automatic hand-over to the same session.
 
 ## Settings agreed with the user
@@ -134,6 +135,12 @@ written; do not coin a synonym.
   `held <key> <reason>` instead. No agent is started on a held item except by
   the deferral itself. An answer to one of its questions is written to the
   answers file, and acted on when the hold ends.
+- **Open obligation** — something the user agreed or was asked that is not
+  finished yet. Four fields of an item's record hold one: `split_off` (items
+  split off it that have no record yet), `proposals` (proposed items the user
+  has not decided on), `on_hold`, and `needs_user` on an item that is neither
+  `needs-user`, `paused` nor deferred. A run whose flow state is **finished** is
+  not closed while one is open.
 - **Item workspace** — the isolated working copy (worktree or VCS
   workspace) an item works in, made from the latest default branch. It is
   named after the record key, with the run id in front when the key is

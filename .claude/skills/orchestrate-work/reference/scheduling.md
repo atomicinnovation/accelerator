@@ -234,16 +234,18 @@ a compaction they are the only sign that you asked.
    the reason, what is left open, what they decided about each dependent, and
    where the item's file is: its workspace, or a `split-off/` folder in the run
    directory. Whatever holds the only copy of the file is kept.
-3. Hold each item to defer: `run_state.py set <run dir> items/<key>/on_hold
-   deferral`. Hold each item that stays and is stacked on one, directly or
-   through another, with the reason `unstacking`.
+3. Hold the items: `run_state.py set <run dir> items/<key>/on_hold <reason>`.
+   First each item that stays and is stacked on one to defer, directly or
+   through another, with the reason `unstacking`. Last the items to defer, with
+   the reason `deferral`, so that an interruption never leaves one of the others
+   free to land the deferred commits.
 4. Stop the watch of a held item, if one runs: it could still merge the pull
    request. Let a running step of a held item return. For an item to defer, do
    not act on the result: name any open question in a journal entry. If its pull
    request has merged after all, it is landed, not deferred. Set its `next` to
    `W13` (or `W14`) and then its status to `landed`, say so in a new journal
-   entry, unset its `on_hold` and those with the reason `unstacking`, and stop
-   here. If dependents were to be deferred with it, ask whether that still
+   entry, unset the holds with the reason `unstacking` and then its own, and
+   stop here. If dependents were to be deferred with it, ask whether that still
    stands, and keep their hold until the user answers.
 5. Record the deferral with `run_state.py set <run dir> items/<key>/status
    deferred`, and unset `needs_user`. Leave the wait, the workspace and any open

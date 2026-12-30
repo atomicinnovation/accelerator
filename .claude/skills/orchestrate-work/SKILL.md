@@ -159,8 +159,9 @@ One tick:
 5. Report if the cadence says so (section 6).
 6. On `hand-over-due`, or at another quiet moment that calls for one, hand
    over (section 8).
-7. If nothing is running and nothing was dispatched, the run is halted or
-   finished: report, and wait for the user or for a watch.
+7. If nothing is running and nothing was dispatched, the run is halted, or
+   finished when every item is settled or deferred: report, and wait for the
+   user or for a watch, or finish the run.
 
 Tick again whenever a subagent returns, a watch prints, the user answers,
 or a wait's time arrives. Between ticks do nothing; an update alone never
@@ -334,13 +335,16 @@ finishes, or when a tick prints `hand-over-due`. The hand-over template is
 
 ## Finishing the run
 
-When the flow state is finished: render the final report, repeat any warning
-about a draft's other copy (`scheduling.md`), append a closing entry to the
-decision journal (what landed, what was split off, what waits remain) and set
-its status to `closed`. Merge the journal PR (`journal-pr.md`), then remove the
-journal workspace. Tell the user where the journal is. Close the run with
+The run is finished only when every item in it, from the start or added, is
+settled or deferred by the user, and no obligation is open ("Open obligations",
+`recovery-and-hand-over.md`). Let any `W13` and `W14` still due return first.
+Then render the final report, repeat any warning about a draft's other copy
+(`scheduling.md`), append a closing entry to the decision journal (what landed,
+and each added item with its outcome or its deferral) and set its status to
+`closed`. Merge the journal PR (`journal-pr.md`), then remove the journal
+workspace. Tell the user where the journal is. Close the run with
 `run_state.py set {run dir} closed_at '"<now>"' --as coordinator`, so the
 compaction hook no longer resumes it. Leave the run directory in place; the
-user removes it.
+user removes it, but first name any only copy of a deferred item's file.
 
 !`accelerator config instructions orchestrate-work --fail-safe`

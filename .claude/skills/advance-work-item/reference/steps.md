@@ -120,5 +120,6 @@ them all, `needs-user`.
 the sync cannot resolve is passed back.
 
 **W14 Clean up.** Remove the item workspace through the session's VCS,
-unless a later step report, a follow-up item or an open wait cites a path
-in it; then say what cites it and leave it. Set the item's status `done`.
+unless a later step report, a follow-up item, a deferred item or an open wait
+cites a path in it; then say what cites it and leave it. Set the item's status
+`done`.
