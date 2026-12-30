@@ -2305,3 +2305,38 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
   `fn visible_text(part: &MarkdownEvent) -> &str {`
 - **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_heading_has_the_text_a_reader_sees`
+
+### D42: List a section by its reference also when it has no box
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse a section that is no checklist
+- **Why**: a caller learns in this way whether a section exists, and the target
+  of a move can be empty.
+- **Cost**: the output is then not a checklist, though the command is called so.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `let index = find(&sections, reference).map_err(|problem| {`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::one_section_is_listed_also_without_a_box_or_an_item`
+
+### D43: Answer a malformed reference as one that no section has
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a usage error, exit 2, for an empty text or a stray `/`
+- **Why**: the user needs the same help, the list of references that exist.
+- **Cost**: the message does not name the empty part.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `.map_err(|_| SectionProblem::NotFound {`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_section_that_is_not_there_is_met_with_the_references_that_are`
+
+### D44: Fit the remedy to the sections that a reference confuses
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one sentence for every case
+- **Why**: "use a full reference" is wrong when the full references are equal,
+  and "rename a heading" is needless when they are not.
+- **Cost**: three messages for one code.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `fn remedy_for(candidates: &[SectionCandidate]) -> &'static str {`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`

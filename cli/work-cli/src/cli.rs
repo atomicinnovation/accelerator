@@ -9,7 +9,7 @@ use clap::Parser;
 use clap::Subcommand;
 
 /// The `accelerator-work` command-line surface: work-item lifecycle
-/// primitives (`create`, `create-batch`, `show`, `criteria`, `resolve`,
+/// primitives (`create`, `create-batch`, `show`, `checklists`, `criteria`, `resolve`,
 /// `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility
 /// subcommands used by the skills that orchestrate them.
 #[derive(Parser)]
@@ -42,6 +42,33 @@ pub enum Command {
         /// whole file.
         #[arg(long)]
         field: Option<String>,
+    },
+    /// List the checklists of a work item as JSON: each section with check
+    /// boxes, its reference and its items. Read-only.
+    ///
+    /// Prints an array of `{"section": …, "headings": […], "items": […]}`
+    /// objects in the order of the file, and `[]` when no section has a check
+    /// box. A section is a heading, at any level, with the text under it up to
+    /// the next one. Nothing in a code fence, an HTML comment or a quotation
+    /// counts.
+    ///
+    /// `section` is the reference: the heading in kebab case, as in
+    /// `acceptance-criteria`, with the headings above it in front where several
+    /// have that name, as in `release/before-merge`. It is `null` for a section
+    /// that no reference names alone, until it has a heading with a name of its
+    /// own. `headings` has the texts of the headings, the outermost first.
+    ///
+    /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
+    /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
+    /// without a box of its own. A box in a nested list is part of the item
+    /// around it and has no entry.
+    Checklists {
+        /// The work-item file to read.
+        path: PathBuf,
+        /// List only the section with this reference, also when it has no
+        /// check box. A longer reference than needed is accepted.
+        #[arg(long, value_name = "REFERENCE")]
+        section: Option<String>,
     },
     /// List a work item's acceptance criteria as JSON, each with its number,
     /// text and box. Read-only.

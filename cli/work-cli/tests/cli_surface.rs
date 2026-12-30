@@ -13,6 +13,7 @@ const SUBCOMMANDS: &[&[&str]] = &[
     &["resolve"],
     &["template-hints"],
     &["show"],
+    &["checklists"],
     &["criteria"],
     &["diff"],
     &["create"],

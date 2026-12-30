@@ -19,6 +19,9 @@ use work_adapters::item_changes::FoundOnDisk;
 use work_adapters::item_changes::MoveFailure;
 use work_adapters::item_changes::Unrestored;
 
+use crate::checklists::contents_of;
+use crate::checklists::failed;
+use crate::checklists::unclosed_frontmatter;
 use crate::exit_codes;
 use crate::refusal::Refusal;
 
@@ -30,27 +33,12 @@ use crate::refusal::Refusal;
 /// A [`Refusal`] when the file cannot be read, its frontmatter never closes,
 /// or it has no Acceptance Criteria section.
 pub fn list(path: &Path) -> Result<String, Refusal> {
-    let content = std::fs::read_to_string(path).map_err(|error| {
-        failed(&format!("could not read {}: {error}", path.display()))
-    })?;
-    document::split(&content).map_err(|_| {
-        failed(&format!(
-            "YAML frontmatter opened but not closed in {}. Add a '---' line \
-             after the last frontmatter key.",
-            path.display()
-        ))
-    })?;
+    let content = contents_of(path)?;
+    document::split(&content).map_err(|_| unclosed_frontmatter(path))?;
     let section = MarkdownCriteria
         .read(&content)
         .ok_or_else(|| section_missing(path))?;
     Ok(as_json(&section.numbered()))
-}
-
-fn failed(cause: &str) -> Refusal {
-    Refusal {
-        message: format!("Error: {cause}"),
-        code: exit_codes::ERROR,
-    }
 }
 
 fn section_missing(item: &Path) -> Refusal {

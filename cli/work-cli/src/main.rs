@@ -4,6 +4,7 @@
 mod batch_journal;
 mod batch_manifest;
 mod bounded_roots;
+mod checklists;
 mod cli;
 mod config;
 mod corpus_trust;
@@ -210,8 +211,16 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
     }
 }
 
+fn run_checklists(path: &Path, section: Option<&str>) -> ExitCode {
+    print_listing(checklists::list(path, section))
+}
+
 fn run_criteria(path: &Path) -> ExitCode {
-    match criteria::list(path) {
+    print_listing(criteria::list(path))
+}
+
+fn print_listing(listing: Result<String, refusal::Refusal>) -> ExitCode {
+    match listing {
         Ok(listing) => {
             println!("{listing}");
             ExitCode::SUCCESS
@@ -498,6 +507,9 @@ fn main() -> ExitCode {
         Command::Resolve { input } => run_resolve(&input),
         Command::TemplateHints { field } => run_template_hints(&field),
         Command::Show { path, field } => run_show(&path, field.as_deref()),
+        Command::Checklists { path, section } => {
+            run_checklists(&path, section.as_deref())
+        }
         Command::Criteria { path } => run_criteria(&path),
         Command::Diff { local, remote } => run_diff(&local, &remote),
         Command::Create(args) => run_create(*args),

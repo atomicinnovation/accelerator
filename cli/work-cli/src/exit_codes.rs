@@ -168,6 +168,12 @@
 //!   configured, as for `work promote`. Finishing a run, applying a
 //!   preview and discarding never select one.
 //!
+//! `work checklists --section` exits `1`, changing nothing, with
+//! `E_SECTION_NOT_FOUND` for a reference that no section has, listing those the
+//! item has, or `E_SECTION_AMBIGUOUS` for one that fits several, listing the
+//! full reference and the line of each. An item without a check box is no
+//! refusal: the listing is `[]`.
+//!
 //! `work criteria` exits `1` with `E_CRITERIA_SECTION_MISSING` for an item
 //! without an `## Acceptance Criteria` section. `work update --criteria`
 //! prints `Error: <code>: <what>. <remedy>` for the refusals below, changing
@@ -211,8 +217,8 @@
 //! `E_WORK_KEY_REQUIRED`. `list` reads the scheme without requiring a key, so
 //! it never gives `E_WORK_KEY_REQUIRED`, and `id canonicalise` maps them to
 //! its own `E_PATTERN*` codes. Commands that never read the scheme (`show`,
-//! `criteria`, `diff`, `update`, `template-hints`, `link-external-id`) do not
-//! refuse.
+//! `checklists`, `criteria`, `diff`, `update`, `template-hints`,
+//! `link-external-id`) do not refuse.
 //!
 //! `work sync`, `work promote`, `work create`, `work create-batch`,
 //! `work id next`, `work id check` and `work update --push` hold the
