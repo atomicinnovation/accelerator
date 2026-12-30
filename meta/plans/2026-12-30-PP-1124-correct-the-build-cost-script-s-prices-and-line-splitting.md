@@ -552,3 +552,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a transcript in an older format, without lifetimes, cannot be costed.
 - **Enforced at**: `.claude/skills/explore-pr/scripts/build_cost.py` — `if turn.cache_write != cache_writes:`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_build_cost.py::test_cache_writes_of_unknown_lifetime_are_named_and_the_script_exits_2`
+
+### D3: Compare two cost reports only when their price dates are equal
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - compare the prices themselves
+  - warn and compare anyway
+- **Why**: a ratio of costs at different prices measures the prices as well as
+  the passes, and one date stands for the whole set of prices.
+- **Cost**: a report saved without a date must be produced again, even if its
+  prices happen to match.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/compare_passes.py` — `if None in dates.values() or len(set(dates.values())) > 1:`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_compare_passes.py::test_costs_at_different_or_undated_prices_are_refused_before_any_work`

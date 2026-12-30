@@ -289,12 +289,17 @@ def test_scores_are_joined_to_the_key_to_count_inaccurate_notes(
     assert counted["treatment"]["beyondTheCode"] == 10
 
 
-def cost_report(*agents):
+PRICES_READ_ON = "2026-12-30"
+
+
+def cost_report(*agents, read_on=PRICES_READ_ON):
+    prices = {"prices": {"readOn": read_on}} if read_on else {}
     return {
+        **prices,
         "agents": [
             {"name": name, "role": role, "pass": pass_id, "dollars": dollars}
             for name, role, pass_id, dollars in agents
-        ]
+        ],
     }
 
 
@@ -424,6 +429,73 @@ def test_the_command_takes_scores_and_costs_for_the_verdict(
     report = json.loads(capsys.readouterr().out)
     assert status == 0
     assert report["verdict"]["holds"] is True
+
+
+@pytest.mark.parametrize(
+    ("treatment_date", "control_date", "described"),
+    [
+        (
+            "2026-12-30",
+            "2026-12-06",
+            (
+                "the treatment's prices were read on 2026-12-30",
+                "the control's prices were read on 2026-12-06",
+            ),
+        ),
+        (
+            "2026-12-30",
+            None,
+            (
+                "the treatment's prices were read on 2026-12-30",
+                "the control's report has no price date",
+            ),
+        ),
+        (
+            None,
+            None,
+            (
+                "the treatment's report has no price date",
+                "the control's report has no price date",
+            ),
+        ),
+    ],
+)
+def test_costs_at_different_or_undated_prices_are_refused_before_any_work(
+    tmp_path, compare, capsys, treatment_date, control_date, described
+):
+    treatment = deck(tmp_path / "treatment", one_per_line())
+    control = deck(tmp_path / "control", one_per_line())
+    sample_dir = tmp_path / "sample"
+    costs = []
+    for name, read_on in (
+        ("treatment", treatment_date),
+        ("control", control_date),
+    ):
+        cost = tmp_path / f"{name}-cost.json"
+        cost.write_text(
+            json.dumps(cost_report(("t", "tests", "a", 3.0), read_on=read_on))
+        )
+        costs.append(str(cost))
+
+    status = compare.main(
+        [
+            str(treatment),
+            str(control),
+            "--chapters",
+            "engine",
+            "--sample",
+            str(sample_dir),
+            "--cost",
+            *costs,
+        ]
+    )
+
+    printed = capsys.readouterr()
+    assert status == 2
+    assert printed.out == ""
+    for part in ("compare_passes.py: ", *described, "Run build_cost.py again"):
+        assert part in printed.err
+    assert not sample_dir.exists()
 
 
 def test_the_sample_shows_what_a_passages_lines_removed_beside_what_they_added(
