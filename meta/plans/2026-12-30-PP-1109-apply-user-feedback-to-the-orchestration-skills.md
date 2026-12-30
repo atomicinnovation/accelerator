@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T03:57:24+00:00"
+last_updated: "2026-12-30T04:12:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1233,19 +1233,19 @@ the default branch.
 
 #### Automated Verification
 
-- [ ] The document tests were seen to fail on the old text, then pass
-- [ ] The three check commands pass, with `OW` below 20,000 bytes
+- [x] The document tests were seen to fail on the old text, then pass
+- [x] The three check commands pass, with `OW` below 20,000 bytes
 
 #### Manual Verification
 
-- [ ] Follow a follow-up item through the text from `W2` to `done`, once with
+- [x] Follow a follow-up item through the text from `W2` to `done`, once with
       "wait" and once with "defer": each step names who acts and with which
       command, and none needs a file the coordinator may not read
-- [ ] Follow a deferral through the text for an item at each status, with and
+- [x] Follow a deferral through the text for an item at each status, with and
       without a stacked dependent, and with an interruption after each write:
       the item is never merged, and the deferral is never lost
-- [ ] No passage closes a run with an item that is neither settled nor deferred
-- [ ] The parent is settled in the run in both cases
+- [x] No passage closes a run with an item that is neither settled nor deferred
+- [x] The parent is settled in the run in both cases
 
 ---
 
