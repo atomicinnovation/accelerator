@@ -2,10 +2,12 @@
 //! addresses.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
+use std::future::poll_fn;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::os::fd::{AsRawFd, RawFd};
 use std::ptr;
+use std::task::{Context, Poll};
 
 use tokio::io::unix::AsyncFd;
 use tokio::io::Interest;
@@ -13,7 +15,8 @@ use tokio::io::Interest;
 use super::answers::{Answer, Answers, Family, LookupFailure};
 
 const ANY_INTERFACE: u32 = 0;
-const IPV4_AND_IPV6: u32 = 0x1 | 0x2;
+const IPV4: u32 = 0x1;
+const IPV6: u32 = 0x2;
 
 const MORE_COMING: u32 = 0x1;
 const ADDED: u32 = 0x2;
@@ -55,40 +58,83 @@ extern "C" {
     fn DNSServiceRefDeallocate(service: *mut Service);
 }
 
-pub struct Daemon(AsyncFd<Query>);
+/// One query for each family, because `dns_sd` leaves everything but the error
+/// undefined when it reports an absent record. Only the query it answers says
+/// which family is absent.
+pub struct Daemon([AsyncFd<Query>; 2]);
 
 impl Daemon {
     /// Must run on a runtime with a reactor.
     pub fn ask(host: &CStr) -> Result<Self, LookupFailure> {
-        let query = Query::start(host)?;
+        Ok(Self([
+            Self::ask_for(Family::Ipv6, host)?,
+            Self::ask_for(Family::Ipv4, host)?,
+        ]))
+    }
+
+    fn ask_for(
+        family: Family,
+        host: &CStr,
+    ) -> Result<AsyncFd<Query>, LookupFailure> {
+        let query = Query::start(family, host)?;
         // SAFETY: the descriptor is the service's own socket. `dns_sd` keeps
         // it open and unchanged until the service is deallocated, even after
         // the daemon has gone. Only dropping the query deallocates it, and
         // `AsyncFd` owns the query and deregisters before dropping it.
         unsafe { AsyncFd::register_with_interest(query, Interest::READABLE) }
-            .map(Self)
             .map_err(|error| LookupFailure::unavailable(&error))
+    }
+
+    /// The answers first, then on every later call the fault that followed
+    /// them.
+    fn take_batch(&mut self) -> Option<Result<Vec<Answer>, LookupFailure>> {
+        let mut inboxes =
+            self.0.each_mut().map(|query| query.get_mut().inbox());
+        let answers: Vec<_> = inboxes
+            .iter_mut()
+            .flat_map(|inbox| inbox.answers.drain(..))
+            .collect();
+        if !answers.is_empty() {
+            return Some(Ok(answers));
+        }
+        inboxes
+            .iter()
+            .find_map(|inbox| inbox.fault.as_ref())
+            .map(|fault| Err(fault.to_failure()))
+    }
+
+    fn poll_next_batch(
+        &mut self,
+        context: &mut Context<'_>,
+    ) -> Poll<Result<Vec<Answer>, LookupFailure>> {
+        loop {
+            if let Some(batch) = self.take_batch() {
+                return Poll::Ready(batch);
+            }
+            let mut asleep = true;
+            for query in &mut self.0 {
+                if let Poll::Ready(ready) = query.poll_read_ready_mut(context) {
+                    let mut ready = ready
+                        .map_err(|error| LookupFailure::unavailable(&error))?;
+                    ready.get_inner_mut().read_answers();
+                    ready.clear_ready();
+                    asleep = false;
+                }
+            }
+            if asleep {
+                return Poll::Pending;
+            }
+        }
     }
 }
 
 impl Answers for Daemon {
     async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
-        loop {
-            if let Some(batch) = self.0.get_mut().inbox().take_batch() {
-                return batch;
-            }
-            let mut ready = self
-                .0
-                .readable_mut()
-                .await
-                .map_err(|error| LookupFailure::unavailable(&error))?;
-            ready.get_inner_mut().read_answers();
-            ready.clear_ready();
-        }
+        poll_fn(|context| self.poll_next_batch(context)).await
     }
 }
 
-/// One lookup in progress. It alone owns both pointers.
+/// The search for one family's addresses. It alone owns both pointers.
 struct Query {
     service: *mut Service,
     inbox: *mut Inbox,
@@ -101,19 +147,25 @@ struct Query {
 unsafe impl Send for Query {}
 
 impl Query {
-    fn start(host: &CStr) -> Result<Self, LookupFailure> {
-        let inbox = Box::into_raw(Box::<Inbox>::default());
+    fn start(family: Family, host: &CStr) -> Result<Self, LookupFailure> {
+        let protocol = match family {
+            Family::Ipv4 => IPV4,
+            Family::Ipv6 => IPV6,
+        };
+        let inbox = Box::into_raw(Box::new(Inbox::of(family)));
         let mut service = ptr::null_mut();
         // SAFETY: `service` is writable and `host` is NUL-terminated, both for
         // the length of the call. `deliver` has the signature the header
         // declares. It is given `inbox`, which outlives the service: `drop`
-        // frees it only after deallocating the service.
+        // frees it only after deallocating the service. The header describes
+        // the context as "the context pointer that was passed to the callout",
+        // which this takes to hold beside an error too.
         let code = unsafe {
             DNSServiceGetAddrInfo(
                 &raw mut service,
                 RETURN_INTERMEDIATES,
                 ANY_INTERFACE,
-                IPV4_AND_IPV6,
+                protocol,
                 host.as_ptr(),
                 deliver,
                 inbox.cast(),
@@ -200,25 +252,36 @@ impl Drop for Query {
 }
 
 /// What the callback has delivered and the lookup has not yet taken.
-#[derive(Default)]
 struct Inbox {
+    family: Family,
     answers: Vec<Answer>,
     fault: Option<Fault>,
 }
 
 impl Inbox {
-    /// The answers first, then on every later call the fault that followed
-    /// them.
-    fn take_batch(&mut self) -> Option<Result<Vec<Answer>, LookupFailure>> {
-        if !self.answers.is_empty() {
-            return Some(Ok(std::mem::take(&mut self.answers)));
+    const fn of(family: Family) -> Self {
+        Self {
+            family,
+            answers: Vec::new(),
+            fault: None,
         }
-        self.fault.as_ref().map(|fault| Err(fault.to_failure()))
+    }
+
+    fn record(&mut self, address: SocketAddr, flags: u32) {
+        self.answers.push(if flags & ADDED != 0 {
+            Answer::Address(address)
+        } else {
+            Answer::Withdrawn(address)
+        });
+        if flags & MORE_COMING != 0 {
+            self.answers.push(Answer::MorePromised(self.family));
+        }
     }
 }
 
 enum Fault {
     Daemon(i32),
+    UnreadableAddress,
     Socket(io::Error),
 }
 
@@ -228,6 +291,9 @@ impl Fault {
             Self::Daemon(code) => {
                 LookupFailure::unavailable(&format_args!("dns_sd error {code}"))
             }
+            Self::UnreadableAddress => LookupFailure::unavailable(
+                &"dns_sd gave an address that could not be read",
+            ),
             Self::Socket(error) => LookupFailure::unavailable(error),
         }
     }
@@ -238,8 +304,8 @@ impl Fault {
 /// # Safety
 ///
 /// `context` is a live [`Inbox`] that nothing else refers to during the call.
-/// With no error, or with [`NO_SUCH_RECORD`], `address` is as
-/// [`socket_address`] requires; `dns_sd` leaves it undefined otherwise.
+/// With no error, `address` is as [`socket_address`] requires. Beside any
+/// error it may be anything.
 unsafe extern "C" fn deliver(
     _service: *mut Service,
     flags: u32,
@@ -252,30 +318,23 @@ unsafe extern "C" fn deliver(
 ) {
     // SAFETY: the caller guarantees a live inbox with no other reference.
     let inbox = unsafe { &mut *context.cast::<Inbox>() };
-    let address = match error {
-        // SAFETY: these are the codes for which the caller guarantees what
-        // `socket_address` requires.
-        NO_ERROR | NO_SUCH_RECORD => unsafe { socket_address(address) },
-        _ => None,
-    };
-    match (error, address) {
-        (NO_ERROR, Some(address)) if flags & ADDED != 0 => {
-            inbox.answers.push(Answer::Address(address));
+    match error {
+        NO_ERROR => {
+            // SAFETY: there is no error, so the caller guarantees what
+            // `socket_address` requires.
+            match unsafe { socket_address(address) } {
+                Some(address) => inbox.record(address, flags),
+                None => {
+                    inbox.fault.get_or_insert(Fault::UnreadableAddress);
+                }
+            }
         }
-        (NO_ERROR, Some(address)) => {
-            inbox.answers.push(Answer::Withdrawn(address));
+        NO_SUCH_RECORD => {
+            inbox.answers.push(Answer::NoAddress(inbox.family));
         }
-        (NO_SUCH_RECORD, Some(address)) => {
-            inbox.answers.push(Answer::NoAddress(Family::of(address)));
-        }
-        (code, _) => {
+        code => {
             inbox.fault.get_or_insert(Fault::Daemon(code));
         }
-    }
-    if let (Some(address), true) = (address, flags & MORE_COMING != 0) {
-        inbox
-            .answers
-            .push(Answer::MorePromised(Family::of(address)));
     }
 }
 
@@ -337,6 +396,7 @@ mod tests {
     const SERVICE_NOT_RUNNING: i32 = -65563;
     const BAD_PARAMETER: i32 = -65540;
     const PROMPTLY: Duration = Duration::from_secs(10);
+    const UNDEFINED: *const libc::sockaddr = ptr::without_provenance(1);
 
     fn unregistered_host() -> CString {
         let name =
@@ -375,7 +435,7 @@ mod tests {
     }
 
     impl Inbox {
-        fn receive(&mut self, flags: u32, error: i32, address: SocketAddr) {
+        fn receive(&mut self, flags: u32, address: SocketAddr) {
             match address {
                 SocketAddr::V4(address) => {
                     let address = libc::sockaddr_in {
@@ -387,7 +447,11 @@ mod tests {
                         },
                         sin_zero: [0; 8],
                     };
-                    self.receive_raw(flags, error, (&raw const address).cast());
+                    self.receive_raw(
+                        flags,
+                        NO_ERROR,
+                        (&raw const address).cast(),
+                    );
                 }
                 SocketAddr::V6(address) => {
                     let address = libc::sockaddr_in6 {
@@ -400,7 +464,11 @@ mod tests {
                         },
                         sin6_scope_id: address.scope_id(),
                     };
-                    self.receive_raw(flags, error, (&raw const address).cast());
+                    self.receive_raw(
+                        flags,
+                        NO_ERROR,
+                        (&raw const address).cast(),
+                    );
                 }
             }
         }
@@ -412,8 +480,7 @@ mod tests {
             address: *const libc::sockaddr,
         ) {
             // SAFETY: the context is this inbox, borrowed for the call. Each
-            // test passes null or a live socket address, except beside an
-            // error that leaves the address undefined.
+            // test that passes no error passes null or a live socket address.
             unsafe {
                 deliver(
                     ptr::null_mut(),
@@ -431,7 +498,8 @@ mod tests {
 
     #[test]
     fn a_false_wake_up_does_not_block() {
-        let mut query = Query::start(&unregistered_host()).unwrap();
+        let mut query =
+            Query::start(Family::Ipv4, &unregistered_host()).unwrap();
 
         in_the_background(move || query.read_answers())
             .recv_timeout(PROMPTLY)
@@ -445,7 +513,7 @@ mod tests {
         let lookup = in_the_background(move || {
             on_a_runtime(async {
                 let daemon = Daemon::ask(&unregistered_host()).unwrap();
-                asked.send(daemon.0.get_ref().as_raw_fd()).unwrap();
+                asked.send(daemon.0[0].get_ref().as_raw_fd()).unwrap();
                 gather(
                     daemon,
                     Patience {
@@ -498,8 +566,8 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_lookup_closes_its_socket() {
-        let query = Query::start(&unregistered_host()).unwrap();
+    fn dropping_a_query_closes_its_socket() {
+        let query = Query::start(Family::Ipv4, &unregistered_host()).unwrap();
         let socket = query.as_raw_fd();
 
         drop(query);
@@ -522,77 +590,93 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_read_before_a_failure_is_delivered_first() {
-        let batches = in_the_background(|| {
-            on_a_runtime(async {
-                let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
-                let inbox = daemon.0.get_mut().inbox();
-                inbox.receive(ADDED, NO_ERROR, ipv4(1));
-                inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
-                [daemon.next_batch().await, daemon.next_batch().await]
-            })
-        });
-
-        assert_eq!(
-            batches.recv_timeout(PROMPTLY).expect("both came at once"),
-            [
-                Ok(vec![Answer::Address(ipv4(1))]),
-                Err(daemon_error(SERVICE_NOT_RUNNING)),
-            ]
-        );
-    }
-
-    #[test]
-    fn an_answer_that_promises_more_says_so() {
-        for (flags, address, answer) in [
-            (ADDED, ipv4(1), Answer::Address(ipv4(1))),
-            (0, link_local(), Answer::Withdrawn(link_local())),
-        ] {
-            let mut inbox = Inbox::default();
-
-            inbox.receive(flags | MORE_COMING, NO_ERROR, address);
+    fn answers_read_before_a_failure_are_delivered_first() {
+        for (answered, failed) in [(0, 0), (0, 1), (1, 0)] {
+            let batches = in_the_background(move || {
+                on_a_runtime(async {
+                    let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
+                    let inbox = daemon.0[answered].get_mut().inbox();
+                    inbox.receive(ADDED, ipv4(1));
+                    let inbox = daemon.0[failed].get_mut().inbox();
+                    inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
+                    [daemon.next_batch().await, daemon.next_batch().await]
+                })
+            });
 
             assert_eq!(
-                inbox.take_batch(),
-                Some(Ok(vec![
-                    answer,
-                    Answer::MorePromised(Family::of(address))
-                ]))
+                batches.recv_timeout(PROMPTLY).expect("both came at once"),
+                [
+                    Ok(vec![Answer::Address(ipv4(1))]),
+                    Err(daemon_error(SERVICE_NOT_RUNNING)),
+                ]
             );
         }
     }
 
     #[test]
     fn the_callback_translates_each_kind_of_answer() {
-        for (flags, error, address, answer) in [
-            (ADDED, NO_ERROR, ipv4(1), Answer::Address(ipv4(1))),
-            (ADDED, NO_ERROR, link_local(), Answer::Address(link_local())),
-            (0, NO_ERROR, ipv4(1), Answer::Withdrawn(ipv4(1))),
+        for (flags, address, answers) in [
+            (ADDED, ipv4(1), vec![Answer::Address(ipv4(1))]),
+            (ADDED, link_local(), vec![Answer::Address(link_local())]),
+            (0, ipv4(1), vec![Answer::Withdrawn(ipv4(1))]),
             (
-                ADDED,
-                NO_SUCH_RECORD,
-                (Ipv4Addr::UNSPECIFIED, 0).into(),
-                Answer::NoAddress(Family::Ipv4),
+                ADDED | MORE_COMING,
+                ipv4(1),
+                vec![
+                    Answer::Address(ipv4(1)),
+                    Answer::MorePromised(Family::Ipv4),
+                ],
             ),
             (
-                ADDED,
-                NO_SUCH_RECORD,
-                (Ipv6Addr::UNSPECIFIED, 0).into(),
-                Answer::NoAddress(Family::Ipv6),
+                MORE_COMING,
+                link_local(),
+                vec![
+                    Answer::Withdrawn(link_local()),
+                    Answer::MorePromised(Family::Ipv6),
+                ],
             ),
         ] {
-            let mut inbox = Inbox::default();
-            inbox.receive(flags, error, address);
-            assert_eq!(inbox.take_batch(), Some(Ok(vec![answer])));
+            let mut inbox = Inbox::of(Family::of(address));
+            inbox.receive(flags, address);
+            assert_eq!(inbox.answers, answers);
         }
+    }
 
-        let undefined = ptr::without_provenance(1);
-        for (error, address) in
-            [(NO_ERROR, ptr::null()), (SERVICE_NOT_RUNNING, undefined)]
-        {
-            let mut inbox = Inbox::default();
+    #[test]
+    fn an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it() {
+        for family in [Family::Ipv4, Family::Ipv6] {
+            let mut inbox = Inbox::of(family);
+            inbox.receive_raw(ADDED | MORE_COMING, NO_SUCH_RECORD, UNDEFINED);
+            assert_eq!(inbox.answers, [Answer::NoAddress(family)]);
+        }
+    }
+
+    #[test]
+    fn the_callback_records_what_went_wrong() {
+        let of_no_known_family = libc::sockaddr {
+            sa_len: 16,
+            sa_family: libc::AF_UNIX.try_into().unwrap(),
+            sa_data: [0; 14],
+        };
+        let unreadable = LookupFailure::Unavailable(
+            "dns_sd gave an address that could not be read".to_owned(),
+        );
+        for (error, address, failure) in [
+            (NO_ERROR, ptr::null(), unreadable.clone()),
+            (NO_ERROR, &raw const of_no_known_family, unreadable),
+            (
+                SERVICE_NOT_RUNNING,
+                UNDEFINED,
+                daemon_error(SERVICE_NOT_RUNNING),
+            ),
+        ] {
+            let mut inbox = Inbox::of(Family::Ipv4);
             inbox.receive_raw(ADDED, error, address);
-            assert_eq!(inbox.take_batch(), Some(Err(daemon_error(error))));
+            assert_eq!(inbox.answers, []);
+            assert_eq!(
+                inbox.fault.map(|fault| fault.to_failure()),
+                Some(failure)
+            );
         }
     }
 }

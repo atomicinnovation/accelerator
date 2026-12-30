@@ -618,10 +618,11 @@ pub async fn gather(
 
 #### 3. The binding
 
-The planning probe compiled and ran this shape, except that its `next_batch`
-returned a read failure at once. Here `read_answers` leaves a failure in the
-inbox, behind the answers read before it, and `take_batch` is asked before each
-wait, because a failed socket may never wake the task again. Every `unsafe`
+The planning probe compiled and ran one query for both families. The binding
+now asks for each family with a query of its own (D28). `read_answers` leaves a
+failure in the inbox, behind the answers read before it, and `take_batch` is
+asked before each wait, because a failed socket may never wake the task again.
+Every `unsafe`
 block, and the `unsafe impl`, gains a `// SAFETY:` comment, in the style of
 `cli/launcher/src/launch/outbound/resolve/ownership/accounts.rs`.
 
@@ -642,30 +643,37 @@ impl Drop for Query {
     }
 }
 
-pub struct Daemon(AsyncFd<Query>);
+pub struct Daemon([AsyncFd<Query>; 2]);
 
 impl Daemon {
     pub fn ask(host: &CStr) -> Result<Self, LookupFailure> {
-        let query = Query::start(host)?;
-        unsafe { AsyncFd::register_with_interest(query, Interest::READABLE) }
-            .map(Self)
-            .map_err(|error| LookupFailure::unavailable(&error))
+        Ok(Self([
+            Self::ask_for(Family::Ipv6, host)?,
+            Self::ask_for(Family::Ipv4, host)?,
+        ]))
     }
-}
 
-impl Answers for Daemon {
-    async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
+    fn poll_next_batch(
+        &mut self,
+        context: &mut Context<'_>,
+    ) -> Poll<Result<Vec<Answer>, LookupFailure>> {
         loop {
-            if let Some(batch) = self.0.get_mut().take_batch() {
-                return batch;
+            if let Some(batch) = self.take_batch() {
+                return Poll::Ready(batch);
             }
-            let mut ready = self
-                .0
-                .readable_mut()
-                .await
-                .map_err(|error| LookupFailure::unavailable(&error))?;
-            ready.get_inner_mut().read_answers();
-            ready.clear_ready();
+            let mut asleep = true;
+            for query in &mut self.0 {
+                if let Poll::Ready(ready) = query.poll_read_ready_mut(context) {
+                    let mut ready = ready
+                        .map_err(|error| LookupFailure::unavailable(&error))?;
+                    ready.get_inner_mut().read_answers();
+                    ready.clear_ready();
+                    asleep = false;
+                }
+            }
+            if asleep {
+                return Poll::Pending;
+            }
         }
     }
 }
@@ -681,16 +689,18 @@ What each part must get right:
 | A daemon that goes away reports `POLLHUP`, perhaps without `POLLIN`, on every `poll`, while the wake-up for it comes once | Any reported event means "read", so the lookup fails at once and not at the bound. |
 | The drain must end, or it spins the runtime thread where neither the bound nor a drop can stop it | `read_answers` stops when `poll` reports no event, when `poll` fails, or at the first error from `DNSServiceProcessResult`. It records either error in the inbox and never reads that service again: Apple's library sleeps 1 s per call after 1,000 such reads. |
 | A failed start leaves no service to deallocate | `Query::start` builds a `Query` only on success, and frees the inbox itself on failure. |
-| Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. |
-| The future must be `Send` | `readable_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
+| Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. Without `clear_ready` the loop never waits again. |
+| The header leaves every other parameter undefined beside an error | "No such record" is an error too, so the callback reads only the code. The query's own family says which one is absent. |
+| The future must be `Send` | `poll_read_ready_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
 | No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
-| Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
+| Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and each query names its family. |
 | `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | The callback passes the flag on as `MorePromised`, and `gather` waits for what was promised, so a family's later addresses are not cut off. It waits for 100 ms at most: the library drops CNAME steps, so what the flag promised may never arrive. `gather` decides completeness by family. |
-| The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
+| The callback's address can be null | A null address, one of another family, or any error but "no such record", is a failure. The callback stores which, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
-Starting a lookup is synchronous, 1 ms to 4 ms in probes.
+Starting a query is synchronous, 1 ms to 4 ms in probes, and a lookup starts
+two.
 
 #### 4. Tests, in the order to write them
 
@@ -737,14 +747,19 @@ thread, so that a hang fails the test:
 20. `a_daemon_that_goes_away_fails_the_lookup_at_once`: call `libc::shutdown` on
     a waiting query's descriptor. `gather` fails within 1 s, with a bound far
     longer. Red without the stop at the first read error.
-21. `an_answer_read_before_a_failure_is_delivered_first`, by putting both in the
+21. `answers_read_before_a_failure_are_delivered_first`, by putting both in the
     inbox. The failure follows without another wake-up.
-22. `an_answer_that_promises_more_says_so`, and
-    `the_callback_translates_each_kind_of_answer`: call it directly with an
+22. `the_callback_translates_each_kind_of_answer`: call it directly with an
     inbox and a constructed `sockaddr`. The cases are an IPv4 address, a
     link-local IPv6 address with a scope id, an address without the add flag,
-    "no such record" for each family, a null address, and an unexpected error
-    code.
+    and a promise of more. Two more cover errors:
+    `an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`, which
+    passes an unreadable address, and `the_callback_records_what_went_wrong`.
+
+Three more pin what the binding must not lose:
+`a_lookup_waits_again_once_it_has_read_everything`, red without `clear_ready`;
+`dropping_a_query_closes_its_socket`, red without `DNSServiceRefDeallocate`; and
+`a_name_the_daemon_refuses_fails_at_the_start`.
 
 The resolver against the real daemon, inside the crate because it is private,
 macOS only:
@@ -1265,8 +1280,8 @@ name, then for a read without the `poll`.
 
 ## Performance Considerations
 
-- A lookup starts with a 1 ms to 4 ms exchange with the daemon, which has its
-  own cache.
+- A lookup starts with two exchanges of 1 ms to 4 ms with the daemon, which has
+  its own cache.
 - A host with one silent address family costs 2 s per new connection.
 - The guard re-checks the workspace's own crates once more in `check-cli` and
   in a local `mise run check`. Alternating between the two calls repeats that
@@ -1644,3 +1659,29 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/http-client/src/system_resolver/answers.rs::a_promise_that_is_not_kept_is_soon_given_up_on`
   - `cli/http-client/src/system_resolver/answers.rs::an_old_promise_does_not_delay_a_late_second_family`
   - `cli/http-client/src/system_resolver/answers.rs::an_address_that_promised_more_is_kept_at_the_bound`
+
+### D28: Ask for each address family with a query of its own
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Alternatives**: one query for both families, reading the address beside "no
+  such record" to learn which is absent, as the plan had it. Apple's
+  library passes one, but `dns_sd.h` calls the parameters "undefined if errorCode
+  is nonzero", so the read has no documented basis.
+- **Why**: a query for one family says by itself which family is absent. The
+  daemon already runs a request for both as two separate queries, each with its
+  own search domains (`ClientRequests.c`, `GetAddrInfoClientRequestStart`), so
+  the answers are the same.
+- **Cost**: a lookup holds two sockets and starts with two exchanges of a few
+  milliseconds. A daemon that is slow to take a query can now hold the thread
+  in each of two starts, which is within the risk the user accepted on
+  2026-12-30 (UTC): one that hangs fails the first start, and no second
+  follows. The callback still relies on its `context` beside an
+  error: the same sentence covers it, but no other way to the inbox exists, and
+  the header describes it as the pointer that was passed.
+- **Enforced at**:
+  - `cli/http-client/src/system_resolver/daemon.rs` — `pub struct Daemon([AsyncFd<Query>; 2]);`
+  - `cli/http-client/src/system_resolver/daemon.rs` — `inbox.answers.push(Answer::NoAddress(inbox.family));`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/daemon.rs::an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`
+  - `cli/http-client/src/system_resolver.rs::an_absent_family_is_reported_within_one_second`
