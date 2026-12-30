@@ -550,10 +550,10 @@ recommendation unless he says otherwise.
 - git was not run for the experiments. Git and GitHub are therefore checked by
   the acceptance criteria. Git also treats changes to touching lines as a
   conflict.
-- High priority, because Toby Clemson first asked for it to be finished in the
-  session in which he decided on the format change. He deferred it later, on
-  2026-12-30 (UTC), as the Summary records, so the priority does not mean that
-  it should be picked up now.
+- High priority, because the user first asked for it to be finished in the
+  session in which the user decided on the format change. The user deferred it
+  later, on 2026-12-30 (UTC), as the Summary records, so the priority does not
+  mean that it should be picked up now.
 - Kept as one story although it is large. A format change without its
   migration and its refusals would leave repositories broken, so stages 2 and 3
   are released together. Stage 1 can go out alone.
