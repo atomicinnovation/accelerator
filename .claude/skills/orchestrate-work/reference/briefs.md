@@ -69,7 +69,6 @@ Run directory: <abs path>
 Item: <key>   Work item: <work_item, or "not created yet">
 Step: <step>   Item workspace: <abs path or "create it">
 Item file: <path, only when it is not on the default branch>
-Step that follows: <only when it is not the next one in the step plan>
 Default branch: <name>
 <the authority block from involvement-levels.md, filled in>
 Commit and PR attribution: <the user's rule>

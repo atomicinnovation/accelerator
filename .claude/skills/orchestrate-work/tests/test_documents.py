@@ -234,7 +234,12 @@ def test_a_deferred_items_file_is_landed_under_a_field_of_its_own():
 
 
 def test_a_resumed_deferral_looks_for_the_pull_request_it_already_has():
-    assert "`deferral_pr`" in passage(RECOVERY, "- **`on_hold`**", r"\n- \*\*")
+    landing = passage(
+        SCHEDULING, "**Landing the item's file.**", r"\n\*\*Unstacking"
+    )
+
+    assert "when it has a `deferral_pr`, check that pull request" in landing
+    assert "never raise a second one" in landing
 
 
 def test_the_long_wait_names_the_command_that_blocks_the_follow_up():
@@ -332,4 +337,141 @@ def test_the_coordinator_records_a_landing_stage_as_the_next_step(stage):
 def test_the_coordinator_knows_the_line_for_a_missing_approval():
     assert "`approval <key>`" in passage(
         COORDINATOR, "## 3. The tick loop", NEXT_HEADING
+    )
+
+
+def test_the_coordinator_records_its_own_question_where_it_asks():
+    assert "`open_decision`" in passage(
+        COORDINATOR, "**How to ask for any decision**", NEXT_HEADING
+    )
+
+
+def test_an_answered_step_is_marked_running_before_it_is_resumed():
+    row = passage(COORDINATOR, "| `needs-user` |", r"\n\|")
+
+    assert row.index("set the item `running`") < row.index(
+        "resume the same subagent"
+    )
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (INVOLVEMENT_LEVELS, "## Checkpoints"),
+        (SCHEDULING, "## Letting an item continue"),
+    ],
+    ids=["go-ahead", "scheduling"],
+)
+def test_an_item_continues_through_the_one_command_that_does_it(
+    document, start
+):
+    assert "run_state.py continue <run dir> <key>" in passage(
+        document, start, NEXT_HEADING
+    )
+
+
+def test_the_recovery_rules_name_each_line_a_recovery_prints(script):
+    recovery = script("recovery")
+    state = {
+        "open_decision": "Raise the budget?",
+        "items": {
+            "a": {"status": "running", "next": "W5"},
+            "b": {"status": "blocked", "next": "W5"},
+            "c": {"status": "paused", "next": "W3", "paused_for": "session"},
+            "d": {
+                "status": "done",
+                "split_off": "/run/d",
+                "proposals": {"W5": "/run/d.md"},
+            },
+        },
+    }
+    _, lines = recovery.recovery_of(state, ())
+    rules = passage(RECOVERY, "## After a restart", NEXT_HEADING)
+
+    printed = {line.split()[0] for line in lines}
+    assert printed == {
+        "ask",
+        "resume",
+        "recheck",
+        "live-session",
+        "split-off",
+        "proposals",
+    }
+    assert [verb for verb in printed if f"- **`{verb} <key>" not in rules] == []
+
+
+def test_an_older_run_records_the_work_item_of_each_existing_item():
+    assert "earlier version of these skills" in passage(
+        RECOVERY, "## After a restart", NEXT_HEADING
+    )
+
+
+def test_the_documents_and_the_scripts_agree_on_the_steps_a_deferral_needs(
+    item_status,
+):
+    definition = passage(
+        SCHEDULING, "**A step the deferral needs**", r"Let it finish"
+    )
+
+    assert set(re.findall(r"`(w[\d.]+)`", definition)) == {
+        step.lower() for step in item_status.STEPS_A_DEFERRAL_NEEDS
+    }
+
+
+def test_the_glossary_names_each_reason_for_a_hold(item_status):
+    entry = passage(GLOSSARY, "- **On hold**", NEXT_GLOSSARY_ENTRY)
+
+    reasons = item_status.DEFERRAL_HOLDS | {"unstacking"}
+    assert [
+        reason for reason in reasons if f"`{reason}` while" not in entry
+    ] == []
+
+
+def test_only_a_question_about_the_deferral_holds_it_up():
+    conditions = passage(SCHEDULING, "**On a `held` line**", r"\n\*\*Landing")
+
+    assert "`open_decision`" in conditions
+    assert "a question from any other step does not count" in conditions
+
+
+def test_a_deferral_frees_the_place_of_a_watch_it_stopped():
+    deferral = passage(SCHEDULING, "## Deferring an item", NEXT_HEADING)
+
+    assert deferral.index("stop the watch") < deferral.index(
+        "then set the item `ready`"
+    )
+
+
+def test_a_take_back_is_on_the_record_until_the_item_has_its_status_back():
+    take_back = passage(
+        SCHEDULING, "**Taking a deferred item back.**", NEXT_HEADING
+    )
+
+    positions = [
+        take_back.index(write)
+        for write in (
+            "append a journal entry",
+            "set the item's `on_hold` to `take-back`",
+            "give the item its status back",
+            "items/<key>/deferral_pr items/<key>/on_hold",
+        )
+    ]
+    assert positions == sorted(positions)
+
+
+def test_a_recovery_finds_a_take_back_that_only_the_journal_holds():
+    assert "for an item taken back there" in passage(
+        RECOVERY, "## Open obligations", NEXT_HEADING
+    )
+
+
+def test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record():
+    assert "after_sync" in passage(
+        PIPELINE, "**W1.1 Sync draft.**", NEXT_PIPELINE_STEP
+    )
+    sent_back = passage(
+        SCHEDULING, "**Sending a draft back to `W1.1`**", NEXT_HEADING
+    )
+    assert sent_back.index("`after_sync` to its `next`") < sent_back.index(
+        "its `next` to `w1.1`"
     )

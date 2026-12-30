@@ -103,7 +103,10 @@ written; do not coin a synonym.
   key.
 - **`work_item`** — the attribute `items/<key>/work_item`: the item's current
   work-item ID. Briefs, branches, pull request titles, documents and reports
-  name the item by it. When a record has none, the record key is the ID.
+  name the item by it. A record without one is an item that is not created yet.
+- **`after_sync`** — the attribute `items/<key>/after_sync`: the step that
+  follows a `W1.1` run out of its place in the step plan. The coordinator sets it
+  before it sends the item back, and `W1.1` unsets it once `next` holds that step.
 - **Draft sync** — `W1.1`: a targeted `/sync-work-items` push of one item with
   a draft ID, so that it takes its tracker key.
 - **Step** — one row of the work-item pipeline (`W1` to `W14`, with `W1.1` for
@@ -121,7 +124,7 @@ written; do not coin a synonym.
   record. The run item status is one of:
   - `ready` — its next step may be dispatched;
   - `running` — a subagent is on its next step, or its watch runs;
-  - `needs-user` — a questions file waits for the user;
+  - `needs-user` — a question of its step waits for the user;
   - `paused` — a checkpoint waits for the user's go-ahead;
   - `blocked` — something outside the run holds it (see waits register);
   - `failed` — its last step failed and needs diagnosis;
@@ -135,25 +138,35 @@ written; do not coin a synonym.
 - **Deferral** — the user's explicit decision, recorded in the decision
   journal, to leave an item to a future run. Never the coordinator's own. The
   item's file is on the default branch before the item is `deferred`. See
-  "Deferring an item" in `scheduling.md`.
+  "Deferring an item" in `scheduling.md`. The user can **take the item back**
+  while the run is open.
 - **Deferral PR** — the pull request that brings a deferred item's file to the
   default branch, and nothing else. Its number is held as
   `items/<key>/deferral_pr`, never as `pr`, which is the item's own pull
   request.
-- **On hold** — an item whose record holds a reason in `items/<key>/on_hold`.
-  The coordinator sets it while it defers or unstacks the item. The tick
+- **On hold** — an item whose record holds a reason in `items/<key>/on_hold`:
+  `deferral` while the coordinator defers it, `take-back` while it gives a
+  deferred item back to the run, or `unstacking` while an item it is stacked on
+  is deferred. The tick
   neither dispatches nor watches a held item, whatever its status, so a step
   that returns meanwhile cannot set it going again. It prints
   `held <key> <reason>` instead. No agent is started on a held item except by
   the deferral itself. An answer to one of its questions is written to the
-  answers file, and acted on when the hold ends, or at once when the landing of
-  its file waits for it.
+  answers file, and acted on when the hold ends, or at once when a step the
+  deferral needs (`scheduling.md`) waits for it.
+- **Open decision** — a question of the coordinator's own that waits for the
+  user: about an item in `items/<key>/open_decision`, about the run in the state
+  file's own `open_decision`. It holds one sentence, and the path of the
+  question's file when there is one. The coordinator sets it before it asks, and
+  unsets it only when the answer is in the journal and acted on. A second question
+  is added to the text, never put in its place. A question that a step raised, or
+  that ends a checkpoint, is held in `needs_user` and `questions` instead, and no
+  step writes an open decision.
 - **Open obligation** — something the user agreed or was asked that is not
-  finished yet. Four fields of an item's record hold one: `split_off` (items
-  split off it that have no record yet), `proposals` (proposed items the user
-  has not decided on), `on_hold`, and `needs_user` on an item that is neither
-  `needs-user`, `paused` nor deferred. A run whose flow state is **finished** is
-  not closed while one is open.
+  finished yet. Four fields hold one: `split_off` (items split off an item that
+  have no record yet), `proposals` (proposed items the user has not decided on),
+  `on_hold` and `open_decision`. A run whose items are all closed is not closed
+  itself while one is open.
 - **Item workspace** — the isolated working copy (worktree or VCS
   workspace) an item works in, made from the latest default branch. It is
   named after the record key, with the run id in front when the key is
@@ -237,7 +250,9 @@ Give at least:
    beyond this item.
 5. **Recommendation**, or recommendations, with the reason.
 
-Add anything else that helps the user decide, and invite them to discuss.
+Add anything else that helps the user decide, and invite them to discuss. The
+record says that the question is open before the user is asked: a step's question
+in `needs_user`, the coordinator's own as an open decision.
 
 **The target summary** lets a user who runs several items in parallel, and has
 not looked at this one for hours, switch back to it and answer without opening
@@ -308,10 +323,11 @@ touches.
   an added item, finished in the run unless the user defers it.
 - **Flow state** — the run's state in one word, with its reason:
   - **moving** — work is in hand and nothing is in trouble;
-  - **slow** — work is in hand, but items need the user, are blocked,
-    failed, or have failing checks;
+  - **slow** — work is in hand, but items need the user, are blocked, failed or
+    on hold, or have failing checks;
   - **halted** — nothing can move until someone acts;
-  - **finished** — every item is settled or deferred.
+  - **finished** — every item is settled or deferred, none is on hold, and no
+    open decision is left.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state.
 - **Required check** — a check the base branch's protection or rulesets

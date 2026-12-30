@@ -208,8 +208,8 @@ block's `needs-user:` line names the question.
 1. Write the step report to `{run dir}/items/{item}/steps/{step}.md` from
    `{skill dir}/templates/step-report.md`. Every detail goes here.
 2. Update the item, one field at a time, with `{run-state} set`:
-   `next` (the step that follows, from the brief or else from the item's
-   `steps`, or `null`; leave it when this step must run again),
+   `next` (the step that follows in the item's `steps`, or `null`, unless
+   `steps.md` names another; leave it when this step must run again),
    `status`, the run item status (`ready`, `needs-user`, `blocked` or `failed`;
    `paused`, in place of `ready` or `blocked`, for a finished step with a
    checkpoint; `done` only at `W14`), `blockers` (a list) when blocked, `pr`

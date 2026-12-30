@@ -30,69 +30,62 @@ Read only these, in this order:
 5. In a fresh session, claim the run: `run_state.py claim <run dir>
    --session ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over weight.
 
-Do not re-read step reports, logs or the conversation. After a restart or
-a hand-over, every subagent and watch of the old session is gone. First settle
-the "Open obligations" (below), before you resume an agent, restart a watch or
-tick. Then, still before the first tick, go by the status and `next` of each
-item that is not on hold; the first rule that fits applies:
+Do not re-read step reports, logs or the conversation. After a restart or a
+hand-over, every subagent and watch of the old session is gone. After a
+compaction they may still be live: find those by the agent ids in
+`items/<key>/agent` and the background tasks the session still lists. Then,
+before the first tick:
 
-- **`running` at `W13` or `W14`**: it has merged. Set it back to `landed`
-  and tick.
-- **`landed`, with `next` a step before landing**: set `next` to `W13`, or
-  to `W14` without a tracker.
-- **`running` past `W1.1`, with a wait for it in the register**: set it
-  `blocked`, and start no agent or watch. Either its `W1.1` was interrupted
-  after it set `next`, or it waits at `L7` for the user's merge.
-- **`blocked`, with no wait in the register**: add its wait again if what it
-  waited for still holds it. Otherwise let it continue, as `scheduling.md`
-  says.
-- **`running` at `L7`**: restart its watch. When its `stacked_on` names a
-  merged base, dispatch `/land-pr update` instead.
-- **any other `running` item**: dispatch a resume agent (see `briefs.md`).
+1. **In a run opened under an earlier version of these skills**, once: set
+   `work_item` to the record key on every record that has none, unless its key is
+   run-local; move a question of your own from `needs_user` to `open_decision`;
+   and set `next` to `repair` on an item that is `failed` at `L7`.
+2. Settle what only the journal holds ("Open obligations", below).
+3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>` for
+   each item whose agent or watch still runs, so that no item has two agents and
+   no pull request two watches. It puts the records right where that needs no
+   judgement. An interrupted watch goes back to `ready`, so the tick checks the
+   approval before it is watched again. Then it prints what is left to do:
+   - **`resume <key> <step>`**: the step's agent is lost. Set the item `running`
+     and dispatch a resume agent (`briefs.md`). For `repair`, the watch's last
+     line is in the events log. One exception: an item held for its deferral, at a
+     `W2` whose split the user has not agreed to, is set `ready` instead.
+   - **`ask <key>`**, or `ask run`: a question may still be open. Look for the
+     answer in the answers file and the journal first. When it is there, act on
+     it as if the user had just given it. Otherwise put the question to the user
+     again.
+   - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its wait
+     again if what it waited for still holds it. Otherwise let it continue, as
+     `scheduling.md` says.
+   - **`live-session <key>`**: read the result file if the session has written it.
+     Otherwise leave the item to the user.
+   - **`split-off <key>`**: record the items in that folder, and unset the field,
+     as "Adding an item" (`scheduling.md`) says. A follow-up's wait goes into the
+     register first, if it is not there.
+   - **`proposals <key>`**: put each to the user again, unless the journal already
+     holds the answer.
 
-Restart the watch of the journal PR too, if one was merging. After a
-compaction the session's background subagents and watches may still be
-live: apply the rules for `running` items only to those whose task has
-ended, by the agent ids in `items/<key>/agent` and the background tasks the
-session still lists, so that no item has two agents and no pull request
-two watches. Check the journal workspace through the
-session's VCS: entries committed but not on the journal PR are published
-at the next report.
+Restart the watch of the journal PR too, if one was merging. Check the journal
+workspace through the session's VCS: entries committed but not on the journal PR
+are published at the next report.
 
 ## Open obligations
 
 After a restart, a compaction or a hand-over, and again before the run is
-closed, read `run_state.py get <run dir> items` once, settled items included.
-
-First compare the journal's entries since the last hand-over with the records.
-The latest entry about an item counts.
+closed, compare the journal's entries since the last hand-over with the records
+(`run_state.py get <run dir> items`), settled items included. The latest
+*decision* about an item counts, not an entry that only says what has happened.
 
 - Record an agreed item that has no record, except a split-off item whose parent
   is still at `W2`: it is recorded when that step returns.
 - For an item deferred there and still open here, start at step 3 of "Deferring
   an item" (`scheduling.md`), once the item has been created. A settled item is
   never deferred.
+- For an item taken back there and here still `deferred`, or on hold for
+  `deferral`, start at step 2 of "Taking a deferred item back".
 
-Then settle what the records hold:
-
-- **`split_off`**: record the items in that folder, and unset the field, as
-  "Adding an item" (`scheduling.md`) says. A follow-up's wait goes into the
-  register first, if it is not there. While the parent is still `running` at
-  `W2`, leave this until that step returns.
-- **`proposals`**: put each to the user again, unless the journal already holds
-  the answer.
-- **`on_hold`**: go on with the deferral or the unstacking at step 4 of
-  "Deferring an item". If `needs_user` holds a question of your own, put it to
-  the user again first. Never restart the watch of a held item's own pull
-  request: set an item that was `running` at `L7` `ready` instead. When the item
-  has a `deferral_pr`, check that pull request, and watch it again if it is
-  still open; never raise a second one. When a held item is `running` and its
-  agent is gone, an item to defer needs no new agent: its step counts as
-  returned, unless it is `W1` or `W1.1`, which gets a resume agent, as the file
-  cannot land without it. An item to unstack gets its resume agent now, and is
-  unstacked when that returns.
-- **`needs_user`** on an item that is neither `needs-user`, `paused` nor
-  deferred: the question was not answered. Ask it.
+Then settle what the records hold: each line that `recover` prints, as above, and
+each `held` line of the tick. A run is closed only when neither prints one.
 
 **What a deferred item leaves behind.** Its file is on the default branch. Its
 unfinished work is only in its workspace and in any open pull request of its
@@ -102,12 +95,12 @@ own: name both to the user when the run closes.
 
 A subagent that ends without a result block (network, limits, crash) has
 left its step in an unknown state. Mark the item `failed` with the reason,
-then dispatch a resume agent. Never assume the step finished.
+then set it `running` again and dispatch a resume agent. Never assume the step finished.
 
 ## Refused merges and rule slips
 
-- A refused merge is a failure, never a success: the item stays at `L7`,
-  status `failed`, until `/land-pr repair` explains and fixes it.
+- A refused merge is a failure, never a success: the item stays at `repair`
+  until that stage explains and fixes it.
 - Report every rule slip to the user at once, whoever made it: what
   happened, what it touched, and what you propose to undo it. Record it in
   the decision journal. Do not continue the affected item until the user

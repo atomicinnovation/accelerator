@@ -119,10 +119,10 @@ Level and delegation rules are in `{skill dir}/reference/involvement-levels.md`.
 **How to ask for any decision**, now and for the rest of the run: follow the
 glossary's "Decision protocol", in conversation, and invite the user to
 discuss. Never use a discrete-option prompt tool. Relay a question from a file
-whole; never shorten it to a key and a title. For a decision no file holds,
-write it yourself only when you hold every part the protocol asks for;
-otherwise dispatch "Preparing a decision" (`briefs.md`) and relay its file.
-Record the outcome, with the time from `now.py`, in the decision journal
+whole; never shorten it to a key and a title. Record a question of your own in
+`open_decision` (glossary) before you ask it. Write it yourself only when you
+hold every part the protocol asks for; otherwise dispatch "Preparing a decision"
+(`briefs.md`) and relay its file. Record the outcome, with the time from `now.py`, in the decision journal
 (append an entry with `/create-decision-journal` in the journal workspace,
 which commits it at once), saying whether the user or you decided.
 
@@ -161,9 +161,8 @@ One tick:
 5. Report if the cadence says so (section 6).
 6. On `hand-over-due`, or at another quiet moment that calls for one, hand
    over (section 8).
-7. If nothing is running and nothing was dispatched, the run is halted, or
-   finished when every item is settled or deferred: report, and wait for the
-   user or for a watch, or finish the run.
+7. If nothing is running and nothing was dispatched, the run is halted or
+   finished: report, and wait for the user or for a watch, or finish the run.
 
 Tick again whenever a subagent returns, a watch prints, the user answers,
 or a wait's time arrives. Between ticks do nothing; an update alone never
@@ -229,8 +228,8 @@ When a result block arrives:
 
 | outcome | what you do |
 |---|---|
-| `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, by the decision protocol, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
-| `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
+| `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
+| `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file, and then set the item `running`. Only then resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue.", or, if it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. If the wait cannot end within the run, ask them: wait or defer ("Long external waits"). |
 | `failed` | Dispatch diagnosis (`briefs.md`), or `/land-pr repair` for `update` or `repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol, to answer it or defer it. |
 

@@ -49,7 +49,9 @@ to its end, even when the ID is already a tracker key.
    and the tracker's sync record. Then, as the last act, name the branch at
    that commit `<tracker key>-<short kebab-case slug of the title>`, which
    `/raise-pr` adopts at `L1`.
-4. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
+4. When the record has an `after_sync`, set `next` to that step in place of the
+   next one in the plan, and then unset `items/<key>/after_sync`.
+5. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
    this item, set the run item status `blocked` instead of `ready`. A
    checkpoint's `paused` comes before both.
 

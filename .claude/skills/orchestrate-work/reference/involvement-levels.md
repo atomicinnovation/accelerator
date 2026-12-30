@@ -26,11 +26,12 @@ The step that ends at one also asks for the go-ahead.
   first. The subagent then sets the item `paused`, not `ready`, so that nothing
   dispatches the next step before the user has answered. The outcome stays
   `done`.
-- **The coordinator** puts that question to the user. On the go-ahead it unsets
-  `items/<key>/needs_user`, since no subagent resumes to do so, and lets the
-  item continue as `scheduling.md` says. When the user asks for changes, it
-  sets `next` back to the step and treats the answer as one to a `needs-user`
-  question.
+- **The coordinator** puts that question to the user. On the go-ahead it writes
+  the journal entry, and then lets the item continue with `run_state.py continue
+  <run dir> <key> --as coordinator`, which also ends the question. When the user
+  asks for changes, it writes them to the answers file, sets `next` back to the
+  step (to `repair` for a pull request), and goes on as with the answer to a
+  `needs-user` question.
 - **When a checkpoint is due and the subagent did not pause the item**, the
   coordinator sets it `paused` before any tick. When there is no question on
   file, it has one prepared (`briefs.md`, "Preparing a decision") and records
@@ -40,7 +41,8 @@ The step that ends at one also asks for the go-ahead.
 
 **The approval of a pull request** is asked for once, before the watch, when a
 checkpoint is due there or the user chose PR review. On the go-ahead the
-coordinator also sets `items/<key>/approved` to `true`. While that is set, no
+coordinator sets `items/<key>/approved` to `true` before it lets the item
+continue. While that is set, no
 checkpoint is due after a landing stage. `/land-pr` unsets it before it changes
 anything the user has seen. The tick reads the level from the item's `level`,
 then from `settings/involvement`: change both when the user changes the level.
