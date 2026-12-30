@@ -398,8 +398,6 @@ version.
    - one that crosses a ceiling or moves an exact pin;
    - one that moves only the lock, as an update to a transitive package does.
 
-Some requirements predate these rules. Bring one into line when you change it.
-
 **To add or update a dependency:**
 
 1. Edit its requirement in `pyproject.toml`, with the version you want as the
@@ -414,14 +412,20 @@ Some requirements predate these rules. Bring one into line when you change it.
 After any other edit to a requirement, or to remove one, a plain `uv lock` is
 enough: it keeps every locked version that still satisfies its requirement.
 
-**Enforcement covers rule 4 only.** `lint:uv-lock:check` runs
-`uv lock --check`, which fails when `uv.lock` no longer matches
-`pyproject.toml`. It is part of `build-system:check`, which CI's
-`check-build-system` job runs on every pull request. Every `uv run` under
-`tasks/` passes `--frozen`, so no task can re-lock a drifted tree before the
-check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them to that. A
-`uv run` typed by hand is outside that guard and may rewrite `uv.lock`. The
-other rules rest on review.
+**Enforcement:** `lint:uv-lock:check` holds rule 4. It runs `uv lock --check`,
+which fails when `uv.lock` no longer matches `pyproject.toml`. It is part of
+`build-system:check`, which CI's `check-build-system` job runs on every pull
+request. Every `uv run` under `tasks/` passes `--frozen`, so no task can re-lock
+a drifted tree before the check reads it;
+`tests/unit/tasks/test_frozen_uv_runs.py` holds them to that. A `uv run` typed
+by hand is outside that guard and may rewrite `uv.lock`.
+
+`tests/unit/tasks/test_python_dependency_pins.py` holds rules 2 and 3: every
+requirement has the locked version as its floor and the next breaking release
+as its ceiling, or is an exact pin whose comment names an existing check. The
+`# Exact pin:` comments in `pyproject.toml` list the current exact pins and
+their reasons. The same test refuses a package declared in both groups, a
+pre-release in `uv.lock` and a change to `[tool.uv]`. Rule 5 rests on review.
 
 ### Contract-suite filtering
 
