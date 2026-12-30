@@ -40,7 +40,7 @@ fn starting_at(item: &ChecklistItem, start: usize) -> ChecklistItem {
 fn is_read_as(found: &ChecklistItem, expected: &ChecklistItem) -> bool {
     found.span == expected.span
         && found.tick_box == expected.tick_box
-        && plain_text(&found.text) == plain_text(&expected.text)
+        && found.text == expected.text
 }
 
 /// An item, by the section that holds it and by what tells it from the others
@@ -835,7 +835,7 @@ impl EditedSection {
                     item: NumberedItem {
                         section: name.clone(),
                         number: index + 1,
-                        text: plain_text(&item.text),
+                        text: item.text.clone(),
                         state: item.tick_box.map(|tick_box| tick_box.state),
                     },
                 },
@@ -940,7 +940,8 @@ Outro
                         section.items.push(read_item(item, start, end));
                     } else if line.starts_with("  ") {
                         if let Some(last) = section.items.last_mut() {
-                            last.text.push_str(line);
+                            last.text =
+                                plain_text(&format!("{} {line}", last.text));
                             last.span.end = end;
                         }
                     }
@@ -961,7 +962,7 @@ Outro
             _ => None,
         };
         ChecklistItem {
-            text: state.map_or(item, |_| &item[3..]).to_owned(),
+            text: plain_text(state.map_or(item, |_| &item[3..])),
             tick_box: state.map(|state| TickBox {
                 state,
                 state_offset: start + 3,

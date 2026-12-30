@@ -3,7 +3,6 @@
 
 use std::path::Path;
 
-use corpus::checklists::plain_text;
 use corpus::checklists::BoxState;
 use corpus::checklists::ChecklistItem;
 use corpus::checklists::HeadedSection;
@@ -192,7 +191,7 @@ fn item_as_json(
         "box": item.tick_box.map(|tick_box| box_name(tick_box.state)),
         "number": number,
         "section": section,
-        "text": plain_text(&item.text),
+        "text": item.text,
     })
     .to_string()
 }

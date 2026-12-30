@@ -260,7 +260,7 @@ impl TopLevelItem {
             .unwrap_or(span.end)
             .clamp(text_start, span.end);
         ChecklistItem {
-            text: document[text_start..text_end].to_owned(),
+            text: plain_text(&document[text_start..text_end]),
             tick_box: self.tick_box.as_ref().map(|(state, range)| TickBox {
                 state: *state,
                 state_offset: range.end - 2,

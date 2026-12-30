@@ -21,7 +21,8 @@ pub struct TickBox {
     pub state_offset: usize,
 }
 
-/// `span` covers whole lines and leaves out the blank lines that follow.
+/// `text` is a [`plain_text`]. `span` covers whole lines and leaves out the
+/// blank lines that follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChecklistItem {
     pub text: String,

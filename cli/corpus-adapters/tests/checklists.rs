@@ -1,7 +1,6 @@
 //! Which sections a document has, what counts as an item of one, and where
 //! each lies in the file.
 
-use corpus::checklists::plain_text;
 use corpus::checklists::BoxState;
 use corpus::checklists::HeadedSection;
 use corpus::checklists::SectionReader as _;
@@ -39,7 +38,7 @@ fn texts_and_boxes(section: &HeadedSection) -> Vec<(String, Option<BoxState>)> {
         .iter()
         .map(|item| {
             let state = item.tick_box.map(|tick_box| tick_box.state);
-            (plain_text(&item.text), state)
+            (item.text.clone(), state)
         })
         .collect()
 }
