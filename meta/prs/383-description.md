@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1081"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/383"
 pr_number: 383
 tags: ["cli", "dns", "macos", "http", "ffi"]
-revision: "32d6ff5604b59fc2f004fe9df35c127f93a7ed18"
+revision: "21fd8ab2800e2a8f446072b4ef477cd6d51d13b3"
 repository: "accelerator"
-last_updated: "2026-12-30T08:27:55+00:00"
+last_updated: "2026-12-30T10:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -37,8 +37,9 @@ code is in one file, `cli/http-client/src/system_resolver/daemon.rs`.
 
 ## How to read this PR
 
-The two phases are in separate commits, in this order. They share a PR only
-because macOS CI runners are scarce.
+The two phases are in separate commits, in this order, and the changes made
+after the review follow them. The phases share a PR only because macOS CI
+runners are scarce.
 
 1. **Phase 2**, from "Add an http-client crate that hands out HTTP clients" to
    "Mark the http-client phase of the system resolver plan as done".
@@ -49,7 +50,11 @@ because macOS CI runners are scarce.
      `localhost`, the time limit and the log line
    - "Ask the system's DNS daemon for a host's addresses": **all the `unsafe`
      code**
-3. The other commits change only documents and the Linear sync record.
+3. **After the review**, seven commits from "Pin what a waiting DNS lookup must
+   do and release" on. Three change how the resolver works: when the 2 s wait
+   counts, what happens to an address that promises more, and one query for each
+   address family.
+4. The other commits change only documents and the Linear sync record.
 
 ## Changes
 
@@ -68,8 +73,9 @@ because macOS CI runners are scarce.
 
 **Phase 3, built but not installed**
 
-- The resolver asks for IPv4 and IPv6 and returns IPv6 first. Once one family
-  has an address, it waits 2 s for the other. A whole lookup gets 8 s.
+- The resolver asks for IPv4 and IPv6, each with a query of its own, and returns
+  IPv6 first. Once one family has an address, it waits 2 s for the other. A
+  whole lookup gets 8 s.
 - It answers `localhost` and names under it without the daemon.
 - A failed lookup is logged at debug level with its cause. It is never an I/O
   timeout, which reqwest would report as a timed-out request.
@@ -87,14 +93,15 @@ comment.
 Two rules carry most of the argument:
 
 - **One owner.** A `Query` alone owns the `dns_sd` service and the inbox that
-  the callback writes to. Both live until its `drop`.
+  the callback writes to. Both live until its `drop`. A lookup has two, one for
+  each address family.
 - **One user at a time.** The callback runs only inside
   `DNSServiceProcessResult`, which is called only through `&mut Query`.
 
 | Where | What is `unsafe` | Why it is sound |
 |---|---|---|
 | `extern "C"` | Four `dns_sd` functions, declared by hand | Checked by eye against Apple's `dns_sd.h` |
-| `Daemon::ask` | `AsyncFd::register_with_interest` | The socket must stay open while registered. Only dropping the `Query` closes it, and `AsyncFd` owns the `Query` and deregisters first. tokio's safe constructors are deprecated. |
+| `Daemon::ask_for` | `AsyncFd::register_with_interest` | The socket must stay open while registered. Only dropping the `Query` closes it, and `AsyncFd` owns the `Query` and deregisters first. tokio's safe constructors are deprecated. |
 | `impl Send for Query` | Moving two raw pointers between threads | Neither is tied to a thread, and `dns_sd` asks only that no two threads use one service at once |
 | `Query::start` | `DNSServiceGetAddrInfo` | The pointers are valid for the call, and the inbox outlives the service |
 | `Query::start` | `Box::from_raw` when the start fails | A failed start leaves no service that could use the inbox |
@@ -103,13 +110,23 @@ Two rules carry most of the argument:
 | `has_something_to_read` | `libc::poll` | It gets one valid `pollfd` |
 | `as_raw_fd` | `DNSServiceRefSockFD` | The service is live, and the call only reads |
 | `Query::drop` | `DNSServiceRefDeallocate`, then `Box::from_raw` | The service goes first, so nothing can call back into a freed inbox |
-| `deliver` | The callback's context as a `&mut Inbox` | It is the inbox given at the start, with no other reference |
-| `deliver` | Calling `socket_address` | Only for the two codes with which `dns_sd` defines the address |
+| `deliver` | The callback's context as a `&mut Inbox` | It is the inbox given at the start, with no other reference. This relies on the context being passed back beside an error too: see below. |
+| `deliver` | Calling `socket_address` | Only when there is no error, the one case in which `dns_sd.h` defines the address |
 | `socket_address` | Reading the family | Null is ruled out first |
 | `socket_address` | Copying a `sockaddr_in` or `sockaddr_in6` (two blocks) | The family says which is there. The copy does not assume alignment. |
 
-Two more blocks are in the tests: one calls the callback directly, the other
-calls `libc::shutdown` on a waiting lookup's socket.
+Three more blocks are in the tests: one calls the callback directly, one calls
+`libc::shutdown` on a waiting query's socket, and one asks `libc::fcntl` whether
+a dropped query's socket is closed.
+
+**What Apple's header leaves undefined**: it says that every parameter but the
+error is "undefined if errorCode is nonzero", and "no such record" is such an
+error. An earlier version read the address beside it to learn which family was
+absent, and called that defined. It was not. Now each family has a query of its
+own, which says which family is absent, and nothing but the code is read. One
+reliance is left: the callback uses its `context` beside an error, because there
+is no other way to the inbox. The header describes the context as the pointer
+that was passed.
 
 **Not proved by a test**: the soundness of `Send`, the order in which `AsyncFd`,
 the service and the inbox go, and the match between the declarations and Apple's
@@ -123,19 +140,28 @@ blocks the runtime thread. The user accepted this on 2026-12-30.
 ## What failing tests proved
 
 Each line of the resolver below was broken on purpose, and the named test
-failed.
+failed. The rows about the "added" flag, the scope id,
+`kDNSServiceFlagsReturnIntermediates`, reading on after an error and the I/O
+timeout come from before the review, and were not repeated after it.
 
 | Broken on purpose | Test that failed |
 |---|---|
 | No `poll` before a read | `a_false_wake_up_does_not_block` |
 | Reading on after an error | `a_daemon_that_goes_away_fails_the_lookup_at_once` |
-| Address read beside an error that leaves it undefined | `the_callback_translates_each_kind_of_answer` (crashed with SIGSEGV) |
+| Not clearing the socket's readiness after a read | `a_lookup_waits_again_once_it_has_read_everything` |
+| Watching one query's socket only | the same test, `an_absent_family_is_reported_within_one_second`, `an_absent_name_is_reported_within_two_seconds` |
+| `dns_sd` service not released | `dropping_a_query_closes_its_socket` |
+| Failed start treated as a start | `a_name_the_daemon_refuses_fails_at_the_start` |
+| Failure delivered before answers already read | `answers_read_before_a_failure_are_delivered_first` |
+| Address read beside "no such record" | `the_callback_translates_each_kind_of_answer`, with a bad pointer (crashed with SIGSEGV) |
+| The two families' queries swapped | `an_absent_family_is_reported_within_one_second` |
 | Scope id of a link-local address dropped | `the_callback_translates_each_kind_of_answer` |
 | "Added" flag ignored | `the_callback_translates_each_kind_of_answer`, `an_absent_family_is_reported_within_one_second` |
 | `kDNSServiceFlagsReturnIntermediates` left out | `an_absent_name_is_reported_within_two_seconds`, `an_absent_family_is_reported_within_one_second` |
-| An answer that promises more delivered at once | `an_answer_that_promises_more_is_held_for_the_next` |
-| No limit on holding such an answer | `an_answer_is_delivered_although_the_promised_next_never_comes` |
-| A failure does not release a held answer | `a_failure_releases_an_answer_held_for_more` |
+| A promise of more ignored | `a_promised_address_is_waited_for`, `a_promise_that_is_not_kept_is_soon_given_up_on` |
+| The wait for a promise counted from the last answer of either family | `an_old_promise_does_not_delay_a_late_second_family` |
+| The 2 s wait started again by each address | `a_later_address_does_not_extend_the_grace_period` |
+| The 2 s wait kept after the only address is withdrawn | `the_grace_period_starts_afresh_once_the_only_address_is_withdrawn` |
 | Failure carried as an I/O timeout | `an_unanswered_name_is_a_connection_failure_at_the_bound` |
 
 The answer rules in `answers.rs` were tested the same way: address order,
@@ -144,8 +170,10 @@ address was found.
 
 ### Output of the red baselines
 
-These are the baselines the plan asks for. Process IDs and backtrace notes are
-left out.
+These are the baselines the plan asks for, from when each phase was built.
+Process IDs and backtrace notes are left out. The blocking client's own hickory
+test, added after the review, failed alone when only the blocking builder went
+without hickory-dns.
 
 <details>
 <summary>Phase 2: the shared builder without hickory-dns</summary>
@@ -229,28 +257,43 @@ Summary [  8.235s] 9 tests run: 7 passed, 2 failed
 
 ## Testing
 
-Run on a Mac, after the rebase onto `main`:
+Run on a Mac, on the code as it stands after the review:
 
-- [x] `mise run test:unit:cli --filter 'package(http-client) or
-  package(http-test-support)'`: 72 passed, none skipped
+- [x] `mise run test:unit:cli --filter 'package(http-client)'`: 44 passed, none
+  skipped
 - [x] `mise run fix` and `mise run check` exit 0
 - [x] The bare `mise run` exits 0
 - [ ] `test-unit` passes in CI on `ubuntu-latest` and `macos-latest`
 - [ ] `check-cli` passes in CI. It alone lints the Linux build of the resolver.
 
+No lookup was tried with search domains, a VPN or a network with only link-local
+nameservers.
+
 ## Notes for Reviewers
 
-- **Where to look hardest**: `daemon.rs`, above all `drain`, `inbox`, `drop` and
-  the declarations. CI has no macOS lint step, so only a Mac lints that file.
+- **Where to look hardest**: `daemon.rs`, above all `poll_next_batch`, `drain`,
+  `inbox`, `drop` and the declarations. CI has no macOS lint step, so only a Mac
+  lints that file.
 - **After a failure**: a lookup that fails keeps its service until it is dropped,
   and never reads it again. Apple's library slows down a caller that keeps
   reading a failed service.
-- **The 100 ms limit** on an answer that promises more is not in the original
-  plan. Apple's library drops alias steps, so what was promised may never come.
+- **Two queries for each lookup** cost a second socket and a second start of a
+  few milliseconds. In Apple's published source the daemon already runs a
+  request for both families as two separate queries, so the answers are the
+  same.
+- **The 100 ms limit** on waiting for what an answer promised is not in the
+  original plan. Apple's library drops alias steps, so what was promised may
+  never come. The address itself is recorded at once, so it cannot be lost.
+- **The launcher's help fetch** gives a connection 3 s, less than the lookup's
+  8 s. From Phase 4, a help host that nobody answers for is reported as a slow
+  connection.
+- **Merge conflict**: `main` has moved, and `last-sync.json` conflicts. The
+  rebase comes when this PR's turn to merge does.
 - **Unused code**: the resolver's constructor carries `expect(dead_code)`, which
   stops compiling once Phase 4 uses it.
 - **Linear sync record**: the update to `last-sync.json` covers PP-1084 alone.
-- The plan's Decision Log, D8 to D25, gives the reason for each choice.
+- The plan's Decision Log, D8 to D29, gives the reason for each choice. D26 to
+  D29 come from the review.
 
 ## Context
 
