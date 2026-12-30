@@ -7,7 +7,7 @@ title: "Decode a Command's Streamed Output Across Invoke's Read Boundaries"
 date: "2026-12-29T17:11:27+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1104: Decode a Command's Streamed Output Across Invoke's Read Boundaries
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -168,13 +168,18 @@ invoke's reads.
   gives invoke's chunked decode or mise as a reason, and the
   `runner_report` docstring says that log copies saved before the fix carry
   U+FFFD in place of split glyphs.
-- [ ] Given the first `main` CI run after the fix merges, when the logs of
+- [x] Given the first `main` CI run after the fix merges, when the logs of
   both `test-unit` matrix legs (ubuntu and macOS) are fetched, then the
   `code-syntax.test.ts` line for `.hljs-diff-deleted → var(--tk-ddel)`
   holds the `→` intact in each. This corroborates the fix; the boundary
   criteria above are the verification of record, since a given run need not
   put that `→` on a read boundary. Any other U+FFFD found there is recorded
   in a separate work item, not held against this one.
+  *Evidence:* run 52715624319, the first on `main` after PR #371 merged
+  (commit `5d8825a9`): job 163148386278 (ubuntu, attempt 1) and job
+  163172182445 (macOS, attempt 2, since attempt 1 got no runner). In each
+  raw log the line holds the `→` (U+2192) intact. Neither log holds any
+  U+FFFD or invalid UTF-8, so no separate work item is needed.
 
 ## Open Questions
 
