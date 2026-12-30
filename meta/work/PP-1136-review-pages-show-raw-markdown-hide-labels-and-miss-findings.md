@@ -11,7 +11,7 @@ status: "ready"
 kind: "bug"
 priority: "medium"
 tags: ["explore-pr"]
-last_updated: "2026-12-30T22:46:08+00:00"
+last_updated: "2026-12-30T23:02:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -68,24 +68,24 @@ The causes are two name clashes and two gaps:
 
 ## Acceptance Criteria
 
-- [ ] Given prose with a list and italics, when the page is opened, then both
+- [x] Given prose with a list and italics, when the page is opened, then both
       are drawn as such and no raw sign shows.
-- [ ] Given a timeline with labelled marks, when the page is opened, then
+- [x] Given a timeline with labelled marks, when the page is opened, then
       every mark and label is visible.
-- [ ] Given an address that names a Design section, a figure, a domain term
+- [x] Given an address that names a Design section, a figure, a domain term
       or a test, when it is opened, then the item starts at most 24 px
       below the top bar, or below the filters where the view has them, unless
       the page is too short to scroll that far.
-- [ ] Given a review with inline comments and the summary's lists "General
+- [x] Given a review with inline comments and the summary's lists "General
       Findings" and "Additional Findings", when it is parsed, then each entry
       becomes a finding with its whole text, its severity, the lenses it names
       and, where it has one, its place.
-- [ ] Given each saved review in `meta/reviews/prs/`, when it is parsed, then
+- [x] Given each saved review in `meta/reviews/prs/`, when it is parsed, then
       it gives one inline finding for each heading with a path under "Inline
       Comments", and one listed finding for each entry of the two lists that
       starts with a severity sign (🔴, 🟡 or 🔵). Entries without a sign, such as
       "None", are not findings.
-- [ ] A test fails if any name declared by the page hides a library or a model
+- [x] A test fails if any name declared by the page hides a library or a model
       that it loads, or if any class of the page also styles a drawn notation.
 
 ## Open Questions
