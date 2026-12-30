@@ -1,7 +1,7 @@
 import hashlib
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -10,7 +10,7 @@ import pytest
 from invoke import Context
 
 from tasks import attestation, github
-from tasks.attestation import StagedRelease
+from tasks.attestation import StagedRelease, UnexpectedReleaseFilesError
 from tasks.shared.paths import RELEASE_STAGING, REPO_ROOT, TREE_ARTEFACTS
 
 _STAGING = Path("dist/release")
@@ -63,6 +63,10 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
         release = in_real_checkout()
         return StagedRelease(
             published=tuple(_moved(path, root) for path in release.published),
+            verify_programs=frozenset(
+                _moved(path, root) for path in release.verify_programs
+            ),
+            staging=_moved(release.staging, root),
         )
 
     monkeypatch.setattr(StagedRelease, "in_checkout", in_moved_checkout)
@@ -79,6 +83,20 @@ def _moved(path: Path, root: Path) -> Path:
 
 def _check() -> None:
     attestation.check_published_files(MagicMock(spec=Context))
+
+
+def _refusal() -> str:
+    with pytest.raises(UnexpectedReleaseFilesError) as refusal:
+        _check()
+    return str(refusal.value)
+
+
+def _write_file(path: Path) -> None:
+    path.write_text("unexpected")
+
+
+def _link_to_nowhere(path: Path) -> None:
+    path.symlink_to("nowhere")
 
 
 def _digests(checksums: str) -> Mapping[str, str]:
@@ -156,3 +174,61 @@ def _uploaded_names(checkout: Checkout, monkeypatch) -> set[str]:
     )
     github.upload_and_verify_release(MagicMock(spec=Context), "1.20.0")
     return {path.name for path in uploaded}
+
+
+@pytest.mark.parametrize(
+    ("name", "create"),
+    [
+        ("accelerator-extra", _write_file),
+        ("notes", _write_file),
+        (".hidden", _write_file),
+        ("folder", Path.mkdir),
+        ("link", _link_to_nowhere),
+    ],
+)
+def test_an_unexpected_entry_is_refused_by_name(
+    checkout, name: str, create: Callable[[Path], None]
+):
+    create(checkout.staging / name)
+
+    assert _refusal() == (
+        "refusing to attest this release:\n"
+        f"{checkout.staging / name}: the release does not publish it"
+    )
+
+
+@pytest.mark.parametrize("program", _VERIFY_PROGRAMS)
+def test_a_link_with_the_name_of_a_verify_program_is_refused(checkout, program):
+    entry = checkout.staging / program
+    entry.unlink()
+    entry.symlink_to(checkout.manifest)
+
+    assert f"{entry}: the release does not publish it" in _refusal()
+
+
+def test_absent_verify_programs_are_not_refused(checkout):
+    for program in _VERIFY_PROGRAMS:
+        (checkout.staging / program).unlink()
+
+    _check()
+
+    assert len(checkout.checksums_handed_over()) == 1
+
+
+def test_a_refusal_hands_over_no_checksums(checkout):
+    _write_file(checkout.staging / "accelerator-extra")
+
+    _refusal()
+
+    assert not checkout.step_output.exists()
+    assert list(Path(os.environ["RUNNER_TEMP"]).iterdir()) == []
+
+
+def test_the_checkout_holds_the_uploads_files_and_the_four_verify_programs():
+    release = StagedRelease.in_checkout()
+
+    assert release.published == tuple(github.published_files())
+    assert release.staging == REPO_ROOT / _STAGING
+    assert release.verify_programs == {
+        REPO_ROOT / _STAGING / name for name in _VERIFY_PROGRAMS
+    }

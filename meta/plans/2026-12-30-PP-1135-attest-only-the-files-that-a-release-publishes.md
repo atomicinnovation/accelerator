@@ -629,3 +629,32 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_attestation.py::test_the_checksums_file_has_one_line_for_each_published_file`
   - `tests/unit/tasks/test_attestation.py::test_a_second_cut_in_the_same_folder_gets_its_own_digests`
+
+### D3: Refuse an extra entry, though it would not be attested
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ignore it, because the checksums come from the list alone
+- **Why**: an unexpected file in the release folder is a warning sign that a
+  person should see before anything is published.
+- **Cost**: the four `accelerator-verify` programs need an exception, and a
+  change to the published set can refuse a run that started before it.
+- **Enforced at**: `tasks/attestation.py` —
+  `def _unexpected_entries(self) -> list[str]:`
+- **Pinned by**: `tests/unit/tasks/test_attestation.py::test_an_unexpected_entry_is_refused_by_name`
+
+### D4: Know the four verify programs by exact name, and do not attest them
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - attest them, as today
+  - know them by a pattern
+- **Why**: they ship inside the plugin and no release contains them. A pattern
+  would let other files through. A link under one of the names is refused.
+- **Cost**: `gh attestation verify` no longer succeeds for these programs.
+- **Enforced at**: `tasks/attestation.py` —
+  `cli_binary_path("accelerator-verify", platform)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_attestation.py::test_a_verify_program_is_not_attested`
+  - `tests/unit/tasks/test_attestation.py::test_a_link_with_the_name_of_a_verify_program_is_refused`
