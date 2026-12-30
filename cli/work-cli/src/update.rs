@@ -494,15 +494,9 @@ fn update_item(
             format!("could not acquire the update lock: {error}")
         })?;
 
-    let content = std::fs::read_to_string(path).map_err(|error| {
-        format!("could not read {}: {error}", path.display())
-    })?;
-    let split = document::split(&content).map_err(|error| error.to_string())?;
-    let mut yaml =
-        document::parse(&content).map_err(|error| error.to_string())?;
-    let fields_before = yaml.clone();
-    let mapping = mapping_of(&mut yaml)?;
-    apply_fields(mapping, args, split.frontmatter)?;
+    let content = read(path)?;
+    let mut fields = EditedFields::of(&content, args)?;
+    let mapping = mapping_of(&mut fields.frontmatter)?;
     let pushed_fields = args.push.then(|| PushedFields {
         external_id: scalar_string(mapping, "external_id"),
         id: scalar_string(mapping, "id"),
@@ -510,7 +504,7 @@ fn update_item(
     });
 
     let Some(request) = request else {
-        let rendered = rendered(&content, &yaml)?;
+        let rendered = rendered(&content, &fields.frontmatter)?;
         if let Some(fields) = pushed_fields {
             return push_update(
                 start, config, registry, fields, &rendered, path,
@@ -521,15 +515,46 @@ fn update_item(
     };
     let edited = change_criteria(&content, request, &MarkdownCriteria)
         .map_err(|refusal| criteria_refusal(&refusal, path, None))?;
-    let changed = if yaml == fields_before {
-        edited
-    } else {
-        rendered(&edited, &yaml)?
-    };
+    let changed = fields.over(edited)?;
     if changed != content {
         write(path, &changed)?;
     }
     Ok(Vec::new())
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))
+}
+
+struct EditedFields {
+    frontmatter: Yaml,
+    is_changed: bool,
+}
+
+impl EditedFields {
+    fn of(content: &str, args: &UpdateArgs) -> Result<Self, String> {
+        let split =
+            document::split(content).map_err(|error| error.to_string())?;
+        let before =
+            document::parse(content).map_err(|error| error.to_string())?;
+        let mut frontmatter = before.clone();
+        apply_fields(mapping_of(&mut frontmatter)?, args, split.frontmatter)?;
+        Ok(Self {
+            is_changed: frontmatter != before,
+            frontmatter,
+        })
+    }
+
+    /// `content` with these fields, its frontmatter as it was written when
+    /// none of them changed.
+    fn over(&self, content: String) -> Result<String, String> {
+        if self.is_changed {
+            rendered(&content, &self.frontmatter)
+        } else {
+            Ok(content)
+        }
+    }
 }
 
 fn mapping_of(yaml: &mut Yaml) -> Result<&mut Mapping, String> {

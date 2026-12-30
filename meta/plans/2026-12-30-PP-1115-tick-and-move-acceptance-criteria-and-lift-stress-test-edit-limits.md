@@ -1321,7 +1321,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   comments.
 - **Cost**: `work update` has two write paths, and only one normalises.
 - **Enforced at**: `cli/work-cli/src/update.rs` —
-  `let changed = if yaml == fields_before {`
+  `fn over(&self, content: String) -> Result<String, String> {`
 - **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_field_value_that_is_already_there_keeps_the_frontmatter_as_written`
 
 ### D8: Refuse a criteria request together with a push
