@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
 tags: ["cli", "dns", "macos", "http", "reqwest", "clippy"]
 revision: "dcb34e72029ad2375aabfea02dd19611d5228846"
 repository: "accelerator"
-last_updated: "2026-12-30T03:35:55+00:00"
+last_updated: "2026-12-30T03:56:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -284,10 +284,15 @@ impl RegisteredHost {
   itself, kills it after `wait`, and reads its output. An IPv6 address is
   printed with a `%<0>` suffix, and a failure as `failed -65563 (...)`. An
   `Add` line ending in `No Such Record` is a negative, not an address. `Silent`
-  means that no line came for that family.
+  means that no line came for that family. It counts only when a control lookup
+  of a `.invalid` name, over the same wait, was answered; otherwise
+  `system_lookup` panics and prints what the control got.
 - `RegisteredHost::at` starts one `/usr/bin/dns-sd -lo -P <service>
   _accelerator._tcp local 9 <name> <address>` per address and waits until
-  `system_lookup` returns every address, panicking after 10 s. Each child enters
+  a lookup returns every address, panicking after 10 s with the last lookup and
+  what the registering `dns-sd` printed. A refused lookup is repeated only once
+  its wait has passed. These lookups need no control, because silence here only
+  means another try. Each child enters
   the `RegisteredHost` as soon as it starts, so that a panic while waiting still
   stops it: dropping a `Child` alone does not. The name and service carry the
   process ID and a counter, because nextest runs tests in parallel processes.
@@ -323,6 +328,11 @@ already exempt from pinning.
   gives `Refused(-65563)` with the profile and an address without it. The second
   half is the control that proves the first, and the hosts file answers it, so
   the test needs no network.
+- `a_registration_that_fails_says_what_the_daemon_answered`: registering a name
+  under the profile fails with the daemon's code from both the lookup and the
+  registration
+- `a_lookup_that_never_asked_is_not_mistaken_for_silence`: with the lookup and
+  its control both suspended before they start `dns-sd`, the helper panics
 
 ### If a check fails on the runner
 
@@ -333,6 +343,7 @@ Phase 2 is unaffected and can proceed.
 |---|---|
 | The registered name is not answered | AC1 and AC8 cannot run in CI. Take the change to those criteria to the user. The proposal: keep both tests, run them on a developer's Mac before merge, and attach the output. |
 | The unregistered name is answered, refused or reported absent | AC4 and AC5 need another silent name. Look one up with the FFI-free helper before writing them; if there is none, supply silent answers through the `Answers` trait for AC5, and take AC4 to the user. |
+| The control lookup is not answered, so silence proves nothing | The run is no evidence either way. If it happens on both runs, find out from the printed control lookup whether the daemon stalls there or `.invalid` goes unanswered; if the latter, choose another control name before Phase 3. |
 | The IPv4-only name gets a negative for IPv6 | AC8 needs another silent family, or cannot run in CI. Take it to the user as for AC1. |
 | The denied lookup is not refused | AC9 cannot run in CI. Take it to the user as for AC1. |
 
@@ -1330,3 +1341,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a local run can pass without having tested the denied daemon.
 - **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `if let Err(reason) = sandboxing_works() {`
 - **Pinned by**: `cli/http-test-support/tests/system_dns.rs::a_machine_that_cannot_sandbox_skips_locally_and_fails_in_ci`
+
+### D6: Count silence only when a control lookup was answered
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**: require the `...STARTING...` banner, which `dns-sd` does not
+  flush into a pipe until an answer arrives; trust empty output
+- **Why**: a `dns-sd` that never asked the daemon prints nothing, exactly like
+  one that nobody answered, so a stalled machine passed the silence tests.
+- **Cost**: each `system_lookup` starts a second `dns-sd`, and a silence test
+  fails if `.invalid` is not answered. A stall of the one lookup while its
+  control is answered still reads as silence.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `if answer.has_silence() {`
+- **Pinned by**: `cli/http-test-support/src/system_dns.rs::a_lookup_that_never_asked_is_not_mistaken_for_silence`
+
+### D7: Repeat a refused registration lookup after its wait, not at once
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**: panic on the first refusal; repeat without a pause, which
+  starts `dns-sd` back to back for 10 s
+- **Why**: a daemon that is restarting refuses for a moment, and the pause keeps
+  the doubling of D4 for lookups that end early.
+- **Cost**: a daemon that always refuses is reported only after 10 s.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `thread::sleep(wait.saturating_sub(started.elapsed()));`
+- **Pinned by**: `cli/http-test-support/src/system_dns.rs::a_refused_lookup_is_not_repeated_until_its_wait_has_passed`
