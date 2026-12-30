@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1066", "work-item:PP-1067"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/390"
 pr_number: 390
 tags: ["ci", "security", "github-actions"]
-revision: "41291b5879ec8be0cf497be5616714b4a6a9de34"
+revision: "16046e402be5a09a2182cc3a0b15be76681925c9"
 repository: "accelerator"
-last_updated: "2026-12-30T12:09:21+00:00"
+last_updated: "2026-12-30T12:43:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,8 +26,8 @@ schema_version: 1
 Five check jobs in `main.yml` install third-party packages while holding the
 repository's default token, which can write to almost everything. A
 compromised package could have used it to push code or alter releases. Each
-job now holds only `contents: read`, and a test fails when a job that installs
-packages is left with the default.
+job now holds only `contents: read`, and a test fails when any job except the
+release approval is left with the default.
 
 ## Changes
 
@@ -37,8 +37,10 @@ packages is left with the default.
   the workflows changes. `approve-release` and every release job are
   untouched.
 - **`tests/unit/tasks/test_workflows.py`**: a guard reads every workflow file
-  and names any job with a `jdx/mise-action` step that holds the default
-  permissions. A second test holds the five jobs to exactly `contents: read`.
+  and names any job that holds the default permissions. `approve-release` is
+  the one named exception, for as long as it has no `jdx/mise-action` step.
+  Permissions declared for the whole workflow count. A second test holds the
+  five jobs to exactly `contents: read`.
 - **`meta/` and the Linear sync record**: the work item, plan, reviews and
   validation. In `last-sync.json` only PP-1119's entry changes.
 
@@ -58,42 +60,59 @@ without them.
 - [x] The workflow tests pass: `mise run test:unit:tasks --filter
       'test_workflows'`
 - [x] `mise run fix && mise run check` exits 0 and changes nothing
-- [x] The bare `mise run` exited 0 on the commit that changes the workflow
-      and the tests. Only `meta/` and the sync record changed after it
+- [x] The bare `mise run` exits 0 with the final workflow and tests
 - [x] The parsed `main.yml` differs from `main`'s only by the five
       `permissions:` blocks
-- [x] The guard names the job when `permissions:` is removed from any one of
-      the 18 installing jobs in `main.yml`, and when a new installing job
-      without it is added
-- [ ] This pull request's CI logs, as described below
+- [x] The guard names the job, and no other, when `permissions:` is removed
+      from any of the 20 jobs in `main.yml` that declare it
+- [x] The guard names a new job without permissions that uses
+      `actions/setup-node`, a local composite action, a reusable workflow or
+      `JDX/mise-action`
+- [x] In this pull request's CI run 52746986070, `check-build-system`,
+      `check-docs`, `check-supply-chain` and `check-visualiser-frontend`
+      succeed, and each log lists only `Contents: read` and `Metadata: read`
 - [ ] The first push run on `main` after the merge, as described below
 
 ## Notes for Reviewers
 
-**What this pull request's CI proves.** `check-build-system`, `check-docs`,
-`check-supply-chain` and `check-visualiser-frontend` run here with the
-narrower token, so their success shows that it is enough for them. In each
-log, open "Set up job" and read the "GITHUB_TOKEN Permissions" group. It
-should list only `Contents: read` and `Metadata: read`, which GitHub always
-adds.
+**What this pull request's CI proves.** The narrower token is enough for
+`check-build-system`, `check-docs`, `check-supply-chain` and
+`check-visualiser-frontend` in a pull request run. GitHub always adds
+`Metadata: read`. The run does not prove the same for `main`, where two
+things differ:
 
-**What only a run on `main` can prove.** `check-measure-harness` runs only on
-pushes, so this pull request skips it. It also sets `continue-on-error`, so a
-failure does not fail the run: a green run on `main` says nothing about this
-job. On the first push run after the merge, read its logs on both
-`ubuntu-latest` and `macos-latest`, and check that:
+- The step that withdraws mise's copy of the token is skipped on `main`. mise,
+  and any program a later step runs, can still read the token there. On a
+  pull request those steps run with it blank.
+- All four jobs restored mise's cache here. A full install and a cache save
+  with the narrower token were not tried.
 
-- the permissions group lists only the same two permissions
-- the job reaches its "Run the measurement harness smoke check" step
+The risk is low: `smoke-runtime` installs its tools and saves its cache with
+no granted permission at all.
+
+**What to check after the merge.** On the first push run on `main`, read the
+logs of all five jobs: the four above, and `check-measure-harness` on both
+`ubuntu-latest` and `macos-latest`. Check that:
+
+- the "GITHUB_TOKEN Permissions" group, under "Set up job", lists only
+  `Contents: read` and `Metadata: read`
 - no step fails with a 401, a 403 or "Resource not accessible by integration"
+- the four jobs succeed. A failure in any of them fails the run and blocks
+  the prerelease
+- `check-measure-harness` reaches its "Run the measurement harness smoke
+  check" step on both systems
 
-If either job stops before that step, repeat the check on the next push run.
-The smoke check can fail when the tree's own version is not published yet.
-That has nothing to do with the token.
+`check-measure-harness` runs only on pushes, so this pull request skips it. It
+also sets `continue-on-error`, so a green run says nothing about it. If a job
+stops early, repeat its check on the next push run. The smoke check can fail
+when the tree's own version is not published yet. That has nothing to do with
+the token.
 
 **Limits of the guard.** It checks that permissions are declared, not how
-broad they are. It recognises an installing job by its `jdx/mise-action` step,
-so a job that installs packages another way escapes it. No job does today.
+broad they are.
 
 **If a job needs more.** Add only the missing permission to that job, and keep
-its `permissions:` block.
+its `permissions:` block. In the same change, take the job out of
+`READ_ONLY_CHECKS` in `tests/unit/tasks/test_workflows.py` and add a test for
+its new permissions. Otherwise the test that holds it to `contents: read`
+fails.
