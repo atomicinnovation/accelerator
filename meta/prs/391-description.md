@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1109"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/391"
 pr_number: 391
 tags: ["work-cli", "work-items"]
-revision: "0b542767c1f00c14ade57fbfdf65cc9312c46ed7"
+revision: "a4be102cbc9f61dda5aed553f04fbe2dceb84f9e"
 repository: "accelerator"
-last_updated: "2026-12-30T19:54:02+00:00"
+last_updated: "2026-12-30T22:04:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,16 +31,18 @@ schema_version: 1
 
 ## Changes
 
-- **`work checklists <path>`** lists each section with check boxes as JSON: its reference, such as `acceptance-criteria`, its headings, and its items with number, text and box. `--section` lists one section, also without a box. It writes nothing.
+- **`work checklists <path>`** lists each section with check boxes as JSON: its reference, such as `acceptance-criteria`, its headings, and its items with number, text and box. `nested_boxes` counts the boxes in a section's nested lists, which have no entry, so that nobody reports a section as done while one of them is open. `--section` lists one section, also without a box. It writes nothing.
 - **A reference** is the shortest that names one section alone, with the headings above in front where needed, as in `release/before-merge`. A section that no reference names alone is listed with `null` and cannot be changed until its heading gets a name of its own.
 - **`work update <path> --checklists <file>`** ticks, unticks and moves items, together with any field changes in the same call. The JSON file names each item by its section, and by number, by part of its text, or by its entry in the listing. One request can name items of several sections. A listed item is followed by its text if its number has changed since. If its text is gone from the section, its box differs, or several items share the text at other numbers, the request is refused.
 - **A tick changes one byte.** The frontmatter keeps its exact form unless a field changes.
 - **A move** puts the item, with its box and every line it holds, after the last item of the section that the request names in an existing follow-up. No section is created. Both results are read back whole before the first write. A change that would nest one item under another, put it inside an open code fence, or make or lose a heading is refused, and the refusal names that item or heading.
+- **A save by a program that takes no lock is kept.** A move compares each file with what it read before a write replaces it. If an editor or the visualiser has saved the source meanwhile, the follow-up is put back and the move is refused. If the follow-up was saved, it is left as found.
 - **A work item named by a symbolic link to its file is refused**, for a tick and for a move, and the message names the real file. A write would replace the link and never reach that file. A linked directory still works.
+- **A file with a carriage return that no line feed follows is refused**, with its line, because Markdown and the edits would tell its lines apart differently.
 - **Remedies give their steps in order**, because a move or a deletion renumbers what follows: tick before you move, and delete copies from the highest number down.
 - **Fixed: `work update` accepts a bare file name.** It failed with `I/O error on ''`, and with `--push` only after the remote issue was updated.
 - **Where it lives.** What a section and a reference are is in `cli/corpus/src/checklists.rs`, reading them from Markdown in `cli/corpus-adapters/src/checklists.rs`. The rules of a change are in `cli/work/src/checklists.rs`, and the two-file write in `cli/work-adapters/src/item_changes.rs`. `work-cli` gains `serde` as a direct dependency, to refuse a request that repeats a key.
-- **`meta/`**: the work item, research, plan and reviews. The plan's decision log explains the choices, D34 to D52 those of the second design. Under phase 2b it names the successor of each test that went with the first design. In `last-sync.json` only PP-1115's entry is added.
+- **`meta/`**: the work item, research, plan and reviews. The plan's decision log explains the choices, D34 to D52 those of the second design, D53 to D61 those of the second review. Under phase 2b it names the successor of each test that went with the first design. In `last-sync.json` only PP-1115's entry is added.
 
 ## Context
 
@@ -50,11 +52,14 @@ schema_version: 1
 
 ## Testing
 
-The gates ran on the final commit. The sweep, the faults and the killed moves ran before the branch moved onto `main`, which changed none of its code:
+The gates, the saves, the second set of faults and the comparison of binaries ran after the second review. The sweep of 19,567 moves, the killed moves and the opposite moves ran before it.
 
-- [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3150 passed)
+- [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3165 passed)
 - [x] `mise run cli:check`, `mise run pup:check` and `mise run public-api:check`
 - [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file. Run again on the final commit, after the move onto `main`
+- [x] A second program saved a file of a move as soon as the follow-up had changed. Source: 450 of 450 saves kept and the move refused; before the fix, 150 of 150 were lost. Follow-up: 450 of 450 kept
+- [x] The binaries before and after the second review, on scratch copies of all 528 work items: every listing is the same but for `nested_boxes`, and all 419 ticks and 4,562 moves leave the same bytes and exit codes
+- [x] 23 faults put into the code one at a time after the second review, with each one that the review found uncaught and that still exists: each fails a test
 - [x] The six faults that no test caught in the first review, and fifteen more, put into the code one at a time: each fails a test
 - [x] A sweep over scratch copies of all 521 work items in `meta/work`. All 4,451 items with a box, in 524 checklists, were ticked and unticked. Each first change was one byte, and the second restored the file, but for 23 boxes written `[X]`, which come back as `[x]`. Then the items of every section, with a box or without, were moved into a follow-up one at a time: 19,567 moves. No line was lost, and nothing changed outside the section
 - [x] 48 moves of that sweep were refused, and changed nothing. In 46 of them the list stands directly under prose and starts with `1.`, so that without its first item the next one would become prose. In 2 the follow-up already held the same text. None of the 48 has a box
@@ -75,7 +80,9 @@ No skill eval was run. No `SKILL.md` or `evals.json` changes here.
 | A write fails and the follow-up cannot be put back | original | moved: the item is in both | `E_MOVE_RESTORE_INCOMPLETE`, exit 4 |
 | The source is replaced, its directory cannot be synced, and it cannot be put back | moved: the item is gone | moved: it holds the only copy | `E_MOVE_RESTORE_INCOMPLETE`, exit 4 |
 | The source is put back, but that write cannot be synced | original, perhaps not after a crash | moved: the item is in both | `E_MOVE_RESTORE_INCOMPLETE`, exit 4 |
-| Another program replaces or removes the follow-up between the two writes | original | as that program left it, perhaps with a copy | `E_FOLLOW_UP_CHANGED`, exit 4 |
+| Another program changes or removes the source after the move read it | as that program left it | original | `E_SOURCE_CHANGED`, exit 4 |
+| The same, and the follow-up cannot be put back | as that program left it | moved | `E_MOVE_RESTORE_INCOMPLETE`, exit 4 |
+| Another program changes or removes the follow-up after the move read it or wrote it | not changed by the move | as that program left it, perhaps with a copy | `E_FOLLOW_UP_CHANGED`, exit 4 |
 | The process is stopped between the two writes | original | moved: the item is in both | nothing; the next attempt gives `E_CHECKLIST_ITEM_DUPLICATE`, exit 4 |
 
 If another program changes or deletes a file before the undo reaches it, the undo leaves that file as found and says so. The incomplete message names each file, says what was found in it and why putting it back failed, and tells the user to check that one file holds the item before deleting it from the other. The tests produce these failures with a faulty store, and check the messages separately. Only the undone case also runs through the built binary.
@@ -90,9 +97,10 @@ If another program changes or deletes a file before the undo reaches it, the und
 
 - `--checklists` cannot be used with `--push`. Push the work item in a second call.
 - After an interrupted move, the user removes the second copy by hand. The message says which copies to delete, and in what order.
-- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. The follow-up is read again just before the source is written, which narrows that gap but does not close it: a save in the last moment could still lose the item. The visualiser needs its own fix.
+- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. A move compares each file just before it replaces it. A save in the short time between that check and the write is still lost, in the source and in the follow-up; if it is the follow-up that is saved then, the item can be lost with it. A tick does not check again, as a field change does not: a save while it works out its one edit is lost. The visualiser needs its own fix.
+- A read-only work item is changed all the same and keeps its mode, and a file with a second hard link is split from it. Both are so for a field change too.
 - A field change without `--checklists` still replaces a symbolic link, as before.
-- A process killed while it takes or frees a lock can leave an empty lock directory, which the next command cannot reclaim. The user removes it by hand. This predates the change.
+- A process killed while it takes or frees a lock can leave an empty lock directory, which the next command cannot reclaim: it waits up to five minutes without a word and then fails. The user removes it by hand. This predates the change.
 - A work item that starts with a byte order mark is read as having no frontmatter. This predates the change, and a move refuses such a follow-up.
 - A copy that an interrupted move left is noticed only when the move is repeated into the same section. Nothing is lost, but the item then stands twice in the follow-up.
-- A box in a nested list belongs to the item around it. It has no entry in the listing and cannot be ticked by itself.
+- A box in a nested list belongs to the item around it. The listing counts it but has no entry for it, and it is ticked in the file by hand.
