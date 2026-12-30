@@ -11,9 +11,9 @@ parent: "work-item:PP-1124"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/385"
 pr_number: 385
 tags: ["explore-pr", "skills", "build-cost"]
-revision: "0217d8b230de0c83e3eee4c619043da2a4067529"
+revision: "4103d2b2701a85fb2f4934d2696dc4364f626246"
 repository: "accelerator"
-last_updated: "2026-12-30T09:13:04+00:00"
+last_updated: "2026-12-30T10:02:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,13 +26,16 @@ schema_version: 1
 
 **One earlier result changes.** The Sonnet tests passes in the #258 rebuild cost 59.8% less than the Opus control, not 84.4% less. That just misses the comparison's 60% criterion. The decision to keep Opus for the tests passes stands: Sonnet had already failed on pin agreement, 81.5% against at least 85%.
 
+**The #258 rebuild's 35% saving is not a measure of its new briefs.** The two builds ran on different models. The same saved tokens at one model's prices, with the same cache lifetime, cost 11% (Opus 5.5) to 16% (Fable 5.2) more in the rebuild than in 258-1. This is a guide only: another model would use a different number of tokens, and each side is one build.
+
 ## Changes
 
 - **Prices by exact model ID** (`scripts/build_cost.py`): 21 model IDs, each with its list price read on 2026-12-30. Any other model stops the script with exit code 2 and a message that names it. Before, any name containing `opus` or `fable` got one old Opus price.
 - **Cache writes by lifetime**: five-minute and one-hour writes are each priced at their own rate. A message whose cache writes have no recorded lifetime, or whose lifetimes do not add up, stops the script.
-- **Line splitting**: a session is split on the newline alone, so U+2028, U+2029 and U+0085 inside a message no longer break it.
+- **The price date moves with the prices**: a test holds a digest of the prices for each date, so a changed price or a new model fails a test that says to change the date. The README and the unknown-model message say so too.
+- **Line splitting**: a session is split on the newline alone, so U+2028, U+2029 and U+0085 inside a message no longer break it. A session that is not valid UTF-8 is named and exits with code 2 instead of a traceback.
 - **Reports say which prices they use**: the date and source are in the JSON and the Markdown. The help text and the README say that fast mode, US-only inference and web searches are not counted.
-- **`compare_passes.py` refuses mixed prices**: with `--cost`, two reports must have the same price date. Otherwise it exits with code 2 before it does any work or writes a sample.
+- **`compare_passes.py` refuses costs that do not compare**: with `--cost`, two reports must have the same price date, and the treatment must have every tests pass that the control has. Otherwise it exits with code 2 before it does any work or writes a sample. A missing pass used to count as a saving.
 - **Saved results recalculated** (`evals/baselines/build-cost/`): token, turn and line counts do not change.
 
   | Report | Before | After |
@@ -44,7 +47,7 @@ schema_version: 1
   | #258 rebuild | $106.01 | $29.39 |
   | #258 rebuild, Opus control | $22.36 | $5.83 |
 
-- **Targets and documents**: the reading target keeps its rule, half of 258-1's cost, so it is now $0.94 per 1,000 changed lines against $1.88. The rebuild cost $1.23, so it still misses. The README also explains how to recalculate when a price changes. Two estimates in `streaming.md` and `asking.md` cannot be recalculated, so they are marked as the old count.
+- **Targets and documents**: the reading target keeps its rule, half of 258-1's cost, so it is now $0.94 per 1,000 changed lines against $1.88. The rebuild cost $1.23, so it still misses. The README now names each build's model, gives the same-model figures and says what they cannot show. It also explains how to recalculate when a price changes. Two estimates in `streaming.md` and `asking.md` cannot be recalculated, so they are marked as the old count.
 - **Records**: the work item, plan, reviews and validation for PP-1124, and its Linear sync record. No other item's sync record changes.
 
 ## Context
@@ -56,25 +59,24 @@ schema_version: 1
 
 ## Testing
 
-After the rebase onto `main` at `5d8825a9`:
+After the review fixes, on a base of `main` at `5d8825a9`:
 
-- [x] `uv run pytest .claude/skills/explore-pr/tests`: 1100 passed
+- [x] `uv run pytest .claude/skills/explore-pr/tests`: 1111 passed
 - [x] `mise run fix && mise run check` exits 0
+- [x] The bare `mise run` exits 0. It ran after the last code change; only this description changed since
+- [x] The five faults that the review found the tests let pass now each fail a test
 - [x] The prices match the pricing page, read again for the validation
 - [x] A separate calculation, without `build_cost.py`, gives the same cost for every saved agent
-- [x] The new tests fail against the old scripts and saved results
-
-Before the rebase:
-
-- [x] The bare `mise run` exited 0. **This run predates the rebase and was not repeated.** The rebase brought in no change to explore-pr. After that run, only Markdown under `meta/`, one paragraph in the build-cost README and the Linear sync record changed on this branch.
+- [x] The tests of new behaviour fail against the old scripts and saved results
 
 The explore-pr tests run in no `mise run` or CI lane, so CI does not cover them.
 
 ## Notes for Reviewers
 
-- **Cost limits**: a limit stated "by `build_cost.py`" before this change means about a third of that amount now.
+- **Decision for the user, the cost target**: the $0.94 target does not say how to compare builds on different models. 258-1's own tokens at Opus 5.5 prices already cost 40% less, with no change to the briefs. This PR changes neither the target nor how it is judged. The options and a recommendation are in the review thread on the build-cost README.
+- **Cost limits**: a limit stated "by `build_cost.py`" before this change means less now, by an amount that depends on the model. In the saved builds, Fable 5.2 costs came down by 2.8 to 3.0 times, Opus 5.5 costs by 3.8 to 5.6 times, and Sonnet 5.5 passes by about 1.5 times.
 - **Old saved reports**: a cost report saved outside the repository has no price date, so `compare_passes.py` refuses it until it is produced again.
-- **Inferred cache lifetimes**: the sessions of 258-1 and 250-2 are gone. Their lifetimes follow the pattern of 250-1 and 264-2. If that is wrong, each total is up to about $9 too low. The README says so.
-- **Price changes**: a new price makes the tests fail until the saved results are recalculated in the same commit. The first change to the Opus 5.5 or Sonnet 5.5 price also retires the test against Claude Code's own figures.
+- **Inferred cache lifetimes**: the sessions of 258-1 and 250-2 are gone. Their lifetimes follow the pattern of 250-1 and 264-2. If that is wrong, each total is up to about $9 too low, and the $1.88 baseline and $0.94 target would be $2.30 and $1.15. The README says so.
+- **Price changes**: a new price makes the tests fail until the saved results are recalculated in the same commit. A new model does so too, because it moves the price date. The first change to the Opus 5.5 or Sonnet 5.5 price also retires the test against Claude Code's own figures.
 - **Old figures elsewhere**: merged plans and PR descriptions keep the figures they were written with, including the 84% saving. The README warns about this.
 - **Overlap with #382**: both PRs change `reference/asking.md`, in different sections, and `last-sync.json`. That file is one line, so whichever PR merges second will need to resolve a conflict in it.
