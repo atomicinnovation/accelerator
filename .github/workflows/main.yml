@@ -1308,11 +1308,28 @@ jobs:
       # guard). prerelease:prepare then gates each against pins.ASSEMBLED_SHA256
       # from this job's own clean checkout.
       # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
-      - name: Download assembled runtime
+      - name: Download darwin-arm64 runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: accelerator-runtime-*
-          merge-multiple: true
+          name: accelerator-runtime-darwin-arm64
+          path: dist/release
+
+      - name: Download darwin-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-darwin-x64
+          path: dist/release
+
+      - name: Download linux-arm64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-arm64
+          path: dist/release
+
+      - name: Download linux-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-x64
           path: dist/release
 
       - name: Prepare prerelease
@@ -1331,14 +1348,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
+      - name: Check the published files
+        id: published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.published-files.outputs.subject-checksums }}
 
       # A GitHub App token lives 60 minutes; the cross-compile above routinely
       # outlives it, so the checkout token is dead by now. Mint a fresh one
@@ -1503,19 +1521,35 @@ jobs:
       # release:prepare and re-signed here — the release job holds the key, the
       # upstream job never did.
       # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
-      - name: Download assembled runtime
+      - name: Download darwin-arm64 runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: accelerator-runtime-*
-          merge-multiple: true
+          name: accelerator-runtime-darwin-arm64
+          path: dist/release
+
+      - name: Download darwin-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-darwin-x64
+          path: dist/release
+
+      - name: Download linux-arm64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-arm64
+          path: dist/release
+
+      - name: Download linux-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-x64
           path: dist/release
 
       # The steps below stay INSIDE this locked, approved job on purpose: the
-      # post-stable prerelease re-cut (prepare/attest/finalise, last three
-      # steps) must run after the stable push and within the same
-      # accelerator-release window so no concurrent pipeline can bump/push
-      # between the two cuts (version monotonicity). Do not hoist it into a
-      # separate job.
+      # post-stable prerelease re-cut (its prepare to finalise steps) must run
+      # after the stable push and within the same accelerator-release window so
+      # no concurrent pipeline can bump/push between the two cuts (version
+      # monotonicity). Do not hoist it into a separate job.
       - name: Prepare stable release
         env:
           GH_TOKEN: >-
@@ -1529,14 +1563,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run release:sign
 
+      - name: Check the stable published files
+        id: stable-published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest stable binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.stable-published-files.outputs.subject-checksums }}
 
       # Fresh token for the push: the checkout token expired during the
       # cross-compile above (a GitHub App token lives 60 minutes).
@@ -1566,14 +1601,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
+      - name: Check the post-stable published files
+        id: post-stable-published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest post-stable binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.post-stable-published-files.outputs.subject-checksums }}
 
       # The post-stable prepare above cross-compiled again, so mint another
       # fresh token for this second push (a GitHub App token lives 60 minutes).

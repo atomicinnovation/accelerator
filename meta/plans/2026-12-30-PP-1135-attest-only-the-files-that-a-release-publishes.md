@@ -687,3 +687,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_signing.py::TestSigningAndPublishing::test_every_signed_file_and_its_signature_is_published`
   - `tests/unit/tasks/test_signing.py::TestSigningAndPublishing::test_every_published_signature_is_made_by_the_signing_tasks`
+
+### D7: Download each runtime artifact in a step of its own, by exact name
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - one step with a pattern, as before
+  - one step that calls `gh` for all four names
+- **Why**: the download action takes one exact name for each step and fails if
+  that artifact is absent. A step that calls `gh` would need a token.
+- **Cost**: four steps in each release job, which run one after another.
+- **Enforced at**: `tests/unit/tasks/release_attestation_rules.py` —
+  `DOWNLOAD_INPUTS = frozenset({"name", "path"})`
+- **Pinned by**: `tests/unit/tasks/test_workflows.py::test_the_release_jobs_attest_only_what_the_check_hands_over`

@@ -46,6 +46,9 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_reached_by,
     tasks_run_by,
 )
+from tests.unit.tasks.release_attestation_rules import (
+    release_attestation_findings,
+)
 from tests.unit.tasks.release_cache_rules import release_cache_findings
 from tests.unit.tasks.tool_lock_rules import unchecked_tool_findings
 from tests.unit.tasks.workflow_copies import repository_workflows
@@ -220,23 +223,6 @@ def _is_attest(step):
     )
 
 
-def _subject_paths(step):
-    subject = step.get("with", {}).get("subject-path", "")
-    return frozenset(
-        line.strip() for line in subject.splitlines() if line.strip()
-    )
-
-
-def _glob_matches(path: str, pattern: str) -> bool:
-    # @actions/glob semantics, not fnmatch's: `*` does not cross `/`, so a
-    # nested staging tree cannot be matched by a top-level glob.
-    expression = "".join(
-        "[^/]*" if part == "*" else re.escape(part)
-        for part in re.split(r"(\*)", pattern)
-    )
-    return re.fullmatch(expression, path) is not None
-
-
 def _indices(steps, predicate):
     return [i for i, step in enumerate(steps) if predicate(step)]
 
@@ -264,45 +250,10 @@ def test_every_signing_step_is_attested_before_it_publishes(wf):
             assert sign < attest < finalise, job_name
 
 
-def test_every_attest_block_declares_the_same_subjects(wf):
-    subjects = {
-        _subject_paths(step)
-        for _job, step in _all_steps(wf["jobs"])
-        if _is_attest(step)
-    }
-    assert len(subjects) == 1, "the attest blocks have drifted apart"
+def test_the_release_jobs_attest_only_what_the_check_hands_over():
+    main = repository_workflows()["main.yml"]
 
-
-def test_attest_globs_cover_every_published_asset(wf):
-    from tasks.github import published_files
-
-    # Include the tree artifacts and their sidecars, flat in dist/release/, so
-    # the check proves the accelerator-* glob covers them rather than assuming
-    # the flat naming does.
-    published = [
-        path.relative_to(REPO_ROOT).as_posix() for path in published_files()
-    ]
-    assert any(".tar.gz" in path for path in published), (
-        "tree archives absent from the publish set — the derivation broke"
-    )
-    for _job, step in _all_steps(wf["jobs"]):
-        if not _is_attest(step):
-            continue
-        patterns = _subject_paths(step)
-        for path in published:
-            assert any(_glob_matches(path, p) for p in patterns), (
-                f"{path} is published but matched by no subject-path glob"
-            )
-
-
-def test_the_attribution_artefact_is_published_and_attested(wf):
-    # Presence in the published set; the per-path glob loop above then proves
-    # the accelerator-* attest glob covers it, so a dropped append fails here
-    # rather than shipping an unattested, unlisted notice.
-    from tasks.github import published_files
-
-    published = [path.name for path in published_files()]
-    assert "accelerator-third-party-notices.txt" in published
+    assert release_attestation_findings(main) == []
 
 
 def test_workflow_topology_invariants_hold(wf):
