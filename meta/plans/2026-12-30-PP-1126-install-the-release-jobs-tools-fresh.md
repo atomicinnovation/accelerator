@@ -22,10 +22,11 @@ schema_version: 1
 
 ## Overview
 
-`prerelease` and `release` stop restoring a tools cache, so no other job can
-supply the tools that build and sign what we ship. Every job then checks two
-more downloads against a pinned checksum: `minisign`, which signs the release,
-and mise itself. Tests keep all of it so.
+`prerelease` and `release` stop restoring a tools cache, so no other job's tools
+cache can supply what they build and sign with. Their cargo cache stays, and
+could still change those tools: PP-1127 deals with that. Every job then checks
+two more downloads against a pinned checksum: `minisign`, which signs the
+release, and mise itself. Tests keep all of it so.
 
 The plan has three phases in one pull request. Each phase passes all checks
 alone and could merge alone.
@@ -33,9 +34,15 @@ alone and could merge alone.
 This plan is written against 7d033d77, the head of pull request #390. The build
 starts after #390 has merged. Line numbers are for 7d033d77.
 
+"The harness" is the CI experiment tool in `tasks/ci_experiment/`. It builds
+experiment workflows from `main.yml`. "The gate job" is the first job of each
+such workflow, built in `gate_job.py`. "Row a" to "row i" are the rows of
+requirement 3 in the work item.
+
 ## Decisions
 
-All were made on 2026-12-30.
+All were made on 2026-12-30. "Coordinator" is the session that runs the CI
+epic's work for the user.
 
 | # | Decision | Made by |
 | --- | --- | --- |
@@ -46,6 +53,9 @@ All were made on 2026-12-30.
 | 5 | `rust` and `cosign` stay as they are | User |
 | 6 | One pull request with three phases, because each phase is small and the item's proofs are read from one pull request run | This plan |
 | 7 | The tests over the real files sit in `test_workflows.py`, as the item asks. The rules and their breakage cases sit beside it, as `rust_cache_rules.py` does | This plan |
+| 8 | A runner that the map does not cover gets a text that no checksum matches, and not an empty value. The step then fails, where the action alone would check nothing. The test stays as decision 1 asks | This plan, from the review |
+| 9 | Beyond row b, the test refuses any input of a release job's `jdx/mise-action` step that the step does not use today. `mise_toml` or `tool_versions` would switch off the locked install, and with it the checksum of `minisign` | This plan, from the review |
+| 10 | The rules for all jobs compare action names without regard to case, as GitHub does | This plan, from the review |
 
 ## Current State Analysis
 
@@ -64,18 +74,21 @@ All were made on 2026-12-30.
 
 What was tried for this plan ran on scratch copies on 2026-12-30.
 
-- **The rules and tests below have run.** The whole `tasks` unit suite ran over
-  the finished change, before its modules were split by phase: 13,694 passed and
-  11 failed. Those 11 need `minisign`, which that shell had not installed, and
-  they passed once it was. After the split, the tests around the changed files
-  passed for each phase alone (2,303 for the last). ruff and pyrefly reported
-  nothing.
+- **The rules and tests below have run.** The whole `tasks` unit suite passed
+  over the finished change. The tests around the changed files passed for each
+  phase alone, and for each revert below. ruff, pyrefly and actionlint reported
+  nothing. With rules that find nothing, 65 of the 67 new cases failed. The
+  other two are the settings that row e allows.
 - **A locked install of `minisign` makes no call to GitHub's API.** It installed
   for macOS on ARM and for both Linux platforms while the API limit was used up.
   So this change adds no new way to hit that limit.
-- **`minisign` must be installed again after a pull.** Until a developer runs
-  `mise install`, the shim says "No version is set for shim: minisign" and the
-  signing tests fail. The pull request says so.
+- **`mise run` installs a missing tool by itself**, and checks it against
+  `mise.lock`. This matters for a release job that started before the merge and
+  pulls `main` in its prepare step: its sign step then finds the new `minisign`
+  pin. Tried: it installs the tool with its checksum and goes on, and a wrong
+  checksum stops it. So such a job is safe, and needs no action.
+- **A direct call of `minisign` does not install it.** Until a developer runs
+  `mise install`, the shim says "No version is set for shim: minisign".
 - **A name for the map has two traps.** mise reads variables that start with
   `MISE_` as settings. `rust-cache` hashes variables that start with `CARGO`,
   `CC`, `CFLAGS`, `CXX`, `CMAKE` or `RUST`, so such a name would empty every
@@ -90,7 +103,7 @@ What was tried for this plan ran on scratch copies on 2026-12-30.
 - Both release jobs have `cache: false`. A `prerelease` log shows 15 tools
   installed and none already installed.
 - Every `jdx/mise-action` step gets the right checksum on every platform it runs
-  on.
+  on. On any other platform the step fails.
 - `mise.lock` holds four checksums for `minisign`, so 13 of the 15 tools have
   one.
 - A test fails, and names the place, when any of this is undone or when an
@@ -112,26 +125,35 @@ What was tried for this plan ran on scratch copies on 2026-12-30.
 
 ## Implementation Approach
 
-Work test first. In each phase, write the rule's tests, see them fail for the
-reason given, then make the change. Each commit passes `mise run check` and the
-unit tests, so the failing state is seen but not committed.
+Work test first. Each breakage case starts from files that must already pass, so
+the order inside commits 2, 5 and 6 is:
+
+1. Write the assertion over the real files. See it fail for the reason that the
+   phase gives.
+2. Change the files, with a rule function that returns no findings. The
+   assertion passes, and nothing guards it yet.
+3. Write the breakage cases. See each one fail because nothing is found.
+4. Add the rule one branch at a time, until every case passes.
+
+Each commit passes `mise run check` and the unit tests, so the failing states
+are seen but not committed.
 
 The checksums come before `cache: false`. The release jobs then never download
 an unchecked `minisign` or mise.
 
 | Commit | Phase | Content |
 | --- | --- | --- |
-| 1 | 1 | Test helpers: the four platforms, and copies of the workflow files |
+| 1 | 1 | The names of the four platforms |
 | 2 | 1 | `minisign` from the `github` source, its four checksums, and the test |
-| 3 | 1 | The corrected `mise.lock` instructions |
-| 4 | 2 | One table of mise checksums, used by the gate job's test |
+| 3 | 1 | The README section on locking the tools |
+| 4 | 2 | One table of mise checksums, used by the gate job's test, and the helpers for copies of the workflow files |
 | 5 | 2 | The map and the 19 `sha256` inputs, the test, and the harness assertion |
 | 6 | 3 | `cache: false` in the two release jobs, and the test |
-| 7 | 3 | The README section |
+| 7 | 3 | The README section on the release jobs' caches |
 
-Commits 1 and 4 are apart so that commit 2 or commit 5 can be reverted without
-taking away something a later commit uses. This was tried: see
-[How to go back](#how-to-go-back).
+Commits 1 and 4 are apart so that a revert of commits 2 and 3, or of commit 5,
+takes nothing away that a later commit uses. Both reverts were tried: see
+[The reverts](#the-reverts).
 
 Before the first commit, look again at `main` after #390 has merged. Count the
 `jdx/mise-action` steps in `.github/workflows`. If there are not 19, or if one
@@ -147,57 +169,25 @@ platforms. A test fails if one is lost.
 
 ### Changes Required
 
-#### 1. Test helpers (commit 1)
+#### 1. The platforms (commit 1)
 
-**File**: `tests/unit/tasks/tool_platforms.py`
+**File**: `tests/unit/tasks/mise_platforms.py`
 
 ```python
 from enum import StrEnum, unique
 
 
 @unique
-class ToolPlatform(StrEnum):
+class MisePlatform(StrEnum):
     LINUX_X64 = "linux-x64"
     LINUX_ARM64 = "linux-arm64"
     MACOS_X64 = "macos-x64"
     MACOS_ARM64 = "macos-arm64"
 ```
 
-**File**: `tests/unit/tasks/workflow_copies.py`
-
-```python
-from pathlib import Path
-from typing import Any
-
-from tasks.ci_experiment.workflow import Workflow
-from tests.unit.tasks.workflow_model import workflow_paths
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-type Workflows = dict[str, Workflow]
-
-
-def repository_workflows() -> Workflows:
-    return {
-        path.name: Workflow.load(path.read_text())
-        for path in workflow_paths(REPO_ROOT / ".github/workflows")
-    }
-
-
-def job_in(workflows: Workflows, file_name: str, job_id: str) -> dict[str, Any]:
-    return workflows[file_name].document["jobs"][job_id]
-
-
-def step_using(job: dict[str, Any], action: str) -> dict[str, Any]:
-    return next(
-        step
-        for step in job["steps"]
-        if step.get("uses", "").startswith(f"{action}@")
-    )
-```
-
-Phases 2 and 3 use the second module. Commit 1 has no test of its own, because
-the helpers have no behaviour apart from the tests that use them.
+The names are mise's. `Platform` in `tasks/shared/targets.py` names the same
+four as `darwin-arm64` and so on, which `mise.lock` does not use. This commit
+has no test of its own, because the names have no behaviour.
 
 #### 2. The test (commit 2)
 
@@ -205,67 +195,93 @@ the helpers have no behaviour apart from the tests that use them.
 
 ```python
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
-from tests.unit.tasks.tool_platforms import ToolPlatform
+from tests.unit.tasks.mise_platforms import MisePlatform
 
 MINISIGN_REPOSITORY = "jedisct1/minisign"
 
 _SHA256_CHECKSUM = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-def minisign_lock_findings(lock: Mapping[str, Any]) -> list[str]:
-    entries = [
-        entry
-        for name, locked in lock["tools"].items()
-        if MINISIGN_REPOSITORY in name
-        for entry in locked
-    ]
+def minisign_lock_findings(
+    tools: Mapping[str, Any], lock: Mapping[str, Any]
+) -> list[str]:
+    pins = _minisign_entries(tools)
+    entries = _minisign_entries(lock["tools"])
+    if len(pins) != 1:
+        return [f"minisign: mise.toml pins it {len(pins)} times, not once"]
     if not entries:
-        return [f"minisign {', '.join(ToolPlatform)}: no entry in mise.lock"]
-    return [
-        f"minisign {platform}: no SHA-256 checksum in mise.lock; add it by "
-        "hand, because the release publishes none for mise to record"
-        for entry in entries
-        for platform in ToolPlatform
-        if not _SHA256_CHECKSUM.fullmatch(
-            entry.get(f"platforms.{platform}", {}).get("checksum", "")
+        return [f"minisign {', '.join(MisePlatform)}: no entry in mise.lock"]
+    [(source, pin)] = pins.items()
+    if list(entries) != [source] or len(entries[source]) != 1:
+        return [
+            f"minisign: mise.toml takes it from {source}, but mise.lock has "
+            f"{', '.join(entries)}"
+        ]
+    version = pin["version"] if isinstance(pin, Mapping) else pin
+    return list(_entry_findings(version, entries[source][0]))
+
+
+def _minisign_entries(tools: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        name.partition("[")[0]: tool
+        for name, tool in tools.items()
+        if MINISIGN_REPOSITORY in name
+    }
+
+
+def _entry_findings(version: str, entry: Mapping[str, Any]) -> Iterator[str]:
+    if entry["version"] != version:
+        yield (
+            f"minisign: mise.lock has version {entry['version']}, but "
+            f"mise.toml has {version}"
         )
-    ]
+    for platform in MisePlatform:
+        locked = entry.get(f"platforms.{platform}", {})
+        if not _SHA256_CHECKSUM.fullmatch(locked.get("checksum", "")):
+            yield f"minisign {platform}: no SHA-256 checksum in mise.lock"
+        if f"/{version}/" not in locked.get("url", ""):
+            yield f"minisign {platform}: mise.lock's url is not for {version}"
 ```
 
-It finds the tool by its repository and not by its source, so a move to another
-source does not escape it.
+It finds the tool by its repository in both files, and the two must name the
+same source. So a move back to `ubi` is found, even if the old lock entry stays.
+A URL of another version is found too: someone who edits only the version by
+hand would install the old program under the new number.
 
-**File**: `tests/unit/tasks/test_minisign_lock_rules.py`
+**File**: `tests/unit/tasks/test_minisign_lock_rules.py`, with 11 cases
 
-| Test | Case |
+| Case | The finding names |
 | --- | --- |
-| `test_a_platform_without_a_minisign_checksum_is_found` | Each of the four platforms: the finding names it |
-| `test_a_missing_minisign_entry_is_found_on_every_platform` | No entry: the finding names all four |
-| `test_the_lock_follows_the_pinned_version_of_minisign` | The lock's version, and the version in each of its four URLs, equal the pin in `mise.toml` |
-
-The last test closes a gap: someone who edits only the version by hand would
-install the old program under the new number.
+| No checksum, on each of the four platforms | The platform |
+| An empty value, a cut one, and a `blake3` one | The platform |
+| No entry | All four platforms |
+| `mise.toml` names the `ubi` source, and the lock the `github` one | Both sources |
+| Another version in the lock | Both versions |
+| A URL of another version | The platform and the version |
 
 **File**: `tests/unit/tasks/test_workflows.py`
 
 ```python
 def test_the_lock_holds_a_checksum_of_minisign_for_every_platform():
+    tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text())["tools"]
     lock = tomllib.loads((REPO_ROOT / "mise.lock").read_text())
 
-    assert minisign_lock_findings(lock) == []
+    assert minisign_lock_findings(tools, lock) == []
 ```
 
-**Red**: this test names all four platforms on today's file.
+**Red**: on today's files, two findings for each platform: no checksum and no
+URL.
 
 #### 3. The tool (commit 2)
 
 **File**: `mise.toml`
 
-Replace the `ubi` line, and delete the comment above it. The comment repeats
-what the test and the README say. The comment above `cosign` stays.
+Replace the `ubi` line, and delete the comment above it. The comment names the
+old source, and the rest of it can be read from the code that calls `minisign`.
+The comment above `cosign` stays.
 
 ```toml
 "github:jedisct1/minisign" = { version = "0.12", platforms = { linux-arm64 = { bin_path = "minisign-linux/aarch64" }, linux-x64 = { bin_path = "minisign-linux/x86_64" } } }
@@ -314,25 +330,14 @@ Before the commit, take each checksum again:
 1. Download the two archives and their `.minisig` files into a new scratch
    folder.
 2. Compare the SHA-256 of each archive with the value above.
-3. Check each signature with the public key in the project's README at tag 0.12.
+3. Check each signature with a `minisign` from another place, such as Homebrew,
+   and this key: `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`. The
+   key is in the project's README at tag 0.12, and also at the older tags 0.10
+   and 0.11.
+4. Record the four checksums and the key in the pull request.
 
-#### 4. The instructions (commit 3)
-
-**File**: `tasks/README.md`, the last bullet of "Isolation" (`:3056`)
-
-> - **`mise.lock` refresh.** The committed `mise.lock` hash-pins the tools in
->   `[tools]`, except `rust` and `cosign`. After **any** `[tools]` edit, lock the
->   edited tool alone, for all four platforms, and commit the result: `mise lock
->   --platform linux-x64,linux-arm64,macos-x64,macos-arm64 <tool>`. Without a tool
->   name the command also moves unrelated tools to other files. Read the diff
->   before committing: when GitHub refuses its requests, `mise lock` writes an
->   entry with no platforms and still exits 0, and the next locked install fails.
->   `minisign` publishes no checksums, so `mise lock` writes none: download its
->   two archives, check their signatures, and add the four `checksum` lines by
->   hand. The lock covers **neither** the rustup nightly nor either tool built
->   against it: three accepted unverified surfaces, all confined to this lane.
-
-**File**: `mise.toml`, the first sentences of the comment above `lockfile`
+Correct the first sentences of the comment above `lockfile`, which would be
+wrong after the change:
 
 ```toml
 # Hash-pin the tool artifacts via a committed mise.lock (relock the edited tool
@@ -340,15 +345,63 @@ Before the commit, take each checksum again:
 # rustup-managed stable toolchain or the rustup-managed nightly
 ```
 
-This comment exists already and would be wrong after the change. It is corrected
-and not extended.
+#### 4. The instructions (commit 3)
+
+**File**: `tasks/README.md`, a new section after "Compiling cargo calls"
+
+> ### Locking the tools
+>
+> The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and
+> `cosign`. After **any** `[tools]` edit, lock the edited tool alone, for all
+> four platforms, and commit the result:
+>
+> ```sh
+> mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64 <tool>
+> ```
+>
+> Without a tool name the command also moves unrelated tools to other files.
+> Read the diff before you commit it. When GitHub refuses its requests, `mise
+> lock` writes an entry with no platforms and still exits 0, and the next locked
+> install fails.
+>
+> `minisign` 0.12 was published without checksums, so `mise lock` writes none
+> for it. If that is so again after an upgrade, add the four `checksum` lines by
+> hand:
+>
+> 1. Download the Linux archive, which serves both Linux platforms, and the
+>    macOS archive, which serves both macOS ones, each with its `.minisig` file.
+> 2. Check both signatures with the `minisign` you already have and this key,
+>    which signed 0.12:
+>    `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`. If they need
+>    another key, stop: do not take a new key from the release you are checking.
+> 3. Write each archive's SHA-256 as `checksum = "sha256:…"` for its two
+>    platforms.
+> 4. Check that the Linux archive still holds the two folders that `bin_path` in
+>    `mise.toml` names. No job runs `minisign` on Linux on ARM.
+>
+> `test_workflows.py` fails if a `minisign` checksum is missing.
+
+**File**: `tasks/README.md`, the last bullet of "Isolation" (`:3056`), in place
+of the old instructions
+
+> - **`mise.lock` does not cover this lane.** It holds neither the rustup
+>   nightly nor either tool built against it: three accepted unverified
+>   surfaces, all confined to this lane. For the tools it does hold, see
+>   [Locking the tools](#locking-the-tools).
+
+The general instructions leave the nightly lane's text, where nobody would look
+for them.
 
 ### Success Criteria
 
 #### Automated Verification
 
 - [ ] The new tests pass: `mise run test:unit:tasks --filter "minisign"`
-- [ ] The signing tests pass: `mise run test:unit:tasks --filter "signing"`
+- [ ] `mise exec -- minisign -v` reports 0.12 in the repository. Without
+      `minisign`, the next two lanes skip their signing tests outside CI and
+      still pass
+- [ ] The signing tests pass, and none is skipped: `mise run test:unit:tasks
+      --filter "signing"`
 - [ ] The launcher's signing test passes: `mise run test:unit:cli --filter
       "binary(tree_resolution)"`
 - [ ] `mise install --locked` ends with no change to `mise.lock`
@@ -388,28 +441,68 @@ each platform, and compares it with the table.
 ```python
 from collections.abc import Mapping
 
-from tests.unit.tasks.tool_platforms import ToolPlatform
+from tests.unit.tasks.mise_platforms import MisePlatform
 
-MISE_PROGRAM_SHA256: Mapping[str, Mapping[ToolPlatform, str]] = {
+MISE_PROGRAM_SHA256: Mapping[str, Mapping[MisePlatform, str]] = {
     "2026.10.8": {
-        ToolPlatform.LINUX_X64: (
+        MisePlatform.LINUX_X64: (
             "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428"
         ),
-        ToolPlatform.LINUX_ARM64: (
+        MisePlatform.LINUX_ARM64: (
             "6ee0bd8173f1347514f4974d55fb1fae13aa7f6de0a55338adbefa0667cad7e5"
         ),
-        ToolPlatform.MACOS_X64: (
+        MisePlatform.MACOS_X64: (
             "a122fd04db5f2da07d24528ed61109bc82142ca44e821d4faafa05650f6ba627"
         ),
-        ToolPlatform.MACOS_ARM64: (
+        MisePlatform.MACOS_ARM64: (
             "dd77de9a7574e38d8409fb06fa85e1581415896639d075987791d8c4e5a57b73"
         ),
     },
 }
 
 
-def mise_program_sha256(version: object, platform: ToolPlatform) -> str | None:
+def mise_program_sha256(version: object, platform: MisePlatform) -> str | None:
     return MISE_PROGRAM_SHA256.get(str(version), {}).get(platform)
+```
+
+**File**: `tests/unit/tasks/workflow_copies.py`
+
+```python
+from pathlib import Path
+from typing import Any
+
+from tasks.ci_experiment.workflow import Workflow
+from tests.unit.tasks.workflow_model import workflow_paths
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+type Workflows = dict[str, Workflow]
+
+
+def repository_workflows() -> Workflows:
+    return {
+        path.name: Workflow.load(path.read_text())
+        for path in workflow_paths(REPO_ROOT / ".github/workflows")
+    }
+
+
+def job_in(workflows: Workflows, file_name: str, job_id: str) -> dict[str, Any]:
+    return workflows[file_name].document["jobs"][job_id]
+
+
+def step_using(job: dict[str, Any], action: str) -> dict[str, Any]:
+    return next(
+        step
+        for step in job["steps"]
+        if step.get("uses", "").startswith(f"{action}@")
+    )
+```
+
+**File**: `tests/unit/tasks/workflow_model.py`
+
+```python
+def uses_action(step: Step, action: str) -> bool:
+    return (step.action or "").casefold() == action.casefold()
 ```
 
 **File**: `tests/unit/tasks/ci_experiment/test_gate_job.py:88-104`
@@ -422,7 +515,7 @@ def test_the_gate_verifies_its_mise_binary_against_its_release_checksum():
     inputs = _mise_install().inputs
 
     assert inputs.get("sha256") == mise_program_sha256(
-        inputs.get("version"), ToolPlatform.LINUX_X64
+        inputs.get("version"), MisePlatform.LINUX_X64
     ), (
         "record the checksums of this mise version from its SHASUMS256.txt in "
         "mise_release_checksums.py and in the gate together"
@@ -447,26 +540,29 @@ from typing import Any
 
 from tasks.ci_experiment.workflow import MISE_ACTION, Job, Step, Workflow
 from tasks.shared.baseline_inventory.workflow_jobs import workflow_jobs
+from tests.unit.tasks.mise_platforms import MisePlatform
 from tests.unit.tasks.mise_release_checksums import mise_program_sha256
-from tests.unit.tasks.tool_platforms import ToolPlatform
+from tests.unit.tasks.workflow_model import uses_action
 
 PINNED_MISE_SHA256 = "PINNED_MISE_SHA256"
+NO_CHECKSUM_PINNED = "no-checksum-is-pinned-for-this-runner"
 PINNED_SHA256_OF_THIS_RUNNER = (
     f"${{{{ fromJSON(env.{PINNED_MISE_SHA256})"
-    "[format('{0}-{1}', runner.os, runner.arch)] }}"
+    "[format('{0}-{1}', runner.os, runner.arch)] "
+    f"|| '{NO_CHECKSUM_PINNED}' }}}}"
 )
-RUNNER_OS_AND_ARCH: Mapping[ToolPlatform, str] = {
-    ToolPlatform.LINUX_X64: "Linux-X64",
-    ToolPlatform.LINUX_ARM64: "Linux-ARM64",
-    ToolPlatform.MACOS_X64: "macOS-X64",
-    ToolPlatform.MACOS_ARM64: "macOS-ARM64",
+RUNNER_OS_AND_ARCH: Mapping[MisePlatform, str] = {
+    MisePlatform.LINUX_X64: "Linux-X64",
+    MisePlatform.LINUX_ARM64: "Linux-ARM64",
+    MisePlatform.MACOS_X64: "macOS-X64",
+    MisePlatform.MACOS_ARM64: "macOS-ARM64",
 }
-PLATFORM_OF_RUNNER_LABEL: Mapping[str, ToolPlatform] = {
-    "ubuntu-latest": ToolPlatform.LINUX_X64,
-    "ubuntu-24.04": ToolPlatform.LINUX_X64,
-    "ubuntu-24.04-arm": ToolPlatform.LINUX_ARM64,
-    "macos-latest": ToolPlatform.MACOS_ARM64,
-    "macos-15-intel": ToolPlatform.MACOS_X64,
+PLATFORM_OF_RUNNER_LABEL: Mapping[str, MisePlatform] = {
+    "ubuntu-latest": MisePlatform.LINUX_X64,
+    "ubuntu-24.04": MisePlatform.LINUX_X64,
+    "ubuntu-24.04-arm": MisePlatform.LINUX_ARM64,
+    "macos-latest": MisePlatform.MACOS_ARM64,
+    "macos-15-intel": MisePlatform.MACOS_X64,
 }
 
 
@@ -481,7 +577,7 @@ def mise_checksum_findings(workflows: Mapping[str, Workflow]) -> list[str]:
 def _workflow_findings(workflow: Workflow) -> Iterator[str]:
     labels = _runner_labels_by_job(workflow)
     for job, step in workflow.all_steps():
-        if step.action != MISE_ACTION:
+        if not uses_action(step, MISE_ACTION):
             continue
         for label in labels[job.id]:
             platform = PLATFORM_OF_RUNNER_LABEL.get(label)
@@ -508,7 +604,7 @@ def _runner_labels_by_job(workflow: Workflow) -> dict[str, list[str]]:
 
 
 def _checksum_finding(
-    workflow: Workflow, job: Job, step: Step, platform: ToolPlatform
+    workflow: Workflow, job: Job, step: Step, platform: MisePlatform
 ) -> str | None:
     version = step.inputs.get("version")
     expected = mise_program_sha256(version, platform)
@@ -538,12 +634,20 @@ def _environment(definition: Mapping[str, Any]) -> Mapping[str, Any]:
 
 
 def _as_the_runner_evaluates(
-    sha256: str, environment: Mapping[str, Any], platform: ToolPlatform
+    sha256: str, environment: Mapping[str, Any], platform: MisePlatform
 ) -> str:
     if sha256 != PINNED_SHA256_OF_THIS_RUNNER:
         return sha256
-    pinned = json.loads(environment.get(PINNED_MISE_SHA256, "{}"))
-    return pinned.get(RUNNER_OS_AND_ARCH[platform], "")
+    pinned = _pinned_checksums(environment.get(PINNED_MISE_SHA256))
+    return pinned.get(RUNNER_OS_AND_ARCH[platform]) or NO_CHECKSUM_PINNED
+
+
+def _pinned_checksums(declared: object) -> Mapping[str, str]:
+    try:
+        pinned = json.loads(str(declared))
+    except json.JSONDecodeError:
+        return {}
+    return pinned if isinstance(pinned, Mapping) else {}
 ```
 
 It understands one expression, the one the workflows use. Any other text counts
@@ -557,7 +661,9 @@ as a fixed value, so another expression fails. The runner labels come from
 | `test_a_missing_checksum_is_found` | No `sha256` in `release`, in `check-cli` and in `guard-pins` |
 | `test_a_platform_that_comes_out_empty_is_found` | The Linux ARM value is empty |
 | `test_a_platform_left_out_of_the_pinned_checksums_is_found` | The macOS Intel entry is gone |
-| `test_a_job_that_empties_the_pinned_checksums_is_found` | A job sets the variable itself |
+| `test_pinned_checksums_that_are_emptied_or_unreadable_are_found` | A job, or the step itself, sets the variable to `{}`, to nothing, to a list or to broken JSON |
+| `test_any_other_expression_is_found` | A lookup by `runner.os` alone; the same lookup without the last part; an empty text |
+| `test_an_action_name_in_another_case_is_checked_too` | `JDX/mise-action` without `sha256` |
 | `test_a_checksum_that_differs_from_the_release_is_found` | A wrong value in `runtime-pin-guard.yml` |
 | `test_a_mise_version_without_recorded_checksums_is_found` | A version that is not in the table |
 | `test_a_runner_of_an_unknown_platform_is_found` | A job on `windows-latest` |
@@ -600,8 +706,14 @@ After `version` in each of the 19 steps:
 ```yaml
           sha256: >-
             ${{ fromJSON(env.PINNED_MISE_SHA256)[format('{0}-{1}',
-            runner.os, runner.arch)] }}
+            runner.os, runner.arch)]
+            || 'no-checksum-is-pinned-for-this-runner' }}
 ```
+
+The last part makes the step fail closed. If `runner.os` or `runner.arch` ever
+gives a name that the map does not hold, the lookup is empty, and the action
+would check nothing. With this text it stops: "SHA256 mismatch: expected
+no-checksum-is-pinned-for-this-runner".
 
 `runtime-pin-guard.yml` runs only on Linux on x64. It holds all four values too,
 so that both files are changed in the same way at an upgrade.
@@ -663,6 +775,7 @@ from other jobs.
 ```python
 from collections.abc import Iterator, Mapping
 
+from tasks.ci_experiment.cache_actions import EXPERIMENT_CACHE_PREFIX
 from tasks.ci_experiment.workflow import (
     CHECKOUT_ACTION,
     MISE_ACTION,
@@ -671,9 +784,11 @@ from tasks.ci_experiment.workflow import (
     Step,
     Workflow,
 )
+from tasks.shared.release_fidelity import RELEASE_BUILDING_JOB_KEYS
+from tests.unit.tasks.rust_cache_rules import CACHE_PINS_OUTPUT
+from tests.unit.tasks.workflow_model import uses_action
 
 RELEASE_WORKFLOW = "main.yml"
-RELEASE_JOBS = ("prerelease", "release")
 ACTIONS_THAT_RESTORE_NO_UNLISTED_CACHE = frozenset(
     {
         "actions/attest-build-provenance",
@@ -685,16 +800,19 @@ ACTIONS_THAT_RESTORE_NO_UNLISTED_CACHE = frozenset(
     }
 )
 ACTIONS_THAT_SAVE_A_NAMED_CACHE = ("actions/cache", "actions/cache/save")
-EXPERIMENT_CACHE_PREFIX = "ci-experiment-"
 RUST_CACHE_NAME = "v0-rust-"
-OWN_CACHE_PINS = "${{ steps.cache-pins.outputs.key }}"
+EXPRESSION = "${{"
+RELEASE_MISE_INPUTS = frozenset(
+    {"github_token", "version", "sha256", "install", "cache", "experimental"}
+)
+RELEASE_RUST_CACHE_INPUTS = frozenset({"key", "workspaces"})
 
 
 def release_cache_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     return [
         *(
             f"{RELEASE_WORKFLOW} {job_id}: {finding}"
-            for job_id in RELEASE_JOBS
+            for job_id in RELEASE_BUILDING_JOB_KEYS
             for finding in _release_job_findings(
                 workflows[RELEASE_WORKFLOW].jobs.get(job_id)
             )
@@ -727,6 +845,8 @@ def _release_job_findings(job: Job | None) -> Iterator[str]:
 
 
 def _tools_cache_findings(step: Step) -> Iterator[str]:
+    for name in sorted(step.inputs.keys() - RELEASE_MISE_INPUTS):
+        yield f"{MISE_ACTION} sets {name}"
     if "cache" not in step.inputs:
         yield f"{MISE_ACTION} sets no cache input, which must be false"
     elif step.inputs["cache"] is not False:
@@ -737,7 +857,7 @@ def _tools_cache_findings(step: Step) -> Iterator[str]:
 
 
 def _cargo_cache_findings(step: Step) -> Iterator[str]:
-    for name in sorted(set(step.inputs) - {"key", "workspaces"}):
+    for name in sorted(step.inputs.keys() - RELEASE_RUST_CACHE_INPUTS):
         yield f"{RUST_CACHE_ACTION} sets {name}"
     workspaces = str(step.inputs.get("workspaces", "")).split("\n")
     if [line.strip() for line in workspaces if line.strip()] != ["cli"]:
@@ -745,19 +865,23 @@ def _cargo_cache_findings(step: Step) -> Iterator[str]:
 
 
 def _shared_name_findings(file_name: str, job: Job) -> Iterator[str]:
-    is_release_job = job.id in RELEASE_JOBS
+    is_release_job = job.id in RELEASE_BUILDING_JOB_KEYS
     if is_release_job and file_name != RELEASE_WORKFLOW:
         yield f"the job id belongs to {RELEASE_WORKFLOW}"
     for step in job.steps:
-        if step.action == RUST_CACHE_ACTION and not is_release_job:
+        if uses_action(step, RUST_CACHE_ACTION) and not is_release_job:
             yield from _borrowed_cargo_name_findings(step)
-        if step.action in ACTIONS_THAT_SAVE_A_NAMED_CACHE and str(
-            step.inputs.get("key", "")
-        ).startswith((RUST_CACHE_NAME, "${{")):
-            yield (
-                f"{step.action} sets a key that can name a cargo cache: "
-                f"{step.inputs['key']}"
-            )
+        if any(
+            uses_action(step, action)
+            for action in ACTIONS_THAT_SAVE_A_NAMED_CACHE
+        ):
+            yield from _saved_cargo_name_findings(step)
+
+
+def _saved_cargo_name_findings(step: Step) -> Iterator[str]:
+    key = str(step.inputs.get("key", ""))
+    if key.startswith((RUST_CACHE_NAME, EXPRESSION)):
+        yield f"{step.action} sets a key that can name a cargo cache: {key}"
 
 
 def _borrowed_cargo_name_findings(step: Step) -> Iterator[str]:
@@ -770,7 +894,7 @@ def _borrowed_cargo_name_findings(step: Step) -> Iterator[str]:
         yield (
             f"{RUST_CACHE_ACTION} sets prefix-key to {inputs['prefix-key']!r}"
         )
-    if inputs.get("shared-key", OWN_CACHE_PINS) != OWN_CACHE_PINS:
+    if inputs.get("shared-key", CACHE_PINS_OUTPUT) != CACHE_PINS_OUTPUT:
         yield (
             f"{RUST_CACHE_ACTION} sets shared-key to {inputs['shared-key']!r}"
         )
@@ -785,9 +909,11 @@ would accept the text `'false'`, which the item refuses.
 | --- | --- | --- |
 | a | The job is gone; its mise step is gone | Both release jobs |
 | b | No `cache`; `true`; `'false'`; an expression | Both release jobs |
+| b, further | `mise_toml` is set | Both release jobs |
 | c | `actions/cache`; `someone-else/checkout` | Both release jobs |
 | d | `shared-key` is set; a second workspace | Both release jobs |
 | e | `add-job-id-key`; `prefix-key: v0-rust`; `shared-key: prerelease` | `check-cli` |
+| e, further | `swatinem/rust-cache` in lower case, with `shared-key: prerelease` | `check-cli` |
 | e, allowed | `prefix-key: ci-experiment-…`; the job's own `cache-pins` output | `check-cli` |
 | f | `v0-rust-…` and a leading expression, in `actions/cache` and in `actions/cache/save` | `check-docs` |
 | g | A job with each of the two ids in `runtime-pin-guard.yml` | |
@@ -819,7 +945,8 @@ not to the boolean false`, and the same for `release`.
 **File**: `tasks/README.md`, after "Compiling cargo calls"
 
 It holds every fact of the item's "README text". It also lists every place that
-an upgrade changes, and names the table's new home.
+an upgrade changes, names the table's new home, and says what stops an upgrade
+of mise today.
 
 > ### The release jobs' caches
 >
@@ -834,44 +961,55 @@ an upgrade changes, and names the table's new home.
 >
 > Every `jdx/mise-action` step checks mise itself against a pinned checksum for
 > its platform. If `sha256` is empty, the action checks nothing, without a word.
+> So a runner that the pinned checksums do not cover gets a text that no
+> checksum matches, and the step fails. In a job that keeps its tools cache, a
+> restored mise runs once before it is checked, and the other restored tools are
+> not checked again. `test_workflows.py` does not look inside local actions
+> (`uses: ./…`).
 >
-> When you upgrade mise, change these together; a test names each one you forget:
+> mise releases after 2026.11.14 have no `ubi` source, and `cosign` still comes
+> from it. Move `cosign` first, or every install fails.
+>
+> When you upgrade mise, change these together. A test fails for each one you
+> forget:
 >
 > - `min_version` in `mise.toml`, and `version` in every `jdx/mise-action` step
 > - `PINNED_MISE_SHA256` in each workflow file, and the table in
 >   `tests/unit/tasks/mise_release_checksums.py`. Take the four checksums from
->   the release's `SHASUMS256.txt`: the lines for the program itself, not for the
->   archives
+>   the release's `SHASUMS256.txt`: the lines for the program itself, not for
+>   the archives
 > - `GATE_MISE_VERSION` and `GATE_MISE_LINUX_X64_SHA256` in
 >   `tasks/ci_experiment/gate_job.py`, and the same two values in the fixture
 >   `tests/unit/tasks/fixtures/ci-experiment/compliant.yml`
 > - `TOKEN_EXPORTS_AUDITED_WITH_MISE` in `tests/unit/tasks/job_token_rules.py`,
->   after the audit it names
+>   after you check which variables the action and this mise version export the
+>   job token under
 >
-> When you upgrade `minisign`, change its version in `mise.toml` and lock it as
-> "`mise.lock` refresh" below describes, with a checksum on all four platforms.
-> Check that its Linux archive still holds the two folders that `bin_path` names.
+> When you upgrade `minisign`, follow [Locking the tools](#locking-the-tools),
+> and see that `mise.lock` has a checksum on all four platforms.
 >
 > Both jobs still restore a cargo cache, `v0-rust-…-prerelease-…` and
 > `v0-rust-…-release-…`. No other job uses those names, but a name is not a
 > barrier: any `main` job that may write to the cache could save an entry under
-> them. The cargo cache is restored after the tools and could change them too. So
-> fresh tools protect against a changed tools cache, and not against a changed
-> cargo cache.
+> them. The cargo cache is restored after the tools and could change them too.
+> So fresh tools protect against a changed tools cache, and not against a
+> changed cargo cache.
 >
 > `test_workflows.py` fails if a release job gets a tools cache, uses an action
 > the test does not list, or shares its cargo cache names. Before you add an
-> action to the list in `release_cache_rules.py`, check that it restores no cache.
-> Count any new job that builds or signs what we ship as a release job. When the
-> version of `mise-action` or `rust-cache` changes, check again what it restores.
+> action to the list in `release_cache_rules.py`, check that it restores no
+> cache. Count any new job that builds or signs what we ship as a release job,
+> in `RELEASE_BUILDING_JOB_KEYS`. When the version of `mise-action` or
+> `rust-cache` changes, check again what it restores.
 >
-> If a download fails, mise retries it three times; the download of mise itself is
-> tried once. If the install still fails, nothing has been signed or published.
-> The next push to `main` makes a new prerelease. For a stable release, re-run the
-> failed job.
+> If a download fails, mise retries it three times; the download of mise itself
+> is tried once. If the install still fails, nothing has been signed or
+> published. The next push to `main` makes a new prerelease. For a stable
+> release, re-run the failed job. A re-run uses the files of its own commit, so
+> it helps only when a download failed.
 >
-> To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…` entries
-> on `main` by hand. The next build is then cold.
+> To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
+> entries on `main` by hand. The next build is then cold.
 
 ### Success Criteria
 
@@ -892,7 +1030,7 @@ an upgrade changes, and names the table's new home.
 
 ## What an Upgrade Must Change
 
-The rows for mise, and the first for `minisign`, were tried on a scratch copy.
+The rows for mise were tried on a scratch copy, by leaving each place behind.
 The others follow from the test cases and from what the install does.
 
 | Upgrade of | Place | The test that names a forgotten one |
@@ -904,13 +1042,13 @@ The others follow from the test cases and from what the install does.
 | mise | `GATE_MISE_LINUX_X64_SHA256` in `gate_job.py` | `test_the_gate_verifies_its_mise_binary_against_its_release_checksum` |
 | mise | Both values in the fixture `compliant.yml` | `test_the_compliant_fixture_holds_the_canonical_gate` |
 | mise | `TOKEN_EXPORTS_AUDITED_WITH_MISE` in `job_token_rules.py` | `test_the_compliant_base_has_no_findings` |
-| `minisign` | The version in `mise.toml`, or the version and URLs in `mise.lock` | `test_the_lock_follows_the_pinned_version_of_minisign` |
-| `minisign` | The four checksums, when `mise lock` wrote the entry | `test_the_lock_holds_a_checksum_of_minisign_for_every_platform` |
+| `minisign` | The version or the source in `mise.toml`, or the version and URLs in `mise.lock` | `test_the_lock_holds_a_checksum_of_minisign_for_every_platform` |
+| `minisign` | The four checksums, when `mise lock` wrote the entry | The same test |
 | `minisign` | A checksum of the old version | No test. The install fails with a mismatch, in the pull request for two platforms, and in `smoke-runtime` for the other two. Both Linux platforms share one archive, and so do both macOS ones |
 | `minisign` | `bin_path`, if the archive's folders change | On Linux on x64, `test_signing.py` fails. On Linux on ARM nothing runs `minisign`, so the README asks for a look |
 
 A mise upgrade past 2026.11.14 is blocked until `cosign` leaves the `ubi`
-source.
+source. The README says so.
 
 ## Testing Strategy
 
@@ -933,9 +1071,9 @@ source.
 | Before the pull request | A wrong checksum stops the install, and stops the action | Scratch runs, quoted in the pull request |
 | The pull request's run | GitHub works out the expression, on Linux x64 and macOS ARM | The log of each install step shows its inputs. `sha256` must show the right value and not be empty |
 | The pull request's run | Every job a pull request starts installs `minisign` with its checksum, and signs with it | The cache is cold, so the log shows it installed. `test_signing.py` and `cli/launcher` pass on both systems |
-| The first `main` runs | The same on Linux ARM and macOS Intel, and in `assemble-runtime` and `check-measure-harness` | The logs of those jobs, with `sha256` read again |
+| The first `main` runs | The same on Linux ARM and macOS Intel, and in `assemble-runtime` and `check-measure-harness` | The logs of those jobs, with `sha256` read again. Record the run ids, and any earlier failure of an install step with its cause |
 | The first `prerelease` | No tools cache | "15 installed", none already installed, no cache line for tools, and a cargo key with `-prerelease-Darwin-arm64-` |
-| Three `prerelease` runs | The added time | The length of each install step, recorded in the item |
+| The first three `prerelease` runs whose install step passed | The added time | Record each run id and the length of its install step. Record any `prerelease` before the third whose install failed, with its cause. If a step failed or took more than 60 seconds, tell the user and record the date |
 | The next daily run, 06:17 UTC | `runtime-pin-guard.yml` | Its install step |
 | The next approved release | `release` and `build-docs` | Their install steps. This does not hold the item open |
 
@@ -954,8 +1092,8 @@ work-item skills.
   macOS install then takes about 33 seconds, and each job spends 7 to 36 seconds
   once to save. An open pull request sees the same after it takes in `main`.
 - **This is ordinary.** `main` holds entries from five such changes between 23
-  and 30 December. One set for `main` is 14 entries and 5.3 GB. The release jobs save
-  none, and the number of names does not change. The old entries expire by
+  and 30 December. One set for `main` is 14 entries and 5.3 GB. The release jobs
+  save none, and the number of names does not change. The old entries expire by
   themselves, and nobody deletes one.
 - **Commit the three phases to one pull request**, so that this happens once.
   Later commits that leave `mise.toml` and `mise.lock` alone keep the new cache.
@@ -965,61 +1103,91 @@ work-item skills.
 
 ## How to Go Back
 
-Nothing here can harm a published release. An install step that fails stops the
-job before it has committed, tagged, signed or published anything.
+Nothing here can harm a published release. In `prerelease`, only the last step,
+"Finalise prerelease", commits, tags, pushes and publishes. A job that fails
+before it has published nothing.
 
-### At once after the merge
+Whoever does this item watches the runs on `main` until `smoke-runtime` and the
+first `prerelease` of a run that contains the change have ended. `prerelease`
+waits for all four `smoke-runtime` jobs, so one failure there holds back every
+prerelease.
 
-Whoever does this item watches the first run on `main` until `smoke-runtime` and
-`prerelease` have ended. `prerelease` waits for all four `smoke-runtime` jobs, so
-one failure there holds back every prerelease.
+### Two rules that come first
 
-If an install step fails, read its log first:
+1. **A checksum mismatch is never a reason to revert**, for any tool. A revert
+   would take the warning away and let the next release run the program. Compare
+   our value with the one recorded in the pull request and in the research:
+   - Ours differs from the record: it is a copying mistake. Correct it.
+   - Ours equals the record: the file on the server has changed, or the download
+     was. Leave prereleases stopped and tell the user at once. Do not take a new
+     value from the release page, not even if its own list of checksums agrees
+     with the download. Whoever can change the file can change the list.
+2. **Look at the run's own commit.** If it does not contain the change, the
+   failure is of the old state. Wait for the next run, and revert nothing.
 
-| What the log says | What it means | What to do at once |
-| --- | --- | --- |
-| A download failed: a time-out, a 5xx or a rate limit | Not this change | Tell the user. The next push to `main` tries again, and a maintainer may re-run the job. If the next run fails in the same way, treat it as the row that fits the tool |
-| `SHA256 mismatch … for …/bin/mise` | The mise checksum for that platform is wrong, or the download is | Compare the value with `SHASUMS256.txt`. If ours is wrong, correct it in both files and the table. If ours is right, stop and tell the user: the download may have been changed. Do not revert |
-| `sha256` is empty in the step's inputs, but the step passed | GitHub gives another `runner.os` or `runner.arch` than expected, and nothing was checked | Prereleases still work. Correct the key in the map and the test |
-| A checksum mismatch for `minisign` | As for mise | Compare with the published archive and its signature. If ours is wrong, correct it. If ours is right, stop and tell the user. Do not revert |
-| `minisign` cannot be installed for another reason | The `github` source does not work on that platform | Revert commit 2 |
-| The expression itself fails | GitHub does not accept the form on that runner | Revert commit 5 |
+### If an install step fails, in `smoke-runtime` or elsewhere
 
-A correction or a revert is a small pull request of its own. Raise it at once and
-ask the user to merge it. If the cause is not clear after one reading of the log,
-and it is not a mismatch, revert first and look for the cause afterwards.
+| What the log says | What to do at once |
+| --- | --- |
+| A download failed: a time-out, a 5xx or a rate limit | Tell the user. The next push to `main` tries again, and a maintainer may re-run the job. If it fails twice in the same way for `minisign`, use the row on `minisign` below |
+| `SHA256 mismatch: expected no-checksum-is-pinned-for-this-runner` | GitHub gives this runner a name that the map does not hold. The log of the runner shows it. Correct the key in both maps and in `RUNNER_OS_AND_ARCH` |
+| Any other mismatch, for mise, `minisign` or another tool | The first rule above |
+| The expression itself is refused | Revert commit 5 |
+| `minisign` cannot be installed, without a mismatch | First download the archive from the URL in `mise.lock` and compare its checksum. If it is right, the `github` source does not work on that platform: revert commits 3 and 2. If it is wrong or cannot be read, treat it as a mismatch |
+| The cause is not clear after one reading | Check the archives of mise and `minisign` in the same way. If they are right, revert the whole pull request. Look for the cause afterwards |
+
+A correction or a revert is a small pull request of its own. Raise it at once
+and ask the user to merge it. A re-run of the failed job does not pick it up,
+because a re-run uses the files of its own commit. The next run on `main` does.
 
 ### If the first prerelease fails
 
 | Where it fails | What to do |
 | --- | --- |
-| At the install step | The table above. If only the fresh install is at fault, revert commit 6: two lines and its test |
-| At "Sign prerelease", with an error from `minisign` | Nothing is published yet. Revert commit 2 |
-| Later | Not this change: no later step uses what changed. Follow `RELEASING.md` |
+| At the install step | The table above. If the only fault is that a fresh install does not work, and there is no mismatch, revert commits 7 and 6 |
+| Between the install step and "Sign prerelease", "Prepare prerelease" included | Nothing is published. Compare the log with the last good prerelease. If a mise tool is missing or behaves differently, revert commits 7 and 6. Otherwise it is not this change |
+| At "Sign prerelease", with an error from `minisign` | Nothing is published. If it is not a mismatch, revert commits 3 and 2 |
+| At "Attest binary provenance" | Nothing is published. It is unlikely to be this change |
+| At "Finalise prerelease" | A commit and a tag may be out already. Follow "Recovery procedures" in `RELEASING.md` before anything else |
+
+### If the first stable release fails
+
+`release` uses the change only when the user next approves a release. The job
+signs twice, and the stable release is public before the second time.
+
+| Where it fails | What to do |
+| --- | --- |
+| Before "Finalise stable release" | Nothing stable is published. For a failed download, a maintainer re-runs the job. Otherwise merge the correction, and the user approves the new run |
+| At "Finalise stable release" or later | Do not re-run the job. Follow "Recovery procedures" in `RELEASING.md` |
 
 ### The reverts
 
-Each revert was tried on a scratch copy of the finished tree, and the tests
-around it passed.
+The first two were tried on a scratch copy of the finished change, and the tests
+around them passed.
 
-| Revert | Keeps | By hand |
+| Revert | What it leaves | By hand |
 | --- | --- | --- |
-| Commit 2, `minisign` | Mise's checksums and the fresh install | `test_workflows.py` may conflict where the new tests meet: delete the reverted test and its import. Correct "13 of the 15 tools" and the `minisign` upgrade text in the README |
-| Commit 5, mise's checksum | `minisign` and the fresh install | The same small conflict. Take the paragraph on the check, and its upgrade line, out of the README |
-| Commit 6, the fresh install | Both checksums | Revert commit 7 with it |
+| Commits 3 and 2, `minisign` | **The release jobs download an unchecked `minisign` on every run.** Say so to the user in the pull request | In `test_workflows.py`, the reverted test may conflict with its neighbours: delete it and the `minisign_lock_findings` import. In the README's section on the release jobs' caches, "13 of the 15 tools" becomes 12, `minisign` joins `rust` and `cosign`, and its upgrade text goes |
+| Commit 5, mise's checksum | mise unchecked in every job | The same small conflict: delete the test and the `mise_checksum_findings` import. **Keep the `repository_workflows` import**, which commit 6 uses. In the README, remove the paragraph on the check, and `PINNED_MISE_SHA256` from the upgrade list. Keep the table there, because the gate job's test uses it |
+| Commits 7 and 6, the fresh install | Both checksums, and the shared tools cache | Nothing |
+| The whole pull request | The state before | Nothing |
 
-Reverting commit 2 brings back the old `mise.toml` and `mise.lock`, and so the
-old cache key. Its entries are still there if they were used within the last
-seven days. Otherwise the caches are cold once more.
+The first and the last bring back the old `mise.toml` and `mise.lock`, and so
+the old cache key. Its entries are still there if a job used them within the
+last seven days. Otherwise the caches are cold once more. Each developer runs
+`mise install` again.
 
 After a revert the item stays open, and the cause is recorded in it.
 
 ## Migration Notes
 
-- Each developer runs `mise install` once after pulling the change.
-- The pull request's text names the three platforms tried without a machine of
-  that kind, quotes the action's "SHA256 mismatch" output, and says that Linux
-  on ARM and macOS on Intel are proved after the merge.
+- Each developer runs `mise install` once after pulling the change. It needs a
+  mise from 2026.10.8 to 2026.11.14, because `cosign` comes from the `ubi`
+  source. That limit is not new. The pull request says both.
+- The pull request's text records the checksums and the key, names the three
+  platforms tried without a machine of that kind, quotes the action's "SHA256
+  mismatch" output, and says that Linux on ARM and macOS on Intel are proved
+  after the merge.
 - Another pull request that adds a `jdx/mise-action` step without `sha256` fails
   the new test once it takes in `main`. That is intended.
 
