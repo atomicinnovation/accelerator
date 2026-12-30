@@ -9,7 +9,8 @@ different models over the same production parts. `--sample` writes a blind
 sample, `sample.md`, and its key, `key.json`, to DIR. `--scores` reads the
 reviewer's scores of that sample, with `key.json` beside them. `--cost`
 reads `build_cost.py --json` for each side; both reports must have the
-same price date. The verdict holds only when every criterion is measured
+same price date, and TREATMENT's must have every tests pass that
+CONTROL's has. The verdict holds only when every criterion is measured
 and holds.
 """
 
@@ -404,13 +405,30 @@ def require_the_same_prices(treatment: dict, control: dict) -> None:
         raise IncomparablePricesError(dates)
 
 
+class MissingPassesError(ValueError):
+    def __init__(self, passes: set[str]) -> None:
+        super().__init__(
+            "cannot compare the cost of different passes: the treatment's "
+            f"report has no tests pass {', '.join(sorted(map(str, passes)))}"
+        )
+
+
+def tests_passes(cost: dict) -> set[str]:
+    return {
+        agent["pass"] for agent in cost["agents"] if agent["role"] == TESTS_ROLE
+    }
+
+
+def require_the_controls_passes(treatment: dict, control: dict) -> None:
+    missing = tests_passes(control) - tests_passes(treatment)
+    if missing:
+        raise MissingPassesError(missing)
+
+
 def pass_dollars(treatment: dict, control: dict) -> dict:
     """Compare the tests passes the control ran with the treatment's."""
-    passes = {
-        agent["pass"]
-        for agent in control["agents"]
-        if agent["role"] == TESTS_ROLE
-    }
+    require_the_controls_passes(treatment, control)
+    passes = tests_passes(control)
     ours, theirs = (
         tests_dollars(treatment, passes),
         tests_dollars(control, passes),
@@ -456,6 +474,7 @@ def measured(arguments: argparse.Namespace) -> dict:
     costs = [read_json(path) for path in arguments.cost or ()]
     if costs:
         require_the_same_prices(*costs)
+        require_the_controls_passes(*costs)
     chapters = chapters_named(arguments.chapters)
     treatment = Deck.of(arguments.treatment)
     control = Deck.of(arguments.control)
@@ -507,7 +526,7 @@ def main(argv: list[str]) -> int:
     arguments = parser.parse_args(argv)
     try:
         measures = measured(arguments)
-    except IncomparablePricesError as error:
+    except (IncomparablePricesError, MissingPassesError) as error:
         print(f"compare_passes.py: {error}", file=sys.stderr)
         return 2
     print(

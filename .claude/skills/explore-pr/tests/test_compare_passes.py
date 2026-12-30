@@ -324,6 +324,21 @@ def test_pass_dollars_are_the_tests_passes_the_control_ran(compare):
     }
 
 
+def test_a_pass_only_the_control_ran_is_no_saving(compare):
+    treatment = cost_report(
+        ("reading pass b", "reading", "b", 30.0),
+        ("tests pass a", "tests", "a", 2.0),
+    )
+    control = cost_report(
+        ("tests pass a", "tests", "a", 6.0),
+        ("tests pass b", "tests", "b", 9.0),
+        ("tests pass c", "tests", "c", 9.0),
+    )
+
+    with pytest.raises(compare.MissingPassesError, match=r"tests pass b, c"):
+        compare.pass_dollars(treatment, control)
+
+
 MEETS_EVERY_CRITERION = {
     "pins agree": 0.85,
     "warnings above the control": 0.20,
@@ -495,6 +510,38 @@ def test_costs_at_different_or_undated_prices_are_refused_before_any_work(
     assert printed.out == ""
     for part in ("compare_passes.py: ", *described, "Run build_cost.py again"):
         assert part in printed.err
+    assert not sample_dir.exists()
+
+
+def test_a_treatment_cost_without_a_control_pass_is_refused_before_any_work(
+    tmp_path, compare, capsys
+):
+    treatment = deck(tmp_path / "treatment", one_per_line())
+    control = deck(tmp_path / "control", one_per_line())
+    sample_dir = tmp_path / "sample"
+    treatment_cost = tmp_path / "treatment-cost.json"
+    treatment_cost.write_text(json.dumps(cost_report()))
+    control_cost = tmp_path / "control-cost.json"
+    control_cost.write_text(json.dumps(cost_report(("t", "tests", "a", 10.0))))
+
+    status = compare.main(
+        [
+            str(treatment),
+            str(control),
+            "--chapters",
+            "engine",
+            "--sample",
+            str(sample_dir),
+            "--cost",
+            str(treatment_cost),
+            str(control_cost),
+        ]
+    )
+
+    printed = capsys.readouterr()
+    assert status == 2
+    assert printed.out == ""
+    assert "the treatment's report has no tests pass a" in printed.err
     assert not sample_dir.exists()
 
 
