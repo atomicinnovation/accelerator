@@ -122,4 +122,5 @@ of `asks`, or the browser's list) and, for answers newer than the build,
 
 About $1–3 a question, mostly reading code, and about $2 for the build and
 publish, as `build_cost.py` counted it until December 2026, when it put
-whole builds at about three to six times their cost at today's prices.
+whole builds at about three to six times their cost at the list prices of
+2026-12-30.
