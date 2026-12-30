@@ -925,6 +925,124 @@ state to the cargo guard" step from the affected job, which leaves the
 guard idle. Then find the dirty crate with `cargo build -v`, whose `Dirty`
 lines say why each unit rebuilt.
 
+### The release jobs' caches
+
+`prerelease` and `release` install their mise tools fresh on every run
+(`cache: false` on their `jdx/mise-action` step). `mise.lock` checks what mise
+downloads, not what a cache restores, and test jobs that run third-party
+packages can write to the caches of `main`.
+
+`mise.lock` holds a checksum for 13 of the 15 tools. `rust` and `cosign` have
+only a pinned version. rustup checks its downloads against Rust's own release
+list, and the release jobs never run `cosign`.
+
+Every `jdx/mise-action` step checks mise itself against a pinned checksum for
+its platform. If `sha256` is empty, the action checks nothing, without a word.
+So a runner that the pinned checksums do not cover gets a text that no
+checksum matches, and the step fails.
+
+In a job that keeps its tools cache, the action asks a restored mise for its
+version before it checks the checksum. So a changed copy in the cache would
+run once before the check, and the other restored tools are not checked again.
+`cache: false` closes this for the two release jobs only.
+
+mise releases after 2026.11.14 have no `ubi` source, and `cosign` still comes
+from it. Move `cosign` first, or every install fails.
+
+When you upgrade mise, change these together. A test fails for each one you
+forget, with one exception: `runtime-pin-guard.yml` runs only on Linux on x64,
+so nothing compares its other three checksums.
+
+- `min_version` in `mise.toml`, and `version` in every `jdx/mise-action` step
+- `PINNED_MISE_SHA256` in each workflow file, and the table in
+  `tests/unit/tasks/mise_release_checksums.py`. Take the four checksums from
+  the release's `SHASUMS256.txt`: the lines for the program itself, not for
+  the archives
+- `GATE_MISE_VERSION` and `GATE_MISE_LINUX_X64_SHA256` in
+  `tasks/ci_experiment/gate_job.py`, and the same two values in the fixture
+  `tests/unit/tasks/fixtures/ci-experiment/compliant.yml`
+- `TOKEN_EXPORTS_AUDITED_WITH_MISE` in `tests/unit/tasks/job_token_rules.py`,
+  after you check which variables the action and this mise version export the
+  job token under
+
+When you upgrade `minisign`, follow [Locking the tools](#locking-the-tools),
+and see that `mise.lock` has a checksum on all four platforms.
+
+Both jobs still restore a cargo cache, `v0-rust-…-prerelease-…` and
+`v0-rust-…-release-…`. No other job uses those names, but a name is not a
+barrier: any `main` job that may write to the cache could save an entry under
+them. The cargo cache is restored after the tools and could change them too.
+So fresh tools protect against a changed tools cache, and not against a
+changed cargo cache.
+
+`test_workflows.py` fails if a release job gets a tools cache, uses an action
+the test does not list, or shares its cargo cache names. It reads only the
+files in `.github/workflows`, and does not look inside local actions
+(`uses: ./…`). There is no `.github/actions` folder today. Before you add an
+action to the list in `release_cache_rules.py`, check that it restores no
+cache. Count any new job that builds or signs what we ship as a release job,
+in `RELEASE_BUILDING_JOB_KEYS`. When the version of `mise-action` or
+`rust-cache` changes, check again what it restores.
+
+`assemble-runtime` is the exception. It builds the driver and browser archives
+that the release jobs sign, but it keeps the shared tools cache and is not in
+that list. This is safe because both release jobs check its archives against
+`pins.toml` before they sign anything.
+
+If a download fails in the "Install dependencies" step, mise retries it three
+times; the download of mise itself is tried once. If that step still fails, the
+job has signed and published nothing. The next push to `main` makes a new
+prerelease. For a stable release, re-run the failed job. A re-run uses the files
+of its own commit, so it helps only when a download failed.
+
+This advice is for that step only. `release` downloads again after "Finalise
+stable release", when the stable release is already public. If it fails there,
+do not re-run it: see "If a prepare-time check refuses" in
+[`RELEASING.md`](../RELEASING.md#if-a-prepare-time-check-refuses).
+
+To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
+entries on `main` by hand. The next build is then cold.
+
+### Locking the tools
+
+The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and
+`cosign`. After **any** `[tools]` edit, lock the edited tool alone, for all
+four platforms, and commit the result:
+
+```sh
+mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64 <tool>
+```
+
+Without a tool name the command also moves unrelated tools to other files.
+Read the diff before you commit it. When GitHub refuses its requests, `mise
+lock` writes an entry with no platforms and still exits 0, and the next locked
+install fails.
+
+`minisign` 0.12 was published without checksums, so `mise lock` writes none
+for it. If that is so again after an upgrade, add the four `checksum` lines by
+hand:
+
+1. Download the Linux archive, which serves both Linux platforms, and the
+   macOS archive, which serves both macOS ones, each with its `.minisig` file.
+   The macOS archive of 0.12 holds an ARM program only. An Intel Mac installs
+   it but cannot run it, so do the next step on another machine.
+2. Check both signatures with the `minisign` you already have and this key,
+   which signed 0.12:
+   `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`. If they need
+   another key, stop: do not take a new key from the release you are checking.
+3. Write each archive's SHA-256 as `checksum = "sha256:…"` for its two
+   platforms.
+
+At every upgrade of `minisign`, check that the Linux archive still holds the
+two folders that `bin_path` in `mise.toml` names. No job runs `minisign` on
+Linux on ARM, so nothing else would find a wrong one there.
+
+`test_workflows.py` fails if any tool but `rust` and `cosign` has no checksum on
+one of the four platforms. If `mise lock` writes none for a new tool, take it
+from a source that records them, or add them by hand as for `minisign`. Add a
+tool to the exceptions in `tool_lock_rules.py` only with a reason, and give the
+reason here.
+
 ### The measure namespace
 
 `measure:*` and `test:integration:measure` drive two harnesses in
@@ -3061,13 +3179,10 @@ check` still exercises them.
 - **First run is slow.** Both tools are built from source (multi-minute each) —
   neither publishes a binary suited to an aqua/ubi pin. A presence probe skips
   each rebuild in steady state, so subsequent runs are fast.
-- **`mise.lock` refresh.** The committed `mise.lock` hash-pins the aqua-backed
-  tools. On **any** `[tools]` edit (or aqua pin bump), regenerate it — `mise
-  lock --platform linux-x64,macos-arm64,macos-x64` (all matrix platforms) — and
-  commit the result, so a lock authored on one arch does not force a fetch or
-  dirty the tree on another. It covers **neither** the rustup nightly nor either
-  tool built against it: three accepted unverified surfaces, all confined to
-  this lane.
+- **`mise.lock` does not cover this lane.** It holds neither the rustup
+  nightly nor either tool built against it: three accepted unverified
+  surfaces, all confined to this lane. For the tools it does hold, see
+  [Locking the tools](#locking-the-tools).
 
 ### File-descriptor limit on the cross-compiles
 

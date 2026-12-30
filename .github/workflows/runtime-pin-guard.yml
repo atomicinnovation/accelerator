@@ -16,6 +16,17 @@ concurrency:
   group: runtime-pin-guard
   cancel-in-progress: false
 
+env:
+  PINNED_MISE_SHA256: >-
+    {"Linux-X64":
+    "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428",
+    "Linux-ARM64":
+    "6ee0bd8173f1347514f4974d55fb1fae13aa7f6de0a55338adbefa0667cad7e5",
+    "macOS-X64":
+    "a122fd04db5f2da07d24528ed61109bc82142ca44e821d4faafa05650f6ba627",
+    "macOS-ARM64":
+    "dd77de9a7574e38d8409fb06fa85e1581415896639d075987791d8c4e5a57b73"}
+
 jobs:
   guard-pins:
     name: Guard vendored runtime pins
@@ -36,6 +47,10 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
+          sha256: >-
+            ${{ fromJSON(env.PINNED_MISE_SHA256)[format('{0}-{1}',
+            runner.os, runner.arch)]
+            || 'no-checksum-is-pinned-for-this-runner' }}
           install: true
           cache: true
           experimental: true

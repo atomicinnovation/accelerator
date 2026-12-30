@@ -2,6 +2,8 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from tasks.ci_experiment.workflow import Step
+
 RUST_CACHE_ACTION_USES_PREFIX = "Swatinem/rust-cache@"
 MISE_ACTION_USES_PREFIX = "jdx/mise-action@"
 CHECKOUT_ACTION_USES_PREFIX = "actions/checkout@"
@@ -16,6 +18,10 @@ _ASSIGNMENT = re.compile(
 
 def steps_of(job: Mapping) -> Sequence[Mapping]:
     return job.get("steps") or []
+
+
+def uses_action(step: Step, action: str) -> bool:
+    return (step.action or "").casefold() == action.casefold()
 
 
 def index_of_step_using(job: Mapping, action: str) -> int | None:

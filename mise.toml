@@ -31,10 +31,7 @@ jq = "1.7.1"
 # runners.
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.138"
 "aqua:taiki-e/cargo-llvm-cov" = "0.8.7"
-# minisign via ubi (direct GitHub-release binary): the launcher's hermetic
-# resolution tests sign fixtures with it, and the release keypair is generated
-# with it. Exact pin, matching the tool-pin discipline above.
-"ubi:jedisct1/minisign[exe=minisign]" = "0.12"
+"github:jedisct1/minisign" = { version = "0.12", platforms = { linux-arm64 = { bin_path = "minisign-linux/aarch64" }, linux-x64 = { bin_path = "minisign-linux/x86_64" } } }
 # cosign via ubi: the release lane verifies playwright-core's npm/Sigstore SLSA
 # provenance bundle with `cosign verify-blob-attestation`. Exact pin — cosign's
 # verification flags and bundle-format handling are version-sensitive.
@@ -42,9 +39,9 @@ jq = "1.7.1"
 
 [settings]
 experimental = true
-# Hash-pin the aqua-backed tool artifacts via a committed mise.lock (regenerate
-# + commit on any [tools] edit). Repo-global, so it also pins the pre-existing
-# aqua:rhysd/actionlint. Does NOT cover the rustup-managed nightly
+# Hash-pin the tool artifacts via a committed mise.lock (relock the edited tool
+# + commit on any [tools] edit). Does NOT cover the ubi-backed cosign, the
+# rustup-managed stable toolchain or the rustup-managed nightly
 # (deps:install:nightly) or the tools cargo-installed from crates.io outside
 # [tools]: cargo-pup and cargo-public-api (the nightly lane) and cargo-about (the
 # attribution lane). Those are not aqua/ubi-pinnable, but their crates.io source

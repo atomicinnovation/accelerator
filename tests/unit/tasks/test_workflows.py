@@ -37,6 +37,8 @@ from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.ci_timing.workflow import job_instances
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
+from tests.unit.tasks.minisign_lock_rules import minisign_lock_findings
+from tests.unit.tasks.mise_checksum_rules import mise_checksum_findings
 from tests.unit.tasks.mise_task_graph import (
     invoke_body,
     task_graph,
@@ -44,6 +46,9 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_reached_by,
     tasks_run_by,
 )
+from tests.unit.tasks.release_cache_rules import release_cache_findings
+from tests.unit.tasks.tool_lock_rules import unchecked_tool_findings
+from tests.unit.tasks.workflow_copies import repository_workflows
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION_USES_PREFIX,
     push_branches_of,
@@ -747,6 +752,28 @@ def test_every_mise_action_installs_the_mise_floor(workflow_path):
     ]
 
     assert versions == [_mise_floor()] * len(versions)
+
+
+def test_every_mise_action_checks_mise_against_its_release_checksum():
+    assert mise_checksum_findings(repository_workflows()) == []
+
+
+def test_the_release_jobs_restore_no_cache_but_their_own_cargo_cache():
+    assert release_cache_findings(repository_workflows()) == []
+
+
+def test_the_lock_holds_a_checksum_of_minisign_for_every_platform():
+    tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text())["tools"]
+    lock = tomllib.loads((REPO_ROOT / "mise.lock").read_text())
+
+    assert minisign_lock_findings(tools, lock) == []
+
+
+def test_the_lock_holds_a_checksum_of_every_tool_but_rust_and_cosign():
+    tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text())["tools"]
+    lock = tomllib.loads((REPO_ROOT / "mise.lock").read_text())
+
+    assert unchecked_tool_findings(tools, lock) == []
 
 
 @pytest.mark.parametrize(

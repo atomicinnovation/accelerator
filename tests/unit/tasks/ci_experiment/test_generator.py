@@ -235,14 +235,15 @@ def test_actionlint_reports_nothing_on_any_generated_workflow(tmp_path):
 
 @pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
 def test_the_job_under_test_keeps_its_id_runner_and_environment(job_id):
-    main_job = _main().document["jobs"][job_id]
+    main = _main().document
+    main_job = main["jobs"][job_id]
 
     generated = _generated(job_id)
 
     job = _job_under_test(generated, job_id)
     assert set(generated.document["jobs"]) == {GATE_JOB_ID, job_id}
     assert job["runs-on"] == main_job["runs-on"]
-    assert job.get("env") == main_job.get("env")
+    assert job["env"] == {**main["env"], **main_job.get("env", {})}
 
 
 @pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
