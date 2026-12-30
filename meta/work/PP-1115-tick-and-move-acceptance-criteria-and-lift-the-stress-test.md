@@ -184,7 +184,8 @@ the named tests.
   example`, when a criterion is ticked by number, then its box becomes `[x]`,
   the fenced line is neither counted nor changed, and the file, its frontmatter
   included, differs from the original in that one box only; and unticking it
-  restores the original file byte for byte.
+  restores the original file byte for byte; and the read-only listing gives each
+  criterion's number, text and box as JSON, and changes no file.
 - [ ] Given the same item, when several criteria, or all of them, are ticked
   together with a `status` change, then one call applies them all; and when any
   one of the operations is refused, then no file is changed, including the two
@@ -220,8 +221,11 @@ the named tests.
 - [ ] Given each remaining refusal in the Requirements (a tick or untick, by
   number, of a criterion with no box; no Acceptance Criteria section in the
   source, or in the follow-up; a criterion whose text or box is not the one
-  passed as previewed; a move and a tick of one criterion in one request; a
-  follow-up that is the source, does not exist or already holds the same text),
+  passed as previewed; a move and a tick, or a tick and an untick, of one
+  criterion in one request; two moved criteria with the same text; a follow-up
+  that is the source, under any spelling of its path, does not exist or already
+  holds the same text; a moved criterion that would read as nested in the one
+  before it),
   when the operation is attempted, then the command exits non-zero with a
   message naming the item and the cause, and no file is changed; and given a
   change to another section, or a criterion added above the previewed one, since
@@ -239,7 +243,9 @@ the named tests.
   after confirmation; given text that matches two criteria, then the skill lists
   both and asks which is meant before any preview; and given a tick on the only
   criterion named, already ticked, then it reports that no change is needed,
-  shows no preview and writes nothing.
+  shows no preview and writes nothing; and given a request to set `parent` to a
+  bare number, then it writes `work-item:` followed by the canonical ID, which
+  the frontmatter check accepts.
 - [ ] Given a finished stress test in which the user agreed changes to the
   Summary, the Context, the Requirements, the Open Questions, the title and the
   `status`, when the user approves the update, then the skill edits the four
@@ -249,8 +255,9 @@ the named tests.
 - [ ] Given a finished stress test in which the user agreed to add an
   Assumptions section the item lacks, to set `parent` to a bare number, and to
   an edit whose target text is no longer in the file, when the user approves the
-  update, then the section is added, `parent` is written in its canonical form,
-  and the edit that could not be made is reported while the others are applied;
+  update, then the section is added, `parent` is written as `work-item:` followed
+  by the canonical ID, which the frontmatter check accepts, and the edit that
+  could not be made is reported while the others are applied;
   given an agreed change of `date`, then the skill warns and asks before writing
   it; and given a request to change `id`, then it is refused and `id` is
   unchanged.
@@ -338,6 +345,31 @@ item" includes the frontmatter fields, `status` among them, but never `id`.
   what the user agreed.
 - In this repository's `meta/work/`, 41 items have criteria with nested lists, 8
   have subheadings in the section, and 5 have a section without any box.
+
+Decisions and corrections of 2026-12-30, after the research. Where they differ
+from the Requirements, they apply:
+
+- **Listing (coordinator's decision: yes).** `accelerator work` gains a read-only
+  listing of an item's criteria, which the skill uses for its preview. "Calls no
+  command", for a request that changes nothing, means no command that writes.
+- **`parent` (coordinator's decision: yes).** `/update-work-item` writes the bare
+  canonical ID today, and the frontmatter check refuses it
+  (`BAD-LINKAGE-SHAPE`). This item corrects its rule, and both skills write
+  `work-item:<canonical ID>`.
+- **Further refusals.** The command also refuses a tick and an untick of one
+  criterion, two moved criteria with the same text, and a change after which the
+  criteria would not read back as expected, such as an indented criterion that
+  would nest under the one before it.
+- **Line endings.** A follow-up that does not end in a newline gets one before
+  the moved lines. The moved lines keep their own line endings.
+- **A process stopped between the two writes of a move** leaves the criterion in
+  both items, never in neither: the follow-up is written first
+  (`cli/work-adapters/src/retirement.rs:425` is the model for the undo).
+- **Count.** 37 items have criteria with a nested list or code block, not 41.
+- **Where the code goes.** The rules in `cli/work/`, reading Markdown in
+  `cli/work-adapters/` through `document::markdown::events`
+  (`cli/document/src/markdown.rs:59`), and the options in
+  `cli/work-cli/src/update.rs:441`.
 
 ## Drafting Notes
 
