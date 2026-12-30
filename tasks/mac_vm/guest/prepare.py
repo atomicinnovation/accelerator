@@ -20,7 +20,7 @@ _CARD = "Ethernet"
 _ACCOUNT = "runner"
 _HOME = "/Users/runner"
 _BUILDER = "/Users/builder"
-_CHECK = """\
+START_CHECK = """\
 import sys
 
 sys.path.insert(0, "/opt/ci-guest")
@@ -101,7 +101,7 @@ def _write_programs(guest: Path, request: dict[str, Any]) -> None:
         target = guest / "mac_vm" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
-    (guest / "start_check.py").write_text(_CHECK)
+    (guest / "start_check.py").write_text(START_CHECK)
     (guest / "runner/.env").write_text(_SETTINGS)
 
 

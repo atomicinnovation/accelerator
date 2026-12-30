@@ -31,6 +31,15 @@ class ImageError(Exception):
     pass
 
 
+def package_modules() -> dict[str, str]:
+    return {
+        module.name: module.read_text()
+        for pattern in ("*.py", "*.toml")
+        for module in sorted(_PACKAGE.glob(pattern))
+        if module.name != _NEEDS_THE_BUILD_TOOLING
+    }
+
+
 class Images:
     def __init__(
         self,
@@ -137,12 +146,6 @@ class Images:
         return record
 
     def preparation(self) -> dict[str, object]:
-        package = {
-            str(module.relative_to(_PACKAGE)): module.read_text()
-            for pattern in ("*.py", "*.toml")
-            for module in sorted(_PACKAGE.glob(pattern))
-            if module.name != _NEEDS_THE_BUILD_TOOLING
-        }
         python, runner = pinned("python"), pinned("runner")
         return {
             "resolvers": RESOLVERS,
@@ -152,7 +155,7 @@ class Images:
                 "job.py": (_PACKAGE / "guest/job.py").read_text(),
                 "hook.sh": hook_text(Path("/opt/ci-guest"), GUEST_PYTHON),
             },
-            "package": package,
+            "package": package_modules(),
         }
 
     def build(self) -> ImageRecord:

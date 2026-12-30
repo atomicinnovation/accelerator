@@ -3,10 +3,14 @@
 The keeper sends this text to the VM's Python and adds a call of `answer`.
 """
 
+import contextlib
 import hashlib
 import json
+import os
+import signal
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 from collections.abc import Callable
@@ -18,6 +22,12 @@ type Probe = dict[str, Any]
 _WAIT_SECONDS = 5.0
 _CARD = "en0"
 _GUEST = Path("/opt/ci-guest")
+_JOB_ACCOUNT: str | None = "runner"
+_START_CHECK_SECONDS = 30.0
+_STAND_IN_WORKER = (
+    "import subprocess, sys;"
+    "sys.exit(subprocess.run(['/bin/bash', sys.argv[1]]).returncode)"
+)
 _COUNTED = Path("/var/root/wall-test-packets")
 _SHARED = Path("/Volumes/My Shared Files")
 _SERVICE = "Ethernet"
@@ -150,7 +160,30 @@ def _changed_copy(probe: Probe) -> tuple[bool, object]:
 
 
 def _allowed_event(probe: Probe) -> tuple[bool, object]:
-    return False, "the start check's code is not part of this program yet"
+    """Let the real start check judge a job that it must let through."""
+    given = {
+        _GUEST / "chosen.json": probe["chosen"],
+        _GUEST / "rehearsed-event.json": probe["event"],
+    }
+    _, event = given
+    for path, content in given.items():
+        path.write_text(json.dumps(content))
+        path.chmod(0o644)
+    worker = subprocess.Popen(
+        [sys.executable, "-I", "-c", _STAND_IN_WORKER, _GUEST / "hook.sh"],
+        env={**probe["environment"], "GITHUB_EVENT_PATH": str(event)},
+        user=_JOB_ACCOUNT,
+        stdout=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        code = worker.wait(_START_CHECK_SECONDS)
+    finally:
+        for path in given:
+            path.unlink()
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(worker.pid, signal.SIGKILL)
+    return code == 0, f"exit {code}"
 
 
 def _second_address(probe: Probe) -> tuple[bool, object]:

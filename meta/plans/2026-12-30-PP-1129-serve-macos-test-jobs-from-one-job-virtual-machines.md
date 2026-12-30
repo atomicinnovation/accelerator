@@ -1455,3 +1455,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: an answer that GitHub has not brought up to date is refused.
 - **Enforced at**: `tasks/mac_vm/pushers.py` — `if found_at(change, "after") != expected or expected is None:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_pushers.py::test_a_list_that_is_not_complete_is_refused`
+
+### D16: Prove the start check with an allowed job that this program makes up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a test image whose list has another person
+- **Why**: the wall row needs its control: a job that the real check, with its
+  real shell part and as the real user, lets through. Only the test copy runs
+  it, and it takes the made-up job away again.
+- **Cost**: the made-up event has only the fields that the check reads.
+- **Enforced at**: `tasks/mac_vm/guest/probe.py` — `def _allowed_event(probe: Probe) -> tuple[bool, object]:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_probe.py::test_it_passes_the_real_start_check`

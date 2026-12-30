@@ -7,14 +7,17 @@ import threading
 
 import pytest
 
+from tasks.mac_vm.guest import probe
 from tasks.mac_vm.guest_programs import probe_program
+from tasks.mac_vm.rehearsed_job import allowed_job
+from tests.unit.tasks.mac_vm.prepared_guest import PreparedGuest
 from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 
 
-def _answer(probe: dict) -> dict:
+def _answer(asked: dict) -> dict:
     done = subprocess.run(
         [sys.executable, "-I", "-"],
-        input=probe_program(json.dumps({"probe": probe}).encode()),
+        input=probe_program(json.dumps({"probe": asked}).encode()),
         capture_output=True,
         check=True,
         timeout=60,
@@ -29,9 +32,9 @@ def tcp_port():
 
 
 def test_a_reachable_tcp_port_succeeds(tcp_port):
-    probe = {"kind": "tcp", "address": "127.0.0.1", "port": tcp_port}
+    attempt = {"kind": "tcp", "address": "127.0.0.1", "port": tcp_port}
 
-    assert _answer(probe) == {"succeeded": True, "fact": "connected"}
+    assert _answer(attempt) == {"succeeded": True, "fact": "connected"}
 
 
 def test_an_unreachable_tcp_port_fails_with_its_reason():
@@ -107,12 +110,12 @@ def test_a_page_counts_when_it_answers():
 
 
 def test_marks_that_were_left_are_found(tmp_path):
-    probe = {"folder": str(tmp_path), "mark": "left-by-a-test"}
+    marks = {"folder": str(tmp_path), "mark": "left-by-a-test"}
 
-    assert not _answer({"kind": "find marks", **probe})["succeeded"]
-    _answer({"kind": "leave a file", **probe})
+    assert not _answer({"kind": "find marks", **marks})["succeeded"]
+    _answer({"kind": "leave a file", **marks})
 
-    assert _answer({"kind": "find marks", **probe})["succeeded"]
+    assert _answer({"kind": "find marks", **marks})["succeeded"]
 
 
 def test_an_unknown_probe_is_an_error():
@@ -142,12 +145,49 @@ def test_a_changed_copy_differs_in_one_bit(tmp_path):
     assert len(copy.read_bytes()) == 3
 
 
-def test_without_the_start_checks_code_no_event_is_allowed():
-    assert not _answer({"kind": "allowed event"})["succeeded"]
+class TestTheAllowedEvent:
+    @pytest.fixture
+    def guest(self, tmp_path, monkeypatch):
+        guest = PreparedGuest(tmp_path)
+        guest.write_the_hook()
+        monkeypatch.setattr(probe, "_GUEST", tmp_path)
+        monkeypatch.setattr(probe, "_JOB_ACCOUNT", None)
+        return guest
+
+    def _answer(self):
+        return probe.answer_to({"kind": "allowed event", **allowed_job()})
+
+    def test_it_passes_the_real_start_check(self, guest):
+        assert self._answer() == {"succeeded": True, "fact": "exit 0"}
+
+    def test_it_leaves_no_chosen_job_behind(self, guest):
+        self._answer()
+
+        assert not (guest.folder / "chosen.json").exists()
+
+    @pytest.mark.parametrize(
+        "missing", ["start_check.py", "mac_vm/start_check.py"]
+    )
+    def test_it_does_not_pass_without_the_checks_code(self, guest, missing):
+        (guest.folder / missing).unlink()
+
+        assert not self._answer()["succeeded"]
+
+    def test_it_does_not_pass_a_check_that_refuses(self, guest):
+        (guest.folder / "start_check.py").write_text("print('no')")
+
+        assert self._answer() == {"succeeded": False, "fact": "exit -9"}
+
+    def test_it_does_not_pass_a_check_that_hangs(self, guest, monkeypatch):
+        monkeypatch.setattr(probe, "_START_CHECK_SECONDS", 0.5)
+        (guest.folder / "start_check.py").write_text(
+            "import time; time.sleep(60)"
+        )
+
+        assert not self._answer()["succeeded"]
 
 
 def test_every_probe_of_the_walls_is_known(monkeypatch):
-    from tasks.mac_vm.guest import probe
     from tasks.mac_vm.walls import all_rows
     from tests.unit.tasks.mac_vm import pretend_site
 

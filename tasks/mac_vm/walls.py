@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Protocol
 
+from .rehearsed_job import allowed_job
 from .tart import Device
 
 TEMPORARY = {
@@ -561,7 +562,7 @@ def _content_rows(vm: TestVm) -> Iterator[Row]:
 
 
 def _start_check_rows(vm: TestVm) -> Iterator[Row]:
-    allows = vm.probe("allowed event")
+    allows = vm.probe("allowed event", **allowed_job())
     for protocol, is_missing in (
         ("a false event", False),
         ("without its Python", True),

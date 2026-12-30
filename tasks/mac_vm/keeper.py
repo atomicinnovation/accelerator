@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .allowed import MOST_JOB_VMS
 from .channel import Answer, Channel, ChannelError, Reason, Word, peer_of
 from .guest_programs import probe_program
 from .host_state import Host
@@ -38,7 +39,6 @@ from .tart import JOB, TEST, Tart, TartError
 
 DISK = Path("/")
 LEAST_FREE_BYTES = 50 * 10**9
-MOST_JOB_VMS = 1
 MOST_VMS = 2
 _GETTING_OLD = timedelta(days=45)
 _TOO_OLD = timedelta(days=60)
