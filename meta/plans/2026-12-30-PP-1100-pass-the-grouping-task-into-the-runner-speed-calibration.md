@@ -397,17 +397,17 @@ tests fail. Copy the committed file over the fixture again.
 
 #### Automated Verification
 
-- [ ] The mutation failed the five placement tests, and was undone
-- [ ] `mise run test:unit:tasks --filter "speed_classes"` passes
-- [ ] `shasum -a 256` gives
+- [x] The mutation failed the five placement tests, and was undone
+- [x] `mise run test:unit:tasks --filter "speed_classes"` passes
+- [x] `shasum -a 256` gives
       `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
       for both the fixture and the committed file. If the committed file
       has been recalibrated by then, take the copy from revision `85e81cad`
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification
 
-- [ ] None
+- [x] None
 
 ---
 
