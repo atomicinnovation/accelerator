@@ -222,6 +222,39 @@ def test_removing_a_value_records_the_removal(run_dir, run_state):
     assert events_of(run_dir)[-1] == f"{AT}\trun\tremoved waits/w1"
 
 
+def test_several_values_are_removed_in_one_change(run_dir, run_state):
+    record = item(status="ready", on_hold="take-back", deferral_pr=31)
+    run_state.update(run_dir, "items/a", record, AT)
+
+    run_state.main(
+        [
+            "unset",
+            str(run_dir),
+            "items/a/deferral_pr",
+            "items/a/on_hold",
+            "--at",
+            AT,
+        ]
+    )
+
+    assert state_of(run_dir)["items"]["a"] == item(status="ready")
+    assert events_of(run_dir)[-2:] == [
+        f"{AT}\trun\tremoved items/a/deferral_pr",
+        f"{AT}\trun\tremoved items/a/on_hold",
+    ]
+
+
+def test_several_values_are_removed_only_when_each_removal_is_allowed(
+    run_dir, run_state
+):
+    run_state.update(run_dir, "items/a", item(on_hold="deferral"), AT)
+
+    with pytest.raises(PermissionError):
+        run_state.remove(run_dir, ["items/a/on_hold", "waits/w1"], AT)
+
+    assert state_of(run_dir)["items"]["a"]["on_hold"] == "deferral"
+
+
 def test_a_value_is_read_by_its_path(run_dir, run_state):
     run_state.update(run_dir, "items/0042", item(), AT)
 
@@ -249,12 +282,13 @@ def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
         )
 
 
+INVOLVEMENT = {"parallelism": {"items": 2}, "involvement": {"run": 2}}
+
+
 def tick(run_state, items, settings=None, waits=None, now=AT):
     state = {
         "items": items,
-        "settings": (
-            {"parallelism": {"items": 2}} if settings is None else settings
-        ),
+        "settings": INVOLVEMENT if settings is None else settings,
         "waits": waits or {},
     }
     return run_state.plan_tick(state, now)
@@ -370,6 +404,79 @@ def test_a_landed_item_runs_its_post_merge_steps(run_state):
 
 def test_an_item_at_its_watch_is_watched_rather_than_dispatched(run_state):
     assert tick(run_state, {"a": item(step="L7", pr=12)}) == ["watch a"]
+
+
+@pytest.mark.parametrize(
+    ("settings", "fields"),
+    [
+        ({"involvement": {"run": 3}}, {}),
+        ({"involvement": {"run": 2, "items": {"a": 5}}}, {}),
+        ({"involvement": {"run": 2}}, {"level": 4}),
+        ({"involvement": {"run": 1}, "pr_review": True}, {}),
+        ({}, {}),
+    ],
+    ids=["run-level", "item-setting", "item-record", "review", "no-level"],
+)
+def test_an_unapproved_pull_request_is_put_to_the_user_before_its_watch(
+    run_state, settings, fields
+):
+    items = {"a": item(step="L7", pr=12, **fields)}
+
+    assert tick(run_state, items, settings) == ["approval a"]
+
+
+@pytest.mark.parametrize("approved", [False, None, "true"])
+def test_only_a_recorded_approval_lets_a_pull_request_be_watched(
+    run_state, approved
+):
+    items = {"a": item(step="L7", pr=12, level=3, approved=approved)}
+
+    assert tick(run_state, items) == ["approval a"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"level": 3, "approved": True}, {"level": 2}, {"level": 1}],
+    ids=["approved", "level-2", "level-1"],
+)
+def test_a_pull_request_that_needs_no_further_approval_is_watched(
+    run_state, fields
+):
+    items = {"a": item(step="L7", pr=12, **fields)}
+
+    assert tick(run_state, items) == ["watch a"]
+
+
+def test_asking_for_an_approval_takes_no_place_in_the_budget(run_state):
+    items = {
+        "a": item(status="running"),
+        "b": item(step="L7", pr=12, level=3),
+    }
+
+    assert tick(run_state, items, {"parallelism": {"items": 1}}) == [
+        "approval b"
+    ]
+
+
+@pytest.mark.parametrize(
+    "base",
+    [item("landed", None), item("done", None), item("running", "W13")],
+    ids=["landed", "done", "merged-and-not-yet-landed"],
+)
+def test_an_item_at_its_watch_is_first_moved_off_a_merged_base(run_state, base):
+    items = {
+        "a": base,
+        "b": item(step="L7", stacked_on="a", pr=13, level=3),
+    }
+
+    assert tick(run_state, items) == ["dispatch b update"]
+
+
+@pytest.mark.parametrize("stage", ["update", "repair"])
+def test_an_item_at_a_landing_stage_is_dispatched_to_it(run_state, stage):
+    assert tick(run_state, {"a": item(step=stage, pr=12)}) == [
+        f"dispatch a {stage}"
+    ]
 
 
 def test_items_that_are_not_ready_are_not_dispatched(run_state):

@@ -5,7 +5,7 @@ Usage:
   run_state.py init RUN_DIR [--at ISO]
   run_state.py get RUN_DIR [PATH]
   run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
-  run_state.py unset RUN_DIR PATH [--as coordinator] [--at ISO]
+  run_state.py unset RUN_DIR PATH... [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
   run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
                     [--at ISO]
@@ -15,6 +15,7 @@ Usage:
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
 or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
+Several paths given to unset are removed in one write.
 
 A step changes only items/; everything else in the state file belongs to
 the coordinator, which names itself with --as coordinator. Each change the
@@ -45,6 +46,9 @@ EVENTS = "events.log"
 LOCK = ".lock"
 PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
 WATCH_STEP = "L7"
+UPDATE_STAGE = "update"
+APPROVAL_LEVEL = 3
+HIGHEST_LEVEL = 5
 POST_LANDING_STEPS = frozenset({"W13", "W14"})
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
@@ -111,27 +115,33 @@ def update(
 
 def remove(
     run_dir: Path,
-    path: str,
+    paths: str | Sequence[str],
     at: str,
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_unless_coordinator(path, by)
+    paths = [paths] if isinstance(paths, str) else paths
+    for path in paths:
+        _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
-        *parents, last = _keys(path)
-        container = state
-        for key in parents:
-            container = container.get(key, {})
-        present = last in container
-        container.pop(last, None)
-        if _is_setting(path):
+        removed = [path for path in paths if _drop(state, path)]
+        if any(_is_setting(path) for path in paths):
             _record_settings_copy(run_dir, state["settings"])
-        if not present:
+        if not removed:
             return False
         _write(run_dir, state)
-        _append(run_dir, at, "run", f"removed {path}")
+        for path in removed:
+            _append(run_dir, at, "run", f"removed {path}")
         return True
+
+
+def _drop(state: dict[str, object], path: str) -> bool:
+    *parents, last = _keys(path)
+    container = state
+    for key in parents:
+        container = container.get(key, {})
+    return container.pop(last, MISSING) is not MISSING
 
 
 def changed_settings(
@@ -161,14 +171,14 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
     in_agreed_order = sorted(items, key=lambda i: (items[i].get("order", 0), i))
     lines = []
     for item_id in in_agreed_order:
-        if running >= budget:
-            break
         item = items[item_id]
-        if _dispatchable(item, items):
-            if item["next"] == WATCH_STEP:
-                lines.append(f"watch {item_id}")
-            else:
-                lines.append(f"dispatch {item_id} {item['next']}")
+        if not _dispatchable(item, items):
+            continue
+        action = _next_action(item_id, item, state)
+        if action.startswith("approval"):
+            lines.append(action)
+        elif running < budget:
+            lines.append(action)
             running += 1
     lines.extend(
         f"held {item_id} {items[item_id]['on_hold']}"
@@ -248,6 +258,39 @@ def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
     return (
         bool(item.get("next")) and _may_advance(item) and _released(item, items)
     )
+
+
+def _next_action(
+    item_id: str, item: dict[str, object], state: dict[str, object]
+) -> str:
+    if item["next"] != WATCH_STEP:
+        return f"dispatch {item_id} {item['next']}"
+    if _stacked_on_a_merged_base(item, state["items"]):
+        return f"dispatch {item_id} {UPDATE_STAGE}"
+    if _awaits_approval(item_id, item, state.get("settings", {})):
+        return f"approval {item_id}"
+    return f"watch {item_id}"
+
+
+def _stacked_on_a_merged_base(
+    item: dict[str, object], items: dict[str, object]
+) -> bool:
+    base = _item_named(item.get("stacked_on"), items)
+    return base is not None and (
+        is_settled(base) or base.get("next") in POST_LANDING_STEPS
+    )
+
+
+def _awaits_approval(
+    item_id: str, item: dict[str, object], settings: dict[str, object]
+) -> bool:
+    if item.get("approved") is True:
+        return False
+    involvement = settings.get("involvement", {})
+    level = item.get("level") or involvement.get("items", {}).get(
+        item_id, involvement.get("run", HIGHEST_LEVEL)
+    )
+    return bool(settings.get("pr_review")) or level >= APPROVAL_LEVEL
 
 
 def _may_advance(item: dict[str, object]) -> bool:
@@ -411,7 +454,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--at")
     commands.choices["set"].add_argument("path")
     commands.choices["set"].add_argument("value")
-    commands.choices["unset"].add_argument("path")
+    commands.choices["unset"].add_argument("paths", nargs="+")
     for name in ("set", "unset", "tick", "claim"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
@@ -454,7 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             at,
             by=args.writer,
         ),
-        "unset": lambda: remove(args.run_dir, args.path, at, by=args.writer),
+        "unset": lambda: remove(args.run_dir, args.paths, at, by=args.writer),
         "event": lambda: record_event(
             args.run_dir, args.subject, args.text, at
         ),
