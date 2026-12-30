@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/380"
 pr_number: 380
 tags: ["skills", "orchestration", "work-items", "run-state"]
-revision: "6d2b75cd4f6e494cc1e0f08c1b2a65d429949cc4"
+revision: "a40dda0011192011a016ccff24a1be7d9504b622"
 repository: "accelerator"
-last_updated: "2026-12-30T07:24:04+00:00"
+last_updated: "2026-12-30T08:18:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,15 +56,28 @@ phases 1 to 6 of the plan. **PP-1109 stays open**: phase 7 waits for PP-1115.
 - **A deferred item keeps its file (phase 6).** Before an item is marked
   deferred, a small pull request lands its work item file, and nothing else, on
   the default branch.
+- **Rules that survive an interruption (review of this PR).** `run_state.py` now
+  decides more, with a test for every status, and the documents say when to run
+  it:
+  - `tick` prints `approval <key>` while a pull request needs the user's
+    approval, and `dispatch <key> update` when its base has merged;
+  - `recover` puts the records right after agents and watches were lost, and
+    prints what is left to do;
+  - `continue` lets an item go on in one write, and `set` and `unset` take several
+    paths in one write.
+- **New on the record.** Two fields: `open_decision` holds the coordinator's own
+  question, and `after_sync` the step that follows a repeated draft sync. Two
+  existing fields take new values: `next` can name a landing stage (`update` or
+  `repair`), and `on_hold` can be `take-back`.
 - **Work item.** PP-1109's requirement and first criterion now map each change of
-  an item's text to the skill that makes it, as the user decided, and the item is
-  blocked by PP-1115. Its status and its criteria's ticks are unchanged.
+  an item's text to the skill that makes it, as the user decided, and its
+  dependencies name PP-1115. Its status and its criteria's ticks are unchanged.
 
 ## Context
 
 - Work item:
   `meta/work/PP-1109-apply-the-first-round-of-user-feedback-to-the-orchestration.md`
-- Plan, with its decision log (D1 to D47):
+- Plan, with its decision log (D1 to D60):
   `meta/plans/2026-12-30-PP-1109-apply-user-feedback-to-the-orchestration-skills.md`
 - Research:
   `meta/research/codebase/2026-12-30-PP-1109-orchestration-skills-user-feedback.md`
@@ -94,12 +107,16 @@ lacked nothing:
 ## Testing
 
 - [x] The suites of `orchestrate-work`, `land-pr` and `report-progress` pass
-  together (275 tests), and `report-progress` passes on its own (41 tests), which
+  together (441 tests), and `report-progress` passes on its own (60 tests), which
   shows that it finds the shared module by itself.
 - [x] The skill script gate's own tests pass (330 tests).
 - [x] `mise run fix` and `mise run check` exit 0, and the fix changed no file.
-- [x] Against `main`'s scripts and documents, the new tests fail as the plan
-  marks them. No existing test was changed.
+- [x] The tests of the script changes from the review were written first and
+  failed first. The tests that close gaps were each checked against a copy with
+  the rule broken.
+- [x] A fresh subagent then read the changed documents as an adversary, with the
+  review's interruption scenarios. What it found is fixed, except the three
+  points in the notes below.
 - [x] Phases 1 to 6 were each checked against the plan's success criteria by
   reading the final text.
 - [ ] The bare `mise run` was not run: the plan asks for it in phase 7.
@@ -114,16 +131,21 @@ lacked nothing:
   criterion yet, so `steps.md` states this as the one exception to the rule. For
   the same reason, a parent item may land with the criterion that its follow-up
   verifies still unticked.
-- **The `blocked_by` link to PP-1115 dangles for now.** It resolves once that
-  item's file reaches `main`.
+- **PP-1109 has no `blocked_by` link to PP-1115 yet.** That item's file is not on
+  `main`, and a link to it fails the corpus check. The item's "Dependencies"
+  section names it, and the link returns once the file has landed.
 - **The Linear sync record is not in this PR yet.** PP-1109's missing record lands
   with #371. This PR changes the item's text, so it gets a record commit of its
   own after #371 merges, and should not merge before that.
 - **CI does not run the skills' tests.** It runs only ruff over them, so the
   results above come from a local run.
 - **Runs that are already open** need one `/orchestrate-work resume <run-id>`
-  after this lands. Old state files need no change.
-- **Where to look hardest:** "Deferring an item" in
-  `orchestrate-work/reference/scheduling.md`, with "Open obligations" in
-  `recovery-and-hand-over.md`. These rules must hold after an interruption at any
-  step, and tests cover only a small part of them.
+  after this lands. Its first instruction brings the records up to date.
+- **Where to look hardest:** "The approval" in `land-pr/SKILL.md` with
+  `recovery.py`, since together they keep unapproved code from merging, and
+  "Deferring an item" in `orchestrate-work/reference/scheduling.md`. The order of
+  the writes in these documents is still prose that an agent has to follow.
+- **Three points are left open.** An approval is not tied to a commit, so a push
+  by someone outside the run after the approval would merge with it. A subagent
+  that forgets to pause its item at a checkpoint is caught only if the coordinator
+  is not interrupted at that moment. `run_state.py runs` lists closed runs too.
