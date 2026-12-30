@@ -1027,13 +1027,13 @@ class TestCompilingBuilds:
 
 def _last_line_delivered_before_each_staging(
     monkeypatch, cross_compile: Callable[[], object]
-) -> list[tuple[str, str]]:
+) -> list[tuple[Path, str, str]]:
     delivered = []
     with _piped_stdout() as pipe:
 
-        def record(_source: Path, asset: Path) -> None:
+        def record(source: Path, asset: Path) -> None:
             lines = pipe.getvalue().decode().splitlines()
-            delivered.append((asset.name, lines[-1] if lines else ""))
+            delivered.append((source, asset.name, lines[-1] if lines else ""))
 
         monkeypatch.setattr(tb.shutil, "copy2", record)
         cross_compile()
@@ -1085,7 +1085,11 @@ class TestScanningReleaseBinaries:
         )
 
         assert delivered == [
-            (f"{name}-{platform}", _pass_line(f"{name}-{platform}", triple))
+            (
+                tb.CLI_DIR / "target" / triple / "release" / name,
+                f"{name}-{platform}",
+                _pass_line(f"{name}-{platform}", triple),
+            )
             for triple, platform in TARGETS
             for name in tb._CLI_RELEASE_BINARIES
         ]
@@ -1163,6 +1167,10 @@ class TestScanningReleaseBinaries:
 
         assert delivered == [
             (
+                tb.CLI_TARGET_DIR
+                / triple
+                / "release"
+                / "accelerator-visualiser",
                 f"accelerator-visualiser-{platform}",
                 _pass_line(f"accelerator-visualiser-{platform}", triple),
             )
