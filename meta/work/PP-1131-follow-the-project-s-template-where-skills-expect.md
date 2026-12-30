@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-rxk6wy"
+id: "PP-1131"
+external_id: "PP-1131"
+aliases: ["draft-rxk6wy"]
 title: "Follow the Project's Template Where Skills Expect Acceptance Criteria"
 date: "2026-12-30T15:40:30+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-30T15:40:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-rxk6wy: Follow the Project's Template Where Skills Expect Acceptance Criteria
+# PP-1131: Follow the Project's Template Where Skills Expect Acceptance Criteria
 
 **Kind**: Story
 **Status**: Draft
