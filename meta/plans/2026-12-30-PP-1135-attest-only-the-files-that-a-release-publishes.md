@@ -701,3 +701,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/unit/tasks/release_attestation_rules.py` —
   `DOWNLOAD_INPUTS = frozenset({"name", "path"})`
 - **Pinned by**: `tests/unit/tasks/test_workflows.py::test_the_release_jobs_attest_only_what_the_check_hands_over`
+
+### D8: The workflow rules list what a step may have, not what it may not
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a rule for each known weakening, such as an `if`
+- **Why**: a list of what is allowed also stops a weakening that nobody thought
+  of. Names, ids, action commits and time limits stay free.
+- **Cost**: a harmless new key or input, such as an `env`, needs a change to the
+  rules.
+- **Enforced at**: `tests/unit/tasks/release_attestation_rules.py` —
+  `CHECK_KEYS = frozenset({"name", "id", "run", "timeout-minutes"})`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_a_key_that_a_check_may_not_have_is_found`
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_ordinary_changes_to_check_and_attest_give_no_finding`
