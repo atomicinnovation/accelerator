@@ -450,11 +450,13 @@
   Each comes with its number, its text and whether its box is ticked. It
   changes nothing.
 - **`work update <path> --criteria <file>` ticks and unticks acceptance
-  criteria.** The file is a JSON request that names each criterion by its
-  number, by part of its text or by its entry in the `work criteria` listing.
-  The boxes change together with any field changes; a criterion that is
-  missing, ambiguous, without a box or changed since it was listed refuses
-  the whole request, writes nothing and says how to go on.
+  criteria, and moves them to a follow-up item.** The file is a JSON request
+  that names each criterion by its number, by part of its text or by its entry
+  in the `work criteria` listing. The criteria change together with any field
+  changes; a criterion that is missing, ambiguous, without a box or changed
+  since it was listed refuses the whole request, writes nothing and says how to
+  go on. A moved criterion keeps its box and every line it holds. Both items
+  change or neither does, and no failure leaves a criterion in neither.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an

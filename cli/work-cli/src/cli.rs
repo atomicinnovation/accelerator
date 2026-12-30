@@ -84,7 +84,7 @@ pub enum Command {
     /// parent cycle exits 2 before anything is written.
     CreateBatch(Box<CreateBatchArgs>),
     /// Atomically apply field, tag and list-field edits to an existing work
-    /// item, and tick or untick its acceptance criteria.
+    /// item, and tick, untick or move its acceptance criteria.
     Update(Box<UpdateArgs>),
     /// Write an already-created remote id into a local draft's
     /// `external_id` frontmatter field (upsert).
@@ -356,14 +356,19 @@ pub struct UpdateArgs {
     /// repeatable.
     #[arg(long = "remove", value_parser = parse_key_value)]
     pub removes: Vec<(String, String)>,
-    /// A JSON file naming the acceptance criteria to tick and to untick.
+    /// A JSON file naming the acceptance criteria to tick, to untick and to
+    /// move to a follow-up item.
     /// Applied together with the field changes, or not at all:
     ///
     ///   {
     ///     "tick": [
     ///       {"box": "unticked", "number": 1, "text": "Given `a`, …"}
     ///     ],
-    ///     "untick": [{"number": 3}, {"matching": "part of its text"}]
+    ///     "untick": [{"number": 3}, {"matching": "part of its text"}],
+    ///     "move": {
+    ///       "to": "meta/work/drafts/draft-k7mq3x-later.md",
+    ///       "criteria": [{"number": 4}]
+    ///     }
     ///   }
     ///
     /// Each entry names one criterion in one of three ways:
@@ -373,9 +378,15 @@ pub struct UpdateArgs {
     ///   number                the criterion at that place in the file now
     ///   matching              the only one whose text contains this part
     ///
-    /// Either key may be left out. A criterion already in the wanted state is
+    /// Any key may be left out. A criterion already in the wanted state is
     /// left as it is. A refusal writes nothing and names its remedy (see
     /// `exit_codes`). Cannot be used with `--push`: push the item afterwards.
+    ///
+    /// A moved criterion goes with its box and every line it holds to the end
+    /// of the follow-up's `## Acceptance Criteria`. `to` is an existing work
+    /// item, and a relative path starts at the working directory. Both files
+    /// change or neither does; when a failed move cannot be undone, the
+    /// message names what each file holds.
     #[arg(
         long,
         value_name = "FILE",

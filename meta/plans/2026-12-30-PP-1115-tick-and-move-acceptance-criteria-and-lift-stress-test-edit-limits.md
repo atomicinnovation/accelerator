@@ -1308,7 +1308,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   or strip.
 - **Cost**: a tick by hand needs a file.
 - **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
-  `pub fn read(path: &Path) -> Result<CriteriaRequest, String> {`
+  `pub fn read(path: &Path) -> Result<RequestedChange, String> {`
 - **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds`
 
 ### D7: Keep the frontmatter's bytes unless a field changed
@@ -1345,7 +1345,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   refusals.
 - **Cost**: a hand-written request with two faults is corrected in two steps.
 - **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
-  `fn parse(text: &str) -> Result<CriteriaRequest, String> {`
+  `fn parse(text: &str) -> Result<RequestedChange, String> {`
 - **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
 
 ### D10: Refuse a request that repeats a key
@@ -1447,3 +1447,41 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/work-adapters/tests/item_changes.rs::two_opposite_moves_lock_their_items_in_one_order`
   - `cli/work-adapters/tests/item_changes.rs::the_lock_order_ignores_how_a_path_is_spelt`
+
+### D17: Tell one file from two by device and inode
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare the canonical paths
+- **Why**: hard links and a file system that ignores case give one file two
+  canonical paths. The command would then write both changes to one file, or
+  wait five minutes for its own lock.
+- **Cost**: works on Unix only, as the rest of the CLI does.
+- **Enforced at**: `cli/work-cli/src/item_file.rs` —
+  `Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+
+### D18: Refuse a follow-up without frontmatter
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any Markdown file with the section, as a tick does
+- **Why**: a mistyped path could otherwise put a criterion into a document that
+  is not a work item, and take it out of the one that is.
+- **Cost**: the source and the follow-up are held to different rules.
+- **Enforced at**: `cli/work-cli/src/update.rs` —
+  `if split.frontmatter.trim().is_empty() {`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_refused_move_changes_neither_item`
+
+### D19: Refuse a move that names no criterion, also beside a tick
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ignore the empty move and make the other changes
+- **Why**: a follow-up was named, so a move was meant. Success without one would
+  hide that.
+- **Cost**: a caller leaves `move` out when nothing is to be moved, although an
+  empty `tick` or `untick` is accepted.
+- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+  `if moves.is_empty() {`
+- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_request_of_the_wrong_shape_names_the_key_at_fault`

@@ -1,43 +1,82 @@
-//! The JSON request `work update --criteria` reads: the criteria to tick and
-//! to untick, each named by its number, by part of its text or by its entry
-//! in the listing of `work criteria`.
+//! The JSON request `work update --criteria` reads: the criteria to tick, to
+//! untick and to move, each named by its number, by part of its text or by
+//! its entry in the listing of `work criteria`.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use serde_json::Map;
 use serde_json::Value;
 use work::criteria::BoxState;
 use work::criteria::CriteriaRequest;
 use work::criteria::CriterionReference;
+use work::criteria::MoveRequest;
 
 use crate::distinct_keys;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestedChange {
+    InPlace(CriteriaRequest),
+    Move { to: PathBuf, request: MoveRequest },
+}
 
 /// # Errors
 ///
 /// What is wrong with the request at `path`, naming the key or entry at
 /// fault.
-pub fn read(path: &Path) -> Result<CriteriaRequest, String> {
+pub fn read(path: &Path) -> Result<RequestedChange, String> {
     let text = std::fs::read_to_string(path).map_err(|error| {
         format!("could not read {}: {error}", path.display())
     })?;
     parse(&text).map_err(|problem| format!("{}: {problem}", path.display()))
 }
 
-fn parse(text: &str) -> Result<CriteriaRequest, String> {
+fn parse(text: &str) -> Result<RequestedChange, String> {
     let Value::Object(operations) = distinct_keys::parse(text)? else {
         return Err("not a JSON object".to_owned());
     };
-    if let Some(unknown) = unknown_key(&operations, &["tick", "untick"]) {
+    if let Some(unknown) = unknown_key(&operations, &["tick", "untick", "move"])
+    {
         return Err(format!("unknown key '{unknown}'"));
     }
-    let request = CriteriaRequest {
-        ticks: references(&operations, "tick")?,
-        unticks: references(&operations, "untick")?,
+    let changes = CriteriaRequest {
+        ticks: references(operations.get("tick"), "tick", "tick")?,
+        unticks: references(operations.get("untick"), "untick", "untick")?,
     };
-    if request.ticks.is_empty() && request.unticks.is_empty() {
-        return Err("names no criterion under 'tick' or 'untick'".to_owned());
+    if let Some(requested) = operations.get("move") {
+        return requested_move(requested, changes);
     }
-    Ok(request)
+    if changes.ticks.is_empty() && changes.unticks.is_empty() {
+        return Err(
+            "names no criterion under 'tick', 'untick' or 'move'".to_owned()
+        );
+    }
+    Ok(RequestedChange::InPlace(changes))
+}
+
+fn requested_move(
+    requested: &Value,
+    changes: CriteriaRequest,
+) -> Result<RequestedChange, String> {
+    let Value::Object(fields) = requested else {
+        return Err("'move' is not a JSON object".to_owned());
+    };
+    if let Some(unknown) = unknown_key(fields, &["to", "criteria"]) {
+        return Err(format!("'move': unknown key '{unknown}'"));
+    }
+    let to = fields
+        .get("to")
+        .ok_or("'move' has no 'to', the path of the follow-up")?;
+    let to = visible_string_of("to", to)
+        .map_err(|problem| format!("'move': {problem}"))?;
+    let moves = references(fields.get("criteria"), "criteria", "move")?;
+    if moves.is_empty() {
+        return Err("'move' names no criterion under 'criteria'".to_owned());
+    }
+    Ok(RequestedChange::Move {
+        to: PathBuf::from(to),
+        request: MoveRequest { moves, changes },
+    })
 }
 
 fn unknown_key<'a>(
@@ -47,14 +86,16 @@ fn unknown_key<'a>(
     object.keys().find(|key| !known.contains(&key.as_str()))
 }
 
+/// The criteria `operation` names, listed in the array under `key`.
 fn references(
-    operations: &Map<String, Value>,
+    entries: Option<&Value>,
+    key: &str,
     operation: &str,
 ) -> Result<Vec<CriterionReference>, String> {
-    let entries = match operations.get(operation) {
+    let entries = match entries {
         None => return Ok(Vec::new()),
         Some(Value::Array(entries)) => entries,
-        Some(_) => return Err(format!("'{operation}' is not an array")),
+        Some(_) => return Err(format!("'{key}' is not an array")),
     };
     entries
         .iter()
@@ -87,9 +128,9 @@ fn reference(entry: &Value) -> Result<CriterionReference, String> {
         (Some(number), None, None, None) => {
             Ok(CriterionReference::Number(number_of(number)?))
         }
-        (None, Some(part), None, None) => {
-            Ok(CriterionReference::Matching(part_of_a_text(part)?))
-        }
+        (None, Some(part), None, None) => Ok(CriterionReference::Matching(
+            visible_string_of("matching", part)?,
+        )),
         (Some(number), None, Some(text), Some(tick_box)) => {
             Ok(CriterionReference::Previewed {
                 number: number_of(number)?,
@@ -118,12 +159,12 @@ fn string_of(key: &str, value: &Value) -> Result<String, String> {
         .ok_or_else(|| format!("'{key}' is not a string"))
 }
 
-fn part_of_a_text(value: &Value) -> Result<String, String> {
-    let part = string_of("matching", value)?;
-    if part.trim().is_empty() {
-        return Err("'matching' is blank".to_owned());
+fn visible_string_of(key: &str, value: &Value) -> Result<String, String> {
+    let text = string_of(key, value)?;
+    if text.trim().is_empty() {
+        return Err(format!("'{key}' is blank"));
     }
-    Ok(part)
+    Ok(text)
 }
 
 fn box_state_of(value: &Value) -> Result<Option<BoxState>, String> {
@@ -166,7 +207,7 @@ mod tests {
                     ]
                 }"#
             ),
-            Ok(CriteriaRequest {
+            Ok(RequestedChange::InPlace(CriteriaRequest {
                 ticks: vec![
                     CriterionReference::Number(3),
                     CriterionReference::Matching("part".to_owned()),
@@ -188,6 +229,34 @@ mod tests {
                         state: None,
                     },
                 ],
+            }))
+        );
+    }
+
+    #[test]
+    fn a_move_is_read_with_its_follow_up_and_the_other_changes() {
+        assert_eq!(
+            parse(
+                r#"{
+                    "untick": [{"number": 1}],
+                    "move": {
+                        "to": "drafts/later.md",
+                        "criteria": [{"number": 3}, {"matching": "part"}]
+                    }
+                }"#
+            ),
+            Ok(RequestedChange::Move {
+                to: PathBuf::from("drafts/later.md"),
+                request: MoveRequest {
+                    moves: vec![
+                        CriterionReference::Number(3),
+                        CriterionReference::Matching("part".to_owned()),
+                    ],
+                    changes: CriteriaRequest {
+                        ticks: Vec::new(),
+                        unticks: vec![CriterionReference::Number(1)],
+                    },
+                },
             })
         );
     }
@@ -199,7 +268,39 @@ mod tests {
             ("[]", "not a JSON object"),
             ("{}", "names no criterion"),
             (r#"{"tick": [], "untick": []}"#, "names no criterion"),
-            (r#"{"move": {}}"#, "unknown key 'move'"),
+            (r#"{"move": 1}"#, "'move' is not a JSON object"),
+            (r#"{"move": {}}"#, "'move' has no 'to'"),
+            (r#"{"move": {"to": "a.md"}}"#, "'move' names no criterion"),
+            (
+                r#"{"tick": [{"number": 1}],
+                    "move": {"to": "a.md", "criteria": []}}"#,
+                "'move' names no criterion",
+            ),
+            (
+                r#"{"move": {"criteria": [{"number": 1}]}}"#,
+                "'move' has no 'to'",
+            ),
+            (
+                r#"{"move": {"to": " ", "criteria": [{"number": 1}]}}"#,
+                "'to' is blank",
+            ),
+            (
+                r#"{"move": {"to": 1, "criteria": [{"number": 1}]}}"#,
+                "'to' is not a string",
+            ),
+            (
+                r#"{"move": {"to": "a.md", "criteria": 1}}"#,
+                "'criteria' is not an array",
+            ),
+            (
+                r#"{"move": {"to": "a.md", "from": "b.md"}}"#,
+                "unknown key 'from'",
+            ),
+            (
+                r#"{"move": {"to": "a.md", "criteria": [{"number": 0}]}}"#,
+                "'move' entry 1: 'number' is 0",
+            ),
+            (r#"{"moves": []}"#, "unknown key 'moves'"),
             (r#"{"tick": {"number": 1}}"#, "'tick' is not an array"),
             (r#"{"untick": null}"#, "'untick' is not an array"),
         ] {

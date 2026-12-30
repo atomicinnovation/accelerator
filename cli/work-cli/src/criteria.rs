@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use corpus::StoreError;
 use serde_json::json;
 use work::criteria::BoxState;
 use work::criteria::CriteriaReader as _;
@@ -13,6 +14,9 @@ use work::criteria::HeldCriterion;
 use work::criteria::ItemRole;
 use work::criteria::NumberedCriterion;
 use work_adapters::criteria::MarkdownCriteria;
+use work_adapters::item_changes::FoundOnDisk;
+use work_adapters::item_changes::MoveFailure;
+use work_adapters::item_changes::Unrestored;
 
 use crate::exit_codes;
 use crate::refusal::Refusal;
@@ -235,6 +239,118 @@ fn described(criterion: &NumberedCriterion) -> String {
     format!("{}. {tick_box}{}", criterion.number, criterion.text)
 }
 
+pub fn follow_up_not_a_file(source: &Path, follow_up: &Path) -> Refusal {
+    failed(&format!(
+        "E_FOLLOW_UP_NOT_FOUND: cannot move criteria of {}: {} is not an \
+         existing file. Create the item first, or correct the path.",
+        source.display(),
+        follow_up.display()
+    ))
+}
+
+pub fn follow_up_not_an_item(source: &Path, follow_up: &Path) -> Refusal {
+    failed(&format!(
+        "E_FOLLOW_UP_NOT_FOUND: cannot move criteria of {}: {} has no \
+         frontmatter, so it is not a work item. Name another file.",
+        source.display(),
+        follow_up.display()
+    ))
+}
+
+pub fn follow_up_is_source(source: &Path, follow_up: &Path) -> Refusal {
+    failed(&format!(
+        "E_FOLLOW_UP_IS_SOURCE: cannot move criteria of {}: {} is the same \
+         file. Name another item.",
+        source.display(),
+        follow_up.display()
+    ))
+}
+
+pub fn follow_up_unreadable(
+    source: &Path,
+    follow_up: &Path,
+    problem: &str,
+) -> Refusal {
+    failed(&format!(
+        "cannot move criteria of {} to {}: {problem}",
+        source.display(),
+        follow_up.display()
+    ))
+}
+
+pub fn move_failure(
+    failure: &MoveFailure,
+    source: &Path,
+    follow_up: &Path,
+) -> Refusal {
+    match failure {
+        MoveFailure::RolledBack { cause } => failed(&format!(
+            "E_MOVE_UNDONE: no criterion was moved, and {} and {} are as \
+             they were: {}. Correct that cause and run the move again.",
+            source.display(),
+            follow_up.display(),
+            failed_write(cause)
+        )),
+        MoveFailure::RestoreIncomplete { cause, unrestored } => Refusal {
+            message: restore_incomplete(cause, unrestored, source, follow_up),
+            code: exit_codes::UNRESOLVED,
+        },
+    }
+}
+
+fn restore_incomplete(
+    cause: &StoreError,
+    unrestored: &[Unrestored],
+    source: &Path,
+    follow_up: &Path,
+) -> String {
+    let left: Vec<_> = unrestored
+        .iter()
+        .map(|item| format!("{} {}", item.path.display(), state_of(item.found)))
+        .collect();
+    let is_source_left = unrestored.iter().any(|item| item.path == source);
+    let (source, follow_up) = (source.display(), follow_up.display());
+    let advice = if is_source_left {
+        format!(
+            "The move wrote the criteria to {follow_up}: compare {source} \
+             with it."
+        )
+    } else {
+        format!(
+            "{source} is as it was. Look in {follow_up} for a second copy of \
+             the criteria."
+        )
+    };
+    format!(
+        "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed ({}) and could \
+         not be undone:\n    {}\n{advice} Before you delete a criterion from \
+         one file, make sure that the other holds it.",
+        failed_write(cause),
+        left.join("\n    ")
+    )
+}
+
+const fn state_of(found: FoundOnDisk) -> &'static str {
+    match found {
+        FoundOnDisk::NewContent => "holds what the move wrote",
+        FoundOnDisk::OriginalNotDurable => {
+            "holds what it held before, but may not after a crash"
+        }
+        FoundOnDisk::SomethingElse => "was changed by someone else meanwhile",
+        FoundOnDisk::Missing => "is gone",
+        FoundOnDisk::Unreadable => "cannot be read",
+    }
+}
+
+fn failed_write(cause: &StoreError) -> String {
+    match cause {
+        StoreError::NotDurable { path, detail } => {
+            format!("the directory of '{path}' could not be synced: {detail}")
+        }
+        other => other.to_string(),
+    }
+}
+
 /// A `--criteria` request that cannot be read, refused before the item is.
 pub fn request_refusal(problem: &str, item: &Path) -> Refusal {
     Refusal {
@@ -249,6 +365,8 @@ pub fn request_refusal(problem: &str, item: &Path) -> Refusal {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -353,6 +471,113 @@ mod tests {
              \"3. [ ] Two\" has the text of criterion 8 there, but its box \
              or its other lines differ. Compare the two and merge them by \
              hand.",
+        );
+    }
+    fn disk_full(path: &str) -> StoreError {
+        StoreError::Io {
+            path: path.to_owned(),
+            detail: "disk full".to_owned(),
+        }
+    }
+
+    fn assert_move_failure(failure: &MoveFailure, code: u8, message: &str) {
+        let refusal = move_failure(
+            failure,
+            Path::new("0001.md"),
+            Path::new("drafts/later.md"),
+        );
+
+        assert_eq!(refusal.message, message);
+        assert_eq!(refusal.code, code);
+    }
+
+    #[test]
+    fn a_move_that_was_undone_names_its_cause_and_changed_nothing() {
+        let not_durable = StoreError::NotDurable {
+            path: "0001.md".to_owned(),
+            detail: "input/output error".to_owned(),
+        };
+        for (cause, named) in [
+            (disk_full("0001.md"), "I/O error on '0001.md': disk full"),
+            (
+                not_durable,
+                "the directory of '0001.md' could not be synced: \
+                 input/output error",
+            ),
+        ] {
+            assert_move_failure(
+                &MoveFailure::RolledBack { cause },
+                exit_codes::ERROR,
+                &format!(
+                    "Error: E_MOVE_UNDONE: no criterion was moved, and \
+                     0001.md and drafts/later.md are as they were: {named}. \
+                     Correct that cause and run the move again."
+                ),
+            );
+        }
+    }
+
+    #[test]
+    fn a_follow_up_left_changed_is_to_be_searched_for_a_second_copy() {
+        for (found, state) in [
+            (FoundOnDisk::NewContent, "holds what the move wrote"),
+            (
+                FoundOnDisk::OriginalNotDurable,
+                "holds what it held before, but may not after a crash",
+            ),
+            (
+                FoundOnDisk::SomethingElse,
+                "was changed by someone else meanwhile",
+            ),
+            (FoundOnDisk::Missing, "is gone"),
+            (FoundOnDisk::Unreadable, "cannot be read"),
+        ] {
+            assert_move_failure(
+                &MoveFailure::RestoreIncomplete {
+                    cause: disk_full("0001.md"),
+                    unrestored: vec![Unrestored {
+                        path: PathBuf::from("drafts/later.md"),
+                        found,
+                    }],
+                },
+                exit_codes::UNRESOLVED,
+                &format!(
+                    "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O \
+                     error on '0001.md': disk full) and could not be undone:\
+                     \n    drafts/later.md {state}\n\
+                     0001.md is as it was. Look in drafts/later.md for a \
+                     second copy of the criteria. Before you delete a \
+                     criterion from one file, make sure that the other holds \
+                     it."
+                ),
+            );
+        }
+    }
+
+    #[test]
+    fn a_source_left_changed_is_to_be_compared_with_the_follow_up() {
+        assert_move_failure(
+            &MoveFailure::RestoreIncomplete {
+                cause: disk_full("0001.md"),
+                unrestored: vec![
+                    Unrestored {
+                        path: PathBuf::from("0001.md"),
+                        found: FoundOnDisk::Missing,
+                    },
+                    Unrestored {
+                        path: PathBuf::from("drafts/later.md"),
+                        found: FoundOnDisk::NewContent,
+                    },
+                ],
+            },
+            exit_codes::UNRESOLVED,
+            "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O error on \
+             '0001.md': disk full) and could not be undone:\n    \
+             0001.md is gone\n    \
+             drafts/later.md holds what the move wrote\n\
+             The move wrote the criteria to drafts/later.md: compare 0001.md \
+             with it. Before you delete a criterion from one file, make sure \
+             that the other holds it.",
         );
     }
 }

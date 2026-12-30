@@ -1,10 +1,18 @@
 //! CLI-boundary tests for `work update --criteria`.
 
 use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
+use std::process::Child;
 use std::process::Command;
 use std::process::Output;
+use std::process::Stdio;
+use std::time::Duration;
+use std::time::Instant;
 
+use corpus::lock::ExclusiveLock as _;
+use corpus::lock::LockName;
+use corpus_adapters::LockdirLock;
 use serde_json::json;
 use serde_json::Value;
 
@@ -462,4 +470,546 @@ fn a_criteria_request_is_neither_pushed_nor_an_accepted_rewrite(
         item.assert_refused(&output, 2, &["cannot be used with"])?;
     }
     Ok(())
+}
+
+/// Frontmatter that `work update` would rewrite were it to render it.
+const LATER: &str = "\
+---
+id: draft-k7mq3x # by hand
+title: Later
+---
+
+# Later
+
+## Acceptance Criteria
+
+- [ ] Exports the items
+
+## Notes
+
+None.
+";
+
+const SIBLING: &str = "work/0002-later.md";
+const DRAFT: &str = "work/drafts/draft-k7mq3x-later.md";
+
+fn move_to(follow_up: &str, criteria: &Value) -> Value {
+    json!({"move": {"to": follow_up, "criteria": criteria}})
+}
+
+fn without_the_second() -> String {
+    ITEM.replace("- [x] Lists the\n  matching items\n", "")
+}
+
+fn later_with_the_second() -> String {
+    LATER.replace(
+        "Exports the items\n",
+        "Exports the items\n- [x] Lists the\n  matching items\n",
+    )
+}
+
+/// An item and the follow-up that takes its criteria.
+struct Pair {
+    item: Item,
+    follow_up: PathBuf,
+}
+
+impl Pair {
+    fn holding(
+        source: &str,
+        follow_up: &str,
+        content: &str,
+    ) -> Result<Self, TestError> {
+        let item = Item::holding(source)?;
+        let follow_up = item.dir.path().join(follow_up);
+        fs::create_dir_all(follow_up.parent().ok_or("no parent")?)?;
+        fs::write(&follow_up, content)?;
+        Ok(Self { item, follow_up })
+    }
+
+    fn assert_hold(
+        &self,
+        source: &str,
+        follow_up: &str,
+    ) -> Result<(), TestError> {
+        assert_eq!(fs::read_to_string(self.item.path())?, source);
+        assert_eq!(fs::read_to_string(&self.follow_up)?, follow_up);
+        assert_no_lock_is_left(self.item.dir.path())
+    }
+
+    fn assert_moved(
+        &self,
+        output: &Output,
+        source: &str,
+        follow_up: &str,
+    ) -> Result<(), TestError> {
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        self.assert_hold(source, follow_up)
+    }
+}
+
+fn assert_no_lock_is_left(dir: &Path) -> Result<(), TestError> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        assert!(
+            path.extension().is_none_or(|kind| kind != "lockdir"),
+            "{} is left",
+            path.display()
+        );
+        if path.is_dir() {
+            assert_no_lock_is_left(&path)?;
+        }
+    }
+    Ok(())
+}
+
+fn assert_reported(
+    output: &Output,
+    code: i32,
+    parts: &[&str],
+) -> Result<(), TestError> {
+    let message = String::from_utf8(output.stderr.clone())?;
+    assert_eq!(output.status.code(), Some(code), "{message}");
+    for part in parts {
+        assert!(message.contains(part), "{part:?} is not in: {message}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_criterion_moves_to_a_sibling_or_to_a_draft() -> Result<(), TestError> {
+    for follow_up in [SIBLING, DRAFT] {
+        let pair = Pair::holding(ITEM, follow_up, LATER)?;
+
+        let output = pair
+            .item
+            .update(&move_to(follow_up, &json!([{"number": 2}])), &[])?;
+
+        pair.assert_moved(
+            &output,
+            &without_the_second(),
+            &later_with_the_second(),
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_move_applies_with_ticks_and_field_changes() -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+
+    let output = pair.item.update(
+        &json!({
+            "tick": [{"number": 1}],
+            "move": {"to": SIBLING, "criteria": [{"matching": "Lists"}]},
+        }),
+        &["--set", "status=done"],
+    )?;
+
+    assert!(output.status.success(), "{output:?}");
+    let source = document::split(&fs::read_to_string(pair.item.path())?)?;
+    assert!(source.frontmatter.contains("status: \"done\""));
+    assert_eq!(
+        source.body,
+        document::split(
+            &without_the_second()
+                .replace("[ ] Searches by title", "[x] Searches by title")
+        )?
+        .body
+    );
+    assert_eq!(
+        fs::read_to_string(&pair.follow_up)?,
+        later_with_the_second()
+    );
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_is_the_same_item_however_its_path_is_spelt(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let dir = pair.item.dir.path();
+    std::os::unix::fs::symlink(dir.join("work"), dir.join("linked"))?;
+
+    let through_a_link = pair.item.update(
+        &move_to("linked/0002-later.md", &json!([{"number": 2}])),
+        &[],
+    )?;
+    pair.assert_moved(
+        &through_a_link,
+        &without_the_second(),
+        &later_with_the_second(),
+    )?;
+
+    let dotted = pair.item.update(
+        &move_to("./work/../work/0002-later.md", &json!([{"number": 1}])),
+        &[],
+    )?;
+    assert!(dotted.status.success(), "{dotted:?}");
+    assert!(fs::read_to_string(&pair.follow_up)?
+        .contains("- [ ] Searches by title\n"));
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_can_be_a_bare_file_name() -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, "0002-later.md", LATER)?;
+
+    let output = pair
+        .item
+        .update(&move_to("0002-later.md", &json!([{"number": 2}])), &[])?;
+
+    pair.assert_moved(&output, &without_the_second(), &later_with_the_second())
+}
+
+#[test]
+fn a_change_in_place_touches_no_other_file() -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let modified = fs::metadata(&pair.follow_up)?.modified()?;
+
+    let output = pair.item.update(&json!({"tick": [{"number": 1}]}), &[])?;
+
+    pair.assert_moved(&output, &first_ticked(), LATER)?;
+    assert_eq!(fs::metadata(&pair.follow_up)?.modified()?, modified);
+    Ok(())
+}
+
+#[test]
+fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
+    let second = || json!([{"number": 2}]);
+    let holding =
+        |criterion: &str| LATER.replace("- [ ] Exports the items\n", criterion);
+    for (follow_up, request, code, parts) in [
+        (
+            LATER.to_owned(),
+            json!({
+                "tick": [{"number": 3}],
+                "move": {"to": SIBLING, "criteria": second()},
+            }),
+            1,
+            vec!["E_CRITERION_NO_BOX", "3. Is fast"],
+        ),
+        (
+            LATER.to_owned(),
+            move_to(SIBLING, &json!([{"number": 9}])),
+            1,
+            vec!["E_CRITERION_NOT_FOUND", "no criterion 9"],
+        ),
+        (
+            LATER.to_owned(),
+            json!({
+                "tick": [{"number": 2}],
+                "move": {"to": SIBLING, "criteria": second()},
+            }),
+            1,
+            vec![
+                "E_CRITERION_CONFLICT",
+                "2. [x] Lists the matching items",
+                "two requests",
+            ],
+        ),
+        (
+            "---\nid: \"0002\"\n---\n\n# Later\n".to_owned(),
+            move_to(SIBLING, &second()),
+            1,
+            vec!["E_CRITERIA_SECTION_MISSING", "0002-later.md has no"],
+        ),
+        (
+            holding("- [x] Lists the matching items\n"),
+            move_to(SIBLING, &second()),
+            4,
+            vec![
+                "E_CRITERION_DUPLICATE",
+                "0002-later.md already holds",
+                "merge them by hand",
+            ],
+        ),
+        (
+            holding("```\nnever closed\n"),
+            move_to(SIBLING, &second()),
+            1,
+            vec![
+                "E_CRITERION_MISPLACED",
+                "Lists the matching items",
+                "0002-later.md",
+            ],
+        ),
+        (
+            LATER.replace("title: Later\n---\n", "title: Later\n"),
+            move_to(SIBLING, &second()),
+            1,
+            vec!["0002-later.md", "unterminated frontmatter"],
+        ),
+        (
+            "## Acceptance Criteria\n\n- [ ] a\n".to_owned(),
+            move_to(SIBLING, &second()),
+            1,
+            vec![
+                "E_FOLLOW_UP_NOT_FOUND",
+                "0002-later.md has no frontmatter",
+                "Name another",
+            ],
+        ),
+        (
+            LATER.to_owned(),
+            json!({"move": {"to": SIBLING}}),
+            2,
+            vec!["E_CRITERIA_REQUEST", "'move' names no criterion"],
+        ),
+    ] {
+        let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
+
+        let output = pair.item.update(&request, &["--set", "status=done"])?;
+
+        assert_reported(
+            &output,
+            code,
+            &[parts, vec!["Error: ", "work/000"]].concat(),
+        )?;
+        pair.assert_hold(ITEM, &follow_up)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn two_moved_criteria_with_one_text_are_refused() -> Result<(), TestError> {
+    let twins = "## Acceptance Criteria\n\n- [ ] Same\n- [ ] Same\n";
+    let pair = Pair::holding(twins, SIBLING, LATER)?;
+
+    let output = pair.item.update(
+        &move_to(SIBLING, &json!([{"number": 1}, {"number": 2}])),
+        &[],
+    )?;
+
+    assert_reported(
+        &output,
+        4,
+        &[
+            "E_CRITERION_DUPLICATE",
+            "criteria 1 and 2",
+            "0001-search.md",
+        ],
+    )?;
+    pair.assert_hold(twins, LATER)
+}
+
+#[test]
+fn a_follow_up_that_is_no_file_is_refused_and_nothing_is_created(
+) -> Result<(), TestError> {
+    for absent in [DRAFT, "work"] {
+        let item = Item::holding(ITEM)?;
+
+        let output =
+            item.update(&move_to(absent, &json!([{"number": 2}])), &[])?;
+
+        item.assert_refused(
+            &output,
+            1,
+            &["E_FOLLOW_UP_NOT_FOUND", "0001-search.md", absent, "Create"],
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn an_item_is_not_its_own_follow_up_however_it_is_spelt(
+) -> Result<(), TestError> {
+    let item = Item::holding(ITEM)?;
+    let dir = item.dir.path();
+    fs::create_dir(dir.join("links"))?;
+    std::os::unix::fs::symlink(item.path(), dir.join("links/soft.md"))?;
+    fs::hard_link(item.path(), dir.join("links/hard.md"))?;
+
+    for same in [
+        "work/0001-search.md",
+        "./work/../work/0001-search.md",
+        "links/soft.md",
+        "links/hard.md",
+    ] {
+        let output =
+            item.update(&move_to(same, &json!([{"number": 2}])), &[])?;
+
+        item.assert_refused(
+            &output,
+            1,
+            &["E_FOLLOW_UP_IS_SOURCE", "0001-search.md", "another item"],
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_source_that_cannot_be_read_is_reported_as_for_any_update(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    fs::remove_file(pair.item.path())?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+
+    assert_reported(&output, 1, &["could not read work/0001-search.md"])?;
+    assert_eq!(fs::read_to_string(&pair.follow_up)?, LATER);
+    Ok(())
+}
+
+#[test]
+fn a_source_that_cannot_be_written_leaves_both_items_as_they_were(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let outside = pair.item.dir.path().join("outside.md");
+    fs::rename(pair.item.path(), &outside)?;
+    std::os::unix::fs::symlink(&outside, pair.item.path())?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+
+    assert_reported(
+        &output,
+        1,
+        &[
+            "E_MOVE_UNDONE",
+            "0001-search.md",
+            "0002-later.md",
+            "unsafe path",
+        ],
+    )?;
+    pair.assert_hold(ITEM, LATER)
+}
+
+#[test]
+fn an_interrupted_move_is_finished_by_following_its_message(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, &later_with_the_second())?;
+    let request = move_to(SIBLING, &json!([{"number": 2}]));
+
+    let refused = pair.item.update(&request, &[])?;
+
+    assert_reported(
+        &refused,
+        4,
+        &[
+            "E_CRITERION_DUPLICATE",
+            "delete criterion 2 from work/0002-later.md and run the move \
+             again",
+        ],
+    )?;
+    pair.assert_hold(ITEM, &later_with_the_second())?;
+
+    fs::write(&pair.follow_up, LATER)?;
+    let moved = pair.item.update(&request, &[])?;
+
+    pair.assert_moved(&moved, &without_the_second(), &later_with_the_second())
+}
+
+fn start_move(
+    dir: &Path,
+    source: &str,
+    follow_up: &str,
+    request: &str,
+) -> Result<Child, TestError> {
+    let request_file = dir.join(request);
+    fs::write(
+        &request_file,
+        move_to(follow_up, &json!([{"number": 1}])).to_string(),
+    )?;
+    Ok(Command::new(env!("CARGO_BIN_EXE_accelerator-work"))
+        .args(["update", source, "--criteria", request])
+        .current_dir(dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?)
+}
+
+/// The output of a move that began while the follow-up was locked, and in
+/// whose wait for that lock `meddle` changed the follow-up.
+fn moved_after(
+    pair: &Pair,
+    meddle: impl FnOnce() -> std::io::Result<()>,
+) -> Result<Output, TestError> {
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    let dir = pair.item.dir.path();
+    let held = LockdirLock::new(dir.join("work"))
+        .acquire(&LockName::ForFile(pair.follow_up.clone()))?;
+    let mut child =
+        start_move(dir, "work/0001-search.md", SIBLING, "request.json")?;
+    let source_lock = dir.join("work/0001-search.md.lockdir");
+    let started = Instant::now();
+    while !source_lock.exists() {
+        if started.elapsed() > PATIENCE || child.try_wait()?.is_some() {
+            let _ = child.kill();
+            return Err(format!(
+                "the move never waited: {:?}",
+                child.wait_with_output()?
+            )
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    meddle()?;
+    drop(held);
+    Ok(child.wait_with_output()?)
+}
+
+#[test]
+fn an_edit_of_the_follow_up_before_its_lock_is_free_is_kept(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let edited = LATER.replace("None.", "Edited meanwhile.");
+
+    let output = moved_after(&pair, || fs::write(&pair.follow_up, &edited))?;
+
+    pair.assert_moved(
+        &output,
+        &ITEM.replace("- [ ] Searches by title\n", ""),
+        &edited.replace(
+            "Exports the items\n",
+            "Exports the items\n- [ ] Searches by title\n",
+        ),
+    )
+}
+
+#[test]
+fn a_follow_up_deleted_before_its_lock_is_free_is_not_found(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+
+    let output = moved_after(&pair, || fs::remove_file(&pair.follow_up))?;
+
+    assert_reported(&output, 1, &["E_FOLLOW_UP_NOT_FOUND", SIBLING])?;
+    assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
+    assert!(!pair.follow_up.exists());
+    Ok(())
+}
+
+#[test]
+fn two_opposite_moves_at_one_time_both_finish() -> Result<(), TestError> {
+    let source = "---\nid: \"0001\"\n---\n\n## Acceptance Criteria\n\n\
+                  - [ ] from one\n- [ ] stays in one\n";
+    let follow_up = "---\nid: \"0002\"\n---\n\n## Acceptance Criteria\n\n\
+                     - [ ] from two\n- [ ] stays in two\n";
+    let pair = Pair::holding(source, SIBLING, follow_up)?;
+    let dir = pair.item.dir.path();
+
+    let forth = start_move(dir, "work/0001-search.md", SIBLING, "forth.json")?;
+    let back = start_move(dir, SIBLING, "work/0001-search.md", "back.json")?;
+    let outputs = [forth.wait_with_output()?, back.wait_with_output()?];
+
+    assert!(
+        outputs.iter().all(|output| output.status.success()),
+        "{outputs:?}"
+    );
+    pair.assert_hold(
+        &source.replace(
+            "- [ ] from one\n- [ ] stays in one\n",
+            "- [ ] stays in one\n- [ ] from two\n",
+        ),
+        &follow_up.replace(
+            "- [ ] from two\n- [ ] stays in two\n",
+            "- [ ] stays in two\n- [ ] from one\n",
+        ),
+    )
 }

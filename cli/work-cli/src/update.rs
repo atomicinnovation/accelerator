@@ -2,7 +2,8 @@
 //! `--append`/`--remove` key before touching anything, then applies the
 //! validated mutations as one `document::Yaml` tree edit, with any change of
 //! criteria as an edit of the text, and performs one atomic write, under a
-//! per-file mkdir-lock.
+//! per-file mkdir-lock. A move of criteria locks and writes the follow-up
+//! too.
 
 use std::io::Write;
 use std::path::Path;
@@ -12,6 +13,7 @@ use ::config::ConfigAccess;
 use corpus::lock::ExclusiveLock as _;
 use corpus::lock::LockName;
 use corpus::AtomicWrite;
+use corpus::StoreError;
 use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::LockdirLock;
@@ -21,7 +23,10 @@ use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
 use work::criteria::change_criteria;
+use work::criteria::move_criteria;
 use work::criteria::CriteriaRequest;
+use work::criteria::ItemDocuments;
+use work::criteria::MoveRequest;
 use work::sync::PushOrigin;
 use work::sync::PushedItem;
 use work::tags::mutate_tags;
@@ -36,6 +41,10 @@ use work::update::ListMutation;
 use work::update::UpdateError;
 use work::update::LIST_FIELDS;
 use work_adapters::criteria::MarkdownCriteria;
+use work_adapters::item_changes::lock_both;
+use work_adapters::item_changes::write_move;
+use work_adapters::item_changes::ItemChange;
+use work_adapters::item_changes::Move;
 use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
@@ -43,12 +52,19 @@ use work_adapters::sync::baseline_store::BaselineStore;
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::criteria::criteria_refusal;
+use crate::criteria::follow_up_is_source;
+use crate::criteria::follow_up_not_a_file;
+use crate::criteria::follow_up_not_an_item;
+use crate::criteria::follow_up_unreadable;
+use crate::criteria::move_failure;
 use crate::criteria::request_refusal;
 use crate::criteria_request;
+use crate::criteria_request::RequestedChange;
 use crate::exit_codes;
-use crate::item_file::store_beside;
+use crate::item_file::is_one_file;
 use crate::item_file::with_directory;
 use crate::item_file::work_dir_of;
+use crate::item_file::BesideEachFile;
 use crate::refusal::Refusal;
 use crate::report_records::rewrite_block;
 use crate::tracker_registry::SelectionError;
@@ -477,7 +493,84 @@ fn try_run(
     } else {
         None
     };
-    update_item(start, config, args, registry, request.as_ref())
+    match request {
+        Some(RequestedChange::Move { to, request }) => {
+            move_to_follow_up(args, &with_directory(&to), &request)?;
+            Ok(Vec::new())
+        }
+        Some(RequestedChange::InPlace(request)) => {
+            update_item(start, config, args, registry, Some(&request))
+        }
+        None => update_item(start, config, args, registry, None),
+    }
+}
+
+fn move_to_follow_up(
+    args: &UpdateArgs,
+    follow_up: &Path,
+    request: &MoveRequest,
+) -> Result<(), TryRunError> {
+    let source = &args.path;
+    if !follow_up.is_file() {
+        return Err(follow_up_not_a_file(source, follow_up).into());
+    }
+    if is_one_file(source, follow_up)
+        .map_err(|error| unreadable(source, &error))?
+    {
+        return Err(follow_up_is_source(source, follow_up).into());
+    }
+    let _guards =
+        lock_both(source, follow_up, &LockdirLock::new(work_dir_of(source)))
+            .map_err(|error| not_locked(&error))?;
+
+    let source_before = read(source)?;
+    let fields = EditedFields::of(&source_before, args)?;
+    let before = ItemDocuments {
+        source: source_before,
+        follow_up: read_follow_up(source, follow_up)?,
+    };
+    let after = move_criteria(&before, request, &MarkdownCriteria).map_err(
+        |refusal| criteria_refusal(&refusal, source, Some(follow_up)),
+    )?;
+    let source_after = fields.over(after.source)?;
+    write_move(
+        &Move {
+            source: ItemChange {
+                path: source,
+                original: &before.source,
+                content: &source_after,
+            },
+            follow_up: ItemChange {
+                path: follow_up,
+                original: &before.follow_up,
+                content: &after.follow_up,
+            },
+        },
+        &RealFs,
+        &BesideEachFile,
+    )
+    .map_err(|failure| move_failure(&failure, source, follow_up).into())
+}
+
+fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
+    let refused =
+        |problem: &str| follow_up_unreadable(source, follow_up, problem);
+    let content = std::fs::read_to_string(follow_up).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            follow_up_not_a_file(source, follow_up)
+        } else {
+            refused(&error.to_string())
+        }
+    })?;
+    let split = document::split(&content)
+        .map_err(|error| refused(&error.to_string()))?;
+    if split.frontmatter.trim().is_empty() {
+        return Err(follow_up_not_an_item(source, follow_up));
+    }
+    let mut frontmatter = document::parse(&content)
+        .map_err(|error| refused(&error.to_string()))?;
+    mapping_of(&mut frontmatter).map_err(|problem| refused(&problem))?;
+    Ok(content)
 }
 
 fn update_item(
@@ -490,9 +583,7 @@ fn update_item(
     let path = &args.path;
     let _guard = LockdirLock::new(work_dir_of(path))
         .acquire(&LockName::ForFile(path.clone()))
-        .map_err(|error| {
-            format!("could not acquire the update lock: {error}")
-        })?;
+        .map_err(|error| not_locked(&error))?;
 
     let content = read(path)?;
     let mut fields = EditedFields::of(&content, args)?;
@@ -523,8 +614,15 @@ fn update_item(
 }
 
 fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))
+    std::fs::read_to_string(path).map_err(|error| unreadable(path, &error))
+}
+
+fn unreadable(path: &Path, error: &std::io::Error) -> String {
+    format!("could not read {}: {error}", path.display())
+}
+
+fn not_locked(error: &StoreError) -> String {
+    format!("could not acquire the update lock: {error}")
 }
 
 struct EditedFields {
@@ -608,7 +706,8 @@ fn apply_fields(
 }
 
 fn write(path: &Path, content: &str) -> Result<(), String> {
-    AtomicWrite::write(&store_beside(path), path, content.as_bytes())
+    BesideEachFile
+        .write(path, content.as_bytes())
         .map_err(|error| error.to_string())
 }
 

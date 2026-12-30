@@ -1,8 +1,11 @@
 //! Where a command that names a work-item file writes it.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::path::PathBuf;
 
+use corpus::AtomicWrite;
+use corpus::StoreError;
 use corpus_adapters::FileCorpusStore;
 
 /// `path`, with a bare file name put in the working directory by name: a
@@ -22,6 +25,26 @@ pub fn work_dir_of(path: &Path) -> &Path {
 
 pub fn store_beside(path: &Path) -> FileCorpusStore {
     FileCorpusStore::new(work_dir_of(path))
+}
+
+/// Writes each file through a store at its own directory, as a store writes
+/// nowhere else.
+pub struct BesideEachFile;
+
+impl AtomicWrite for BesideEachFile {
+    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+        AtomicWrite::write(&store_beside(path), path, bytes)
+    }
+}
+
+/// Whether both paths lead to one file, through links or another spelling.
+///
+/// # Errors
+///
+/// The [`std::io::Error`] of the path that cannot be looked up.
+pub fn is_one_file(one: &Path, other: &Path) -> std::io::Result<bool> {
+    let (one, other) = (one.metadata()?, other.metadata()?);
+    Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))
 }
 
 #[cfg(test)]
