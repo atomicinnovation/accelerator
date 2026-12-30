@@ -383,6 +383,15 @@ def _assert_no_test_loopback(src: Path) -> None:
         )
 
 
+def _stage_release_binary(built: Path, asset: Path, triple: str) -> None:
+    _assert_no_test_loopback(built)
+    print(
+        f"test-loopback scan: {asset.name} ({triple}) carries no marker",
+        flush=True,
+    )
+    shutil.copy2(built, asset)
+
+
 def _carries_test_loopback_marker(binary: Path) -> bool:
     return TEST_LOOPBACK_MARKER_SUFFIX in binary.read_bytes()
 
@@ -505,10 +514,11 @@ def cli_fixture_size_check(context: Context) -> None:
 
 @task
 def cli_cross_compile(context: Context) -> None:
-    """Cross-compile the cli launcher + verify shim for all four targets.
+    """Cross-compile the cli release binaries for all four targets.
 
-    Stages each `accelerator-{platform}` and `accelerator-verify-{platform}`
-    into dist/release/ after magic-byte and (musl) static-linking assertions.
+    Stages each `_CLI_RELEASE_BINARIES` name into dist/release/ after
+    magic-byte, (musl) static-linking and test-loopback assertions, and
+    prints one line naming each binary the test-loopback scan passes.
     On each triple it also proves the test-loopback scan sees the marker in
     a canary cross-compiled with test-loopback, staging nothing from it.
     """
@@ -519,11 +529,10 @@ def cli_cross_compile(context: Context) -> None:
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name
             _assert_magic_bytes(src, triple)
-            _assert_no_test_loopback(src)
             if "musl" in triple:
                 _assert_static_elf(src)
             asset = cli_binary_path(name, platform, RELEASE_STAGING)
-            shutil.copy2(src, asset)
+            _stage_release_binary(src, asset, triple)
 
         # Asserted in place under cli/target/, never copied into dist/release/:
         # these are diagnostics, not product.

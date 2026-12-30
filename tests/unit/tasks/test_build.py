@@ -1023,6 +1023,58 @@ class TestCompilingBuilds:
         )
 
 
+def _last_line_delivered_before_each_staging(
+    monkeypatch, cross_compile: Callable[[], object]
+) -> list[tuple[str, str]]:
+    delivered = []
+    with _piped_stdout() as pipe:
+
+        def record(_source: Path, asset: Path) -> None:
+            lines = pipe.getvalue().decode().splitlines()
+            delivered.append((asset.name, lines[-1] if lines else ""))
+
+        monkeypatch.setattr(tb.shutil, "copy2", record)
+        cross_compile()
+    return delivered
+
+
+def _pass_line(asset: str, triple: str) -> str:
+    return f"test-loopback scan: {asset} ({triple}) carries no marker"
+
+
+class TestScanningReleaseBinaries:
+    def test_the_cli_cross_compile_names_each_binary_before_staging_it(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        delivered = _last_line_delivered_before_each_staging(
+            monkeypatch, lambda: tb.cli_cross_compile(cargo)
+        )
+
+        assert delivered == [
+            (f"{name}-{platform}", _pass_line(f"{name}-{platform}", triple))
+            for triple, platform in TARGETS
+            for name in tb._CLI_RELEASE_BINARIES
+        ]
+
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_dynamic_binary(
+        self, cargo, staging_nothing, monkeypatch, capsys
+    ):
+        def refuse(binary: Path) -> None:
+            raise RuntimeError(f"{binary}: dynamically linked")
+
+        staged = []
+        monkeypatch.setattr(tb, "_assert_static_elf", refuse)
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        with pytest.raises(RuntimeError, match="dynamically linked"):
+            tb.cli_cross_compile(cargo)
+
+        assert not any("linux" in asset for asset in staged)
+        assert "linux" not in capsys.readouterr().out
+
+
 _CANARY_TRIPLE = "aarch64-apple-darwin"
 _CANARY_MACH_O = b"\xcf\xfa\xed\xfe"
 
