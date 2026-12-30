@@ -102,11 +102,19 @@ merges.
 
 A refusal that begins with a staged file name and says the artifact contains
 a `TEST_LOOPBACK_MARKER` is different: do not re-run the job, and never remove
-the scan. The binary holds the marker's bytes. Either it was built with the
-`test-loopback` feature or, for a binary without that feature, such as the
-visualiser server, `cli/test-loopback-seam` or its marker text has reached it.
-Search the binary's sources and dependencies for `TEST_LOOPBACK_MARKER`. To
-unblock releases while you look, revert the merge that brought the marker in.
+the scan. The binary holds the marker's bytes. What to look for depends on
+whether the binary's own `Cargo.toml` declares the `test-loopback` feature:
+
+- If it does, the release build most likely enabled the feature. Look for what
+  enabled `test-loopback` and for what turned `debug-assertions` on in that
+  build. It takes both: with the feature alone, the build stops with a
+  `compile_error!`.
+- If it does not, as for the visualiser server, the marker's text has reached
+  the binary another way. Search its sources and dependencies for
+  `TEST_LOOPBACK_MARKER`.
+
+To unblock releases while you look, revert the merge that brought the marker
+in.
 
 For any of the three checks, re-run the refusing job once, unless it was the
 post-stable prerelease (below): a transient fault, such as a runner clock that
