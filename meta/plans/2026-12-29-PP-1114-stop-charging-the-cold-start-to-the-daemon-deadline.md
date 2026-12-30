@@ -559,7 +559,9 @@ bound in seconds, and it equals `COLD_START_BOUND_MS` read from
 
 - [x] The runtime files' tests pass with their assertions and timeout
       literals unchanged.
-- [ ] The pull request's macOS integration job passes.
+- [ ] The first macOS integration job on `main` after the merge passes.
+      Pull request #395 moved that job to `main`, by the user's decision, so
+      this pull request has none of its own.
 
 ---
 
@@ -572,7 +574,8 @@ PP-1114's last criterion, recorded later.
 ### Changes Required:
 
 - After merge, list the next 20 macOS `test-integration` jobs on the work
-  item, with any daemon-test failure in the lane (a `node --test` timeout
+  item. They all come from runs of `main`, the only runs that have that job.
+  List with them any daemon-test failure in the lane (a `node --test` timeout
   or `DaemonDeadlinePassed` in any phase) and whether PP-1022 changed
   release-guard's macOS builds in that window. A failure handed to an
   existing sibling item named in the item's Dependencies is listed and its
@@ -589,7 +592,7 @@ PP-1114's last criterion, recorded later.
 
 #### Manual Verification:
 
-- [ ] 20 jobs listed with no counted failure.
+- [ ] 20 jobs from `main` runs listed with no counted failure.
 
 ---
 
