@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1076", "work-item:PP-1022", "work-item:PP-1063"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/384"
 pr_number: 384
 tags: ["build-system", "ci", "measurement"]
-revision: "fb1e8f34926c5a50a9c7769dda193bb80b13f6fc"
+revision: "9a2a4821774db580399f4783b8e67816afc17ad4"
 repository: "accelerator"
-last_updated: "2026-12-30T09:40:46+00:00"
+last_updated: "2026-12-30T11:32:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -45,14 +45,14 @@ The remaining files are the research, plan, reviews and validation report.
 
 ## Testing
 
-- [x] `mise run fix` and `mise run check` exit 0 after the review response and the latest rebase onto `main`, and 2,721 `tasks` unit tests pass, the ledger, calibration, speed and README tests among them
-- [ ] The bare `mise run` exited 0 before that rebase and was not repeated. Since then this PR has changed only documents and the Linear sync record; the rebase brought in PR #371
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at this PR's head, after the rebase onto `main` that brought in #377, and with the commits of #381 and #382 below. Only the three PR descriptions changed after the run
 - [x] The calibration file and the five calibration report goldens are unchanged
 - [x] With release-guard put back in place of the chosen task, all five new tests of the chosen task fail. With the copied entry's classifying part changed, all five placement tests fail
 - [x] The plan's script reproduces the ledger's five figures from the research, and the ledger's run lists match the research's
 
 ## Notes for Reviewers
 
+- **This PR is stacked on #382, which is stacked on #381, for the merge order.** It holds the earlier PRs' commits until they merge.
 - **`ubuntu` cannot be recalibrated until PP-1076 lands.** The committed classes stay in force and still fit the 37 jobs. A change that invalidates them, such as a new probe checksum, would leave `ubuntu` without classes.
 - **Do not run `--write` for `ubuntu` before then.** The likely result is one group observed, which the command saves on `ubuntu`, so it would replace the two committed classes with one.
 - **No calibration experiment was run.** In 2,000 random draws from the recorded jobs, no task gave a usable calibration more than 17 times. No script for the draws is kept, so they cannot be repeated.
