@@ -1360,3 +1360,48 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/distinct_keys.rs` —
   `if object.contains_key(&key) {`
 - **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_repeated_key_is_refused_at_any_depth`
+
+### D11: Refuse to move a criterion whose text the follow-up already holds
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leave the follow-up's copy and only take the criterion out of the source
+  - add a second copy
+- **Why**: the copy can come from an interrupted move or from a person. Only a
+  person can say which, and a guess could lose lines that exist nowhere else.
+- **Cost**: after an interrupted move, the user deletes the copy by hand before
+  running the move again.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `refusals.extend(already_held(&source, &moves, &follow_up));`
+- **Pinned by**:
+  - `cli/work/src/criteria.rs::a_text_the_follow_up_holds_is_refused_and_compared`
+  - `cli/work-adapters/tests/criteria.rs::a_criterion_the_follow_up_holds_is_compared_line_by_line`
+
+### D12: Work out where each criterion must lie after an edit, and check that
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: compare the source text of each criterion before and after,
+  as the plan words it
+- **Why**: each edit knows what it adds and removes, so the exact place of every
+  criterion is known. The same place in a text we edited ourselves is the same
+  source text, and one check serves ticks and moves.
+- **Cost**: every edit has to keep the expected places in step with the text.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `*later = later.starting_at(later.span.start - removed);`
+- **Pinned by**:
+  - `cli/work/src/criteria.rs::a_criterion_that_does_not_read_back_as_expected_is_misplaced`
+  - `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
+
+### D13: Name the criterion that was absorbed, not the one that absorbed it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name the first criterion that reads differently
+- **Why**: an indented criterion changes how the one above it reads. The one
+  above is in order, and its indentation is not what the user has to correct.
+- **Cost**: none known.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `let is_absorbed = |criterion: &Criterion| {`
+- **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`

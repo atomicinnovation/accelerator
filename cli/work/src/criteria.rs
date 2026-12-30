@@ -1,7 +1,8 @@
-//! The acceptance criteria of a work item: how one is named, and the changes
-//! a request makes to their boxes.
+//! The acceptance criteria of a work item: how one is named, the changes a
+//! request makes to their boxes, and their move to a follow-up item.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,25 @@ pub struct Criterion {
     pub text: String,
     pub tick_box: Option<TickBox>,
     pub span: Range<usize>,
+}
+
+impl Criterion {
+    fn starting_at(&self, start: usize) -> Self {
+        Self {
+            text: self.text.clone(),
+            tick_box: self.tick_box.map(|tick_box| TickBox {
+                state_offset: tick_box.state_offset - self.span.start + start,
+                ..tick_box
+            }),
+            span: start..start + self.span.len(),
+        }
+    }
+
+    fn is_read_as(&self, expected: &Self) -> bool {
+        self.span == expected.span
+            && self.tick_box == expected.tick_box
+            && normalised(&self.text) == normalised(&expected.text)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +105,20 @@ pub struct CriteriaRequest {
     pub unticks: Vec<CriterionReference>,
 }
 
+/// The criteria to move to a follow-up item, and the changes to make to those
+/// that stay.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MoveRequest {
+    pub moves: Vec<CriterionReference>,
+    pub changes: CriteriaRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemDocuments {
+    pub source: String,
+    pub follow_up: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemRole {
     Source,
@@ -96,6 +130,15 @@ pub struct NumberedCriterion {
     pub number: usize,
     pub text: String,
     pub state: Option<BoxState>,
+}
+
+/// A criterion to move, beside one the follow-up already has with its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldCriterion {
+    pub moved: NumberedCriterion,
+    pub held: NumberedCriterion,
+    /// Whether the two are the same in every line and in the box.
+    pub is_same: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +163,13 @@ pub enum CriteriaRefusal {
     NoBox {
         criterion: NumberedCriterion,
     },
+    MovedTwice {
+        first: NumberedCriterion,
+        second: NumberedCriterion,
+    },
+    AlreadyHeld {
+        criteria: Vec<HeldCriterion>,
+    },
     Misplaced {
         item: ItemRole,
         criterion: Option<NumberedCriterion>,
@@ -135,7 +185,9 @@ impl CriteriaRefusal {
             Self::Changed { .. } => 3,
             Self::Conflict { .. } => 4,
             Self::NoBox { .. } => 5,
-            Self::Misplaced { .. } => 6,
+            Self::MovedTwice { .. } => 6,
+            Self::AlreadyHeld { .. } => 7,
+            Self::Misplaced { .. } => 8,
         }
     }
 }
@@ -151,34 +203,69 @@ pub fn change_criteria(
     request: &CriteriaRequest,
     reader: &dyn CriteriaReader,
 ) -> Result<String, CriteriaRefusal> {
-    let section =
-        reader
-            .read(document)
-            .ok_or(CriteriaRefusal::SectionMissing {
-                item: ItemRole::Source,
-            })?;
-    let marks = marks(&section.numbered(), request)?;
+    let mut source = EditedItem::read(ItemRole::Source, document, reader)?;
+    let mut refusals = Vec::new();
+    let marks = marks(&source.section.numbered(), request, &mut refusals);
+    refuse_first(refusals)?;
 
-    let mut changed = document.to_owned();
-    let mut expected = section;
-    for (index, state) in marks {
-        if let Some(tick_box) = &mut expected.criteria[index].tick_box {
-            if tick_box.state != state {
-                tick_box.state = state;
-                let at = tick_box.state_offset;
-                changed.replace_range(at..=at, state.mark());
-            }
-        }
-    }
-    read_back(&changed, &expected, reader)?;
-    Ok(changed)
+    source.mark(marks);
+    source.read_back(reader)
+}
+
+/// Moves the criteria `request` names out of the source and to the end of the
+/// follow-up's, and makes its other changes to the source.
+///
+/// # Errors
+///
+/// As [`change_criteria`], for either document.
+pub fn move_criteria(
+    before: &ItemDocuments,
+    request: &MoveRequest,
+    reader: &dyn CriteriaReader,
+) -> Result<ItemDocuments, CriteriaRefusal> {
+    let mut source =
+        EditedItem::read(ItemRole::Source, &before.source, reader)?;
+    let mut follow_up =
+        EditedItem::read(ItemRole::FollowUp, &before.follow_up, reader)?;
+
+    let criteria = source.section.numbered();
+    let mut refusals = Vec::new();
+    let marks = marks(&criteria, &request.changes, &mut refusals);
+    let moves = moves(&criteria, &request.moves, &mut refusals);
+    refusals.extend(
+        moves
+            .iter()
+            .filter(|index| marks.contains_key(index))
+            .map(|index| CriteriaRefusal::Conflict {
+                criterion: criteria[*index].clone(),
+            }),
+    );
+    refusals.extend(moved_twice(&criteria, &moves));
+    refusals.extend(already_held(&source, &moves, &follow_up));
+    refuse_first(refusals)?;
+
+    source.mark(marks);
+    let taken = source.take_out(&moves);
+    follow_up.append(taken);
+    Ok(ItemDocuments {
+        source: source.read_back(reader)?,
+        follow_up: follow_up.read_back(reader)?,
+    })
+}
+
+fn refuse_first(refusals: Vec<CriteriaRefusal>) -> Result<(), CriteriaRefusal> {
+    refusals
+        .into_iter()
+        .min_by_key(CriteriaRefusal::rank)
+        .map_or(Ok(()), Err)
 }
 
 /// The state each named criterion is to have, by its index.
 fn marks(
     criteria: &[NumberedCriterion],
     request: &CriteriaRequest,
-) -> Result<BTreeMap<usize, BoxState>, CriteriaRefusal> {
+    refusals: &mut Vec<CriteriaRefusal>,
+) -> BTreeMap<usize, BoxState> {
     let named = request
         .ticks
         .iter()
@@ -190,7 +277,6 @@ fn marks(
                 .map(|reference| (reference, BoxState::Unticked)),
         );
     let mut marks = BTreeMap::new();
-    let mut refusals = Vec::new();
     for (reference, state) in named {
         match resolve(criteria, reference) {
             Ok(index) => {
@@ -209,10 +295,66 @@ fn marks(
             Err(refusal) => refusals.push(refusal),
         }
     }
-    refusals
-        .into_iter()
-        .min_by_key(CriteriaRefusal::rank)
-        .map_or(Ok(marks), Err)
+    marks
+}
+
+/// The indices of the criteria to move, in the order of the document.
+fn moves(
+    criteria: &[NumberedCriterion],
+    references: &[CriterionReference],
+    refusals: &mut Vec<CriteriaRefusal>,
+) -> BTreeSet<usize> {
+    let mut moves = BTreeSet::new();
+    for reference in references {
+        match resolve(criteria, reference) {
+            Ok(index) => {
+                moves.insert(index);
+            }
+            Err(refusal) => refusals.push(refusal),
+        }
+    }
+    moves
+}
+
+fn moved_twice(
+    criteria: &[NumberedCriterion],
+    moves: &BTreeSet<usize>,
+) -> Option<CriteriaRefusal> {
+    let mut by_text = BTreeMap::new();
+    moves
+        .iter()
+        .map(|index| &criteria[*index])
+        .find_map(|second| {
+            by_text.insert(&second.text, second).map(|first| {
+                CriteriaRefusal::MovedTwice {
+                    first: first.clone(),
+                    second: second.clone(),
+                }
+            })
+        })
+}
+
+fn already_held(
+    source: &EditedItem,
+    moves: &BTreeSet<usize>,
+    follow_up: &EditedItem,
+) -> Option<CriteriaRefusal> {
+    let to_move = source.section.numbered();
+    let present = follow_up.section.numbered();
+    let mut criteria = Vec::new();
+    for &index in moves {
+        for (held_index, held) in present.iter().enumerate() {
+            if held.text == to_move[index].text {
+                criteria.push(HeldCriterion {
+                    moved: to_move[index].clone(),
+                    held: held.clone(),
+                    is_same: without_line_ending(source.lines_of(index))
+                        == without_line_ending(follow_up.lines_of(held_index)),
+                });
+            }
+        }
+    }
+    (!criteria.is_empty()).then_some(CriteriaRefusal::AlreadyHeld { criteria })
 }
 
 /// The index of the one criterion `reference` names.
@@ -299,27 +441,201 @@ fn indices_where(
         .collect()
 }
 
-fn read_back(
-    changed: &str,
-    expected: &CriteriaSection,
-    reader: &dyn CriteriaReader,
-) -> Result<(), CriteriaRefusal> {
-    let misplaced = |criterion| CriteriaRefusal::Misplaced {
-        item: ItemRole::Source,
-        criterion,
+/// A document while its criteria are edited, and the section it must read back
+/// as once they are.
+struct EditedItem {
+    role: ItemRole,
+    text: String,
+    section: CriteriaSection,
+}
+
+struct TakenCriterion {
+    criterion: Criterion,
+    lines: String,
+}
+
+impl EditedItem {
+    fn read(
+        role: ItemRole,
+        document: &str,
+        reader: &dyn CriteriaReader,
+    ) -> Result<Self, CriteriaRefusal> {
+        let section = reader
+            .read(document)
+            .ok_or(CriteriaRefusal::SectionMissing { item: role })?;
+        Ok(Self {
+            role,
+            text: document.to_owned(),
+            section,
+        })
+    }
+
+    fn lines_of(&self, index: usize) -> &str {
+        &self.text[self.section.criteria[index].span.clone()]
+    }
+
+    fn mark(&mut self, marks: BTreeMap<usize, BoxState>) {
+        for (index, state) in marks {
+            if let Some(tick_box) = &mut self.section.criteria[index].tick_box {
+                if tick_box.state != state {
+                    tick_box.state = state;
+                    let at = tick_box.state_offset;
+                    self.text.replace_range(at..=at, state.mark());
+                }
+            }
+        }
+    }
+
+    fn take_out(&mut self, indices: &BTreeSet<usize>) -> Vec<TakenCriterion> {
+        let mut taken: Vec<_> = indices
+            .iter()
+            .rev()
+            .map(|index| self.take_out_one(*index))
+            .collect();
+        taken.reverse();
+        taken
+    }
+
+    /// Takes one of the blank lines too when the criterion stood between two.
+    fn take_out_one(&mut self, index: usize) -> TakenCriterion {
+        let lines = self.lines_of(index).to_owned();
+        let criterion = self.section.criteria.remove(index);
+        let Range { start, mut end } = criterion.span;
+        let line_before = self.text[..start].split_inclusive('\n').next_back();
+        let line_after = self.text[end..].split_inclusive('\n').next();
+        if let (Some(before), Some(after)) = (line_before, line_after) {
+            if is_blank(before) && is_blank(after) {
+                end += after.len();
+            }
+        }
+        self.text.replace_range(start..end, "");
+        let removed = end - start;
+        for later in &mut self.section.criteria[index..] {
+            *later = later.starting_at(later.span.start - removed);
+        }
+        self.section.span.end -= removed;
+        TakenCriterion { criterion, lines }
+    }
+
+    /// Puts `taken` directly after the last criterion, or a blank line after
+    /// the section's content when it has none.
+    fn append(&mut self, taken: Vec<TakenCriterion>) {
+        let newline = line_ending_of(&self.text);
+        let section = self.section.span.clone();
+        let is_first = self.section.criteria.is_empty();
+        let at = self.section.criteria.last().map_or_else(
+            || {
+                section.start
+                    + length_without_blank_end(&self.text[section.clone()])
+            },
+            |last| last.span.end,
+        );
+        let mut added = String::new();
+        if !self.text[..at].ends_with('\n') {
+            added.push_str(newline);
+            if let Some(last) = self.section.criteria.last_mut() {
+                last.span.end += newline.len();
+            }
+        }
+        if is_first {
+            added.push_str(newline);
+        }
+        for TakenCriterion { criterion, lines } in taken {
+            let mut criterion = criterion.starting_at(at + added.len());
+            added.push_str(&lines);
+            if !lines.ends_with('\n') {
+                added.push_str(newline);
+                criterion.span.end += newline.len();
+            }
+            self.section.criteria.push(criterion);
+        }
+        let ends_the_file = section.end == self.text.len();
+        if is_first && !ends_the_file && at == section.end {
+            added.push_str(newline);
+        }
+        let replaced = if is_first && ends_the_file {
+            at..section.end
+        } else {
+            at..at
+        };
+        self.section.span.end = section.end - replaced.len() + added.len();
+        self.text.replace_range(replaced, &added);
+    }
+
+    fn read_back(
+        self,
+        reader: &dyn CriteriaReader,
+    ) -> Result<String, CriteriaRefusal> {
+        let misplaced = |criterion| CriteriaRefusal::Misplaced {
+            item: self.role,
+            criterion,
+        };
+        let found = reader.read(&self.text).ok_or_else(|| misplaced(None))?;
+        if let Some(index) =
+            first_out_of_place(&self.section.criteria, &found.criteria)
+        {
+            return Err(misplaced(
+                self.section.numbered().into_iter().nth(index),
+            ));
+        }
+        if found.span == self.section.span
+            && found.criteria.len() == self.section.criteria.len()
+        {
+            Ok(self.text)
+        } else {
+            Err(misplaced(None))
+        }
+    }
+}
+
+/// The criterion that was read as part of another, or else the first that
+/// was read differently.
+fn first_out_of_place(
+    expected: &[Criterion],
+    found: &[Criterion],
+) -> Option<usize> {
+    let is_absorbed = |criterion: &Criterion| {
+        found
+            .iter()
+            .all(|found| found.span.start != criterion.span.start)
     };
-    let found = reader.read(changed).ok_or_else(|| misplaced(None))?;
-    let differs = (0..expected.criteria.len()).find(|&index| {
-        found.criteria.get(index) != expected.criteria.get(index)
-    });
-    if let Some(index) = differs {
-        return Err(misplaced(expected.numbered().into_iter().nth(index)));
-    }
-    if found == *expected {
-        Ok(())
+    expected.iter().position(is_absorbed).or_else(|| {
+        (0..expected.len()).find(|&index| {
+            !found
+                .get(index)
+                .is_some_and(|found| found.is_read_as(&expected[index]))
+        })
+    })
+}
+
+const fn is_blank(line: &str) -> bool {
+    line.trim_ascii().is_empty()
+}
+
+fn length_without_blank_end(text: &str) -> usize {
+    let blank_end: usize = text
+        .split_inclusive('\n')
+        .rev()
+        .take_while(|line| is_blank(line))
+        .map(str::len)
+        .sum();
+    text.len() - blank_end
+}
+
+fn line_ending_of(document: &str) -> &'static str {
+    let first_line = document.split_inclusive('\n').next();
+    if first_line.is_some_and(|line| line.ends_with("\r\n")) {
+        "\r\n"
     } else {
-        Err(misplaced(None))
+        "\n"
     }
+}
+
+fn without_line_ending(lines: &str) -> &str {
+    lines
+        .strip_suffix("\r\n")
+        .or_else(|| lines.strip_suffix('\n'))
+        .unwrap_or(lines)
 }
 
 #[cfg(test)]
@@ -847,5 +1163,236 @@ Outro
             }),
             misplaced(None)
         );
+    }
+
+    const FOLLOW_UP: &str = "Later\n- [ ] Exports the items\nEnd\n";
+
+    fn move_between(
+        source: &str,
+        follow_up: &str,
+        request: &MoveRequest,
+    ) -> Result<ItemDocuments, CriteriaRefusal> {
+        move_criteria(
+            &ItemDocuments {
+                source: source.to_owned(),
+                follow_up: follow_up.to_owned(),
+            },
+            request,
+            &LineReader,
+        )
+    }
+
+    fn moving(moves: Vec<CriterionReference>) -> MoveRequest {
+        MoveRequest {
+            moves,
+            changes: CriteriaRequest::default(),
+        }
+    }
+
+    #[test]
+    fn a_moved_criterion_leaves_the_source_and_joins_the_follow_up() {
+        for reference in [
+            number(2),
+            matching("the matching"),
+            previewed(2, "Lists the matching items", Some(BoxState::Ticked)),
+        ] {
+            assert_eq!(
+                move_between(DOCUMENT, FOLLOW_UP, &moving(vec![reference])),
+                Ok(ItemDocuments {
+                    source: DOCUMENT
+                        .replace("- [x] Lists the\n  matching items\n", ""),
+                    follow_up: FOLLOW_UP.replace(
+                        "End",
+                        "- [x] Lists the\n  matching items\nEnd"
+                    ),
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn moved_criteria_keep_the_order_of_the_source() {
+        let moved = move_between(
+            DOCUMENT,
+            FOLLOW_UP,
+            &moving(vec![number(4), number(1), matching("by author")]),
+        );
+
+        assert_eq!(
+            moved.map(|after| after.follow_up),
+            Ok(FOLLOW_UP.replace(
+                "End",
+                "- [ ] Searches by title\n- [ ] Searches by author\nEnd"
+            ))
+        );
+    }
+
+    #[test]
+    fn the_criteria_that_stay_are_ticked_in_the_same_change() {
+        let after = move_between(
+            DOCUMENT,
+            FOLLOW_UP,
+            &MoveRequest {
+                moves: vec![number(1)],
+                changes: CriteriaRequest {
+                    ticks: vec![number(4)],
+                    unticks: vec![number(2)],
+                },
+            },
+        );
+
+        assert_eq!(
+            after.map(|after| after.source),
+            Ok("Intro\n- [ ] Lists the\n  matching items\n- Has no box\n\
+                - [x] Searches by author\nOutro\n"
+                .to_owned())
+        );
+    }
+
+    #[test]
+    fn moving_and_marking_one_criterion_conflicts() {
+        let already_ticked =
+            numbered(2, "Lists the matching items", Some(BoxState::Ticked));
+        for changes in [
+            CriteriaRequest {
+                ticks: vec![number(2)],
+                unticks: Vec::new(),
+            },
+            CriteriaRequest {
+                ticks: Vec::new(),
+                unticks: vec![matching("matching")],
+            },
+        ] {
+            let request = MoveRequest {
+                moves: vec![number(2)],
+                changes,
+            };
+
+            assert_eq!(
+                move_between(DOCUMENT, FOLLOW_UP, &request),
+                Err(CriteriaRefusal::Conflict {
+                    criterion: already_ticked.clone()
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn two_moved_criteria_with_one_text_are_refused() {
+        let twins = "- [ ] Same\n- [x] Same\n- [ ] Other\n";
+
+        assert_eq!(
+            move_between(
+                twins,
+                FOLLOW_UP,
+                &moving(vec![number(2), number(3), number(1)])
+            ),
+            Err(CriteriaRefusal::MovedTwice {
+                first: numbered(1, "Same", Some(BoxState::Unticked)),
+                second: numbered(2, "Same", Some(BoxState::Ticked)),
+            })
+        );
+        assert!(
+            move_between(twins, FOLLOW_UP, &moving(vec![number(2)])).is_ok()
+        );
+    }
+
+    #[test]
+    fn a_text_the_follow_up_holds_is_refused_and_compared() {
+        for (held, state, is_same) in [
+            (
+                "- [x] Lists the\n  matching items\n",
+                BoxState::Ticked,
+                true,
+            ),
+            ("- [x] Lists the\n  matching items", BoxState::Ticked, true),
+            (
+                "- [ ] Lists the\n  matching items\n",
+                BoxState::Unticked,
+                false,
+            ),
+            ("- [x] Lists the matching items\n", BoxState::Ticked, false),
+        ] {
+            assert_eq!(
+                move_between(
+                    DOCUMENT,
+                    &format!("- a\n{held}"),
+                    &moving(vec![number(1), number(2)])
+                ),
+                Err(CriteriaRefusal::AlreadyHeld {
+                    criteria: vec![HeldCriterion {
+                        moved: numbered(
+                            2,
+                            "Lists the matching items",
+                            Some(BoxState::Ticked)
+                        ),
+                        held: numbered(
+                            2,
+                            "Lists the matching items",
+                            Some(state)
+                        ),
+                        is_same,
+                    }],
+                }),
+                "{held:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_section_missing_from_either_document_names_that_document() {
+        for (source, follow_up, item) in [
+            (DOCUMENT, "", ItemRole::FollowUp),
+            ("", FOLLOW_UP, ItemRole::Source),
+            ("", "", ItemRole::Source),
+        ] {
+            assert_eq!(
+                move_between(source, follow_up, &moving(vec![number(9)])),
+                Err(CriteriaRefusal::SectionMissing { item })
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_move_is_reported_in_the_order_of_the_refusals() {
+        let request = |moves, ticks| MoveRequest {
+            moves,
+            changes: CriteriaRequest {
+                ticks,
+                unticks: Vec::new(),
+            },
+        };
+        let source = "- [ ] Same\n- [ ] Same\n- Has no box\n";
+        let holding_both = "- [ ] Same\n";
+        let twins = || vec![number(1), number(2)];
+
+        assert!(matches!(
+            move_between(
+                source,
+                holding_both,
+                &request(twins(), vec![number(9)])
+            ),
+            Err(CriteriaRefusal::NotFound { .. })
+        ));
+        assert!(matches!(
+            move_between(
+                source,
+                holding_both,
+                &request(twins(), vec![number(3)])
+            ),
+            Err(CriteriaRefusal::NoBox { .. })
+        ));
+        assert!(matches!(
+            move_between(source, holding_both, &request(twins(), Vec::new())),
+            Err(CriteriaRefusal::MovedTwice { .. })
+        ));
+        assert!(matches!(
+            move_between(
+                source,
+                holding_both,
+                &request(vec![number(1)], Vec::new())
+            ),
+            Err(CriteriaRefusal::AlreadyHeld { .. })
+        ));
     }
 }

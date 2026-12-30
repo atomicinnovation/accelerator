@@ -2,11 +2,16 @@
 //! where each one lies in the file.
 
 use work::criteria::change_criteria;
+use work::criteria::move_criteria;
 use work::criteria::BoxState;
 use work::criteria::CriteriaReader as _;
+use work::criteria::CriteriaRefusal;
 use work::criteria::CriteriaRequest;
 use work::criteria::CriteriaSection;
 use work::criteria::CriterionReference;
+use work::criteria::ItemDocuments;
+use work::criteria::ItemRole;
+use work::criteria::MoveRequest;
 use work_adapters::criteria::MarkdownCriteria;
 
 type TestError = Box<dyn std::error::Error>;
@@ -350,4 +355,256 @@ fn ticking_then_unticking_restores_every_byte() -> Result<(), TestError> {
     assert_eq!(ticked, document.replace("* [ ] two", "* [x] two"));
     assert_eq!(unticked, document);
     Ok(())
+}
+
+fn numbers(numbers: &[usize]) -> Vec<CriterionReference> {
+    numbers
+        .iter()
+        .copied()
+        .map(CriterionReference::Number)
+        .collect()
+}
+
+fn moved(
+    source: &str,
+    follow_up: &str,
+    moves: &[usize],
+    ticks: &[usize],
+) -> Result<ItemDocuments, CriteriaRefusal> {
+    move_criteria(
+        &ItemDocuments {
+            source: source.to_owned(),
+            follow_up: follow_up.to_owned(),
+        },
+        &MoveRequest {
+            moves: numbers(moves),
+            changes: CriteriaRequest {
+                ticks: numbers(ticks),
+                unticks: Vec::new(),
+            },
+        },
+        &MarkdownCriteria,
+    )
+}
+
+fn assert_moved(
+    source: &str,
+    follow_up: &str,
+    moves: &[usize],
+    expected_source: &str,
+    expected_follow_up: &str,
+) {
+    assert_eq!(
+        moved(source, follow_up, moves, &[]),
+        Ok(ItemDocuments {
+            source: expected_source.to_owned(),
+            follow_up: expected_follow_up.to_owned(),
+        }),
+        "moving {moves:?} of {source:?} to {follow_up:?}"
+    );
+}
+
+/// An item whose Acceptance Criteria heading is followed by `rest` at once.
+fn headed(rest: &str) -> String {
+    format!("---\nid: \"0002\"\n---\n\n## Acceptance Criteria{rest}")
+}
+
+#[test]
+fn every_line_of_a_criterion_moves_with_it() {
+    let lines = "- [x] two\n  goes on\n  - [ ] nested\n\n    deeper\n";
+
+    assert_moved(
+        &item(&format!("- one\n{lines}- three\n\n## Next\n")),
+        &item("- a\n\n## Next\n"),
+        &[2],
+        &item("- one\n- three\n\n## Next\n"),
+        &item(&format!("- a\n{lines}\n## Next\n")),
+    );
+}
+
+#[test]
+fn a_moved_criterion_goes_under_the_last_subheading_with_criteria() {
+    assert_moved(
+        &item("### Here\n\n- no box\n"),
+        &item("### One\n\n- a\n\n### Two\n\n- b\n\nProse.\n\n### Three\n"),
+        &[1],
+        &item("### Here\n\n"),
+        &item(
+            "### One\n\n- a\n\n### Two\n\n- b\n- no box\n\nProse.\n\n\
+             ### Three\n",
+        ),
+    );
+}
+
+#[test]
+fn taking_a_criterion_out_leaves_no_doubled_blank_line() {
+    for (source, moves, left) in [
+        ("- a\n- b\n- c\n", vec![1], "- b\n- c\n"),
+        ("- a\n- b\n- c\n", vec![2], "- a\n- c\n"),
+        ("- a\n- b\n- c\n", vec![3], "- a\n- b\n"),
+        ("- a\n- b\n\n## Next\n", vec![2], "- a\n\n## Next\n"),
+        ("- a\n\n- b\n\n- c\n", vec![1], "- b\n\n- c\n"),
+        ("- a\n\n- b\n\n- c\n", vec![2], "- a\n\n- c\n"),
+        ("- a\n\n- b\n\n- c\n", vec![3], "- a\n\n- b\n\n"),
+        ("- a\n\n- b\n\n## Next\n", vec![2], "- a\n\n## Next\n"),
+        ("- a\n\n- b\n\n- c\n\n- d\n", vec![2, 3], "- a\n\n- d\n"),
+        ("- a\n\n\n- b\n- c\n", vec![2], "- a\n\n\n- c\n"),
+        ("- a\n\n- b\n\n\n- c\n", vec![2], "- a\n\n\n- c\n"),
+        ("- a\n", vec![1], ""),
+        ("- a\n\n## Next\n", vec![1], "## Next\n"),
+    ] {
+        assert_eq!(
+            moved(&item(source), &item("- z\n"), &moves, &[])
+                .map(|after| after.source),
+            Ok(item(left)),
+            "moving {moves:?} of {source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_moved_criterion_keeps_the_blank_lines_around_its_new_place() {
+    for (before, after) in [
+        ("\n\n- a\n## Next\n", "\n\n- a\n- m\n## Next\n"),
+        ("\n\n- a\n\n## Next\n", "\n\n- a\n- m\n\n## Next\n"),
+        ("\n\n- a\n\n\n## Next\n", "\n\n- a\n- m\n\n\n## Next\n"),
+        ("\n\n- a\n", "\n\n- a\n- m\n"),
+        ("\n\n- a\n\n", "\n\n- a\n- m\n\n"),
+        ("\n\n- a", "\n\n- a\n- m\n"),
+        ("\n## Next\n", "\n\n- m\n\n## Next\n"),
+        ("\n\n## Next\n", "\n\n- m\n\n## Next\n"),
+        ("\n\n\n## Next\n", "\n\n- m\n\n\n## Next\n"),
+        (
+            "\n\nTo be agreed.\n## Next\n",
+            "\n\nTo be agreed.\n\n- m\n\n## Next\n",
+        ),
+        (
+            "\n\nTo be agreed.\n\n## Next\n",
+            "\n\nTo be agreed.\n\n- m\n\n## Next\n",
+        ),
+        ("\nProse", "\nProse\n\n- m\n"),
+        ("", "\n\n- m\n"),
+        ("\n", "\n\n- m\n"),
+        ("\n\n", "\n\n- m\n"),
+    ] {
+        for source in ["- m\n- n\n", "- n\n- m"] {
+            let number = if source.starts_with("- m") { 1 } else { 2 };
+            assert_moved(
+                &item(source),
+                &headed(before),
+                &[number],
+                &item("- n\n"),
+                &headed(after),
+            );
+        }
+    }
+}
+
+#[test]
+fn moved_criteria_keep_their_order_whatever_the_request_order() {
+    assert_moved(
+        &item("- [ ] a\n- [ ] b\n- [ ] c\n- [x] d\n- [ ] e\n"),
+        &item("- [ ] z\n"),
+        &[4, 2],
+        &item("- [ ] a\n- [ ] c\n- [ ] e\n"),
+        &item("- [ ] z\n- [ ] b\n- [x] d\n"),
+    );
+}
+
+#[test]
+fn numbers_of_a_move_and_a_tick_both_count_from_the_file_as_it_was() {
+    assert_eq!(
+        moved(
+            &item("- [ ] a\n- [ ] b\n- [ ] c\n"),
+            &item("- [ ] z\n"),
+            &[2],
+            &[3]
+        ),
+        Ok(ItemDocuments {
+            source: item("- [ ] a\n- [x] c\n"),
+            follow_up: item("- [ ] z\n- [ ] b\n"),
+        })
+    );
+}
+
+#[test]
+fn moved_lines_keep_their_endings_and_added_ones_take_the_follow_ups() {
+    let crlf = |text: String| text.replace('\n', "\r\n");
+
+    assert_moved(
+        &crlf(item("- a\n  goes on\n\n- b\n")),
+        &item("- z\n\n## Next\n"),
+        &[1],
+        &crlf(item("- b\n")),
+        &item("- z\n- a\r\n  goes on\r\n\n## Next\n"),
+    );
+    assert_moved(
+        &item("- a\n- b"),
+        &crlf(headed("\n## Next\n")),
+        &[1, 2],
+        &item(""),
+        &crlf(headed("\n\n- a")).replace("- a", "- a\n- b\r\n\r\n## Next\r\n"),
+    );
+    assert_moved(
+        &item("- a\n- b\n"),
+        &crlf(headed("\n\n- z")),
+        &[1],
+        &item("- b\n"),
+        &format!("{}\r\n- a\n", crlf(headed("\n\n- z"))),
+    );
+}
+
+#[test]
+fn an_ordered_criterion_moves_after_a_bullet_list() {
+    assert_moved(
+        &item("1. a\n2. b\n3. c\n"),
+        &item("- z\n"),
+        &[3],
+        &item("1. a\n2. b\n"),
+        &item("- z\n3. c\n"),
+    );
+}
+
+#[test]
+fn a_move_that_would_not_read_back_names_the_criterion_out_of_place() {
+    for (source, follow_up, text) in [
+        ("  - [ ] indented\n", item("- a\n"), "indented"),
+        ("- first\n  - n\n", item("1. a\n\n  Prose.\n"), "first"),
+        ("- a\n", item("```\nnever closed\n"), "a"),
+        ("- a\n", item("<!--\nnever closed\n"), "a"),
+    ] {
+        let refusal = moved(&item(source), &follow_up, &[1], &[]);
+
+        let Err(CriteriaRefusal::Misplaced {
+            item: ItemRole::FollowUp,
+            criterion: Some(criterion),
+        }) = &refusal
+        else {
+            unreachable!("{source:?} gave {refusal:?}");
+        };
+        assert_eq!(criterion.text, text);
+    }
+}
+
+#[test]
+fn a_criterion_the_follow_up_holds_is_compared_line_by_line() {
+    let source = item("- [ ] a\n  - nested\n");
+    for (held, same) in [
+        ("- [ ] a\n  - nested\n", true),
+        ("- [ ] a\n  - nested", true),
+        ("- [ ] a\n  - nested\n\n## Next\n", true),
+        ("- [x] a\n  - nested\n", false),
+        ("- a\n  - nested\n", false),
+        ("- [ ] a\n  - other\n", false),
+        ("- [ ] a\n", false),
+    ] {
+        let refusal = moved(&source, &item(held), &[1], &[]);
+
+        let Err(CriteriaRefusal::AlreadyHeld { criteria }) = &refusal else {
+            unreachable!("{held:?} gave {refusal:?}");
+        };
+        let compared: Vec<_> =
+            criteria.iter().map(|held| held.is_same).collect();
+        assert_eq!(compared, [same], "{held:?}");
+    }
 }

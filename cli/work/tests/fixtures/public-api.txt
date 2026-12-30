@@ -145,6 +145,8 @@ pub fn work::criteria::BoxState::fmt(&self, f: &mut core::fmt::Formatter<'_>) ->
 impl core::marker::Copy for work::criteria::BoxState
 impl core::marker::StructuralPartialEq for work::criteria::BoxState
 pub enum work::criteria::CriteriaRefusal
+pub work::criteria::CriteriaRefusal::AlreadyHeld
+pub work::criteria::CriteriaRefusal::AlreadyHeld::criteria: alloc::vec::Vec<work::criteria::HeldCriterion>
 pub work::criteria::CriteriaRefusal::Ambiguous
 pub work::criteria::CriteriaRefusal::Ambiguous::candidates: alloc::vec::Vec<work::criteria::NumberedCriterion>
 pub work::criteria::CriteriaRefusal::Ambiguous::matching: alloc::string::String
@@ -156,6 +158,9 @@ pub work::criteria::CriteriaRefusal::Conflict::criterion: work::criteria::Number
 pub work::criteria::CriteriaRefusal::Misplaced
 pub work::criteria::CriteriaRefusal::Misplaced::criterion: core::option::Option<work::criteria::NumberedCriterion>
 pub work::criteria::CriteriaRefusal::Misplaced::item: work::criteria::ItemRole
+pub work::criteria::CriteriaRefusal::MovedTwice
+pub work::criteria::CriteriaRefusal::MovedTwice::first: work::criteria::NumberedCriterion
+pub work::criteria::CriteriaRefusal::MovedTwice::second: work::criteria::NumberedCriterion
 pub work::criteria::CriteriaRefusal::NoBox
 pub work::criteria::CriteriaRefusal::NoBox::criterion: work::criteria::NumberedCriterion
 pub work::criteria::CriteriaRefusal::NotFound
@@ -235,6 +240,42 @@ pub fn work::criteria::Criterion::eq(&self, other: &work::criteria::Criterion) -
 impl core::fmt::Debug for work::criteria::Criterion
 pub fn work::criteria::Criterion::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::criteria::Criterion
+pub struct work::criteria::HeldCriterion
+pub work::criteria::HeldCriterion::held: work::criteria::NumberedCriterion
+pub work::criteria::HeldCriterion::is_same: bool
+pub work::criteria::HeldCriterion::moved: work::criteria::NumberedCriterion
+impl core::clone::Clone for work::criteria::HeldCriterion
+pub fn work::criteria::HeldCriterion::clone(&self) -> work::criteria::HeldCriterion
+impl core::cmp::Eq for work::criteria::HeldCriterion
+impl core::cmp::PartialEq for work::criteria::HeldCriterion
+pub fn work::criteria::HeldCriterion::eq(&self, other: &work::criteria::HeldCriterion) -> bool
+impl core::fmt::Debug for work::criteria::HeldCriterion
+pub fn work::criteria::HeldCriterion::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::HeldCriterion
+pub struct work::criteria::ItemDocuments
+pub work::criteria::ItemDocuments::follow_up: alloc::string::String
+pub work::criteria::ItemDocuments::source: alloc::string::String
+impl core::clone::Clone for work::criteria::ItemDocuments
+pub fn work::criteria::ItemDocuments::clone(&self) -> work::criteria::ItemDocuments
+impl core::cmp::Eq for work::criteria::ItemDocuments
+impl core::cmp::PartialEq for work::criteria::ItemDocuments
+pub fn work::criteria::ItemDocuments::eq(&self, other: &work::criteria::ItemDocuments) -> bool
+impl core::fmt::Debug for work::criteria::ItemDocuments
+pub fn work::criteria::ItemDocuments::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::ItemDocuments
+pub struct work::criteria::MoveRequest
+pub work::criteria::MoveRequest::changes: work::criteria::CriteriaRequest
+pub work::criteria::MoveRequest::moves: alloc::vec::Vec<work::criteria::CriterionReference>
+impl core::clone::Clone for work::criteria::MoveRequest
+pub fn work::criteria::MoveRequest::clone(&self) -> work::criteria::MoveRequest
+impl core::cmp::Eq for work::criteria::MoveRequest
+impl core::cmp::PartialEq for work::criteria::MoveRequest
+pub fn work::criteria::MoveRequest::eq(&self, other: &work::criteria::MoveRequest) -> bool
+impl core::default::Default for work::criteria::MoveRequest
+pub fn work::criteria::MoveRequest::default() -> work::criteria::MoveRequest
+impl core::fmt::Debug for work::criteria::MoveRequest
+pub fn work::criteria::MoveRequest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::MoveRequest
 pub struct work::criteria::NumberedCriterion
 pub work::criteria::NumberedCriterion::number: usize
 pub work::criteria::NumberedCriterion::state: core::option::Option<work::criteria::BoxState>
@@ -262,6 +303,7 @@ impl core::marker::StructuralPartialEq for work::criteria::TickBox
 pub trait work::criteria::CriteriaReader
 pub fn work::criteria::CriteriaReader::read(&self, document: &str) -> core::option::Option<work::criteria::CriteriaSection>
 pub fn work::criteria::change_criteria(document: &str, request: &work::criteria::CriteriaRequest, reader: &dyn work::criteria::CriteriaReader) -> core::result::Result<alloc::string::String, work::criteria::CriteriaRefusal>
+pub fn work::criteria::move_criteria(before: &work::criteria::ItemDocuments, request: &work::criteria::MoveRequest, reader: &dyn work::criteria::CriteriaReader) -> core::result::Result<work::criteria::ItemDocuments, work::criteria::CriteriaRefusal>
 pub mod work::dirtiness
 pub enum work::dirtiness::Dirtiness
 pub work::dirtiness::Dirtiness::Clean

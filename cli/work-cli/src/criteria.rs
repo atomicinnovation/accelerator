@@ -9,6 +9,7 @@ use work::criteria::BoxState;
 use work::criteria::CriteriaReader as _;
 use work::criteria::CriteriaRefusal;
 use work::criteria::CriterionReference;
+use work::criteria::HeldCriterion;
 use work::criteria::ItemRole;
 use work::criteria::NumberedCriterion;
 use work_adapters::criteria::MarkdownCriteria;
@@ -141,9 +142,9 @@ pub fn criteria_refusal(
             }
         }
         CriteriaRefusal::Conflict { criterion } => failed(&format!(
-            "E_CRITERION_CONFLICT: the request both ticks and unticks \
-             criterion \"{}\" of {item}. Drop one of the two, or make two \
-             requests.",
+            "E_CRITERION_CONFLICT: the request names criterion \"{}\" of \
+             {item} for more than one of 'tick', 'untick' and 'move'. Drop \
+             one of the two, or make two requests.",
             described(criterion)
         )),
         CriteriaRefusal::NoBox { criterion } => failed(&format!(
@@ -151,6 +152,18 @@ pub fn criteria_refusal(
              tick or untick. Leave it out of the request.",
             described(criterion)
         )),
+        CriteriaRefusal::MovedTwice { first, second } => duplicate(&format!(
+            "criteria {} and {} of {item} have the same text, \"{}\", and {} \
+             can take only one of them. Move one, and leave the other out of \
+             the request.",
+            first.number,
+            second.number,
+            first.text,
+            item_at(ItemRole::FollowUp).display()
+        )),
+        CriteriaRefusal::AlreadyHeld { criteria } => {
+            already_held(criteria, source, item_at(ItemRole::FollowUp))
+        }
         CriteriaRefusal::Misplaced { item, criterion } => {
             let misread = criterion.as_ref().map_or_else(
                 || "the criteria".to_owned(),
@@ -164,6 +177,53 @@ pub fn criteria_refusal(
             ))
         }
     }
+}
+
+fn duplicate(cause: &str) -> Refusal {
+    Refusal {
+        message: format!("Error: E_CRITERION_DUPLICATE: {cause}"),
+        code: exit_codes::UNRESOLVED,
+    }
+}
+
+fn already_held(
+    criteria: &[HeldCriterion],
+    source: &Path,
+    follow_up: &Path,
+) -> Refusal {
+    let follow_up = follow_up.display();
+    let cases: Vec<_> = criteria
+        .iter()
+        .map(
+            |HeldCriterion {
+                 moved,
+                 held,
+                 is_same,
+             }| {
+                let moved = described(moved);
+                let number = held.number;
+                if *is_same {
+                    format!(
+                        "\"{moved}\" is criterion {number} there, the same in \
+                     every line. If an interrupted move left it there, \
+                     delete criterion {number} from {follow_up} and run the \
+                     move again. If not, leave it out of the request."
+                    )
+                } else {
+                    format!(
+                    "\"{moved}\" has the text of criterion {number} there, \
+                     but its box or its other lines differ. Compare the two \
+                     and merge them by hand."
+                )
+                }
+            },
+        )
+        .collect();
+    duplicate(&format!(
+        "{follow_up} already holds criteria to be moved from {}:\n    {}",
+        source.display(),
+        cases.join("\n    ")
+    ))
 }
 
 fn described(criterion: &NumberedCriterion) -> String {
@@ -230,5 +290,69 @@ mod tests {
         );
 
         assert!(refusal.message.contains("0002.md has no"), "{refusal:?}");
+    }
+    fn numbered(
+        number: usize,
+        state: Option<BoxState>,
+        text: &str,
+    ) -> NumberedCriterion {
+        NumberedCriterion {
+            number,
+            text: text.to_owned(),
+            state,
+        }
+    }
+
+    fn assert_duplicate(refusal: &CriteriaRefusal, message: &str) {
+        let refusal = criteria_refusal(
+            refusal,
+            Path::new("0001.md"),
+            Some(Path::new("drafts/later.md")),
+        );
+
+        assert_eq!(refusal.message, message);
+        assert_eq!(refusal.code, exit_codes::UNRESOLVED);
+    }
+
+    #[test]
+    fn two_moved_criteria_with_one_text_are_named_by_number() {
+        assert_duplicate(
+            &CriteriaRefusal::MovedTwice {
+                first: numbered(2, Some(BoxState::Unticked), "Same"),
+                second: numbered(5, Some(BoxState::Ticked), "Same"),
+            },
+            "Error: E_CRITERION_DUPLICATE: criteria 2 and 5 of 0001.md have \
+             the same text, \"Same\", and drafts/later.md can take only one \
+             of them. Move one, and leave the other out of the request.",
+        );
+    }
+
+    #[test]
+    fn only_an_identical_copy_in_the_follow_up_may_be_deleted() {
+        assert_duplicate(
+            &CriteriaRefusal::AlreadyHeld {
+                criteria: vec![
+                    HeldCriterion {
+                        moved: numbered(2, Some(BoxState::Unticked), "One"),
+                        held: numbered(7, Some(BoxState::Unticked), "One"),
+                        is_same: true,
+                    },
+                    HeldCriterion {
+                        moved: numbered(3, Some(BoxState::Unticked), "Two"),
+                        held: numbered(8, Some(BoxState::Ticked), "Two"),
+                        is_same: false,
+                    },
+                ],
+            },
+            "Error: E_CRITERION_DUPLICATE: drafts/later.md already holds \
+             criteria to be moved from 0001.md:\n    \
+             \"2. [ ] One\" is criterion 7 there, the same in every line. If \
+             an interrupted move left it there, delete criterion 7 from \
+             drafts/later.md and run the move again. If not, leave it out of \
+             the request.\n    \
+             \"3. [ ] Two\" has the text of criterion 8 there, but its box \
+             or its other lines differ. Compare the two and merge them by \
+             hand.",
+        );
     }
 }
