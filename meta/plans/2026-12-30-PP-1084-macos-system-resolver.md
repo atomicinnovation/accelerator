@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
 tags: ["cli", "dns", "macos", "http", "reqwest", "clippy"]
 revision: "dcb34e72029ad2375aabfea02dd19611d5228846"
 repository: "accelerator"
-last_updated: "2026-12-30T02:58:18+00:00"
+last_updated: "2026-12-30T03:35:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -340,11 +340,11 @@ Phase 2 is unaffected and can proceed.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(http-test-support)'` passes on
+- [x] `mise run test:unit:cli --filter 'package(http-test-support)'` passes on
   a Mac
 - [ ] The same tests pass in the `test-unit` job on `macos-latest`, on two runs
   of the job
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
