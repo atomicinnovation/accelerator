@@ -78,10 +78,10 @@ invoked this skill, where it needs no permission prompt, and before that turn's
 Leave out `work_item` for an item that does not exist yet: `W1` records it.
 Write `added` only for an added item. When the item's file is not on the default
 branch, `item_file` holds its absolute path: name it in the item's briefs until
-the file is in the item's own workspace. `depends_on` and `stacked_on` hold record
-keys, never a draft ID: translate each ID from `blocked_by` when you record the
-item. A draft ID would match only until `W1.1`, and then release the item too
-early.
+the file is in the item's own workspace. `depends_on` and `stacked_on` hold
+record keys, never a draft ID: translate each ID from `blocked_by` when you
+record the item. A draft ID would match only until `W1.1`, and then release the
+item too early.
 
 `run_state.py tick` releases an item's preparation steps (`W1`, `W1.1`, `W2`,
 `W3`, `W4`) regardless of dependencies. From `W5` onwards, landing steps
@@ -113,8 +113,8 @@ The full pipeline is in `advance-work-item`. For each item decide:
 - **`W13` sync** — only if a tracker integration is configured
   (`accelerator config work integration --fail-safe`).
 
-**Sending a draft back to `W1.1`** is needed when `L1` refuses an item because it
-still has a draft ID, and when a draft past `W1.1` is deferred. First set the
+**Sending a draft back to `W1.1`** is needed when `L1` refuses an item because
+it still has a draft ID, and when a draft past `W1.1` is deferred. First set the
 item's `after_sync` to its `next` (`W12` after `L1`), then its `next` to `W1.1`,
 and last its status to `ready`. `W1.1` goes on at `after_sync`. If `next` is
 already `W1.1`, an earlier attempt was interrupted: leave `after_sync` as it is.
@@ -218,9 +218,10 @@ can create a second issue.
 After a released wait or a go-ahead, run `run_state.py continue <run dir> <key>
 --as coordinator [--released <wait id>]`. In one write it ends the item's
 question, and sets the item `blocked` while another wait for it stands, `done`
-when it has no next step, and `ready` otherwise. No wait holds an item at `W1.1`:
-its waits begin after that step, and an unreachable tracker blocks it again by
-itself. The command refuses an item whose step still runs or that has landed.
+when it has no next step, and `ready` otherwise. No wait holds an item at
+`W1.1`: its waits begin after that step, and an unreachable tracker blocks it
+again by itself. The command refuses an item whose step still runs or that has
+landed.
 
 ## Deferring an item
 
@@ -257,9 +258,9 @@ it answers that step's question, and the step gets no new agent.
      budget.
    - Let a running step of a held item return. A live session counts as one: ask
      the user to end it. For an item to defer, do not act on the result of a
-     step that the deferral overtakes. Name any open question in a journal entry,
-     and set the item `ready` if it is still `running`, or at a `W2` whose split
-     was not agreed to.
+     step that the deferral overtakes. Name any open question in a journal
+     entry, and set the item `ready` if it is still `running`, or at a `W2`
+     whose split was not agreed to.
    - Record the items in its `split_off` ("Adding an item"), each as the user
      decided in step 1, and put its `proposals` to the user.
    - If its own pull request has merged after all, it is landed, not deferred.
@@ -286,8 +287,8 @@ this deferral:
 - an agent is at work on it, or a live session on it is open;
 - a question about the deferral is open on it: an `open_decision` about the
   deferral, the unstacking or the landing of the file, or the `needs_user` of a
-  step the deferral needs. A question from any other step does not count, whether
-  the item is to be deferred or unstacked;
+  step the deferral needs. A question from any other step does not count,
+  whether the item is to be deferred or unstacked;
 - the watch of its `deferral_pr` runs;
 - a wait stands for the tracker, or for the merge of its `deferral_pr`.
 
@@ -299,24 +300,25 @@ so its file would be lost with its workspace. Take these in order:
 1. When the item is not created yet or has a draft ID, dispatch its `W1` or its
    `W1.1` first, with no checkpoint: no pull request is raised for a draft, and
    the tick passes over a held item, so you do not wait for a `dispatch` line.
-   When a draft's `next` is a later step, send it back to `W1.1` first ("The step
-   plan"). Put a question or a failure of that step to the user, also one from
-   before the deferral: the file cannot land without an answer. While the tracker
-   is unreachable, the item stays on hold and the run stays open ("An unreachable
-   tracker"). Once that wait is released, the `held` line brings you back here.
+   When a draft's `next` is a later step, send it back to `W1.1` first ("The
+   step plan"). Put a question or a failure of that step to the user, also one
+   from before the deferral: the file cannot land without an answer. While the
+   tracker is unreachable, the item stays on hold and the run stays open ("An
+   unreachable tracker"). Once that wait is released, the `held` line brings you
+   back here.
 2. When the item has no `deferral_pr`, dispatch "Landing a deferred item's file"
    (`briefs.md`), and record the agent in `items/<key>/agent`. It raises a pull
    request that holds the file alone, and records its number in `deferral_pr`,
    never in `pr`, which is the item's own. If it returns `done` with `pr: none`,
    the default branch already holds the file and its text: the file is landed. A
    question of this brief is put to the user as an open decision.
-3. When it has a `deferral_pr`, check that pull request, and never raise a second
-   one. If it has merged, go on at step 5. If it is open, watch it as
-   `journal-pr.md` says of the journal PR, with `--subject <key>`: under the same
-   merge authority, required checks and approval. An approval of it goes into the
-   journal, never into `approved`, and covers only the text the user has seen:
-   ask again when a repair has changed the file. A wait for the user's merge
-   names the item.
+3. When it has a `deferral_pr`, check that pull request, and never raise a
+   second one. If it has merged, go on at step 5. If it is open, watch it as
+   `journal-pr.md` says of the journal PR, with `--subject <key>`: under the
+   same merge authority, required checks and approval. An approval of it goes
+   into the journal, never into `approved`, and covers only the text the user
+   has seen: ask again when a repair has changed the file. A wait for the user's
+   merge names the item.
 4. When the watch ends with failing checks, a refused merge, requested changes
    or a base that moved, dispatch the same brief again, with the number and the
    watch's last line. Never use `/land-pr update` or `repair` here: both set the
@@ -331,8 +333,8 @@ commits. Take them one at a time, from the lowest up:
 
 1. Dispatch "Unstacking an item" (`briefs.md`), and record the agent in
    `items/<key>/agent`. An item with no workspace yet has nothing to move, and
-   needs no agent. If the commits cannot be separated, the user decides again, as
-   an open decision of that item.
+   needs no agent. If the commits cannot be separated, the user decides again,
+   as an open decision of that item.
 2. If its `stacked_on` names the deferred item, unset that field: it is now
    stacked on nothing. Every other item keeps it.
 3. Unset `approved`, since the user has not seen the new branch.
@@ -345,8 +347,8 @@ fails, is blocked or needs the user, and the user leaves it there, set its
 `next` to `null` and its status back to `landed`, and unset `needs_user` and
 `open_decision`.
 
-**Taking a deferred item back.** The user can do this at any time, also while the
-deferral is still under way:
+**Taking a deferred item back.** The user can do this at any time, also while
+the deferral is still under way:
 
 1. Append a journal entry that says so.
 2. Set the item's `on_hold` to `take-back`. The tick prints it as a `held` line,
@@ -355,8 +357,8 @@ deferral is still under way:
    dependents stands, unless they now say otherwise.
 4. Give the item its status back. It must not go on past something the user has
    not answered, so take the first of these that fits:
-   - `needs_user` is set, so a question or a go-ahead is still open: `paused` when
-     its class is `checkpoint`, otherwise `needs-user`;
+   - `needs_user` is set, so a question or a go-ahead is still open: `paused`
+     when its class is `checkpoint`, otherwise `needs-user`;
    - the user's go-ahead is due before its `next`: `paused`. It is due before
      every step at level 5, and before `W9.1` at levels 3 and 4;
    - otherwise let the item continue ("Letting an item continue").

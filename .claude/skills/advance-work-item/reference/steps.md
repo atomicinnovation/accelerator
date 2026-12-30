@@ -45,11 +45,11 @@ to its end, even when the ID is already a tracker key.
    it would promote every draft in the workspace.
 3. Once it reports the draft `promoted` or `already-promoted`, or `resumed`,
    which completes a promotion that an earlier run left unfinished, record the
-   tracker key (for `resumed`, the `<new>` of its `<old>-><new>`) with `run_state.py set <run dir> items/<key>/work_item <tracker
-   key>`. Commit the promotion: the move of the file, the references it rewrote
-   and the tracker's sync record. Then, as the last act, name the branch at
-   that commit `<tracker key>-<short kebab-case slug of the title>`, which
-   `/raise-pr` adopts at `L1`.
+   tracker key (for `resumed`, the `<new>` of its `<old>-><new>`) with
+   `run_state.py set <run dir> items/<key>/work_item <tracker key>`. Commit the
+   promotion: the move of the file, the references it rewrote and the tracker's
+   sync record. Then, as the last act, name the branch at that commit `<tracker
+   key>-<short kebab-case slug of the title>`, which `/raise-pr` adopts at `L1`.
 4. When the record has an `after_sync`, set `next` to that step in place of the
    next one in the plan, and then unset `items/<key>/after_sync`.
 5. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
@@ -72,8 +72,8 @@ when it is expected: the coordinator schedules the item from that file.
 
 Once the user agrees, split with `/refine-work-item`. It derives an item's kind
 from its parent, and leaves `blocked_by` out of a draft. So set the agreed kind
-and dependencies of each item you split off with `/update-work-item`, and with it
-each follow-up's work-item status `blocked`. Name the criterion a follow-up
+and dependencies of each item you split off with `/update-work-item`, and with
+it each follow-up's work-item status `blocked`. Name the criterion a follow-up
 verifies in the step report. Then move the file of each item you split off,
 unchanged, out of this workspace to `<run dir>/items/<this item's
 key>/split-off/` before you commit: it belongs on its own item's branch, not on

@@ -27,8 +27,9 @@ Read only these, in this order:
 3. The tail of the decision journal (its last five entries).
 4. `run_state.py get <run dir> settings`, `run_state.py get <run dir>
    journal` and `render_progress.py <run dir>`.
-5. In a fresh session, claim the run: `run_state.py claim <run dir>
-   --session ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over weight.
+5. In a fresh session, claim the run: `run_state.py claim <run dir> --session
+   ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over
+   weight.
 
 Do not re-read step reports, logs or the conversation. After a restart or a
 hand-over, every subagent and watch of the old session is gone. After a
@@ -37,33 +38,34 @@ compaction they may still be live: find those by the agent ids in
 before the first tick:
 
 1. **In a run opened under an earlier version of these skills**, once: set
-   `work_item` to the record key on every record that has none, unless its key is
-   run-local; move a question of your own from `needs_user` to `open_decision`;
-   and set `next` to `repair` on an item that is `failed` at `L7`.
+   `work_item` to the record key on every record that has none, unless its key
+   is run-local; move a question of your own from `needs_user` to
+   `open_decision`; and set `next` to `repair` on an item that is `failed` at
+   `L7`.
 2. Settle what only the journal holds ("Open obligations", below).
-3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>` for
-   each item whose agent or watch still runs, so that no item has two agents and
-   no pull request two watches. It puts the records right where that needs no
-   judgement. An interrupted watch goes back to `ready`, so the tick checks the
-   approval before it is watched again. Then it prints what is left to do:
+3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>`
+   for each item whose agent or watch still runs, so that no item has two agents
+   and no pull request two watches. It puts the records right where that needs
+   no judgement. An interrupted watch goes back to `ready`, so the tick checks
+   the approval before it is watched again. Then it prints what is left to do:
    - **`resume <key> <step>`**: the step's agent is lost. Set the item `running`
      and dispatch a resume agent (`briefs.md`). For `repair`, the watch's last
-     line is in the events log. One exception: an item held for its deferral, at a
-     `W2` whose split the user has not agreed to, is set `ready` instead.
+     line is in the events log. One exception: an item held for its deferral, at
+     a `W2` whose split the user has not agreed to, is set `ready` instead.
    - **`ask <key>`**, or `ask run`: a question may still be open. Look for the
      answer in the answers file and the journal first. When it is there, act on
      it as if the user had just given it. Otherwise put the question to the user
      again.
-   - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its wait
-     again if what it waited for still holds it. Otherwise let it continue, as
-     `scheduling.md` says.
-   - **`live-session <key>`**: read the result file if the session has written it.
-     Otherwise leave the item to the user.
-   - **`split-off <key>`**: record the items in that folder, and unset the field,
-     as "Adding an item" (`scheduling.md`) says. A follow-up's wait goes into the
-     register first, if it is not there.
-   - **`proposals <key>`**: put each to the user again, unless the journal already
-     holds the answer.
+   - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its
+     wait again if what it waited for still holds it. Otherwise let it continue,
+     as `scheduling.md` says.
+   - **`live-session <key>`**: read the result file if the session has written
+     it. Otherwise leave the item to the user.
+   - **`split-off <key>`**: record the items in that folder, and unset the
+     field, as "Adding an item" (`scheduling.md`) says. A follow-up's wait goes
+     into the register first, if it is not there.
+   - **`proposals <key>`**: put each to the user again, unless the journal
+     already holds the answer.
 
 Restart the watch of the journal PR too, if one was merging. Check the journal
 workspace through the session's VCS: entries committed but not on the journal PR
@@ -84,8 +86,8 @@ closed, compare the journal's entries since the last hand-over with the records
 - For an item taken back there and here still `deferred`, or on hold for
   `deferral`, start at step 2 of "Taking a deferred item back".
 
-Then settle what the records hold: each line that `recover` prints, as above, and
-each `held` line of the tick. A run is closed only when neither prints one.
+Then settle what the records hold: each line that `recover` prints, as above,
+and each `held` line of the tick. A run is closed only when neither prints one.
 
 **What a deferred item leaves behind.** Its file is on the default branch. Its
 unfinished work is only in its workspace and in any open pull request of its
@@ -93,9 +95,9 @@ own: name both to the user when the run closes.
 
 ## When a subagent stops
 
-A subagent that ends without a result block (network, limits, crash) has
-left its step in an unknown state. Mark the item `failed` with the reason,
-then set it `running` again and dispatch a resume agent. Never assume the step finished.
+A subagent that ends without a result block (network, limits, crash) has left
+its step in an unknown state. Mark the item `failed` with the reason, then set
+it `running` again and dispatch a resume agent. Never assume the step finished.
 
 ## Refused merges and rule slips
 

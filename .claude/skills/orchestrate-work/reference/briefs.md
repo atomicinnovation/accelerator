@@ -256,12 +256,12 @@ and an open pull request of that branch first, and do only what is left.
 1. Fetch, and make the workspace from the latest default branch. Never work in
    the item workspace: its unfinished work must not come along.
 2. Copy the file, unchanged, to the work items directory there. If the item's
-   next step is W11 or later, update and repair included, take the file as it was before W11 changed it,
-   from the VCS: the ticks and the status W11 sets say that the change is done,
-   and it has not landed. If the default branch already holds the same text,
-   stop: remove the workspace and return done with "pr: none". If the default
-   branch has changed the file since the item's branch left it, do not overwrite
-   that change: ask the user.
+   next step is W11 or later, update and repair included, take the file as it
+   was before W11 changed it, from the VCS: the ticks and the status W11 sets
+   say that the change is done, and it has not landed. If the default branch
+   already holds the same text, stop: remove the workspace and return done with
+   "pr: none". If the default branch has changed the file since the item's
+   branch left it, do not overwrite that change: ask the user.
 3. Commit the file alone, and name the branch as above.
 4. Run /raise-pr <work_item> for that branch, based on the default branch. Its
    title and its description, which /describe-pr writes, say that the pull

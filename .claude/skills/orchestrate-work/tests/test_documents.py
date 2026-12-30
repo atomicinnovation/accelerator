@@ -478,7 +478,9 @@ def test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record():
 
 
 def fenced_text(document):
-    return re.findall(r"^```\n(.*?)^```", document.read_text(), re.S | re.M)
+    return re.findall(
+        r"^```\n(.*?)^```", document.read_text(), re.DOTALL | re.MULTILINE
+    )
 
 
 @pytest.mark.parametrize("script_name", ["run_state.py", "now.py"])

@@ -105,8 +105,9 @@ written; do not coin a synonym.
   work-item ID. Briefs, branches, pull request titles, documents and reports
   name the item by it. A record without one is an item that is not created yet.
 - **`after_sync`** — the attribute `items/<key>/after_sync`: the step that
-  follows a `W1.1` run out of its place in the step plan. The coordinator sets it
-  before it sends the item back, and `W1.1` unsets it once `next` holds that step.
+  follows a `W1.1` run out of its place in the step plan. The coordinator sets
+  it before it sends the item back, and `W1.1` unsets it once `next` holds that
+  step.
 - **Draft sync** — `W1.1`: a targeted `/sync-work-items` push of one item with
   a draft ID, so that it takes its tracker key.
 - **Step** — one row of the work-item pipeline (`W1` to `W14`, with `W1.1` for
@@ -158,10 +159,10 @@ written; do not coin a synonym.
   user: about an item in `items/<key>/open_decision`, about the run in the state
   file's own `open_decision`. It holds one sentence, and the path of the
   question's file when there is one. The coordinator sets it before it asks, and
-  unsets it only when the answer is in the journal and acted on. A second question
-  is added to the text, never put in its place. A question that a step raised, or
-  that ends a checkpoint, is held in `needs_user` and `questions` instead, and no
-  step writes an open decision.
+  unsets it only when the answer is in the journal and acted on. A second
+  question is added to the text, never put in its place. A question that a step
+  raised, or that ends a checkpoint, is held in `needs_user` and `questions`
+  instead, and no step writes an open decision.
 - **Open obligation** — something the user agreed or was asked that is not
   finished yet. Four fields hold one: `split_off` (items split off an item that
   have no record yet), `proposals` (proposed items the user has not decided on),
@@ -251,8 +252,8 @@ Give at least:
 5. **Recommendation**, or recommendations, with the reason.
 
 Add anything else that helps the user decide, and invite them to discuss. The
-record says that the question is open before the user is asked: a step's question
-in `needs_user`, the coordinator's own as an open decision.
+record says that the question is open before the user is asked: a step's
+question in `needs_user`, the coordinator's own as an open decision.
 
 **The target summary** lets a user who runs several items in parallel, and has
 not looked at this one for hours, switch back to it and answer without opening

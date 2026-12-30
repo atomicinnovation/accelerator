@@ -156,8 +156,8 @@ branch it stacks on has merged.
 1. Fetch, then rebase the item's branch onto the latest base (the default
    branch once a stacked base has merged).
 2. Resolve conflicts. Before you resolve one in the item's own code or
-   documents, unset `items/{item}/approved` ("The approval"). A machine-managed JSON state file that both sides
-   changed is merged with
+   documents, unset `items/{item}/approved` ("The approval"). A machine-managed
+   JSON state file that both sides changed is merged with
    `{skill dir}/scripts/merge_state_file.py <base> <ours> <theirs> --into
    <path>`, taking the three versions from the VCS. A conflict it names, and
    any conflict in code or documents you cannot resolve with certainty, is
