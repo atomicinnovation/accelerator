@@ -55,15 +55,9 @@ them; the table under "Acceptance criteria" names each one.
   calls on the runtime thread, which neither the lookup bound nor a drop can
   interrupt. Apple's library limits the first wait to 60 s
   (`dnssd_clientstub.c:143`) and the second not at all.
-
-### Pending the user's decision
-
-The plan follows the recommendation. **[PENDING Q1]** marks every place that
-depends on it.
-
-| Question | Planned on | If the user answers differently |
-|---|---|---|
-| Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
+- 2026-12-30 07:17 (UTC), the user decided Q1, whether the page fetcher uses
+  the new resolver: option A. It stays out of PP-1084 and gets a follow-up item,
+  because its address check is a security boundary and needs its own review.
 
 ### Made in this plan
 
@@ -205,7 +199,7 @@ depends on it.
 
 ## What We're NOT Doing
 
-- Moving the page fetcher to the new resolver. **[PENDING Q1]**
+- Moving the page fetcher to the new resolver. A follow-up item covers it.
 - Guarding against a hung daemon.
 - Adding a macOS lint step to CI.
 - Handling zoned nameservers on Linux.
@@ -1135,8 +1129,8 @@ hand.
 ### Steps for the agent
 
 1. Read the finished diff against AC12, AC14 and AC15.
-2. **[PENDING Q1]** Raise the follow-up item for the page fetcher through
-   `/accelerator:create-work-item`.
+2. Confirm that the follow-up item for the page fetcher exists. It is raised
+   apart from this plan.
 3. Run the bare `mise run` on a Mac and attach its closing output (AC18) to the
    pull request for Phase 6.
 
@@ -1244,7 +1238,7 @@ user owns it.
 
 - [ ] The user's run of steps 1 to 5 is attached to the pull request
 - [ ] AC12, AC14 and AC15 are confirmed against the diff
-- [ ] Q1 is answered, and every **[PENDING Q1]** place matches the answer
+- [ ] The follow-up item for the page fetcher exists
 
 ---
 
