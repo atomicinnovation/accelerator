@@ -1397,3 +1397,35 @@ append-only; a changed decision is a new entry that supersedes the old.
   may not install in a new VM. U5 finds out.
 - **Enforced at**: `tasks/mac_vm/pins.toml` — `version = "26.6.2_25G83"`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_pins.py::test_a_pin_names_one_version_and_one_sum`
+
+### D11: Let no failed task of a Mac VM job reject a candidate
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read the failed tasks of every job, as before
+- **Why**: a comparison judges GitHub's machines. A fault of the Mac is not a
+  fault of the candidate.
+- **Cost**: a task that fails only in a Mac VM is not seen by a comparison.
+- **Enforced at**: `tasks/shared/ci_timing/figure_gathering.py` — `if not is_experiment_gate(job.name) and not job.runs_in_a_mac_vm`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_its_failed_task_rejects_no_candidate`
+
+### D12: Name the left-out jobs in the baseline index, not only their count
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one line with the count alone, as the plan said
+- **Why**: a reader can check the count without opening the runs.
+- **Cost**: the line grows with the number of jobs.
+- **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` — `f"{entry.run} {_cell(entry.job or '')}" for entry in figures.mac_vm_jobs`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::test_one_line_counts_and_names_them`
+
+### D13: Drop a Mac VM job from the experiments' list of jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep it in the list and mark it as "not macOS"
+- **Why**: every limit of the experiments counts GitHub's machines. A job that
+  is not in the list can count towards none, now or later.
+- **Cost**: a report on GitHub's state does not show the Mac VM jobs.
+- **Enforced at**: `tasks/ci_experiment/actions_state.py` — `if job.runs_on_a_github_machine`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_a_mac_vm_job_takes_no_place_among_githubs_machines`
