@@ -1585,6 +1585,17 @@ a change to the runner image, and when a comparison reports it
 (`recalibration_needed`). Recalibrating is a deliberate commit of the
 file's entry with its ledger entry.
 
+`ubuntu` is the exception: it cannot be recalibrated until PP-1076 lands,
+because no task of the job now separates its runners well enough to group
+them. When a comparison reports `recalibration_needed` for `ubuntu`, keep
+the committed classes and push no calibration experiment. Its likely result
+is one group observed, which `--write` would save in place of the two
+committed classes. Avoid a change to its runner label or probe, which would
+leave it with no usable classes. The reason is recorded in
+`meta/measurements/PP-1014-experiment-ledger.md` under "Classifying measure
+searches", in its `ubuntu grouping tasks against speed-calibration-ubuntu-2`
+entry.
+
 ##### Baseline inventory
 
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
