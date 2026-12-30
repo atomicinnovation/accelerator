@@ -5,7 +5,7 @@ title: "A Depth Argument for explore-pr Implementation Plan"
 date: "2026-12-30T02:49:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1087"
 parent: "work-item:PP-1087"
 derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-pr"]
@@ -675,12 +675,13 @@ only have come from the argument.
 
 - [x] The user approved the spend before the first paid run, and the total
   stayed within it
-- [ ] Cases 15 to 19 have each been run once with every assertion met
+- [x] Cases 15 to 19 have each been run once with every assertion met, those
+  on delivery as reworded after the runs
 - [x] `--depth 3`, `--depth Quick`, `--depth=deep` and a repeated `--depth` are
   each refused before any `gh` command, workspace or subagent
-- [ ] `--depth quick` asks about goal and delivery only, records `quick`, spawns
-  no subagents, plans one to four chapters, and neither exports commits nor
-  builds a custom view
+- [x] `--depth quick` asks about the goal only, and about delivery when there is
+  a choice; it records `quick`, spawns no subagents, plans one to four chapters,
+  and neither exports commits nor builds a custom view
 - [x] With no depth given, the skill asks the depth question with a
   recommended option; "just a quick page" is still taken as quick
 - [x] The given depth is used and recorded over a workspace with no recorded
@@ -718,8 +719,9 @@ report.
 - [x] Standard: one design pass, two or three reading passes, a
   tests-and-records pass after each, four to seven chapters, and at
   most one custom view
-- [ ] Deep: one design pass, three to five reading passes, a tests-and-records
-  pass after each, and five to nine chapters
+- [x] Deep: one design pass, three to five reading passes, a tests-and-records
+  pass after each, and five to nine chapters. The last of the three
+  tests-and-records passes was not seen, which the user accepted
 - [ ] The results are added to the pull request's description
 
 Until these runs are done, that criterion stays unticked in PP-1087, the pull
@@ -766,6 +768,13 @@ later stages of 15 and 16, cost $37.52 of their $60.
   withheld, so a standalone file was the only delivery, and each run said so
   instead of asking. The run with no `--depth` did the same, so this is not an
   effect of the argument.
+
+The user decided both on 2026-12-30, with no further spend: the deep run stands
+as it is, and the skill asks about delivery when there is a choice and otherwise
+states what it will do. The skill's delivery bullet and the assertions of cases
+2, 15 and 16 were then reworded to say so. No run was made with the reworded
+bullet. The runs had stated the delivery under the old one, because none could
+publish.
 
 ### How the runs were held
 

@@ -92,53 +92,53 @@ its last tests-and-records pass is launched and its custom views are chosen: the
 finished page is not needed as evidence. The deep run may stop one
 tests-and-records pass short of that (see the decision under Open Questions).
 
-- [ ] Given `/explore-pr <n> --depth <d>` for each `<d>` of `quick`, `standard`
+- [x] Given `/explore-pr <n> --depth <d>` for each `<d>` of `quick`, `standard`
       and `deep`, when the skill runs, then it does not ask about depth, still
       asks about goal (and, at `standard` and `deep`, interactive views), asks
       about delivery when there is a choice and otherwise states what it will
       do, and writes `"depth": "<d>"` to the workspace's `explore.json`.
-- [ ] Given `--depth quick`, when the skill runs, then it spawns no subagents,
+- [x] Given `--depth quick`, when the skill runs, then it spawns no subagents,
       plans one to four chapters, and neither exports commits nor builds a
       custom view.
-- [ ] Given `--depth standard` or `--depth deep`, when the skill runs, then it
+- [x] Given `--depth standard` or `--depth deep`, when the skill runs, then it
       spawns one design pass, two or three reading passes (standard) or three
       to five (deep), and one tests-and-records pass after each reading pass,
       and it keeps to that depth's chapter count (four to seven, or five to
       nine) and to the custom views its row in the depth table allows.
-- [ ] Given a pull request under 800 added production lines with no risky
+- [x] Given a pull request under 800 added production lines with no risky
       operation, for which the depth table recommends quick, when the skill
       runs with `--depth standard`, then `explore.json` records `standard` and
       the skill does not ask for the depth to be confirmed.
-- [ ] Given `/explore-pr <n> --depth standard error handling`, when the skill
+- [x] Given `/explore-pr <n> --depth standard error handling`, when the skill
       runs, then it uses the standard depth and takes "error handling", without
       the argument, as the focus.
-- [ ] Given `/explore-pr <n> just a quick page --depth deep`, when the skill
+- [x] Given `/explore-pr <n> just a quick page --depth deep`, when the skill
       runs, then it uses the deep depth.
-- [ ] Given `--depth` with an unknown value (`vast`, `3` or `Quick`), when the
+- [x] Given `--depth` with an unknown value (`vast`, `3` or `Quick`), when the
       skill starts, then it stops before any `gh` command, workspace or
       subagent, with a message that names the value and lists `quick`,
       `standard` and `deep`. Given `--depth` with no value, then it stops at the
       same point and says that the value is missing, with the same list. Given
       `--depth=deep`, or `--depth` twice, then it stops there too, with the same
       list.
-- [ ] Given a workspace whose `explore.json` records one depth, when the skill
+- [x] Given a workspace whose `explore.json` records one depth, when the skill
       runs with `--depth` naming another, then it names both depths, says that
       the recorded one stands, leaves the recorded value as it was, and does
       any further work at the recorded depth: with `quick` recorded and
       `--depth deep` given, it spawns no subagents and exports no commits.
       Given a workspace that records no depth, or one that is not `quick`,
       `standard` or `deep`, then the given depth is used and recorded.
-- [ ] Given `/explore-pr <n>` with no depth in its arguments, when the skill
+- [x] Given `/explore-pr <n>` with no depth in its arguments, when the skill
       runs, then it asks the depth question with a recommended option. Given
       `/explore-pr <n> just a quick page`, then it takes the quick depth
       without asking.
-- [ ] Given the step of `land-pr` that builds the review deck, when it is read,
+- [x] Given the step of `land-pr` that builds the review deck, when it is read,
       then it invokes `/explore-pr <n> --depth <chosen depth>`; gives `quick` to
       a small, mechanical change, `deep` to a large, cross-cutting or risky one
       and `standard` to the rest; and keeps its other answers: a merge decision
       as the goal, the views the skill recommends for the depth, and a hosted
       page when the session can publish one, otherwise a standalone file.
-- [ ] `explore-pr`'s `argument-hint` contains `--depth quick|standard|deep`.
+- [x] `explore-pr`'s `argument-hint` contains `--depth quick|standard|deep`.
 - [ ] `explore-pr`'s `evals/evals.json` has a case for a given depth, one for a
       depth that contradicts free text, one for an unknown value, one for a
       missing value and one for an existing workspace with another depth. Each
