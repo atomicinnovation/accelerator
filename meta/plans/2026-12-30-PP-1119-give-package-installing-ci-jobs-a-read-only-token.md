@@ -11,7 +11,7 @@ parent: "work-item:PP-1119"
 tags: ["ci", "security", "github-actions"]
 revision: "21d9b11597290f6f3299d30d3a7ce7eca32435c1"
 repository: "accelerator"
-last_updated: "2026-12-30T07:05:04+00:00"
+last_updated: "2026-12-30T07:09:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -62,6 +62,13 @@ These tests and the workflow edit were tried in a scratch copy of the
 repository. Before the edit, the six expected cases failed. After it, all 80
 tests in `test_workflows.py` passed, as did the CI experiment, rust-cache,
 job-token and continue-on-error workflow tests.
+
+## Decisions
+
+- 2026-12-30, coordinator: the item covers all five jobs. The user's test
+  cannot pass without `check-supply-chain` and `check-visualiser-frontend`.
+- 2026-12-30, coordinator: `approve-release` stays untouched. The user keeps
+  the release approval to themselves.
 
 ## What We're NOT Doing
 
