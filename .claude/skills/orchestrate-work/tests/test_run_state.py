@@ -303,6 +303,26 @@ def test_preparing_a_work_item_does_not_wait_for_dependencies(run_state):
     assert tick(run_state, items) == ["dispatch b W4"]
 
 
+@pytest.mark.parametrize("step", ["W1", "W1.1", "W2", "W3", "W4"])
+def test_no_preparation_step_waits_for_dependencies(run_state, step):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(step=step, depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == [f"dispatch b {step}"]
+
+
+@pytest.mark.parametrize("step", ["W0", "W1.2", "W4.1"])
+def test_a_step_outside_preparation_waits_for_dependencies(run_state, step):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(step=step, depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == []
+
+
 def test_a_landed_dependency_releases_its_dependants(run_state):
     items = {"a": item(status="landed", step=None), "b": item(depends_on=["a"])}
 

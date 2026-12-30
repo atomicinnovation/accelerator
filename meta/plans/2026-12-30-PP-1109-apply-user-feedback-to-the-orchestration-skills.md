@@ -1504,7 +1504,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: preparation never waits for dependencies, and a prepared item is
   useful to the future run that takes the deferred one.
 - **Cost**: preparation may be spent on an item that this run cannot finish.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if _is_preparation_step(item["next"]):`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if item["next"] in PREPARATION_STEPS:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependant_of_a_deferred_item_may_still_be_prepared`
 
 ### D3: A landed item runs only its post-landing steps
@@ -1581,3 +1581,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   beside it.
 - **Enforced at**: `.claude/skills/report-progress/scripts/render_progress.py` — `from item_status import is_closed_for_this_run, is_deferred, is_settled`
 - **Pinned by**: `.claude/skills/report-progress/tests/test_render_progress.py::test_the_report_and_the_dispatch_agree_on_what_is_closed`
+
+### D9: List the preparation steps by name
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the step-number pattern, which already accepts `W1.1`
+- **Why**: the pattern also accepts `W0` and `W2.7`, so a mistyped step would
+  run before its dependencies.
+- **Cost**: a new preparation step has to be added to the set and to
+  `scheduling.md`.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_step_outside_preparation_waits_for_dependencies`

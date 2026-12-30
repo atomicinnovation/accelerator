@@ -43,7 +43,7 @@ SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
-PREPARATION_STEPS = 4
+PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
 WATCH_STEP = "L7"
 POST_LANDING_STEPS = frozenset({"W13", "W14"})
 MISSING = object()
@@ -270,7 +270,7 @@ def _waits_on_a_deferred_item(
 
 
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
-    if _is_preparation_step(item["next"]):
+    if item["next"] in PREPARATION_STEPS:
         return True
     for dependency in item.get("depends_on", []):
         if dependency not in items:
@@ -286,11 +286,6 @@ def _released(item: dict[str, object], items: dict[str, object]) -> bool:
             continue
         return False
     return True
-
-
-def _is_preparation_step(step: str) -> bool:
-    match = re.fullmatch(r"W(\d+)(?:\.\d+)?", step)
-    return bool(match) and int(match.group(1)) <= PREPARATION_STEPS
 
 
 def _is_setting(path: str) -> bool:
