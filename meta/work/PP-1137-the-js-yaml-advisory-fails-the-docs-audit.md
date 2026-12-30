@@ -7,7 +7,7 @@ title: "The js-yaml advisory fails the docs audit"
 date: "2026-12-30T23:07:35+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1053", "work-item:PP-1060"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1137: The js-yaml advisory fails the docs audit
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -67,13 +67,13 @@ The fix must:
 
 ## Acceptance Criteria
 
-- [ ] Given the fix, when `mise run docs:audit:check` runs, then it exits 0
+- [x] Given the fix, when `mise run docs:audit:check` runs, then it exits 0
   and does not name GHSA-2xrw-5p2q-h55j.
-- [ ] Given the fix, when the `docs-site` diff against `main` is read, then
+- [x] Given the fix, when the `docs-site` diff against `main` is read, then
   only the `version`, `resolved` and `integrity` of the two `js-yaml` lock
   entries change, each resolved from `registry.npmjs.org`.
-- [ ] Given the fix, when `mise run docs:check` runs, then it exits 0.
-- [ ] Given the fix, when the bare `mise run` runs, then it exits 0.
+- [x] Given the fix, when `mise run docs:check` runs, then it exits 0.
+- [x] Given the fix, when the bare `mise run` runs, then it exits 0.
 
 ## Open Questions
 
