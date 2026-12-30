@@ -788,6 +788,65 @@ def test_the_rebuilds_dollar_goal_follows_the_reports():
     assert goal["met"] is (rebuild <= baseline / 2)
 
 
+def models_of(saved, role):
+    return sorted(
+        {each["model"] for each in saved["agents"] if each["role"] == role}
+    )
+
+
+def test_the_rebuilds_dollar_goal_names_the_models_behind_each_figure():
+    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
+
+    assert goal["models"] == {
+        "baseline": {"reading": models_of(BUILDS["258-1"], "reading")},
+        "rebuild": {
+            "reading": models_of(REBUILD["treatment"], "reading"),
+            "tests": models_of(REBUILD["treatment"], "tests"),
+        },
+    }
+
+
+def rate_with_five_minute_writes(cost, saved, roles, model):
+    dollars = sum(
+        dollars_of_saved_tokens(
+            cost,
+            {
+                **agent,
+                "model": model,
+                "cacheWriteFiveMinutes": agent["cacheWrite"],
+                "cacheWriteOneHour": 0,
+            },
+        )
+        for agent in saved["agents"]
+        if agent["role"] in roles
+    )
+    return rate_of(
+        {
+            "dollars": dollars,
+            "changedLines": saved["total"]["changedLines"],
+        }
+    )
+
+
+@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-5"])
+def test_the_rebuild_is_set_against_the_first_build_at_one_models_prices(
+    cost, model
+):
+    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
+    baseline = rate_with_five_minute_writes(
+        cost, BUILDS["258-1"], ["reading"], model
+    )
+    rebuild = rate_with_five_minute_writes(
+        cost, REBUILD["treatment"], ["reading", "tests"], model
+    )
+
+    assert goal["atOneModelsPrices"][model] == {
+        "baseline": round(baseline, 2),
+        "rebuild": round(rebuild, 2),
+        "increase": round(rebuild / baseline - 1, 2),
+    }
+
+
 def reading_dollars(saved, pass_id):
     return next(
         round(agent["dollars"], 2)
