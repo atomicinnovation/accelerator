@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "documentation", "compatibility", "safety"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-30T03:34:55+00:00"
+last_updated: "2026-12-30T03:37:05+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2678,3 +2678,433 @@ mechanism, a hold that the tick respects, and reads the need for a rebase from
 `stacked_on` instead of dispatching an update on every merge. All seven are
 fixed, and so are the minor findings. A constant that lists the statuses was
 declined: only tests would use it.
+
+## Re-Review (Pass 3) — 2026-12-30T03:37:05+00:00
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+
+- ✅ **Architecture**: Updating stacked items sends an unfinished item straight to its watch — Resolved
+- 🟡 **Architecture**: Unstacking ignores a dependent's running step and cannot be recovered — Partially resolved
+  In a live session the dependent is held, its step returns first, and the hold
+  records the owed work. After a restart, a held item still marked `running` is
+  not handled; see the second finding.
+- ✅ **Architecture**: Phase 6 pauses the item before its running step has returned — Resolved
+- ✅ **Architecture**: The tick does not know about `deferring` — Resolved
+- ✅ **Architecture**: The recovery from L1's draft refusal names a step nobody dispatches — Resolved
+- ✅ **Correctness**: Deferring a `needs-user` item leaves an open obligation that blocks the finish — Resolved
+- 🟡 **Correctness**: Unstacking can collide with the dependent's running step, and an interruption strands it — Partially resolved
+  Holding the dependent, letting its step return and unsetting `on_hold` last
+  fix both original scenarios. A restart while the dependent's step was running
+  is still unclear; see the minor finding on held items.
+- ✅ **Correctness**: The landing update still goes to stacked items with no pull request or with a step running — Resolved
+- ✅ **Correctness**: The journal comparison can defer an item again after it landed or was taken back — Resolved
+- ✅ **Correctness**: After an `L1` refusal, the way back to landing is not recorded and names a step the tick cannot dispatch — Resolved
+- ✅ **Correctness**: The approval before the watch can be asked twice — Resolved
+- ✅ **Correctness**: A stale `split_off` folder can make a promoted item look unrecorded — Resolved
+- ✅ **Documentation**: A question answered by deferral stays an open obligation — Resolved
+- ✅ **Documentation**: Two passages pause an item without waiting for its running step — Resolved
+- ✅ **Documentation**: An approved pull request returns to the approval step — Resolved
+- ✅ **Documentation**: The recovery from a refused draft names a step the coordinator cannot dispatch — Resolved
+- ✅ **Documentation**: Unclear whether a proposal also sets `needs_user` — Resolved
+- ✅ **Compatibility**: A step dispatched before the change can pass its checkpoint without the user's go-ahead — Resolved
+- ✅ **Compatibility**: An old item waiting for the user's merge is repaired only on a resume, not on a tick — Resolved
+- ✅ **Compatibility**: The ID clash check does not cover items created at W1 — Resolved
+- ✅ **Safety**: Phase 6 pauses the item before `deferring` is set, so a running step can undo the pause — Resolved
+- ✅ **Safety**: Recovery may restart a deferred item's watch before it looks for the deferral — Resolved
+- ✅ **Safety**: In a stack of three, the deferred commits can still reach the default branch through the top item — Resolved
+- ✅ **Safety**: Unstacking can start in a workspace where the dependent's own step is still running — Resolved
+- ✅ **Safety**: An interrupted unstacking leaves a `paused` item with no recorded reason — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Architecture**: The stacking rule misses a base that has moved on from `landed` (major)
+  **Location**: Phase 1, Section 3: Dispatch (the `stacked_on` rules for `OW`
+  section 5, `AWI` and `LP` prepare)
+
+  The new rules apply 'when `stacked_on` names a landed item'. `landed` is a
+  run item status that a base keeps only until its `W13` is dispatched. After
+  that it is `running`, then `ready` for `W14`, and finally `done`. The
+  glossary keeps `landed` and `done` apart, so a reader who checks the status
+  finds no match in any of those states.
+
+  **Impact**: X merges while Y, stacked on it, is in `W12`. By the time Y
+  reaches `L7`, X is `done`. The tick prints `watch Y`, the coordinator sees
+  that X is not `landed`, and it starts the watch instead of the update. Y's
+  pull request still targets X's old branch, so with merge authority it can
+  merge there and Y is recorded as landed without reaching the default branch.
+  In the same way, a step of Y dispatched while X is `running` at `W13` skips
+  its rebase.
+
+  **Suggestion**: Define the condition once, for example 'its base has merged':
+  the base is `landed` or `done`, or its `next` is `W13` or `W14`. Use that
+  term in all three places. Also have `LP`'s prepare retarget an existing pull
+  request before it unsets `stacked_on`, for a prepare that was interrupted
+  after `L1`.
+
+- 🟡 **Architecture**: After a restart, a held item that is still `running` has no safe path (major)
+  **Location**: Phase 4, Section 5 (step 4) and Section 7 (Open obligations);
+  Phase 1, Section 3 (recovery:32-35)
+
+  'Open obligations' runs 'before it resumes an agent' and sends a held item to
+  step 4, which says 'Let a running step of a held item return'. After a
+  restart that step's agent is gone, so nothing will return. The recovery rule
+  then says 'Every other `running` item whose next step is not `L7` gets a
+  resume agent', with no exception for a held item. Only the watch has one.
+
+  **Impact**: X is deferred while Y, stacked on it, runs `W9.2`, and the
+  session ends during step 4, which can last as long as that step. The new
+  coordinator either waits for a return that never comes, or treats the step as
+  over and dispatches 'Unstacking an item'. In the second case the recovery
+  rule also gives Y a resume agent, so one agent rebases Y's workspace while
+  the other edits and commits in it.
+
+  **Suggestion**: State the case in 'Open obligations'. For an item held for
+  `deferral` whose agent is gone, treat the step as returned and dispatch no
+  resume agent. For an item held for `unstacking`, dispatch the resume agent
+  first and unstack only after it returns. Exclude held items from the general
+  resume rule.
+
+- 🟡 **Correctness**: The derived landing update can miss a base that is `done`, or an update that was interrupted (major)
+  **Location**: Phase 1, Section 3: Dispatch, the `OW:260` replacement and
+  `recovery:32-35`
+
+  Both triggers read: "when `stacked_on` names a landed item". `landed` is a
+  run item status that lasts only until `W13` is dispatched, normally in the
+  same tick; the base is then `running`, `ready` and finally `done`. Scenario
+  1: B is stacked on A and is still at `W9` when A merges; by the time the tick
+  prints `watch B`, A is `done`. A coordinator that checks for the status
+  `landed` starts the watch without the update. Scenario 2: the update was
+  dispatched and B is `running` at `L7` when the session restarts.
+  `recovery-and-hand-over.md:35` restarts the watch of every `running` item at
+  `L7`, although `stacked_on` is still set and the pull request still targets
+  A's branch.
+
+  **Impact**: B is watched without a rebase or a new target. With `--merge` it
+  can merge into A's old branch, so B is recorded as landed while its change
+  never reaches the default branch.
+
+  **Suggestion**: Write "names a settled item" for the `watch` line. For a
+  step, write "names an item that is settled, or whose next step is `W13` or
+  `W14`". In recovery, add: "An item `running` at `L7` whose `stacked_on` names
+  such an item gets `/land-pr update`, not a watch."
+
+- 🟡 **Correctness**: At level 5, the checkpoint after `W14` leaves the item open for good (major)
+  **Location**: Phase 3, Section 3: Checkpoints and approvals; Phase 2, Section
+  6: Letting an item continue
+
+  Level 5 has a checkpoint "After every step" (`involvement-levels.md:13`),
+  which includes `W14`. `W14` sets the status `done` and `next` `null`. The new
+  safeguard then says: "when the brief called for a checkpoint and the item is
+  not `paused`, it sets `paused` before any tick". After the go-ahead, "Letting
+  an item continue" says to "set the item's status to `blocked` while a wait
+  for it stands, and to `ready` otherwise". The item is now `ready` with no
+  next step: the tick never dispatches it, and it is not settled.
+
+  **Impact**: Every item at level 5 ends open, holds back its dependents, and
+  the run can never be finished. The report shows it as `moving`.
+
+  **Suggestion**: Say that no checkpoint follows `W14`, in the safeguard and in
+  `AWI`. As a second guard, add to "Letting an item continue": "An item with no
+  next step becomes `done`."
+
+- 🟡 **Documentation**: The landing update is skipped once the base is no longer `landed` (major)
+  **Location**: Phase 1, Section 3: Dispatch (the `OW:260` bullets on
+  `stacked_on`)
+
+  Both new rules test for one status: 'on a `watch` line: when `stacked_on`
+  names a landed item, dispatch `/land-pr update` instead of the watch', and
+  'when `stacked_on` names a landed item, rebase the item's branch'. A merged
+  base is `landed` only briefly. The next tick makes it `running` at `W13`, and
+  it ends as `done`. The glossary keeps `landed` and `done` as separate
+  statuses and asks agents to use its terms exactly.
+
+  **Impact**: PP-A merges and reaches `done` while PP-B, stacked on it, is
+  still at `W9`. PP-B's later steps find a base that is `done`, not `landed`,
+  so none rebases. At `L7` the coordinator starts the watch, because the update
+  applies only to a landed base. PP-B's pull request may still target PP-A's
+  old branch, so with merge authority it can merge there and never reach the
+  default branch. The update on merge that used to prevent this has been
+  removed.
+
+  **Suggestion**: Define the condition by the merge and not by one status:
+  'when the item `stacked_on` names has merged (it is settled, or `running` at
+  `W13` or `W14`)'. Use the same words in `OW`, `AWI` and `LP`.
+
+- 🟡 **Documentation**: The coordinator's documents do not say when a split-off item is recorded (major)
+  **Location**: Phase 4, Section 2: Adding an item, and Section 3: `W2` splits
+
+  'Adding an item' says 'For each item agreed: … Record it with `run_state.py
+  set …`', with `work_item` 'when it already has an ID'. For a split, the user
+  agrees before the parent's `W2` has created anything. The rule that fixes the
+  timing, 'The coordinator records every item in the folder and unsets the
+  field, before the next tick', appears only under the changes to `steps.md`,
+  which the coordinator does not read. The `done` row in `OW` does not mention
+  `split_off`.
+
+  **Impact**: The user agrees to a split and the coordinator follows 'Adding an
+  item' at once. The record has no ID and no file, so it is dispatched at `W1`
+  or `W1.1` while `W2` is still splitting. At `W1` the item is created twice.
+  If the coordinator waits instead, the `done` row says only 'Otherwise tick',
+  and the new item stays unscheduled until a restart or the end of the run.
+
+  **Suggestion**: Add to 'Adding an item': 'A split-off item is recorded when
+  the parent's `W2` returns `done`, from the files in its `split_off` folder;
+  until then only the journal entry is written.' Add to the `done` row: 'When
+  the record holds `split_off`, add those items before you tick.'
+
+- 🟡 **Compatibility**: A stacked item misses its landing update once its base is `done` (major)
+  **Location**: Phase 1, Section 3: Dispatch (the OW:260 change and the
+  stacked_on rules)
+
+  The plan stops dispatching `/land-pr update` when a base merges and derives
+  the need later. The failing text is: "on a `watch` line: when `stacked_on`
+  names a landed item, dispatch `/land-pr update` instead of the watch", and
+  for `AWI` and `LP`'s prepare stage, "when `stacked_on` names a landed item,
+  rebase the item's branch". In the glossary `landed` is one run item status,
+  distinct from `done`, and the coordinator is told to use its terms exactly. A
+  base stays `landed` only until its `W13` is dispatched, usually in the next
+  tick; it is then `running` and ends as `done`.
+
+  **Impact**: Item B is stacked on A and is `running` at `W9.1` when A merges.
+  A runs its short `W13` and `W14` and becomes `done` while B is still
+  implementing. At B's next step, and later at its `watch` line, `stacked_on`
+  names a `done` item, so read as written neither rule applies. B is never
+  rebased onto the default branch, and its pull request is watched while it may
+  still target A's merged branch, so a merge can put B's change there instead
+  of on the default branch. Today the update is dispatched at the merge itself,
+  so this is a regression, and it also affects stacked items in a run that is
+  open when the change lands.
+
+  **Suggestion**: Write "names a settled item (`landed` or `done`)" in both
+  rules, which matches the condition on which the tick releases a stacked
+  item's watch. A base that is `running` at `W13` or `W14` needs no extra case,
+  because the tick holds the watch until that base is settled and the check at
+  the `watch` line then catches it.
+
+- 🟡 **Safety**: The update of a stacked item is tied to a "landed" base, but the base is often `done` when the watch is released (major)
+  **Location**: Phase 1, Section 3: Dispatch (`OW` section 5, on a `watch`
+  line)
+
+  The text that fails: "when `stacked_on` names a landed item, dispatch
+  `/land-pr update` instead of the watch." `landed` is one run item status and
+  `done` is another; the glossary's word for both is *settled*. The tick
+  releases a stacked item's watch when its base is *settled*. While the base
+  runs `W13` and `W14` it is `running` or `ready`, which holds the dependent,
+  so the watch is often released only when the base is `done`.
+
+  **Impact**: With a parallelism budget of 1, A lands and the tick dispatches
+  A's `W13`, then its `W14`. A becomes `done`, and the tick prints `watch` for
+  B, which is stacked on A. Read as a status check, the condition is false, so
+  the watch starts on a pull request that still targets A's old branch. That
+  branch normally requires no checks, so the watch merges at once. B is
+  recorded `landed` and the run finishes without B's change on the default
+  branch.
+
+  **Suggestion**: Say "when the item `stacked_on` names is settled (`landed` or
+  `done`)" in both places. As a second barrier, have the coordinator start a
+  watch with `--merge` only when `stacked_on` is unset.
+
+- 🟡 **Safety**: A resumed `prepare` can unset `stacked_on` without retargeting the open pull request (major)
+  **Location**: Phase 1, Section 3: Dispatch (`AWI` and `LP`'s "prepare")
+
+  The text that fails: "`AWI` and `LP`'s "prepare", before the step's own work:
+  when `stacked_on` names a landed item, rebase the item's branch onto the
+  latest default branch", followed by "Both unset `stacked_on` when the rebase
+  is done and pushed". Only `/land-pr update` retargets a pull request.
+  `prepare` can already have raised one at `L1`, against the lower branch,
+  before it stops at `L4` or `L5`.
+
+  **Impact**: B's `prepare` raises its pull request against A's branch and
+  returns `needs-user` at `L5`. A lands. The user answers, and `prepare` is
+  resumed or dispatched again: it rebases, pushes and unsets `stacked_on`. At
+  `L7` nothing says that B was stacked, so no update runs. Unless the forge
+  deletes merged branches and retargets by itself, the watch merges B into A's
+  old branch, and B is recorded `landed`.
+
+  **Suggestion**: Add "and retarget the pull request to the default branch, if
+  there is one" to the rebase in `prepare`, and make a confirmed retarget a
+  condition for unsetting `stacked_on`.
+
+- 🟡 **Safety**: An approval survives an unstacking that changes the approved code (major)
+  **Location**: Phase 3, Section 3 (`approved`) and Phase 4, Section 5, step 6
+  (Unstacking)
+
+  The text that fails: "`/land-pr update` and `repair` unset it when they
+  change the item's own code or documents". Unstacking also changes the branch,
+  but its brief says "It changes no state", and step 6 does not mention
+  `approved`. The user can already have approved a stacked item, because its
+  go-ahead comes at the end of `prepare`, while its watch still waits for the
+  base.
+
+  **Impact**: PR review was chosen. The user approves B's pull request while B
+  waits for A, then defers A and keeps B. Unstacking takes A's commits away and
+  resolves the conflicts, so B's code differs from what the user reviewed.
+  `on_hold` is unset and `approved` is still `true`, so section 5 skips the
+  approval and the watch merges code the user has not seen.
+
+  **Suggestion**: In step 6, have the coordinator unset `approved` for every
+  item it unstacks, before it unsets `on_hold`. Section 5 then asks again.
+
+- 🔵 **Architecture**: An item found to have merged during its deferral is not recorded as landed (minor)
+  **Location**: Phase 4, Section 5: Deferring an item, step 4
+
+  Step 4 stops the watch and, if the item has merged, says to write a journal
+  entry, 'unset `on_hold` and go to step 6'. It does not say to set `next` to
+  `W13` and the status to `landed`. The watch that would have led to those
+  writes has just been stopped.
+
+  **Impact**: If the merge happens just before the watch is stopped, the item
+  stays `running` at `L7` with no watch. It holds a parallelism slot and its
+  dependents wait, until a restart starts the watch again.
+
+  **Suggestion**: Add 'handle it as a merged watch (section 5)' before
+  `on_hold` is unset, so `next` and the status are written as for any other
+  merge.
+
+- 🔵 **Architecture**: Nothing repeats a held draft's W1.1 once the tracker is back (minor)
+  **Location**: Phase 6: Changes Required (an item that still has a draft ID)
+
+  Phase 6 has the coordinator dispatch `W1.1` directly for a held draft,
+  because the tick passes over it. If the tracker is unreachable, `W1.1`
+  returns `blocked` and a tracker wait is added. When that wait ends,
+  'Releasing a wait' sets the item `ready` and removes the wait, but the tick
+  still skips the item because it is on hold.
+
+  **Impact**: After a short tracker outage the deferral stops with nothing to
+  prompt the next action. The run stays open until a restart reads the open
+  obligations again.
+
+  **Suggestion**: Add to 'Releasing a wait': when the item is on hold, go on
+  with 'Deferring an item' at step 4 instead of leaving the item to the tick.
+  This applies if Q3 confirms the recommended option.
+
+- 🔵 **Correctness**: Recovery of a held item does not say what to do when its agent is gone, or still live (minor)
+  **Location**: Phase 4, Sections 5 and 7: Deferring an item, Open obligations
+  (`on_hold`)
+
+  "Open obligations" goes on "at step 4", which says "Let a running step of a
+  held item return", and it runs before any agent is resumed. (1) After a
+  restart, a dependent held for `unstacking` may be `running` with its agent
+  gone. If the coordinator goes on to step 6, the general rule later gives the
+  same item a resume agent, so two agents share one workspace. (2) After a
+  compaction, a live unstacking agent is not recorded on the item, so a second
+  one can be dispatched.
+
+  **Impact**: The dependent's branch can be rewritten by two agents at once.
+
+  **Suggestion**: Add to the `on_hold` obligation: "If the agent of its running
+  step is gone, an item to defer needs no new one; an item to unstack gets its
+  resume agent first, and is unstacked when that returns." Record the
+  unstacking agent's id in `items/<key>/agent`, and check that it has ended
+  before dispatching another.
+
+- 🔵 **Correctness**: Nothing prompts the coordinator to go on with a held item (minor)
+  **Location**: Phase 4, Sections 5 and 6: Deferring an item, the coordinator's
+  result table
+
+  The tick prints nothing for a held item, and the result table's `done` row
+  still ends in "Otherwise tick". So after a held item's step returns, or after
+  its wait is released, only the conversation's memory says that a deferral or
+  an unstacking is in progress. In Phase 6, a draft whose tracker wait ends
+  becomes `ready` but stays held, and no line asks for its `W1.1`. The report
+  counts a held `ready` item as in hand, so the flow state can read `moving`.
+
+  **Impact**: A deferral can stop halfway until the next restart or the finish
+  check, with a report that shows nothing wrong.
+
+  **Suggestion**: Add one sentence to the result table and to "Releasing a
+  wait": "If the item is on hold, go on with 'Deferring an item' at step 4."
+  Consider having the tick print `held <key> <reason>`, with a red test.
+
+- 🔵 **Correctness**: The re-plan of an unstacked dependent is not recorded before the deferral closes (minor)
+  **Location**: Phase 4, Section 5: Deferring an item, steps 2, 5 and 6
+
+  Step 5 unsets the deferred item's `on_hold`, and step 6 then re-plans the
+  dependents. A dependent that is not stacked carries no hold, and the journal
+  entry of step 2 does not list what the user decided about dependents. If the
+  session stops between the two steps, no obligation is open and nothing says
+  how to re-plan.
+
+  **Impact**: The dependent stays `ready` at `W5` behind a deferred item for
+  good, and the report shows it as in hand.
+
+  **Suggestion**: Have step 2's entry name each dependent and the user's
+  decision on it, and unset the deferred item's `on_hold` only after step 6.
+
+- 🔵 **Correctness**: An item found merged during its deferral is not actually set `landed` (minor)
+  **Location**: Phase 4, Section 5: Deferring an item, step 4
+
+  Step 4 stops the watch and says that a merged item "is landed, not deferred:
+  say so in a new journal entry, unset `on_hold` and go to step 6". It names no
+  state change. The item was `running` at `L7`, and its watch, whose `merged`
+  line would have led to the `landed` status, has been stopped.
+
+  **Impact**: The item can stay `running` at `L7` without a watch, holding
+  budget and its dependents until a restart.
+
+  **Suggestion**: Say "set `next` to `W13` (or `W14`), then the status
+  `landed`" before unsetting `on_hold`. Its dependents then need no re-plan:
+  unset their `on_hold` and leave the rebase to the stacking rules.
+
+- 🔵 **Safety**: An interruption between the deferral and the re-planning loses an unstacked dependent's re-plan (minor)
+  **Location**: Phase 4, Section 5: Deferring an item (steps 5 and 6)
+
+  Step 5 unsets the deferred item's `on_hold` before step 6 re-plans the
+  dependents. Stacked dependents have their own hold, but a dependent that is
+  not stacked has no marker. The journal comparison looks only for agreed items
+  and deferrals, not for changed dependencies.
+
+  **Impact**: After a compaction between the two steps, the dependent keeps a
+  `deferred` dependency and is held at `W5` for good. Its status is `ready`, so
+  the report can say `moving` while nothing moves. This fails safe, but an
+  unattended run stalls without saying so.
+
+  **Suggestion**: Unset the deferred item's `on_hold` after step 6. Recovery
+  then resumes the whole deferral, and repeating the earlier steps does no
+  harm.
+
+- 🔵 **Safety**: An item found to have merged is not given the status `landed` (minor)
+  **Location**: Phase 4, Section 5: Deferring an item (step 4)
+
+  Step 4 stops the watch and then says that a merged item "is landed, not
+  deferred: say so in a new journal entry, unset `on_hold` and go to step 6".
+  The watch was stopped, so its exit status never triggers the row that sets
+  `next` and `landed`, and step 4 names no command for it.
+
+  **Impact**: The item stays `running` at `L7` with no watch. It holds a
+  parallelism slot and its dependents until a restart starts the watch again.
+
+  **Suggestion**: Add: set `next` to `W13` (or `W14`) and then the status
+  `landed`, as after a watch that merged, before `on_hold` is unset.
+
+- 🔵 **Documentation**: 'That file' lost its antecedent when the approval bullet was inserted (suggestion)
+  **Location**: Phase 3, Section 3: 'An approval is asked for once'
+
+  The sentence '`OW:224` and section 5's "Approval" then read that file instead
+  of showing a one-line summary and paths' now ends the bullet on `approved`,
+  which names no file. It belongs to the previous bullet, on the step's
+  questions file.
+
+  **Impact**: The implementer has to work out which file is meant, and may miss
+  that `OW:224` must change for checkpoints as well as approvals.
+
+  **Suggestion**: Move the sentence back to the end of 'Checkpoints and
+  approvals' and write 'the step's questions file'.
+
+### Assessment
+
+All but two of the second-pass findings are resolved, and those two are partly
+resolved. The hold closes the deferral scenarios. The new major findings are
+ten, six after merging. All five lenses found the same slip in the new stacking
+rule: it tests for a `landed` base, a status that lasts for one tick, where it
+must ask whether the base has merged. The others are: a resumed `prepare` does
+not retarget the pull request; an approval survives an unstacking; a held item
+whose agent is gone after a restart has no safe path; at level 5 the checkpoint
+after `W14` reopens a finished item; and the coordinator's documents do not say
+when a split-off item is recorded.
+
+Each needs a sentence, and all are fixed. The glossary now defines a merged
+base once, and the tick prints a line for each held item, so that a deferral
+cannot stop halfway without notice. The minor findings are fixed too.
