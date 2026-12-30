@@ -15,19 +15,14 @@ from pathlib import Path
 from invoke import Context, Exit, task
 
 from tasks.shared.clock import today_or_now
-from tasks.shared.paths import (
-    KEYS_DIR,
-    PLAYWRIGHT_PACKAGE_JSON,
-    RELEASE_STAGING,
-    REPO_ROOT,
-)
+from tasks.shared.paths import RELEASE_STAGING, REPO_ROOT
 from tasks.shared.targets import TARGETS, parse_platform
 from tasks.shared.vendor import (
     archive,
     assemble,
     attestation,
+    platform_archives,
     trust_anchors,
-    upstream,
 )
 from tasks.shared.vendor.pin_guard.aborts import GuardAbortError
 from tasks.shared.vendor.pin_guard.guard import GuardPorts, run_guard
@@ -57,12 +52,7 @@ def check_trust_anchors(context: Context) -> None:
 def verify_upstream_inputs(context: Context) -> None:
     """Fetch and verify playwright-core, Node and Chromium for every target."""
     for _triple, platform in TARGETS:
-        upstream.verify_upstream_inputs(
-            platform=platform,
-            staging_dir=VENDOR_INPUTS / platform,
-            package_json=PLAYWRIGHT_PACKAGE_JSON,
-            keys_dir=KEYS_DIR,
-        )
+        platform_archives.verify_inputs(platform, VENDOR_INPUTS / platform)
 
 
 @task(name="assemble-tree-artifacts")
@@ -73,18 +63,11 @@ def assemble_tree_artifacts(context: Context) -> None:
     the other targets' binaries.
     """
     for _triple, platform in TARGETS:
-        staging = VENDOR_INPUTS / platform
-        assemble.assemble_tree_artifacts(
-            playwright_tarball=next(staging.glob("playwright-core-*.tgz")),
-            node_tarball=next(staging.glob("node-v*.tar.gz")),
-            chromium_archive=next(
-                staging.glob("chromium-headless-shell-*.zip")
-            ),
-            platform=platform,
-            staging_dir=RELEASE_STAGING / f".assemble-{platform}",
-            dist_dir=RELEASE_STAGING,
-            spec_builder=assemble.default_spec_builder,
-            run_smoke=False,
+        platform_archives.assemble_archives(
+            platform,
+            inputs=VENDOR_INPUTS / platform,
+            staging=RELEASE_STAGING / f".assemble-{platform}",
+            archives=RELEASE_STAGING,
         )
 
 
