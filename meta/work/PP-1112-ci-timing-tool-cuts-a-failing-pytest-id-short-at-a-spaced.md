@@ -139,6 +139,16 @@ after it, serially and under xdist.
   be told from the separator before the message; the progress lines
   (`<node ID> FAILED [ NN%]`, `[gwN] [ NN%] FAILED <node ID>`) carry the
   node ID without a message.
+- Accepted limit on "whole node ID": in a serial run, a test that writes
+  past pytest's capture splits its progress line, and the reader
+  (`_PytestReader`, `tasks/shared/ci_timing/runner_reports.py:70`) names it
+  correctly only when what it writes starts on a new line, ends with a
+  newline, and holds no line shaped like a node ID (`x::y`) or like one of
+  pytest's own outcome lines. Otherwise the test is misnamed or not named.
+  The only test that writes past capture today,
+  `tests/integration/skill-invocation/test_skill_invocation_conformance.py:172`,
+  meets all three conditions. Checking the name against the short summary
+  line would bring back the ambiguity described above, so the limit stands.
 
 ## Drafting Notes
 
