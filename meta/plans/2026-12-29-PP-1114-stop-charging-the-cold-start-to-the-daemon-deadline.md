@@ -514,21 +514,38 @@ bound in seconds, and it equals `COLD_START_BOUND_MS` read from
 
 ### Success Criteria:
 
+#### Recorded results (2026-12-30):
+
+- **A cold start slower than the old deadline passes.** The fixture test
+  declared with a 4000 ms timeout (deadline 3000 ms) and a 6000 ms launch
+  failed with the bound at `0`: `daemon deadline of 3000ms passed while
+  waiting on cold-start`. With the 32000 ms bound it passed after a 6008 ms
+  cold start.
+- **A cold start that never finishes still fails, at the bound.** With a
+  3000 ms bound and a 9000 ms deadline it failed after 3.1 s: `cold start
+  outlasted its bound of 3000ms while waiting on cold-start`. On the default
+  bound, tried once by hand, it failed at 32000 ms in the same words, though
+  its `node --test` timeout was 42000 ms.
+- **The unit lane is no slower.** It took 14.4-14.6 s before and 14.4-14.8 s
+  after, over 4 and 23 runs, each started at a 1-minute load below 16. With
+  the two new fixture tests in the existing suite it took 17.9 s, so they run
+  as a second one.
+
 #### Automated Verification:
 
-- [ ] Step 2's cases fail with the bound at `0` for the stated reasons;
+- [x] Step 2's cases fail with the bound at `0` for the stated reasons;
       the declaration cases pass after step 3 and the README case after
       step 4:
       `mise run test:unit:design-automation --filter "declared daemon test"`,
       `mise run test:unit:tasks --filter "design_automation_declarations"`
-- [ ] `mise run test:unit:design-automation`, `mise run test:unit:tasks`
-- [ ] Runtime lane passes all 39 cases: `mise run test:integration:design-automation`
-- [ ] `mise run check`
-- [ ] `mise run`
+- [x] `mise run test:unit:design-automation`, `mise run test:unit:tasks`
+- [x] Runtime lane passes all 39 cases: `mise run test:integration:design-automation`
+- [x] `mise run check`
+- [x] `mise run`
 
 #### Manual Verification:
 
-- [ ] The runtime files' tests pass with their assertions and timeout
+- [x] The runtime files' tests pass with their assertions and timeout
       literals unchanged.
 - [ ] The pull request's macOS integration job passes.
 
