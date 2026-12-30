@@ -1278,3 +1278,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the cases do not show the version they expect.
 - **Enforced at**: `tests/unit/tasks/test_minisign_lock_rules.py` — `def version(tools) -> str:`
 - **Pinned by**: none
+
+### D5: Keep mise's checksums in one table for all the tests
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a table for the workflow files beside the one that the gate
+  job's test already had
+- **Why**: an upgrade then records the published checksums once, and both tests
+  compare with the same values.
+- **Cost**: the gate job's test needs one platform, but reads a table of four.
+- **Enforced at**:
+  - `tests/unit/tasks/mise_release_checksums.py` — `MISE_PROGRAM_SHA256: Mapping[`
+  - `tests/unit/tasks/ci_experiment/test_gate_job.py` — `assert inputs.get("sha256") == mise_program_sha256(`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_verifies_its_mise_binary_against_its_release_checksum`

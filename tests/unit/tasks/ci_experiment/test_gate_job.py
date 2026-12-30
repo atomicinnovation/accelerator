@@ -35,6 +35,8 @@ from tests.unit.tasks.ci_experiment.runner_expressions import (
     Runner,
     as_the_runner_hands_it,
 )
+from tests.unit.tasks.mise_platforms import MisePlatform
+from tests.unit.tasks.mise_release_checksums import mise_program_sha256
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -85,22 +87,14 @@ def test_the_gate_installs_the_mise_main_uses():
     assert versions == {_mise_install().inputs.get("version")}
 
 
-MISE_RELEASE_LINUX_X64_BINARY_SHA256 = {
-    "2026.10.8": (
-        "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428"
-    ),
-}
-
-
 def test_the_gate_verifies_its_mise_binary_against_its_release_checksum():
-    install = _mise_install()
-    version = install.inputs.get("version")
+    inputs = _mise_install().inputs
 
-    assert install.inputs.get("sha256") == (
-        MISE_RELEASE_LINUX_X64_BINARY_SHA256.get(version)
+    assert inputs.get("sha256") == mise_program_sha256(
+        inputs.get("version"), MisePlatform.LINUX_X64
     ), (
-        f"record the linux-x64 binary checksum from mise {version}'s "
-        "SHASUMS256.txt here and in the gate together"
+        "record the checksums of this mise version from its SHASUMS256.txt in "
+        "mise_release_checksums.py and in the gate together"
     )
 
 
