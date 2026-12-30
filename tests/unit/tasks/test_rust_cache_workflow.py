@@ -1,7 +1,9 @@
+import ast
 import copy
 import dataclasses
 import shutil
 import tomllib
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from tasks.shared.cargo_cache_guard import (
 from tasks.shared.paths import REPO_ROOT, cli_member_manifests
 from tasks.shared.targets import TARGETS
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
+from tests.unit.tasks.module_syntax import syntax_tree
 from tests.unit.tasks.rust_cache_rules import (
     ADMITTED_PROFILE_OVERRIDES,
     CACHE_PINS_OUTPUT,
@@ -872,6 +875,106 @@ def minimal(tmp_path: Path) -> MinimalRepository:
 
 def test_the_minimal_repository_breaks_no_rust_cache_rule(wf, minimal):
     assert rust_cache_findings(wf, minimal.repository) == []
+
+
+def test_a_second_analysis_of_the_repository_parses_no_module(
+    wf, repository, parses
+):
+    rust_cache_findings(wf, repository)
+    parses.clear()
+
+    rust_cache_findings(wf, repository)
+
+    assert parses == Counter()
+
+
+def test_one_analysis_parses_each_module_source_once(wf, repository, parses):
+    rust_cache_findings(wf, repository)
+
+    assert parses == Counter(
+        {source: 1 for _, source in task_modules(REPO_ROOT)}
+    )
+
+
+def test_an_analysis_of_a_copy_parses_only_the_module_it_changed(
+    wf, repository, tmp_path, parses
+):
+    rust_cache_findings(wf, repository)
+    broken_wf, copied = _appended_to_a_task_module(
+        PROFILE_CONFIG_IN_AN_ARGUMENT_LIST
+    )(wf, repository, tmp_path)
+    changed = (copied.root / "tasks/build.py").read_text()
+    parses.clear()
+
+    findings = rust_cache_findings(broken_wf, copied)
+
+    assert parses == Counter({changed: 1})
+    assert {f.rule for f in findings} == {Rule.FINGERPRINTED_CONFIG_IN_TASK}
+    assert all(f.where.startswith("tasks/build.py:") for f in findings)
+
+
+def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
+    minimal.task("late.py", "")
+    assert rust_cache_findings(wf, minimal.repository) == []
+
+    minimal.task("late.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+
+    assert [
+        (finding.rule, finding.where)
+        for finding in rust_cache_findings(wf, minimal.repository)
+    ] == [
+        (
+            Rule.FINGERPRINTED_CONFIG_IN_TASK,
+            "tasks/late.py:1 passes --config profile.release.lto=true",
+        )
+    ]
+
+
+def test_a_module_rewritten_to_reach_the_unscanned_one_is_seen_in_place(
+    wf, minimal
+):
+    minimal.task("measure.py", "")
+    minimal.task("build.py", "")
+    assert rust_cache_findings(wf, minimal.repository) == []
+
+    minimal.task("build.py", "from tasks import measure\n")
+
+    findings = rust_cache_findings(wf, minimal.repository)
+    assert findings
+    assert all(
+        finding.rule == Rule.CARGO_CALL_OUTSIDE_HELPER
+        and "reaches tasks.measure" in finding.where
+        for finding in findings
+    )
+
+
+def test_identical_modules_at_two_paths_are_each_reported_where_they_are(
+    wf, minimal
+):
+    minimal.task("first.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+    minimal.task("second.py", PROFILE_CONFIG_IN_AN_ARGUMENT_LIST)
+
+    assert [
+        finding.where for finding in rust_cache_findings(wf, minimal.repository)
+    ] == [
+        "tasks/first.py:1 passes --config profile.release.lto=true",
+        "tasks/second.py:1 passes --config profile.release.lto=true",
+    ]
+
+
+def test_an_analysis_leaves_every_syntax_tree_as_parsed(wf, repository, parses):
+    sources = {source for _, source in task_modules(REPO_ROOT)}
+    dumped = {source: _dumped(syntax_tree(source)) for source in sources}
+
+    rust_cache_findings(wf, repository)
+
+    assert all(
+        _dumped(syntax_tree(source)) == dumped[source] for source in sources
+    )
+
+
+def _dumped(tree: ast.Module) -> str:
+    return ast.dump(tree, include_attributes=True)
 
 
 @pytest.mark.parametrize("source", FINGERPRINTED_CONFIG_SOURCES)
