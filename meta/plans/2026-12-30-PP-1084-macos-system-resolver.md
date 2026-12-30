@@ -401,25 +401,25 @@ installed crypto provider no client builds.
 
 Registration, all in this phase:
 
-- [ ] `cli/Cargo.toml` members, and `Cargo.lock` through `cargo metadata
+- [x] `cli/Cargo.toml` members, and `Cargo.lock` through `cargo metadata
   --manifest-path cli/Cargo.toml --format-version 1`
-- [ ] inherited manifest fields, `[lints] workspace = true`, and
+- [x] inherited manifest fields, `[lints] workspace = true`, and
   `role = "technical-library"`
-- [ ] a row in `_EXPECTED_DECLARATIONS`,
+- [x] a row in `_EXPECTED_DECLARATIONS`,
   `tests/unit/tasks/test_crate_dependencies.py`
-- [ ] a `cli/pup.ron` rule denying `^std::process` and `^hickory_resolver`, and
+- [x] a `cli/pup.ron` rule denying `^std::process` and `^hickory_resolver`, and
   `http_client` in the alternation at `cli/pup.ron:646`
-- [ ] `"^http_client(::|$)"` beside each of the nine `"^reqwest(::|$)"` denials
+- [x] `"^http_client(::|$)"` beside each of the nine `"^reqwest(::|$)"` denials
   in `cli/pup.ron`. Otherwise a crate forbidden a transport could name this one.
-- [ ] a violation and a compliant control in
+- [x] a violation and a compliant control in
   `tests/integration/pup/test_import_rule.py`, for the crate's own rule and for
   one of the nine
-- [ ] `_PINNED_CRATES` in `tasks/public_api.py`, with the snapshot made by
+- [x] `_PINNED_CRATES` in `tasks/public_api.py`, with the snapshot made by
   `mise run public-api:update` and read before it is committed. Add the crate
   to the passage in `tasks/README.md` that lists pinned crates exposing a
   dependency's types: handing out reqwest's builder is its purpose, and reqwest
   is pinned exactly.
-- [ ] `cli/work-cli/tests/provider_isolation.rs`: `http-client` joins
+- [x] `cli/work-cli/tests/provider_isolation.rs`: `http-client` joins
   `PERMITTED_HTTP_CRATES`, and the scan also treats `http_client` as naming a
   transport, with a test that an unlisted crate naming it is reported
 
@@ -476,20 +476,20 @@ output as `cli/vcs-cli/src/report.rs:145-159` does.
 
 #### Automated Verification
 
-- [ ] The three clients' `tests/transport.rs`, and `http_transport.rs`,
+- [x] The three clients' `tests/transport.rs`, and `http_transport.rs`,
   `page_transport.rs` and `host_resolver.rs` in `cli/research-adapters/tests/`,
   pass with no edit
-- [ ] `mise run test:integration:deny` passes
-- [ ] `mise run test:integration:pup`, `mise run public-api:check` and
+- [x] `mise run test:integration:deny` passes
+- [x] `mise run test:integration:pup`, `mise run public-api:check` and
   `mise run deny:check` pass
-- [ ] `cli/Cargo.lock` gains one `[[package]]` entry, `http-client`
-- [ ] `mise run` exits 0
+- [x] `cli/Cargo.lock` gains one `[[package]]` entry, `http-client`
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] The diff shows six builders from the policy, no changed timeout, and no
+- [x] The diff shows six builders from the policy, no changed timeout, and no
   change to `host_resolver.rs` or `page_transport.rs`
-- [ ] The snapshot shows only the two client types
+- [x] The snapshot shows only the two client types
 
 ---
 
