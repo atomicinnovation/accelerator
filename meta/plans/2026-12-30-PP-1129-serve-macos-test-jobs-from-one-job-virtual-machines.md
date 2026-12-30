@@ -410,14 +410,18 @@ module.
 
 #### Automated Verification:
 
-- [ ] The new tests pass: `mise run test:unit:tasks`
-- [ ] `mise run build-system:check` and `mise run` exit 0
-- [ ] Reports over at least 10 stored runs are byte-identical before and after.
+- [x] The new tests pass: `mise run test:unit:tasks`
+- [x] `mise run build-system:check` and `mise run` exit 0
+- [x] Reports over at least 10 stored runs are byte-identical before and after.
       The pull request names the runs
+      Compared: 50624496037/1, 50686327383/1, 50689280246/1, 50704395322/1,
+      50708091811/1, 50710528049/1, 50716900970/1, 50769643014/1,
+      50811313535/1, 51554964640/1, 51554964779/1, 52723465741/1,
+      52732758112/2, 52755491610/3
 
 #### Manual Verification:
 
-- [ ] None
+- [x] None
 
 ---
 
