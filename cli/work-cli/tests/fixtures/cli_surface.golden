@@ -60,11 +60,13 @@ Options:
 === accelerator-work checklists --help ===
 List the checklists of a work item as JSON: each section with check boxes, its reference and its items. Read-only.
 
-Prints an array of `{"section": …, "headings": […], "items": […]}` objects in the order of the file, and `[]` when no section has a check box. A section is a heading, at any level, with the text under it up to the next one. Nothing in a code fence, an HTML comment or a quotation counts.
+Prints an array of `{"section": …, "headings": […], "nested_boxes": …, "items": […]}` objects in the order of the file, and `[]` when no section has a check box. A section is a heading, at any level, with the text under it up to the next one. Nothing in a code fence, an HTML comment or a quotation counts.
 
 `section` is the reference: the heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`. It is `null` for a section that no reference names alone, until it has a heading with a name of its own. `headings` has the texts of the headings, the outermost first.
 
-Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. A box in a nested list is part of the item around it and has no entry. `work update --checklists` takes these objects as they are printed.
+Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. `work update --checklists` takes these objects as they are printed.
+
+A box in a nested list is part of the item around it and has no entry. `nested_boxes` counts those of the section: look in the file for their state, and change them there by hand.
 
 Usage: accelerator-work checklists [OPTIONS] <PATH>
 

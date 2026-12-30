@@ -177,7 +177,9 @@ fn as_json(
         .enumerate()
         .map(|(index, item)| item_as_json(index + 1, item, &reference));
     format!(
-        "{{\"section\":{reference},\"headings\":{headings},\"items\":{}}}",
+        "{{\"section\":{reference},\"headings\":{headings},\
+         \"nested_boxes\":{},\"items\":{}}}",
+        section.nested_boxes(),
         json_array(items, "  ")
     )
 }

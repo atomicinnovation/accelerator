@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use std::path::Path;
 
 use corpus::checklists::BoxState;
+use corpus::checklists::SectionReference;
 use corpus::StoreError;
 use work::checklists::ChecklistRefusal;
 use work::checklists::HeadingChange;
@@ -67,9 +68,16 @@ pub fn checklist_refusal(
             in_role(work_item),
             candidates,
         ),
-        ChecklistRefusal::NotFound { reference } => {
-            item_not_found(reference, source)
-        }
+        ChecklistRefusal::NotFound {
+            reference,
+            items: 0,
+            nested_boxes: _,
+        } => no_items(&reference.section, source),
+        ChecklistRefusal::NotFound {
+            reference,
+            items: _,
+            nested_boxes,
+        } => item_not_found(reference, *nested_boxes, source),
         ChecklistRefusal::Ambiguous {
             matching,
             candidates,
@@ -97,11 +105,16 @@ pub fn checklist_refusal(
              list the checklists again, then move it.",
             described(item)
         )),
-        ChecklistRefusal::NoBox { item } => failed(&format!(
-            "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box to \
-             tick or untick. Leave it out of the request, or put `[ ]` after \
-             its list marker.",
-            described(item)
+        ChecklistRefusal::NoBox { item, nested_boxes } => failed(&format!(
+            "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box {}",
+            described(item),
+            if *nested_boxes == 0 {
+                "to tick or untick. Leave it out of the request, or put \
+                 `[ ]` after its list marker."
+            } else {
+                "of its own, only boxes in a nested list. Change those in \
+                 the file by hand, and leave the item out of the request."
+            }
         )),
         ChecklistRefusal::MovedWithSameText { first, second } => {
             for_a_person(&format!(
@@ -190,20 +203,40 @@ fn target_not_found(reference: &str, follow_up: &Path, known: &str) -> Refusal {
     ))
 }
 
-fn item_not_found(reference: &ItemReference, work_item: &Path) -> Refusal {
+fn no_items(section: &SectionReference, work_item: &Path) -> Refusal {
+    failed(&format!(
+        "E_CHECKLIST_ITEM_NOT_FOUND: section '{section}' of {} has no items \
+         of its own. Items under a heading below it belong to that heading. \
+         {}.",
+        work_item.display(),
+        list_again(work_item)
+    ))
+}
+
+fn item_not_found(
+    reference: &ItemReference,
+    nested_boxes: usize,
+    work_item: &Path,
+) -> Refusal {
     let ItemReference { section, item } = reference;
     let path = work_item.display();
     let cause = match item {
         ItemNaming::Number(number) | ItemNaming::Previewed { number, .. } => {
-            format!("section '{section}' of {path} has no item {number}")
+            format!("section '{section}' of {path} has no item {number}.")
         }
         ItemNaming::Matching(part) => format!(
             "no item of section '{section}' of {path} contains \"{part}\" \
-             (case counts)"
+             (case counts).{}",
+            if nested_boxes == 0 {
+                ""
+            } else {
+                " Its nested lists hold boxes too, which are not searched: \
+                 change those in the file by hand."
+            }
         ),
     };
     failed(&format!(
-        "E_CHECKLIST_ITEM_NOT_FOUND: {cause}. List its items with \
+        "E_CHECKLIST_ITEM_NOT_FOUND: {cause} List its items with \
          `accelerator work checklists {path} --section {section}`."
     ))
 }
@@ -559,7 +592,6 @@ mod tests {
     use std::path::PathBuf;
 
     use corpus::checklists::SectionCandidate;
-    use corpus::checklists::SectionReference;
     use corpus::checklists::UnreadableDocument;
 
     use super::*;
@@ -642,9 +674,92 @@ mod tests {
                     },
                     ..numbered(1, None, "a")
                 },
+                nested_boxes: 0,
             });
 
             assert!(refusal.message.contains(named), "{refusal:?}");
+        }
+    }
+
+    #[test]
+    fn an_item_without_a_box_of_its_own_says_whether_it_holds_nested_ones() {
+        for (nested_boxes, rest) in [
+            (
+                0,
+                "to tick or untick. Leave it out of the request, or put `[ ]` \
+                 after its list marker.",
+            ),
+            (
+                2,
+                "of its own, only boxes in a nested list. Change those in the \
+                 file by hand, and leave the item out of the request.",
+            ),
+        ] {
+            assert_refusal(
+                &ChecklistRefusal::NoBox {
+                    item: numbered(1, None, "Group"),
+                    nested_boxes,
+                },
+                exit_codes::ERROR,
+                &format!(
+                    "Error: E_CHECKLIST_ITEM_NO_BOX: item \"parity 1. Group\" \
+                     of 0001.md has no box {rest}"
+                ),
+            );
+        }
+    }
+
+    #[test]
+    fn an_item_that_is_not_there_says_where_else_to_look() {
+        let not_found = |item, items, nested_boxes, rest: &str| {
+            assert_refusal(
+                &ChecklistRefusal::NotFound {
+                    reference: ItemReference {
+                        section: reference("parity"),
+                        item,
+                    },
+                    items,
+                    nested_boxes,
+                },
+                exit_codes::ERROR,
+                &format!("Error: E_CHECKLIST_ITEM_NOT_FOUND: {rest}"),
+            );
+        };
+        let child = || ItemNaming::Matching("Child".to_owned());
+
+        not_found(
+            ItemNaming::Number(3),
+            2,
+            1,
+            "section 'parity' of 0001.md has no item 3. List its items with \
+             `accelerator work checklists 0001.md --section parity`.",
+        );
+        not_found(
+            child(),
+            2,
+            0,
+            "no item of section 'parity' of 0001.md contains \"Child\" (case \
+             counts). List its items with `accelerator work checklists \
+             0001.md --section parity`.",
+        );
+        not_found(
+            child(),
+            2,
+            1,
+            "no item of section 'parity' of 0001.md contains \"Child\" (case \
+             counts). Its nested lists hold boxes too, which are not searched: \
+             change those in the file by hand. List its items with \
+             `accelerator work checklists 0001.md --section parity`.",
+        );
+        for item in [ItemNaming::Number(1), child()] {
+            not_found(
+                item,
+                0,
+                0,
+                "section 'parity' of 0001.md has no items of its own. Items \
+                 under a heading below it belong to that heading. List the \
+                 checklists with `accelerator work checklists 0001.md`.",
+            );
         }
     }
 

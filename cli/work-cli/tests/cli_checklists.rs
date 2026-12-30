@@ -108,18 +108,18 @@ fn lists_each_checklist_with_its_headings_and_items() -> Result<(), TestError> {
     assert_eq!(
         printed(MIXED_ITEM, &[])?,
         r#"[
-  {"section":"acceptance-criteria","headings":["0001: Search","Acceptance Criteria"],"items":[
+  {"section":"acceptance-criteria","headings":["0001: Search","Acceptance Criteria"],"nested_boxes":0,"items":[
     {"box":"unticked","number":1,"section":"acceptance-criteria","text":"Searches by title"},
     {"box":"ticked","number":2,"section":"acceptance-criteria","text":"Lists the matching items"}
   ]},
-  {"section":"searching","headings":["0001: Search","Acceptance Criteria","Searching"],"items":[
+  {"section":"searching","headings":["0001: Search","Acceptance Criteria","Searching"],"nested_boxes":1,"items":[
     {"box":null,"number":1,"section":"searching","text":"Is fast"},
     {"box":"unticked","number":2,"section":"searching","text":"Rebuilds within an hour"}
   ]},
-  {"section":"listing","headings":["0001: Search","Acceptance Criteria","Listing"],"items":[
+  {"section":"listing","headings":["0001: Search","Acceptance Criteria","Listing"],"nested_boxes":1,"items":[
     {"box":null,"number":1,"section":"listing","text":"Sorts:"}
   ]},
-  {"section":"before-we-ship","headings":["0001: Search","Before we ship"],"items":[
+  {"section":"before-we-ship","headings":["0001: Search","Before we ship"],"nested_boxes":0,"items":[
     {"box":"ticked","number":1,"section":"before-we-ship","text":"The changelog has an entry"}
   ]}
 ]
@@ -149,6 +149,7 @@ fn one_section_is_listed_by_its_shortest_or_a_longer_reference(
             json!([{
                 "section": "release/filter",
                 "headings": ["Search", "Release", "Filter"],
+                "nested_boxes": 0,
                 "items": [{
                     "box": "unticked",
                     "number": 1,
@@ -169,6 +170,7 @@ fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError
         json!([{
             "section": "requirements/filter",
             "headings": ["Search", "Requirements", "Filter"],
+            "nested_boxes": 0,
             "items": [{
                 "box": null,
                 "number": 1,
@@ -182,6 +184,7 @@ fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError
         json!([{
             "section": "release",
             "headings": ["Search", "Release"],
+            "nested_boxes": 0,
             "items": []
         }])
     );

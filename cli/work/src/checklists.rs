@@ -28,12 +28,12 @@ const fn mark_of(state: BoxState) -> &'static str {
 
 fn starting_at(item: &ChecklistItem, start: usize) -> ChecklistItem {
     ChecklistItem {
-        text: item.text.clone(),
         tick_box: item.tick_box.map(|tick_box| TickBox {
             state_offset: tick_box.state_offset - item.span.start + start,
             ..tick_box
         }),
         span: start..start + item.span.len(),
+        ..item.clone()
     }
 }
 
@@ -155,8 +155,11 @@ pub enum ChecklistRefusal {
         reference: SectionReference,
         candidates: Vec<SectionCandidate>,
     },
+    /// `items` and `nested_boxes` are how many the section holds.
     NotFound {
         reference: ItemReference,
+        items: usize,
+        nested_boxes: usize,
     },
     Ambiguous {
         matching: String,
@@ -177,8 +180,10 @@ pub enum ChecklistRefusal {
     MovedAndMarked {
         item: NumberedItem,
     },
+    /// `nested_boxes` is how many the lists inside the item hold.
     NoBox {
         item: NumberedItem,
+        nested_boxes: usize,
     },
     MovedWithSameText {
         first: NumberedItem,
@@ -318,8 +323,10 @@ fn marks(
                     });
                 }
                 if item.state.is_none() {
-                    refusals
-                        .push(ChecklistRefusal::NoBox { item: item.clone() });
+                    refusals.push(ChecklistRefusal::NoBox {
+                        item: item.clone(),
+                        nested_boxes: source.edited_at(place).now.nested_boxes,
+                    });
                 }
             }
             Err(refusal) => refusals.push(refusal),
@@ -388,32 +395,37 @@ fn already_held(
     (!items.is_empty()).then_some(ChecklistRefusal::AlreadyHeld { items })
 }
 
-/// The index of the one item of a section that `reference` names. `items` are
-/// all of that section, which `section` names.
+/// The index of the one item of `section` that `reference` names.
 fn index_of(
-    items: &[&NumberedItem],
-    section: SectionName,
+    section: &EditedSection,
     reference: &ItemReference,
 ) -> Result<usize, ChecklistRefusal> {
+    let items: Vec<_> =
+        section.items.iter().map(|item| &item.before.item).collect();
+    let not_found = || ChecklistRefusal::NotFound {
+        reference: reference.clone(),
+        items: items.len(),
+        nested_boxes: section
+            .items
+            .iter()
+            .map(|item| item.now.nested_boxes)
+            .sum(),
+    };
     match &reference.item {
         ItemNaming::Number(number) => number
             .checked_sub(1)
             .filter(|index| *index < items.len())
-            .ok_or_else(|| ChecklistRefusal::NotFound {
-                reference: reference.clone(),
-            }),
+            .ok_or_else(not_found),
         ItemNaming::Matching(part) => {
             let part = plain_text(part);
             let candidates =
-                indices_where(items, |item| item.text.contains(&part));
+                indices_where(&items, |item| item.text.contains(&part));
             match candidates.as_slice() {
-                [] => Err(ChecklistRefusal::NotFound {
-                    reference: reference.clone(),
-                }),
+                [] => Err(not_found()),
                 [index] => Ok(*index),
                 several => Err(ChecklistRefusal::Ambiguous {
                     matching: part,
-                    candidates: chosen(items, several),
+                    candidates: chosen(&items, several),
                 }),
             }
         }
@@ -422,9 +434,9 @@ fn index_of(
             text,
             state,
         } => index_of_previewed(
-            items,
+            &items,
             NumberedItem {
-                section,
+                section: section.name.clone(),
                 number: *number,
                 text: plain_text(text),
                 state: *state,
@@ -585,14 +597,9 @@ impl EditedDocument {
         &self,
         reference: &ItemReference,
     ) -> Result<ItemPlace, ChecklistRefusal> {
-        let index = self.find(&reference.section)?;
-        let section = &self.sections[index];
-        let items: Vec<_> =
-            section.items.iter().map(|item| &item.before.item).collect();
-        Ok(ItemPlace {
-            section: index,
-            item: index_of(&items, section.name.clone(), reference)?,
-        })
+        let section = self.find(&reference.section)?;
+        let item = index_of(&self.sections[section], reference)?;
+        Ok(ItemPlace { section, item })
     }
 
     fn places(&self) -> impl Iterator<Item = ItemPlace> + '_ {
@@ -914,7 +921,6 @@ Outro
                 span: 0..0,
                 line: 1,
                 items: Vec::new(),
-                holds_a_box: false,
             }];
             let mut above: Vec<(usize, String)> = Vec::new();
             let mut start = 0;
@@ -932,7 +938,6 @@ Outro
                         span: start..end,
                         line: index + 1,
                         items: Vec::new(),
-                        holds_a_box: false,
                     });
                 } else if let Some(section) = sections.last_mut() {
                     section.span.end = end;
@@ -942,6 +947,8 @@ Outro
                         if let Some(last) = section.items.last_mut() {
                             last.text =
                                 plain_text(&format!("{} {line}", last.text));
+                            last.nested_boxes +=
+                                usize::from(line.starts_with("  - ["));
                             last.span.end = end;
                         }
                     }
@@ -967,6 +974,7 @@ Outro
                 state,
                 state_offset: start + 3,
             }),
+            nested_boxes: 0,
             span: start..end,
         }
     }
@@ -1156,7 +1164,9 @@ Outro
             assert_eq!(
                 tick(DOCUMENT, vec![matching(part)]),
                 Err(ChecklistRefusal::NotFound {
-                    reference: matching(part)
+                    reference: matching(part),
+                    items: 4,
+                    nested_boxes: 0,
                 })
             );
         }
@@ -1182,7 +1192,9 @@ Outro
             assert_eq!(
                 tick(DOCUMENT, vec![number(outside)]),
                 Err(ChecklistRefusal::NotFound {
-                    reference: number(outside)
+                    reference: number(outside),
+                    items: 4,
+                    nested_boxes: 0,
                 })
             );
         }
@@ -1311,6 +1323,7 @@ Outro
     fn an_item_without_a_box_is_neither_ticked_nor_unticked() {
         let refusal = Err(ChecklistRefusal::NoBox {
             item: numbered(3, "Has no box", None),
+            nested_boxes: 0,
         });
 
         assert_eq!(tick(DOCUMENT, vec![number(1), number(3)]), refusal);
@@ -1452,9 +1465,43 @@ Outro
         for reference in [number(3), matching("changelog"), matching("Above")] {
             assert_eq!(
                 tick(SECTIONS, vec![reference.clone()]),
-                Err(ChecklistRefusal::NotFound { reference })
+                Err(ChecklistRefusal::NotFound {
+                    reference,
+                    items: 2,
+                    nested_boxes: 0,
+                })
             );
         }
+    }
+
+    #[test]
+    fn a_refusal_says_that_boxes_stand_where_no_item_is_named() {
+        let document = "# Search\n- Group\n  - [ ] Child\n  - [x] Other\n\
+                        - [ ] a\n# Empty\n";
+
+        assert_eq!(
+            tick(document, vec![number(3)]),
+            Err(ChecklistRefusal::NotFound {
+                reference: number(3),
+                items: 2,
+                nested_boxes: 2,
+            })
+        );
+        assert_eq!(
+            tick(document, vec![within("empty", number(1))]),
+            Err(ChecklistRefusal::NotFound {
+                reference: within("empty", number(1)),
+                items: 0,
+                nested_boxes: 0,
+            })
+        );
+        assert!(matches!(
+            tick(document, vec![number(1)]),
+            Err(ChecklistRefusal::NoBox {
+                nested_boxes: 2,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1719,7 +1766,7 @@ Outro
     #[test]
     fn a_nested_box_may_come_or_go_with_the_item_around_it() {
         assert!(misreading(SECTIONS, |sections| {
-            sections[1].holds_a_box = !sections[1].holds_a_box;
+            sections[1].items[0].nested_boxes += 1;
         })
         .is_ok());
     }

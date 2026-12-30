@@ -27,6 +27,8 @@ pub struct TickBox {
 pub struct ChecklistItem {
     pub text: String,
     pub tick_box: Option<TickBox>,
+    /// How many boxes the lists inside it hold, at any depth.
+    pub nested_boxes: usize,
     pub span: Range<usize>,
 }
 
@@ -63,11 +65,21 @@ pub struct HeadedSection {
     /// The number of its first line in the file.
     pub line: usize,
     pub items: Vec<ChecklistItem>,
-    /// Whether any list of the section holds a box, nested lists included.
-    pub holds_a_box: bool,
 }
 
 impl HeadedSection {
+    #[must_use]
+    pub fn nested_boxes(&self) -> usize {
+        self.items.iter().map(|item| item.nested_boxes).sum()
+    }
+
+    /// Whether any list of the section holds a box, nested lists included.
+    #[must_use]
+    pub fn holds_a_box(&self) -> bool {
+        self.nested_boxes() > 0
+            || self.items.iter().any(|item| item.tick_box.is_some())
+    }
+
     /// `None` when its own heading has no name.
     fn full_reference(&self) -> Option<SectionReference> {
         name_of(self.headings.last()?)?;
@@ -165,7 +177,7 @@ impl Sections {
         self.0
             .iter()
             .enumerate()
-            .filter(|(_, section)| section.holds_a_box)
+            .filter(|(_, section)| section.holds_a_box())
     }
 
     /// The shortest reference that fits the section at `index` alone.
@@ -272,8 +284,16 @@ mod tests {
             headings: path.iter().map(|text| (*text).to_owned()).collect(),
             span: 0..0,
             line,
-            items: Vec::new(),
-            holds_a_box: true,
+            items: vec![item(None, 1)],
+        }
+    }
+
+    fn item(tick_box: Option<TickBox>, nested_boxes: usize) -> ChecklistItem {
+        ChecklistItem {
+            text: String::new(),
+            tick_box,
+            nested_boxes,
+            span: 0..0,
         }
     }
 
@@ -418,7 +438,7 @@ mod tests {
         .all()
         .to_vec();
         let with_every_box = references(&Sections::new(all.clone()));
-        all[0].holds_a_box = false;
+        all[0].items = vec![item(None, 0)];
 
         let with_one_box = Sections::new(all);
 

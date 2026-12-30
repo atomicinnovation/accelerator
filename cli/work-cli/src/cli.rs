@@ -46,9 +46,9 @@ pub enum Command {
     /// List the checklists of a work item as JSON: each section with check
     /// boxes, its reference and its items. Read-only.
     ///
-    /// Prints an array of `{"section": …, "headings": […], "items": […]}`
-    /// objects in the order of the file, and `[]` when no section has a check
-    /// box. A section is a heading, at any level, with the text under it up to
+    /// Prints an array of `{"section": …, "headings": […], "nested_boxes": …,
+    /// "items": […]}` objects in the order of the file, and `[]` when no
+    /// section has a check box. A section is a heading, at any level, with the text under it up to
     /// the next one. Nothing in a code fence, an HTML comment or a quotation
     /// counts.
     ///
@@ -60,9 +60,12 @@ pub enum Command {
     ///
     /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
     /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
-    /// without a box of its own. A box in a nested list is part of the item
-    /// around it and has no entry. `work update --checklists` takes these
-    /// objects as they are printed.
+    /// without a box of its own. `work update --checklists` takes these objects
+    /// as they are printed.
+    ///
+    /// A box in a nested list is part of the item around it and has no entry.
+    /// `nested_boxes` counts those of the section: look in the file for their
+    /// state, and change them there by hand.
     Checklists {
         /// The work-item file to read.
         path: PathBuf,

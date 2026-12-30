@@ -472,7 +472,7 @@ fn a_box_is_read_under_a_heading_of_any_level() -> Result<(), TestError> {
         let sections = sections_of(&document)?;
 
         assert_eq!(sections.len(), 1, "{document:?}");
-        assert!(sections[0].holds_a_box, "{document:?}");
+        assert!(sections[0].holds_a_box(), "{document:?}");
         assert_eq!(
             texts_and_boxes(&sections[0]),
             [("one".to_owned(), UNTICKED)]
@@ -552,8 +552,8 @@ fn a_list_above_the_first_heading_stands_in_a_section_without_one(
         texts_and_boxes(&sections[0]),
         [("one".to_owned(), UNTICKED)]
     );
-    assert!(sections[0].holds_a_box);
-    assert!(!sections[1].holds_a_box);
+    assert!(sections[0].holds_a_box());
+    assert!(!sections[1].holds_a_box());
     Ok(())
 }
 
@@ -579,11 +579,25 @@ fn a_box_counts_for_its_section_also_in_a_nested_list() -> Result<(), TestError>
         ("- one\n\n### Sub\n\n- [ ] two\n", false),
     ] {
         assert_eq!(
-            section_of(&item(section))?.holds_a_box,
+            section_of(&item(section))?.holds_a_box(),
             holds_a_box,
             "{section:?}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn an_item_counts_the_boxes_of_its_nested_lists() -> Result<(), TestError> {
+    let section = section_of(&item(
+        "- [ ] one\n- two\n  - [ ] a\n    1. [x] b\n\n  ```\n  - [ ] c\n  ```\n\n  \
+         > - [ ] d\n- [x] three\n  - [ ] e\n",
+    ))?;
+
+    let counts: Vec<_> =
+        section.items.iter().map(|item| item.nested_boxes).collect();
+    assert_eq!(counts, [0, 2, 1]);
+    assert_eq!(section.nested_boxes(), 3);
     Ok(())
 }
 

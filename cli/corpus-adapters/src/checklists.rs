@@ -60,12 +60,12 @@ struct Heading {
 struct Region {
     start: usize,
     items: Vec<TopLevelItem>,
-    holds_a_box: bool,
 }
 
 struct TopLevelItem {
     range: Range<usize>,
     tick_box: Option<(BoxState, Range<usize>)>,
+    nested_boxes: usize,
     first_nested_block: Option<usize>,
 }
 
@@ -120,6 +120,7 @@ impl Outline {
                 self.region().items.push(TopLevelItem {
                     range: line_start(document, range.start)..range.end,
                     tick_box: None,
+                    nested_boxes: 0,
                     first_nested_block: None,
                 });
             }
@@ -207,10 +208,13 @@ impl Region {
         ticked: bool,
         range: Range<usize>,
     ) {
-        if open.contains(&MarkdownTag::BlockQuote) {
+        let Some(item) = self
+            .items
+            .last_mut()
+            .filter(|_| !open.contains(&MarkdownTag::BlockQuote))
+        else {
             return;
-        }
-        self.holds_a_box = true;
+        };
         let is_the_items_own = matches!(
             open,
             [MarkdownTag::List(_), MarkdownTag::Item]
@@ -220,13 +224,15 @@ impl Region {
                     MarkdownTag::Paragraph
                 ]
         );
-        if let Some(item) = self.items.last_mut().filter(|_| is_the_items_own) {
+        if is_the_items_own {
             let state = if ticked {
                 BoxState::Ticked
             } else {
                 BoxState::Unticked
             };
             item.tick_box = Some((state, range));
+        } else {
+            item.nested_boxes += 1;
         }
     }
 
@@ -241,7 +247,6 @@ impl Region {
             span: self.start..end,
             line: document[..self.start].matches('\n').count() + 1,
             items: self.items.iter().map(|item| item.read(document)).collect(),
-            holds_a_box: self.holds_a_box,
         }
     }
 }
@@ -265,6 +270,7 @@ impl TopLevelItem {
                 state: *state,
                 state_offset: range.end - 2,
             }),
+            nested_boxes: self.nested_boxes,
             span,
         }
     }
