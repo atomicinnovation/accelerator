@@ -1,7 +1,549 @@
-//! The check boxes of a document under `meta/`.
+//! The checklists of a document under `meta/`: its sections, how one is
+//! named, and the check boxes in it.
+
+use std::fmt;
+use std::ops::Range;
+use std::str::FromStr;
+
+const APOSTROPHES: [char; 2] = ['\'', '’'];
+const COMBINING_ACCENTS: std::ops::RangeInclusive<char> = '\u{300}'..='\u{36f}';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoxState {
     Ticked,
     Unticked,
+}
+
+/// `state_offset` is the place of the mark, which is one byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TickBox {
+    pub state: BoxState,
+    pub state_offset: usize,
+}
+
+/// `span` covers whole lines and leaves out the blank lines that follow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecklistItem {
+    pub text: String,
+    pub tick_box: Option<TickBox>,
+    pub span: Range<usize>,
+}
+
+/// The form in which texts are shown and compared: every run of spaces, tabs
+/// and line breaks is one space, with none at the ends. A non-breaking space
+/// is part of the text.
+#[must_use]
+pub fn plain_text(text: &str) -> String {
+    text.split([' ', '\t', '\r', '\n'])
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A heading and the text below it up to the next one, or the text above the
+/// first heading, which has no `headings`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadedSection {
+    /// From the outermost to its own.
+    pub headings: Vec<String>,
+    pub span: Range<usize>,
+    pub items: Vec<ChecklistItem>,
+    /// Whether any list of the section holds a box, nested lists included.
+    pub holds_a_box: bool,
+}
+
+impl HeadedSection {
+    /// `None` when its own heading has no name.
+    fn full_reference(&self) -> Option<SectionReference> {
+        name_of(self.headings.last()?)?;
+        let names = self.headings.iter().filter_map(|text| name_of(text));
+        Some(SectionReference(names.collect()))
+    }
+}
+
+/// A heading in kebab case. `None` when it holds no letter and no digit.
+fn name_of(heading: &str) -> Option<String> {
+    let kept = heading.to_lowercase().replace(APOSTROPHES, "");
+    let name = kept
+        .split(|character| !stays_in_a_name(character))
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    name.contains(char::is_alphanumeric).then_some(name)
+}
+
+fn stays_in_a_name(character: char) -> bool {
+    character.is_alphanumeric() || COMBINING_ACCENTS.contains(&character)
+}
+
+/// The names of a section's heading and of as many of those above it as are
+/// given, outermost first. Written with a `/` between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SectionReference(Vec<String>);
+
+impl SectionReference {
+    /// Whether every section that `longer` fits, this one fits too.
+    #[must_use]
+    pub fn is_end_of(&self, longer: &Self) -> bool {
+        longer.0.ends_with(&self.0)
+    }
+
+    fn ends(&self) -> impl Iterator<Item = Self> + '_ {
+        (0..self.0.len())
+            .rev()
+            .map(|start| Self(self.0[start..].to_vec()))
+    }
+}
+
+impl fmt::Display for SectionReference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0.join("/"))
+    }
+}
+
+/// A text with nothing before, after or between its slashes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EmptyReferencePart;
+
+impl FromStr for SectionReference {
+    type Err = EmptyReferencePart;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let names: Vec<String> = text.split('/').map(str::to_owned).collect();
+        if names.iter().any(String::is_empty) {
+            return Err(EmptyReferencePart);
+        }
+        Ok(Self(names))
+    }
+}
+
+/// `reference` is the full one, up to the outermost heading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SectionCandidate {
+    pub reference: SectionReference,
+    pub starts_at: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SectionProblem {
+    NotFound { known: Vec<SectionReference> },
+    Ambiguous { candidates: Vec<SectionCandidate> },
+}
+
+/// Every section of a document, in its order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sections(Vec<HeadedSection>);
+
+impl Sections {
+    #[must_use]
+    pub const fn new(sections: Vec<HeadedSection>) -> Self {
+        Self(sections)
+    }
+
+    #[must_use]
+    pub fn all(&self) -> &[HeadedSection] {
+        &self.0
+    }
+
+    /// The sections with a box, each with its index in [`all`](Self::all).
+    pub fn checklists(&self) -> impl Iterator<Item = (usize, &HeadedSection)> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter(|(_, section)| section.holds_a_box)
+    }
+
+    /// The shortest reference that fits the section at `index` alone.
+    #[must_use]
+    pub fn reference_of(&self, index: usize) -> Option<SectionReference> {
+        let full = self.0.get(index)?.full_reference()?;
+        let shortest = full
+            .ends()
+            .find(|reference| self.fitted_by(reference).len() == 1);
+        shortest
+    }
+
+    /// The shortest reference of each section that has one.
+    #[must_use]
+    pub fn references(&self) -> Vec<SectionReference> {
+        (0..self.0.len())
+            .filter_map(|index| self.reference_of(index))
+            .collect()
+    }
+
+    /// The index of the one section that `reference` fits.
+    ///
+    /// # Errors
+    ///
+    /// A [`SectionProblem`] when it fits none, or several.
+    pub fn find(
+        &self,
+        reference: &SectionReference,
+    ) -> Result<usize, SectionProblem> {
+        let fitted = self.fitted_by(reference);
+        match fitted.as_slice() {
+            [] => Err(SectionProblem::NotFound {
+                known: self.references(),
+            }),
+            [(index, _)] => Ok(*index),
+            _ => Err(SectionProblem::Ambiguous {
+                candidates: fitted
+                    .into_iter()
+                    .map(|(_, candidate)| candidate)
+                    .collect(),
+            }),
+        }
+    }
+
+    fn fitted_by(
+        &self,
+        reference: &SectionReference,
+    ) -> Vec<(usize, SectionCandidate)> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter_map(|(index, section)| {
+                let full = section.full_reference()?;
+                reference.is_end_of(&full).then(|| {
+                    let candidate = SectionCandidate {
+                        reference: full,
+                        starts_at: section.span.start,
+                    };
+                    (index, candidate)
+                })
+            })
+            .collect()
+    }
+}
+
+/// The frontmatter of a document opens and never closes, so nothing says
+/// where its body starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnclosedFrontmatter;
+
+pub trait SectionReader {
+    /// The sections, with every offset counted in bytes from the start of
+    /// `document`.
+    ///
+    /// # Errors
+    ///
+    /// [`UnclosedFrontmatter`] when the frontmatter never closes.
+    fn read(&self, document: &str) -> Result<Sections, UnclosedFrontmatter>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NO_REFERENCE: Option<&str> = None;
+
+    /// One section for each path of headings, a box in every one.
+    fn sections(paths: &[&[&str]]) -> Sections {
+        Sections::new(
+            paths
+                .iter()
+                .enumerate()
+                .map(|(index, path)| section(path, index * 10))
+                .collect(),
+        )
+    }
+
+    fn section(path: &[&str], starts_at: usize) -> HeadedSection {
+        HeadedSection {
+            headings: path.iter().map(|text| (*text).to_owned()).collect(),
+            span: starts_at..starts_at + 10,
+            items: Vec::new(),
+            holds_a_box: true,
+        }
+    }
+
+    fn references(sections: &Sections) -> Vec<Option<String>> {
+        (0..sections.all().len())
+            .map(|index| {
+                sections
+                    .reference_of(index)
+                    .map(|reference| reference.to_string())
+            })
+            .collect()
+    }
+
+    fn assert_references(paths: &[&[&str]], expected: &[Option<&str>]) {
+        let sections = sections(paths);
+
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|reference| reference.map(str::to_owned))
+            .collect();
+        assert_eq!(references(&sections), expected, "{paths:?}");
+        for (index, reference) in expected.iter().enumerate() {
+            if let Some(reference) = reference {
+                assert_eq!(find(&sections, reference), Ok(index));
+            }
+        }
+    }
+
+    fn find(
+        sections: &Sections,
+        reference: &str,
+    ) -> Result<usize, SectionProblem> {
+        sections.find(&SectionReference(
+            reference.split('/').map(str::to_owned).collect(),
+        ))
+    }
+
+    fn candidate(reference: &str, starts_at: usize) -> SectionCandidate {
+        SectionCandidate {
+            reference: SectionReference(
+                reference.split('/').map(str::to_owned).collect(),
+            ),
+            starts_at,
+        }
+    }
+
+    #[test]
+    fn a_heading_is_named_in_kebab_case() {
+        for (heading, name) in [
+            ("Acceptance Criteria", "acceptance-criteria"),
+            (
+                "config set and the store crate",
+                "config-set-and-the-store-crate",
+            ),
+            ("End-to-end proof (ADR-0045)", "end-to-end-proof-adr-0045"),
+            ("The calibration's outcome", "the-calibrations-outcome"),
+            ("The calibration’s outcome", "the-calibrations-outcome"),
+            (
+                "Agent invocation (0115 / 0116)",
+                "agent-invocation-0115-0116",
+            ),
+            ("List view + sort", "list-view-sort"),
+            ("2. Parity", "2-parity"),
+            ("last_updated", "last-updated"),
+            ("  -- Edges! --  ", "edges"),
+            ("42", "42"),
+            ("Null", "null"),
+        ] {
+            assert_references(&[&[heading]], &[Some(name)]);
+        }
+    }
+
+    #[test]
+    fn letters_of_every_script_stay_in_a_name() {
+        for (heading, name) in [
+            ("Critères d'acceptation", "critères-dacceptation"),
+            (
+                "Crite\u{300}res d'acceptation",
+                "crite\u{300}res-dacceptation",
+            ),
+            ("Κριτήρια αποδοχής", "κριτήρια-αποδοχής"),
+            ("受け入れ基準", "受け入れ基準"),
+            ("معايير القبول", "معايير-القبول"),
+            ("ÜBERGABE", "übergabe"),
+        ] {
+            assert_references(&[&[heading]], &[Some(name)]);
+        }
+    }
+
+    #[test]
+    fn a_heading_without_a_letter_or_a_digit_has_no_name() {
+        for heading in ["???", "🎉", "", "—", "'", "\u{301}"] {
+            assert_references(&[&[heading]], &[NO_REFERENCE]);
+        }
+    }
+
+    #[test]
+    fn the_text_above_the_first_heading_has_no_reference() {
+        assert_references(&[&[], &["Title"]], &[NO_REFERENCE, Some("title")]);
+    }
+
+    #[test]
+    fn a_name_used_once_is_the_whole_reference() {
+        assert_references(
+            &[
+                &["Title"],
+                &["Title", "Release"],
+                &["Title", "Release", "Before merge"],
+            ],
+            &[Some("title"), Some("release"), Some("before-merge")],
+        );
+    }
+
+    #[test]
+    fn a_name_used_twice_takes_its_parents_in_front() {
+        assert_references(
+            &[
+                &["Title", "Requirements", "Filter"],
+                &["Title", "Criteria", "Filter"],
+            ],
+            &[Some("requirements/filter"), Some("criteria/filter")],
+        );
+    }
+
+    #[test]
+    fn as_many_parents_are_taken_as_tell_the_sections_apart() {
+        assert_references(
+            &[
+                &["Title", "Web", "Search", "Filter"],
+                &["Title", "Mobile", "Search", "Filter"],
+            ],
+            &[Some("web/search/filter"), Some("mobile/search/filter")],
+        );
+    }
+
+    #[test]
+    fn a_name_of_a_section_without_a_box_counts() {
+        let mut all = sections(&[
+            &["Title", "Requirements", "Filter"],
+            &["Title", "Criteria", "Filter"],
+        ])
+        .all()
+        .to_vec();
+        let with_every_box = references(&Sections::new(all.clone()));
+        all[0].holds_a_box = false;
+
+        let with_one_box = Sections::new(all);
+
+        assert_eq!(references(&with_one_box), with_every_box);
+        let listed: Vec<_> = with_one_box
+            .checklists()
+            .map(|(index, _)| with_one_box.reference_of(index))
+            .collect();
+        assert_eq!(
+            listed,
+            [Some(SectionReference(vec![
+                "criteria".to_owned(),
+                "filter".to_owned()
+            ]))]
+        );
+    }
+
+    #[test]
+    fn sections_with_equal_paths_have_no_reference() {
+        let paths: &[&[&str]] =
+            &[&["Title", "Parity"], &["Title", "Parity"], &["Title"]];
+        assert_references(paths, &[NO_REFERENCE, NO_REFERENCE, Some("title")]);
+
+        assert_eq!(
+            find(&sections(paths), "title/parity"),
+            Err(SectionProblem::Ambiguous {
+                candidates: vec![
+                    candidate("title/parity", 0),
+                    candidate("title/parity", 10),
+                ]
+            })
+        );
+    }
+
+    #[test]
+    fn a_path_that_ends_another_has_no_reference() {
+        let paths: &[&[&str]] = &[&["Parity"], &["Release", "Parity"]];
+        assert_references(paths, &[NO_REFERENCE, Some("release/parity")]);
+
+        assert_eq!(
+            find(&sections(paths), "parity"),
+            Err(SectionProblem::Ambiguous {
+                candidates: vec![
+                    candidate("parity", 0),
+                    candidate("release/parity", 10),
+                ]
+            })
+        );
+    }
+
+    #[test]
+    fn a_longer_reference_than_needed_is_found() {
+        let sections = sections(&[&["Title"], &["Title", "Release", "Parity"]]);
+
+        for reference in ["parity", "release/parity", "title/release/parity"] {
+            assert_eq!(find(&sections, reference), Ok(1), "{reference}");
+        }
+    }
+
+    #[test]
+    fn an_unnamed_heading_is_left_out_of_the_references_below_it() {
+        assert_references(
+            &[
+                &["Release", "???"],
+                &["Release", "???", "Parity"],
+                &["Web", "Parity"],
+                &["Release"],
+            ],
+            &[
+                NO_REFERENCE,
+                Some("release/parity"),
+                Some("web/parity"),
+                Some("release"),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_reference_that_fits_nothing_is_met_with_those_that_do() {
+        let sections = sections(&[
+            &["Title"],
+            &["Title", "One", "Same"],
+            &["Title", "???"],
+            &["Title", "Two", "Same"],
+        ]);
+
+        for reference in [
+            "Title",
+            "one",
+            "title/same",
+            "same/one",
+            "titl",
+            "null",
+            "other/title",
+        ] {
+            assert_eq!(
+                find(&sections, reference),
+                Err(SectionProblem::NotFound {
+                    known: ["title", "one/same", "two/same"]
+                        .iter()
+                        .map(|known| candidate(known, 0).reference)
+                        .collect()
+                }),
+                "{reference}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_document_without_a_heading_knows_no_reference() {
+        assert_eq!(
+            find(&sections(&[]), "title"),
+            Err(SectionProblem::NotFound { known: Vec::new() })
+        );
+        assert_eq!(sections(&[]).reference_of(0), None);
+    }
+
+    #[test]
+    fn a_reference_is_read_as_it_is_written() {
+        for text in ["parity", "release/parity", "Not a name", "κριτήρια"]
+        {
+            let read = text.parse::<SectionReference>();
+
+            assert_eq!(
+                read.map(|reference| reference.to_string()),
+                Ok(text.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn a_reference_has_no_empty_part() {
+        for text in ["", "/", "/parity", "release/", "release//parity"] {
+            assert_eq!(
+                text.parse::<SectionReference>(),
+                Err(EmptyReferencePart),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_is_one_line_with_single_spaces() {
+        assert_eq!(plain_text(" a \t b\r\n  c\n"), "a b c");
+        assert_eq!(plain_text("a\u{a0}\u{a0}b"), "a\u{a0}\u{a0}b");
+        assert_eq!(plain_text(" \n"), "");
+    }
 }

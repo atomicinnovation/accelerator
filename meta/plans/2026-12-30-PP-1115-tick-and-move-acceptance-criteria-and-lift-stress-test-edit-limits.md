@@ -2203,3 +2203,64 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the code blocks above show the first names.
 - **Enforced at**: `cli/work/src/criteria.rs` — `pub struct BoxChanges {`
 - **Pinned by**: `cli/work/tests/fixtures/public-api.txt`
+
+### D34: Speak of sections, checklists and checklist items
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: "checkbox", "task" or "criterion" for the item
+- **Why**: an item can lack a box, a task is a kind of work item, and criteria
+  are one template's word.
+- **Cost**: until the old command goes, two sets of words stand side by side.
+- **Enforced at**: `cli/corpus/src/checklists.rs` — `pub struct ChecklistItem {`
+- **Pinned by**: `cli/corpus/tests/fixtures/public-api.txt`
+
+### D35: Count every heading when a reference is made
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count only the sections that have a box
+- **Why**: a first box added elsewhere would then change a reference, and an
+  empty target section could not be named.
+- **Cost**: a parent's name in front where a section without a box has the same
+  name.
+- **Enforced at**: `cli/corpus/src/checklists.rs` — `fn fitted_by(`
+- **Pinned by**: `cli/corpus/src/checklists.rs::a_name_of_a_section_without_a_box_counts`
+
+### D36: Refuse a section that no reference names alone, and never number it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: add a number, as `parity-2`
+- **Why**: a number would change its meaning when a section is added above, and
+  can be the name of another heading.
+- **Cost**: the user renames a heading before the section can be changed.
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `.find(|reference| self.fitted_by(reference).len() == 1);`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::sections_with_equal_paths_have_no_reference`
+  - `cli/corpus/src/checklists.rs::a_path_that_ends_another_has_no_reference`
+
+### D37: Keep the letters of every script in a name
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ASCII only, as the slugs of file names and anchors
+- **Why**: a Greek or Japanese heading would have no name.
+- **Cost**: a vowel sign that is not a letter to the standard library becomes a
+  hyphen, and a composed accent and a combining one give two names.
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `character.is_alphanumeric() || COMBINING_ACCENTS.contains(&character)`
+- **Pinned by**: `cli/corpus/src/checklists.rs::letters_of_every_script_stay_in_a_name`
+
+### D38: Give a heading without a letter or a digit no name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: accept whatever is left, as the plan's rule words it
+- **Why**: a combining accent alone stays by that rule. It would be a name that
+  nobody can see or type.
+- **Cost**: none known.
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `name.contains(char::is_alphanumeric).then_some(name)`
+- **Pinned by**: `cli/corpus/src/checklists.rs::a_heading_without_a_letter_or_a_digit_has_no_name`

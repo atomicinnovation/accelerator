@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
+use corpus::checklists::plain_text;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoxState {
     Ticked,
@@ -50,7 +52,7 @@ impl Criterion {
     fn is_read_as(&self, expected: &Self) -> bool {
         self.span == expected.span
             && self.tick_box == expected.tick_box
-            && normalised(&self.text) == normalised(&expected.text)
+            && plain_text(&self.text) == plain_text(&expected.text)
     }
 }
 
@@ -68,20 +70,11 @@ impl CriteriaSection {
             .enumerate()
             .map(|(index, criterion)| NumberedCriterion {
                 number: index + 1,
-                text: normalised(&criterion.text),
+                text: plain_text(&criterion.text),
                 state: criterion.tick_box.map(|tick_box| tick_box.state),
             })
             .collect()
     }
-}
-
-/// Each run of spaces, tabs and line breaks read as one space, and none at
-/// either end. A non-breaking space is part of the text.
-fn normalised(text: &str) -> String {
-    text.split([' ', '\t', '\r', '\n'])
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 pub trait CriteriaReader {
@@ -389,7 +382,7 @@ fn resolve(
                 reference: reference.clone(),
             }),
         CriterionReference::Matching(part) => {
-            let part = normalised(part);
+            let part = plain_text(part);
             let candidates = indices_where(criteria, |criterion| {
                 criterion.text.contains(&part)
             });
@@ -415,7 +408,7 @@ fn resolve(
             criteria,
             NumberedCriterion {
                 number: *number,
-                text: normalised(text),
+                text: plain_text(text),
                 state: *state,
             },
         ),
