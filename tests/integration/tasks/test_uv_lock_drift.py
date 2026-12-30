@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -8,8 +9,7 @@ from invoke import Config, Context, Exit
 from tasks.lint import uv_lock
 from tasks.shared.sources import repo_root
 
-DECLARED_SEMVER = '"semver>=3.1.3,<4"'
-TIGHTENED_SEMVER = '"semver>=3.1.3,<3.2"'
+DECLARED_SEMVER = re.compile(r'"(?P<requirement>semver\s*[<>=][^"]*)"')
 
 
 @pytest.fixture
@@ -26,11 +26,13 @@ def context() -> Context:
     return Context(Config(overrides={"run": {"in_stream": False}}))
 
 
-def _tighten_a_ceiling_without_relocking(project: Path) -> None:
+def _exclude_an_unlocked_version_without_relocking(project: Path) -> None:
     manifest = project / "pyproject.toml"
-    declared = manifest.read_text()
-    assert declared.count(DECLARED_SEMVER) == 1
-    manifest.write_text(declared.replace(DECLARED_SEMVER, TIGHTENED_SEMVER))
+    drifted, declarations = DECLARED_SEMVER.subn(
+        r'"\g<requirement>,!=0.0.1"', manifest.read_text()
+    )
+    assert declarations == 1
+    manifest.write_text(drifted)
 
 
 def test_a_lock_that_matches_the_manifest_passes(project, context):
@@ -43,7 +45,7 @@ def test_a_manifest_edited_without_a_relock_fails(
 ):
     if frozen is not None:
         monkeypatch.setenv("UV_FROZEN", frozen)
-    _tighten_a_ceiling_without_relocking(project)
+    _exclude_an_unlocked_version_without_relocking(project)
     drifted_lock = (project / "uv.lock").read_bytes()
 
     with pytest.raises(Exit):
@@ -54,6 +56,6 @@ def test_a_manifest_edited_without_a_relock_fails(
 
 
 def test_relocking_a_drifted_project_passes(project, context):
-    _tighten_a_ceiling_without_relocking(project)
+    _exclude_an_unlocked_version_without_relocking(project)
     subprocess.run(["uv", "lock"], cwd=project, check=True)
     uv_lock.check(context)

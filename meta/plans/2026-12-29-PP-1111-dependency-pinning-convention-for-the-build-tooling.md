@@ -886,3 +886,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the first pin that does will have to change the test.
 - **Enforced at**: `tests/unit/tasks/manifest_comments.py` — `return check in declared_tasks or _is_a_test_file(check, repository)`
 - **Pinned by**: `tests/unit/tasks/test_manifest_comments.py::test_a_comment_without_a_real_check_and_a_reason_is_refused`
+
+### D9: Drift the scratch manifest by excluding a version nobody locks
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: tighten the ceiling of a requirement written in the test,
+  as the drift test first did
+- **Why**: the live requirement changes with every update, so a copy of it in
+  a test fails the first `semver` update. An added `!=0.0.1` changes any
+  requirement and moves no locked version.
+- **Cost**: none known.
+- **Enforced at**: `tests/integration/tasks/test_uv_lock_drift.py` — `r'"\g<requirement>,!=0.0.1"', manifest.read_text()`
+- **Pinned by**: `tests/integration/tasks/test_uv_lock_drift.py::test_relocking_a_drifted_project_passes`
