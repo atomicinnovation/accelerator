@@ -1042,6 +1042,26 @@ def _pass_line(asset: str, triple: str) -> str:
     return f"test-loopback scan: {asset} ({triple}) carries no marker"
 
 
+_MARKER = b"\0ACCELERATOR_ANY_TEST_LOOPBACK_MARKER\0"
+
+
+def _write_release_binary(
+    target: Path, triple: str, name: str, *, contents: bytes = b""
+) -> None:
+    magic = b"\xcf\xfa\xed\xfe" if "darwin" in triple else b"\x7fELF"
+    binary = target / triple / "release" / name
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(magic + contents)
+
+
+@pytest.fixture
+def staging(monkeypatch, tmp_path) -> Path:
+    directory = tmp_path / "staging"
+    monkeypatch.setattr(tb, "raise_descriptor_limit", lambda: None)
+    monkeypatch.setattr(tb, "RELEASE_STAGING", directory)
+    return directory
+
+
 class TestScanningReleaseBinaries:
     def test_the_cli_cross_compile_names_each_binary_before_staging_it(
         self, cargo, staging_nothing, monkeypatch
@@ -1073,6 +1093,25 @@ class TestScanningReleaseBinaries:
 
         assert not any("linux" in asset for asset in staged)
         assert "linux" not in capsys.readouterr().out
+
+    def test_the_cli_cross_compile_refuses_a_marked_binary_by_its_staged_name(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        target = tmp_path / "target"
+        monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+        for name in tb._CLI_RELEASE_BINARIES:
+            _write_release_binary(target, triple, name)
+        _write_release_binary(
+            target, triple, "accelerator-linear", contents=_MARKER
+        )
+        refused = f"accelerator-linear-{platform}"
+
+        with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
+            tb.cli_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
 
 
 _CANARY_TRIPLE = "aarch64-apple-darwin"

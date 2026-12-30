@@ -384,7 +384,10 @@ def _assert_no_test_loopback(src: Path) -> None:
 
 
 def _stage_release_binary(built: Path, asset: Path, triple: str) -> None:
-    _assert_no_test_loopback(built)
+    try:
+        _assert_no_test_loopback(built)
+    except RuntimeError as refusal:
+        raise RuntimeError(f"{asset.name}: {refusal}") from refusal
     print(
         f"test-loopback scan: {asset.name} ({triple}) carries no marker",
         flush=True,
