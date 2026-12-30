@@ -11,12 +11,12 @@ target: "work-item:PP-1084"
 relates_to: ["work-item-review:draft-gkyqkm-macos-http-clients-resolve-hosts-through-the-system-resolver-review-1"]
 work_item_id: "PP-1084"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-30T02:16:56+00:00"
+last_updated: "2026-12-30T02:18:44+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -771,3 +771,54 @@ The two designs are gone and one major finding remains in each of clarity and
 testability, both about the guard. A fixture check with clippy settles them:
 its method and type bans together flag every rejected form, so the guard can
 stay in this item without a condition. Another pass is needed after the fixes.
+
+## Re-Review (Pass 3) — 2026-12-30
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Clarity**: "decorates" option against the guard's ban — Resolved: the
+  policy hands out the builder
+- 🟡 **Testability**: deferring the guard removes the proof for all six
+  clients — Resolved: the guard stays, and a separate criterion covers the six
+- 🔵 **Clarity, Scope**: guard conditional on a planning result — Resolved: a
+  fixture check settled the mechanism
+- 🔵 **Clarity**: "every reqwest client", and who "the user" is — Resolved
+- 🔵 **Clarity, Completeness**: `last_updated` predates the body — Still
+  present: it changes with the status, through `/update-work-item`
+- 🔵 **Completeness**: probes without a source — Resolved: the Technical Notes
+  say how they were run
+- 🔵 **Dependency**: early checks and follow-on work — Resolved
+- 🔵 **Scope**: delivery sequence — Resolved. Crate name and parent epic: kept
+- 🔵 **Testability**: vacuous passes, runner for the denied-socket test, both
+  client kinds, the single exemption — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Testability**: No criterion checks that the real daemon reports absent
+  names and families
+- 🔵 **Testability**: The no-fallback check can pass with a fallback; no
+  fixture for `default()` on the policy's own client name; one-off checks name
+  no evidence; no alternative if hickory logs no event; split DNS is claimed
+  and not verified; no criterion for "no new dependency"
+- 🔵 **Clarity**: The policy's definition omits the client type name; "exactly
+  one place" has two readings; the absent daemon and the first criterion's
+  fallback name are not covered where they are referred to; "shutdown risk"
+  and the daemon's name are not introduced
+- 🔵 **Completeness**: The `default()` question is missing from the Open
+  Questions
+- 🔵 **Dependency**: `sandbox-exec` is not listed; the zoned-only network's
+  availability is unknown; users affected by the search-domain change are not
+  named
+- 🔵 **Scope**: The guard could be delivered separately; kind and parent
+  (suggestions)
+
+### Assessment
+
+One major finding is below the threshold of two, so the item is acceptable. The
+major finding is worth fixing all the same: an implementation that left out the
+flag for negative answers would pass every criterion and fail for every
+IPv4-only host. It and the minor findings were addressed after this pass,
+except the guard's separate delivery, the kind and the parent, which stay as
+they are. Those last edits have not had a further pass.
