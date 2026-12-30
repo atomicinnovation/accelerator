@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1081"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/378"
 pr_number: 378
 tags: ["cli", "dns", "macos", "http"]
-revision: "b9c14caea65e2360622e6263f210d44e9d7b46dc"
+revision: "432f13d425177ba5cd3acd8aa74a6369525bd052"
 repository: "accelerator"
-last_updated: "2026-12-30T03:39:31+00:00"
+last_updated: "2026-12-30T04:05:16+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -50,17 +50,20 @@ runner's configuration stays as it is and no retries are added.
 - **Test helpers** (`cli/http-test-support/src/system_dns.rs`, macOS only):
   - `system_lookup` asks the system for a name through `/usr/bin/dns-sd` and
     reports each address family as addresses, "no such record" or silence, or
-    the whole lookup as refused.
+    the whole lookup as refused. Silence counts only when a control lookup of a
+    `.invalid` name, over the same wait, was answered.
   - `RegisteredHost` registers a unique `.local` name, on this machine only,
-    until it is dropped.
+    until it is dropped. If the name is not answered within 10 s, it fails with
+    the last lookup and what the registering `dns-sd` printed.
   - `denied_the_daemon` runs a program under a `sandbox-exec` profile that
     blocks only the DNS daemon's socket.
-- **Tests** (`cli/http-test-support/tests/system_dns.rs`, macOS only): eight
+- **Tests** (`cli/http-test-support/tests/system_dns.rs`, macOS only): nine
   tests against the real daemon. Besides the two checks above, they cover the
   answers the later phases rely on: an unregistered `.local` name is met with
   silence, a nonexistent name elsewhere gets "no such record", and a name with
-  only an IPv4 address gets silence for IPv6. Seven unit tests cover how
-  `dns-sd` output is read.
+  only an IPv4 address gets silence for IPv6. Nine unit tests cover how `dns-sd`
+  output is read, a lookup that never asks the daemon, and the pause between
+  refused lookups.
 - **`cli/.config/nextest.toml`**: nextest ends any test in the `system_dns`
   binary after 60 s, because a call into the daemon can block where the test
   cannot interrupt it.
@@ -80,22 +83,25 @@ runner's configuration stays as it is and no retries are added.
 
 ## Testing
 
-Run on a Mac, on this branch rebased onto `main`:
+Run on a Mac, after the changes from the first review:
 
 - [x] `mise run fix` exits 0 and changes nothing
 - [x] `mise run check` exits 0
-- [x] `mise run test:unit:cli --filter 'package(http-test-support)'`: 35 passed,
-  none skipped
+- [x] `mise run test:unit:cli --filter 'package(http-test-support)'`: 38 passed,
+  none skipped, five times in a row
 - [ ] Both checks pass in the `test-unit` job on `macos-latest`, on two runs
 
-The full `mise run` was not repeated after the rebase. The plan records it as
-passing before that.
+The full `mise run` was not repeated after the rebase or the review changes. The
+plan records it as passing before them.
 
 ## Notes for Reviewers
 
 - **Failing instead of passing by accident**: the tests assert silence, so
-  `system_lookup` panics on any `dns-sd` answer it cannot read. The sandbox test
-  first makes the same lookup without the sandbox, as a control.
+  `system_lookup` panics on any `dns-sd` answer it cannot read, and on silence
+  when its control lookup was not answered. The sandbox test first makes the
+  same lookup without the sandbox, as a control.
+- **What the control cannot show**: it runs in a second `dns-sd`. If only the
+  first one stalls, the lookup still reads as silence.
 - **Sandbox skips**: `sandbox-exec` does not work inside another sandbox. The
   helper then skips on a developer's machine, printing the reason, and panics
   when `CI` is set.
