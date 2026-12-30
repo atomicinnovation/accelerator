@@ -106,10 +106,11 @@ is never a heading or a criterion.
   - `last_updated` and `last_updated_by` do not change, as they do not for the
     field changes of `accelerator work update` today;
   - the operations of one request on one item, field changes included, are
-    applied together or not at all, and a move changes both items or neither. A
-    process stopped between the two writes of a move, and a failed write that
-    cannot be undone, are the exceptions: they can leave the criterion in both
-    items, and the command never removes it from both. In the second case the
+    applied together or not at all, and a move changes both items or neither.
+    The exceptions are a process stopped between the two writes of a move, a
+    failed write that cannot be undone, and another program that changes the
+    follow-up between the two writes. They can leave the criterion in both
+    items, and the command never removes it from both. In the last two cases the
     command says so and names the files.
 - The skill passes the command the text and box it previewed for each criterion.
   At the write, the criterion with that text is the one changed, whatever its
@@ -123,9 +124,11 @@ is never a heading or a criterion.
   request both moves a criterion and ticks or unticks it, even when the tick
   would be a no-op; one request both ticks and unticks a criterion; two moved
   criteria have the same text; the criteria would not read back as expected
-  after the change; the follow-up is the source itself, does not exist or
-  has no frontmatter, has no Acceptance Criteria section, or already holds a
-  criterion with the same text, whatever its box.
+  after the change; an item is named by a symbolic link to its file, which a
+  write would replace, while a link to its directory is followed; the follow-up
+  is the source itself, does not exist or has no frontmatter, has no Acceptance
+  Criteria section, or already holds a criterion with the same text, whatever
+  its box.
 - The follow-up must already exist, as a tracker-keyed item or a draft. Creating
   it stays with `/refine-work-item` and `/create-work-item`.
 
@@ -236,12 +239,12 @@ the named tests.
   passed as previewed; a move and a tick, or a tick and an untick, of one
   criterion in one request; two moved criteria with the same text; a follow-up
   that is the source, under any spelling of its path, does not exist or already
-  holds the same text; a moved criterion that would read as nested in the one
-  before it), when the operation is attempted, then the command exits non-zero
-  with a message naming the item and the cause, and no file is changed; and
-  given a change to another section, or a criterion added above the previewed
-  one, since the preview, then the operation succeeds on the previewed
-  criterion.
+  holds the same text; an item named by a symbolic link to its file; a moved
+  criterion that would read as nested in the one before it), when the operation
+  is attempted, then the command exits non-zero with a message naming the item
+  and the cause, and no file is changed; and given a change to another section,
+  or a criterion added above the previewed one, since the preview, then the
+  operation succeeds on the previewed criterion.
 - [ ] Given `/update-work-item <ref>` with a request to tick two criteria and
   set `status` to `done`, when the eval runs, then the skill shows one preview
   with both criteria's text and boxes and the status change, asks once, and only
