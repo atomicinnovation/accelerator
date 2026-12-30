@@ -501,6 +501,15 @@ class TestTheFirstFailingTest:
             == SPACED_HYPHEN_TEST
         )
 
+    def test_a_summary_line_alone_names_no_test(self):
+        assert (
+            first_failing_test(
+                RunnerFormat.PYTEST_VERBOSE,
+                [f"FAILED {SPACED_HYPHEN_TEST} - assert False"],
+            )
+            is None
+        )
+
     def test_a_test_that_wrote_past_capture_is_named_whole(self):
         assert (
             first_failing_test(
