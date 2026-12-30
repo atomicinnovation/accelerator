@@ -14,6 +14,7 @@ export const EVALUATION_THAT_NEVER_SETTLES = {
   expression: 'new Promise(() => {})',
 };
 export const STATUS = { protocol: 1, command: 'daemon-status' };
+export const LAUNCH_THAT_NEVER_RETURNS = { FAKE_PLAYWRIGHT_LAUNCH_MS: '600000' };
 
 export function supervisionAgainstTheFakeBrowser(options = {}) {
   return {

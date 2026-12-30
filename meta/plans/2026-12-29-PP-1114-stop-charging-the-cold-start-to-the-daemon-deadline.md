@@ -262,12 +262,11 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
 - **A playwright-core load slower than the deadline, within the bound,
   passes.** `FAKE_PLAYWRIGHT_IMPORT_MS: '7000'`; `loadMs` likewise.
 - **A finished cold start keeps its credit while its command runs.**
-  Launch 7000, first command `evaluate` of `new Promise(r =>
-  setTimeout(r, 2000))`, then a warm `evaluate` of `new Promise(r =>
-  setTimeout(r, 500))`: resolves, and the warm command answers after
-  `DEADLINE_MS`. The time spent outside the cold start (start-up plus
-  2500 ms) stays about 3 s under the deadline; checks every 250 ms while
-  the cold start runs put one inside the first command, after page setup.
+  A first `evaluate` lasting 2000 ms, then a warm one lasting 500 ms, with a
+  deadline of 7500 ms and a launch as long: resolves, and the warm command
+  answers after the deadline. The time spent outside the cold start leaves
+  start-up `CONTENTION_ALLOWANCE_MS`; checks every 250 ms while the cold
+  start runs put one inside the first command, after page setup.
 - **A command after a cold start gets the deadline plus exactly the cold
   start spent.** Launch 7000, so the cold start straddles the first check
   at `DEADLINE_MS`; `WARM_UP` is answered (reporting the cold start), then
@@ -276,13 +275,14 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
   coldStart.totalMs)` with `totalMs` from `onColdStart`; the message
   matches `/extended by \d+ms of cold start \(bound 12000ms\)/`.
 - **A cold start that never finishes fails once it has spent the bound.**
-  Bound 3000, `LAUNCH_THAT_NEVER_RETURNS`: `ColdStartOutlastedItsBound`
+  Bound 3000, a deadline of the bound plus `2 * CONTENTION_ALLOWANCE_MS`,
+  `LAUNCH_THAT_NEVER_RETURNS`: `ColdStartOutlastedItsBound`
   (a `DaemonDeadlinePassed`), phase `cold-start`, message matching
   `/cold start outlasted its bound of 3000ms while waiting on cold-start/`,
   `/began (launching Chromium|loading playwright-core) \d+ms ago/`, and
   `/server-stopped\.json: none/`; arriving after at least `3000 -
-  TIMER_GRANULARITY_MS` and before `DEADLINE_MS - TIMER_GRANULARITY_MS`,
-  which a first check at the deadline, or a failure at the deadline plus
+  TIMER_GRANULARITY_MS` and before that deadline less
+  `TIMER_GRANULARITY_MS`, which a first check at the deadline, or a failure at the deadline plus
   the bound, would miss.
 - **A cold start longer than the deadline that never finishes fails at
   the bound, not the deadline.** Bound 12000, `LAUNCH_THAT_NEVER_RETURNS`:
@@ -292,6 +292,9 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
 - **Without a bound, a cold start is charged as before.** No bound,
   launch 7000: fails in `cold-start` at `DEADLINE_MS`, message not
   matching `/extended by|bound/`. Passes today and stays passing.
+- **A wall clock set back during a supervision does not postpone its
+  deadline.** In a `describe` of its own, since it mocks `Date.now`, with no
+  bound and a 500 ms deadline. Passes today and stays passing.
 
 It takes `assertArrivedAtItsBound`, `DEADLINE_MS`, `WARM_UP`,
 `supervisedRejection` and `supervisionAgainstTheFakeBrowser` from
@@ -319,18 +322,19 @@ there from `supervised-daemon-phases.test.js`.
 
 ```js
 #checkDeadline() {
-  const now = Date.now();
-  const coldStarts = [...this.#answeredColdStarts, ...this.#pendingColdStarts(now)];
+  const now = performance.now();
+  const coldStarts = [...this.#answeredColdStarts, ...this.#pendingColdStarts()];
   if (this.#deadline.outlastedItsBound(coldStarts)) return this.#coldStartOutlastedItsBound(coldStarts);
   if (this.#deadline.timeLeftMs(coldStarts, now) <= 0) return this.#deadlinePassed(coldStarts);
   this.#after(this.#deadline.nextCheckInMs(coldStarts, now), () => this.#checkDeadline());
 }
 ```
 
-  `#pendingColdStarts` applies `coldStartSpentBy` to each pending wait's
-  record and request. `#send` remembering a cold start and the pending
-  wait leaving the set happen in adjacent microtasks with no timer between
-  them, so no check sees a cold start counted twice or lost.
+  `#pendingColdStarts` applies `coldStartSpentBy` to each pending wait's record
+  and request, at `Date.now()`, the clock the daemon stamps on. `#send`
+  remembering a cold start and the pending wait leaving the set happen in
+  adjacent microtasks with no timer between them, so no check sees a cold start
+  counted twice or lost.
 - `#coldStartOutlastedItsBound` diagnoses the pending wait whose cold start
   is running and fails with `ColdStartOutlastedItsBound(deadline,
   diagnosis)`, headline `cold start outlasted its bound of ${bound}ms while
@@ -675,3 +679,33 @@ Questions passed back while planning:
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-deadline.js` — `return Math.min(spentTogether(coldStarts), this.#coldStartBoundMs);`
 - **Pinned by**:
   `skills/design/inventory-design/scripts/playwright/lib/daemon-deadline.test.js::is extended by the cold starts spent, together, up to the bound`
+
+### D5: Fail a cold start that is still running when the bound is spent
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let it run until the extended deadline passes
+- **Why**: past the bound its time is charged to the deadline again, so
+  waiting longer only delays a failure that names the same phase.
+- **Cost**: a cold start slower than the bound fails even where the test had
+  deadline to spare.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/daemon-deadline.js` — `outlastedItsBound(coldStarts) {`
+  - `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `export class ColdStartOutlastedItsBound extends DaemonDeadlinePassed {`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a cold start that never finishes fails once it has spent a bound shorter than the deadline`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a cold start that never finishes fails at a bound longer than the deadline, not at the deadline`
+
+### D6: Measure the deadline on the monotonic clock
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read `Date.now()` for the deadline as well as for the
+  cold starts, as the plan's sketch did
+- **Why**: the deadline was a single timer, which a wall clock set back
+  cannot postpone; re-checking it against `Date.now()` would have changed
+  that even with no bound. The daemon stamps its cold starts from the wall
+  clock, so only those are measured on it.
+- **Cost**: the supervisor reads two clocks.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `const startedAtMs = performance.now();`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a wall clock set back during a supervision does not postpone its deadline`

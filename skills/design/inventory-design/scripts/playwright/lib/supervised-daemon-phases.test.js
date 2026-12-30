@@ -17,13 +17,12 @@ import {
   CASE_TIMEOUT_MS,
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
+  LAUNCH_THAT_NEVER_RETURNS,
   STATUS,
   supervisedRejection,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
-
-const LAUNCH_THAT_NEVER_RETURNS = { FAKE_PLAYWRIGHT_LAUNCH_MS: '600000' };
 
 async function withReplyWithholdingRelay(exercise) {
   const sockets = new Set();
