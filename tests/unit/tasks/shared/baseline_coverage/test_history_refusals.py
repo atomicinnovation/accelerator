@@ -5,6 +5,7 @@ from tasks.shared.baseline_coverage.history_refusals import RefusingHistory
 from tasks.shared.baseline_coverage.wiring import live_history
 from tasks.shared.build_measurement.errors import HistoryError
 from tasks.shared.build_measurement.history import GitHistory, JjHistory
+from tests.unit.tasks.shared.baseline_coverage.histories import FakeTree
 from tests.unit.tasks.shared.build_measurement.repositories import (
     GitRepository,
     JjRepository,
@@ -29,6 +30,22 @@ class _UnreadableHistory:
     def changed_paths(self, commit):
         self._refuse()
 
+    def tree_before(self, commit):
+        self._refuse()
+
+
+class _UnreadableTree:
+    def holds(self, path):
+        return True
+
+    def text_of(self, path):
+        raise HistoryError(_ARGV, _STDERR)
+
+
+class _HistoryOfUnreadableTrees:
+    def tree_before(self, commit):
+        return _UnreadableTree()
+
 
 class _AnsweringHistory:
     def has_commit(self, commit):
@@ -40,11 +57,15 @@ class _AnsweringHistory:
     def changed_paths(self, commit):
         return ("tasks/a.py",) if commit == _COMMIT else ()
 
+    def tree_before(self, commit):
+        return FakeTree({"a.txt": "a"})
+
 
 _ASKS = {
     "has_commit": lambda history: history.has_commit(_COMMIT),
     "is_ancestor": lambda history: history.is_ancestor(_COMMIT, _COMMIT),
     "changed_paths": lambda history: history.changed_paths(_COMMIT),
+    "tree_before": lambda history: history.tree_before(_COMMIT),
 }
 
 
@@ -60,6 +81,13 @@ def test_a_history_that_cannot_be_read_is_refused_naming_the_command(ask):
     assert isinstance(refused.value.__cause__, HistoryError)
 
 
+def test_a_tree_whose_files_cannot_be_read_is_refused_naming_the_command():
+    tree = RefusingHistory(_HistoryOfUnreadableTrees()).tree_before(_COMMIT)
+
+    with pytest.raises(UnreadableHistoryError, match="git rev-list --no-walk"):
+        tree.text_of("a.txt")
+
+
 def test_a_readable_history_answers_through_the_refusals():
     history = RefusingHistory(_AnsweringHistory())
 
@@ -67,6 +95,10 @@ def test_a_readable_history_answers_through_the_refusals():
     assert not history.has_commit("f" * 40)
     assert history.is_ancestor(_COMMIT, _COMMIT)
     assert history.changed_paths(_COMMIT) == ("tasks/a.py",)
+    tree = history.tree_before(_COMMIT)
+    assert tree.holds("a.txt")
+    assert not tree.holds("b.txt")
+    assert tree.text_of("a.txt") == "a"
 
 
 @pytest.mark.parametrize(

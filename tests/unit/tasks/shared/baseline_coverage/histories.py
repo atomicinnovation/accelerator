@@ -11,6 +11,21 @@ NOT_HELD = "d" * 40
 
 
 @dataclass
+class FakeTree:
+    """The files of a commit's tree by path, recording the texts it gives."""
+
+    files: Mapping[str, str] = field(default_factory=dict)
+    texts_asked: list[str] = field(default_factory=list)
+
+    def holds(self, path: str) -> bool:
+        return path in self.files
+
+    def text_of(self, path: str) -> str | None:
+        self.texts_asked.append(path)
+        return self.files.get(path)
+
+
+@dataclass
 class FakeHistory:
     """A commit graph by each commit's parents, recording what it is asked."""
 

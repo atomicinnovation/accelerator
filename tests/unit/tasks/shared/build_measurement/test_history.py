@@ -192,8 +192,69 @@ def test_asking_ancestry_outside_a_repository_is_refused(
         history.is_ancestor(_ABSENT, _ABSENT)
 
 
+def test_the_tree_before_a_commit_lists_its_first_parents_paths(repository):
+    repo, history = repository
+    repo.commit({"a.txt": "a"}, "base")
+    child = repo.commit({"cli/b c.txt": "b"}, "child")
+    grandchild = repo.commit({"d.txt": "d"}, "grandchild")
+
+    before_child = history.tree_before(child)
+    before_grandchild = history.tree_before(grandchild)
+
+    assert before_child.holds("a.txt")
+    assert not before_child.holds("cli/b c.txt")
+    assert before_grandchild.holds("cli/b c.txt")
+    assert not before_grandchild.holds("d.txt")
+    assert not before_grandchild.holds("cli")
+
+
+def test_the_tree_before_a_merge_is_its_first_parents(repository):
+    repo, history = repository
+    base = repo.commit({"a.txt": "a"}, "base")
+    side = repo.commit({"side.txt": "s"}, "side")
+    repo.checkout(base)
+    main = repo.commit({"main.txt": "m"}, "main")
+    merge = repo.merge(main, side)
+
+    tree = history.tree_before(merge)
+
+    assert tree.holds("main.txt")
+    assert not tree.holds("side.txt")
+
+
+def test_the_tree_before_a_commit_gives_a_files_text(repository):
+    repo, history = repository
+    repo.commit({"cli/Cargo.toml": "[workspace]\nbefore = 1\n"}, "base")
+    child = repo.commit({"cli/Cargo.toml": "after"}, "child")
+
+    tree = history.tree_before(child)
+
+    assert tree.text_of("cli/Cargo.toml") == "[workspace]\nbefore = 1\n"
+    assert tree.text_of("cli/launcher/Cargo.toml") is None
+
+
+def test_the_tree_before_a_root_commit_is_empty(repository):
+    repo, history = repository
+    root = repo.commit({"a.txt": "a"}, "root")
+
+    tree = history.tree_before(root)
+
+    assert not tree.holds("a.txt")
+    assert tree.text_of("a.txt") is None
+
+
+@pytest.mark.parametrize("adapter", [JjHistory, GitHistory])
+def test_the_tree_before_a_commit_not_held_is_refused(
+    adapter, monkeypatch, tmp_path
+):
+    isolate(monkeypatch, tmp_path)
+    with pytest.raises(HistoryError):
+        adapter(tmp_path).tree_before(_ABSENT)
+
+
 def _subcommand(argv: Sequence[str]) -> str:
-    return next(arg for arg in argv[1:] if not arg.startswith("-"))
+    [command, *rest] = [arg for arg in argv[1:] if not arg.startswith("-")]
+    return f"{command} {rest[0]}" if command == "file" else command
 
 
 def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
@@ -216,6 +277,8 @@ def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
         assert history.has_commit(code)
         assert history.is_ancestor(code, commit)
         assert commit == code
+        child = repo.commit({"b.txt": "b"}, "child")
+        assert history.tree_before(child).text_of("a.txt") == "a"
 
     assert {_subcommand(argv) for argv in issued} <= {
         "log",
@@ -223,4 +286,8 @@ def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
         "rev-list",
         "diff-tree",
         "ls-files",
+        "file list",
+        "file show",
+        "ls-tree",
+        "show",
     }
