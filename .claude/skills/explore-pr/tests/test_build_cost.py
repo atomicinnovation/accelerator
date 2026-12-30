@@ -1,7 +1,9 @@
+import hashlib
 import json
 import re
 import subprocess
 import sys
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -112,7 +114,15 @@ def test_usage_is_counted_once_per_api_message_however_many_lines_repeat_it(
     transcript = write_transcript(
         tmp_path / "session.jsonl",
         [
-            turn_line("2026-11-23T17:30:00Z", "m1", usage={"output": 40}),
+            turn_line(
+                "2026-11-23T17:30:00Z",
+                "m1",
+                usage={
+                    "cache_write_five_minutes": 7,
+                    "cache_write_one_hour": 11,
+                    "output": 40,
+                },
+            ),
             turn_line(
                 "2026-11-23T17:30:01Z",
                 "m1",
@@ -129,6 +139,20 @@ def test_usage_is_counted_once_per_api_message_however_many_lines_repeat_it(
     turns = cost.turns_in(transcript, cost.Window())
 
     assert turns == (cost.Turn(OPUS, 0, 7, 11, 500, 40),)
+
+
+def test_a_message_claude_code_wrote_itself_is_not_a_turn(cost, tmp_path):
+    transcript = write_transcript(
+        tmp_path / "session.jsonl",
+        [
+            turn_line("2026-11-23T17:30:00Z", "m1", usage={"output": 40}),
+            turn_line("2026-11-23T17:30:01Z", "m2", model="<synthetic>"),
+        ],
+    )
+
+    turns = cost.turns_in(transcript, cost.Window())
+
+    assert [turn.model for turn in turns] == [OPUS]
 
 
 @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
@@ -160,7 +184,7 @@ TOKEN_KINDS = (
     "cache_read",
     "output",
 )
-MILLION = 1_000_000
+HUNDRED_THOUSAND = 100_000
 LIST_PRICES = {
     ("claude-fable-5-2", "claude-mythos-5-2"): (8, 10, 16, 0.20, 40),
     ("claude-fable-5-1", "claude-mythos-5-1"): (10, 12.50, 20, 0.25, 50),
@@ -177,7 +201,7 @@ LIST_PRICES = {
     ("claude-sonnet-5-6", "claude-sonnet-5-5"): (2, 2.50, 4, 0.10, 10),
     ("claude-sonnet-5",): (2, 2.50, 4, 0.20, 10),
     ("claude-sonnet-4-6",): (3, 3.75, 6, 0.30, 15),
-    ("claude-haiku-5-5",): (0.50, 0.625, 1, 0.05, 0.50),
+    ("claude-haiku-5-5",): (0.10, 0.125, 0.20, 0.01, 0.50),
     ("claude-haiku-4-5", "claude-haiku-4-5-20251001"): (1, 1.25, 2, 0.10, 5),
 }
 
@@ -195,12 +219,35 @@ def turn_with(cost, model, **tokens):
         for kind, dollars in zip(TOKEN_KINDS, prices, strict=True)
     ],
 )
-def test_a_million_tokens_of_one_kind_cost_the_models_list_price(
+def test_100_000_tokens_of_one_kind_cost_a_tenth_of_the_price_per_million(
     cost, model, kind, dollars
 ):
-    turn = turn_with(cost, model, **{kind: MILLION})
+    turn = turn_with(cost, model, **{kind: HUNDRED_THOUSAND})
 
-    assert turn.dollars() == pytest.approx(dollars)
+    assert turn.dollars() == pytest.approx(dollars / 10)
+
+
+DIGEST_OF_PRICES_READ_ON = {"2026-12-30": "38e445505b11"}
+
+
+def digest_of_prices(cost):
+    prices = [
+        {model: asdict(price) for model, price in by_model.items()}
+        for by_model in (cost.PRICES, cost.LONG_PROMPT_PRICES)
+    ]
+    return hashlib.sha256(
+        json.dumps([*prices, cost.LONG_PROMPT_TOKENS], sort_keys=True).encode()
+    ).hexdigest()[:12]
+
+
+def test_each_price_date_stands_for_one_set_of_prices(cost):
+    known = DIGEST_OF_PRICES_READ_ON.get(cost.PRICES_READ_ON)
+
+    assert known == digest_of_prices(cost), (
+        "the prices are not the ones read on PRICES_READ_ON: set it to the "
+        "day the whole price list was read, and add that day's digest to "
+        "DIGEST_OF_PRICES_READ_ON without changing an earlier one"
+    )
 
 
 @pytest.mark.parametrize(
@@ -453,6 +500,18 @@ def test_a_transcript_that_cannot_be_read_is_named_and_the_script_exits_2(
     assert str(broken) in result.stderr
 
 
+def test_a_transcript_that_is_not_utf_8_is_named_and_the_script_exits_2(
+    tmp_path,
+):
+    broken = tmp_path / "broken.jsonl"
+    broken.write_bytes(b'{"type": "user", "text": "\xff"}\n')
+
+    result = run(broken)
+
+    assert result.returncode == 2
+    assert f"cannot read {broken}: it is not valid UTF-8" in result.stderr
+
+
 def test_a_missing_transcript_is_named_and_the_script_exits_2(tmp_path):
     missing = tmp_path / "missing.jsonl"
 
@@ -472,6 +531,7 @@ def test_a_model_with_no_list_price_is_named_and_the_script_exits_2(tmp_path):
 
     assert result.returncode == 2
     assert "claude-opus-5-60" in result.stderr
+    assert "set PRICES_READ_ON" in result.stderr
     assert result.stdout == ""
 
 
@@ -482,6 +542,10 @@ def test_a_model_with_no_list_price_is_named_and_the_script_exits_2(tmp_path):
         (
             {"ephemeral_5m_input_tokens": 7, "ephemeral_1h_input_tokens": 4},
             ("7 five-minute", "4 one-hour"),
+        ),
+        (
+            {"ephemeral_5m_input_tokens": 7, "ephemeral_1h_input_tokens": 18},
+            ("7 five-minute", "18 one-hour"),
         ),
     ],
 )
@@ -522,6 +586,30 @@ def test_a_report_gives_the_date_and_source_of_its_prices(cost, session):
     }
     assert cost.PRICES_READ_ON in markdown.stdout
     assert cost.PRICES_SOURCE in markdown.stdout
+
+
+def test_a_markdown_report_names_the_charges_that_are_not_counted(session):
+    result = run(session)
+
+    assert (
+        "Fast mode, US-only inference and web searches are not counted"
+        in result.stdout
+    )
+
+
+def test_two_reports_the_script_makes_have_comparable_prices(
+    cost, script, session
+):
+    compare = script("compare_passes")
+    figures = cost.report(cost.agents_of(session, cost.Window()), None)
+    older = {
+        **figures,
+        "prices": {**figures["prices"], "readOn": "2026-12-06"},
+    }
+
+    compare.require_the_same_prices(figures, figures)
+    with pytest.raises(compare.IncomparablePricesError):
+        compare.require_the_same_prices(figures, older)
 
 
 def test_the_help_names_the_charges_that_are_not_counted(monkeypatch):
@@ -603,15 +691,19 @@ def test_saved_roles_and_totals_add_up_their_agents(saved):
 
 
 def assert_adds_up(tallied, agents):
-    for figure in (
-        "dollars",
+    assert tallied["dollars"] == pytest.approx(
+        sum(each["dollars"] for each in agents)
+    )
+    for count in (
+        "turns",
+        "input",
+        "output",
+        "cacheRead",
         "cacheWrite",
         "cacheWriteFiveMinutes",
         "cacheWriteOneHour",
     ):
-        assert tallied[figure] == pytest.approx(
-            sum(each[figure] for each in agents)
-        ), figure
+        assert tallied[count] == sum(each[count] for each in agents), count
 
 
 @pytest.mark.parametrize("build", BUILDS)
@@ -672,6 +764,9 @@ def test_the_rebuilds_pass_dollars_and_verdict_follow_its_reports(script):
     assert measures[compare.DOLLARS_BELOW] == pytest.approx(dollars["below"])
     assert judged["value"] == pytest.approx(dollars["below"])
     assert judged["holds"] is criterion.holds(dollars["below"])
+    assert comparison["verdict"]["holds"] is all(
+        each["holds"] for each in comparison["verdict"]["criteria"]
+    )
 
 
 def test_the_rebuilds_dollar_goal_follows_the_reports():

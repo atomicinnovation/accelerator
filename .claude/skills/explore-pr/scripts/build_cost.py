@@ -160,7 +160,7 @@ class UnpricedModelError(ValueError):
     def __init__(self, model: str) -> None:
         super().__init__(
             f"no list price for model {model}; add it to PRICES from "
-            f"{PRICES_SOURCE}"
+            f"{PRICES_SOURCE}, and set PRICES_READ_ON to the day you read it"
         )
 
 
@@ -302,6 +302,10 @@ def entries_of(transcript: Path) -> Iterator[dict]:
         lines = transcript.read_text(encoding="utf-8").split("\n")
     except OSError as error:
         raise UnreadableTranscriptError(transcript, error.strerror) from error
+    except UnicodeDecodeError as error:
+        raise UnreadableTranscriptError(
+            transcript, "it is not valid UTF-8"
+        ) from error
     for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue
