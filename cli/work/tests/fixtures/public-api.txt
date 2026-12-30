@@ -319,7 +319,6 @@ impl core::marker::StructuralPartialEq for work::criteria::TickBox
 pub trait work::criteria::CriteriaReader
 pub fn work::criteria::CriteriaReader::read(&self, document: &str) -> core::option::Option<work::criteria::CriteriaSection>
 pub fn work::criteria::change_criteria(document: &str, request: &work::criteria::BoxChanges, reader: &dyn work::criteria::CriteriaReader) -> core::result::Result<alloc::string::String, work::criteria::CriteriaRefusal>
-pub fn work::criteria::length_without_blank_end(text: &str) -> usize
 pub fn work::criteria::move_criteria(before: &work::criteria::ItemDocuments, request: &work::criteria::MoveRequest, reader: &dyn work::criteria::CriteriaReader) -> core::result::Result<work::criteria::ItemDocuments, work::criteria::CriteriaRefusal>
 pub mod work::dirtiness
 pub enum work::dirtiness::Dirtiness

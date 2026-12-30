@@ -40,6 +40,18 @@ pub fn plain_text(text: &str) -> String {
         .join(" ")
 }
 
+/// The length of `text` up to the blank lines that end it.
+#[must_use]
+pub fn length_without_blank_end(text: &str) -> usize {
+    let blank_end: usize = text
+        .split_inclusive('\n')
+        .rev()
+        .take_while(|line| line.trim_ascii().is_empty())
+        .map(str::len)
+        .sum();
+    text.len() - blank_end
+}
+
 /// A heading and the text below it up to the next one, or the text above the
 /// first heading, which has no `headings`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -537,6 +549,19 @@ mod tests {
                 Err(EmptyReferencePart),
                 "{text:?}"
             );
+        }
+    }
+
+    #[test]
+    fn the_blank_lines_that_end_a_text_are_not_counted() {
+        for (text, length) in [
+            ("- a\n\n", 4),
+            ("- a\n\n  b\n \t\r\n\n", 9),
+            ("- a", 3),
+            ("\n \n", 0),
+            ("", 0),
+        ] {
+            assert_eq!(length_without_blank_end(text), length, "{text:?}");
         }
     }
 

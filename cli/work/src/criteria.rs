@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
+use corpus::checklists::length_without_blank_end;
 use corpus::checklists::plain_text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -702,18 +703,6 @@ fn first_out_of_place(
 
 const fn is_blank(line: &str) -> bool {
     line.trim_ascii().is_empty()
-}
-
-/// The length of `text` up to the blank lines that end it.
-#[must_use]
-pub fn length_without_blank_end(text: &str) -> usize {
-    let blank_end: usize = text
-        .split_inclusive('\n')
-        .rev()
-        .take_while(|line| is_blank(line))
-        .map(str::len)
-        .sum();
-    text.len() - blank_end
 }
 
 fn without_line_ending(lines: &str) -> &str {

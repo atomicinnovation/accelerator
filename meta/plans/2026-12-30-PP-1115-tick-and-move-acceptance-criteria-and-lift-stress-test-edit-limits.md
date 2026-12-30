@@ -2264,3 +2264,44 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/corpus/src/checklists.rs` —
   `name.contains(char::is_alphanumeric).then_some(name)`
 - **Pinned by**: `cli/corpus/src/checklists.rs::a_heading_without_a_letter_or_a_digit_has_no_name`
+
+### D39: Read checklists in the crates of all documents, not of work items
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the types in `work` and the reader in `work-adapters`
+- **Why**: a later command for plans or validations can use them, and nothing in
+  them is only true of a work item.
+- **Cost**: two readers stand side by side until the old command goes.
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `impl SectionReader for MarkdownSections {`
+- **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::each_section_counts_its_own_items`
+
+### D40: Count a nested box for its section, but not as an item
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - list a nested box as an item of its own
+  - leave out a section whose only boxes are nested
+- **Why**: a nested list belongs to the item around it and moves with it. A
+  section left out would hide boxes from the user.
+- **Cost**: such a box is seen in no listing and cannot be ticked by itself.
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `let is_the_items_own = matches!(`
+- **Pinned by**:
+  - `cli/corpus-adapters/tests/checklists.rs::a_box_counts_for_its_section_also_in_a_nested_list`
+  - `cli/corpus-adapters/tests/checklists.rs::a_nested_list_ends_the_text_and_its_boxes_do_not_count`
+
+### D41: Take a heading's text as a reader sees it, on one line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the heading's source, with its markup
+- **Why**: the name and the preview must not depend on how a heading is written.
+  Removing an HTML tag or joining two lines can leave spaces behind, so the
+  text goes through `plain_text` too.
+- **Cost**: the alternative text of an image counts as text.
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `fn visible_text(part: &MarkdownEvent) -> &str {`
+- **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_heading_has_the_text_a_reader_sees`

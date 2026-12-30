@@ -6,6 +6,7 @@
 //! crate owns only the infra boundary and the orchestration.
 
 pub mod body;
+pub mod checklists;
 pub mod doc_type;
 pub mod document;
 pub mod fs;

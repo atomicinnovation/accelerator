@@ -3,10 +3,10 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use corpus::checklists::length_without_blank_end;
 use document::markdown::events;
 use document::markdown::MarkdownEvent;
 use document::markdown::MarkdownTag;
-use work::criteria::length_without_blank_end;
 use work::criteria::BoxState;
 use work::criteria::CriteriaReader;
 use work::criteria::CriteriaSection;

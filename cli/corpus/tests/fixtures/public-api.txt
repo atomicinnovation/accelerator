@@ -282,6 +282,7 @@ impl core::marker::Copy for corpus::checklists::UnclosedFrontmatter
 impl core::marker::StructuralPartialEq for corpus::checklists::UnclosedFrontmatter
 pub trait corpus::checklists::SectionReader
 pub fn corpus::checklists::SectionReader::read(&self, document: &str) -> core::result::Result<corpus::checklists::Sections, corpus::checklists::UnclosedFrontmatter>
+pub fn corpus::checklists::length_without_blank_end(text: &str) -> usize
 pub fn corpus::checklists::plain_text(text: &str) -> alloc::string::String
 pub mod corpus::cluster
 pub struct corpus::cluster::Cluster
