@@ -7,7 +7,7 @@ title: "Concurrent research calls join lines in the request log"
 date: "2026-12-30T06:59:14+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1024", "work-item:PP-891"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1120: Concurrent research calls join lines in the request log
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -120,19 +120,19 @@ no recorded failure but reads the same polite log, so it is exposed too.
 
 ## Acceptance Criteria
 
-- [ ] Given a writer that records each write it receives, when the code
+- [x] Given a writer that records each write it receives, when the code
       through which `ScratchDir::append_line` writes its line is given that
       writer, then the writer receives exactly one write, holding the line and
       its newline. The test needs no concurrent processes. With today's
       `writeln!` in that code it fails every time, with two writes.
-- [ ] `ScratchDir::append_line` writes to the log only through that code.
-- [ ] Given a log that already holds a line, when `ScratchDir::append_line`
+- [x] `ScratchDir::append_line` writes to the log only through that code.
+- [x] Given a log that already holds a line, when `ScratchDir::append_line`
       appends another, then the file holds both, each ending in one newline,
       in the order they were appended.
-- [ ] `requests.log` and `contention.log` are both still written through
+- [x] `requests.log` and `contention.log` are both still written through
       `ScratchDir::append_line`, and its two callers, in `pacing.rs` and
       `contention.rs`, are unchanged, so the names and line formats are too.
-- [ ] The tests' parsing of `requests.log` stays strict: no test skips or
+- [x] The tests' parsing of `requests.log` stays strict: no test skips or
       repairs a line that is not a number, and no retry is added.
 
 ## Open Questions

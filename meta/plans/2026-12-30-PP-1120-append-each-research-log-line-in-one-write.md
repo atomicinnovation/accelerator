@@ -5,7 +5,7 @@ title: "Append Each Research Log Line in One Write Implementation Plan"
 date: "2026-12-30T07:03:56+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1120"
 parent: "work-item:PP-1120"
 tags: ["research", "flakes", "ci"]
