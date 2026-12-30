@@ -92,6 +92,19 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     assert.deepEqual(answers.next, { protocol: 1, result: 'settled' });
   });
 
+  test('two daemons starting cold at once spend the bound only as fast as time passes', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const answers = await superviseDaemons(supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }), daemons =>
+      Promise.all(
+        ['first', 'second'].map(async () => {
+          const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
+          return daemon.send(WARM_UP);
+        })
+      )
+    );
+
+    assert.deepEqual(answers, [{ protocol: 1, result: 0 }, { protocol: 1, result: 0 }]);
+  });
+
   test('a command after a cold start gets the deadline and exactly the cold start spent', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     const { coldStarts, supervision } = recordingColdStarts({ coldStartBoundMs: BOUND_MS });

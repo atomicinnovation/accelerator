@@ -346,10 +346,11 @@ class DaemonSupervision {
   }
 
   #pendingColdStarts() {
-    return [...this.#pendingWaits].map(pendingWait => ({
-      ...coldStartSpentBy(readRequestPhases(pendingWait.daemon.stateDir), pendingWait.requestId, Date.now()),
-      pendingWait,
-    }));
+    return [...this.#pendingWaits].flatMap(pendingWait => {
+      const record = readRequestPhases(pendingWait.daemon.stateDir);
+      const spent = coldStartSpentBy(record, pendingWait.requestId, Date.now());
+      return spent ? [{ ...spent, pendingWait }] : [];
+    });
   }
 
   #coldStartOutlastedItsBound(coldStarts) {
@@ -476,7 +477,8 @@ class DaemonSupervision {
       awaiting
     );
     const record = readRequestPhases(daemon.stateDir);
-    this.#answeredColdStarts.push({ ...coldStartSpentBy(record, requestId, Date.now()), running: false });
+    const spent = coldStartSpentBy(record, requestId, Date.now());
+    if (spent) this.#answeredColdStarts.push({ ...spent, running: false });
     const coldStart = coldStartOf(record, requestId);
     if (coldStart) this.#options.onColdStart(coldStart);
     return answer;

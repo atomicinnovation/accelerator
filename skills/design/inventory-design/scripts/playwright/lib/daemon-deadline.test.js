@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { COLD_START_CHECK_INTERVAL_MS, DaemonDeadline } from '../daemon-deadline.js';
 
 const STARTED_AT_MS = 1000;
-const NO_COLD_START = { spentMs: 0, running: false };
 
-const running = spentMs => ({ spentMs, running: true });
-const finished = spentMs => ({ spentMs, running: false });
+const lasting = (spentMs, { from = 20000 } = {}) => ({ beganAtMs: from, endedAtMs: from + spentMs });
+const running = (spentMs, began) => ({ ...lasting(spentMs, began), running: true });
+const finished = (spentMs, began) => ({ ...lasting(spentMs, began), running: false });
 
 function deadlineWith({ deadlineMs = 6000, coldStartBoundMs = 12000 } = {}) {
   return new DaemonDeadline({ startedAtMs: STARTED_AT_MS, deadlineMs, coldStartBoundMs });
@@ -19,18 +19,25 @@ describe('a daemon deadline', () => {
 
     assert.equal(deadline.extensionMs([]), 0);
     assert.equal(deadline.extensionMs([running(2100)]), 2100);
-    assert.equal(deadline.extensionMs([finished(2100), running(400)]), 2500);
-    assert.equal(deadline.extensionMs([finished(7000), finished(7000)]), 12000);
+    assert.equal(deadline.extensionMs([finished(2100), running(400, { from: 30000 })]), 2500);
+    assert.equal(deadline.extensionMs([finished(7000), finished(7000, { from: 30000 })]), 12000);
   });
 
-  test('keeps the extension of an answered cold start through a warm command', () => {
-    const deadline = deadlineWith({ coldStartBoundMs: 32000 });
+  test('is extended once by the time that cold starts spent side by side', () => {
+    const deadline = deadlineWith();
+    const extensionInEitherOrder = (one, other) => {
+      assert.equal(deadline.extensionMs([one, other]), deadline.extensionMs([other, one]));
+      return deadline.extensionMs([one, other]);
+    };
 
-    assert.equal(deadline.extensionMs([finished(26000), NO_COLD_START]), 26000);
+    assert.equal(extensionInEitherOrder(finished(4000), finished(4000)), 4000);
+    assert.equal(extensionInEitherOrder(finished(4000), running(4000, { from: 23000 })), 7000);
+    assert.equal(extensionInEitherOrder(finished(4000), finished(1000, { from: 21000 })), 4000);
+    assert.equal(deadline.outlastedItsBound([running(7000), running(7000)]), false);
   });
 
   test('is never extended without a bound', () => {
-    assert.equal(deadlineWith({ coldStartBoundMs: 0 }).extensionMs([finished(2100), running(400)]), 0);
+    assert.equal(deadlineWith({ coldStartBoundMs: 0 }).extensionMs([finished(2100), running(400, { from: 30000 })]), 0);
   });
 
   test('is not brought forward by a wall clock set back during a cold start', () => {
@@ -39,7 +46,7 @@ describe('a daemon deadline', () => {
     for (const coldStart of [running(-8000), finished(-8000)]) {
       assert.equal(deadline.extensionMs([coldStart]), 0);
       assert.equal(deadline.timeLeftMs([coldStart], STARTED_AT_MS), 6000);
-      assert.equal(deadline.extensionMs([finished(2100), coldStart]), 2100);
+      assert.equal(deadline.extensionMs([finished(2100, { from: 40000 }), coldStart]), 2100);
     }
   });
 
@@ -56,7 +63,7 @@ describe('a daemon deadline', () => {
 
     assert.equal(deadline.outlastedItsBound([running(11999)]), false);
     assert.equal(deadline.outlastedItsBound([running(12000)]), true);
-    assert.equal(deadline.outlastedItsBound([finished(11000), running(1000)]), true);
+    assert.equal(deadline.outlastedItsBound([finished(11000), running(1000, { from: 40000 })]), true);
     assert.equal(deadline.outlastedItsBound([finished(13000)]), false);
     assert.equal(deadlineWith({ coldStartBoundMs: 0 }).outlastedItsBound([running(13000)]), false);
   });
@@ -80,7 +87,7 @@ describe('a daemon deadline', () => {
     assert.equal(COLD_START_CHECK_INTERVAL_MS, 250);
     assert.equal(deadline.nextCheckInMs([running(1500)], STARTED_AT_MS + 2000), 250);
     assert.equal(deadline.nextCheckInMs([running(11900)], STARTED_AT_MS + 12100), 100);
-    assert.equal(deadline.nextCheckInMs([finished(1000), running(0)], STARTED_AT_MS + 6900), 100);
+    assert.equal(deadline.nextCheckInMs([finished(1000), running(0, { from: 30000 })], STARTED_AT_MS + 6900), 100);
   });
 
   test('is next checked when it passes once finished cold starts have spent the bound', () => {

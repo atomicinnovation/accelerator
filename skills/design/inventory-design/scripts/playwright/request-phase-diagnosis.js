@@ -49,9 +49,9 @@ export function coldStartSpentBy(record, requestId, now) {
     page_ready_at_ms: pageReady,
     response_sent_at_ms: answered,
   } = recordOfRequest(record, requestId) ?? {};
-  if (!stamped(began)) return { spentMs: 0, running: false };
+  if (!stamped(began)) return null;
   const ended = pageReady ?? answered;
-  return { spentMs: (ended ?? now) - began, running: !stamped(ended) };
+  return { beganAtMs: began, endedAtMs: ended ?? now, running: !stamped(ended) };
 }
 
 export function describeColdStart({ totalMs, loadMs, launchMs, pageSetupMs }) {

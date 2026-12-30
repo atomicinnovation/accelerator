@@ -110,32 +110,30 @@ describe('the phase a waiting client is waiting on', () => {
 });
 
 describe('the cold start a request has spent', () => {
-  const NONE = { spentMs: 0, running: false };
-
   test('a request with no cold start of its own on record has spent none', () => {
     const another = { ...recordOf(LOADING), request_id: 'req-0' };
 
     for (const record of [null, another, recordOf({}), recordOf({ response_sent_at_ms: 1100 })]) {
-      assert.deepEqual(coldStartSpentBy(record, AWAITED, 5000), NONE, JSON.stringify(record));
+      assert.deepEqual(coldStartSpentBy(record, AWAITED, 5000), null, JSON.stringify(record));
     }
   });
 
-  test('a cold start whose page is not yet ready is running, and has spent the time since its load began', () => {
+  test('a cold start whose page is not yet ready is running, and has lasted since its load began', () => {
     for (const stamps of [LOADING, LAUNCHING, LAUNCHED]) {
-      assert.deepEqual(coldStartSpentBy(recordOf(stamps), AWAITED, 5005), { spentMs: 4000, running: true });
+      assert.deepEqual(coldStartSpentBy(recordOf(stamps), AWAITED, 5000), { beganAtMs: 1005, endedAtMs: 5000, running: true });
     }
   });
 
   test('a cold start whose page is ready has finished, whatever its request does next', () => {
     for (const stamps of [PAGE_READY, ANSWERED]) {
-      assert.deepEqual(coldStartSpentBy(recordOf(stamps), AWAITED, 5000), { spentMs: 345, running: false });
+      assert.deepEqual(coldStartSpentBy(recordOf(stamps), AWAITED, 5000), { beganAtMs: 1005, endedAtMs: 1350, running: false });
     }
   });
 
   test('a cold start abandoned before its page was ready ended when its request was answered', () => {
     const abandoned = recordOf({ ...LOADING, response_sent_at_ms: 1605 });
 
-    assert.deepEqual(coldStartSpentBy(abandoned, AWAITED, 5000), { spentMs: 600, running: false });
+    assert.deepEqual(coldStartSpentBy(abandoned, AWAITED, 5000), { beganAtMs: 1005, endedAtMs: 1605, running: false });
   });
 });
 
