@@ -226,22 +226,24 @@ Out of scope:
       `test-unit` jobs per OS on the pull request's head, which
       contains it.
       *Evidence:* the 20 local runs are in the plan's notes; the CI jobs
-      are those of the next criterion.
-- [x] Given the final code (concurrency and every conversion
+      are those listed under the next criterion, on the head at that time.
+- [ ] Given the final code (concurrency and every conversion
       applied), when the lane runs 20 times in a row locally, and in at
       least 5 CI `test-unit` jobs on each of Ubuntu and macOS
       (pull-request pushes or the CI experiment harness, before merge),
       then `test:unit:design-automation` passes every time; a job that
       fails in another lane is recorded and replaced.
-      *Evidence:* 20 local runs passed (plan notes). In CI run
+      *So far, before the remaining limits were raised on 2026-12-30:* 20
+      local runs passed (plan notes). In CI run
       52717142161, on head `229469e1`, five jobs per OS passed, each with
       231 cases passing and none skipped. Ubuntu: 163153518189,
       163178334535, 163189288414, 163200415903, 163361933019. macOS:
       163253082784, 163279016531, 163306270312, 163321834034,
       163361851716. No job failed; ten more macOS jobs were cancelled
-      because they got no runner. This evidence is from the head before
-      the rebase onto pull request #394, which changed none of the lane's
-      code or tests.
+      because they got no runner. That head is from before the rebase onto
+      pull request #394, which changed none of the lane's code or tests.
+      The raised limits changed the tests afterwards, so the final code
+      still needs its runs.
 - [ ] Given at least 5 fast-class Ubuntu CI runs of the final code,
       collected before merge,
       when their `test:unit:design-automation` durations are compared
@@ -258,7 +260,8 @@ Out of scope:
       the suite's run-alone time; a remaining case classified controllable fails the
       criterion.
       *So far, from the same ten jobs:* only 3 of the 5 Ubuntu jobs are
-      fast-class, so 2 more are needed. Their median is 18.61 s. The
+      fast-class, so 2 more are needed. The next ordinary runs of pull
+      requests and `main` give them after the merge. Their median is 18.61 s. The
       slow-class median is 19.08 s (2 jobs, against 43.92 s) and the
       macOS median 20.89 s (5 jobs, against 52.19 s).
 - [x] The verification notes record the local lane wall time and each
@@ -310,6 +313,14 @@ Out of scope:
   cap of 4 suites on macOS is the fallback, if another start-up failure
   appears in the lane or a later change adds another suite that forks
   daemons.
+- 2026-12-30: the user decided to raise the lane's remaining short limits
+  too and to accept the start-up delay in pull request #375, with no cap on
+  parallel files. Two of its five macOS jobs had median start-up overheads
+  of 3.34 s (163279016531) and 3.73 s (163306270312), over the plan's rule
+  of 2.5 s. That rule is now a warning. A real start-up failure is the
+  reason to act, and the cap of 4 suites on macOS stays the fallback. The
+  allowance stays 5000 ms. One of 7500 ms was tried and
+  dropped: it made the passing lane 4.5 s slower and one case miss its fault.
 - 2026-12-30: the user confirmed that the shared-state criterion also
   covers `describe` blocks that were moved to files of their own.
 

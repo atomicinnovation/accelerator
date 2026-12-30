@@ -14,7 +14,7 @@ reviewer: "Toby Clemson"
 tags: ["build-system", "design-automation", "performance", "tests"]
 revision: "a7a3ad3b73a00c3e67e4e7e7eafca67ec7f19e7a"
 repository: "accelerator"
-last_updated: "2026-12-30T15:54:43+00:00"
+last_updated: "2026-12-30T17:04:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -504,7 +504,7 @@ following test's deadline (`:76`, `:86`).
 - [x] No converted case has fewer `assert` calls; any changed assertion is
       listed beside its replacement
 - [x] Contention evidence passes; final measurement recorded
-- [x] Final-code runs: at least 5 CI `test-unit` jobs per OS pass
+- [ ] Final-code runs: at least 5 CI `test-unit` jobs per OS pass
       `test:unit:design-automation`
 - [ ] At least 5 fast-class Ubuntu runs of the final code, before merge,
       compared with the baseline:
@@ -1313,9 +1313,122 @@ Attempts 10 and 12 have 3.34 s and 3.73 s, and the waiver in D23 names only
 pull request #379. In both, "a daemon stopped during a launch that never
 returns" took longer than its old 6000 ms limit, so it would have failed
 without the raise. The largest overhead of a case whose limit did not
-change is 4.52 s, which leaves `withDaemon`'s 5000 ms wait about 0.5 s.
-Nothing failed. Whether to waive the rule here too, or to use the fallback
-cap on macOS, is the user's decision.
+change is 4.52 s, which leaves `withDaemon`'s 5000 ms wait about 0.2 s once
+the quiet start-up of 0.25 s is counted.
+Nothing failed. The user's decision is D25.
+
+### The remaining limits short of the allowance
+
+2026-12-30: the user decided to raise the last short limits too and to
+accept the start-up delay in this pull request (D25). This replaces
+"Limits still short, left as they are" above. The two macOS jobs that led
+to it are 163279016531 and 163306270312, with median overheads of 3.34 s
+and 3.73 s and a largest single one of 4.52 s.
+
+Each limit is what D23 and D24 make it: 1000 ms start-up where a start-up is
+inside it, any fixed wait, and the 5000 ms allowance. Counting the quiet
+start-up of about 0.25 s, `withDaemon`'s wait had about 0.2 s of room at the
+largest overhead, and has about 1.2 s now.
+
+| Limit | Before | After | Arithmetic |
+|---|---|---|---|
+| `withDaemon`'s wait for `server-info.json`, and the orphaned daemon's | 5000 | 6000 | 1000 + 5000 |
+| `daemon.test.js`'s wait for `server-info.json` | 5000 | 6000 | 1000 + 5000 |
+| `daemon.test.js`, eight cases' timeout | 5000 | 11300 | 6000 + 5000 for the exchange + 300 clean-up pause |
+| `daemon.test.js`, four other cases' timeout | 8000 | 11300 | the same |
+| `daemon.test.js`, the launch-timeout case's timeout | 8000 | 23600 | two daemons at 11300 + 1000 load |
+| the same case: time for the default launch to begin | 2000 | 5000 | 5000 |
+| the same case: acquisition budget | 2500 | 6000 | 1000 load + 5000 |
+| `daemon-stop`: the stop record | a 2000 sleep | a wait of up to 5000 | 5000 |
+| `WARM_UP_DEADLINE_MS` | 18000 | 19000 | 1000 + 1000 load + 12000 launch + 5000 |
+| "a cold command reports one cold start", deadline | 6000 | 6300 | 1000 + 300 launch + 5000 |
+| "a command whose browser acquisition timed out", deadline | 6000 | 6500 | 1000 + 500 budget + 5000 |
+| idle budgets of `daemon-lifetime` and the two idle-exit cases | 2000 to 4000 | 5000 | 5000 |
+| acquisition budget of the acquisition suite | 1000 | 5000 | 5000 |
+| acquisition budget of the wedged page setup in `daemon-lifetime` | 4000 | 5000 | 5000 |
+| wall-clock backstop where an ordinary command runs under it (3 cases) | 3000 | 5000 | 3000 injected + 2000 production grace |
+| the evaluation a stop signal must beat | 4000 | 5000 | 5000 |
+
+Waits built on these follow: a command or launch that must outlast a budget
+is 1500 or 2000 ms longer than it, and the supervised idle case's deadline
+is 11000 ms (6000 + 5000). No limit is shortened, and no production default
+changes.
+
+**Left as they are:**
+
+- "a daemon stopped during a slow launch" (2000 ms launch) and "a daemon
+  stopped while playwright-core loads" (1500 ms load). The signal must come
+  before the launch or load ends, and that must end before the daemon's
+  forced exit, 3000 ms after the signal. That 3000 ms is a production value,
+  so neither side can have the whole allowance.
+- `DIAGNOSIS_ALLOWANCE_MS`, 1000 ms, a production value.
+- The 1500 or 2000 ms by which a late launch or load outlasts its budget.
+  If the next command takes longer than that, the case checks less but does
+  not fail.
+
+**A 7500 ms allowance was tried and dropped.** Half of 7500 ms is more than
+3.73 s, so the rule would have held again. The constant is shared, but
+passing cases wait it out: the slow first launch holds it twice. Every case
+passed, but the lane went from 16.16 s to 20.63 s, and the case "a warm-up
+pays the slow first launch itself" from 14.4 s to 19.4 s. Five seconds more
+would also put the fast-class Ubuntu median of 18.61 s over the 21.5 s
+criterion. It also blunts a test: with a supervision changed to wait for its
+daemon's death, "a daemon wedged in its shutdown neither delays the deadline
+nor survives it" passes at 7500 ms, and fails at 5000 ms ("the rejection
+arrived after 11054ms, expected about 6000ms"), because the production kill
+comes 5000 ms after the deadline.
+
+**Reproduced on demand**, each case with a temporary delay, removed
+afterwards:
+
+| Case | Delay | Before | After |
+|---|---|---|---|
+| a `withDaemon` case | identity 5000 ms late | "server-info.json did not appear within 5000ms" | passes |
+| the orphaned daemon | identity 5000 ms late | "server-info.json did not appear within 5000ms" | passes |
+| seven `daemon.test.js` cases | identity 4800 ms late | "test timed out after 5000ms" | pass |
+| the other `daemon.test.js` cases with a browser | identity 5000 ms late | "server-info.json did not appear within 5000ms" | pass |
+| `daemon-stop` | stop record 2500 ms late | "server-stopped.json should exist" | passes |
+| the launch-timeout case | load 2000 ms longer; default load 3000 ms | no launch recorded; 177998 is below 179000 | passes both |
+| the slow first launch's warm-up | identity 5000 ms late | "daemon deadline of 18000ms passed while waiting on cold-start" | passes |
+| the two supervised cold starts | identity 5700 ms late | "daemon deadline of 6000ms passed" | pass |
+| six idle cases of `daemon-lifetime`, and the supervised one | first request 3500 ms late | connection refused, or the command never starts | pass |
+| five acquisition cases | each fast launch takes 1500 ms | `browser-acquisition-timeout` | pass |
+| the three wall-clock cases | each trivial evaluation takes 3500 ms | the daemon has stopped | pass |
+| the wedged page setup | launch takes 4300 ms | stage `launch`, not `page-setup` | passes |
+| the interrupted request | signal 4300 ms late | no request in flight | passes |
+
+**A daemon that never starts** fails for that reason: with its identity never
+handed over, a `withDaemon` case and three `daemon.test.js` cases report
+"server-info.json did not appear within 6000ms". Before, the 5000 ms cases
+of `daemon.test.js` said only "test timed out after 5000ms".
+
+**Mutations.** Each case below fails at its new limits, and passes restored:
+
+| Mutation of `daemon.js` | Cases that fail |
+|---|---|
+| no daemon exits on idle | the eight idle cases of `daemon-lifetime`, and both idle-exit cases |
+| the idle timer ignores requests in flight | the five cases whose command or launch outlasts the budget |
+| no stop record | `daemon-stop` |
+| a late browser is not closed | the slow, abandoned and over-budget launches |
+| a wedged browser is not closed | the wedged page setup of the acquisition suite |
+| an abandoned attempt launches anyway | both `playwright-core` load cases |
+| the acquisition budget is not cleared | the fast cold start |
+| the wall clock starts with the request | the over-budget launch, and `daemon-lifetime`'s wedged page setup |
+| no backstop | "a command that ignores its timeout" |
+| a settled operation is recorded again | "the backstop's answer is the one recorded" |
+| the launch gets the whole budget | the launch-timeout case (7000, expected at most 6000) |
+
+**Time.** The lane's wall time is unchanged. Three runs of each, alternated
+and started at loads of 5.8 to 15.5: 15.28, 15.12 and 15.83 s before (median
+15.28 s), 15.03, 16.65 and 15.45 s after (median 15.45 s). Five runs in a row
+on the final code passed, 231 cases each, on a busier machine: 16.99, 19.06,
+19.73, 17.28 and 16.80 s. Suites run alone: `daemon-lifetime` 12.5 s,
+`daemon` 11.6 s, `daemon-latest-request-record` 7.8 s,
+`daemon-browser-acquisition` 7.3 s, `supervised-daemon` 12.0 s, all below
+`browser-warm-up`'s 14.6 s.
+
+The ten CI jobs above ran before these limits were raised, so the
+final-code criterion is open again.
 
 ## References
 
@@ -1699,7 +1812,7 @@ already use.
   still fails them. In the supervised case the budget also comes out of the
   unchanged 5 s wait for the exit and `DEADLINE_MS`.
 - **Enforced at**:
-  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/test-timing.js` — `export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = 2000;`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/test-timing.js` — `export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = CONTENTION_ALLOWANCE_MS;` (2000 ms until D25)
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js` — `ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),`
 - **Pinned by**:
@@ -1754,4 +1867,34 @@ platform.
 - **Enforced at**:
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `browserEventsSeen: (event, count, { dueWithinMs = 0 } = {}) =>`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `await daemon.exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS);`
+- **Pinned by**: none: as D23
+
+### D25: Raise the remaining short limits, and make the burst rule a warning
+
+2026-12-30: the user decided to raise the last short limits as well and to
+accept the start-up delay in pull request #375, with no cap on parallel
+files. The rule of half the allowance, 2.5 s, becomes a warning. A real
+start-up failure is the reason to act, and the cap of 4 files at once on
+macOS stays the recorded fallback.
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - cap the lane at 4 files at once on macOS now
+  - waive the rule and leave the limits
+  - raise `CONTENTION_ALLOWANCE_MS` to 7500 ms: tried, and dropped because
+    passing cases wait it out and one case stops catching its fault
+- **Why**: two of #375's five macOS jobs had median overheads of 3.34 s
+  (163279016531) and 3.73 s (163306270312). Both passed, and the limits D23
+  raised held.
+- **Changes**: D22's idle budget of about 2 seconds becomes 5000 ms, and the
+  idle budgets that D1 counts as margins rise with it.
+- **Cost**: the touched suites take 2 to 3 s longer run alone, none of them
+  the suite that sets the lane's wall time.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/test-timing.js` — `export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = CONTENTION_ALLOWANCE_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `export const WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS = CONTENTION_ALLOWANCE_MS - WALL_CLOCK_GRACE_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `DAEMON_START_UP_MS + PER_PROCESS_LOAD_MS + SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + CONTENTION_ALLOWANCE_MS + CLEAN_UP_PAUSE_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `const budget = CONTENTION_ALLOWANCE_MS;`
 - **Pinned by**: none: as D23
