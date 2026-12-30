@@ -257,6 +257,14 @@ def _subcommand(argv: Sequence[str]) -> str:
     return f"{command} {rest[0]}" if command == "file" else command
 
 
+def _may_snapshot_the_working_copy(argv: Sequence[str]) -> bool:
+    return argv[0] == "jj" and "--ignore-working-copy" not in argv
+
+
+def _compares_with_the_working_copy(argv: Sequence[str]) -> bool:
+    return "@" in argv
+
+
 def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
     isolate(monkeypatch, tmp_path)
     issued: list[Sequence[str]] = []
@@ -291,3 +299,9 @@ def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
         "ls-tree",
         "show",
     }
+    assert [
+        argv
+        for argv in issued
+        if _may_snapshot_the_working_copy(argv)
+        and not _compares_with_the_working_copy(argv)
+    ] == []
