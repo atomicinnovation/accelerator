@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1100-grouping-figures-for-the-ru
 tags: ["build-system", "ci", "measurement"]
 revision: "e1c35400590f201b96613bb72ed149f3d37f6820"
 repository: "accelerator"
-last_updated: "2026-12-30T07:22:59+00:00"
+last_updated: "2026-12-30T08:11:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -548,19 +548,19 @@ Decision 7 itself stays as it is.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "experiment_ledger"` passes
-- [ ] The script's output matches the expected output, and the entry's
+- [x] `mise run test:unit:tasks --filter "experiment_ledger"` passes
+- [x] The script's output matches the expected output, and the entry's
       table agrees with it
-- [ ] `shasum -a 256` of the research document gives the value in the
+- [x] `shasum -a 256` of the research document gives the value in the
       entry, checked last. If the document has changed since, run the
       script again and update the value
-- [ ] The bare `mise run` exits 0
-- [ ] `jj diff --stat` over all three phases shows no change to
+- [x] The bare `mise run` exits 0
+- [x] `jj diff --stat` over all three phases shows no change to
       `runner_speed_calibration.toml` or to any golden
 
 #### Manual Verification
 
-- [ ] None
+- [x] None
 
 ---
 
