@@ -1930,9 +1930,11 @@ layout:
   mapped to its crate's directory through that tree's `cli/` workspace
   manifests, and the binary names a library, a binary or an integration
   test in Cargo's default layout. The file is the deepest that the tree
-  holds among the target's root files and the files of the test path's
-  modules. A `path` set on a `[[bin]]` or `[[test]]`, and a `#[path]`
-  module, are not followed.
+  holds among the target's root file and the files of the test path's
+  modules beside it. Of several root files the tree holds, the one most
+  particular to the target is its own: `src/bin/<name>/main.rs`, then
+  `src/bin/<name>.rs`, then `src/main.rs`. A `path` set on a `[[bin]]` or
+  `[[test]]`, and a `#[path]` module, are not followed.
 
 Every other lane has no known layout, and a record in one, or in a lane
 the table does not name, is rejected by "changes the test file" with a

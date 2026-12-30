@@ -240,9 +240,8 @@ class NextestModulePath:
                     f"cli/ workspace"
                 )
             case CrateDirectory(path=crate):
-                return _deepest_held(
-                    _files_along(parsed.target.roots(crate), parsed.modules),
-                    workspace.tree,
+                return _file_along_modules(
+                    parsed.target.roots(crate), parsed.modules, workspace.tree
                 )
 
     def _workspace_before(self, commit: CommitSha) -> TreeWorkspace:
@@ -251,6 +250,23 @@ class NextestModulePath:
                 self.history.tree_before(commit)
             )
         return self._workspaces[commit]
+
+
+def _file_along_modules(
+    roots: Sequence[CrateRoot], modules: Sequence[str], tree: CommitTree
+) -> LayoutAnswer:
+    return _deepest_held(
+        _files_along(_roots_to_search(roots, tree), modules), tree
+    )
+
+
+def _roots_to_search(
+    roots: Sequence[CrateRoot], tree: CommitTree
+) -> Sequence[CrateRoot]:
+    for root in reversed(roots):
+        if tree.holds(root.file):
+            return (root,)
+    return roots
 
 
 def _deepest_held(files: Sequence[str], tree: CommitTree) -> LayoutAnswer:

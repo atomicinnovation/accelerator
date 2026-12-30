@@ -977,7 +977,7 @@ One more was raised during Phase 3 and settled before Phase 4:
 ### D11: Prefer the target's own root file among equally deep files
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D13
 - **Alternatives**: prefer `src/main.rs`, or refuse an ambiguous tree
 - **Why**: a crate can hold both `src/main.rs` and `src/bin/<name>.rs`, and
   Cargo builds the binary `<name>` from the file that bears its name.
@@ -1004,3 +1004,22 @@ One more was raised during Phase 3 and settled before Phase 4:
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_nextest_test_file_the_tree_does_not_hold_cannot_be_located`
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_whose_parents_workspace_is_unreadable_is_rejected`
+
+### D13: Search only the modules of the target's own root file
+
+- **Decided in**: implementation, as the coordinator decided Q5 on
+  2026-12-30
+- **Status**: active
+- **Supersedes**: D11
+- **Alternatives**: compare depth across every root file the target could
+  have, and prefer the one that bears the target's name only between
+  equally deep files
+- **Why**: Cargo builds a target from one root file, so a module file
+  beside another target's root cannot hold the test, however deep it is.
+- **Cost**: the tree's paths alone decide which root is the target's own; a
+  tree that holds none of its root files is still searched across them all.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `def _roots_to_search(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_module_file_of_another_target_does_not_hold_the_test`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_root_is_searched_when_the_tree_holds_none_of_them`

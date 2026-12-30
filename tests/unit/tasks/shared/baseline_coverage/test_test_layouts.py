@@ -271,6 +271,45 @@ def test_an_integration_tests_file_sits_beside_its_root(identity, held, file):
 
 
 @pytest.mark.parametrize(
+    ("identity", "held", "file"),
+    [
+        (
+            "accelerator-work::bin/tidy sync::t",
+            ["src/main.rs", "src/bin/tidy.rs", "src/sync.rs"],
+            "src/bin/tidy.rs",
+        ),
+        (
+            "accelerator-work::bin/tidy sync::t",
+            ["src/bin/tidy/main.rs", "src/bin/sync.rs"],
+            "src/bin/tidy/main.rs",
+        ),
+        (
+            "accelerator-work::cli_show m::t",
+            ["tests/cli_show/main.rs", "tests/m.rs"],
+            "tests/cli_show/main.rs",
+        ),
+    ],
+    ids=[
+        "a module of src/main.rs",
+        "a binary beside its directory",
+        "an integration test beside its directory",
+    ],
+)
+def test_a_module_file_of_another_target_does_not_hold_the_test(
+    identity, held, file
+):
+    assert _lookup_among(
+        [f"cli/work-cli/{path}" for path in held], identity
+    ) == TestFile(f"cli/work-cli/{file}")
+
+
+def test_every_root_is_searched_when_the_tree_holds_none_of_them():
+    assert _lookup_among(
+        ["cli/work-cli/src/sync.rs"], "accelerator-work::bin/tidy sync::t"
+    ) == TestFile("cli/work-cli/src/sync.rs")
+
+
+@pytest.mark.parametrize(
     ("identity", "reason"),
     [
         ("a_test_with_no_binary", "it names no binary and test"),
