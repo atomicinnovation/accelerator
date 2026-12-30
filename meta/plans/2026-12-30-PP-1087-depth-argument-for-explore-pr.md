@@ -789,3 +789,40 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: acting on notes takes one more file read.
 - **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `reference/acting-on-notes.md`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_acting_on_notes_is_set_out_in_its_own_document`
+
+### D2: Settle the depth argument in the skill's prose
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a script that parses and checks the arguments
+- **Why**: the model would still have to pick the value out of free text, and
+  the skill script gate does not vouch for a command that carries free text.
+- **Cost**: the refusal rests on the model following the wording; the tests
+  hold the wording, not the behaviour.
+- **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `## The depth argument`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_a_bad_depth_is_refused_before_anything_else_happens`
+
+### D3: Always read the word after --depth as its value
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - treat an unknown word as the start of the focus and ask about the depth
+  - accept `--depth=<value>`, other cases, or the last of several values
+- **Why**: a caller with nobody at the keyboard needs a clear refusal, not a
+  guess or a question.
+- **Cost**: a caller that forgets the value but gives a focus is told that its
+  focus is not a depth.
+- **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `The word after it is its value, always, and`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_a_bad_depth_is_refused_before_anything_else_happens`
+
+### D4: Make a given depth the agreed depth, read in one place
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: mention the argument in each step that depends on depth
+- **Why**: those steps already follow the agreed depth, so setting it once
+  leaves nothing to keep in step.
+- **Cost**: none in the later steps; the reader has to know the term.
+- **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `A valid value is the agreed depth for the whole run`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves`

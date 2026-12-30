@@ -9,7 +9,7 @@ description: Build an interactive, design-first and picture-first exploration
   saved. Use when the user wants to explore, understand or review a large pull
   request or its design, asks for a review page, walkthrough or visual
   explanation of a PR, or is struggling to review a big change.
-argument-hint: "[PR number or URL] [optional focus]"
+argument-hint: "[PR number or URL] [--depth quick|standard|deep] [optional focus]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator vcs *)
@@ -78,6 +78,20 @@ One page, built by the skill's bundled `scripts/build.py` from a workspace of
 JSON content. `reference/page.md` lists each view and every bundled script
 and asset; read it when you need more than the steps below name.
 
+## The depth argument
+
+Without `--depth` in the arguments, skip this section. With it, settle it
+before anything else in this skill. The word after it is its value, always, and
+is exactly `quick`, `standard` or `deep`. If the value is missing or is any
+other word, or the arguments hold `--depth=` or a second `--depth`, reply only
+with what is wrong, naming any value, and "give `--depth` once, then a space and
+quick, standard or deep". Then stop: no `gh` command, workspace or subagent.
+
+A valid value is the agreed depth for the whole run, unless the workspace
+already records a valid one ("Re-running"). It wins over any depth other words
+imply or you would recommend, and its numbers hold whatever the change's size.
+Do not ask about it or to confirm it. The rest is the pull request and focus.
+
 ## Initial response
 
 If a PR number or URL was given, start at step 1. Otherwise check for a PR on
@@ -88,7 +102,7 @@ if found, and otherwise ask:
 Which pull request should I build an exploration page for? Give a number or
 URL, and optionally what you need from the review, for example:
   /explore-pr 170
-  /explore-pr 170 I need to decide whether to merge, and the deletion paths worry me
+  /explore-pr 170 --depth standard I need to decide whether to merge, and the deletion paths worry me
 ```
 
 ## Process
@@ -142,7 +156,7 @@ Do this yourself; it is cheap and shapes everything after it.
 
 Tell the user what you found, briefly: the design of the change in two
 sentences, scale by layer, CI state, whether a prior review exists,
-anything that already looks merge-relevant, and the depth you recommend.
+anything that already looks merge-relevant, and the depth, given or recommended.
 
 ### 3. Agree the shape with the user
 

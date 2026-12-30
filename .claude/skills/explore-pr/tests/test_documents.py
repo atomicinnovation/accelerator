@@ -523,3 +523,50 @@ def test_acting_on_notes_is_set_out_in_its_own_document():
     )
     assert "`notes:general`" in notes
     assert "scripts/profile_review.js" in notes
+
+
+DEPTH_ARGUMENT = "## The depth argument"
+
+
+def flowed(text):
+    return " ".join(text.split())
+
+
+def test_the_hint_shows_the_depth_argument_with_its_values():
+    hint = next(
+        line
+        for line in document("SKILL.md").splitlines()
+        if line.startswith("argument-hint:")
+    )
+
+    assert "[--depth quick|standard|deep]" in hint
+
+
+def test_a_bad_depth_is_refused_before_anything_else_happens():
+    skill = document("SKILL.md")
+    rule = flowed(section("SKILL.md", DEPTH_ARGUMENT))
+
+    assert skill.index(DEPTH_ARGUMENT) < skill.index("## Initial response")
+    assert "before anything else in this skill" in rule
+    assert "Without `--depth` in the arguments, skip this section" in rule
+    assert "The word after it is its value, always" in rule
+    assert "missing or is any other word" in rule
+    assert "`--depth=` or a second `--depth`" in rule
+    assert "then a space and quick, standard or deep" in rule
+    assert "no `gh` command, workspace or subagent" in rule
+
+
+def test_a_given_depth_is_the_agreed_depth_and_is_not_asked_about():
+    rule = flowed(section("SKILL.md", DEPTH_ARGUMENT))
+
+    assert "is the agreed depth for the whole run" in rule
+    assert "unless the workspace already records a valid one" in rule
+    assert "over any depth other words imply" in rule
+    assert "its numbers hold whatever the change's size" in rule
+    assert "Do not ask about it" in rule
+    assert "The rest is the pull request and focus" in rule
+
+
+def test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves():
+    for number in range(1, 11):
+        assert "--depth" not in step(number), number
