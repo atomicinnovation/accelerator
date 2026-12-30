@@ -110,15 +110,16 @@ The terms used below:
 - A longer reference than needed is accepted. A reference that fits several
   sections is refused, and the message lists the full reference and the line of
   each. References are compared exactly, in the form the listing prints.
-- Two sections whose names are equal up to the outermost heading are listed with
-  the same reference and cannot be changed until one heading is renamed. The
-  same is true of a section whose full reference is also the end of another's.
-- A section has no reference when its heading leaves no letter or digit, such as
-  one that is only `???`, or when it is the text above the first heading. It is
-  listed with JSON's `null` in place of a reference, and cannot be changed until
-  it has a heading that gives a name. Only JSON's `null` is refused for this: a
-  heading `Null` has the text `null` as its reference, and works like any other.
-  A heading without a name is left out of the references of those below it.
+- Some sections have no reference: two whose names are equal up to the outermost
+  heading; one whose full reference is also the end of another's; one whose
+  heading leaves no letter or digit, such as `???`; and the text above the first
+  heading.
+- A section without a reference is listed with JSON's `null` in its place, and
+  cannot be changed until it has a heading that gives it a name of its own. So
+  each reference in the listing can be used. Only JSON's `null` is refused for
+  this: a heading `Null` has the text `null` as its reference, and works like
+  any other. A heading without a name is left out of the references of those
+  below it, and never fits a reference itself.
 
 ### `accelerator work`: the command
 
@@ -317,8 +318,9 @@ session, and 15 and 25 to 27 by reading, by a search and by the named tests.
   the parent's name, a request with it, or with a longer one, changes that
   section, and a request with the bare name is refused with the full reference
   and line of both; and given two sections whose references are equal up to the
-  outermost heading, or one whose full reference is the end of another's, then a
-  request that names it is refused, and the message says to rename one heading.
+  outermost heading, or one whose full reference is the end of another's, then
+  such a section is listed with `null`, a request that names it is refused, and
+  the message says to rename one heading.
 - [ ] Given a checklist item named by its section and number, when it is ticked,
   then its box becomes `[x]` and the file, its frontmatter included, differs
   from the original in that one box only; and unticking it restores the original

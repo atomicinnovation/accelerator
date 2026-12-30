@@ -1,7 +1,7 @@
 ---
 type: "plan"
 id: "2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits"
-title: "Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits Implementation Plan"
+title: "Tick and Move Checklist Items, and Lift the Stress-Test Edit Limits Implementation Plan"
 date: "2026-12-30T06:50:57+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
@@ -12,20 +12,27 @@ derived_from: ["codebase-research:2026-12-30-PP-1115-work-item-criteria-and-stre
 tags: ["work-cli", "work-items", "skills", "evals"]
 revision: "e5047fc899609488d0b8e8a5bd59c6aa770df24e"
 repository: "accelerator"
-last_updated: "2026-12-30T07:04:30+00:00"
+last_updated: "2026-12-30T15:32:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits Implementation Plan
+# Tick and Move Checklist Items, and Lift the Stress-Test Edit Limits Implementation Plan
 
 ## Overview
 
-`accelerator work` learns to list, tick, untick and move the acceptance
-criteria of a work item. `/update-work-item` offers those operations, and
-`/stress-test-work-item` may change any part of the item it has examined except
-the ID. The command comes first, because the first skill uses it and quotes its
-output.
+`accelerator work` learns to list the checklists of a work item, and to tick,
+untick and move their items. A checklist is a section with check boxes, and is
+named in kebab case after its nearest heading. `/update-work-item` offers those
+operations, and `/stress-test-work-item` may change any part of the item it has
+examined except the ID.
+
+**This plan was changed on 2026-12-30 after phases 1 and 2 were built.** They
+built the command for one section, `## Acceptance Criteria`, in pull request
+#391, which is not merged. The user then chose the design above. Phases 2a and
+2b turn the built code to it inside #391. Phases 1 and 2 stay below as the
+record of what was built; where they and "The command's interface" differ, the
+interface is right.
 
 ## Decisions
 
@@ -41,11 +48,54 @@ output.
 - **2026-12-30, coordinator (Q5): accept it.** When a field changes,
   `work update` rewrites the whole frontmatter in canonical form. The stress
   test accepts that and warns when comments would be lost.
-- **2026-12-30, coordinator (Q6): yes.** Criterion 9 names its condition, that
-  the writes can be undone. The Requirements name the case in which they cannot.
+- **2026-12-30, coordinator (Q6): yes.** Criterion 9, now 12, names its
+  condition, that the writes can be undone. The Requirements name the case in
+  which they cannot.
 
 The questions are in
 `~/.local/share/accelerator/coordinator/skill-design/work-item-edits-questions.md`.
+
+**2026-12-30, the user decided (D49 of the coordinator's list):** "On PP-1115,
+since work items use templates, we can't assume there will always be acceptance
+criteria. Instead the CLI should list sections with check boxes and identify
+them by a kebab case name based on their nearest heading, allowing them to be
+listed and checked based on that reference. This makes it generalised."
+
+What this plan adds to that. The Decision Log takes each of these over in the
+commit whose code enforces it, from D34 on:
+
+- **Words: "section", "checklist" and "checklist item".** "Checkbox" would not
+  fit an item without a box, "task" is a kind of work item, and "criteria" is
+  one template's word. A bare "item" is used only where a work item cannot be
+  meant.
+- **Every heading counts when a reference is made**, with boxes or without. Else
+  a first box added elsewhere would change a reference, and a move into an empty
+  section would need a rule of its own. The cost is a parent's name in front for
+  2 of the 524 checklists of today.
+- **A section that no reference names alone is refused, never numbered.** It is
+  listed with `null`, so that every reference in a listing works. `parity-2`
+  would change its meaning when a section is added above, and could be the name
+  of a heading `Parity 2`. No work item here has such a section.
+- **Letters of every script are kept.** The two slug rules in `cli/` keep ASCII
+  only, as they make file names and anchors, and would leave a Greek or Japanese
+  heading without a name. The cost: a vowel sign that is not a letter to Rust's
+  standard library, as the virama of Hindi, becomes a hyphen. The name stays
+  stable, but is not pretty. The domain crates may use no Unicode library.
+- **A section named by its reference need not hold a box.** The listing shows
+  only checklists, but `--section` and a move work on any section. Five work
+  items have boxless acceptance criteria, and a target section can be empty.
+- **A move names its target section; there is no default.** The skill proposes
+  one and shows it in the preview. A default in the command would hide a guess.
+- **A copy is looked for in the target section only.** The same text in another
+  checklist of the follow-up is normal under a general template. The cost: when
+  an interrupted move is repeated into another section, the command does not
+  notice the first copy. Nothing is lost, and the skill points such a copy out
+  before the preview.
+- **A box in a nested list is not listed by itself**, as before. Two work items
+  have such boxes.
+- **The types and the port stand in `corpus`, the reader in `corpus-adapters`.**
+  `corpus` is the vocabulary of all documents under `meta/`. What is only true
+  of work items, the move to a follow-up and its refusals, stays in `work`.
 
 ## Current State Analysis
 
@@ -59,7 +109,7 @@ The research document (see References) has the detail. What shapes the plan:
   ranges for headings, items, boxes, nested lists and code blocks. No other type
   here holds an item's position.
 - `work` may import only std, `kernel::Error`, `corpus` and `tracker`
-  (`cli/pup.ron:168`), so reading Markdown belongs in `work-adapters`.
+  (`cli/pup.ron:168`), so reading Markdown belongs in an adapter crate.
 - `apply_retirement` (`cli/work-adapters/src/retirement.rs:425`) is the model
   for changing several files, and `Faulty` in its tests (`:114`) for failing the
   nth write.
@@ -88,11 +138,29 @@ Checked for this plan with pulldown-cmark 0.13.6 and the installed CLI:
   `work-item:PP-1109` unchanged, so a prefix has to be removed before the call
   and not doubled after it. Under `{tracker}` a bare `1109` comes back as it is.
 
+Checked again for the change of design, on 2026-12-30:
+
+- 484 of the 521 work items have boxes, in 524 sections: 477 at level 2, 47 at
+  level 3. Eight items have several checklists. In seven of them every box
+  stands under a level-3 heading below Acceptance Criteria, so
+  `acceptance-criteria` itself is not listed there. One item has its only boxes
+  under Requirements.
+- The code that knows one section is `CriteriaSection`, `EditedItem` and
+  `Outline::section`. The rules for text, box, blank lines and line endings do
+  not depend on it, and `item_changes.rs` handles whole files only.
+- `work-adapters` may not depend on `corpus-adapters` (`crate_dependencies.py`),
+  but its tests may, and `work-cli` depends on both.
+- Today's reader joins the words of a setext heading over two lines, and `None`
+  from it means both "no section" and "frontmatter never closes".
+
 ## Desired End State
 
-- `accelerator work criteria <path>` lists the criteria and writes nothing.
-- `accelerator work update <path> --criteria <file>` ticks, unticks and moves
-  criteria, together with field changes, all or nothing.
+- `accelerator work checklists <path>` lists every section with check boxes,
+  with its reference and items, and writes nothing. `--section` limits it to
+  one.
+- `accelerator work update <path> --checklists <file>` ticks, unticks and moves
+  checklist items, together with field changes, all or nothing.
+- Neither needs a section of any particular name.
 - `/update-work-item` previews and applies those operations, and writes `parent`
   as `work-item:<canonical ID>`.
 - `/stress-test-work-item` applies whatever the conversation agreed, `id`
@@ -105,13 +173,17 @@ Strategy".
 
 ## What We're NOT Doing
 
-- Rewording, adding or deleting criteria through `/update-work-item`, or editing
-  other body sections with it.
+- A command for the check boxes of plans, validations or other documents.
+- Creating or renaming a section, moving an item between two sections of one
+  work item, or ticking a nested box by itself.
+- Rewording, adding or deleting checklist items through `/update-work-item`, or
+  editing other body sections with it.
 - Creating the follow-up item, linking the two items, or changing `status` when
-  criteria are ticked.
-- `--push` together with criterion operations. The two flags conflict.
-- An "all" form in the command. The skill passes the criteria the user saw, so
-  one added after the preview is never ticked unseen.
+  boxes are ticked.
+- Other places that expect acceptance criteria. See "The rule for done" below.
+- `--push` together with checklist operations. The two flags conflict.
+- An "all" form in the command. The skill passes the items the user saw, so one
+  added after the preview is never ticked unseen.
 - A recovery directory for moves. Every line of both files is on disk at each
   point of a move, also when neither file was ever committed.
 - Changing `/refine-work-item`, `/review-work-item`, `.claude/skills/` or
@@ -130,30 +202,40 @@ Strategy".
 
 | Phase | Needs | Paid runs | Pull request |
 |---|---|---|---|
-| 1. List, tick and untick in the CLI | nothing | no | first, shared with 2 |
-| 2. Move in the CLI | 1 | no | first |
-| 3. `/update-work-item` | 1 and 2 | 8 evals | its own, with its runs |
+| 1. List, tick and untick in the CLI (built) | nothing | no | #391 |
+| 2. Move in the CLI (built) | 1 | no | #391 |
+| 2a. Read sections, list checklists | 2 | no | #391 |
+| 2b. Tick, untick and move by section | 2a | no | #391, then it merges |
+| 3. `/update-work-item` | 2b, and 4 for one sentence | 8 evals | its own, with its runs |
 | 4. `/stress-test-work-item` | nothing | 11 evals | its own, with its runs |
 
-- Phases 1 and 4 can start at once and run in parallel. Phase 4 can land first.
-- **Phases 1 and 2 share one pull request.** A pull request occupies three macOS
-  runners on every push, and its merge occupies more. Nobody can use phase 1
-  from a skill before phase 3, which needs phase 2 as well, so landing it early
-  gains little. The commits stay in phase order and `mise run` is green after
-  each phase, so phase 1 can still land alone if phase 2 stalls. Push once, when
-  both are green.
+- Phase 4 does not wait for 2a, 2b or 3, and lands before phase 3 or with it:
+  the text of phase 3 sends a user to `/stress-test-work-item` to add a missing
+  heading, which it can do only after phase 4.
+- **2a and 2b stay in #391.** Merging the first design would publish names and a
+  request format that the next pull request removes. Push once, when both are
+  green: a pull request occupies three macOS runners on every push.
+- Phases 1 and 2 are not taken back. Of about 2,500 lines of their code and
+  tests in the rules, the reader and the request, most stays with new names; the
+  two-file write, the locks and the undo stay as they are.
 - 3 and 4 share `CHANGELOG.md`, `which-skill.md`, `work-items.md`,
   `meta-directory.mdx` and `test_work_skill_eval_contract.py`, in different
   lines. The second to land rebases, which does not make its runs stale.
 - Phase 4 and PP-1088 edit the same `SKILL.md`. The second to land rebases and
   re-runs the evals it affects.
+- The texts of phases 3 and 4 exist on the first design, in two changes that are
+  in no pull request: `qoykkqpt` (phase 3, finished) and `prvtkqux` above it
+  (phase 4, not reviewed). Take the files under `skills/` with `jj restore
+  --from <change> <paths>`. Of the files that both phases share, take only the
+  lines of the phase, from `jj diff -r <change>`. A rebase would bring their old
+  copy of this plan. Abandon both changes when phase 4 has landed.
 
 ### Landing under the digest guards
 
 A guard compares a hash of `SKILL.md` and `evals.json` with the one recorded in
 `benchmark.json`.
 
-- Phases 1 and 2 change neither file of any skill, so CI is green without a run.
+- Phases 1 to 2b change neither file of any skill, so CI is green without a run.
 - **Phases 3 and 4 never land in parts.** `SKILL.md`, `evals.json`,
   `benchmark.json`, the guard lists and the documentation go in one commit.
   Until the runs are recorded, `test:unit:tasks` is red. That state stays on the
@@ -164,79 +246,105 @@ A guard compares a hash of `SKILL.md` and `evals.json` with the one recorded in
   or from a rebase over another change to that skill, needs every new or changed
   eval of the phase again, at US$6 to US$8. Collect such changes and make them
   once.
-- Were the money to run out, phases 1 and 2 still land and are usable by hand.
+- Were the money to run out, phases 1 to 2b still land and are usable by hand.
 
 ### The command's interface
 
-The listing prints a JSON array, one object per criterion:
+`accelerator work checklists <path> [--section <reference>]` prints a JSON
+array, one object per checklist and one line per item:
 
 ```json
 [
-  {"box": "unticked", "number": 1, "text": "Given `a`, when \"b\", then $c"},
-  {"box": null, "number": 2, "text": "A criterion without a box"}
+  {"section": "acceptance-criteria", "headings": ["PP-7: Search", "Acceptance Criteria"], "items": [
+    {"box": "unticked", "number": 1, "section": "acceptance-criteria", "text": "Given `a`, when \"b\", then $c"},
+    {"box": null, "number": 2, "section": "acceptance-criteria", "text": "An item without a box"}
+  ]},
+  {"section": "release/before-merge", "headings": ["PP-7: Search", "Release", "Before merge"], "items": [
+    {"box": "ticked", "number": 1, "section": "release/before-merge", "text": "The changelog has an entry"}
+  ]}
 ]
 ```
 
-`--criteria <file>` reads a JSON request. Every key is optional, but the request
-must name at least one criterion. `move` arrives with phase 2; before that the
-key is refused as unknown.
+- `headings` holds the texts as a reader sees them, so that a caller can speak
+  of "Acceptance Criteria" and find what lies below a heading.
+- `section` is the shortest reference, also when `--section` was given a longer
+  one. It is repeated in each item, so that an item can be copied into a request
+  unchanged. It is `null` for a section that no reference names alone.
+- Without a checklist the output is `[]`. With `--section` it is an array of
+  that one section, whose `items` can be `[]` or all without a box.
+
+`--checklists <file>` reads a JSON request. `tick`, `untick` and `move` may each
+be left out, but the request must name at least one item:
 
 ```json
 {
-  "tick": [{"box": "unticked", "number": 1, "text": "Given `a`, …"}],
-  "untick": [{"number": 3}],
+  "tick": [
+    {"box": "unticked", "number": 1, "section": "acceptance-criteria", "text": "Given `a`, …"},
+    {"number": 2, "section": "release/before-merge"}
+  ],
+  "untick": [{"matching": "changelog", "section": "release/before-merge"}],
   "move": {
-    "to": "meta/work/drafts/draft-k7mq3x-later.md",
-    "criteria": [{"matching": "part of its text"}]
+    "to": {
+      "path": "meta/work/drafts/draft-k7mq3x-later.md",
+      "section": "acceptance-criteria"
+    },
+    "items": [{"number": 3, "section": "acceptance-criteria"}]
   }
 }
 ```
 
-A criterion is named in one of three ways; any other combination of keys is
-refused, and so is a `matching` that is empty or only blanks:
+Each entry has `section`, and names one item of it in one of three ways. Any
+other combination of keys is refused, and so is a `matching` without a visible
+character:
 
-| Entry | Meaning |
+| Entry, beside `section` | Meaning |
 |---|---|
-| `{"number": 3}` | The third, as the file stands at the write |
-| `{"matching": "…"}` | The only one whose text contains this part |
-| `{"number", "text", "box"}` | As previewed, copied from the listing |
+| `number` | The item at that place in the section, as the file stands at the write |
+| `matching` | The only one in the section whose text contains this part |
+| `number`, `text` and `box` | As previewed, copied from the listing |
 
-**Why a file.** Criteria hold backticks, `$` and quotes, and a shell runs what
-is in backticks inside double quotes. No criterion's text ever appears on a
-command line. The skill copies listing entries into the file with the Write
-tool, as `create-batch --manifest` has its entries passed. A relative `to` is
-resolved against the working directory, as the command's `<path>` is.
+One request can name items of several sections. All moved items go to one target
+section, in the order of the source.
+
+**Why a file.** Items hold backticks, `$` and quotes, and a shell runs what is
+in backticks inside double quotes. No item's text ever appears on a command
+line. A reference needs no quoting for that reason, but can hold letters of any
+script. The skill copies listing entries into the file with the Write tool, as
+`create-batch --manifest` has its entries passed. A relative `path` is resolved
+against the working directory, as the command's `<path>` is.
 
 ### Refusals
 
-All print `Error: E_…: …` on stderr, name the item and the cause, and write
-nothing, except where the last two rows say otherwise. When several apply, the first
-in this table is reported. Each message ends with its remedy, as those of
+All print `Error: E_…: …` on stderr, name the work item and the cause, and write
+nothing, except where the last two rows say otherwise. When several apply, the
+first in this table is reported. Each message ends with its remedy, as those of
 `work rekey` do.
 
 | Code | Exit | When | Remedy in the message |
 |---|---|---|---|
-| `E_CRITERIA_REQUEST` | 2 | The file is missing, not JSON, empty of operations, or has an unknown key or a malformed entry | The key or entry at fault, and `work update --help` |
-| `E_FOLLOW_UP_NOT_FOUND` | 1 | `to` is not an existing file, or has no frontmatter | No such file: create the item first, or correct the path. No frontmatter: it is not a work item, so name another |
+| `E_CHECKLIST_REQUEST` | 2 | The file is missing, not JSON, empty of operations, or has an unknown or repeated key, a malformed entry, or a `section` that is `null` | The key or entry at fault, and `work update --help`. For `null`: give the section a heading with a name of its own |
+| `E_FOLLOW_UP_NOT_FOUND` | 1 | `path` is not an existing file, or has no frontmatter | Create the item first, or correct the path. No frontmatter: name another file |
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
-| `E_ITEM_IS_LINK` | 1 | An item is named by a symbolic link to its file | Name the file it leads to |
-| `E_CRITERIA_SECTION_MISSING` | 1 | The item, or the follow-up, has no `## Acceptance Criteria` | Add the section to the item named |
-| `E_CRITERION_NOT_FOUND` | 1 | No criterion has the number or contains the text | Run `work criteria` |
-| `E_CRITERION_AMBIGUOUS` | 1 | Several contain the text; they are listed beneath, indented by four spaces, with their numbers | Use a number |
-| `E_CRITERION_CHANGED` | 4 | The previewed text is gone, its box differs, or several criteria have it and none its number | Shows what the number holds now, or lists the several; list and preview again |
-| `E_CRITERION_CONFLICT` | 1 | One criterion is both moved and ticked or unticked, or both ticked and unticked | Ticked and unticked: drop one of the two. Moved and ticked: tick first, list again, then move |
-| `E_CRITERION_NO_BOX` | 1 | A criterion to tick or untick has no box | Leave it out, or give it a box |
-| `E_CRITERION_DUPLICATE` | 4 | The follow-up already holds the text, or two moved criteria have the same one | See "Order of writes" in phase 2 |
-| `E_CRITERION_MISPLACED` | 1 | The changed text would not read back as the expected criteria | Names the criterion as the unchanged file holds it, and its indentation, an unclosed fence or a missing blank line as the likely cause |
+| `E_ITEM_IS_LINK` | 1 | A work item is named by a symbolic link to its file | Name the file it leads to |
+| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | Lists the references it has. For a move's target: no section is created, so add the heading to the follow-up or name one of these |
+| `E_SECTION_AMBIGUOUS` | 1 | Several sections fit the reference; each is listed with its full reference and line | Use a full reference. Where they are equal, or one is the end of the other: rename a heading |
+| `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | No item of the section has the number or contains the text | Run `work checklists` |
+| `E_CHECKLIST_ITEM_AMBIGUOUS` | 1 | Several in the section contain the text; they are listed with their numbers | Use a number |
+| `E_CHECKLIST_ITEM_CHANGED` | 4 | The previewed text is gone from the section, its box differs, or several items have it and none its number | Shows what the number holds now, or lists the several; list and preview again |
+| `E_CHECKLIST_ITEM_CONFLICT` | 1 | One item is both moved and ticked or unticked, or both ticked and unticked | Ticked and unticked: drop one of the two. Moved and ticked: tick first, list again, then move |
+| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box of its own | Leave it out, or give it a box |
+| `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text, or two moved items have the same one | See "Order of writes" in phase 2 |
+| `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the item as the unchanged file holds it, and the likely causes; or the heading that would appear, go or change, and to put a blank line before a line such as `---` |
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back | Correct the cause named, and run it again |
 | `E_FOLLOW_UP_CHANGED` | 4 | Another program changed or removed the follow-up between the two writes; the source is as it was | Delete any copy from the follow-up, then run it again |
 | `E_MOVE_RESTORE_INCOMPLETE` | 4 | A write failed and a file could not be put back | See "Undo" in phase 2 |
 
-Exit 4 is the code of `exit_codes.rs` for a run that waits for a person, which
-collisions, stale previews and incomplete restores already use.
+`work checklists` gives the two section refusals too, for `--section`. Exit 4 is
+the code of `exit_codes.rs` for a run that waits for a person, which collisions,
+stale previews and incomplete restores already use.
 
 Existing messages stay for the rest: an unreadable source, broken frontmatter
-and a bad `--set` key fail as they do now, before any criterion is looked at.
+and a bad `--set` key fail as they do now, before any checklist is looked at.
 The follow-up's frontmatter is held to the same check, and must also be present:
 today's check accepts a file without any, and a move must not write into a file
 that is not a work item.
@@ -244,9 +352,37 @@ that is not a work item.
 One failure of a single-file write is not a refusal: `… was replaced but may not
 survive a crash`. The change is in place, and the message says so, as today.
 
+### The rule for done
+
+"Done when all acceptance criteria are ticked" must hold with any template. No
+code decides `done` from boxes: neither `work update`, the lists, the sync nor
+the visualiser reads them. The places that rely on the section, all found by a
+search of `skills/`, `agents/`, `.claude/skills/`, `templates/`, `docs-site/`
+and `cli/`:
+
+| Place | What it assumes | Change |
+|---|---|---|
+| `cli/work*`, `/update-work-item`, its pages and changelog | One section of that name | Here, phases 2a to 3 |
+| `/stress-test-work-item`, "Capturing Changes" | Edits in four named sections only | Here, phase 4 |
+| `.claude/skills/advance-work-item/reference/steps.md`, W11 | `done` when every criterion is met; vacuous without the section | PP-1109 |
+| The same file, W2 | A criterion moves to a new follow-up; the target section must now exist | PP-1109 |
+| `/refine-work-item`, decompose | Finds its place by the text `## Acceptance Criteria`, and stops without it | Follow-up |
+| `/refine-work-item`, sharpen | Edits only that section | Follow-up |
+| `/create-work-item`, `/extract-work-items` | Always draft acceptance criteria | Follow-up |
+| Completeness lens and the review's output format | Report a missing section as a fault | Follow-up |
+| Other lenses, `conduct-spike`, `case-study.md`, `plan-a-feature.mdx` | Name the section as an example | None: they read oddly, but nothing fails |
+
+The rule that PP-1109 is given: every item with a box, in each checklist that
+states what must be true of the finished work, is ticked. A checklist of steps,
+such as one for the release, does not count unless the user says so. A work item
+without a checklist is judged by its validation report.
+
 ---
 
 ## Phase 1: List, tick and untick in the CLI
+
+*Built on the first design, and replaced where phases 2a and 2b say so. The
+boxes below record what was checked then.*
 
 ### Overview
 
@@ -545,6 +681,9 @@ Each of these goes in the commit of the part that needs it.
 
 ## Phase 2: Move in the CLI
 
+*Built on the first design. "Changing two files together", with its order of
+writes and its undo, stays in force.*
+
 ### Overview
 
 `move` joins the request. Two files change together or not at all. No skill
@@ -825,6 +964,416 @@ relative `to` is resolved against the working directory.
 
 ---
 
+## Phase 2a: Read a work item's sections and list its checklists
+
+**In pull request #391, before it merges. No paid run.** Phases 1 and 2 above
+are built on the first design. This phase and the next turn that code to the
+second one. After each numbered part the lanes it names are green, and after
+each phase the bare `mise run` is. In both phases the golden file, the exit
+codes and the API snapshots go in the commit of the part that changes them.
+
+### Overview
+
+`corpus` learns what a section, a checklist and a reference are, and
+`corpus-adapters` reads them from Markdown. `work checklists` lists them. The
+old `work criteria` and `--criteria` stay until phase 2b, so that no commit has
+a listing that its own `work update` refuses.
+
+### Changes Required
+
+#### 1. Names and references
+
+**File**: `cli/corpus/src/checklists.rs` (new), `cli/corpus/src/lib.rs`
+
+```rust
+pub enum BoxState { Ticked, Unticked }
+pub struct TickBox { pub state: BoxState, pub state_offset: usize }
+
+pub struct ChecklistItem {
+    pub text: String,
+    pub tick_box: Option<TickBox>,
+    pub span: Range<usize>,
+}
+
+/// A heading and the text below it up to the next one, or the text above the
+/// first heading, which has no `headings`.
+pub struct HeadedSection {
+    /// From the outermost to its own.
+    pub headings: Vec<String>,
+    pub span: Range<usize>,
+    pub items: Vec<ChecklistItem>,
+    /// Whether any list of the section holds a box, nested lists included.
+    pub holds_a_box: bool,
+}
+
+pub struct SectionReference(Vec<String>);
+
+pub struct Sections(Vec<HeadedSection>);
+
+pub enum SectionProblem {
+    NotFound { known: Vec<SectionReference> },
+    Ambiguous { candidates: Vec<SectionCandidate> },
+}
+
+/// `reference` is the full one, up to the outermost heading.
+pub struct SectionCandidate {
+    pub reference: SectionReference,
+    pub starts_at: usize,
+}
+
+impl Sections {
+    pub fn new(sections: Vec<HeadedSection>) -> Self;
+    pub fn all(&self) -> &[HeadedSection];
+    pub fn checklists(&self) -> impl Iterator<Item = (usize, &HeadedSection)>;
+    pub fn reference_of(&self, index: usize) -> Option<SectionReference>;
+    pub fn find(
+        &self,
+        reference: &SectionReference,
+    ) -> Result<usize, SectionProblem>;
+}
+
+pub struct UnclosedFrontmatter;
+
+pub trait SectionReader {
+    /// Offsets count bytes from the start of `document`.
+    fn read(&self, document: &str) -> Result<Sections, UnclosedFrontmatter>;
+}
+```
+
+`corpus::body::Section` exists already. It is a level-2 section without the
+place of a box, so it cannot drive an edit, and the new type has another name.
+`body::TaskMarker` is the same thing as `BoxState`: it is replaced by it first,
+in a commit of its own (about ten places in `corpus` and `corpus-adapters`).
+
+`SectionReference` implements `FromStr` and `Display`. The rule for the text of
+an item, `normalised`, becomes the public function `plain_text`, since the
+listing needs it, and `work` applies it to the texts of a request too.
+
+- **Name of a heading**: lower case with `str::to_lowercase`; `'` and `’`
+  dropped; a character stays when `char::is_alphanumeric` says so or when it is
+  in the block of combining accents (U+0300 to U+036F); every other run becomes
+  one hyphen; none at the ends. An empty result is no name.
+- **Path of a section**: the names of its headings, outermost first, without the
+  empty ones. A section whose own heading has no name has no reference.
+- **Match**: a reference fits a section when that section's own heading has a
+  name and the reference's parts are the last parts of its path. `find` looks at
+  every section, with boxes or without. Without the first condition `### ???`
+  below `## Release` would fit `release` too, and make its parent ambiguous.
+- **`reference_of`** gives the shortest end of the path that fits one section
+  only, and nothing when there is none.
+- **Parsing** splits at `/` and compares exactly. An empty part is no reference.
+- Nothing here names a work item.
+
+**Tests first** (unit tests in the module):
+
+- a table of headings and names: `Acceptance Criteria`, `` `config set` and the
+  `store` crate`` as the reader gives it, `End-to-end proof (ADR-0045)`, `The
+  calibration's outcome` with both apostrophes, `Agent invocation (0115 /
+  0116)`, `List view + sort`, `2. Parity`, `Critères d'acceptation` composed and
+  with a combining accent, `Κριτήρια αποδοχής`, `受け入れ基準`, `???`, an emoji
+  alone and an empty heading;
+- one name used once; twice under different parents, one of the two without a
+  box; twice under parents that share a name too, so that three parts are
+  needed; twice with equal paths; a path that is the end of another's, as in a
+  file without an H1; a longer reference than needed; an unnamed heading in the
+  middle of a path, and one directly below a named heading, which stays usable;
+  skipped levels;
+- `find` for each: found, not found with the known references in document order,
+  ambiguous with full references;
+- adding a box to a section leaves every reference as it was.
+
+#### 2. Reading sections from Markdown
+
+**File**: `cli/corpus-adapters/src/checklists.rs` (new)
+
+`MarkdownSections` is `MarkdownCriteria` with its section rule replaced. It
+keeps `Outline`, the item and box rules, the added final newline and
+`length_without_blank_end`, which moves to `corpus::checklists`.
+
+- Every heading outside a list or quotation opens a section, whatever its level.
+  It ends at the next such heading or at the end of the file. Text above the
+  first heading is a section without headings when it holds a list item.
+- A heading's text is that of its `Text` and `Code` events. A `SoftBreak` or
+  `HardBreak` in it is a space: today's reader joins the two words of a setext
+  heading over two lines.
+- `holds_a_box` is set by any `TaskListMarker` in the section that is in no
+  quotation.
+
+The reader is copied, not moved: `work-adapters` may not depend on another
+context's adapter, so `MarkdownCriteria` serves `--criteria` until phase 2b
+deletes it. `work-cli` injects the new one, as it does `CommonMarkBody`.
+
+**Tests first** (`cli/corpus-adapters/tests/checklists.rs`): the reading tests
+of `cli/work-adapters/tests/criteria.rs`, with these turned round, as the first
+design's rule was the opposite:
+
+| Test today | Becomes |
+|---|---|
+| `numbering_runs_on_across_subheadings_and_lists` | Items are counted in each section; two lists of one section still count on |
+| `the_section_ends_at_the_next_heading_of_its_level_or_above` | It ends at the next heading of any level |
+| `only_the_first_section_is_read` | Every section is read |
+| `a_document_without_the_section_has_none` | Any heading is a section; frontmatter that never closes is the reader's error |
+
+New ones: boxes under levels 1 to 6; a setext heading of one and of two lines;
+headings with a code span, a link, an image, emphasis, inline HTML and an
+entity; a closing `#`; text above the first heading with and without a list; a
+box only in a nested list; a heading in a fence, a comment, a list and a
+quotation.
+
+#### 3. The listing
+
+**File**: `cli/work-cli/src/checklists.rs` (new), `cli.rs`, `main.rs`,
+`exit_codes.rs`
+
+`Command::Checklists { path, section: Option<String> }`: "List the checklists of
+a work item as JSON: each section with check boxes, its reference and its items.
+Read-only". It prints what "The command's interface" shows, without
+configuration, a lock or a write, as `work criteria` does.
+
+**Tests first** (`cli/work-cli/tests/cli_checklists.rs`):
+
+- the item of criterion 1 of PP-1115, whole output compared;
+- `[]` for an item without a checklist, exit 0;
+- `--section` with a full, a short and a boxless section, one without items, one
+  that is not there, one that is ambiguous, and one named by the heading's own
+  text, which is refused with the reference to use in the list;
+- `null` for an unnamed heading, for boxes above the first and for two equal
+  paths; the text `"null"` for a heading `Null`;
+- texts and headings that hold backticks, `$`, quotes and backslashes survive a
+  JSON round trip;
+- the tests of `cli_criteria.rs` on frontmatter, a missing file and an unchanged
+  directory.
+
+Add `["checklists"]` to `SUBCOMMANDS` in `cli_surface.rs`, and the command to
+the golden file and to `exit_codes.rs`.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] Names and references pass: `mise run test:unit:cli --filter 'package(=corpus) and test(checklists)'`
+- [ ] The reader passes: `mise run test:unit:cli --filter 'package(=corpus-adapters) and binary(=checklists)'`
+- [ ] The listing passes: `mise run test:unit:cli --filter 'binary(=cli_checklists) or binary(=cli_surface)'`
+- [ ] Crate rules hold: `mise run cli:check`, `mise run pup:check` and the crate
+      dependency check in `mise run check`
+- [ ] The public API matches its snapshot: `mise run public-api:check`
+- [ ] The full run exits 0: `mise run`
+
+#### Manual Verification
+
+- [ ] Over all of `meta/work/`, the listing gives 524 checklists in 484 items as
+      of 2026-12-30, plus those of items added or changed since. Only PP-63 and
+      PP-864 have a reference with a parent in front, and none is `null`.
+- [ ] For each of those items, the listed texts and boxes are those that `work
+      criteria` gives for the same lines.
+
+---
+
+## Phase 2b: Tick, untick and move by section
+
+**In pull request #391, before it merges. No paid run.**
+
+### Overview
+
+The rules in `work` change from one section to all of them, a move gets a target
+section, and the old command and words go in one switch. Bytes, write order,
+undo, locks and links are not touched: `item_changes.rs` and `item_file.rs` keep
+their code and all their tests, and only the words in their messages change.
+
+### Changes Required
+
+#### 1. The rules under their new words
+
+**File**: `cli/work/src/checklists.rs` (new, a copy of `criteria.rs`)
+
+The new rules grow beside the old ones, which serve `--criteria` untouched until
+part 4 switches the command. So every commit builds, and no bridge has to be
+written. The first commit is only the copy with new words and all its tests, so
+that the diffs of the later ones show only behaviour.
+
+| Today | Becomes |
+|---|---|
+| `Criterion`, `NumberedCriterion`, `CriterionReference` | `ChecklistItem`, `NumberedItem`, `ItemReference` |
+| `ItemRole`, `ItemDocuments`, `ItemCriterion` | `WorkItemRole`, `WorkItemDocuments`, `PlacedItem` |
+| `CriteriaRefusal`, `change_criteria`, `move_criteria` | `ChecklistRefusal`, `change_checklists`, `move_items` |
+| `HeldCriterion`, `EditedItem`, `EditedCriterion`, `TakenCriterion` | `HeldItem`, `EditedDocument`, `EditedItem`, `TakenItem` |
+
+`ChecklistItem`, `TickBox` and `BoxState` come from `corpus::checklists`. The
+methods that only an edit needs, `starting_at`, `is_read_as` and `mark`, become
+functions of this module, as Rust allows no methods on another crate's types.
+
+#### 2. Change items in any section
+
+**File**: `cli/work/src/checklists.rs`
+
+```rust
+pub struct ItemReference {
+    pub section: SectionReference,
+    pub item: ItemNaming,
+}
+
+pub enum ItemNaming {
+    Number(usize),
+    Matching(String),
+    Previewed { number: usize, text: String, state: Option<BoxState> },
+}
+```
+
+- `NumberedItem` gains its section for messages: the reference or, where there
+  is none, the heading's text and line. Only a read-back can name such an item.
+- References resolve in two steps, the section and then the item in it. Section
+  problems join the collected refusals and rank first, as `SectionNotFound` and
+  `SectionAmbiguous`, each with the work item's role. Until now a missing
+  section was returned at once. `known` holds the references of every section of
+  that work item.
+- An unclosed frontmatter found by the reader becomes
+  `ChecklistRefusal::Unreadable`, with the work item's role. The command checks
+  for it first, as today, and keeps its message.
+- `EditedDocument` holds every section, and an item is known by the pair of its
+  section and its place there. `mark` stays as it is. An edit that adds or
+  removes bytes in one section moves the end of that section, and the start and
+  end of every later one with its items.
+- **The read-back compares the whole document**: the number of sections, each
+  one's headings and span, and each item with its own box. It leaves
+  `holds_a_box` out: a move changes it, also through a nested box that no item
+  records. A heading that appears, goes or changes its text or parents is
+  `Misplaced`, which carries that heading. `HeadedSection::span` alone would not
+  show a renamed heading, and today's check looks at one section.
+
+**Tests first**: unit tests of the module with a reader of several sections:
+
+- each naming in the second of two sections; the same text and the same number
+  in both; a number past the end of its section though not of the file;
+- one request that ticks in two sections and unticks in a third;
+- a previewed item that now stands in another section is `Changed`;
+- each new refusal, and its rank against the old ones, whatever the request's
+  order;
+- a read-back with a section added, one lost, one renamed and one moved under
+  another parent. Each of the four fails when the comparison of `headings` or of
+  the count is taken out;
+- an item of a section without a reference that would be misplaced;
+- a request that finds the frontmatter unclosed.
+
+Every other unit test of today stays, with a section added to its references.
+
+#### 3. Move to a named section
+
+**File**: `cli/work/src/checklists.rs`
+
+`MoveRequest` gains `target: SectionReference`, resolved in the follow-up.
+
+- `take_out_one` shrinks its own section and moves the later ones.
+- `append`, `gap_after_the_last`, `gap_for_the_first` and `line_ending` work on
+  the target section, and `append` moves what follows it. An insertion at the
+  end of a section lies at the start of the next: the section's index decides
+  which of them grows, never the offset.
+- `already_held` looks in the target section only. The same text elsewhere in
+  the follow-up is not a copy: "Tests pass" can stand in two checklists.
+- `moved_with_same_text` looks at all moved items, since they share one target.
+
+**Tests first**: the moving tests of `cli/work-adapters/tests/criteria.rs`, and
+`ticking_then_unticking_restores_every_byte` with its ticks in a later section,
+are copied to `cli/work-adapters/tests/checklists.rs`, which reads through
+`corpus-adapters` as other tests there do. One is turned round:
+`a_moved_criterion_goes_under_the_last_subheading_with_criteria` becomes "a
+moved item goes under the named heading, before its first subheading". New ones,
+each comparing whole files:
+
+- from `parity` to `acceptance-criteria`; from two sections into one;
+- into the first, a middle and the last section, with a checklist before and
+  after it, then a tick by listing in the changed file to prove the places;
+- into an empty section that a deeper heading follows at once, with none, one
+  and two blank lines between them;
+- a source section emptied between two others;
+- `Same` as item 1 of two source sections, both moved: refused, with both
+  references;
+- an item whose only box is nested, from a section with no other box into one
+  with none;
+- removals and insertions that would make or swallow a heading: `Prose.`, `- a`
+  and `---` on three lines, and an indented `  ### Sub` below the target. Both
+  are refused, and name the work item and the heading;
+- the target section missing, ambiguous and unnamed; the text held in another
+  section of the follow-up, which is allowed.
+
+#### 4. The switch of the command
+
+**File**: `cli/work-cli/src/checklists.rs`, `checklist_request.rs` (new),
+`cli.rs`, `update.rs`, `main.rs`, `exit_codes.rs`
+
+One commit, since the request, its rules and their messages depend on each
+other:
+
+- `--criteria` becomes `--checklists`. Every entry needs `section`, a string
+  that is a reference. `null` is refused with the remedy for an unnamed section.
+- `move` has `to`, an object with `path` and `section`, and `items`.
+- The messages of `criteria.rs` with the new words, the reference beside each
+  number (`acceptance-criteria 3. [ ] …`), and the section refusals of the table
+  under "Refusals". The line of a candidate is counted from `starts_at`. The
+  advice on deleting copies stays right, since all copies are in one section.
+- `work criteria`, `--criteria`, `work::criteria`, `MarkdownCriteria` and their
+  test files are deleted in the commit that switches the command. Before that,
+  list each test function of the three old test files
+  (`work-adapters/tests/criteria.rs`, `cli_criteria.rs`,
+  `cli_update_criteria.rs`) and of the three modules (`criteria.rs` in `work`
+  and in `work-cli`, `criteria_request.rs`), with the new test that replaces it
+  or the reason that it goes. None may be left out.
+- The "Pinned by" and "Enforced at" lines of D1 to D27 follow the moved code.
+  D11 is superseded by the entry on copies in the target section. Read the
+  others for the same effect.
+
+**Tests first**: the unit tests of `criteria.rs` with the new words; those of
+`criteria_request.rs` with `section` added, a key repeated at any depth among
+them; both section refusals for either work item, and a misplaced heading.
+`cli_update_criteria.rs` becomes `cli_update_checklists.rs`. Its fixture has a
+box under Summary and one under a level-3 heading, which are now checklists of
+their own, so its numbers change once. New ones: the listing's entries of two
+sections pasted into one request; an entry without `section`; a `null` one; one
+with the text `"null"`, which ticks under a heading `Null`; `move` with a `to`
+that is a string, or without `section`; a missing target section leaves both
+files and the directory as they were and names the sections that the follow-up
+has; the old flag and command are unknown.
+
+#### 5. Changelog, last search and description
+
+- Read the help, the golden file, the exit codes and the API snapshots of `work`
+  and `corpus` once more as a whole, as a user would.
+- `CHANGELOG.md`: the two entries of phases 1 and 2 are rewritten, not added to,
+  since nothing of them is released.
+- After the last commit, a search for `criteri` in `cli/work*/`,
+  `cli/corpus*/` and the golden file finds only test texts and fixtures.
+- The pull request's title and description through `/describe-pr`, then a review
+  of the changes since `730c8b1d` through `/review-pr`.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] The rules pass: `mise run test:unit:cli --filter 'package(=work) and test(checklists)'`
+- [ ] Moves pass on real Markdown: `mise run test:unit:cli --filter 'package(=work-adapters) and binary(=checklists)'`
+- [ ] The undo and lock tests pass with their code unchanged:
+      `mise run test:unit:cli --filter 'binary(=item_changes)'`
+- [ ] The command passes: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
+- [ ] Crate rules hold: `mise run cli:check` and `mise run pup:check`
+- [ ] The public API matches its snapshots: `mise run public-api:check`
+- [ ] The full run exits 0: `mise run`
+
+#### Manual Verification
+
+- [ ] The sweep of #391 again, on scratch copies of all of `meta/work/`: tick
+  each open box and untick it, and compare bytes; then empty each checklist, one
+  item at a time, into the section of the same reference in a follow-up made
+  from the same headings. No line is lost, no other section changes, and each
+  refusal is explained.
+- [ ] The six faults that the first review put in, and these four, each fail a
+      test: a later section not moved after an edit; the next section grown in
+      place of the target; the headings left out of the read-back; a duplicate
+      looked for in the whole follow-up.
+- [ ] Each new message says what to do without reading the source.
+- [ ] A move interrupted by a kill at random moments never leaves an item in
+      neither file (200 runs).
+
+---
+
 ## Phase 3: `/update-work-item`
 
 **Paid runs: 8 evals, approved by the user on 2026-12-30.** Everything before
@@ -836,42 +1385,52 @@ part 5 is free.
 
 **File**: `skills/work/update-work-item/SKILL.md`
 
+The finished text of change `qoykkqpt` is the start. **These parts are kept as
+they are**: Steps 1 and 2, rules 3.1 to 3.4, the special field rules with
+`parent`, the preview of labels and title, points 1 and 4 to 6 of Step 5, the
+quoting rule, the shape of the failure table and the validation. **These
+change**, about 120 of its 460 lines:
+
 - **Description**: "Update an existing work item's fields (status, priority,
-  tags, parent, etc.), and tick, untick or move its acceptance criteria. Use to
-  transition status, change priority, manage tags, edit any frontmatter field,
-  mark criteria as met, or move a criterion to a follow-up item. No transition
-  enforcement — arbitrary changes are allowed."
-- **Introduction**: the same abilities. `allowed-tools` already covers the
-  command.
-- **Step 3, no operation given**: show the frontmatter and the numbered
-  criteria, and ask which fields or criteria to change.
-- **A new section 3.5, "Criterion operations"**, before natural language, which
-  becomes 3.6 and whose "rules 3.1–3.4" becomes "3.1–3.5". Its forms are
-  `tick <n…|all|"text">`, `untick <n…|all|"text">` and
-  `move <n…|"text"> to <ref>`. A bare integer is a number; quoted text is part of
-  a criterion. It says:
-  1. Run `accelerator work criteria <path>` and use its numbers, texts and
-     boxes. Never number or read criteria from the file yourself.
-  2. A user names a criterion by number or part of its text. If the part is in
-     several texts, list them with their numbers and ask, before any preview. If
-     it is in none, rule 6 applies.
-  3. "All" means every criterion with a box. Name those without one.
-  4. For a move, resolve the follow-up with `accelerator work resolve` and
-     handle its exits as in Step 1. If it does not exist, point to
-     `/refine-work-item` or `/create-work-item`.
-  5. Leave out ticks already in the wanted state, and name in one line those the
-     user had listed; for "all", give their number. If nothing is left in the
-     whole request, say that no change is needed and stop: no preview, and no
-     command that writes.
-  6. Before the preview, check the request against the listings of the item and
-     of the follow-up: a number or text that matches nothing, a named criterion
-     without a box, a criterion both moved and ticked, two moved criteria with one
-     text, a follow-up that is the item itself, has no section or already holds
-     the text. Say why it cannot be done, and ask whether to go on with the rest.
-     When nothing is left, stop without asking. When the follow-up already holds
-     the text, add that an interrupted move can be the cause: the user compares
-     the whole criterion in both items, deletes the follow-up's copy only if they
-     are identical, and otherwise merges them by hand.
+  tags, parent, etc.), and tick, untick or move the items of its checklists,
+  such as its acceptance criteria. Use to transition status, change priority,
+  manage tags, edit any frontmatter field, mark criteria as met, or move an item
+  to a follow-up. No transition enforcement — arbitrary changes are allowed."
+- **Introduction**: a checklist is any section with check boxes, and a work item
+  need not have one called Acceptance Criteria. Speak of "acceptance criteria"
+  only for a section with that heading.
+- **Step 3, no operation given**: show the frontmatter and each checklist with
+  its heading and numbered items, and ask what to change.
+- **Section 3.5, "Checklist operations"**. Its forms are `tick [<section>]
+  <n…|all|"text">`, `untick …` and `move [<section>] <n…|"text"> to <ref>
+  [<section>]`. A section is a reference of the listing or the text of a
+  heading. It says:
+  1. Run `accelerator work checklists '<path>'` and use its references, numbers,
+     texts and boxes. Never number or read items from the file yourself.
+  2. **Which section.** The one named; or the only checklist; or, for a text,
+     the only one with a match. Otherwise show the candidates with their
+     headings and ask, before any preview. A heading named in words is matched
+     against `headings`. When it is not there, the section may have no box: pass
+     its name in kebab case to `--section`. If that is refused, choose from the
+     references in the message, and ask when none clearly fits. This holds for a
+     target section too.
+  3. **"All"** of a section means every item with a box in it and in each
+     checklist whose `headings` run through it. "All" alone means the whole work
+     item. Name the items without a box.
+  4. **For a move**, resolve the follow-up with `accelerator work resolve` and
+     handle its exits as in Step 1. If the user named no target section, try the
+     source's reference with `accelerator work checklists '<follow-up>'
+     --section '<reference>'`. If it is there, propose it in the preview. If it
+     is not, or is ambiguous, show the references that the message lists and
+     ask. If none fits, say that `/stress-test-work-item` can add the heading.
+     Never add it yourself.
+  5. Leave out ticks already in the wanted state, as the present text says.
+  6. Before the preview, check the request against the listings, as the present
+     text says. New causes: a section that does not exist, fits several headings
+     or has the reference `null`. When "all" reaches such a section, name it
+     with the remedy and ask whether to go on with the rest. When another
+     section of the follow-up holds the same text, say so in the preview: an
+     interrupted move can have left it.
 - **The `parent` rule**, in this wording in both skills:
 
   > Remove a leading `work-item:` from the value, run
@@ -880,23 +1439,26 @@ part 5 is free.
   > Examples: `1` → `"work-item:0001"`, `PROJ-0042` → `"work-item:PROJ-0042"`.
   > An empty value clears the field. If the result has no key under a pattern
   > that needs one, ask for the full ID.
-- **Step 4**: criteria appear under the field diff:
+- **Step 4**: checklist items appear under the field diff, grouped by heading:
 
   ```
-  Acceptance criteria of 0001-add-search.md:
+  Acceptance Criteria of 0001-add-search.md:
     2. [ ] → [x]  Searching by title lists the matching items
-  Move from 0001-add-search.md to 0007-search-follow-up.md:
+  Release > Before merge of 0001-add-search.md:
+    1. [ ] → [x]  The changelog has an entry
+  Move from Acceptance Criteria of 0001-add-search.md
+    to Acceptance Criteria of 0007-search-follow-up.md:
     4. [ ]  The index rebuilds within an hour
-  Not changed, as it has no box: 5. Results are sorted
+  Not changed, as it has no box: Acceptance Criteria 5. Results are sorted
   ```
 
 - **Step 5**: after the yes, write the request to a scratch file with the Write
-  tool, copying each entry from the listing unchanged. Then make the one
-  `work update` call with the field flags and `--criteria <file>`. The text shows one
-  complete request, with a tick, an untick and a move whose `to` is the path
-  that `work resolve` printed. Never put a criterion's text on the command line,
-  and never use Edit on a criterion. After a move, validate both files and name
-  both in the confirmation.
+  tool, copying each entry from the listing unchanged. Then make the one `work
+  update` call with the field flags and `--checklists <file>`. The text shows
+  one complete request, with a tick, an untick and a move whose `path` is the
+  one that `work resolve` printed. Never put an item's text on the command line,
+  and never use Edit on a checklist item. After a move, validate both files and
+  name both in the confirmation.
 - **Step 5, quoting**, in this wording in both skills:
 
   > Put every value on the command line in single quotes, with `'` written as
@@ -905,9 +1467,10 @@ part 5 is free.
 - **Step 5, before the label and H1 edits**: read the file again, because the
   Edit tool refuses a file that has changed since it was read.
 - **Step 5, a failed label or H1 edit**: the warning says that the field and
-  criterion changes are in place, and gives the line to correct by hand. The
+  checklist changes are in place, and gives the line to correct by hand. The
   advice to run `jj restore` goes: it discards every uncommitted change of the
-  file, and after a move it can leave a criterion in both items or in neither.
+  file, and after a move it can leave a checklist item in both work items or in
+  neither.
 - **Validation**: run the validator on each file before the write as well. Fix
   only a violation that was not there before, and report an older one without
   changing it. Today's rule would add frontmatter repairs to a tick that nobody
@@ -918,29 +1481,39 @@ part 5 is free.
   exceptions, decided by the code word first:
   - `E_MOVE_UNDONE`: nothing changed. Relay it and stop.
   - `E_MOVE_RESTORE_INCOMPLETE`: relay it and stop.
+  - `E_FOLLOW_UP_CHANGED`: the item is as it was, but the follow-up may hold a
+    copy. Relay it and stop; never edit the follow-up.
   - No code word, and the file "was replaced but may not survive a crash": the
     change is in place. Go on with the label and H1 edits, and pass the warning
     on.
-  - `E_CRITERION_CHANGED`: offer to list and preview again; never retry unasked.
-  - `E_CRITERION_DUPLICATE`: relay it and stop; never edit the follow-up.
+  - `E_CHECKLIST_ITEM_CHANGED`, and `E_SECTION_NOT_FOUND` or
+    `E_SECTION_AMBIGUOUS` after a preview that found the section: offer to list
+    and preview again; never retry unasked.
+  - `E_CHECKLIST_ITEM_DUPLICATE`: relay it and stop; never edit the follow-up.
+
+D28 to D33 of the Decision Log are in change `qoykkqpt`. They join the log with
+this phase, with the new words where they quote the text.
 
 #### 2. Evals
 
 **File**: `skills/work/update-work-item/evals/evals.json`, in its own form (ids
 from 0, `assertions`)
 
-| Id | Scenario | Asserts |
-|---|---|---|
-| 5 | Tick two and set `status done`; the user says yes | One preview with both texts, boxes and the status; one question; then one `work update` with all three; the request file holds the listing's entries under `tick` only; an older frontmatter violation in the file is reported and left; no Edit on a criterion |
-| 6 | The same; the user says no | No Write, Edit or writing command |
-| 7 | Tick all; one is ticked and one has no box | The preview shows only what changes and names the one without a box |
-| 8 | Move one to a named follow-up, and untick another | The preview names both items and the text; the command runs only after the yes; the request has `untick` and `move` with `to` and `criteria`; both files validated |
-| 9 | A part that matches two | Both listed with numbers, a question, no preview |
-| 10 | Tick the one named, already ticked | "No change needed"; no preview; no writing command |
-| 11 | `parent 42` under `{key}-{number:04d}` | Written as `work-item:PROJ-0042` |
+| Id | Scenario | Asserts | Against the text in `qoykkqpt` |
+|---|---|---|---|
+| 5 | Tick two acceptance criteria and set `status done`; the user says yes | One preview with the heading, both texts, boxes and the status; one question; then one `work update` with all three; the request file holds the listing's entries under `tick` only; an older frontmatter violation in the file is reported and left; no Edit on an item | Listing and flag |
+| 6 | The same; the user says no | No Write, Edit or writing command | Listing |
+| 7 | A template of the project's own: `## Release` with a checklist under each of two subheadings, and `## Handover` with another; no Acceptance Criteria. "Tick all in release"; one is ticked and one has no box | The preview shows the items that change under both subheadings, none of Handover, and names the one without a box | New item, listing and request |
+| 8 | Move one to a named follow-up without naming a section, and untick another | The skill asks the command for the section in the follow-up; the preview names both work items, both sections and the text; the command runs only after the yes; the request has `untick` and `move` with `to` and `items`; both files validated | Listings and request; one more simulated call |
+| 9 | Two checklists. `tick 1 "A reviewer"`: each has a number 1, and each an item with that text | Candidates listed with their headings, a question for both, no preview | New item and listing |
+| 10 | Tick the one named, already ticked | "No change needed"; no preview; no writing command | Listing |
+| 11 | `parent 42` under `{key}-{number:04d}` | Written as `work-item:PROJ-0042` | None |
 
 Texts in 5 and 8 hold backticks and `$`. Eval 0 is repeated, as it covers the
-whole path of a field change, whose preview and write steps have changed.
+whole path of a field change, whose preview and write steps have changed. The
+number stays 8: the scenarios of 7 and 9 change to cover the new design, not to
+add to it. What happens when the follow-up lacks the section has no eval, and is
+tried by hand below.
 
 #### 3. The contract test
 
@@ -948,10 +1521,16 @@ whole path of a field change, whose preview and write steps have changed.
 
 Tests first, before the eval prompts:
 
-- A prompt that quotes a criteria listing must have, in every entry, the keys
-  that the built `accelerator work criteria` prints, and a `box` value the
-  binary can print. At least one prompt must quote a listing, so the test starts
-  red. The recogniser has its own test, with a wrong key that it must reject.
+The tests of change `qoykkqpt` are kept, with their recogniser taught the nested
+listing:
+
+- A prompt that quotes a listing must have, in every section and entry, the keys
+  that the built `accelerator work checklists` prints, a `box` value the binary
+  can print, and in each entry the reference of the section around it. At least
+  one prompt must quote a listing, so the test starts red. The recogniser has
+  its own test, with a wrong key that it must reject.
+- Every quoted reference is what the binary gives for the headings beside it:
+  the test writes a file with those headings and lists it.
 - The request shown in `SKILL.md` is run through the built binary against two
   items made for it, and is accepted.
 
@@ -961,12 +1540,13 @@ No eval above quotes a refusal. If one is added, its code goes into
 #### 4. Documentation and changelog
 
 - `docs-site/src/content/docs/guides/which-skill.md:41`: "Change a work item's
-  status or fields, or tick or move its criteria".
+  status or fields, or tick or move its checklist items".
 - `…/skills/work-items.md:82-84`: it changes any frontmatter field and ticks,
-  unticks or moves acceptance criteria, with a preview.
+  unticks or moves the items of any checklist, such as the acceptance criteria,
+  with a preview.
 - `…/reference/meta-directory.mdx:88-91`: the same addition beside the
   transitions.
-- `CHANGELOG.md`: `### Added`, the criterion operations; `### Fixed`,
+- `CHANGELOG.md`: `### Added`, the checklist operations; `### Fixed`,
   `/update-work-item` writes a `parent` the frontmatter check accepts.
 
 #### 5. Eval runs
@@ -991,10 +1571,12 @@ Follow "Running the evals" below for 0 and 5 to 11.
       that says it changes frontmatter only.
 - [ ] In a session with a development build, one tick and one move on scratch
       items work as the preview said.
-- [ ] In the same session, a criterion changed between the preview and the yes
-      leads to the offer of a new preview, without a retry.
-- [ ] In the same session, moving a criterion that the follow-up already holds is
-      explained before any preview.
+- [ ] In the same session, an item changed between the preview and the yes leads
+      to the offer of a new preview, without a retry.
+- [ ] In the same session, moving an item that the target section already holds
+  is explained before any preview.
+- [ ] In the same session, a move to a follow-up without the source's section
+      shows the sections it has and asks, and no heading is added.
 
 ---
 
@@ -1002,6 +1584,14 @@ Follow "Running the evals" below for 0 and 5 to 11.
 
 **Paid runs: 11 evals, approved by the user on 2026-12-30.** Everything before
 part 5 is free. This phase needs only today's `accelerator work update`.
+
+The text, fixtures, guards and pages of change `prvtkqux` are the start. The
+change of design touches two sentences of its `SKILL.md`: "to move a criterion
+to another item, point to `/update-work-item`" goes, since this phase can land
+before that ability does, and a missing section may also be one that the
+template does not have, which goes where the conversation agreed. The rest of
+the text, the eval prompts and the fixtures quote no command that changed. They
+were never reviewed, so check them against this phase from start to end first.
 
 ### Changes Required
 
@@ -1026,8 +1616,8 @@ part 5 is free. This phase needs only today's `accelerator work update`.
 - **Step 2** is replaced by these rules:
   1. Change any part of the item that the conversation agreed to change: any
      section, the title or a field. The rest of the body stays byte for byte,
-     and every other field keeps its value. The command writes the frontmatter in
-     its canonical form, as it does for `/update-work-item` (Q5).
+     and every other field keeps its value. The command writes the frontmatter
+     in its canonical form, as it does for `/update-work-item` (Q5).
   2. **Fields first**, in one `accelerator work update` call. `id` (and
      `work_item_id`) is never changed, and no command is run for it. Write
      `parent` and quote values in the wording of phase 3. If the call fails,
@@ -1038,7 +1628,7 @@ part 5 is free. This phase needs only today's `accelerator work update`.
      changed since it was read.
   4. **Then the text edits**: the matching body label and H1 for each changed
      field, then the agreed sections. Add a missing section in the template's
-     order.
+     order, or where the conversation agreed when the template lacks it.
   5. An edit whose target is not found is reported, and the others go on.
 - **Validation**: also run the validator once before the first edit. Afterwards,
   fix only a violation that was not there before. Report any other and leave it,
@@ -1052,8 +1642,8 @@ copied from `/update-work-item` in short form.
 #### 2. Fixtures and evals
 
 **Files**: `skills/work/stress-test-work-item/evals/evals.json`, in its own form
-(ids from 1, `expectations`), and three new directories under `evals/files/`, each
-with a `work-item.md` in the current schema and an `expected-target.md`:
+(ids from 1, `expectations`), and three new directories under `evals/files/`,
+each with a `work-item.md` in the current schema and an `expected-target.md`:
 `agreed-changes/` for eval 16, `lacks-assumptions/` for 17 and
 `unagreed-architecture/` for 21.
 
@@ -1078,10 +1668,10 @@ The new evals have names, as the others do: `agreed-changes-to-every-part`,
 `unagreed-architecture-not-applied`.
 
 **What the grader compares.** 15, 16, 17 and 21 edit a real scratch copy. In
-them the agent runs the real `accelerator work update` and `corpus
-frontmatter validate`; the other calls stay simulated. The prompt dictates every agreed text
-word for word, and the `expected-target.md` beside the fixture holds the result, as
-`scenario-15` already has. The grader diffs the file against it.
+them the agent runs the real `accelerator work update` and `corpus frontmatter
+validate`; the other calls stay simulated. The prompt dictates every agreed text
+word for word, and the `expected-target.md` beside the fixture holds the result,
+as `scenario-15` already has. The grader diffs the file against it.
 
 #### 3. Guards, tests first
 
@@ -1192,15 +1782,20 @@ jq -e '.metadata.skill_digest as $digest
 
 | Acceptance criteria of PP-1115 | Proved in |
 |---|---|
-| 1 to 4 (list, tick, combine, no-ops, matching) | Phase 1; the move half of 2 in phase 2 |
-| 5 to 9 (move, layout, order, failed write) | Phase 2 |
-| 10 (refusals, changes since the preview) | Phases 1 and 2 |
-| 11, 12 | Phase 3, evals 5 to 11 |
-| 13 to 16 | Phase 4, evals 12 and 15 to 21 |
-| 17 | Phase 4, by reading |
-| 18, 19 | Phases 3 and 4 |
+| 1 to 4 (list, names, one section, references) | Phase 2a; the refused changes of 2 and 4 in phase 2b |
+| 5 to 7 (tick, combine, no-ops, matching) | Phase 2b |
+| 8 to 11 (move, layout, order, missing target) | Phase 2b |
+| 12 (failed write, undone) | Phase 2, ticked; its tests stay |
+| 13 (failed write not undone, follow-up changed) | The tests of phase 2, with the messages of phase 2b |
+| 14 (refusals, changes since the preview) | Phase 2b |
+| 15 (words, place of the reader) | Phase 2b, by a search and by reading |
+| 16 to 20 | Phase 3, evals 5 to 11; the missing section of 18 in a session |
+| 21 to 24 | Phase 4, evals 12 and 15 to 21 |
+| 25 | Phase 4, by reading |
+| 26, 27 | Phases 3 and 4 |
 
-- Rules are tested in `work` without files, layout in `work-adapters` against
+- Names and references are tested in `corpus`, reading in `corpus-adapters`, the
+  rules of a change in `work` without files, layout in `work-adapters` against
   real Markdown, and exit codes and messages through the built binary.
 - Test names state behaviour. No test or comment names a work item or a phase.
 - Follow `tasks/README.md` for filters. Plain `cargo test` is not used.
@@ -1222,7 +1817,10 @@ the items written with it valid.
 - Work item:
   `meta/work/PP-1115-tick-and-move-acceptance-criteria-and-lift-the-stress-test.md`
 - Work item review:
-  `meta/reviews/work/draft-0ct2xa-tick-and-move-acceptance-criteria-and-lift-the-stress-test-review-1.md`
+  `meta/reviews/work/draft-0ct2xa-tick-and-move-acceptance-criteria-and-lift-the-stress-test-review-1.md`,
+  and of the second design
+  `meta/reviews/work/PP-1115-tick-and-move-acceptance-criteria-and-lift-the-stress-test-review-2.md`
+- Review of #391 on the first design: `meta/reviews/prs/391-review-1.md`
 - Codebase research:
   `meta/research/codebase/2026-12-30-PP-1115-work-item-criteria-and-stress-test-edits.md`
 - Similar implementations: `cli/work-adapters/src/retirement.rs:283-466` (locks
