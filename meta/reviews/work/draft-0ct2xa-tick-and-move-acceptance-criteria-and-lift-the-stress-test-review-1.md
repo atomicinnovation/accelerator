@@ -9,12 +9,12 @@ status: "complete"
 target: "work-item:draft-0ct2xa"
 work_item_id: "draft-0ct2xa"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-30T06:33:35+00:00"
+last_updated: "2026-12-30T06:35:07+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -454,3 +454,46 @@ The three earlier major findings are resolved. Three new ones come from the new
 move and no-op rules: the blank line of a moved criterion, who detects a
 request of no-ops, and the order of several moved criteria. All need wording
 and test cases only.
+
+## Re-Review (Pass 3) — 2026-12-30
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Clarity**: Blank line that 'goes with' a moved criterion has two readings — Resolved
+- 🟡 **Clarity**: Order of command and preview is unclear for all-no-op requests — Resolved
+- 🟡 **Testability**: Moving several criteria in one request has no expected result — Resolved
+- 🔵 **Clarity**: criterion without a box, failing eval runs, the `id` exception — Resolved
+- 🔵 **Completeness**: pending owner confirmation, PP-1103 in References — Resolved
+- 🔵 **Dependency**: PP-1103's precondition, PP-1088's landing order, PP-1092 — Resolved
+- 🔵 **Scope**: two halves in one story, the size of the move, the benchmark guards — Accepted: the owner decided both halves together, and the Technical Notes give the order in which they can land
+- 🔵 **Testability**: whole-file comparison, matching rules, no-redesign precondition, sampled sections — Resolved; the empty-section layout partly; one run per eval is kept, as the existing benchmarks do
+
+### New Issues Introduced
+
+- 🟡 **Clarity** (major, Requirements): Outcome is unclear when a criterion's number shifts after the preview — The Requirements say a write is refused when the criterion's text or box has changed since the preview, and that 'any other change to the file does not count'. They do not say how the criterion is found again if another criterion was inserted or removed above it: by its number, which now points at different text, or by its previewed text, which is unchanged but at a new number.
+- 🔵 **Clarity** (minor, Requirements): 'All criteria' is undefined when some criteria have no box — The skill accepts requests to tick or untick 'all criteria', a criterion may have no box, and the command refuses when 'the criterion to tick or untick has no box'. It is unclear whether 'all' means every criterion, so that one without a box refuses the whole request, or only every criterion that has a box.
+- 🔵 **Clarity** (minor, Requirements): Precedence between no-ops and the move-and-tick refusal is not stated — A no-op 'does not stop the other operations of the request', but a request that 'both moves a criterion and ticks or unticks it' is refused. When the criterion being moved is already ticked and the same request ticks it, both rules apply and give opposite outcomes; the skill also leaves no-ops out of the preview, so it might never pass the conflicting tick to the command.
+- 🔵 **Completeness, dependency and scope** (minor, Open Questions): The open question on frontmatter fields has no point by which it must be settled — The item asks the owner whether "any part of the work item" includes frontmatter fields such as `status`, and proceeds on the assumption that it does. It says this does not block research or planning, but not when the answer is needed, although the Assumptions say a "no" removes the field changes from the item.
+- 🔵 **Completeness, dependency and scope** (minor, Dependencies): The question handed to PP-1088 is not recorded there, and nobody is asked to record it — The item leaves PP-1088 (a mode of the stress-test skills that runs without a user) to settle what such a run may change without confirmation, now that the skill can change the whole item. PP-1088 has no such open question and does not mention this item, and unlike the PP-1109 and PP-1103 entries, this one names nobody to update it.
+- 🔵 **Completeness, dependency and scope** (minor, Dependencies): The PP-1109 phase that is blocked cannot be found in PP-1109 — The item says it blocks only PP-1109's last phase, quoted as "Work-item skills only, then the search". PP-1109's text defines no phases; it lists "Work-item skills only" as its first requirement and says the rules can land "in the order listed, the largest last", which suggests a different order.
+- 🔵 **Completeness, dependency and scope** (minor, Requirements): Two independent halves of unequal size share one story — The story combines criterion operations in `/update-work-item`, which need new CLI behaviour including an all-or-nothing change to two files, with lifting the edit limits of `/stress-test-work-item`, which uses the existing `accelerator work update`. The Technical Notes say the halves are independent and can land separately; the Drafting Notes keep them together because the owner decided them together and PP-1109's last phase needs both.
+- 🔵 **Testability** (minor, Acceptance Criteria): Move criterion defers five variants' expected results to the Requirements — Criterion 5 states the exact result for a move to a follow-up that has criteria, but covers five further cases (draft follow-up, empty section, prose-only section, criterion with no box, source's only criterion) with 'also gives the files the Requirements describe'. The tester must derive each expected file from the placement and blank-line rules, and the empty-section layout is the least obvious: the rules ask for one blank line before the criterion and for the blank line before the next heading to stay.
+- 🔵 **Testability** (minor, Acceptance Criteria): Leaving no-ops out of a mixed preview is not verified — The Requirements say `/update-work-item` leaves no-ops out of the preview. Criterion 11 checks only a request that is entirely a no-op, and criterion 3 checks a mixed request only at the command level, so no criterion checks the preview of a mixed request.
+- 🔵 **Testability** (minor, Acceptance Criteria): The disputed `status` field is not exercised for the stress test — The Open Questions and Assumptions single out `status` as the field whose inclusion in 'any part of the work item' needs the owner's confirmation. The stress-test criteria exercise only the title, `priority`, `parent`, `date` and `id`.
+- 🔵 **Testability** (minor, Acceptance Criteria): Tick-all with a criterion that has no box has no stated check — The item allows ticking all criteria and refuses a tick on a criterion with no box, and a refusal stops the whole request. Together these imply that 'tick all' fails when any one criterion has no box, but no criterion states it: criterion 9 covers only a tick on a single boxless criterion. The refusal of an untick on a boxless criterion is not named there either.
+- 🔵 **Clarity** (suggestion, Drafting Notes): Context and Drafting Notes differ on whether the owner asked for unticking — The Context says the owner chose an option that 'teaches `/update-work-item` to tick and move criteria'. The Drafting Notes say 'the owner asked only for ticking, unticking and moving'. The recorded decision does not mention unticking.
+- 🔵 **Completeness, dependency and scope** (suggestion, Frontmatter: relates_to): PP-1103 is described as a consumer but is not linked in the frontmatter — The Dependencies section names PP-1103 (the end-to-end trial) as a consumer that needs a release containing this work installed, but `relates_to` lists only PP-1088 and PP-1092.
+- 🔵 **Completeness, dependency and scope** (suggestion, Requirements): Adding the stress-test skill to the benchmark guards is separable test-tooling work — The item also brings `stress-test-work-item` under two benchmark guard tests that do not cover it today. The Drafting Notes justify this because its evals change here, but neither user-facing ability depends on it.
+- 🔵 **Testability** (suggestion, Acceptance Criteria): One passing run is weak evidence for model-dependent behaviour — Criterion 17 accepts a single recorded `with_skill` run per eval at a `pass_rate` of 1.0. The Requirements allow a failing run to be followed by a correction to the skill or the eval and another run, so an intermittent failure can end with one recorded pass. The Drafting Notes say one run follows the existing benchmarks.
+
+### Assessment
+
+One major finding remains, under the threshold of two, so the item is acceptable.
+It and the minor findings were then addressed in the item: the previewed text
+identifies a criterion at write time, "all" means every criterion with a box, a
+move with a tick is refused even when the tick is a no-op, the empty-section
+layout is spelt out, and the notes for PP-1088 and PP-1109 are completed. Kept as
+they are: one item for both halves, the benchmark guards, and one recorded run
+per eval.
