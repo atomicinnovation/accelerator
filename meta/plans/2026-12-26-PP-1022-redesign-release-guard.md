@@ -2484,7 +2484,7 @@ first run.
         and build unit and integration tests pass; bare `mise run` exits
         0 (684 s; `test:unit:tasks` 13012 passed, 1 skipped); PP-1022
         pushed to Linear after its prediction figure was corrected.
-- [ ] Step 5: the follow-through after merge.
+- [x] Step 5: the follow-through after merge.
       - Prerelease 1 of 3 (2026-12-28): PR #358 merged as `d66ee540`;
         `main` run 52295065038, attempt 3, job 161770384775 "Create
         prerelease" succeeded, cutting `v1.24.0-pre.146`. Its log shows
@@ -2580,10 +2580,15 @@ first run.
         own slowdown of the existing rust-cache rule tests, and the
         user declined its revert (D46). Recorded in
         `release-guard-canary-ubuntu`'s notes in the ledger.
-      - Open: `measure:check-coverage`, waiting on PP-1095; the
-        merge-to-prerelease comparison, which needs 8 qualifying `main`
-        runs after the merge that each cut a prerelease, and only 3
-        have so far.
+      - `measure:check-coverage` (2026-12-29, again 2026-12-30), over
+        the same three runs once PP-1095 landed: `Coverage: holds`.
+      - The merge-to-prerelease comparison (2026-12-30), over 8 `main`
+        runs each side, judged by working time (D50). Against the 6 runs
+        after PR #335 the median rose from 3383 s to 3538.5 s, 155.5 s,
+        over the 42 s limit: a shortfall. The "Create prerelease" job
+        fell by 88 s; the rise is in the macOS unit job, and about 57 s
+        of it is not explained. The user declined the revert (D51).
+        Recorded in `release-guard-canary-ubuntu`'s notes in the ledger.
       - The two readings that waited on the user (2026-12-29): four
         flagged macOS tasks the regression analysis does not cover are
         noise (D48), and #358's own 284 added tests fall under its
@@ -3250,4 +3255,24 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: #358's own 284 new tests, about 21 s per run in ubuntu's fast class and 30 s on macOS in `test:unit:tasks`, are a cost of this change, like the slower existing rust-cache rule tests (D46). Decision 2b covers both effects, and the revert stays declined because of the net saving.
 - **Cost**: the unit job keeps both effects until PP-1106, "Parse each task module once in the rust-cache rule analysis", speeds them up.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `the user decided that #358's own 284 added tests`
+- **Pinned by**: none: a ledger record
+
+### D50: Judge the merge-to-prerelease comparison by working time, like for like
+
+- **Decided in**: plan (the user's decision of 2026-12-30, option A)
+- **Status**: active
+- **Alternatives**: the elapsed time from the push, queue and re-runs included; the timing record's critical path, which on a re-run counts only that attempt's jobs; the full 8 runs before the merge
+- **Why**: PP-1046 and the epic's targets count execution time without queue or lock wait, and working time counts a re-run whole. `v1.24.0-pre.138` and `-pre.139` were built with the thin LTO that PR #335 removed, so only the 6 runs after it are like for like.
+- **Cost**: the before side has 6 runs, not 8. On all 8 the median falls by 390.5 s; on the 6 it rises by 155.5 s, over the 42 s limit.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Post-merge, the merge-to-prerelease comparison (2026-12-30, UTC)`
+- **Pinned by**: none: a ledger record
+
+### D51: Record the merge-to-prerelease rise as a shortfall and keep the change
+
+- **Decided in**: plan (the user's decision of 2026-12-30, option A)
+- **Status**: active
+- **Alternatives**: revert the change; extend the comparison
+- **Why**: a revert would lose a larger saving on every pull request. The "Create prerelease" job, where the change adds its work, fell by 88 s. About 97 s of the macOS unit job's 154 s rise is the shortfall of D46 and D49, whose revert was already declined.
+- **Cost**: about 57 s of the rise is not explained, which the user accepted knowingly.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `The other roughly 57 s is **not explained**`
 - **Pinned by**: none: a ledger record

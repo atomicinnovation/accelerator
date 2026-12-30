@@ -671,11 +671,18 @@ arms complete.
       the macOS runner. The `release` job runs the same checks through
       `release:prepare` on the same runner, and has not run since the
       merge.
-- [ ] `measure:check-coverage` (PP-1049) over named post-change
+- [x] `measure:check-coverage` (PP-1049) over named post-change
       pull-request and `main` runs reports no baseline reference or
       check lost that the gate change entry does not account for. If
       release-guard moves to `main` and nightly, a named `main` run and
       a named nightly run show it running and passing there.
+      Met: over runs 52288254054/1 (PR #358's last run, whose tree is the
+      merge's), 52295065038/3 (the merge's `main` run) and
+      52339719958/1, the tool reports `Coverage: holds`, first on
+      2026-12-29 once PP-1095 landed and again on 2026-12-30. No missing
+      reference or check, no fallen lane count. Nothing moved to `main`
+      or nightly. The earlier state, kept as recorded:
+
       Open, waiting on PP-1095: over runs 52288254054/1,
       52295065038/3 and 52339719958/1 the tool accounts for every
       reference the gate change entry replaces, PR #358's own 8 renames
@@ -706,7 +713,7 @@ arms complete.
       2026-12-26 (the design note's decision 7) that no new calibration
       is attempted until the sibling `PP-1100` moves the grouping to
       a compile-heavy figure.
-- [ ] After merge, the next 8 qualifying full-suite pull-request runs
+- [x] After merge, the next 8 qualifying full-suite pull-request runs
       are compared within speed class, in runner cost and in job
       duration, with the prediction and with the 8 qualifying full-suite
       runs before merge, by Requirement 5's pull-request comparison rule,
@@ -720,9 +727,32 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open on the merge-to-prerelease comparison, which needs 8
-      qualifying `main` runs after the merge that each cut a prerelease,
-      and only 3 have so far. The first three post-merge prereleases,
+      Met on 2026-12-30: both comparisons are recorded and judged, each
+      with a shortfall whose revert the user declined. The
+      merge-to-prerelease comparison is a regression. It is in
+      `release-guard-canary-ubuntu`'s notes, with every run and reading.
+      - 2026-12-30 (UTC): the user decided that it is judged by working
+        time, without queue and lock waits, as PP-1046 counts time
+        (option A), against the runs that are like for like.
+      - The after side is `v1.24.0-pre.146` to `-pre.152` and
+        `-pre.154`. `-pre.153` does not count, because its job failed.
+        `-pre.154` came from attempt 3 and counts, since PP-1050 judges
+        an attempt on its prerelease and the jobs that needs.
+      - Against the 6 runs after PR #335, `-pre.140` to `-pre.145`, the
+        median rose from 3383 s to 3538.5 s: 155.5 s, over the 42 s
+        limit. This is the figure judged. Against all 8 runs before, two
+        of them built with thin LTO, it fell from 3929 s by 390.5 s.
+      - The "Create prerelease" job itself fell by 88 s. The rise is in
+        the macOS unit job, about 154 s. About 97 s of it is the
+        shortfall of 2026-12-29 below, whose revert was already
+        declined; PP-1106, its follow-up, merged in PR #374. The other
+        roughly 57 s is not explained, which the user accepted
+        knowingly.
+      - A revert was proposed. The user declined it on 2026-12-30,
+        because it would lose a larger saving on every pull request, and
+        decided that the item closes.
+
+      The first three post-merge prereleases,
       each judged against the 22 s falsifier on the separately timed
       release-path work, do not fire it: prerelease 1
       (`v1.24.0-pre.146`) read at most 15.6 s as defined, from

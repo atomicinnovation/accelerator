@@ -898,14 +898,17 @@ Notes:
   `test:unit:tasks`: the slower existing rust-cache rule tests, about
   +45 s, and its 284 added tests, about +21 s. The user declined its
   revert on 2026-12-29. The merge-to-prerelease
-  comparison stays open. It needs 8 qualifying `main` runs after the
-  merge that each cut a prerelease, and only 3 have so far. The 22 s
-  falsifier over those three does not fire
-- **Status**: open, on the merge-to-prerelease comparison. The user's
-  decisions of 2026-12-26, the user's
+  comparison is recorded (2026-12-30, notes below) and has a shortfall
+  too: against the 6 like-for-like runs before the merge, median working
+  time rose from 3383 s to 3538.5 s, 155.5 s, over the 42 s limit. About
+  57 s of it is not explained. The user declined its revert on
+  2026-12-30. The 22 s falsifier over the first three prereleases does
+  not fire
+- **Status**: complete, with two shortfalls whose reverts the user
+  declined. The user's decisions of 2026-12-26, the user's
   final approval of 2026-12-27, the user's approval of PR #358 for merge
-  of 2026-12-28 and the user's decisions of 2026-12-29 on the
-  pull-request comparison are recorded in the design note below. The
+  of 2026-12-28 and the user's decisions of 2026-12-29 and 2026-12-30
+  on the post-merge comparisons are recorded in the design note below. The
   experiment's verdict is recorded; the pull request is Phase 7 of the
   PP-1022 plan
 
@@ -1380,6 +1383,13 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   rust-cache rule tests and the new tests. PP-1106, "Parse each task
   module once in the rust-cache rule analysis", is the follow-up that
   speeds up both.
+- 2026-12-30 (UTC): the user decided that the merge-to-prerelease
+  comparison is judged by working time, without queue and lock waits
+  (option A), and on the like-for-like figure, against the 6 runs after
+  PR #335. Its rise of 155.5 s, over the 42 s limit, is a shortfall. A
+  revert was proposed and the user declined it, because it would lose a
+  larger saving on every pull request. The user accepted knowingly that
+  about 57 s of the rise is not explained, and that the item then closes.
 - 2026-12-29 (UTC): the user approved PP-1095's 16 retrospective gate
   change entries as they are (option A), including the D26 judgement
   calls: `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
@@ -2020,9 +2030,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     net effect is a large saving: about 80 s per run in ubuntu's fast
     class and 179 s on macOS. PP-1106, "Parse each task module once in
     the rust-cache rule analysis", is the follow-up that speeds up both.
-  - The merge-to-prerelease comparison stays open. It needs 8 qualifying
-    `main` runs after the merge that each cut a prerelease, and only 3
-    have so far (`v1.24.0-pre.146` to `-148`).
+  - The merge-to-prerelease comparison was still open then, with 3 of
+    its 8 runs. It is recorded in an item of its own below.
 - Post-merge, `measure:check-coverage` again (2026-12-29, UTC), over the
   same three runs with no `--removed` or `--renamed`, once PP-1095 landed:
   `Coverage: holds`, with no missing reference or check, no fallen lane
@@ -2064,6 +2073,99 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   - `a9691d30f6a8`: CI path; 2 and 2 (0 plus 2);
   - `cd9d0a6bf41b`: CI path; 6 and 6 (0 plus 6);
   - `7306b004f0d1`: CI path; 12 and 12 (0 plus 12).
+- Post-merge, `measure:check-coverage` once more (2026-12-30, UTC),
+  offline over the same three runs, on `main` at `2bd076d9`:
+  `Coverage: holds`, exit 0.
+- Post-merge, the merge-to-prerelease comparison (2026-12-30, UTC), over
+  8 qualifying `main` runs each side. It is judged by working time, on
+  the user's decision of 2026-12-30: the longest job the prerelease
+  needs, from whichever attempt ran it, plus the "Create prerelease"
+  job, without runner queue, release-lock wait or the runner speed
+  probe. PP-1046 counts time the same way, as execution time without
+  queue or lock wait, and so do the epic's targets; the item's words
+  "elapsed time" left this open. No task prints the figure: it was added
+  up from the `measure:ci-run` records. Seconds throughout; "tool path"
+  is the record's critical path, which on a re-run counts only that
+  attempt's jobs, and "from push" runs from the merge's push to the end
+  of the prerelease job, queue and re-runs included.
+  - Before, as prerelease: run/attempt, prerelease job, longest needed
+    job, working time, tool path, from push:
+    - `-pre.138`: 51498542558/4, 4329, 1846, 6175, 4672, 9916
+    - `-pre.139`: 51522550007/2, 5878, 1594, 7472, 5959, 8554
+    - `-pre.140`: 51679214501/7, 3144, 1235, 4379, 3144, 9855
+    - `-pre.141`: 51780245475/1, 1602, 1337, 2939, 2939, 3869
+    - `-pre.142`: 51994626129/6, 1607, 1524, 3131, 1607, 8501
+    - `-pre.143`: 52060325013/1, 2085, 1202, 3287, 3287, 3322
+    - `-pre.144`: 52227536253/1, 3799, 1332, 5131, 5131, 5161
+    - `-pre.145`: 52238986961/2, 2127, 1352, 3479, 2475, 14065
+  - After, the same columns:
+    - `-pre.146`: 52295065038/3, 2270, 1696, 3966, 3966, 7172
+    - `-pre.147`: 52413245303/1, 2388, 1629, 4017, 4017, 4650
+    - `-pre.148`: 52505697574/1, 2100, 1595, 3695, 3695, 4732
+    - `-pre.149`: 52631415021/1, 2022, 1696, 3718, 3718, 8516
+    - `-pre.150`: 52634316351/3, 1866, 1138, 3004, 2955, 20218
+    - `-pre.151`: 52650085123/2, 2000, 1382, 3382, 2357, 16053
+    - `-pre.152`: 52667541532/2, 1810, 1335, 3145, 3145, 10331
+    - `-pre.154`: 52694712179/3, 2014, 1255, 3269, 2661, 8371
+  - The longest needed job is the macOS unit tests in every run but
+    three: the macOS integration tests in `-pre.138` and `-pre.139`, and
+    the ubuntu unit tests in `-pre.150`.
+  - The regression limit is a rise of 42 s in the median: the predicted
+    change's upper bound, 40 s, plus 2 s.
+  - **Judged: working time against the 6 runs after PR #335**
+    (`-pre.140` to `-pre.145`), 3383 s to 3538.5 s, a rise of 155.5 s.
+    This is **over the 42 s limit: a regression, recorded as a
+    shortfall**. `-pre.138` and `-pre.139` were built with the thin LTO
+    that #335 removed, so they are not like for like.
+  - The other readings, recorded beside it and not judged:
+    - working time against all 8 runs before: 3929 s to 3538.5 s, a
+      fall of 390.5 s, which #335 flatters;
+    - from push: 8527.5 s to 8443.5 s, a fall of 84 s, mostly queue and
+      the wait between re-runs (against the 6 runs, 6831 s to 8443.5 s,
+      a rise of 1612.5 s);
+    - tool path: 3215.5 s to 3420 s, a rise of 204.5 s (against the 6
+      runs, 3041.5 s to 3420 s, 378.5 s);
+    - the record's wall time from the attempt's start: about 3791 s to
+      5564 s, a rise of about 1773 s, queue and lock wait included.
+  - Where the rise is, against the 6 runs: the "Create prerelease" job
+    itself fell by 88 s (2106 s to 2018 s), and its
+    `prerelease:prepare` step, where this change adds its work, by
+    131.5 s (1241 s to 1109.5 s). The macOS unit job rose by 154 s
+    (1334.5 s to 1488.5 s).
+  - About 97 s of that rise is put down to the shortfall already recorded
+    on 2026-12-29, PR #358's own cost in macOS's `test:unit:tasks` (about
+    67 s and 30 s), whose revert the user had already declined. The 97 s
+    comes from the pull-request comparison and was not measured again in
+    these runs. PP-1106, its follow-up, merged in PR #374, so of the
+    after runs `-pre.152` and `-pre.154` already carry it.
+  - The other roughly 57 s is **not explained**. No cause was looked for
+    and none is claimed. The user accepted this knowingly.
+  - A revert is proposed, as the rule requires. The user declined it on
+    2026-12-30, because it would lose a larger saving on every pull
+    request.
+  - `-pre.140` was read by hand. GitHub answered HTTP 502 to every
+    request for the second page of its every-attempt job listing, which
+    `measure:ci-run` needs, so the tool built no record. Its times come
+    from attempt 7's own job listing. It is counted as qualifying: every
+    job but the approval succeeded, and the logs of its macOS unit,
+    integration, E2E, arm64 smoke and prerelease jobs each report 3
+    CPUs.
+  - `-pre.154` was made by attempt 3, after long runner queues, and
+    counts. PP-1050 judges the attempt on its prerelease and every job
+    that needs; all succeeded, on 3-CPU macOS runners, and
+    `measure:ci-run` reports it as qualifying. Working time leaves the
+    queue out and counts the jobs carried over from earlier attempts.
+    `-pre.146`, counted since 2026-12-28, was an attempt 3 too.
+  - `-pre.153` (run 52667552706/2, PR #372) does not count: its
+    prerelease job, 163043618458, failed on a GitHub download error, and
+    the release was published by hand with the user's approval.
+  - In each of `-pre.149` to `-pre.152` and `-pre.154` the canary scan
+    saw the marker on all four triples and both build-stamp checks
+    passed.
+  - `measure:compare-ci --figure critical-path` over the 5 before runs it
+    had copies of (`-pre.141` to `-pre.145`) and the 8 after prints
+    "rejected". It applies the experiment's rule, not the 42 s limit, to
+    the tool path, so it is a cross-check only.
 - Post-merge, the success lines of the canary scan and the two
   build-stamp checks print with `flush=True`, so their timestamps in
   prereleases 2 and 3 are exact rather than lagging to the next cargo
@@ -2118,8 +2220,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `d66ee540`
 - **Post-merge comparison**: none for this slug, which was ruled out;
   macOS's is recorded in `release-guard-canary-macos-3`
-- **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
-  Notes, approved by the user on 2026-12-27; the slug is ruled out by a
+- **Status**: complete, without a verdict: superseded by
+  `release-guard-canary-macos-3`. The design note is in
+  `release-guard-canary-ubuntu`'s Notes, approved by the user on 2026-12-27; the slug is ruled out by a
   failed repetition, and the user decided on 2026-12-27 to start a new
   slug (see the notes)
 
@@ -2207,8 +2310,8 @@ Notes:
   `d66ee540`
 - **Post-merge comparison**: none for this slug, which was ruled out;
   macOS's is recorded in `release-guard-canary-macos-3`
-- **Status**: open; ruled out by a failed repetition; macOS stays
-  unjudged pending the user's decision
+- **Status**: complete, without a verdict: ruled out by a failed
+  repetition and superseded by `release-guard-canary-macos-3`
 
 Notes:
 
@@ -2292,11 +2395,13 @@ Notes:
   about 258–262 s, so the falsifier does not fire. It has one
   shortfall, PR #358's own cost in `test:unit:tasks`: the slower
   existing rust-cache rule tests, about +67 s, and its 284 added tests,
-  about +30 s. The user declined its revert on 2026-12-29. The merge-to-prerelease comparison stays open. It needs
-  8 qualifying `main` runs after the merge that each cut a prerelease,
-  and only 3 have so far
-- **Status**: open, on the merge-to-prerelease comparison. The
-  experiment's verdict is recorded, with the
+  about +30 s. The user declined its revert on 2026-12-29. The
+  merge-to-prerelease comparison is recorded (2026-12-30) in the same
+  notes and has a shortfall too: median working time rose by 155.5 s,
+  over the 42 s limit, about 57 s of it not explained. The user declined
+  its revert on 2026-12-30
+- **Status**: complete, with two shortfalls whose reverts the user
+  declined. The experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions, and so is
   the pull-request comparison, with the user's decisions of 2026-12-29
   (notes below). The pull request is Phase 7 of the PP-1022 plan
