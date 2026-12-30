@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1092", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/382"
 pr_number: 382
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
-revision: "75a2b9e4a9e983fb4898baa2802ff0add0b5098a"
+revision: "25eba5f23b4e54df8795239cb686d119580bc1f4"
 repository: "accelerator"
-last_updated: "2026-12-30T08:13:32+00:00"
+last_updated: "2026-12-30T08:52:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -42,16 +42,21 @@ delivery. See [What was not seen](#what-was-not-seen).
 - A missing value, any other word, `--depth=<value>` or a second `--depth` is
   refused before any `gh` command, workspace or subagent. The reply names what
   is wrong and lists the three depths.
-- On an existing page, a valid recorded depth stands. If `--depth` differs, the
-  skill names both and says so. Going deeper would be close to a rebuild, and
-  would put the reviewer's verdicts at risk.
+- On an existing page, a valid recorded depth stands. If `--depth` or a depth
+  given in words differs, the skill names both and says why. Going deeper would
+  be close to a rebuild, and would put the reviewer's verdicts at risk.
+- If the page has chapters but no recorded depth, the skill records the given
+  one and says that the chapters may not have been read at it.
+- The summary and the final report give the page's depth.
 - The skill asks about delivery only when it can publish an artifact. Otherwise
   it states that the page will be a standalone file. This also applies without
   `--depth`.
 - `SKILL.md` stays at its 363-line limit. To make room, acting on a reviewer's
-  notes moved to `reference/acting-on-notes.md`, and the opening and the build
-  bullet were shortened.
-- Five eval cases (15 to 19) cover the argument.
+  notes moved to `reference/acting-on-notes.md`, and the opening, the build
+  bullet and a few other sentences were shortened.
+- `acting-on-notes.md` now holds the only copy of the review profile command,
+  and says how to run it for a page delivered only as a file.
+- Nine eval cases (15 to 23) cover the argument and the recorded depth.
 
 **`land-pr`**
 
@@ -59,7 +64,8 @@ delivery. See [What was not seen](#what-was-not-seen).
   `deep` for a large, cross-cutting or risky one, `standard` otherwise. It then
   invokes `/explore-pr <n> --depth <chosen depth>`.
 - Its step report also gives the deck's own depth when a recorded one stood.
-- The step has document tests for the first time.
+- The step has document tests for the first time. One checks that its depth
+  names are those `explore-pr` accepts.
 
 ## Context
 
@@ -67,21 +73,22 @@ delivery. See [What was not seen](#what-was-not-seen).
   `meta/work/PP-1087-non-interactive-depth-choice-for-explore-pr.md`
 - Plan, with its decision log and the full results:
   `meta/plans/2026-12-30-PP-1087-depth-argument-for-explore-pr.md`
-- Validation (pass):
+- Review, whose 23 findings are answered on this pull request:
+  `meta/reviews/prs/382-review-1.md`
+- Validation (pass), made before that review:
   `meta/validations/2026-12-30-PP-1087-depth-argument-for-explore-pr-validation.md`
 
 ## Testing
 
 ### Automated
 
-- [x] `uv run pytest .claude/skills/explore-pr/tests` (946 passed)
-- [x] `uv run pytest .claude/skills/land-pr/tests` (57 passed)
+- [x] `uv run pytest .claude/skills/explore-pr/tests` (955 passed)
+- [x] `uv run pytest .claude/skills/land-pr/tests` (58 passed)
 - [x] `mise run fix && mise run check`
+- [x] The bare `mise run`, on the final content: only the tick for this run in
+  the plan and this description changed after it
 
 No `mise run` lane covers the two skill suites, so CI does not run them.
-
-The bare `mise run` passed before the rebase onto `main` and before the delivery
-rewording. It was not repeated since.
 
 ### Eval runs
 
@@ -125,13 +132,21 @@ today's. By Claude Code's own figures the total is about $32.
 - **The reworded delivery bullet in a run.** It was written after the runs, to
   say what they had done, and the delivery assertions of cases 2, 15 and 16
   were reworded to match. Only document tests hold it.
-- **A finished page.** Every run was stopped once it had shown what it was for.
+- **The wording changed after the review of this pull request.** No run was made
+  with it: a recorded depth that stands over a depth given in words, the reason
+  given for that, the depth in the summary and report, and the note about
+  chapters with no recorded depth. Only document tests hold it.
+- **Eval cases 22 and 23.** They are written down but have not been run. Cases
+  20 and 21 record earlier runs, except that case 21 gives `standard` where the
+  run gave `deep`.
+- **A finished page.** No run was followed to one.
 
 ## Notes for Reviewers
 
 - Start with "The depth argument" and the last paragraph of "Re-running" in
-  `explore-pr`'s `SKILL.md`. They hold all of the new rules; the numbered steps
-  still read only "the agreed depth", and a test keeps it so.
+  `explore-pr`'s `SKILL.md`. They hold all of the new depth rules; the numbered
+  steps still read only "the agreed depth", and a test keeps it so.
+- Then read the Delivery bullet in step 3, which changes every run.
 - The refusal is prose, not a script, so it rests on the model following it.
   The six refusal runs are the evidence that it does.
 - `land-pr` now judges the depth before `explore-pr` has looked at the change,
@@ -140,5 +155,5 @@ today's. By Claude Code's own figures the total is about $32.
 - Found on the way and not fixed here: `build_cost.py` cannot read a session
   whose text holds a Unicode line separator. The costs of cases 15 and 16 come
   from a corrected scratch copy.
-- `last-sync.json` changes in its own commit, and only in PP-1087's entry: the
-  item was synced to Linear alone.
+- `last-sync.json` changes in two commits of its own, and only in PP-1087's
+  entry: each time the item was synced to Linear alone.
