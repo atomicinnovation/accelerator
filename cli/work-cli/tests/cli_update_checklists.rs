@@ -498,14 +498,9 @@ fn of_two_causes_the_first_is_reported() -> Result<(), TestError> {
             "own-identity (id) cannot be changed",
         ),
         (
-            json!({"tick": [at("speed", 1), at("searching", 9)]}),
+            json!({"tick": [at("speed", 1)], "untick": [at("searching", 9)]}),
             vec![],
-            "E_CHECKLIST_ITEM_NOT_FOUND",
-        ),
-        (
-            json!({"tick": [at("speed", 1)], "untick": [at("speed", 1)]}),
-            vec![],
-            "E_CHECKLIST_ITEM_CONFLICT",
+            "E_CHECKLIST_ITEM_NO_BOX",
         ),
     ] {
         let item = Item::holding(ITEM)?;

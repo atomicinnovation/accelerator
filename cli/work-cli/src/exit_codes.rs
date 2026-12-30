@@ -175,11 +175,11 @@
 //! refusal: the listing is `[]`.
 //!
 //! `work update --checklists` prints `Error: <code>: <what>. <remedy>` for the
-//! refusals below, changing nothing but where the last three say otherwise;
-//! where several apply, the first is given. A file that cannot be read,
-//! locked or, for a tick, written, broken frontmatter and a bad field change
-//! exit `1` with a plain message and no code, as they do without
-//! `--checklists`:
+//! refusals below, changing nothing but where the last two say otherwise. The
+//! first item at fault is reported, in the order that the request names them.
+//! A file that cannot be read, locked or, for a tick, written, broken
+//! frontmatter and a bad field change exit `1` with a plain message and no
+//! code, as they do without `--checklists`:
 //!
 //! - `2` — `E_CHECKLIST_REQUEST`: the request file is missing, is not JSON,
 //!   names no item, or has an unknown key, a repeated one or a malformed

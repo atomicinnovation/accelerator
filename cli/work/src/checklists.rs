@@ -199,30 +199,12 @@ pub enum ChecklistRefusal {
     },
 }
 
-impl ChecklistRefusal {
-    const fn rank(&self) -> usize {
-        match self {
-            Self::Unreadable { .. } => 0,
-            Self::SectionNotFound { .. } => 1,
-            Self::SectionAmbiguous { .. } => 2,
-            Self::NotFound { .. } => 3,
-            Self::Ambiguous { .. } => 4,
-            Self::Changed { .. } | Self::NotAtItsNumber { .. } => 5,
-            Self::TickedAndUnticked { .. } | Self::MovedAndMarked { .. } => 6,
-            Self::NoBox { .. } => 7,
-            Self::MovedWithSameText { .. } => 8,
-            Self::AlreadyHeld { .. } => 9,
-            Self::Misplaced { .. } => 10,
-        }
-    }
-}
-
 /// Ticks and unticks the items `request` names, changing nothing else.
 ///
 /// # Errors
 ///
-/// The [`ChecklistRefusal`] that ranks first, in the order of its variants,
-/// among those the request gives rise to.
+/// The first [`ChecklistRefusal`] met, looking at the items in the order that
+/// `request` names them.
 pub fn change_checklists(
     document: &str,
     request: &BoxChanges,
@@ -230,10 +212,7 @@ pub fn change_checklists(
 ) -> Result<String, ChecklistRefusal> {
     let mut source =
         EditedDocument::read(WorkItemRole::Source, document, reader)?;
-    let mut refusals = Vec::new();
-    let marks = marks(&source, request, &mut refusals);
-    refuse_first(refusals)?;
-
+    let marks = marks(&source, request)?;
     source.mark(marks);
     source.read_back(reader)
 }
@@ -257,126 +236,79 @@ pub fn move_items(
         reader,
     )?;
 
-    let mut refusals = Vec::new();
-    let marks = marks(&source, &request.changes, &mut refusals);
-    let moves = moves(&source, &request.moves, &mut refusals);
-    refusals.extend(
-        moves
-            .iter()
-            .filter(|place| marks.contains_key(place))
-            .map(|place| ChecklistRefusal::MovedAndMarked {
-                item: source.item_at(*place).clone(),
-            }),
-    );
-    refusals.extend(moved_with_same_text(&source, &moves));
-    let target = follow_up.find(&request.target);
-    match &target {
-        Ok(target) => {
-            refusals.extend(already_held(&source, &moves, &follow_up, *target));
-        }
-        Err(refusal) => refusals.push(refusal.clone()),
+    let marks = marks(&source, &request.changes)?;
+    let moves = request
+        .moves
+        .iter()
+        .map(|reference| source.place_of(reference))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    if let Some(place) = moves.iter().find(|place| marks.contains_key(place)) {
+        return Err(ChecklistRefusal::MovedAndMarked {
+            item: source.item_at(*place).clone(),
+        });
     }
-    refuse_first(refusals)?;
+    refuse_same_text(&source, &moves)?;
+    let target = follow_up.find(&request.target)?;
+    refuse_held(&source, &moves, &follow_up, target)?;
 
     source.mark(marks);
     let taken = source.take_out(&moves);
-    follow_up.append(target?, taken);
+    follow_up.append(target, taken);
     Ok(WorkItemDocuments {
         source: source.read_back(reader)?,
         follow_up: follow_up.read_back(reader)?,
     })
 }
 
-fn refuse_first(
-    refusals: Vec<ChecklistRefusal>,
-) -> Result<(), ChecklistRefusal> {
-    refusals
-        .into_iter()
-        .min_by_key(ChecklistRefusal::rank)
-        .map_or(Ok(()), Err)
-}
-
 /// The state each named item is to have.
 fn marks(
     source: &EditedDocument,
     request: &BoxChanges,
-    refusals: &mut Vec<ChecklistRefusal>,
-) -> BTreeMap<ItemPlace, BoxState> {
-    let named = request
-        .ticks
+) -> Result<BTreeMap<ItemPlace, BoxState>, ChecklistRefusal> {
+    let ticks = request.ticks.iter().map(|named| (named, BoxState::Ticked));
+    let unticks = request
+        .unticks
         .iter()
-        .map(|reference| (reference, BoxState::Ticked))
-        .chain(
-            request
-                .unticks
-                .iter()
-                .map(|reference| (reference, BoxState::Unticked)),
-        );
+        .map(|named| (named, BoxState::Unticked));
     let mut marks = BTreeMap::new();
-    for (reference, state) in named {
-        match source.place_of(reference) {
-            Ok(place) => {
-                let item = source.item_at(place);
-                if marks.insert(place, state).is_some_and(|by| by != state) {
-                    refusals.push(ChecklistRefusal::TickedAndUnticked {
-                        item: item.clone(),
-                    });
-                }
-                if item.state.is_none() {
-                    refusals.push(ChecklistRefusal::NoBox {
-                        item: item.clone(),
-                        nested_boxes: source.edited_at(place).now.nested_boxes,
-                    });
-                }
-            }
-            Err(refusal) => refusals.push(refusal),
+    for (reference, state) in ticks.chain(unticks) {
+        let place = source.place_of(reference)?;
+        let item = source.item_at(place).clone();
+        if item.state.is_none() {
+            return Err(ChecklistRefusal::NoBox {
+                item,
+                nested_boxes: source.edited_at(place).now.nested_boxes,
+            });
+        }
+        if marks.insert(place, state).is_some_and(|by| by != state) {
+            return Err(ChecklistRefusal::TickedAndUnticked { item });
         }
     }
-    marks
+    Ok(marks)
 }
 
-/// The places of the items to move, in the order of the document.
-fn moves(
-    source: &EditedDocument,
-    references: &[ItemReference],
-    refusals: &mut Vec<ChecklistRefusal>,
-) -> BTreeSet<ItemPlace> {
-    let mut moves = BTreeSet::new();
-    for reference in references {
-        match source.place_of(reference) {
-            Ok(place) => {
-                moves.insert(place);
-            }
-            Err(refusal) => refusals.push(refusal),
-        }
-    }
-    moves
-}
-
-fn moved_with_same_text(
+fn refuse_same_text(
     source: &EditedDocument,
     moves: &BTreeSet<ItemPlace>,
-) -> Option<ChecklistRefusal> {
+) -> Result<(), ChecklistRefusal> {
     let mut by_text = BTreeMap::new();
-    moves
-        .iter()
-        .map(|place| source.item_at(*place))
-        .find_map(|second| {
-            by_text.insert(&second.text, second).map(|first| {
-                ChecklistRefusal::MovedWithSameText {
-                    first: first.clone(),
-                    second: Box::new(second.clone()),
-                }
-            })
-        })
+    for second in moves.iter().map(|place| source.item_at(*place)) {
+        if let Some(first) = by_text.insert(&second.text, second) {
+            return Err(ChecklistRefusal::MovedWithSameText {
+                first: first.clone(),
+                second: Box::new(second.clone()),
+            });
+        }
+    }
+    Ok(())
 }
 
-fn already_held(
+fn refuse_held(
     source: &EditedDocument,
     moves: &BTreeSet<ItemPlace>,
     follow_up: &EditedDocument,
     target: usize,
-) -> Option<ChecklistRefusal> {
+) -> Result<(), ChecklistRefusal> {
     let mut items = Vec::new();
     for &place in moves {
         let to_move = source.item_at(place);
@@ -392,7 +324,11 @@ fn already_held(
             }
         }
     }
-    (!items.is_empty()).then_some(ChecklistRefusal::AlreadyHeld { items })
+    if items.is_empty() {
+        Ok(())
+    } else {
+        Err(ChecklistRefusal::AlreadyHeld { items })
+    }
 }
 
 /// The index of the one item of `section` that `reference` names.
@@ -1377,25 +1313,16 @@ Outro
     }
 
     #[test]
-    fn the_refusal_that_ranks_first_is_given_whatever_the_request_order() {
+    fn of_several_items_at_fault_the_first_named_is_refused() {
         let gone = || previewed(1, "Gone", None);
-        let ambiguous = || matching("Searches");
 
         assert!(matches!(
-            tick(DOCUMENT, vec![number(3), gone(), ambiguous(), number(9)]),
-            Err(ChecklistRefusal::NotFound { .. })
+            change(DOCUMENT, vec![number(3), gone()], vec![number(9)]),
+            Err(ChecklistRefusal::NoBox { .. })
         ));
         assert!(matches!(
-            tick(DOCUMENT, vec![number(3), gone(), ambiguous()]),
-            Err(ChecklistRefusal::Ambiguous { .. })
-        ));
-        assert!(matches!(
-            change(DOCUMENT, vec![number(3), gone()], vec![number(3)]),
+            change(DOCUMENT, vec![gone(), number(3)], vec![number(9)]),
             Err(ChecklistRefusal::Changed { .. })
-        ));
-        assert!(matches!(
-            change(DOCUMENT, vec![number(3)], vec![number(3)]),
-            Err(ChecklistRefusal::TickedAndUnticked { .. })
         ));
     }
 
@@ -1568,22 +1495,6 @@ Outro
                 problem: UnreadableDocument::UnclosedFrontmatter,
             })
         );
-    }
-
-    #[test]
-    fn a_problem_with_a_section_ranks_before_one_with_an_item() {
-        let document = "# Search\n- a\n# Two\n# Two\n";
-        let missing = || within("three", number(1));
-        let ambiguous = || within("two", number(1));
-
-        assert!(matches!(
-            tick(document, vec![number(9), number(1), ambiguous(), missing()]),
-            Err(ChecklistRefusal::SectionNotFound { .. })
-        ));
-        assert!(matches!(
-            tick(document, vec![number(9), number(1), ambiguous()]),
-            Err(ChecklistRefusal::SectionAmbiguous { .. })
-        ));
     }
 
     fn misreading(
@@ -2003,7 +1914,7 @@ Outro
             ),
         ] {
             assert_eq!(
-                move_between(source, follow_up, &moving(vec![number(9)])),
+                move_between(source, follow_up, &moving(vec![number(1)])),
                 refusal
             );
         }
@@ -2057,49 +1968,5 @@ Outro
                 ),
             })
         );
-    }
-
-    #[test]
-    fn a_refused_move_is_reported_in_the_order_of_the_refusals() {
-        let request = |moves, ticks| MoveRequest {
-            moves,
-            target: section("later"),
-            changes: BoxChanges {
-                ticks,
-                unticks: Vec::new(),
-            },
-        };
-        let source = "# Search\n- [ ] Same\n- [ ] Same\n- Has no box\n";
-        let holding_both = "# Later\n- [ ] Same\n";
-        let twins = || vec![number(1), number(2)];
-
-        assert!(matches!(
-            move_between(
-                source,
-                holding_both,
-                &request(twins(), vec![number(9)])
-            ),
-            Err(ChecklistRefusal::NotFound { .. })
-        ));
-        assert!(matches!(
-            move_between(
-                source,
-                holding_both,
-                &request(twins(), vec![number(3)])
-            ),
-            Err(ChecklistRefusal::NoBox { .. })
-        ));
-        assert!(matches!(
-            move_between(source, holding_both, &request(twins(), Vec::new())),
-            Err(ChecklistRefusal::MovedWithSameText { .. })
-        ));
-        assert!(matches!(
-            move_between(
-                source,
-                holding_both,
-                &request(vec![number(1)], Vec::new())
-            ),
-            Err(ChecklistRefusal::AlreadyHeld { .. })
-        ));
     }
 }
