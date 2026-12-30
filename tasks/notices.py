@@ -268,12 +268,7 @@ def _run_license_checker(context: Context) -> str:
 
 
 def _generated(output: Path, generator: str) -> str:
-    """Read a generator's JSON whole from the file it wrote.
-
-    The generators write to a file rather than stdout because invoke decodes
-    a stream in 1000-byte chunks, each on its own, so a multi-byte character
-    split across a chunk would be rendered as replacement characters.
-    """
+    """Read a generator's JSON whole from the file it wrote."""
     text = _read(output) if output.exists() else ""
     if "{" not in text:
         raise Exit(

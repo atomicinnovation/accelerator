@@ -471,3 +471,78 @@ def _toml_key(value: str) -> tuple[str, ...] | None:
             position += 1
             continue
         return tuple(segments) if segments[0] else None
+
+
+@dataclasses.dataclass(frozen=True)
+class RunnerBypass:
+    description: str
+    line: int
+
+
+_INVOKE_MODULES = ("invoke", "invoke.context")
+
+
+def runner_bypasses(source: str) -> list[RunnerBypass]:
+    return list(_runner_bypasses(source))
+
+
+@per_source
+def _runner_bypasses(source: str) -> tuple[RunnerBypass, ...]:
+    tree = syntax_tree(source)
+    invoke_names = _names_bound_to_the_invoke_module(tree)
+    context_names = {"Context"} | _names_imported_from_invoke(tree, "Context")
+    return tuple(
+        sorted(
+            (
+                RunnerBypass(description, node.lineno)
+                for node in ast.walk(tree)
+                if (
+                    description := _bypass_description(
+                        node, invoke_names, context_names
+                    )
+                )
+                is not None
+            ),
+            key=lambda bypass: bypass.line,
+        )
+    )
+
+
+def _bypass_description(
+    node: ast.AST, invoke_names: set[str], context_names: set[str]
+) -> str | None:
+    match node:
+        case ast.Call(func=ast.Name(id=name)) if name in context_names:
+            return "builds a Context"
+        case ast.Call(func=ast.Attribute(attr="Context")):
+            return "builds a Context"
+        case ast.Call(
+            func=ast.Attribute(value=ast.Name(id=name), attr="run")
+        ) if name in invoke_names:
+            return "calls invoke.run"
+        case ast.ImportFrom(module=module, names=names) if (
+            module in _INVOKE_MODULES
+            and any(alias.name == "run" for alias in names)
+        ):
+            return "imports run from invoke"
+    return None
+
+
+def _names_bound_to_the_invoke_module(tree: ast.Module) -> set[str]:
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "invoke"
+    }
+
+
+def _names_imported_from_invoke(tree: ast.Module, name: str) -> set[str]:
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module in _INVOKE_MODULES
+        for alias in node.names
+        if alias.name == name
+    }

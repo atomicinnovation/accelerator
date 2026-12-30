@@ -15,6 +15,7 @@ from tests.unit.tasks.task_source_scan import (
     cargo_invocations,
     config_overrides,
     environment_assignments,
+    runner_bypasses,
 )
 
 
@@ -386,6 +387,7 @@ def test_every_fact_of_a_source_comes_from_one_parse(parses):
         build_environment_merges(source)
         cargo_invocations(source)
         config_overrides(source)
+        runner_bypasses(source)
 
     assert parses == Counter({source: 1})
 
@@ -394,6 +396,8 @@ SOURCE_WITH_EVERY_FACT = (
     'env = {"RUSTFLAGS": ""}\n'
     "parse_build_environment(text)\n"
     'run("cargo build --config profile.release.lto=true")\n'
+    "import invoke\n"
+    'invoke.run("x")\n'
 )
 
 
@@ -404,6 +408,7 @@ SOURCE_WITH_EVERY_FACT = (
         build_environment_merges,
         cargo_invocations,
         config_overrides,
+        runner_bypasses,
     ],
 )
 def test_a_scan_hands_each_caller_its_own_list(scan):
@@ -412,3 +417,83 @@ def test_a_scan_hands_each_caller_its_own_list(scan):
 
     assert expected
     assert scan(SOURCE_WITH_EVERY_FACT) == expected
+
+
+def _bypasses(source: str) -> list[str]:
+    return [
+        bypass.description
+        for bypass in runner_bypasses(textwrap.dedent(source))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "description"),
+    [
+        pytest.param(
+            "from invoke import Context\nContext()",
+            "builds a Context",
+            id="a-context",
+        ),
+        pytest.param(
+            "import invoke\ninvoke.Context()",
+            "builds a Context",
+            id="a-qualified-context",
+        ),
+        pytest.param(
+            "from invoke import Context as Ctx\nCtx()",
+            "builds a Context",
+            id="an-aliased-context",
+        ),
+        pytest.param(
+            "from invoke.context import Context as Ctx\nCtx()",
+            "builds a Context",
+            id="an-aliased-context-from-its-module",
+        ),
+        pytest.param(
+            'import invoke\ninvoke.run("x")',
+            "calls invoke.run",
+            id="invoke-run",
+        ),
+        pytest.param(
+            'import invoke as inv\ninv.run("x")',
+            "calls invoke.run",
+            id="an-aliased-invoke-run",
+        ),
+        pytest.param(
+            "from invoke import run",
+            "imports run from invoke",
+            id="run-imported",
+        ),
+        pytest.param(
+            "from invoke import run as execute",
+            "imports run from invoke",
+            id="run-imported-under-an-alias",
+        ),
+    ],
+)
+def test_each_way_round_the_tasks_runner_is_a_bypass(source, description):
+    assert _bypasses(source) == [description]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('context.run("x")', id="the-tasks-context"),
+        pytest.param(
+            'import subprocess\nsubprocess.run(["x"])', id="subprocess-run"
+        ),
+        pytest.param("from invoke import Context, task", id="a-type-import"),
+        pytest.param(
+            'import invoke as inv\ninv.task(lambda c: c.run("x"))',
+            id="another-invoke-call",
+        ),
+    ],
+)
+def test_running_through_the_tasks_context_is_no_bypass(source):
+    assert _bypasses(source) == []
+
+
+def test_a_bypass_records_its_line():
+    [bypass] = runner_bypasses("\n\nimport invoke as inv\ninv.run('x')\n")
+
+    assert bypass.line == 4
