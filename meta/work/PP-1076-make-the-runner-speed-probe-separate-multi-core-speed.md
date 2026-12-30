@@ -11,10 +11,10 @@ status: "draft"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-relates_to: ["work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1043"]
+relates_to: ["work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1043", "work-item:PP-1100", "codebase-research:2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration"]
 source: "work-item:PP-1075"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-26T19:12:55+00:00"
+last_updated: "2026-12-30T06:26:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -271,6 +271,12 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 - Related: PP-1063, whose probe, classes and calibration this item may
   change; PP-1022 and every PP-1014 comparison expecting a difference
   under about 10%, which carry the exposure until this lands.
+- PP-1100 (2026-12-30): the user decided that this item takes over the
+  search for the calibration's grouping figure from PP-1100. No figure in
+  today's `test-integration` job separates the committed `ubuntu` classes
+  under the 10% grouping rule, so `ubuntu` cannot be recalibrated until
+  this item finds one. The figures and the options are in
+  `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
 
 ## Assumptions
 
