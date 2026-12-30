@@ -26,13 +26,9 @@ can settle the depth without being asked. `land-pr` passes the depth it
 chooses that way. The change is prose in two skill documents, static tests of
 that prose, and five eval cases run by hand. No script changes.
 
-There are three phases. Two things wait for the user:
-
-- **The spend of Phase 3's runs**, estimated at $30-60 and capped at $60. Nobody
-  starts a paid run before the user approves it (Q5 in the questions file
-  below).
-- **A separate, pending step** for the two expensive runs (Q3). No phase waits
-  for it, but the merge does (Q4).
+There are three phases, and then the two expensive runs, at standard and deep
+depth. The user approved the spend of both on 2026-12-30 (see Decisions). The
+merge waits for the standard and deep runs (Q4).
 
 ## Current State Analysis
 
@@ -70,7 +66,7 @@ unless they start with another directory.
 - `SKILL.md` still has at most 363 lines.
 - The pull request's description lists the result of each eval case, and the
   bare `mise run` exits 0.
-- The change is held from merging until the pending step is done.
+- The change is held from merging until the standard and deep runs are done.
 
 ### Key Discoveries:
 
@@ -101,15 +97,16 @@ unless they start with another directory.
 - 2026-12-30, coordinator: a repeated `--depth` is refused like any other bad
   value.
 - 2026-12-30, coordinator: an invalid recorded depth counts as none recorded.
-- Open with the user: how much to spend on showing that the standard and deep
-  depths work (Q3 in
-  `~/.local/share/accelerator/coordinator/skill-design/explore-pr-depth-questions.md`).
-  Only the pending step and the merge wait for it.
-- 2026-12-30, coordinator (Q4): the change does not merge before the user
-  answers Q3, because a criterion would be unmet. The merge therefore also
-  waits for the runs that the answer calls for.
-- Open with the user: whether to spend up to $60 on Phase 3 (Q5 in the same
-  file). Phases 1 and 2 do not wait for it.
+- 2026-12-30, the user decided (Q3, answer A): one standard and one deep run on
+  the small merged pull request #262, each followed until its last
+  tests-and-records pass is launched. The question is in
+  `~/.local/share/accelerator/coordinator/skill-design/explore-pr-depth-questions.md`.
+- 2026-12-30, the user decided (Q5, answer A, in the same file): up to $60, as
+  `build_cost.py` counts it, for Phase 3's short runs.
+- 2026-12-30, the user decided: stop and ask before the total of all runs passes
+  $120 by `build_cost.py`.
+- 2026-12-30, coordinator (Q4): the change does not merge before the runs that
+  Q3's answer calls for are done, because a criterion would be unmet.
 
 ## What We're NOT Doing
 
@@ -147,7 +144,7 @@ Room comes from these places and no others:
 
 The argument, its refusal, the recorded-depth rule and the five eval cases.
 This does not depend on Phase 2: `land-pr` keeps working as it does today. The
-merge still waits for the pending step.
+merge still waits for the standard and deep runs.
 
 ### Changes Required:
 
@@ -500,9 +497,7 @@ as they are.
 
 ## Phase 3: Run the cheap eval cases and finish
 
-> **Needs the user's approval of the spend first (Q5).** Phases 1 and 2 can be
-> finished while it is awaited. No paid run starts before it, the $1 check in
-> step 1 included.
+> 2026-12-30, the user decided: up to $60 for this phase (Q5, answer A).
 
 ### Overview
 
@@ -583,11 +578,12 @@ and end that process by its own id. Before every run except the refusals, move
 `.accelerator/tmp/explore-pr-<n>/` to `{out}/<case>/`. For a run that needs a
 workspace, then make it afresh as below, with the earlier head: one left by the
 run before would already hold the new head and the exported commits. Keep the
-sessions and workspaces of cases 15 and 16: the pending step can resume them.
+sessions and workspaces of cases 15 and 16: the standard and deep runs can
+resume them.
 
 Run the rows in order. Wording faults then show in the cheapest runs, and cases
-15 and 16 come last: if Q3 has been answered A or B by then, let them run on to
-that answer's stop point under its cap, which saves resuming them.
+15 and 16 come last: let them run on to the stop point of the standard and deep
+runs, under those runs' cap, which saves resuming them.
 
 | Run | Stop when | Cap | Estimate |
 |---|---|---|---|
@@ -620,7 +616,7 @@ Which runs give the evidence for which criterion of PP-1087:
 |---|---|
 | Given depth not asked about, the rest asked, depth recorded | `343 --depth quick`, 15, 16 |
 | What quick runs | `343 --depth quick` |
-| What standard and deep run | The pending step |
+| What standard and deep run | 15 and 16, run on as the last section says |
 | Standard on a small change; a focus beside the argument | 15 |
 | The argument over free text | 16 |
 | Refusals | 17, 18 and the four other bad forms |
@@ -693,26 +689,24 @@ only have come from the argument.
 
 ---
 
-## Pending the user's decision: the standard and deep runs
+## The standard and deep runs
 
-**Do not start this before Q3 is answered.** No phase, test or other criterion
-depends on it, but the merge waits for it. Its spend is on top of Phase 3's. It
-gives the evidence for one criterion of PP-1087: that
-`--depth standard` and `--depth deep` each spawn the passes, plan the chapters
-and choose the custom views of their row in the depth table.
+> 2026-12-30, the user decided: one standard and one deep run on #262, each until
+> its last tests-and-records pass is launched (Q3, answer A), stopping to ask
+> before the total of all runs passes $120.
 
-What each answer changes:
+These give the evidence for one criterion of PP-1087: that `--depth standard`
+and `--depth deep` each spawn the passes, plan the chapters and choose the
+custom views of their row in the depth table.
 
-| Answer | What to run | Stop when | Estimate for both | What else changes |
-|---|---|---|---|---|
-| **A.** One small pull request (recommended) | Resume cases 15 and 16 on #262, each with its workspace moved back; start afresh if a session cannot be resumed | The last tests-and-records pass is launched and the custom views are chosen | Unmeasured for a small change; at most about $250 | Nothing: this is the criterion as written |
-| **B.** The same, stopped earlier | The same two runs | The design and reading passes are launched | About $20-40 | The criterion no longer asks for the tests-and-records passes; reword it first through `/accelerator:refine-work-item` |
-| **C.** An ordinary pull request | Two fresh runs on a merged pull request of 2,000 to 5,000 production lines with a prior review, chosen then | As A | About $250 | Nothing in the item. Phase 3's runs still serve every other criterion |
+They are cases 15 and 16 carried on, or resumed with the workspace moved back;
+start afresh if a session cannot be resumed. Each stops when its last
+tests-and-records pass is launched and its custom views are chosen. The cost is
+unmeasured for a change this small.
 
-These estimates are also in `build_cost.py`'s dollars, so the real cost is
-probably a third to a half. Use Phase 3's method, with `--max-budget-usd 45` a
-run for A and C and 15 for B. If a run reaches its cap before its stop point,
-stop and report.
+Use Phase 3's method, with a cap of $45 a run, or less where that could take the
+total past $120. If a run reaches its cap before its stop point, stop and
+report.
 
 #### Automated Verification:
 
@@ -722,10 +716,10 @@ stop and report.
 #### Manual Verification:
 
 - [ ] Standard: one design pass, two or three reading passes, a
-  tests-and-records pass after each (A and C), four to seven chapters, and at
+  tests-and-records pass after each, four to seven chapters, and at
   most one custom view
 - [ ] Deep: one design pass, three to five reading passes, a tests-and-records
-  pass after each (A and C), and five to nine chapters
+  pass after each, and five to nine chapters
 - [ ] The results are added to the pull request's description
 
 Until these runs are done, that criterion stays unticked in PP-1087, the pull
@@ -745,10 +739,10 @@ request's description says so, and the change is not merged.
 
 ### Manual Testing Steps:
 
-1. The user's approval of the spend. Then the headless check and cases 17 and
+1. The headless check and cases 17 and
    18, which are cheapest and prove the setup.
 2. The other runs, in the order of Phase 3's table.
-3. The pending step, only after the user's answer.
+3. The standard and deep runs.
 
 ## Performance Considerations
 
