@@ -7,20 +7,20 @@ title: "Name each asset the prerelease scan checks and cover the visualiser serv
 date: "2026-12-28T18:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1022", "work-item:PP-1026", "codebase-research:2026-12-29-PP-1096-naming-each-asset-the-prerelease-scan-checks"]
 tags: ["build-system", "ci", "release-guard"]
-last_updated: "2026-12-28T18:29:58+00:00"
+last_updated: "2026-12-30T00:05:53+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1096: Name each asset the prerelease scan checks and cover the visualiser servers
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
