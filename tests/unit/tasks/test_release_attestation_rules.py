@@ -185,10 +185,12 @@ def test_a_check_after_the_attest_step_is_found(main, cut):
     check = _remove(main, cut.job_id, cut.check)
     _insert_after(main, cut.job_id, cut.attest, check)
 
-    assert (
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.attest}: {cut.check}, {cut.token} before "
+        f"{cut.finalise}, not one token step",
         f"{cut.job_id}: {cut.attest}: the step before it, {cut.sign}, is not "
-        "the check of the published files"
-    ) in release_attestation_findings(main)
+        "the check of the published files",
+    ]
 
 
 @each_cut
@@ -268,3 +270,131 @@ def test_ordinary_changes_to_check_and_attest_give_no_finding(main, cut):
     }
 
     assert release_attestation_findings(main) == []
+
+
+@each_cut
+def test_a_cut_without_an_attest_step_is_found(main, cut):
+    _remove(main, cut.job_id, cut.attest)
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.sign}: 0 attest steps between it and "
+        f"{cut.finalise}, not one"
+    ]
+
+
+@each_cut
+def test_an_attest_step_after_finalise_is_found(main, cut):
+    attest = _remove(main, cut.job_id, cut.attest)
+    _insert_after(main, cut.job_id, cut.finalise, attest)
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.sign}: 0 attest steps between it and "
+        f"{cut.finalise}, not one",
+        f"{cut.job_id}: {cut.attest}: the step before it, {cut.finalise}, is "
+        "not the check of the published files",
+    ]
+
+
+@each_cut
+def test_a_second_attest_step_in_a_cut_is_found(main, cut):
+    _insert_after(
+        main, cut.job_id, cut.sign, dict(_step(main, cut.job_id, cut.check))
+    )
+    _insert_after(
+        main, cut.job_id, cut.check, dict(_step(main, cut.job_id, cut.attest))
+    )
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.sign}: 2 attest steps between it and "
+        f"{cut.finalise}, not one"
+    ]
+
+
+@each_cut
+def test_a_cut_without_a_finalise_step_is_found(main, cut):
+    _remove(main, cut.job_id, cut.finalise)
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.sign}: no finalise step follows it"
+    ]
+
+
+@each_cut
+def test_a_step_between_attest_and_the_token_is_found(main, cut):
+    _insert_after(
+        main, cut.job_id, cut.attest, {"name": "Add a file", "run": "touch a"}
+    )
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.attest}: Add a file, {cut.token} before "
+        f"{cut.finalise}, not one token step"
+    ]
+
+
+@each_cut
+def test_a_step_between_the_token_and_finalise_is_found(main, cut):
+    _insert_after(
+        main, cut.job_id, cut.token, {"name": "Add a file", "run": "touch a"}
+    )
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {cut.attest}: {cut.token}, Add a file before "
+        f"{cut.finalise}, not one token step"
+    ]
+
+
+@each_cut
+@pytest.mark.parametrize("role", ["sign", "token", "finalise"])
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("if", "always()"), ("continue-on-error", True)],
+    ids=["if", "continue-on-error"],
+)
+def test_a_step_of_a_cut_that_ignores_a_refusal_is_found(
+    main, cut, role, key, value
+):
+    name = getattr(cut, role)
+    _step(main, cut.job_id, name)[key] = value
+
+    assert release_attestation_findings(main) == [
+        f"{cut.job_id}: {name}: has the key {key}"
+    ]
+
+
+@each_cut
+def test_a_removed_sign_step_is_found(main, cut):
+    signs = {
+        "prerelease": ["Sign prerelease"],
+        "release": ["Sign stable release", "Sign post-stable prerelease"],
+    }[cut.job_id]
+    _remove(main, cut.job_id, cut.sign)
+    signs.remove(cut.sign)
+
+    findings = release_attestation_findings(main)
+
+    assert len(findings) == 1
+    assert findings[0].startswith(f"{cut.job_id}: the sign steps ")
+    assert all(name in findings[0] for name in signs)
+
+
+def test_swapped_sign_commands_are_found(main):
+    stable = _step(main, "release", STABLE.sign)
+    post_stable = _step(main, "release", POST_STABLE.sign)
+    stable["run"], post_stable["run"] = post_stable["run"], stable["run"]
+
+    assert release_attestation_findings(main) == [
+        "release: the sign steps are Sign stable release (mise run "
+        "prerelease:sign), Sign post-stable prerelease (mise run "
+        "release:sign), not mise run release:sign, mise run prerelease:sign"
+    ]
+
+
+@each_cut
+def test_a_sign_step_that_runs_more_than_its_command_is_found(main, cut):
+    _step(main, cut.job_id, cut.sign)["run"] += " || true"
+
+    findings = release_attestation_findings(main)
+
+    assert len(findings) == 1
+    assert f"{cut.job_id}: the sign steps are " in findings[0]
+    assert f"{cut.sign} (mise run " in findings[0]

@@ -716,3 +716,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_release_attestation_rules.py::test_a_key_that_a_check_may_not_have_is_found`
   - `tests/unit/tasks/test_release_attestation_rules.py::test_ordinary_changes_to_check_and_attest_give_no_finding`
+
+### D9: Check once for each cut, and let the workflow rules hold the order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a second check before the sign step
+  - a finalise task that refuses to run without the check
+- **Why**: the signatures and the manifest exist only after signing. Runs that
+  wait for approval use their old workflow with the newest tasks, so a finalise
+  task that needs the check would stop them.
+- **Cost**: only a test on the workflow holds the order from sign to finalise.
+- **Enforced at**: `tests/unit/tasks/release_attestation_rules.py` —
+  `def _cut_findings(cut: Sequence[Step]) -> Iterator[str]:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_a_cut_without_an_attest_step_is_found`
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_a_step_of_a_cut_that_ignores_a_refusal_is_found`
