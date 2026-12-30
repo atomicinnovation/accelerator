@@ -7,7 +7,7 @@ title: "Non-Interactive Depth Choice for explore-pr"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 tags: []
@@ -19,7 +19,7 @@ relates_to: ["work-item:PP-1092", "work-item:PP-1098", "work-item:PP-1102", "wor
 # PP-1087: Non-Interactive Depth Choice for explore-pr
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -139,7 +139,7 @@ tests-and-records pass short of that (see the decision under Open Questions).
       as the goal, the views the skill recommends for the depth, and a hosted
       page when the session can publish one, otherwise a standalone file.
 - [x] `explore-pr`'s `argument-hint` contains `--depth quick|standard|deep`.
-- [ ] `explore-pr`'s `evals/evals.json` has a case for a given depth, one for a
+- [x] `explore-pr`'s `evals/evals.json` has a case for a given depth, one for a
       depth that contradicts free text, one for an unknown value, one for a
       missing value and one for an existing workspace with another depth. Each
       has been run once with its assertions met, the pull request's description

@@ -686,7 +686,7 @@ only have come from the argument.
   recommended option; "just a quick page" is still taken as quick
 - [x] The given depth is used and recorded over a workspace with no recorded
   depth or an invalid one
-- [ ] The pull request's description lists each result
+- [x] The pull request's description lists each result
 
 ---
 
@@ -722,7 +722,7 @@ report.
 - [x] Deep: one design pass, three to five reading passes, a tests-and-records
   pass after each, and five to nine chapters. The last of the three
   tests-and-records passes was not seen, which the user accepted
-- [ ] The results are added to the pull request's description
+- [x] The results are added to the pull request's description
 
 Until these runs are done, that criterion stays unticked in PP-1087, the pull
 request's description says so, and the change is not merged.
