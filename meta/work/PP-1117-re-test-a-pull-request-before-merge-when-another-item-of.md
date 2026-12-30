@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-n9nc8h"
+id: "PP-1117"
+external_id: "PP-1117"
+aliases: ["draft-n9nc8h"]
 title: "Re-Test a Pull Request Before Merge When Another Item of the Run Changed the Same Files"
 date: "2026-12-30T06:47:42+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-30T06:53:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-n9nc8h: Re-Test a Pull Request Before Merge When Another Item of the Run Changed the Same Files
+# PP-1117: Re-Test a Pull Request Before Merge When Another Item of the Run Changed the Same Files
 
 **Kind**: Story
 **Status**: Ready
