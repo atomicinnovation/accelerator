@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1095", "work-item:PP-1045"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/371"
 pr_number: 371
 tags: ["build-system", "invoke", "ci"]
-revision: "c6a1cb95ebeffcd699940ff041b06ce3b0c50157"
+revision: "2747af61992839fa2bdc2ae06e3f425ad3711998"
 repository: "accelerator"
-last_updated: "2026-12-30T01:05:14+00:00"
+last_updated: "2026-12-30T03:27:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -29,7 +29,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 
 - **`WholeCharacterRunner`** (`tasks/shared/streamed_output.py`): a subclass of invoke's `Local` runner whose `read_proc_output` decodes through an incremental decoder for the run's encoding, with `"replace"` errors. A read that holds only part of a character yields no text until the rest arrives, and a character cut off by the end of the stream is flushed as one U+FFFD rather than dropped. Each stream gets its own decoder, so stdout and stderr never share a partial character.
 - **Registered once on the namespace** (`tasks/__init__.py`): `ns.configure({"runners": {"local": WholeCharacterRunner}})`, so every task's `context.run` uses it with no change at any call site. The probe tests cover `tasks.ns` and the copy invoke's CLI builds with `Collection.from_module(tasks)`, at the root and in a sub-collection.
-- **A guard against bypassing it** (`tests/unit/tasks/test_task_namespace_runner.py`): an AST scan fails if any module under `tasks/` builds its own `Context`, calls `invoke.run`, or imports `run` from invoke, since each would run on the stock runner. The scanner, `runner_bypasses`, lives with the other source scanners in `tests/unit/tasks/task_source_scan.py`, resolves aliased imports, and has a snippet test for each form it catches and for forms it must not flag.
+- **A guard against bypassing it** (`tests/unit/tasks/test_task_namespace_runner.py`): an AST scan fails if any module under `tasks/` builds its own `Context`, calls `invoke.run`, or imports `run` from invoke, since each would run on the stock runner. The scanner, `runner_bypasses`, lives with the other source scanners in `tests/unit/tasks/task_source_scan.py`, resolves aliased imports, and has a snippet test for each form it catches and for forms it must not flag. Like the other scans, it reads the shared syntax tree and is memoised through `per_source` (#374), so it adds no parse of its own and `forget_per_source_memos()` resets it; the one-parse and own-list tests now cover it.
 - **A rule in `tasks/CLAUDE.md`**: every command run through invoke goes through the task's `context`, and code in `tasks/` never builds its own `Context` or calls `invoke.run`. Direct `subprocess` use stays allowed, since it does not decode each read on its own. The rule notes that collection-level configuration has invoke's lowest precedence, so a personal invoke config that sets `runners` overrides it. A test checks the rule names the runner the namespace registers.
 - **Docstrings**: `notices.py` `_generated` drops its paragraph on invoke's chunked decode; the generators keep writing to files. `runner_reports.py` `runner_report` no longer blames mise, and says that a saved log copy may carry U+FFFD in place of a split glyph. Its split-glyph tests now cover a glyph split after one byte (three U+FFFD) as well as after two (two U+FFFD).
 - **Invoke bounded to its tested major** (`pyproject.toml`): `invoke>=3.0.3,<4`, in place of `invoke>=2.2.1`. The floor is the locked version the runner was tested against, and the ceiling is the next major, because the runner overrides invoke's internal `Runner.read_proc_output`. `uv.lock` still locks invoke 3.0.3; only its recorded specifier changed.
@@ -54,7 +54,7 @@ The user's decisions of 2026-12-29 are recorded as dated lines in the work item:
 - [x] The same cases on invoke's stock `Local` runner show the breakage (`���` for a split, `��` for a cut-off), which shows the inputs really do straddle a read.
 - [x] Output is decoded in the encoding the run names (a `latin-1` case).
 - [x] A task registered in `tasks.ns`, run through invoke's `Program` as `mise run` does, captures the split character whole.
-- [x] On the head rebased onto `main` after #370, `mise run fix && mise run check` exit 0 and the full `test:unit:tasks` lane passes (13261 passed, 1 skipped). The bare `mise run` exited 0 before the rebase.
+- [x] On the head rebased onto `main` after #370 and #374, `mise run fix && mise run check` exit 0 and the full `test:unit:tasks` lane passes (13298 passed, 1 skipped). The bare `mise run` exited 0 before the rebases.
 - [x] `measure:baseline-inventory --check` passes against the sealed copies, with #370's corrected `→` entry intact.
 - [ ] After the merge: fetch the logs of both `test-unit` legs (ubuntu and macOS) of the first `main` run and confirm the `code-syntax.test.ts` line for `.hljs-diff-deleted → var(--tk-ddel)` holds the `→` intact. This is the one criterion left open; it corroborates the fix, and any other U+FFFD found there goes in a separate work item.
 
