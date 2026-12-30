@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1127", "work-item:PP-1128"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/396"
 pr_number: 396
 tags: ["ci", "security", "github-actions", "mise", "minisign"]
-revision: "0ad0a23692998b98c1c6241ec9a41bc8f8d4b9bf"
+revision: "b475454f4ac2c0b18682ca91a68fd92ea63993ef"
 repository: "accelerator"
-last_updated: "2026-12-30T18:29:25+00:00"
+last_updated: "2026-12-30T19:11:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,7 +41,8 @@ on every run. Every job also checks two downloads that had no checksum:
   checksums in `mise.lock`. The version stays 0.12.
 - **Tests**: `test_workflows.py` fails when a release job gets a tools cache,
   uses an unlisted action or shares its cargo cache names, when a step does not
-  check mise, or when `mise.lock` loses a `minisign` checksum.
+  check mise, or when any tool in `mise.lock` but `rust` and `cosign` has no
+  checksum on one of the four platforms.
 - **`tasks/README.md`**: what is protected and what is not, how to upgrade
   mise and `minisign`, and how to lock one tool. The old lock command left out
   Linux on ARM.
@@ -88,10 +89,12 @@ Each was compared with the line for the program itself in `SHASUMS256.txt` of
 
 ## Testing
 
-- [x] The bare `mise run` exits 0 on this branch, on top of #395. Only files
-      under `meta/` and the sync record changed after it
+- [x] The bare `mise run` exits 0 on this branch, on top of #375
 - [x] One breakage for each rule, made in a scratch copy of the real files,
-      fails exactly one test, which names the place
+      fails the test over the real files that guards it, which names the place.
+      The rules' own tests start from the same files, so some of them fail too
+- [x] Without the macOS ARM checksum of `uv`, and then of `gh`, the new test
+      fails and names the tool and the platform
 - [x] A scratch install of `minisign` passes on all four platforms with the
       right checksum, and fails with a wrong one
 - [x] The pinned action's own script fails on a wrong `sha256` and passes on
@@ -140,21 +143,27 @@ will remove it.
 `release` and `build-docs` run only when a release is next approved, and
 `runtime-pin-guard.yml` runs once a day.
 
-**If one fails.** Nothing is published before "Finalise prerelease", the last
-step. The plan's section "How to Go Back" has every case. In short:
+**If one fails.** `prerelease` publishes no release, tag or commit before
+"Finalise prerelease". In `release`, the stable release is public once "Finalise
+stable release" has passed. If a later step fails, do not re-run the job, and
+follow `RELEASING.md`. The plan's section "How to Go Back" has every case. In
+short:
 
 - **A checksum mismatch: do not revert, and tell the maintainer at once.**
-  Compare our value with the tables above. If ours differs, correct it. If ours
-  is equal, the file or the download has changed: leave prereleases stopped,
-  and take no new value from the release page.
+  For mise and `minisign`, compare our value with the tables above. For any
+  other tool, compare it with the tool's entry in `mise.lock` before this
+  change. If ours differs, correct it. If ours is equal, the file or the
+  download has changed: leave prereleases stopped, and take no new value from
+  the release page.
 - **`expected no-checksum-is-pinned-for-this-runner`:** GitHub gives the
   runner a name that the map does not hold. Correct the key in both maps and in
   `RUNNER_OS_AND_ARCH`.
-- **A time-out, a 5xx or a rate limit:** do not revert. The next push to
-  `main` tries again, or a maintainer re-runs the job.
+- **A time-out, a 5xx or a rate limit in an install step:** do not revert. The
+  next push to `main` tries again, or a maintainer re-runs the job.
 - **`minisign` cannot be unpacked or found, though its download is right:**
-  revert "Document how to lock one tool, and minisign's missing checksums" and
-  "Check minisign against a pinned checksum on every platform".
+  revert "Require a checksum of every locked tool but rust and cosign",
+  "Document how to lock one tool, and minisign's missing checksums" and "Check
+  minisign against a pinned checksum on every platform", in this order.
 - **The `sha256` expression is refused:** revert "Check mise itself against a
   pinned checksum in every job".
 - **A mise tool is missing in `prerelease` only:** revert "Document what
@@ -162,7 +171,9 @@ step. The plan's section "How to Go Back" has every case. In short:
   jobs' tools fresh on every run". The release jobs then use the shared tools
   cache again.
 - **A mise tool behaves differently from the last prerelease:** do not revert.
-  The fresh tool matched its checksum, and the cached one was never checked.
+  The cached tool was never checked. The fresh one matched its checksum in
+  `mise.lock`, except `rust`, which has none there: rustup checks its own
+  downloads.
 
 A correction or a revert is a pull request of its own. A re-run of a failed job
 does not pick it up.
