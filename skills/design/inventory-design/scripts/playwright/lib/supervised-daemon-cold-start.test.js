@@ -187,7 +187,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const pids = [];
     try {
       const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
-        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
+        const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
       });
