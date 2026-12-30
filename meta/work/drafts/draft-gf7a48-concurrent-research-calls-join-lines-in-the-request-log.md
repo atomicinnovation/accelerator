@@ -38,12 +38,13 @@ write.
   at the end, but another process can write between the two.
 - **Who is exposed.** Crossref's polite pool, used when a contact address is
   configured, runs up to three calls at once, and each logs its request while
-  the others may be logging theirs. arXiv and Crossref's public pool run one
-  call at a time and log inside that turn, so their request logs are written
-  by one call at a time. The one exception is a filesystem that cannot lock.
+  the others may be logging theirs. A call sends and logs its requests during
+  its turn, which it holds through a file lock. arXiv and Crossref's public
+  pool grant one turn at a time, so one call at a time writes their request
+  logs. The one exception is a filesystem that cannot lock.
 - **`contention.log` too.** It is written through the same function when a
-  call gives up waiting. Those calls hold no turn, so calls of any service
-  can write it together.
+  call gives up waiting. Those calls hold no turn, so for every service,
+  several calls can write its `contention.log` together.
 - **Pacing is unaffected.** No product code reads either log. Pacing keeps
   its state in `pacing-v1`, which is replaced whole under `pacing.lock`. A
   joined line therefore never changes how requests are spaced or how many run
@@ -57,6 +58,10 @@ write.
   - `each_pool_keeps_to_its_own_limits_when_both_are_busy`, in job
     162967231017 (PR #376). That job stopped at the failure, with 7,687 of
     9,236 tests not run.
+
+  Neither run kept its `requests.log`, so the cause is inferred: the
+  reproduction below gives the same error, and both tests read the log of the
+  pool that runs three calls at once.
 
 ## Requirements
 
@@ -97,7 +102,9 @@ to the file in a single write.
 | `visualiser/server/src/log.rs`, the server log | One process, writing through one worker thread |
 | `vcs-test-support/tests/copy_fidelity.rs` | One test editing its own file |
 
-**The four flaky tests that may share this cause:**
+**Flaky tests that may share this cause.** Four `research-cli` tests are known
+to fail now and then on macOS. The first three are in `tests/fetch_doi.rs` and
+the last is in `tests/arxiv_pacing.rs`:
 
 | Test | Shares it? |
 |------|------------|
@@ -106,20 +113,23 @@ to the file in a single write.
 | `public_pool_calls_start_without_needless_waits` | No. It reads the log, but the public pool runs one call at a time. Its recorded failures are gaps of 250–500 ms on a slow runner |
 | `a_killed_calls_request_still_spaces_the_next` | No. It measures arrivals at the mock server and never reads the log. Its recorded failures are gaps just under 3 s |
 
-`polite_pool_calls_start_without_needless_waits` is not on the list but reads
-the same polite log, so it is exposed too.
+`polite_pool_calls_start_without_needless_waits`, also in `fetch_doi.rs`, has
+no recorded failure but reads the same polite log, so it is exposed too.
 
 ## Acceptance Criteria
 
-- [ ] Given a writer that records each write it receives, when a line is
-      appended, then it receives exactly one write, holding the line and its
-      newline. This test fails on today's code every time, with two writes,
-      and needs no concurrent processes.
+- [ ] Given a writer that records each write it receives, when the code
+      through which `ScratchDir::append_line` writes its line is given that
+      writer, then the writer receives exactly one write, holding the line and
+      its newline. The test needs no concurrent processes. With today's
+      `writeln!` in that code it fails every time, with two writes.
+- [ ] `ScratchDir::append_line` writes to the log only through that code.
 - [ ] Given a log that already holds a line, when `ScratchDir::append_line`
       appends another, then the file holds both, each ending in one newline,
       in the order they were appended.
 - [ ] `requests.log` and `contention.log` are both still written through
-      `ScratchDir::append_line`, with their names and line formats unchanged.
+      `ScratchDir::append_line`, and its two callers, in `pacing.rs` and
+      `contention.rs`, are unchanged, so the names and line formats are too.
 - [ ] The tests' parsing of `requests.log` stays strict: no test skips or
       repairs a line that is not a number, and no retry is added.
 
@@ -133,6 +143,8 @@ None.
 - Blocks: none. PP-1024 lists `fetch_doi` and `arxiv_pacing` among the flakes
   it is to fix. This item removes one cause of the `fetch_doi` failures and
   leaves the timing causes to PP-1024.
+- Related: PP-891 brought in the polite pool and its three concurrent calls,
+  which are already on `main`. It is background and does not block this item.
 
 ## Assumptions
 
@@ -153,12 +165,10 @@ None.
 - The request was to fix the way the research tool appends to its request
   log. `contention.log` is included because it goes through the same
   function. The test clock's log is left alone because it has one writer.
-- The coordinator's report asked what a joined line does to pacing. The
-  answer is nothing, so this item claims no effect on users' request rates.
+- A joined line was first suspected of upsetting the pacing of requests. It
+  does not, so this item claims no effect on users' request rates.
 - Priority is high because one damaged line fails the whole macOS unit-test
   job and stops the tests after it. The effect on users is small.
-- Neither CI run kept its `requests.log`. The cause is inferred from the
-  identical error, the two writes and the pool's three concurrent calls.
 
 ## References
 
