@@ -5,7 +5,7 @@ title: "macOS HTTP Clients Resolve Hosts Through the System Resolver Implementat
 date: "2026-12-30T02:41:20+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1084"
 parent: "work-item:PP-1084"
 derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
