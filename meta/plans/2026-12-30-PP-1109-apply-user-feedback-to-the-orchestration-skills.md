@@ -183,8 +183,8 @@ follows the answer to Q3. Phase 7 is always last, because its search must read
 the final text. PP-1109 is closed only after Phase 7.
 
 New detail goes under `reference/`. `OW` gets short sentences that point there.
-A test holds it below 20,000 bytes. A draft with all of this plan's edits
-for it came to 19,127 bytes, so they fit with little to spare. The number is a
+A test holds it below 20,000 bytes. A draft with this plan's edits for it
+came to about 19,500 bytes, so they fit with little to spare. The number is a
 budget against slow growth, not a limit of Claude Code. If a phase needs more,
 move detail to `reference/`; do not raise the number.
 
@@ -241,7 +241,9 @@ document tells anyone to defer yet, so a run behaves as before.
 - **On hold** (new): `items/<key>/on_hold` holds a reason. The coordinator sets
   it while it defers or unstacks the item. The tick neither dispatches nor
   watches a held item, whatever its status, so a step that returns meanwhile
-  cannot set it going again.
+  cannot set it going again. It prints `held <key> <reason>` instead.
+- **Merged base** (new): the item that `stacked_on` names has merged when it is
+  settled, or when its next step is `W13` or `W14`, whatever its status.
 - **finished** (flow state): every item is settled or deferred.
 
 #### 2. The shared definition
@@ -304,6 +306,9 @@ def _waits_on_a_deferred_item(
 - `plan_tick` skips a wait for which `_waits_on_a_deferred_item` holds. Only
   *deferred* silences a wait: a landed item may still carry one. The wait stays
   in the register, where it says what the item was left waiting for.
+- `plan_tick` prints `held <key> <reason>` for each held item, after the
+  dispatch lines and whatever the budget, so that the coordinator goes on with
+  the deferral or the unstacking at every tick.
 - `_released` uses `is_settled`, and its stacking exception also requires
   `not is_deferred(items[dependency])`.
 
@@ -315,6 +320,7 @@ def _waits_on_a_deferred_item(
 | A wait on a deferred item is silent, for a time and for a condition | red |
 | A landed item runs nothing but its post-landing steps (`W5`, `W12`, `L7`) | red |
 | An item on hold is neither dispatched nor watched (`W5`, `L7`) | red |
+| Each item on hold is reported with its reason, even when the budget is used up | red |
 | A landed item is dispatched at each post-landing step (`W13`, `W14`) | pin |
 | A wait on a landed item is still reported | pin |
 | A wait on an item with no record, or on no item, is still reported | pin |
@@ -338,18 +344,21 @@ Some sentences of the documents depend on this guard, so they change here too:
   merged one. That stage ends by setting an item `ready` at `L7`. It would
   revive a deferred item, and send one that is still at `W9` straight to its
   watch. The need is read from the record instead:
-  - `OW` section 5, on a `watch` line: when `stacked_on` names a landed item,
+  - `OW` section 5, on a `watch` line: when `stacked_on` names a merged base,
     dispatch `/land-pr update` instead of the watch. The tick holds a stacked
     item's watch until its base is settled, so no watch can be running then.
   - `AWI` and `LP`'s "prepare", before the step's own work: when `stacked_on`
-    names a landed item, rebase the item's branch onto the latest default
-    branch. `next` does not change.
-  - Both unset `stacked_on` when the rebase is done and pushed, where there is
-    something to push.
+    names a merged base, rebase the item's branch onto the latest default
+    branch, and retarget its pull request there if it has one. `next` does not
+    change.
+  - Both unset `stacked_on` only when the branch is rebased, and pushed and the
+    pull request retargeted where there is one.
 - `recovery:32-35`: an item `running` at `W13` or `W14` has merged. If its agent
   is gone, set it back to `landed` and tick. For a `landed` item whose `next` is
   a step before landing, set `next` to `W13`, or to `W14` without a tracker.
   Every other `running` item whose next step is not `L7` gets a resume agent.
+  An item `running` at `L7` whose `stacked_on` names a merged base gets
+  `/land-pr update`, not a watch.
 
 The existing tests build records without the new fields. They are the check
 that an old run-state file ticks as before, so none of them may change.
@@ -657,7 +666,8 @@ Phases 4, 5 and 7.
   > After a released wait or a go-ahead, set the item's status to `blocked`
   > while a wait for it stands, and to `ready` otherwise. One exception: at
   > `W1.1` only a wait for the tracker holds an item. Its other waits begin
-  > after that step. This is never done to an item whose step still runs.
+  > after that step. An item with no next step becomes `done`. None of this is
+  > done to an item whose step still runs.
 
 - A draft in scope that also exists, uncommitted, in another working copy: tell
   the user not to sync it there, and to remove that copy once the merged item
@@ -833,22 +843,23 @@ start outside a step need a file too.
   question, and the status `paused` instead of `ready`. Today the coordinator
   sets `paused`, so a compaction in between would dispatch the next step without
   the go-ahead. For a follow-up's `W1.1`, `paused` wins over `blocked`. The
-  outcome stays `done`, and the result block's `needs-user:`
-  line names the question. No subagent resumes to clear `needs_user`, so the
-  coordinator unsets it when the user has answered, and lets the item continue.
-  `involvement-levels.md` says that a checkpoint is no delegated question: no
-  policy lets a subagent decide it.
-  The coordinator keeps a safeguard, for a subagent that forgot and for a step
+  outcome stays `done`, and the result block's `needs-user:` line names the
+  question. No subagent resumes to clear `needs_user`, so the coordinator unsets
+  it when the user has answered, and lets the item continue. `OW:224` and
+  section 5's "Approval" then read the step's questions file instead of showing
+  a one-line summary and paths. `involvement-levels.md` says that a checkpoint
+  is no delegated question: no policy lets a subagent decide it.
+- **A safeguard for checkpoints**, for a subagent that forgot and for a step
   dispatched before this change: when the brief called for a checkpoint and the
   item is not `paused`, it sets `paused` before any tick. Without a question on
-  file, it prepares one (below).
+  file, it prepares one (below). No checkpoint follows `W14`, not even at level
+  5, since a go-ahead would open the finished item again. `involvement-levels.md`
+  and the authority block say so.
 - **An approval is asked for once.** On the go-ahead for a pull request, the
   coordinator sets `items/<key>/approved` to `true`. Section 5's "Approval"
   applies only when that field is missing. `/land-pr update` and `repair` unset
   it when they change the item's own code or documents, since the user has not
   seen that change.
-  `OW:224` and section 5's "Approval" then read that file instead of showing a
-  one-line summary and paths.
 - **The coordinator's own decisions** (a merge the user must make, a closed
   pull request, a repeated failure, a wait or a deferral). The coordinator
   writes the summary itself when it holds all four parts. Otherwise it
@@ -987,6 +998,10 @@ scope", "Long external waits" and "New work found on the way" refer to:
 own item's scope, put it to the user. If they agree, add it as 'Adding an item'
 says; `/create-work-item` creates it, as its step `W1`."
 
+The section also says: "A split-off item is journalled when the user agrees, and
+recorded when the parent's `W2` returns `done`, from the files in its
+`split_off` folder."
+
 An item to create starts at `W1`. A split-off item starts at `W1.1` when it has
 a draft ID, and its briefs name its item file until the file is in its own
 workspace. A follow-up depends on its parent: `depends_on` holds the parent's
@@ -1058,26 +1073,30 @@ replaces it when a skill can move the criterion.
 >    or says how to re-plan them. A dependent left as it is would be prepared
 >    and then held at `W5` for good.
 > 2. Append a journal entry that names the item, the user's words deferring it,
->    the reason, what is left open, and where the item's file is: its
->    workspace, or a `split-off/` folder in the run directory. Whatever holds
->    the only copy of the file is kept.
+>    the reason, what is left open, what they decided about each dependent, and
+>    where the item's file is: its workspace, or a `split-off/` folder in the
+>    run directory. Whatever holds the only copy of the file is kept.
 > 3. Hold the item: `run_state.py set <run dir> items/<key>/on_hold deferral`.
 >    Hold each item that stays and is stacked on it, directly or through
 >    another, with the reason `unstacking`.
 > 4. Stop the watch of a held item, if one runs: it could still merge the pull
 >    request. Let a running step of a held item return. If the item to defer
->    has merged, it is landed, not deferred: say so in a new journal entry,
->    unset `on_hold` and go to step 6.
+>    has merged, it is landed, not deferred: set its `next` to `W13` (or `W14`)
+>    and then its status to `landed`, say so in a new journal entry, unset
+>    every `on_hold` of this deferral, and stop here.
 > 5. Record the deferral with `run_state.py set <run dir> items/<key>/status
->    deferred`. Then unset `needs_user`, and `on_hold` last. Leave the wait, the
->    workspace and any open pull request as they are.
+>    deferred`, and unset `needs_user`. Leave the wait, the workspace and any
+>    open pull request as they are.
 > 6. Re-plan each dependent that stays with `run_state.py set <run dir>
 >    items/<key>/depends_on '<json>'`. Unstack the held ones first, from the
 >    lowest up, one at a time: their branches hold the deferred commits.
->    Dispatch "Unstacking an item" (`briefs.md`) for each. The lowest is then
->    stacked on nothing, so unset its `stacked_on`; the others stay stacked on
->    the one below. Unset `on_hold` last. If the commits cannot be separated,
->    the user decides again.
+>    Dispatch "Unstacking an item" (`briefs.md`) for each, and record the agent
+>    in `items/<key>/agent`. The lowest is then stacked on nothing, so unset its
+>    `stacked_on`; the others stay stacked on the one below. Unset `approved`,
+>    since the user has not seen the new branch, and `on_hold` last. If the
+>    commits cannot be separated, the user decides again.
+> 7. Unset the deferred item's `on_hold`. An interruption before this repeats
+>    the steps from step 4, which does no harm.
 >
 > If the user takes a deferred item back, journal it and let it continue
 > (above). The stacking rules see to a base that has merged since.
@@ -1101,7 +1120,11 @@ returns `needs-user` when the commits cannot be separated.
 - Result table, `done`: "When `needs-user:` is not `none`, read the questions
   file and put the question to the user. A checkpoint has `paused` the item. A
   proposal has not: tick, and once it is answered unset
-  `items/<key>/proposals/<step>`."
+  `items/<key>/proposals/<step>`. When the record holds `split_off`, add those
+  items (`scheduling.md`) before you tick."
+- Tick's lines: `held <key> <reason>` — go on with "Deferring an item"
+  (`scheduling.md`) at step 4, unless an agent or a watch is still at work on
+  it.
 - Tick step 7 and section 6: finished means every item is settled or deferred.
 - Result table: `blocked` adds "If the wait cannot end within the run, ask the
   user: wait or defer". `failed` twice asks the user to answer or defer.
@@ -1138,7 +1161,11 @@ the default branch.
   >   the field.
   > - `proposals`: put each to the user again.
   > - `on_hold`: go on with the deferral or the unstacking at step 4 of
-  >   "Deferring an item". Never restart the watch of a held item.
+  >   "Deferring an item". Never restart the watch of a held item. When a held
+  >   item is `running` and its agent is gone, an item to defer needs no new
+  >   agent: its step counts as returned. An item to unstack gets its resume
+  >   agent now, and is unstacked when that returns. The general rule for
+  >   `running` items does not apply to held ones.
   > - `needs_user` on an item that is neither `needs-user`, `paused` nor
   >   deferred: the question was not answered. Ask it.
   >
@@ -1280,7 +1307,8 @@ lands the file.
 - An item that still has a draft ID runs `W1.1` first: no pull request is
   raised for a draft. The coordinator dispatches it directly, since the tick
   passes over a held item. While the tracker is unreachable the item stays on
-  hold, and the run stays open.
+  hold, and the run stays open. Once its tracker wait is released, the `held`
+  line brings the coordinator back here.
 - `glossary` "Deferral": the item's file is on the default branch before the
   item is `deferred`.
 
