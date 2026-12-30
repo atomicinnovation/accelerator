@@ -43,7 +43,8 @@ write.
   the others may be logging theirs. A call sends and logs its requests during
   its turn, which it holds through a file lock. arXiv and Crossref's public
   pool grant one turn at a time, so one call at a time writes their request
-  logs. The one exception is a filesystem that cannot lock.
+  logs. The exceptions are a filesystem that cannot lock, and a call that
+  fails to open or lock its slot.
 - **`contention.log` too.** It is written through the same function when a
   call gives up waiting. Those calls hold no turn, so for every service,
   several calls can write its `contention.log` together.
