@@ -44,5 +44,8 @@ STEP = Step(
     before=WALL_TESTS,
     parts=_parts,
     undo=_undo,
+    undone=(
+        Check("the answer is forgotten", lambda d: not d.notes.read("u8")),
+    ),
     checks=(Check("you decided", lambda desk: bool(desk.notes.read("u8"))),),
 )

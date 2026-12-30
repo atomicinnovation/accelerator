@@ -7,10 +7,10 @@ from ..step_runner import (
     Part,
     Step,
     StepStoppedError,
-    sudo,
 )
 from . import facts
-from .facts import OLD_ROOT, ROOT, SOCKET
+from .facts import LEAVING, OLD_ROOT, ROOT
+from .made_here import forget_what_is_gone, stop_at_a_namesake
 from .u3_account_and_volume import (
     IS_GONE,
     SIGN_OUT,
@@ -18,6 +18,7 @@ from .u3_account_and_volume import (
     delete_the_volume,
 )
 from .u4_programs import delete_the_programs
+from .u7_wall_tests import remove_the_addresses
 from .x1_upgrade import STOP_THE_KEEPER
 
 _COMMAND = "mise run mac-vm:remove"
@@ -45,12 +46,18 @@ def _stop_if_a_runner_is_registered(desk: Desk) -> None:
 
 
 def _forget_all_notes(desk: Desk) -> None:
-    for key in ("u2", "u3", "u7", "u8"):
+    forget_what_is_gone(desk)
+    for key in ("u2", "u7", "u8", "addresses"):
         desk.notes.forget(key)
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
+        Do(
+            "checks that the volume, the account and the group are those that "
+            "U3 made",
+            stop_at_a_namesake,
+        ),
         Command(
             ("gh", "variable", "delete", _SWITCH),
             unless=facts.negated(_switch_is_set),
@@ -59,21 +66,15 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             "asks GitHub whether a runner is still registered",
             _stop_if_a_runner_is_registered,
         ),
-        Explain(
-            STOP_THE_KEEPER.text,
-            until=facts.is_missing(SOCKET),
-            otherwise=STOP_THE_KEEPER.otherwise,
-            unless=facts.is_missing(SOCKET),
-        ),
+        STOP_THE_KEEPER,
         SIGN_OUT,
         *delete_the_volume(),
         *delete_the_programs(),
-        sudo("/bin/rm", "-rf", OLD_ROOT, unless=facts.is_missing(OLD_ROOT)),
+        facts.delete_folder(OLD_ROOT),
+        facts.delete_folder(LEAVING),
         *delete_the_account(),
-        sudo(
-            *facts.FORGET_SOFTNETS_SETTING,
-            unless=facts.negated(facts.has_softnets_setting),
-        ),
+        *remove_the_addresses(),
+        *facts.forget_softnets_setting(),
         Explain(
             "In System Settings, Network, Firewall, Options: remove the "
             "permission for Python, if U7 made one."
@@ -102,12 +103,14 @@ STEP = Step(
     minutes="about 15 minutes",
     asks_for_the_password=True,
     undo_text="the set-up starts again at mise run mac-vm:u2",
+    can_be_undone=False,
     parts=_parts,
     undo=_undo,
     checks=(
         *IS_GONE,
         Check("the programs are gone", facts.is_missing(ROOT)),
         Check("no old programs are left", facts.is_missing(OLD_ROOT)),
+        Check("no programs are half deleted", facts.is_missing(LEAVING)),
         Check(
             "Softnet's network setting is gone",
             facts.negated(facts.has_softnets_setting),

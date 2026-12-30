@@ -37,6 +37,9 @@ STEP = Step(
     undo_text="mise run mac-vm:u2 --undo forgets the noted yes",
     parts=_parts,
     undo=_undo,
+    undone=(
+        Check("the yes is forgotten", lambda desk: not desk.notes.read("u2")),
+    ),
     checks=(
         Check(
             "you accepted the licences",

@@ -53,3 +53,22 @@ def test_a_pipe_is_no_person(monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
 
     assert not Terminal().is_a_person
+
+
+def test_a_terminal_that_is_gone_does_not_stop_the_closing_work(monkeypatch):
+    class Gone:
+        def write(self, text):
+            raise OSError("no terminal")
+
+        def flush(self):
+            raise OSError("no terminal")
+
+    monkeypatch.setattr("sys.stdout", Gone())
+
+    Terminal().say("this goes nowhere")
+
+
+def test_a_text_cannot_steer_the_terminal(capsys):
+    Terminal().say("a file\x1b[2J\x07\nand \u202eanother")
+
+    assert capsys.readouterr().out == "a file?[2J?\nand ?another\n"

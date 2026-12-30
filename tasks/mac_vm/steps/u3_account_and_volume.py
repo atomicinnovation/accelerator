@@ -13,7 +13,15 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .facts import ACCOUNT, HOME, VOLUME
+from .facts import ACCOUNT, HOME, LEAVING, OLD_ROOT, ROOT, VOLUME
+from .made_here import (
+    ACCOUNT_MADE,
+    GROUP_MADE,
+    VOLUME_MADE,
+    forget_what_is_gone,
+    stop_at_a_namesake,
+    volume_is_mounted,
+)
 from .u2_licences import STEP as LICENCES
 
 _COMMAND = "mise run mac-vm:u3"
@@ -32,52 +40,60 @@ def _stop_if_the_account_is_not_apart(desk: Desk) -> None:
         )
 
 
-def _stop_if_the_volume_is_not_ours(desk: Desk) -> None:
-    was_made_here = desk.notes.read("u3").get("volume") == "begun"
-    if (
-        facts.has_the_volume(desk)
-        and not facts.volume_belongs_to_the_account(desk)
-        and not was_made_here
-    ):
+def _stop_unless_the_new_volume_is_mounted(desk: Desk) -> None:
+    if not volume_is_mounted(desk):
+        raise StepStoppedError(f"the new volume is not at {VOLUME}")
+
+
+def _stop_while_programs_are_installed(desk: Desk) -> None:
+    if any(desk.mac.exists(root) for root in (ROOT, OLD_ROOT, LEAVING)):
         raise StepStoppedError(
-            "there is a volume named ci-vm that this step did not make"
+            "the programs are still installed, and one of them has root's "
+            "right. First run: mise run mac-vm:u4 --undo"
         )
-    desk.notes.write("u3", {"volume": "begun"})
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
+        Do(
+            "checks that nothing else is named ci-vm",
+            stop_at_a_namesake,
+        ),
         sudo(
             *("/usr/sbin/dseditgroup", "-o", "create"),
             *("-r", "CI virtual machines", ACCOUNT),
-            unless=facts.has_the_group,
+            unless=GROUP_MADE.is_there,
+            afterwards=GROUP_MADE.note,
         ),
         Explain(
             "The next command asks for a NEW password, for the new account. "
             "Make a long one in your password manager. This program never "
             "sees it.",
-            unless=facts.has_the_account,
+            unless=ACCOUNT_MADE.is_there,
         ),
         sudo(
             *("/usr/sbin/sysadminctl", "-addUser", ACCOUNT),
             *("-fullName", "CI virtual machines", "-GID"),
             Later("the number of the group ci-vm", facts.group_number),
             *("-password", "-"),
-            unless=facts.has_the_account,
+            unless=ACCOUNT_MADE.is_there,
+            afterwards=ACCOUNT_MADE.note,
         ),
         Do(
             "checks that the account is not in staff and not in admin",
             _stop_if_the_account_is_not_apart,
         ),
-        Do(
-            "checks that no other volume is named ci-vm",
-            _stop_if_the_volume_is_not_ours,
-        ),
         sudo(
             *("/usr/sbin/diskutil", "apfs", "addVolume"),
             Later("the disk that macOS starts from", _disk),
             *("APFS", ACCOUNT, "-quota", "150g"),
-            unless=facts.has_the_volume,
+            unless=VOLUME_MADE.is_there,
+            afterwards=VOLUME_MADE.note,
+        ),
+        mount_the_volume(),
+        Do(
+            "checks that the new volume is where it belongs",
+            _stop_unless_the_new_volume_is_mounted,
         ),
         sudo("/usr/sbin/diskutil", "enableOwnership", VOLUME),
         sudo("/usr/sbin/chown", f"{ACCOUNT}:{ACCOUNT}", VOLUME),
@@ -86,30 +102,43 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
     )
 
 
-def delete_the_volume() -> tuple[Command, ...]:
-    is_gone = facts.negated(facts.has_the_volume)
+def mount_the_volume(*, may_fail: bool = False) -> Command:
+    return sudo(
+        *("/usr/sbin/diskutil", "mount", VOLUME_MADE.by_identity),
+        unless=lambda desk: (
+            VOLUME_MADE.is_not_ours(desk) or volume_is_mounted(desk)
+        ),
+        may_fail=may_fail,
+    )
+
+
+def delete_the_volume(*, may_fail: bool = False) -> tuple[Command, ...]:
     return (
         sudo(
             *("/usr/bin/tmutil", "removeexclusion", "-v", VOLUME),
-            unless=is_gone,
+            unless=facts.negated(volume_is_mounted),
             may_fail=True,
         ),
         sudo(
-            *("/usr/sbin/diskutil", "apfs", "deleteVolume", VOLUME),
-            unless=is_gone,
+            *("/usr/sbin/diskutil", "apfs", "deleteVolume"),
+            VOLUME_MADE.by_identity,
+            unless=facts.negated(VOLUME_MADE.is_there),
+            may_fail=may_fail,
         ),
     )
 
 
-def delete_the_account() -> tuple[Command, ...]:
+def delete_the_account(*, may_fail: bool = False) -> tuple[Command, ...]:
     return (
         sudo(
-            *("/usr/sbin/sysadminctl", "-deleteUser", ACCOUNT),
-            unless=facts.negated(facts.has_the_account),
+            *("/usr/sbin/sysadminctl", "-deleteUser", ACCOUNT_MADE.by_name),
+            unless=facts.negated(ACCOUNT_MADE.is_there),
+            may_fail=may_fail,
         ),
         sudo(
-            *("/usr/sbin/dseditgroup", "-o", "delete", ACCOUNT),
-            unless=facts.negated(facts.has_the_group),
+            *("/usr/sbin/dseditgroup", "-o", "delete", GROUP_MADE.by_name),
+            unless=facts.negated(GROUP_MADE.is_there),
+            may_fail=may_fail,
         ),
     )
 
@@ -125,12 +154,28 @@ SIGN_OUT = Explain(
 
 def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
+        Do(
+            "checks that the programs of the next step are gone",
+            _stop_while_programs_are_installed,
+        ),
+        Do(
+            "checks that the volume, the account and the group are those that "
+            "this step made",
+            stop_at_a_namesake,
+        ),
         SIGN_OUT,
         *delete_the_volume(),
         *delete_the_account(),
-        Do("forgets its note", lambda desk: desk.notes.forget("u3")),
+        Do("forgets its note, when all is gone", forget_what_is_gone),
     )
 
+
+IS_GONE = (
+    Check("the volume is gone", facts.negated(VOLUME_MADE.is_there)),
+    Check("the account is gone", facts.negated(ACCOUNT_MADE.is_there)),
+    Check("the group is gone", facts.negated(GROUP_MADE.is_there)),
+    Check("its home folder is gone", facts.is_missing(HOME)),
+)
 
 STEP = Step(
     key="u3",
@@ -151,8 +196,10 @@ STEP = Step(
     before=LICENCES,
     parts=_parts,
     undo=_undo,
+    undone=IS_GONE,
     checks=(
-        Check("there is a group ci-vm", facts.has_the_group),
+        Check("this step made the group ci-vm", GROUP_MADE.is_ours),
+        Check("this step made the account ci-vm", ACCOUNT_MADE.is_ours),
         Check(
             "the account ci-vm is in neither staff nor admin",
             facts.account_is_set_apart,
@@ -162,9 +209,9 @@ STEP = Step(
             facts.account_cannot_unlock_the_disk,
         ),
         Check(
-            "the volume ci-vm is there and only its account may enter",
+            "this step made the volume ci-vm, and only its account may enter",
             lambda desk: (
-                facts.has_the_volume(desk)
+                volume_is_mounted(desk)
                 and facts.volume_belongs_to_the_account(desk)
             ),
         ),
@@ -173,11 +220,4 @@ STEP = Step(
             facts.volume_is_left_out_of_backups,
         ),
     ),
-)
-
-IS_GONE = (
-    Check("the volume is gone", facts.negated(facts.has_the_volume)),
-    Check("the account is gone", facts.negated(facts.has_the_account)),
-    Check("the group is gone", facts.negated(facts.has_the_group)),
-    Check("its home folder is gone", facts.is_missing(HOME)),
 )

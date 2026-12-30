@@ -1,15 +1,18 @@
 """How each set-up step talks to the person who runs it."""
 
+import contextlib
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 SUDO = "/usr/bin/sudo"
 MAINTAINER = "the maintainer's account"
@@ -19,16 +22,31 @@ class StepStoppedError(Exception):
     pass
 
 
+class NotOursError(StepStoppedError):
+    """Something has our name, and these steps did not make it."""
+
+
+class ClosedFromOutside(KeyboardInterrupt):
+    """The terminal went away, or the Mac shuts down."""
+
+
+class Answered(NamedTuple):
+    worked: bool
+    text: str
+
+
 class Mac(Protocol):
     def run(self, words: Sequence[str], given: str | None = None) -> bool: ...
 
     def output(self, words: Sequence[str]) -> str: ...
 
+    def ask(self, words: Sequence[str]) -> Answered: ...
+
     def exists(self, path: str) -> bool: ...
 
     def read(self, path: str) -> str | None: ...
 
-    def boot_time(self) -> str: ...
+    def boot_session(self) -> str: ...
 
 
 class Console(Protocol):
@@ -65,6 +83,8 @@ class Work(Protocol):
 
     def keeper_is_installed(self) -> bool: ...
 
+    def keeper_answers(self) -> bool: ...
+
     def version(self) -> dict[str, str] | None: ...
 
     def bootstrap(self) -> tuple[str, str]: ...
@@ -76,9 +96,11 @@ class Work(Protocol):
         commands: Sequence[Command],
     ) -> tuple[bool, str]: ...
 
-    def hold_a_vm_until_the_restart(self) -> None: ...
+    def hold_a_vm_until_the_restart(
+        self, note: Callable[[str], None]
+    ) -> None: ...
 
-    def try_after_the_restart(self) -> tuple[bool, str]: ...
+    def try_after_the_restart(self, held: str) -> tuple[bool, str]: ...
 
 
 class Notes:
@@ -136,6 +158,7 @@ class Command:
     unless: Fact | None = None
     given: Later | None = None
     may_fail: bool = False
+    afterwards: Callable[[Desk], None] | None = None
 
     def resolved(self, desk: Desk) -> list[str]:
         return [
@@ -182,6 +205,12 @@ class Check:
     text: str
     holds: Fact
 
+    def is_so(self, desk: Desk) -> bool:
+        try:
+            return self.holds(desk)
+        except StepStoppedError:
+            return False
+
 
 @dataclass(frozen=True)
 class Step:
@@ -194,6 +223,8 @@ class Step:
     parts: Callable[[Desk], tuple[Part, ...]]
     undo: Callable[[Desk], tuple[Part, ...]]
     checks: tuple[Check, ...]
+    undone: tuple[Check, ...] = ()
+    can_be_undone: bool = True
     account: str = MAINTAINER
     asks_for_the_password: bool = False
     before: Step | None = None
@@ -202,7 +233,7 @@ class Step:
     repeats: bool = False
 
     def is_complete(self, desk: Desk) -> bool:
-        return all(check.holds(desk) for check in self.checks)
+        return all(check.is_so(desk) for check in self.checks)
 
 
 class Mode(Enum):
@@ -214,9 +245,17 @@ class Mode(Enum):
 
 
 def sudo(
-    *words: str | Later, unless: Fact | None = None, may_fail: bool = False
+    *words: str | Later,
+    unless: Fact | None = None,
+    may_fail: bool = False,
+    afterwards: Callable[[Desk], None] | None = None,
 ) -> Command:
-    return Command((SUDO, *words), unless=unless, may_fail=may_fail)
+    return Command(
+        (SUDO, *words),
+        unless=unless,
+        may_fail=may_fail,
+        afterwards=afterwards,
+    )
 
 
 def _run_command(command: Command, desk: Desk) -> None:
@@ -224,9 +263,16 @@ def _run_command(command: Command, desk: Desk) -> None:
         return
     desk.console.say(f"  $ {command.text}")
     given = command.given.look_up(desk) if command.given else None
-    worked = desk.mac.run(command.resolved(desk), given)
-    if not worked and not command.may_fail:
+    try:
+        worked = desk.mac.run(command.resolved(desk), given)
+    finally:
+        if command.afterwards:
+            command.afterwards(desk)
+    if worked:
+        return
+    if not command.may_fail:
         raise StepStoppedError(f"this command failed: {command.text}")
+    desk.console.say("  That did not work, and the step goes on.")
 
 
 def _run_part(part: Part, desk: Desk) -> None:
@@ -297,7 +343,7 @@ def _print_undo(step: Step, desk: Desk) -> int:
 
 
 def _check(step: Step, desk: Desk) -> int:
-    results = [(check, check.holds(desk)) for check in step.checks]
+    results = [(check, check.is_so(desk)) for check in step.checks]
     for check, holds in results:
         desk.console.say(f"  {'yes' if holds else 'NO '}  {check.text}")
     is_done = all(holds for _, holds in results)
@@ -306,35 +352,72 @@ def _check(step: Step, desk: Desk) -> int:
     return 0 if is_done else 1
 
 
+def _failure_of(work: Callable[[], None]) -> str:
+    try:
+        work()
+    except StepStoppedError as error:
+        return str(error)
+    except ClosedFromOutside:
+        return "the terminal was closed"
+    except KeyboardInterrupt:
+        return "you stopped it"
+    except Exception as error:  # noqa: BLE001
+        return f"an unexpected error, {type(error).__name__}: {error}"
+    return ""
+
+
+def _advice(step: Step, *, undoing: bool) -> str:
+    if undoing:
+        return f"Run {step.command} --undo again"
+    again = f"Run {step.command} again"
+    if not step.can_be_undone:
+        return again
+    return f"{again}, or take it back with {step.command} --undo"
+
+
+def _run_all(
+    step: Step, parts: Sequence[Part], desk: Desk, *, undoing: bool
+) -> None:
+    advice = _advice(step, undoing=undoing)
+    try:
+        for part in parts:
+            _run_part(part, desk)
+    except NotOursError:
+        advice = "Nothing of that name was changed or deleted"
+        raise
+    finally:
+        desk.found["advice"] = advice
+
+
 def _carry_out(
     step: Step,
     parts: Sequence[Part],
     desk: Desk,
     at_the_end: Sequence[Command] = (),
+    *,
+    undoing: bool = False,
 ) -> bool:
     say = desk.console.say
-    failure = ""
-    try:
-        for part in parts:
-            _run_part(part, desk)
-    except StepStoppedError as error:
-        failure = str(error)
-    except KeyboardInterrupt:
-        failure = "you stopped it"
+    failure = _failure_of(lambda: _run_all(step, parts, desk, undoing=undoing))
     for command in at_the_end:
-        try:
-            _run_command(command, desk)
-        except StepStoppedError as error:
-            failure = failure or str(error)
+        left = _failure_of(partial(_run_command, command, desk))
+        failure = failure or left
     if step.asks_for_the_password:
         desk.mac.run([SUDO, "-k"])
     if failure:
         say(f"It failed: {failure}")
-        say(
-            f"Nothing more was done. Run {step.command} again, or take it "
-            f"back with {step.command} --undo"
-        )
+        say(f"Nothing more was done. {desk.found['advice']}.")
     return not failure
+
+
+def _all_are_so(
+    step: Step, checks: Sequence[Check], desk: Desk, *, undoing: bool
+) -> bool:
+    missing = [check.text for check in checks if not check.is_so(desk)]
+    if missing:
+        desk.console.say(f"It failed: this is not so: {'; '.join(missing)}")
+        desk.console.say(f"{_advice(step, undoing=undoing)}.")
+    return not missing
 
 
 def _refusal(step: Step, desk: Desk) -> str:
@@ -372,14 +455,16 @@ def _run(step: Step, desk: Desk) -> int:
     parts = step.parts(desk)
     if not _carry_out(step, parts, desk, step.always_at_the_end):
         return 1
-    ending = step.ending(desk)
+    try:
+        ending = step.ending(desk)
+    except StepStoppedError as error:
+        say(f"It failed: {error}")
+        say(f"{_advice(step, undoing=False)}.")
+        return 1
     if ending:
         say(ending)
         return 0
-    missing = [c.text for c in step.checks if not c.holds(desk)]
-    if missing:
-        say(f"It failed: this is not so: {'; '.join(missing)}")
-        say(f"Take it back with {step.command} --undo")
+    if not _all_are_so(step, step.checks, desk, undoing=False):
         return 1
     say(f"Done: {step.title}.")
     return 0
@@ -391,8 +476,12 @@ def _undo(step: Step, desk: Desk) -> int:
     if not desk.console.confirm("Shall this start?"):
         say("Nothing was changed.")
         return 1
-    if not _carry_out(step, step.undo(desk), desk):
+    if not _carry_out(step, step.undo(desk), desk, undoing=True):
         return 1
+    if not _all_are_so(step, step.undone, desk, undoing=True):
+        return 1
+    if not step.can_be_undone:
+        return 0
     say(f"Done: {step.key.upper()} was taken back.")
     return 0
 
@@ -409,7 +498,11 @@ def run_step(step: Step, desk: Desk, mode: Mode) -> int:
             if refusal := _refusal(step, desk):
                 desk.console.say(refusal)
                 return 1
-            return (_run if mode == Mode.RUN else _undo)(step, desk)
+            try:
+                return (_run if mode == Mode.RUN else _undo)(step, desk)
+            except StepStoppedError as error:
+                desk.console.say(f"It failed: {error}")
+                return 1
 
 
 class ThisMachine:
@@ -423,15 +516,20 @@ class ThisMachine:
         )
         return done.returncode == 0
 
-    def output(self, words: Sequence[str]) -> str:
+    def ask(self, words: Sequence[str]) -> Answered:
         done = subprocess.run(
             words,
             check=False,
             text=True,
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=None if words[0] == SUDO else subprocess.STDOUT,
         )
-        return done.stdout if done.returncode == 0 else ""
+        return Answered(done.returncode == 0, done.stdout)
+
+    def output(self, words: Sequence[str]) -> str:
+        answered = self.ask(words)
+        return answered.text if answered.worked else ""
 
     def exists(self, path: str) -> bool:
         return os.path.lexists(path)
@@ -442,8 +540,28 @@ class ThisMachine:
         except OSError:
             return None
 
-    def boot_time(self) -> str:
-        return self.output(["/usr/sbin/sysctl", "-n", "kern.boottime"]).strip()
+    def boot_session(self) -> str:
+        return self.output(
+            ["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"]
+        ).strip()
+
+
+def unwind_when_the_terminal_closes() -> None:
+    """Let the closing work run on signals that would end Python at once."""
+
+    def unwind(*_: object) -> None:
+        raise ClosedFromOutside
+
+    for name in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(name, unwind)
+
+
+def printable(text: str) -> str:
+    """Leave out what could steer a terminal."""
+    return "".join(
+        letter if letter.isprintable() or letter == "\n" else "?"
+        for letter in text
+    )
 
 
 class Terminal:
@@ -452,7 +570,8 @@ class Terminal:
         return sys.stdin.isatty() and sys.stdout.isatty()
 
     def say(self, text: str = "") -> None:
-        print(text, flush=True)
+        with contextlib.suppress(OSError):
+            print(printable(text), flush=True)
 
     def confirm(self, question: str) -> bool:
         while True:

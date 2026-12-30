@@ -1,9 +1,12 @@
 """A pretended Mac that carries out the commands of the set-up steps."""
 
 import dataclasses
+import itertools
 import json
 import plistlib
 import re
+
+from tasks.mac_vm.step_runner import Answered
 
 SUDO = "/usr/bin/sudo"
 
@@ -15,8 +18,15 @@ class Entry:
     content: str = ""
 
 
+@dataclasses.dataclass
+class Volume:
+    name: str
+    is_mounted: bool = True
+
+
 class PretendMac:
     def __init__(self) -> None:
+        self._identities = (f"ID-{number}" for number in itertools.count(1))
         self.account = "tester"
         self.home = "/Users/tester"
         self.files: dict[str, Entry] = {
@@ -25,14 +35,21 @@ class PretendMac:
         }
         self.groups: dict[str, int] = {"staff": 20, "admin": 80}
         self.users: dict[str, set[str]] = {"tester": {"staff", "admin"}}
-        self.volumes: set[str] = set()
+        self.identities: dict[str, str] = {
+            path: next(self._identities)
+            for path in ("/Groups/staff", "/Groups/admin", "/Users/tester")
+        }
+        self.volumes: dict[str, Volume] = {}
         self.excluded: set[str] = set()
         self.aliases: set[str] = set()
         self.settings: dict[str, object] = {}
         self.processes: set[str] = set()
+        self.kills_needed = 1
         self.variables: set[str] = set()
         self.token = "DISABLED"
         self.boot = "1"
+        self.way_out_of_version_6 = ""
+        self.while_running: dict[str, object] = {}
         self.online = True
         self.way_out = "gateway: 192.168.7.1\ninterface: en0\n"
         self.new_users_join = set()
@@ -47,7 +64,7 @@ class PretendMac:
                     {k: dataclasses.asdict(v) for k, v in self.files.items()},
                     self.groups,
                     {k: sorted(v) for k, v in self.users.items()},
-                    sorted(self.volumes),
+                    {k: dataclasses.asdict(v) for k, v in self.volumes.items()},
                     sorted(self.excluded),
                     sorted(self.aliases),
                     self.settings,
@@ -64,14 +81,38 @@ class PretendMac:
         found = self.files.get(path)
         return found.content if found else None
 
-    def boot_time(self) -> str:
+    def boot_session(self) -> str:
         return self.boot
 
     def run(self, words, given=None) -> bool:
         return self._carry_out(tuple(words), given)[0]
 
     def output(self, words) -> str:
-        return self._carry_out(tuple(words), None)[1]
+        answered = self.ask(words)
+        return answered.text if answered.worked else ""
+
+    def ask(self, words) -> Answered:
+        return Answered(*self._carry_out(tuple(words), None))
+
+    def make_volume(self, name="ci-vm", owner="other:staff", *, mounted=True):
+        identity = next(self._identities)
+        self.volumes[identity] = Volume(name, mounted)
+        if mounted:
+            self.add(f"/Volumes/{name}", owner=owner)
+        return identity
+
+    def make_account(self, name="ci-vm", groups=("staff",)):
+        self.users[name] = set(groups)
+        self.identities[f"/Users/{name}"] = next(self._identities)
+        self.add(f"/Users/{name}", owner=f"{name}:staff")
+
+    def unmount(self, name="ci-vm"):
+        for volume in self.volumes.values():
+            volume.is_mounted = False
+        self.hidden = {
+            path: self.files.pop(path)
+            for path in self._under(f"/Volumes/{name}")
+        }
 
     def add(self, path: str, content="", owner="tester:staff", mode=0o755):
         self.files[path] = Entry(owner, mode, content)
@@ -85,6 +126,9 @@ class PretendMac:
         if plain[0] == "-u":
             plain = plain[4:]
         before = self.state()
+        for part, happens in self.while_running.items():
+            if part in " ".join(plain):
+                happens()
         if self.failing and self.failing in " ".join(plain):
             return False, ""
         tool = plain[0].rsplit("/", 1)[-1].strip("-")
@@ -104,11 +148,19 @@ class PretendMac:
         if verb == "create":
             assert name not in self.groups
             self.groups[name] = 502
+            self.identities[f"/Groups/{name}"] = next(self._identities)
         elif verb == "delete":
+            self.identities.pop(f"/Groups/{name}", None)
             return self.groups.pop(name, None) is not None
         return True
 
     def _dscl(self, *words, given=None):
+        if words[1] == "-list":
+            return "".join(
+                f"{path.rsplit('/', 1)[-1]}    {identity}\n"
+                for path, identity in self.identities.items()
+                if path.startswith(f"{words[2]}/")
+            )
         name = words[2].rsplit("/", 1)[-1]
         if name not in self.groups:
             return False
@@ -120,11 +172,13 @@ class PretendMac:
                 assert name not in self.users
                 assert rest[-2:] == ["-password", "-"]
                 self.users[name] = {name, *self.new_users_join}
+                self.identities[f"/Users/{name}"] = next(self._identities)
                 self.add(f"/Users/{name}", owner=f"{name}:{name}")
             case ["-deleteUser", name]:
                 if name not in self.users:
                     return False
                 del self.users[name]
+                del self.identities[f"/Users/{name}"]
                 for path in self._under(f"/Users/{name}"):
                     del self.files[path]
             case ["-secureTokenStatus", name]:
@@ -147,18 +201,36 @@ class PretendMac:
                 return plistlib.dumps(
                     {"APFSContainerReference": "disk3"}
                 ).decode()
+            case ["info", "-plist", path]:
+                return plistlib.dumps(self._mounted_at(path)).decode()
+            case ["apfs", "list", "-plist"]:
+                return plistlib.dumps(
+                    {
+                        "Containers": [
+                            {
+                                "Volumes": [
+                                    {"Name": v.name, "APFSVolumeUUID": identity}
+                                    for identity, v in self.volumes.items()
+                                ]
+                            }
+                        ]
+                    }
+                ).decode()
             case ["apfs", "addVolume", "disk3", "APFS", name, *rest]:
                 assert rest == ["-quota", "150g"]
-                assert name not in self.volumes
-                self.volumes.add(name)
-                self.add(f"/Volumes/{name}", owner="tester:staff")
-            case ["apfs", "deleteVolume", path]:
-                name = path.rsplit("/", 1)[-1]
-                if name not in self.volumes:
+                assert name not in {v.name for v in self.volumes.values()}
+                self.make_volume(name, "tester:staff")
+            case ["mount", identity]:
+                volume = self.volumes[identity]
+                volume.is_mounted = True
+                self.files |= self.hidden
+            case ["apfs", "deleteVolume", identity]:
+                volume = self.volumes.pop(identity, None)
+                if volume is None:
                     return False
-                self.volumes.discard(name)
+                path = f"/Volumes/{volume.name}"
                 self.excluded.discard(path)
-                for found in self._under(path):
+                for found in self._under(path) if volume.is_mounted else ():
                     del self.files[found]
             case ["enableOwnership", _]:
                 pass
@@ -166,11 +238,11 @@ class PretendMac:
                 raise AssertionError(words)
         return None
 
-    def _mount(self, *words, given=None):
-        return "".join(
-            f"/dev/disk3s9 on /Volumes/{name} (apfs, local)\n"
-            for name in self.volumes
-        )
+    def _mounted_at(self, path):
+        for identity, volume in self.volumes.items():
+            if volume.is_mounted and path == f"/Volumes/{volume.name}":
+                return {"MountPoint": path, "VolumeUUID": identity}
+        return {"Error": True, "ExitCode": 1}
 
     def _tmutil(self, *words, given=None):
         match words:
@@ -224,7 +296,11 @@ class PretendMac:
         )
 
     def _tar(self, *words, given=None):
-        archive, folder = words[1], words[3]
+        [archive] = [word for word in words if word.endswith(".tar.gz")]
+        folder = words[words.index("-C") + 1]
+        is_roots = "--no-same-owner" in words
+        owner = "root:wheel" if is_roots else "runner:staff"
+        mode = 0o755 if "--no-same-permissions" in words else 0o775
         name = archive.rsplit("/", 1)[-1].removesuffix(".tar.gz")
         made = {
             "tart": ["tart.app/Contents/MacOS/tart"],
@@ -234,7 +310,7 @@ class PretendMac:
         }[name]
         for path in made:
             content = "c" * 40 if path.endswith("COMMIT") else ""
-            self.add(f"{folder}/{path}", content, "runner:staff", 0o775)
+            self.add(f"{folder}/{path}", content, owner, mode)
 
     def _tee(self, *words, given=None):
         self.add(words[0], given, "root:wheel", 0o644)
@@ -271,11 +347,16 @@ class PretendMac:
         )
 
     def _pkill(self, *words, given=None):
-        killed, self.processes = bool(self.processes), set()
+        killed = bool(self.processes)
+        self.kills_needed -= 1
+        if self.kills_needed <= 0:
+            self.processes = set()
         return killed
 
     def _ps(self, *words, given=None):
-        return "".join(f"{p}\n" for p in sorted(self.processes))
+        return "root root /sbin/launchd\n" + "".join(
+            f"ci-vm ci-vm {p}\n" for p in sorted(self.processes)
+        )
 
     def _launchctl(self, *words, given=None):
         return bool(self.processes)
@@ -296,6 +377,12 @@ class PretendMac:
                     "en0: flags=1<UP>\n\tinet 192.168.7.20 netmask 0xffffff00\n"
                 )
         return None
+
+    def _netstat(self, *words, given=None):
+        return (
+            "Internet6:\n"
+            "default  fe80::%utun0  UGcIg  utun0\n" + self.way_out_of_version_6
+        )
 
     def _route(self, *words, given=None):
         return self.way_out if self.online else False

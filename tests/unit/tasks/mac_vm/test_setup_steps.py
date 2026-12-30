@@ -1,12 +1,21 @@
 import re
+import shlex
 
 import pytest
 
 from tasks.mac_vm.setup_steps import COMING, STEPS, main, overview, step_named
-from tasks.mac_vm.step_runner import Desk, Mode, Notes, run_step
+from tasks.mac_vm.step_runner import (
+    ClosedFromOutside,
+    Desk,
+    Mode,
+    Notes,
+    StepStoppedError,
+    run_step,
+)
 from tests.unit.tasks.mac_vm.pretend_mac import SUDO, PretendMac, secrets_in
 
 MAINTAINER, VM = "tester", "ci-vm"
+CUT_OFF = "the restart of the Mac"
 IN_ORDER = ["u2", "u3", "u4", "u5", "u6", "u7", "u8"]
 OTHERS = ["upgrade", "escape", "remove"]
 WITH_A_PASSWORD = ["u3", "u4", "u7", *OTHERS]
@@ -63,6 +72,8 @@ class PretendWork:
         self.keeper = False
         self.has_a_finished_base = False
         self.done: list[str] = []
+        self.refuses_a_vm = False
+        self.held: str | None = None
 
     def fetch(self):
         self.done.append("fetch")
@@ -108,6 +119,9 @@ class PretendWork:
     def keeper_is_installed(self):
         return self.keeper
 
+    def keeper_answers(self):
+        return self.keeper
+
     def version(self):
         if not self.mac.exists("/opt/ci-vm/run/image.json"):
             return None
@@ -121,11 +135,16 @@ class PretendWork:
         assert len(self.mac.aliases) == 11
         return self.holds, "the report"
 
-    def hold_a_vm_until_the_restart(self):
+    def hold_a_vm_until_the_restart(self, note):
+        if self.refuses_a_vm:
+            raise StepStoppedError("no test VM: the Mac is on battery")
         self.done.append("held")
+        note("test-1")
+        raise ClosedFromOutside
 
-    def try_after_the_restart(self):
+    def try_after_the_restart(self, held):
         self.done.append("after the restart")
+        self.held = held
         return self.holds, "the second report"
 
 
@@ -146,11 +165,15 @@ class Rehearsal:
             self.mac.account = MAINTAINER
         self.console.lines.clear()
         self.console.asked.clear()
-        return run_step(step_named(key), self.desk, mode)
+        try:
+            return run_step(step_named(key), self.desk, mode)
+        except ClosedFromOutside:
+            return CUT_OFF
 
     def finish(self, *keys):
         for key in keys:
-            assert self.run(key) == 0, self.console.text
+            ended = CUT_OFF if key == "u7" else 0
+            assert self.run(key) == ended, self.console.text
             if key == "u7":
                 self.mac.boot += "1"
                 assert self.run(key) == 0, self.console.text
@@ -223,15 +246,23 @@ def test_printing_and_checking_change_nothing_and_ask_nothing(
 def test_printing_shows_every_command_that_the_run_starts(rehearsal, key):
     rehearsal.finish(*_before(key))
     rehearsal.run(key, Mode.PRINT)
-    printed = rehearsal.console.text
+    printed = [
+        re.sub(
+            r"<[^>]*>",
+            ".+",
+            re.escape(line.partition("$ ")[2].rpartition(" | ")[2]),
+        )
+        for line in rehearsal.console.lines
+        if "$ " in line
+    ]
     commands = len(rehearsal.mac.commands)
 
     rehearsal.run(key)
 
     for words in rehearsal.mac.commands[commands:]:
         if words[0] == SUDO and words[1] != "-k":
-            shown = " ".join(words[:2])
-            assert shown in printed, words
+            text = shlex.join(words)
+            assert any(re.fullmatch(shown, text) for shown in printed), text
 
 
 @pytest.mark.parametrize("key", ["u2", "u3", "u4", "u5", "u6", "u8"])
@@ -397,8 +428,7 @@ def test_an_account_in_staff_stops_the_third_step(rehearsal):
 
 def test_a_volume_that_somebody_else_made_is_not_touched(rehearsal):
     rehearsal.finish("u2")
-    rehearsal.mac.volumes.add("ci-vm")
-    rehearsal.mac.add("/Volumes/ci-vm", owner="other:staff")
+    rehearsal.mac.make_volume()
 
     assert rehearsal.run("u3") == 1
 
@@ -468,11 +498,12 @@ def test_the_walls_count_only_for_the_version_that_was_tried(rehearsal):
 def test_the_walls_are_complete_only_after_a_restart(rehearsal):
     rehearsal.finish(*IN_ORDER[:5])
 
-    assert rehearsal.run("u7") == 0
-    assert "held" in rehearsal.work.done
+    assert rehearsal.run("u7") == CUT_OFF
+    assert rehearsal.work.done.count("held") == 1
     assert rehearsal.run("u7", Mode.CHECK) == 1
-    assert rehearsal.run("u7") == 1
-    assert "was not restarted" in rehearsal.console.text
+    assert rehearsal.run("u7") == CUT_OFF
+    assert rehearsal.work.done.count("held") == 2
+    assert rehearsal.work.done.count("walls") == 1
     rehearsal.mac.boot = "2"
     assert rehearsal.run("u7") == 0
     assert rehearsal.run("u7", Mode.CHECK) == 0
@@ -559,8 +590,7 @@ def test_after_an_escape_an_unknown_volume_is_not_taken_for_ours(rehearsal):
     rehearsal.finish(*IN_ORDER[:5])
     rehearsal.mac.online = False
     rehearsal.run("escape")
-    rehearsal.mac.volumes.add("ci-vm")
-    rehearsal.mac.add("/Volumes/ci-vm", owner="other:staff")
+    rehearsal.mac.make_volume()
 
     assert rehearsal.run("u3") == 1
     assert rehearsal.mac.files["/Volumes/ci-vm"].owner == "other:staff"
@@ -607,7 +637,7 @@ def test_a_way_out_without_a_router_is_a_network_too(rehearsal):
 def test_the_escape_works_without_the_help_of_the_vm_account(rehearsal):
     rehearsal.finish(*IN_ORDER[:5])
     rehearsal.mac.online = False
-    del rehearsal.mac.files["/opt/ci-vm/run/keeper.sock"]
+    rehearsal.work.keeper_answers = None
 
     assert rehearsal.run("escape") == 0, rehearsal.console.text
 
@@ -660,3 +690,514 @@ def test_the_overview_names_the_next_step(rehearsal):
 def test_an_unknown_word_is_refused(capsys):
     assert main("u3", ["--yes"]) == 2
     assert "--check" in capsys.readouterr().err
+
+
+def _foreign_volume(mac):
+    mac.make_volume()
+
+
+def _foreign_volume_that_is_not_mounted(mac):
+    mac.make_volume(mounted=False)
+
+
+def _foreign_volume_in_other_letters(mac):
+    mac.make_volume("CI-VM")
+
+
+def _foreign_account(mac):
+    mac.make_account()
+
+
+def _foreign_group(mac):
+    mac.groups["ci-vm"] = 777
+    mac.identities["/Groups/ci-vm"] = "ID-of-a-foreign-group"
+
+
+FOREIGN = [
+    _foreign_volume,
+    _foreign_volume_that_is_not_mounted,
+    _foreign_volume_in_other_letters,
+    _foreign_account,
+    _foreign_group,
+]
+
+
+@pytest.mark.parametrize("make", FOREIGN)
+@pytest.mark.parametrize(
+    ("key", "mode"),
+    [("u3", Mode.RUN), ("u3", Mode.UNDO), ("remove", Mode.RUN)],
+)
+def test_what_somebody_else_made_is_neither_changed_nor_deleted(
+    rehearsal, make, key, mode
+):
+    rehearsal.finish("u2")
+    make(rehearsal.mac)
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run(key, mode) == 1
+
+    assert rehearsal.mac.state() == before
+    assert "did not make" in rehearsal.console.text
+    failure = rehearsal.console.text.partition("It failed")[2]
+    assert "--undo" not in failure
+
+
+@pytest.mark.parametrize("make", FOREIGN)
+def test_the_escape_deletes_nothing_that_somebody_else_made(rehearsal, make):
+    rehearsal.mac.online = False
+    make(rehearsal.mac)
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run("escape") == 1
+
+    assert rehearsal.mac.state() == before
+
+
+@pytest.mark.parametrize("key", ["u3", "remove", "escape"])
+@pytest.mark.parametrize("kind", ["/Users", "/Groups", "volume"])
+def test_a_part_that_was_replaced_since_is_not_deleted(rehearsal, key, kind):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.online = False
+    if kind == "volume":
+        rehearsal.mac.volumes.clear()
+        foreign = rehearsal.mac.make_volume()
+    else:
+        foreign = "ID-of-another"
+        rehearsal.mac.identities[f"{kind}/ci-vm"] = foreign
+
+    assert rehearsal.run(key, Mode.UNDO if key == "u3" else Mode.RUN) == 1
+
+    assert foreign in {
+        *rehearsal.mac.volumes,
+        *rehearsal.mac.identities.values(),
+    }
+
+
+def test_a_volume_is_deleted_by_its_identity(rehearsal):
+    rehearsal.finish("u2", "u3")
+    [ours] = rehearsal.mac.volumes
+    other = rehearsal.mac.make_volume(mounted=False)
+
+    rehearsal.run("u3", Mode.UNDO)
+
+    [deleted] = [w for w in rehearsal.mac.commands if "deleteVolume" in w]
+    assert deleted[-1] == ours
+    assert other in rehearsal.mac.volumes
+
+
+def test_a_volume_that_appears_after_the_first_look_is_not_deleted(rehearsal):
+    rehearsal.finish("u2", "u3")
+
+    def replace():
+        rehearsal.mac.volumes.clear()
+        rehearsal.mac.make_volume()
+
+    rehearsal.mac.while_running["removeexclusion"] = replace
+
+    assert rehearsal.run("u3", Mode.UNDO) == 1
+    assert len(rehearsal.mac.volumes) == 1
+
+
+def test_the_own_volume_that_is_not_mounted_is_used_again(rehearsal):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.unmount()
+    assert rehearsal.run("u3", Mode.CHECK) == 1
+
+    rehearsal.finish("u3")
+
+    assert len(rehearsal.mac.volumes) == 1
+
+
+def test_the_own_volume_that_is_not_mounted_is_deleted_by_the_undo(rehearsal):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.unmount()
+
+    assert rehearsal.run("u3", Mode.UNDO) == 0, rehearsal.console.text
+
+    assert rehearsal.mac.volumes == {}
+
+
+@pytest.mark.parametrize("tool", ["dscl . -list", "apfs list"])
+def test_a_list_that_cannot_be_read_is_not_an_empty_one(rehearsal, tool):
+    rehearsal.finish("u2")
+    rehearsal.mac.failing = tool
+
+    assert rehearsal.run("u3") == 1
+
+    assert rehearsal.mac.changes == []
+    assert "cannot be read" in rehearsal.console.text
+
+
+@pytest.mark.parametrize("part", ["dseditgroup -o create", "-addUser"])
+def test_a_stop_during_a_creation_still_notes_what_was_made(rehearsal, part):
+    rehearsal.finish("u2")
+    carry_out = rehearsal.mac.run
+
+    def stopped(words, given=None):
+        worked = carry_out(words, given)
+        if part in " ".join(words):
+            raise KeyboardInterrupt
+        return worked
+
+    rehearsal.mac.run = stopped
+    assert rehearsal.run("u3") == 1
+    rehearsal.mac.run = carry_out
+
+    assert rehearsal.run("u3", Mode.UNDO) == 0, rehearsal.console.text
+    assert "ci-vm" not in {*rehearsal.mac.users, *rehearsal.mac.groups}
+
+
+def test_the_account_stays_while_a_program_with_roots_right_is_there(rehearsal):
+    rehearsal.finish("u2", "u3", "u4")
+
+    assert rehearsal.run("u3", Mode.UNDO) == 1
+
+    assert "ci-vm" in rehearsal.mac.users
+    assert "mac-vm:u4 --undo" in rehearsal.console.text
+
+
+DELETIONS = [
+    ("u3", Mode.UNDO, ["deleteVolume", "-deleteUser", "-o delete"]),
+    ("u4", Mode.UNDO, ["rm -rf /opt/ci-vm"]),
+    (
+        "remove",
+        Mode.RUN,
+        ["deleteVolume", "-deleteUser", "-o delete", "rm -rf /opt/ci-vm"],
+    ),
+    (
+        "escape",
+        Mode.RUN,
+        ["deleteVolume", "-deleteUser", "-o delete", "rm -rf /opt/ci-vm"],
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("key", "mode", "deletion"),
+    [(key, mode, one) for key, mode, all_ in DELETIONS for one in all_],
+)
+@pytest.mark.parametrize("says_so", [True, False])
+def test_a_deletion_that_fails_is_never_called_done(
+    rehearsal, key, mode, deletion, says_so
+):
+    rehearsal.finish(*(IN_ORDER[:2] if key == "u3" else IN_ORDER[:5]))
+    rehearsal.work.keeper = False
+    rehearsal.mac.online = False
+    if says_so:
+        rehearsal.mac.failing = deletion
+    else:
+        carry_out = rehearsal.mac.run
+        rehearsal.mac.run = lambda words, given=None: (
+            deletion in " ".join(words) or carry_out(words, given)
+        )
+
+    assert rehearsal.run(key, mode) == 1
+
+    assert "It failed" in rehearsal.console.text
+    assert "Done" not in rehearsal.console.text
+    assert "taken back." not in rehearsal.console.text
+
+    rehearsal.mac.failing = None
+    if not says_so:
+        rehearsal.mac.run = carry_out
+    assert rehearsal.run(key, mode) == 0, rehearsal.console.text
+
+
+def test_every_undo_that_changes_something_checks_its_result():
+    for step in STEPS:
+        assert step.undone or not step.can_be_undone, step.key
+
+
+def test_a_second_installation_never_enters_the_folder_of_the_vm_account(
+    rehearsal,
+):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.mac.files["/opt/ci-vm/bin/softnet"].mode = 0o755
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run("u4") == 1
+
+    assert rehearsal.mac.state() == before
+    assert "mac-vm:u4 --undo" in rehearsal.console.text
+
+
+def test_a_folder_of_the_programs_name_that_is_not_ours_stays(rehearsal):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.add("/opt/ci-vm", owner="root:wheel")
+
+    assert rehearsal.run("u4") == 1
+
+    assert "--undo" not in rehearsal.console.text.partition("It failed")[2]
+
+
+def test_everything_gets_its_owner_where_only_root_can_look(rehearsal):
+    rehearsal.finish("u2", "u3")
+    begun = len(rehearsal.mac.commands)
+    rehearsal.finish("u4")
+    later = [
+        " ".join(words[1:])
+        for words in rehearsal.mac.commands[begun:]
+        if words[0] == SUDO
+    ]
+
+    moved = later.index("/bin/mv /opt/ci-vm-install/new /opt/ci-vm")
+    unpacking = [text for text in later if "/tar " in text]
+    recursive = [text for text in later if " -R " in text]
+    assert len(unpacking) == 4
+    assert all("--no-same-owner" in text for text in unpacking)
+    assert all("--no-same-permissions" in text for text in unpacking)
+    for text in (*unpacking, *recursive):
+        assert "/opt/ci-vm-install/new" in text
+        assert later.index(text) < moved
+        assert later.index(text) < next(
+            i for i, other in enumerate(later) if other.endswith("/new/run")
+        )
+    assert not [text for text in later[moved + 1 :] if " /opt/ci-vm" in text][
+        :-1
+    ]
+
+
+@pytest.mark.parametrize("key", ["u4", "upgrade"])
+def test_root_deletes_the_vm_accounts_folder_only_after_its_sign_out(
+    rehearsal, key
+):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.keeper = False
+    if key == "upgrade":
+        assert rehearsal.run(key) == 0
+        rehearsal.finish("u4")
+    rehearsal.mac.processes = {"a hostile program"}
+
+    assert rehearsal.run(key, Mode.UNDO) == 1
+
+    assert rehearsal.mac.exists("/opt/ci-vm")
+
+
+def test_programs_that_cannot_be_looked_through_are_not_guarded(rehearsal):
+    rehearsal.finish("u2", "u3", "u4")
+    rehearsal.mac.failing = "/usr/bin/find"
+
+    assert rehearsal.run("u4", Mode.CHECK) == 1
+
+
+def test_a_stop_in_the_last_deletion_never_brings_a_broken_program_back(
+    rehearsal,
+):
+    rehearsal.finish(*IN_ORDER[:6])
+    rehearsal.work.keeper = False
+    rehearsal.run("upgrade")
+    rehearsal.work.version = lambda: {"commit": "d" * 40, "image": "j" * 64}
+    rehearsal.finish("u4", "u5", "u6", "u7")
+    rehearsal.mac.failing = "rm -rf"
+    assert rehearsal.run("upgrade") == 1
+    rehearsal.mac.failing = None
+
+    assert rehearsal.run("upgrade", Mode.UNDO) == 0, rehearsal.console.text
+    assert rehearsal.mac.exists("/opt/ci-vm/bin/softnet")
+    assert rehearsal.run("upgrade") == 0
+    assert not [path for path in rehearsal.mac.files if "/ci-vm-" in path]
+
+
+def test_an_address_that_was_there_before_survives_the_undo(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.mac.aliases.add("10.213.77.1")
+    rehearsal.run("u7")
+
+    assert rehearsal.run("u7", Mode.UNDO) == 0
+
+    assert rehearsal.mac.aliases == {"10.213.77.1"}
+
+
+def test_the_undo_removes_the_addresses_that_a_crash_left(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.mac.failing = "-alias"
+    rehearsal.run("u7")
+    rehearsal.mac.failing = None
+    assert len(rehearsal.mac.aliases) == 11
+
+    assert rehearsal.run("u7", Mode.UNDO) == 0, rehearsal.console.text
+
+    assert rehearsal.mac.aliases == set()
+
+
+def test_an_unexpected_error_still_runs_the_closing_commands(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+
+    def broken(*given):
+        raise RuntimeError("nobody expected this")
+
+    rehearsal.work.try_the_walls = broken
+
+    assert rehearsal.run("u7") == 1
+
+    assert rehearsal.mac.aliases == set()
+    assert rehearsal.mac.commands[-1] == (SUDO, "-k")
+    assert "nobody expected this" in rehearsal.console.text
+
+
+def test_a_closed_terminal_still_runs_the_closing_commands(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+
+    def closed(*given):
+        raise ClosedFromOutside
+
+    rehearsal.work.try_the_walls = closed
+
+    assert rehearsal.run("u7") == 1
+
+    assert rehearsal.mac.aliases == set()
+    assert rehearsal.mac.commands[-1] == (SUDO, "-k")
+
+
+def test_a_refused_machine_does_not_ask_for_the_restart(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.refuses_a_vm = True
+
+    assert rehearsal.run("u7") == 1
+
+    assert "on battery" in rehearsal.console.text
+    rehearsal.mac.boot = "2"
+    assert rehearsal.run("u7") == 1
+    assert "after the restart" not in rehearsal.work.done
+    assert rehearsal.run("u7", Mode.CHECK) == 1
+
+
+def test_the_look_after_the_restart_names_the_machine_before_it(rehearsal):
+    rehearsal.finish(*IN_ORDER[:6])
+
+    assert rehearsal.work.held == "test-1"
+
+
+def test_a_machine_that_ended_before_the_restart_proves_nothing(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.hold_a_vm_until_the_restart = lambda note: note("test-1")
+
+    assert rehearsal.run("u7") == 1
+    rehearsal.mac.boot = "2"
+
+    assert rehearsal.run("u7") == 1
+    assert "after the restart" not in rehearsal.work.done
+
+
+def test_a_mac_that_does_not_say_when_it_started_was_not_restarted(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.run("u7")
+    rehearsal.mac.boot = ""
+
+    assert rehearsal.run("u7") == 1
+    assert "after the restart" not in rehearsal.work.done
+
+
+ODD = {"DHCPLeaseTimeSecs": -1, "dhcp_ignore_client_identifier": True}
+
+
+@pytest.mark.parametrize("key", ["remove", "escape"])
+@pytest.mark.parametrize("answer", [True, False])
+def test_an_odd_lease_time_in_softnets_form_is_told_and_asked_about(
+    rehearsal, key, answer
+):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.keeper = False
+    rehearsal.mac.online = False
+    rehearsal.mac.settings = {"bootpd": dict(ODD)}
+    rehearsal.console.answers["lease time"] = answer
+
+    assert rehearsal.run(key, Mode.CHECK) == 1
+    assert rehearsal.run(key) == (0 if answer else 1)
+
+    assert [q for q in rehearsal.console.asked if "-1 seconds" in q]
+    assert rehearsal.mac.settings == ({} if answer else {"bootpd": ODD})
+
+
+def test_a_network_setting_that_cannot_be_read_is_not_gone(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.keeper = False
+    rehearsal.mac.failing = "defaults export"
+
+    assert rehearsal.run("remove") == 1
+
+
+def _ready_for_the_escape(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.mac.add("/Volumes/ci-vm/log", "evidence", "ci-vm:ci-vm")
+    rehearsal.mac.online = False
+
+
+def test_the_escape_kills_until_nothing_is_left(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"one that starts itself again"}
+    rehearsal.mac.kills_needed = 4
+
+    assert rehearsal.run("escape") == 0, rehearsal.console.text
+
+    assert _everything(rehearsal) == []
+
+
+def test_the_escape_takes_the_timed_programs_away_before_it_kills(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.run("escape")
+
+    tools = [w[1] for w in rehearsal.mac.commands if w[0] == SUDO]
+    assert tools.index("/usr/bin/crontab") < tools.index("/usr/bin/pkill")
+
+
+def test_a_program_that_cannot_be_ended_stops_the_escape_with_advice(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"one that never ends"}
+    rehearsal.mac.kills_needed = 10**6
+
+    assert rehearsal.run("escape") == 1
+
+    assert "restart the Mac" in rehearsal.console.text
+    assert "--undo" not in rehearsal.console.text.partition("It failed")[2]
+
+
+@pytest.mark.parametrize("failing", ["/usr/bin/find", "deleteVolume"])
+def test_a_failure_does_not_keep_the_escape_from_the_account(
+    rehearsal, failing
+):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.failing = failing
+
+    rehearsal.run("escape")
+
+    assert "ci-vm" not in rehearsal.mac.users
+    assert not rehearsal.mac.exists("/opt/ci-vm")
+    assert "did not work" in rehearsal.console.text
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_the_only_evidence_is_not_deleted_without_a_yes(rehearsal, answer):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.failing = "/bin/cp"
+    rehearsal.console.answers["only evidence"] = answer
+
+    assert rehearsal.run("escape") == (0 if answer else 1)
+
+    assert bool(rehearsal.mac.volumes) is not answer
+    assert "log is in /var/root" not in "".join(rehearsal.console.asked)
+
+
+def test_the_log_of_an_unmounted_volume_is_kept_too(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.unmount()
+
+    assert rehearsal.run("escape") == 0, rehearsal.console.text
+
+    assert rehearsal.mac.files["/var/root/ci-vm-log"].content == "evidence"
+
+
+def test_a_network_of_version_6_alone_is_a_network(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.way_out_of_version_6 = "default  fe80::1%en0  UGcg  en0\n"
+
+    assert rehearsal.run("escape") == 1
+    assert "ci-vm" in rehearsal.mac.users
+
+
+def test_a_socket_that_a_dead_keeper_left_is_no_keeper(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.work.keeper = False
+
+    assert rehearsal.mac.exists("/opt/ci-vm/run/keeper.sock")
+    assert rehearsal.run("u6", Mode.CHECK) == 1

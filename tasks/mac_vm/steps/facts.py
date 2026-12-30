@@ -3,17 +3,24 @@
 import plistlib
 from collections.abc import Callable
 
-from ..step_runner import Desk, Fact
+from ..step_runner import (
+    Command,
+    Desk,
+    Do,
+    Fact,
+    StepStoppedError,
+    sudo,
+)
 
 ACCOUNT = "ci-vm"
 ROOT = "/opt/ci-vm"
 OLD_ROOT = "/opt/ci-vm-old"
+LEAVING = "/opt/ci-vm-leaving"
 ARRIVALS = "/opt/ci-vm-install"
 VOLUME = "/Volumes/ci-vm"
 HOME = "/Users/ci-vm"
 BASE = f"{ROOT}/run/base.json"
 IMAGE = f"{ROOT}/run/image.json"
-SOCKET = f"{ROOT}/run/keeper.sock"
 SOFTNET = f"{ROOT}/bin/softnet"
 
 
@@ -30,16 +37,7 @@ def negated(fact: Fact) -> Fact:
 
 
 def groups_of_the_account(desk: Desk) -> set[str]:
-    return set(
-        desk.mac.output(["/usr/bin/id", "-Gn", ACCOUNT]).split()
-        if has_the_account(desk)
-        else ()
-    )
-
-
-def has_the_account(desk: Desk) -> bool:
-    found = desk.mac.output(["/usr/bin/id", "-u", ACCOUNT]).strip()
-    return found.isdigit()
+    return set(desk.mac.output(["/usr/bin/id", "-Gn", ACCOUNT]).split())
 
 
 def group_number(desk: Desk) -> str:
@@ -48,10 +46,6 @@ def group_number(desk: Desk) -> str:
     )
     _, _, number = text.partition("PrimaryGroupID:")
     return number.strip()
-
-
-def has_the_group(desk: Desk) -> bool:
-    return group_number(desk).isdigit()
 
 
 def account_is_set_apart(desk: Desk) -> bool:
@@ -66,15 +60,16 @@ def account_cannot_unlock_the_disk(desk: Desk) -> bool:
 
 
 def account_is_signed_out(desk: Desk) -> bool:
-    if not has_the_account(desk):
-        return True
-    return not desk.mac.output(
-        ["/bin/ps", "-U", ACCOUNT, "-o", "comm="]
-    ).strip()
+    listed = desk.mac.ask(["/bin/ps", "-axo", "ruser=,user=,comm="])
+    if not listed.worked:
+        raise StepStoppedError("the list of programs cannot be read")
+    return not any(
+        ACCOUNT in line.split()[:2] for line in listed.text.splitlines()
+    )
 
 
-def has_the_volume(desk: Desk) -> bool:
-    return f" on {VOLUME} (" in desk.mac.output(["/sbin/mount"])
+def keeper_answers(desk: Desk) -> bool:
+    return desk.work.keeper_answers()
 
 
 def owner_and_mode(path: str) -> Callable[[Desk], str]:
@@ -102,7 +97,7 @@ def softnet_starts_as_root_for_the_account_alone(desk: Desk) -> bool:
 def only_root_can_change_the_programs(desk: Desk) -> bool:
     if not desk.mac.exists(ROOT):
         return False
-    changeable = desk.mac.output(
+    changeable = desk.mac.ask(
         [
             "/usr/bin/find",
             ROOT,
@@ -111,7 +106,7 @@ def only_root_can_change_the_programs(desk: Desk) -> bool:
             *("!", "-user", "root", "-o", "-perm", "+022", ")", "-print"),
         ]
     )
-    return not changeable.strip()
+    return changeable.worked and not changeable.text.strip()
 
 
 def folder_of_opt_is_roots(desk: Desk) -> bool:
@@ -121,9 +116,21 @@ def folder_of_opt_is_roots(desk: Desk) -> bool:
     return owner.startswith("root:") and not int(mode or "777", 8) & 0o022
 
 
+def _leads_out(route: str) -> bool:
+    # macOS keeps routes of version 6 through its own tunnels without a network.
+    match route.split():
+        case ["default", _, _, interface, *_]:
+            return not interface.startswith("utun")
+        case _:
+            return False
+
+
 def is_offline(desk: Desk) -> bool:
-    return "interface:" not in desk.mac.output(
-        ["/sbin/route", "-n", "get", "default"]
+    if "interface:" in desk.mac.output(["/sbin/route", "-n", "get", "default"]):
+        return False
+    version_6 = desk.mac.ask(["/usr/sbin/netstat", "-rn", "-f", "inet6"])
+    return version_6.worked and not any(
+        map(_leads_out, version_6.text.splitlines())
     )
 
 
@@ -131,22 +138,62 @@ _SHARING = (
     "/Library/Preferences/SystemConfiguration/"
     "com.apple.InternetSharing.default.plist"
 )
-SOFTNETS_SETTING = {
-    "DHCPLeaseTimeSecs": 600,
-    "dhcp_ignore_client_identifier": True,
-}
-FORGET_SOFTNETS_SETTING = (
-    "/usr/bin/defaults",
-    "delete",
-    _SHARING,
-    "bootpd",
-)
+_SOFTNETS_LEASE_SECONDS = 600
+
+
+def _lease_time_in_softnets_form(desk: Desk) -> int | None:
+    exported = desk.mac.ask(["/usr/bin/defaults", "export", _SHARING, "-"])
+    try:
+        settings = plistlib.loads(exported.text.encode()).get("bootpd")
+    except (ValueError, plistlib.InvalidFileException) as error:
+        raise StepStoppedError("the network setting cannot be read") from error
+    match settings:
+        case {
+            "DHCPLeaseTimeSecs": int(seconds),
+            "dhcp_ignore_client_identifier": _,
+            **others,
+        } if not others:
+            return seconds
+        case _:
+            return None
 
 
 def has_softnets_setting(desk: Desk) -> bool:
-    text = desk.mac.output(["/usr/bin/defaults", "export", _SHARING, "-"])
-    try:
-        settings = plistlib.loads(text.encode())
-    except ValueError, plistlib.InvalidFileException:
-        return False
-    return bool(settings.get("bootpd") == SOFTNETS_SETTING)
+    return _lease_time_in_softnets_form(desk) is not None
+
+
+def _ask_about_an_odd_lease_time(desk: Desk) -> None:
+    seconds = _lease_time_in_softnets_form(desk)
+    if seconds is None or seconds == _SOFTNETS_LEASE_SECONDS:
+        return
+    may_go = desk.console.confirm(
+        f"The network setting has Softnet's form, but a lease time of "
+        f"{seconds} seconds. These programs write {_SOFTNETS_LEASE_SECONDS}. "
+        "Perhaps a program in the account ci-vm changed it. Shall it be "
+        "deleted?"
+    )
+    desk.found["odd lease time"] = "goes" if may_go else "stays"
+
+
+def _setting_stays(desk: Desk) -> bool:
+    return (
+        not has_softnets_setting(desk)
+        or desk.found.get("odd lease time") == "stays"
+    )
+
+
+def forget_softnets_setting() -> tuple[Do, Command]:
+    return (
+        Do(
+            "asks about Softnet's network setting, if its lease time is odd",
+            _ask_about_an_odd_lease_time,
+        ),
+        sudo(
+            *("/usr/bin/defaults", "delete", _SHARING, "bootpd"),
+            unless=_setting_stays,
+        ),
+    )
+
+
+def delete_folder(path: str) -> Command:
+    return sudo("/bin/rm", "-rf", path, unless=is_missing(path))

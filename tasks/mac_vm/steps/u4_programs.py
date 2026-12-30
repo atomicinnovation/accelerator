@@ -5,6 +5,7 @@ from ..step_runner import (
     Desk,
     Do,
     Later,
+    NotOursError,
     Part,
     Question,
     Step,
@@ -12,11 +13,13 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .facts import ACCOUNT, ARRIVALS, ROOT, SOFTNET
+from .facts import ACCOUNT, ARRIVALS, ROOT
+from .u3_account_and_volume import SIGN_OUT
 from .u3_account_and_volume import STEP as ACCOUNT_AND_VOLUME
 
 _COMMAND = "mise run mac-vm:u4"
 _ARCHIVES = ("tart", "softnet", "python", "program")
+_NEW = f"{ARRIVALS}/new"
 _IN_ROOTS_FOLDER = tuple(f"{ARRIVALS}/{name}.tar.gz" for name in _ARCHIVES)
 _READ_THE_SUMS = sudo("/usr/bin/shasum", "-a", "256", *_IN_ROOTS_FOLDER)
 
@@ -60,7 +63,8 @@ def _remove_arrivals() -> Command:
 
 def _unpack(name: str, folder: str, *members: str) -> Command:
     return sudo(
-        *("/usr/bin/tar", "-xzf", f"{ARRIVALS}/{name}.tar.gz"),
+        *("/usr/bin/tar", "--no-same-owner", "--no-same-permissions"),
+        *("-xzf", f"{ARRIVALS}/{name}.tar.gz"),
         *("-C", folder, *members),
     )
 
@@ -70,9 +74,23 @@ def _stop_if_opt_is_not_roots(desk: Desk) -> None:
         raise StepStoppedError("others than root can change the folder /opt")
 
 
+def _stop_if_the_folder_is_taken(desk: Desk) -> None:
+    if desk.mac.exists(f"{ROOT}/program/COMMIT"):
+        raise StepStoppedError(
+            f"{ROOT} is there and not as it should be. Nothing in it is "
+            f"repaired. First run: {_COMMAND} --undo"
+        )
+    if desk.mac.exists(ROOT):
+        raise NotOursError(f"there is a folder {ROOT} that is not ours")
+
+
 def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Do("checks that only root can change /opt", _stop_if_opt_is_not_roots),
+        Do(
+            f"checks that there is no {ROOT} yet",
+            _stop_if_the_folder_is_taken,
+        ),
         Do(
             "downloads Tart, Softnet and Python, packs this program from its "
             "commit, and checks the sums",
@@ -96,31 +114,33 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         ),
         sudo(
             *("/usr/bin/install", "-d", "-o", "root", "-g", "wheel"),
-            *("-m", "755", ROOT, f"{ROOT}/bin"),
+            *("-m", "755", _NEW, f"{_NEW}/bin"),
         ),
-        _unpack("tart", ROOT),
-        _unpack("python", ROOT),
-        _unpack("program", ROOT),
-        _unpack("softnet", f"{ROOT}/bin", "softnet"),
+        _unpack("tart", _NEW),
+        _unpack("python", _NEW),
+        _unpack("program", _NEW),
+        _unpack("softnet", f"{_NEW}/bin", "softnet"),
         Command(
-            ("/usr/bin/sudo", "/usr/bin/tee", f"{ROOT}/maintainer"),
+            ("/usr/bin/sudo", "/usr/bin/tee", f"{_NEW}/maintainer"),
             given=Later("the number of your account", _own_number),
         ),
-        sudo("/usr/sbin/chown", "-R", "root:wheel", ROOT),
-        sudo("/bin/chmod", "-R", "go-w", ROOT),
-        sudo("/usr/sbin/chown", f"root:{ACCOUNT}", SOFTNET),
-        sudo("/bin/chmod", "4750", SOFTNET),
+        sudo("/usr/sbin/chown", "-R", "root:wheel", _NEW),
+        sudo("/bin/chmod", "-R", "go-w", _NEW),
+        sudo("/usr/sbin/chown", f"root:{ACCOUNT}", f"{_NEW}/bin/softnet"),
+        sudo("/bin/chmod", "4750", f"{_NEW}/bin/softnet"),
         sudo(
             *("/usr/bin/install", "-d", "-o", ACCOUNT, "-g", ACCOUNT),
-            *("-m", "755", f"{ROOT}/run"),
+            *("-m", "755", f"{_NEW}/run"),
         ),
         _DELETE_THE_DOWNLOADS,
+        sudo("/bin/mv", _NEW, ROOT),
     )
 
 
 def delete_the_programs() -> tuple[Part, ...]:
     return (
-        sudo("/bin/rm", "-rf", ROOT, unless=facts.is_missing(ROOT)),
+        SIGN_OUT,
+        facts.delete_folder(ROOT),
         _remove_arrivals(),
         _DELETE_THE_DOWNLOADS,
     )
@@ -146,6 +166,10 @@ STEP = Step(
     before=ACCOUNT_AND_VOLUME,
     parts=_parts,
     undo=_undo,
+    undone=(
+        Check("the programs are gone", facts.is_missing(ROOT)),
+        Check("no archive is left", facts.is_missing(ARRIVALS)),
+    ),
     always_at_the_end=(_remove_arrivals(),),
     checks=(
         Check(

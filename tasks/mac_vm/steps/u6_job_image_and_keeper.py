@@ -46,11 +46,18 @@ STEP = Step(
     before=BASE_IMAGE,
     parts=_parts,
     undo=_undo,
+    undone=(
+        Check("no keeper answers", facts.negated(facts.keeper_answers)),
+        Check(
+            "its start entry is gone",
+            lambda desk: not desk.work.keeper_is_installed(),
+        ),
+    ),
     checks=(
         Check("there is a job image", facts.exists(IMAGE)),
         Check(
-            "the keeper is started at each sign-in of ci-vm",
-            facts.exists(facts.SOCKET),
+            "the keeper runs and answers",
+            facts.keeper_answers,
         ),
     ),
 )

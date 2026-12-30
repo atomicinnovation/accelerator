@@ -4,6 +4,7 @@ import re
 from ..step_runner import (
     SUDO,
     Check,
+    ClosedFromOutside,
     Command,
     Desk,
     Do,
@@ -50,8 +51,20 @@ def _is_absent(address: str) -> Fact:
     )
 
 
+def _session(desk: Desk) -> str:
+    session = desk.mac.boot_session()
+    if not session:
+        raise StepStoppedError("this Mac does not say since when it runs")
+    return session
+
+
 def _was_not_added_here(desk: Desk) -> bool:
-    return desk.found.get("aliases") != "ours"
+    noted = desk.notes.read("addresses").get("session")
+    return noted is None or noted != desk.mac.boot_session()
+
+
+def _is_not_there_from_here(address: str) -> Fact:
+    return lambda desk: _was_not_added_here(desk) or _is_absent(address)(desk)
 
 
 def _remove_alias(address: str, unless: Fact) -> Command:
@@ -73,7 +86,7 @@ def _stop_if_an_address_is_taken(desk: Desk) -> None:
         is_used = any(ipaddress.ip_address(address) in net for net in networks)
         if is_used or f"inet {address} " in loopback:
             raise StepStoppedError(f"this Mac uses {address} already")
-    desk.found["aliases"] = "ours"
+    desk.notes.write("addresses", {"session": _session(desk)})
 
 
 def _choose_the_device(desk: Desk) -> None:
@@ -110,23 +123,16 @@ def _try_the_walls(desk: Desk) -> None:
             "at least one wall is open or not proved. Show the table to the "
             "agent, and do not go on"
         )
-    _note(desk, boot=desk.mac.boot_time())
+    _note(desk, held="")
 
 
 def _try_after_the_restart(desk: Desk) -> None:
-    holds, report = desk.work.try_after_the_restart()
+    held = desk.notes.read("u7")["held"]
+    holds, report = desk.work.try_after_the_restart(held)
     desk.console.say(report)
     if not holds:
         raise StepStoppedError("a machine is still there after the restart")
     _note(desk, restarted=True)
-
-
-def _stop_unless_it_was_restarted(desk: Desk) -> None:
-    if desk.notes.read("u7").get("boot") == desk.mac.boot_time():
-        raise StepStoppedError(
-            "the walls held, but the Mac was not restarted yet. Restart it, "
-            "sign in to both accounts, and run this again"
-        )
 
 
 def _is_noted_for_this_version(desk: Desk) -> bool:
@@ -138,21 +144,21 @@ def _is_noted_for_this_version(desk: Desk) -> bool:
 
 
 def waits_for_the_restart(desk: Desk) -> bool:
+    return _is_noted_for_this_version(desk) and "held" in desk.notes.read("u7")
+
+
+def _was_restarted_with_a_vm(desk: Desk) -> bool:
     note = desk.notes.read("u7")
-    return _is_noted_for_this_version(desk) and "boot" in note
+    return bool(note.get("held")) and note["session"] != _session(desk)
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
-    if waits_for_the_restart(desk):
+    if waits_for_the_restart(desk) and _was_restarted_with_a_vm(desk):
         return (
-            Do(
-                "checks that the Mac was restarted",
-                _stop_unless_it_was_restarted,
-            ),
             Explain(
                 "Sign in to the account ci-vm once, so that its keeper "
                 "starts, and come back to this account.",
-                until=facts.exists(facts.SOCKET),
+                until=facts.keeper_answers,
                 otherwise="the keeper did not start",
             ),
             Do(
@@ -161,6 +167,8 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
                 (),
             ),
         )
+    if waits_for_the_restart(desk):
+        return ()
     return (
         Explain(
             "Save your work and stop all agents. Stay at home, on power, with "
@@ -176,7 +184,11 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         Do(
             "tries every wall, closed and opened, in test machines",
             _try_the_walls,
-            (staff_reads(f"~/{PLANTED}"), END_THE_KEEPER),
+            (
+                staff_reads(f"~/{PLANTED}"),
+                sudo("-n", "/usr/bin/true"),
+                END_THE_KEEPER,
+            ),
         ),
     )
 
@@ -189,21 +201,40 @@ def _hold_until_the_restart(desk: Desk) -> str:
         "window open and restart the Mac from the Apple menu. Then sign in to "
         f"both accounts and run {_COMMAND} again."
     )
-    desk.work.hold_a_vm_until_the_restart()
-    return f"Not complete yet: restart the Mac, then run {_COMMAND} again."
+    session = _session(desk)
+    try:
+        desk.work.hold_a_vm_until_the_restart(
+            lambda vm: _note(desk, held=vm, session=session)
+        )
+    except ClosedFromOutside:
+        raise
+    except KeyboardInterrupt:
+        _note(desk, held="")
+        raise StepStoppedError("you stopped it before the restart") from None
+    _note(desk, held="")
+    raise StepStoppedError("the machine ended before the Mac was restarted")
+
+
+def _addresses_are_gone(desk: Desk) -> bool:
+    return all(
+        _is_not_there_from_here(address)(desk) for address in TEMPORARY.values()
+    )
+
+
+def remove_the_addresses() -> tuple[Command, ...]:
+    return tuple(
+        _remove_alias(address, _is_not_there_from_here(address))
+        for address in TEMPORARY.values()
+    )
+
+
+def _forget(desk: Desk) -> None:
+    desk.notes.forget("u7")
+    desk.notes.forget("addresses")
 
 
 def _undo(desk: Desk) -> tuple[Part, ...]:
-    return (
-        *(
-            _remove_alias(address, _is_absent(address))
-            for address in TEMPORARY.values()
-        ),
-        Do(
-            "forgets the noted result",
-            lambda desk: desk.notes.forget("u7"),
-        ),
-    )
+    return (*remove_the_addresses(), Do("forgets the noted result", _forget))
 
 
 STEP = Step(
@@ -226,10 +257,11 @@ STEP = Step(
     before=JOB_IMAGE,
     parts=_parts,
     undo=_undo,
-    always_at_the_end=tuple(
-        _remove_alias(address, _was_not_added_here)
-        for address in TEMPORARY.values()
+    undone=(
+        Check("the temporary addresses are gone", _addresses_are_gone),
+        Check("the result is forgotten", lambda d: not d.notes.read("u7")),
     ),
+    always_at_the_end=remove_the_addresses(),
     ending=_hold_until_the_restart,
     checks=(
         Check(

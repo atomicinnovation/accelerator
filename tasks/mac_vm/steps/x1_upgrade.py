@@ -9,18 +9,20 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .facts import OLD_ROOT, ROOT, SOCKET
+from .facts import LEAVING, OLD_ROOT, ROOT
+from .u3_account_and_volume import SIGN_OUT
 from .u7_wall_tests import STEP as WALL_TESTS
 
 _COMMAND = "mise run mac-vm:upgrade"
 _has_an_old_program = facts.exists(OLD_ROOT)
+_no_keeper = facts.negated(facts.keeper_answers)
 
 STOP_THE_KEEPER = Explain(
     "Switch to the account ci-vm with the user menu, run /opt/ci-vm/u6 --undo "
     "there, and come back to this account.",
-    until=facts.is_missing(SOCKET),
+    until=_no_keeper,
     otherwise="the keeper still runs",
-    unless=facts.is_missing(SOCKET),
+    unless=_no_keeper,
 )
 
 
@@ -33,16 +35,24 @@ def _stop_until_the_walls_hold(desk: Desk) -> None:
         )
 
 
+def _delete_what_leaves() -> tuple[Part, ...]:
+    # A half-deleted program must not have a name from which it can come back.
+    return (SIGN_OUT, facts.delete_folder(LEAVING))
+
+
 def _parts(desk: Desk) -> tuple[Part, ...]:
+    if desk.mac.exists(LEAVING):
+        return _delete_what_leaves()
     if _has_an_old_program(desk):
         return (
             Do(
                 "checks that the walls hold with the new program",
                 _stop_until_the_walls_hold,
             ),
-            sudo("/bin/rm", "-rf", OLD_ROOT),
+            sudo("/bin/mv", OLD_ROOT, LEAVING),
+            *_delete_what_leaves(),
             Explain(
-                "To free disk, run in the account ci-vm: "
+                "To free disk, sign in to the account ci-vm again and run: "
                 "/opt/ci-vm/program/ci-vm image prune"
             ),
         )
@@ -53,10 +63,12 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
     is_whole = facts.negated(_has_an_old_program)
     return (
         Explain(
-            STOP_THE_KEEPER.text,
-            until=STOP_THE_KEEPER.until,
-            otherwise=STOP_THE_KEEPER.otherwise,
-            unless=lambda desk: is_whole(desk) or not desk.mac.exists(SOCKET),
+            SIGN_OUT.text,
+            until=SIGN_OUT.until,
+            otherwise=SIGN_OUT.otherwise,
+            unless=lambda desk: (
+                is_whole(desk) or facts.account_is_signed_out(desk)
+            ),
         ),
         sudo(
             *("/bin/rm", "-rf", ROOT),
@@ -96,7 +108,12 @@ STEP = Step(
     undo=_undo,
     ending=_ending,
     repeats=True,
+    undone=(
+        Check("no program is kept aside", facts.is_missing(OLD_ROOT)),
+        Check("the program is there", facts.exists(ROOT)),
+    ),
     checks=(
-        Check("no old program is kept", facts.negated(_has_an_old_program)),
+        Check("no old program is kept", facts.is_missing(OLD_ROOT)),
+        Check("no old program is half deleted", facts.is_missing(LEAVING)),
     ),
 )

@@ -1,6 +1,6 @@
 from ..step_runner import Check, Desk, Do, Explain, Part, Step
 from . import facts
-from .facts import ACCOUNT, BASE
+from .facts import ACCOUNT, BASE, IMAGE
 from .u4_programs import STEP as PROGRAMS
 
 _COMMAND = "/opt/ci-vm/u5"
@@ -70,6 +70,10 @@ STEP = Step(
     before=PROGRAMS,
     parts=_parts,
     undo=_undo,
+    undone=(
+        Check("no base is noted", facts.is_missing(BASE)),
+        Check("no job image is noted", facts.is_missing(IMAGE)),
+    ),
     checks=(
         Check("the base is made and its agent answered", facts.exists(BASE)),
     ),
