@@ -933,6 +933,11 @@ and the removal steps are offered.
   a step ran. Three refusals in an hour: finish, clear the switch, say why, stop.
 - It stops at the end time of its own start command, even when somebody set the
   switch to a later one.
+- Before the registrar is written, check which disk format our VMs get. On macOS
+  27, `tart list` may leak kernel memory for disks in the ASIF format (issue 1427
+  of openai/tart), and the keeper calls it for each VM.
+- `tasks/README.md` gets the section "The Mac's virtual machines" in this phase,
+  with the content of Part D.
 
 ### Tests first
 
@@ -1393,8 +1398,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: macOS 27, which `macos-latest` does not run
 - **Why**: the image must have the major version of `macos-latest`. Apple's
   server gives the sum in a header beside the file.
-- **Cost**: Apple seems to have stopped signing this version, and an unsigned one
-  may not install in a new VM. U5 finds out.
+- **Cost**: this version may not install in a new VM. U5 finds out. What is known
+  on 30 December 2026:
+  - Signing is probably not the problem. The API of ipsw.me says "unsigned", but
+    its own page and AppleDB say that Apple still signs this version.
+  - The version of macOS on the maintainer's Mac is the likelier problem. A user
+    who installed a guest newer than the host got "A software update is required
+    to complete the installation".
+  - macOS 26.6 also fixes a flaw in Apple's Virtualization framework,
+    CVE-2026-84562. That is a second reason to update the host.
+- **Open**: whether the maintainer's Mac is updated to macOS 26.7.5 before U5.
+  The maintainer decides. macOS 27 on the host is not recommended now: issue 247
+  of openai/softnet reports that all VM networks stop after some days of
+  short-lived VMs.
+- **After each update of the guest**: compare `hw.memsize_usable` with
+  `hw.memsize` in the VM. Some guests with macOS 26.7.x reported a memory cap.
 - **Enforced at**: `tasks/mac_vm/pins.toml` — `version = "26.6.2_25G83"`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_pins.py::test_a_pin_names_one_version_and_one_sum`
 
