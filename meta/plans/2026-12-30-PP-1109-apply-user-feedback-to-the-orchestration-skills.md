@@ -28,8 +28,8 @@ This plan builds the owner's four rules into the five orchestration skills:
 3. every decision reaches the user with the same complete framing;
 4. a run finishes what it adds, unless the user defers it.
 
-It has seven phases. Phases 1 to 5 depend on no open question. Phase 6 waits
-for Q3 and Phase 7 for Q1.
+It has seven phases. Phase 7 waits for PP-1115, which gives the work-item skills
+the abilities it names.
 
 ## Current State Analysis
 
@@ -93,35 +93,33 @@ the existing tests and ruff.
   deferred item may still run its preparation steps, because the item releases
   preparation regardless of dependencies. "Not dispatchable" in the third
   acceptance criterion then means its steps after preparation (`W5` onwards).
+- **2026-12-30 06:26 UTC, Q1, the user decided: option 1**, "but further, allow
+  stress-test-work-item to change any part of the work item". W3's changes are
+  made by `/stress-test-work-item` and W4's fixes by `/review-work-item`. Ticks
+  and moved criteria go through `/update-work-item`, as do the statuses. PP-1115
+  gives the two skills these abilities, and blocks Phase 7, which builds this.
+- **2026-12-30 06:35 UTC, Q2, the user decided: option 3.** The sync record gets
+  one entry per line, through a change to the CLI in an item of its own. The
+  skills keep committing the record in an item's pull request, and
+  `merge_state_file.py` stays the mitigation until then. Nothing changes in this
+  plan.
+- **2026-12-30 06:38 UTC, Q3, the user decided: option 1.** Before an item is
+  marked deferred, a small pull request with only its work item file is raised
+  and merged. Phase 6 builds this.
 
 ### Open, planned on the recommendation
 
-A place that depends on an open question carries `[PENDING Qn]`. The questions
-are in
+The questions are in
 `~/.local/share/accelerator/coordinator/skill-design/orchestration-feedback-questions.md`.
 
 | Question | Planned on | Places | What changes if the answer differs |
 |---|---|---|---|
-| **Q1** Who changes an item's text at `W3`, `W4`, `W11`? | Option 1: `/stress-test-work-item` for `W3`, `/review-work-item` for `W4`'s fixes, `/update-work-item` for statuses; a new item lets `/update-work-item` tick and move criteria. | Phase 5, the interim sentence on `W11`; Phase 7, all changes except the search | **Option 2:** the `W11` and `W2` texts name the fix step of `/review-work-item`; no new item to wait for. **Option 3:** Phase 5's interim sentence on `W11` stays and Phase 7 changes only `W3` and `W4`; the criterion that needs the wait stays on the parent, as Phase 4 leaves it. |
-| **Q2** Does an item's pull request carry the tracker's sync record? | Option 1: no, through a new item that lands before PP-1103. | Phase 2, `W1.1` step 3; Phase 5, `W13` | **Options 2 and 3:** nothing changes in this plan. See below. |
-| **Q3** How does a deferred item's file reach `main`? | Option 1: a small pull request with only that file, before the item is marked deferred. | Phase 6, all of it | **Option 2:** Phase 6 becomes one sentence: the file stays behind, and a later sync pulls the issue. A draft still runs `W1.1` first, or there is no issue to pull. **Option 3:** Phase 6 changes the journal brief and `journal-pr.md` instead of adding a brief. |
 | **Q5** Do two more lessons become items? | Option 2 | None | Nothing changes in this plan. |
-
-**Q2 in detail.** The recommendation puts the change in its own item, so
-PP-1109 keeps what its Dependencies assume: `W1.1` commits the sync record with
-the promotion, and `merge_state_file.py` is the mitigation. The new item
-replaces that clause of `W1.1` and gives `W13`'s result its route to `main`. If
-that item lands first, Phase 2 leaves the clause out. The new item must block
-PP-1103, so that no run happens in between.
-
-**Q1 and the item's text.** Every option changes the first requirement and the
-first criterion of PP-1109. The coordinator makes that edit, through a
-work-item skill, once the user has answered. This plan does not.
 
 ## Readings of the Item
 
 These readings keep the item's intent with the smallest change. None needs a
-changed criterion beyond Q1.
+changed criterion beyond the mapping that Q1 corrects.
 
 - **Record keys.** "An item that joins with a tracker key uses it" covers every
   existing item with a confirmed ID, including a number under a pattern without
@@ -141,7 +139,7 @@ changed criterion beyond Q1.
   `blocked`, so that `W1.1` pushes it. `W1.1` sets its run item status
   `blocked` when it ends, because a blocked item would never reach `W1.1`.
 - **The criterion that needs the wait.** `/refine-work-item` cannot move it off
-  the parent. Phase 7 names the skill that does `[PENDING Q1]`.
+  the parent. `/update-work-item` does, once PP-1115 has landed (Phase 7).
 - **`OW:208-209`.** "Wait until it is `done`" is what happens once `W13` is
   running, since `running` is not settled. The text gains the missing case:
   the tick that finds an item `landed` releases its dependents.
@@ -153,15 +151,15 @@ changed criterion beyond Q1.
 
 - No change to a core work-item skill, to the CLI, to the result block's format
   or to `create-decision-journal`'s template.
-- No new work item, and no edit to PP-1109.
+- No new work item. PP-1109 itself changes only to agree with the answer to Q1.
 - No change to PP-1098's gating text (`OW:165-174`, `glossary:179-182`,
   `set-up:35-41`).
 - No change to `LP`'s `L3` (`LP:106-118`), which PP-1087 changes. See "Working
   with PP-1087".
 - No new `run_state.py` command, no validation of statuses or keys, no
   migration of old run-state files and no reading of `created_as`.
-- No route for `W13`'s result to `main`. This fault exists today and belongs to
-  Q2.
+- No route for `W13`'s result to `main`. This fault exists today, and the answer
+  to Q2 does not cover it.
 - No purpose field on the record: a subagent gathers a target summary that the
   coordinator lacks (Phase 3).
 - No CI lane for the skills' tests.
@@ -170,17 +168,16 @@ changed criterion beyond Q1.
 
 The order is the research's, with its fourth and fifth phases each split so
 that an open question holds up as little as possible. The deferred item's file
-(Q3) and the text-changing skills (Q1) move to Phases 6 and 7.
+(Q3) and the text-changing skills (Q1) are in Phases 6 and 7.
 
 Each phase is one commit, leaves the skills consistent, and can merge once the
 phases before it have. In each phase the glossary changes first, then the
 scripts test-first, then the other documents. Where a later phase completes a
 rule, the earlier one says what holds until then.
 
-If Q1 and Q3 are answered and Q1's new item has merged when Phase 5 ends, all
-phases go in one pull request. Otherwise Phases 1 to 5 land first. Phase 6
-follows the answer to Q3. Phase 7 is always last, because its search must read
-the final text. PP-1109 is closed only after Phase 7.
+Phases 1 to 6 wait for nothing and can land first. Phase 7 waits for PP-1115 to
+merge. It is always last, because its search must read the final text. PP-1109 is closed only after
+Phase 7.
 
 New detail goes under `reference/`. `OW` gets short sentences that point there.
 A test holds it below 20,000 bytes. A draft with this plan's edits for it
@@ -595,8 +592,6 @@ step in the step plan". The prose:
 > meets a conflict it cannot resolve or refuses for any other reason, return
 > `needs-user` with the recovery the skill names. In particular, never repeat a
 > run that reported `remote-may-exist`: it could create a second issue.
-
-"And the tracker's sync record" in step 3 is `[PENDING Q2]`.
 
 `W2` gains the counterpart of `W1.1`'s step 1:
 
@@ -1273,14 +1268,14 @@ doubt. The three passages that Q1 touches wait for Phase 7.
 - `steps` `W4`: the `ready` it sets is the work-item status, through
   `/update-work-item`.
 - `steps` `W11`: the `done` it sets is the work-item status, through
-  `/update-work-item`. Until Phase 7 it also says `[PENDING Q1]`: "No work-item
+  `/update-work-item`. Until Phase 7 it also says: "No work-item
   skill ticks a criterion yet. Until one does, change `[ ]` to `[x]` by hand,
   and nothing else: this is the one exception to the rule." Without it, the
   rule above would leave `W11` no way to do its work.
 - `steps` `W13`: `/sync-work-items --target <work_item>`, never without a
   target. An untargeted sync promotes every draft and moves the sync record's
   own timestamp, which `merge_state_file.py` reports as a conflict. How the
-  result reaches `main` is not covered here `[PENDING Q2]`.
+  result reaches `main` is not covered here.
 - `steps` `W14` and `AWI:173-176`: `done` at `W14` is the run item status, set
   with `run_state.py set <run dir> items/<key>/status done`. It is not the
   work-item status, which `W11` set.
@@ -1303,7 +1298,7 @@ doubt. The three passages that Q1 touches wait for Phase 7.
 
 ---
 
-## Phase 6: A Deferred Item's File Reaches Main `[PENDING Q3]`
+## Phase 6: A Deferred Item's File Reaches Main
 
 ### Overview
 
@@ -1354,34 +1349,30 @@ lands the file.
 
 #### Manual Verification
 
-- [ ] Q3 is answered, and the text follows the answer (see the table above)
+- [ ] Q3 is answered, and the text follows the answer (see "Decided")
 - [ ] The pull request cannot carry any file but the work item's and its own
       description
 - [ ] The text agrees with `L1`'s refusal of draft IDs
 
 ---
 
-## Phase 7: The Skills That Change an Item's Text `[PENDING Q1]`, Then the Search
+## Phase 7: The Skills That Change an Item's Text, Then the Search
 
 ### Overview
 
 Names the skill for the last three kinds of change, then searches the finished
 text as the item asks.
 
-**Before starting:** Q1 is answered and PP-1109's requirement and first
-criterion agree with the answer. Under option 1, the new item for
-`/update-work-item` has merged; check that skill's text for the operations'
-real names.
+**Before starting:** PP-1115 has merged, and PP-1109's requirement and first
+criterion agree with the answer to Q1. Check the two skills' text for the
+operations' real names.
 
 ### Changes Required
 
-#### 1. The mapping `[PENDING Q1]`
-
-The first two need only the answer to Q1. Under option 1 they may go into
-whichever phase is open when it comes; the last two wait for the new item.
+#### 1. The mapping
 
 - `steps` `W3` and `AWI` section 4, step 5: `/stress-test-work-item` itself
-  applies the agreed changes to the item.
+  applies the agreed changes to the item, whichever part of it they touch.
 - `steps` `W4`: `/review-work-item` itself applies the fixes; the `ready`
   work-item status still goes through `/update-work-item`.
 - `steps` `W11`: `/update-work-item` ticks each criterion the validation shows
@@ -1676,7 +1667,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 ### D14: Commit the tracker's sync record with the promotion
 
-- **Decided in**: plan, on the recommendation, `[PENDING Q2]`
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: keep the sync record out of the item's pull request
 - **Why**: the work item assumes it, and leaving it out needs another route to
@@ -1952,7 +1943,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 ### D36: Let a parent land with the criterion its follow-up verifies unticked
 
-- **Decided in**: plan, `[PENDING Q1]`
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: hold the parent until the follow-up is done
 - **Why**: the parent delivers the change and must be settled in the run, and no
@@ -2011,7 +2002,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 ### D41: Let the closing step tick criteria by hand, and nothing else
 
-- **Decided in**: plan, `[PENDING Q1]`
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: leave the criteria unticked until a skill can tick them
 - **Why**: no work-item skill ticks a criterion yet, and the step would have no
