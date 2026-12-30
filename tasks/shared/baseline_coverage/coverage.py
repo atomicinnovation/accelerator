@@ -28,6 +28,7 @@ from tasks.shared.baseline_coverage.references import (
     judge_references,
 )
 from tasks.shared.baseline_coverage.runs import RunStandings, run_standings
+from tasks.shared.baseline_coverage.test_layouts import TestLayouts
 from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     BaselineInventory,
@@ -109,13 +110,19 @@ def judge_coverage(
     records: Sequence[CiRunRecord],
     unread: Sequence[UnreadRun],
     history: CommitHistory,
+    test_layouts: TestLayouts,
 ) -> Coverage:
     _refuse_repeated_attempts(records)
     named = named_commits_of(arguments, ledger.recorded_commits())
     gate_changes = ledger.gate_changes
     standings = run_standings(records, inventory, history)
     named_commits = judge_named_commits(
-        named, standings, records, inventory.baseline_commit, history
+        named,
+        standings,
+        records,
+        inventory.baseline_commit,
+        history,
+        test_layouts,
     )
     shown = runs_shown(
         standings, expected_scheduled_checks(inventory, gate_changes)

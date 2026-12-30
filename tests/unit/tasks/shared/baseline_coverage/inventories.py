@@ -38,6 +38,10 @@ RUNTIME_PIN_GUARD_RUN = "3000/1"
 RUNTIME_PIN_GUARD = "runtime-pin-guard.yml"
 
 
+def playwright_identity(*fields):
+    return " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} ".join(fields)
+
+
 def reference(text: str) -> TestReference:
     return TestReference.parse(text)
 

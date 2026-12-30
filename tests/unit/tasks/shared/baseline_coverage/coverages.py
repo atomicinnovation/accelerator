@@ -23,6 +23,7 @@ from tasks.shared.baseline_coverage.named_commits import (
 from tasks.shared.baseline_coverage.ordinary_change_records import (
     OrdinaryChangeRecord,
 )
+from tasks.shared.baseline_coverage.test_layouts import repository_test_layouts
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import (
     JobConclusion,
@@ -280,13 +281,15 @@ def coverage_with_every_finding() -> Coverage:
         UnreadRun(f"4{n}/1", f"the run's copy is missing (offline) {n}")
         for n in range(5)
     ]
+    history = baseline_history()
     return judge_coverage(
         _every_finding_inventory(),
         _every_finding_ledger(),
         named,
         records,
         unread,
-        baseline_history(),
+        history,
+        repository_test_layouts(history),
     )
 
 
@@ -392,14 +395,16 @@ def coverage_with_every_accounting() -> Coverage:
         ),
     ]
     named = [NamedCommit(OrdinaryChange.RENAMED, UBUNTU_V, LATER)]
-    history = baseline_history()
+    history = FakeHistory(
+        parents=baseline_history().parents,
+        changed={LATER: ("tests/test_a.py",)},
+    )
     return judge_coverage(
         _every_accounting_inventory(),
         _every_accounting_ledger(),
         named,
         records,
         (),
-        FakeHistory(
-            parents=history.parents, changed={LATER: ("tests/test_a.py",)}
-        ),
+        history,
+        repository_test_layouts(history),
     )

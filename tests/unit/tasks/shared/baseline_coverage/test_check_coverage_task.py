@@ -28,6 +28,7 @@ from tasks.shared.paths import MEASUREMENTS_RELATIVE
 from tests.unit.tasks.shared.baseline_coverage.saved_sets import (
     BASELINE_SET,
     CHECK_CLI,
+    CLI_UNIT_TESTS,
     FAILING,
     FIRST_PASSING,
     GUARD_WORKFLOW,
@@ -45,6 +46,7 @@ from tests.unit.tasks.shared.baseline_coverage.saved_sets import (
     SECOND_PASSING,
     UBUNTU_LEG,
     SavedSet,
+    cli_unit_tests,
     reference,
     saved_set,
     unit_tests_output,
@@ -483,6 +485,45 @@ class TestCheckCoverageTask:
             f"removed {removed} at {saved.history.removing}: accepted "
             f"(recorded in {heading})"
         ]
+
+    def test_a_recorded_removal_of_a_nextest_test_is_read_from_the_checkout(
+        self, monkeypatch, tmp_path, refusing_transport, capsys
+    ):
+        kept = "accelerator config::tests::a_kept_test"
+        dropped = "accelerator config::tests::a_dropped_test"
+        isolate(monkeypatch, tmp_path)
+        saved = saved_set(
+            tmp_path, main_also_ran=[cli_unit_tests(kept, dropped)]
+        )
+        saved.save(
+            saved.later_main_run(also_ran=[cli_unit_tests(kept)]),
+            saved.later_pull_request_run(),
+            saved.later_guard_run(),
+        )
+        removed = reference(dropped, UBUNTU, leaf=CLI_UNIT_TESTS)
+        commit = saved.history.removing_from_the_launcher
+        saved.write_ledger(
+            records=[
+                _record_removing(saved, commit=commit, reference_text=removed)
+            ]
+        )
+
+        outcome = _check(
+            saved,
+            capsys,
+            LATER_MAIN_RUN,
+            LATER_PULL_REQUEST_RUN,
+            LATER_GUARD_RUN,
+            mapping=True,
+        )
+
+        assert outcome.section("Named commits") == [
+            f"removed {removed} at {commit}: accepted "
+            f"(recorded in {commit[:12]}: remove a passing test)"
+        ]
+        assert outcome.section("Missing references") == []
+        assert outcome.section("Fallen lane counts") == []
+        assert f"    {removed}: removed by a named commit\n" in outcome.out
 
     def test_a_malformed_record_is_listed_and_exits_one(self, saved, capsys):
         saved.write_ledger(

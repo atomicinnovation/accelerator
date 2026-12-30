@@ -1851,7 +1851,10 @@ The experiment ledger (default
 `meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
 under its `## Gate changes` section, and the ordinary change records, under
 its `## Ordinary removals and renames` section. The checkout's history (default the
-working repository, or `--checkout`) is read through jj or git, read-only.
+working repository, or `--checkout`) is read through jj or git, read-only;
+for a record of a nextest or libtest reference, that includes the paths of
+the recorded commit's first parent, and for a nextest one its `cli/`
+manifests.
 
 **What counts.** A run of `main.yml` for `pull_request` or `push` counts for
 its pipeline when it qualifies and its commit contains the baseline commit. A
@@ -1906,14 +1909,67 @@ A commit is accepted only when the checkout holds it, the baseline commit
 does not already contain it, a counted pipeline run's commit contains it,
 and it is no CI change: its first-parent diff touches no path under
 `.github/` or `tasks/` and not the root `mise.toml`. A CI change goes
-through a gate change instead. A record is also held to one more rule, that
-it changes the test file: the first-parent diff touches the file before the
-identity's first `::`, or before its first ` > ` for `test:unit:frontend`,
-whose files sit under `cli/visualiser/frontend/`. A record is not applied,
-rather than rejected, when no counted run contains its commit yet, as when
-the checkout does not hold it; its reference is then judged by the runs.
-Any other broken rule rejects a record or an argument, and its reference is
-missing.
+through a gate change instead. A record is not applied, rather than
+rejected, when no counted run contains its commit yet, as when the checkout
+does not hold it; its reference is then judged by the runs. Any other
+broken rule rejects a record or an argument, and its reference is missing.
+
+A record, though not an argument, is also held to one more rule, that it
+changes the test file: the first-parent diff touches the file that held
+the reference's test, found from the test's identity by its lane's test
+layout:
+
+- The pytest layout, used by the pytest lanes, takes the identity's text
+  before its first `::`, from the repository root.
+- The Vitest layout, used by `test:unit:frontend`, takes the text before
+  the first ` > `, under `cli/visualiser/frontend/`.
+- The Playwright layout, used by the Playwright lanes, takes the spec, the
+  second ` › ` field of `[<project>] › <spec> › <titles>`, under
+  `cli/visualiser/frontend/`.
+- The nextest layout, used by `test:unit:cli`, finds the file in the first
+  parent of the recorded commit. The package in `<binary> <test path>` is
+  mapped to its crate's directory through that tree's `cli/` workspace
+  manifests, and the binary names a library, a binary or an integration
+  test in Cargo's default layout. The file is the deepest that the tree
+  holds among the target's root file and the files of the test path's
+  modules beside it. Of several root files the tree holds, the one most
+  particular to the target is its own: `src/bin/<name>/main.rs`, then
+  `src/bin/<name>.rs`, then `src/main.rs`, and for an integration test
+  `tests/<name>/main.rs`, then `tests/<name>.rs`. When the tree holds none
+  of them, the modules beside all of them are searched.
+- The libtest layout, used by the visualiser's `cargo test` lanes, takes
+  the target's root file from `<root file> <test path>`, under
+  `cli/visualiser/server/`, and searches its modules in the first parent
+  of the recorded commit as the nextest layout does, reading no manifest.
+
+The file a nextest or libtest search finds must also hold the test
+function's name, as a whole word, or the test's file cannot be located.
+This refuses a commit made after the test's file was deleted, for which the
+search finds only an ancestor module's file. The search has three limits:
+
+- A `path` set on a `[[bin]]` or `[[test]]`, and a `#[path]` module, are
+  not followed. A test reached only that way is looked for in Cargo's
+  default layout, so its record is normally rejected.
+- An inline module can share its name with another target's file, since
+  targets share `src/` and `tests/`. That file is then searched instead of
+  the one with the inline module, so the test's correct record is rejected.
+- The name is matched as text, not read as Rust. A file that holds the same
+  word for another reason, such as a second test of that name, can still be
+  taken for the test's file.
+
+Every other lane has no known layout, and a record in one, or in a lane the
+table does not name, is rejected by "changes the test file" with a reason
+saying the lane has an unknown test layout. A record whose identity does not
+fit its lane's layout, such as a pytest identity with no `::`, a Playwright
+one with no title, a nextest one naming no crate of the workspace or a
+libtest one naming no Rust source file, is rejected by the same rule with a
+reason saying why it does not fit. A nextest record of a commit later than
+the one that renamed or removed its crate is rejected this way too. A
+nextest or libtest record is also rejected by the rule when the test's file
+cannot be located, because the tree holds none of the files the test could
+be in, the file found does not hold the test's name or, for a nextest one,
+the tree's workspace cannot be read. Each lane's layout is decided in
+`tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal
 or rename the check lists as missing, and records a reference that a CI

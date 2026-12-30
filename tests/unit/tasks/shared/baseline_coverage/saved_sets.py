@@ -18,6 +18,9 @@ from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
 from tasks.shared.ci_timing.record import ExecutedTest, OperatingSystem
 from tasks.shared.ci_timing.run_copy import fetch_run_copy
+from tests.unit.tasks.shared.baseline_coverage.histories import (
+    workspace_files,
+)
 from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     inventory_inputs,
     left_out_pull_request_run,
@@ -56,6 +59,7 @@ MACOS_LEG = "Run unit tests (macos-latest)"
 CHECK_CLI = "Check cli"
 HARNESS = "Check measurement harness"
 UNIT_TESTS = "test:unit:tasks"
+CLI_UNIT_TESTS = "test:unit:cli"
 
 FAILING = "test_lane.py::test_a_failing_test"
 FIRST_PASSING = "test_lane.py::test_a_passing_test[1]"
@@ -73,9 +77,9 @@ _GUARD_STEP = "Guard pins"
 _LATER = "2026-12-19T10:00:00Z"
 
 
-def reference(name: str, os: OperatingSystem) -> str:
+def reference(name: str, os: OperatingSystem, *, leaf: str = UNIT_TESTS) -> str:
     return TestReference(
-        leaf=UNIT_TESTS, os=os, test=ExecutedTest(pass_label=None, name=name)
+        leaf=leaf, os=os, test=ExecutedTest(pass_label=None, name=name)
     ).text
 
 
@@ -99,6 +103,21 @@ def unit_tests_output(
             for line in lines
         ]
     return lines
+
+
+def cli_unit_tests(*names: str) -> SavedTask:
+    count = len(names)
+    return SavedTask(
+        CLI_UNIT_TESTS,
+        output=[
+            *(
+                f"        PASS [   0.028s] ({n}/{count}) {name}"
+                for n, name in enumerate(names, start=1)
+            ),
+            f"     Summary [   0.034s] {count} tests run: {count} passed, "
+            "0 skipped",
+        ],
+    )
 
 
 def _job(run: SavedRun, name: str) -> SavedJob:
@@ -136,6 +155,7 @@ class History:
     pull_request: str
     renaming: str
     removing: str
+    removing_from_the_launcher: str
     ci_change: str
     later: str
 
@@ -144,13 +164,23 @@ def _history(checkout: Path) -> History:
     repository = GitRepository(checkout)
     return History(
         checkout=checkout,
-        baseline=repository.commit({"README.md": "baseline\n"}, "baseline"),
+        baseline=repository.commit(
+            {
+                "README.md": "baseline\n",
+                **workspace_files({"accelerator": "launcher"}),
+                "cli/launcher/src/lib.rs": "fn a_dropped_test() {}\n",
+            },
+            "baseline",
+        ),
         pull_request=repository.commit({"src/a.txt": "a\n"}, "pull request"),
         renaming=repository.commit(
             {"tests/test_lane.py": "renamed\n"}, "rename the failing test"
         ),
         removing=repository.commit(
             {"test_lane.py": "removed\n"}, "remove a passing test"
+        ),
+        removing_from_the_launcher=repository.commit(
+            {"cli/launcher/src/lib.rs": "removed\n"}, "remove a launcher test"
         ),
         ci_change=repository.commit(
             {"tasks/lanes.py": "changed\n"}, "change how the lanes run"
@@ -177,8 +207,13 @@ class SavedSet:
     ledger: Path
     history: History
 
-    def later_main_run(self) -> SavedRun:
-        return main_run(51, head_sha=self.history.later, created_at=_LATER)
+    def later_main_run(self, *, also_ran: Sequence[SavedTask] = ()) -> SavedRun:
+        return main_run(
+            51,
+            head_sha=self.history.later,
+            created_at=_LATER,
+            check_cli_also_ran=also_ran,
+        )
 
     def later_pull_request_run(self) -> SavedRun:
         return replace(
@@ -231,10 +266,15 @@ class SavedSet:
         self.ledger.write_text(ledger_text(*entries, records=records))
 
 
-def saved_set(root: Path, *, copies: Path | None = None) -> SavedSet:
+def saved_set(
+    root: Path,
+    *,
+    copies: Path | None = None,
+    main_also_ran: Sequence[SavedTask] = (),
+) -> SavedSet:
     history = _history(root / "checkout")
     baseline_runs = (
-        main_run(head_sha=history.baseline),
+        main_run(head_sha=history.baseline, check_cli_also_ran=main_also_ran),
         replace(pull_request_run(), head_sha=history.pull_request),
         guard_run(),
         left_out_run(),
