@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
 tags: ["cli", "dns", "macos", "http", "reqwest", "clippy"]
 revision: "dcb34e72029ad2375aabfea02dd19611d5228846"
 repository: "accelerator"
-last_updated: "2026-12-30T03:56:51+00:00"
+last_updated: "2026-12-30T07:56:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -757,18 +757,18 @@ macOS only:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(http-client)'` passes on a Mac,
-  and in CI on both runners
+- [x] `mise run test:unit:cli --filter 'package(http-client)'` passes on a Mac
+- [ ] The same tests pass in CI on both runners
 - [ ] `check-cli` passes on Ubuntu, which alone lints the Linux build
-- [ ] `mise run public-api:check` passes with the snapshot unchanged
-- [ ] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
+- [x] `mise run public-api:check` passes with the snapshot unchanged
+- [x] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
   and the lint attributes in `lib.rs` and `system_resolver.rs`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] Each red baseline's failing output is attached to the pull request
-- [ ] Every `// SAFETY:` comment is read against tokio's contract and Apple's
+- [x] Every `// SAFETY:` comment is read against tokio's contract and Apple's
   `dns_sd.h`
 
 ---
