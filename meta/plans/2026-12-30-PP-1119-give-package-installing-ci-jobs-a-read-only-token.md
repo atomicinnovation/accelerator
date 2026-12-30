@@ -59,7 +59,7 @@ Each of the five jobs declares exactly `contents: read`, and
 - `main.yml` puts a job's `permissions:` straight after `runs-on:`.
 
 These tests and the workflow edit were tried in a scratch copy of the
-repository. Before the edit, the six expected cases failed. After it, all 80
+repository. Before the edit, the six expected cases failed. After it, all 81
 tests in `test_workflows.py` passed, as did the CI experiment, rust-cache,
 job-token and continue-on-error workflow tests.
 
@@ -74,7 +74,8 @@ job-token and continue-on-error workflow tests.
 
 - Changing the repository's default token permission.
 - Adding permissions to `approve-release`.
-- Judging how broad a declared permission is.
+- Judging how broad a declared permission is, `write-all` included. No
+  workflow uses `write-all`, and the five jobs are held to an exact set.
 - Detecting packages installed without `jdx/mise-action`. No job does that
   today.
 - Changing generated CI experiment workflows, which already set their own
@@ -100,10 +101,14 @@ Import the workflow model beside the other `tasks` imports:
 from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 ```
 
-Above `_PINNED_ACTION`, add two tests of the guard and run them. They fail
-because the guard does not exist:
+Just before the `Pull-request contention` banner, start a section for these
+tests, in the file's existing style. Add three tests of the guard and run
+them. They fail because the guard does not exist:
 
 ```python
+# --- Job token permissions ---------------------------------------------
+
+
 def _main_workflow_without_permissions_on(job_name):
     workflow = Workflow.load(WORKFLOW.read_text())
     del workflow.document["jobs"][job_name]["permissions"]
@@ -118,6 +123,14 @@ def test_the_permissions_guard_names_an_installing_job_that_declares_none():
     )
 
 
+def test_the_permissions_guard_ignores_a_job_that_installs_nothing():
+    workflow = _main_workflow_without_permissions_on(DOCS_DEPLOY_JOB)
+
+    assert DOCS_DEPLOY_JOB not in _installing_jobs_holding_the_default_token(
+        workflow
+    )
+
+
 def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
     workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
     workflow.document["permissions"] = {"contents": "read"}
@@ -125,7 +138,10 @@ def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
     assert _installing_jobs_holding_the_default_token(workflow) == []
 ```
 
-Then add the guard above them, and both tests pass:
+The first test checks membership only because the five jobs still offend at
+this point. Section 4 tightens it.
+
+Then add the guard above them, under the banner, and all three tests pass:
 
 ```python
 def _installs_packages(job):
@@ -145,8 +161,9 @@ def _installing_jobs_holding_the_default_token(workflow):
 
 **File**: `tests/unit/tasks/test_workflows.py`
 
-Add both tests below. The first fails for `main.yml`, naming the five jobs,
-and passes for `runtime-pin-guard.yml`. The second fails for each job:
+Add both tests below to the end of the same section. The first fails for
+`main.yml`, naming the five jobs, and passes for `runtime-pin-guard.yml`. The
+second fails for each job:
 
 ```python
 @pytest.mark.parametrize(
@@ -188,6 +205,22 @@ nothing else:
       contents: read
 ```
 
+#### 4. Tighten the guard's first test
+
+**File**: `tests/unit/tasks/test_workflows.py`
+
+With the five jobs narrowed, the job under test is the only offender, so
+replace the membership check with the exact result:
+
+```python
+def test_the_permissions_guard_names_an_installing_job_that_declares_none():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+
+    assert _installing_jobs_holding_the_default_token(workflow) == [
+        DOCS_BUILD_JOB
+    ]
+```
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -195,7 +228,7 @@ nothing else:
 - [ ] Before step 3, `mise run test:unit:tasks --filter 'test_workflows'`
       fails for exactly six cases: the guard on `main.yml` and the five
       read-only checks
-- [ ] After step 3, the same command passes
+- [ ] After step 3, the same command passes, and again after step 4
 - [ ] The build system checks, `actionlint` included, pass:
       `mise run build-system:check`
 - [ ] The diff of `.github/workflows` holds only the five `permissions:`
@@ -212,7 +245,8 @@ nothing else:
       `check-measure-harness` on `ubuntu-latest` and `macos-latest` list the
       same two permissions, each job reaches its smoke-check step, and none
       of their steps fails with a 401, a 403 or "Resource not accessible by
-      integration"
+      integration". If either job stops before that step, repeat the check on
+      the next push run
 
 The harness check has to wait for the merge, because that job runs only on
 pushes to `main`. Read its logs rather than its result: it may fail without
@@ -221,11 +255,10 @@ published yet, which has nothing to do with the token.
 
 ## Testing Strategy
 
-The guard is tested in both directions: it names an installing job that
-declares nothing, and it accepts permissions declared for the whole workflow.
-Running it over the real `main.yml` also shows that it ignores
-`approve-release`, which installs nothing. The CI logs are the evidence that
-the narrower token is enough.
+Three tests cover the guard itself: it names an installing job that declares
+no permissions, ignores such a job when it installs nothing, and accepts
+permissions declared for the whole workflow. The CI logs are the evidence
+that the narrower token is enough.
 
 ## Migration Notes
 
