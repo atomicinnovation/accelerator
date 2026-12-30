@@ -368,17 +368,21 @@ Compare the whole lock with the one this phase starts from:
 jj file show -r 'fork_point(@ | trunk())' uv.lock > "$SCRATCH/before.lock"
 python3 -I -c '
 import sys, tomllib
-def entries(path):
+def read(path):
     with open(path, "rb") as lock:
-        return {p["name"]: p for p in tomllib.load(lock)["package"]}
-before, after = entries(sys.argv[1]), entries("uv.lock")
+        rest = tomllib.load(lock)
+    return {p["name"]: p for p in rest.pop("package")}, rest
+(before, was), (after, now) = read(sys.argv[1]), read("uv.lock")
+print("settings changed", sorted(k for k in was | now if was.get(k) != now.get(k)))
 print("gone", sorted(before.keys() - after.keys()))
 print("changed", sorted(n for n in after if before.get(n) != after[n]))
 ' "$SCRATCH/before.lock"
 ```
 
-It prints exactly `gone ['markdown-it-py', 'mdurl', 'rich']` and
-`changed ['accelerator']`, the project's own entry. `pygments` stays, reached
+It prints exactly `settings changed ['revision']`,
+`gone ['markdown-it-py', 'mdurl', 'rich']` and `changed ['accelerator']`, the
+project's own entry. `revision` is uv's own minor lock-format number: the
+committed lock carries 5 from a newer uv, and the pinned 0.11.6 writes 3. `pygments` stays, reached
 now only through `pytest`. Any other output stops the phase.
 
 #### 1. Red then green: the requirement model
@@ -415,10 +419,9 @@ Tests, written one at a time before the code that passes each:
 - `Manifest.parse(text)` gives the requirements of each group and, apart from
   them, everything outside `[dependency-groups]`; a group entry that is not a
   string is an `UnrecognisedRequirement`.
-- `Lockfile.parse(text)` gives the packages by normalised name, the virtual
-  project's own entry, and everything outside the package entries; each
-  package keeps its whole entry, so two are equal only when nothing in them
-  differs; a name that appears twice raises `DuplicateLockedPackageError`.
+- `Lockfile.parse(text)` gives the packages by normalised name, leaves out
+  the virtual project, and raises `DuplicateLockedPackageError` when a name
+  appears twice.
 
 ```python
 @total_ordering
@@ -487,20 +490,17 @@ class Manifest:
 class LockedPackage:
     name: str
     version: PackageVersion
-    entry: Mapping[str, object]
 
 
 @dataclass(frozen=True)
 class Lockfile:
     packages: Mapping[str, LockedPackage]
-    project_entry: Mapping[str, object]
-    outside_the_packages: Mapping[str, object]
 ```
 
 `ReleasePhase` is an ordered enumeration (`DEV < ALPHA < BETA <
 CANDIDATE < FINAL < POST`). `PackageVersion.parse` strips trailing zeros from
-the release, so the generated equality and hash agree. Phase 5 builds on these
-types and reads neither file again. `tasks/shared/cache_pins.py` keeps its own
+the release, so the generated equality and hash agree. Phase 5 extends
+these types rather than reading either file a second way. `tasks/shared/cache_pins.py` keeps its own
 small lookup: it needs only a version's text for a cache key.
 
 #### 2. Red: the conformance test over the real manifest
@@ -574,8 +574,8 @@ locked versions; if the rebase moved a lock entry, its floor is the version
 locked then.
 
 Then run `uv lock` and repeat step 0's comparison. Its output is the same: the
-rewrite moves no version, and in the project's own entry only the specifiers
-and the `dev` group's `pyyaml` line change.
+rewrite moves no version. Read `jj diff uv.lock` once as well: in the project's
+own entry only the specifiers and the `dev` group's `pyyaml` line change.
 
 #### 4. Free two tests from the versions of the day
 
@@ -639,8 +639,8 @@ floors, after a cooldown. A person merges each one until Phase 5.
 - exactly one `updates` entry: `package-ecosystem: uv`, `directory: /`;
 - `schedule.interval: daily`;
 - `versioning-strategy: increase`;
-- `open-pull-requests-limit: 1`, so no two updates are open, and merged,
-  against the same `main`;
+- `open-pull-requests-limit: 1`, so no two version updates are open, and
+  merged, against the same `main`;
 - `cooldown.default-days: 7`, so a release is a week old before it is
   proposed;
 - no `groups` key;
@@ -668,14 +668,16 @@ updates:
 
 **File**: `tasks/README.md`, the Phase 2 section
 **Changes**: the mechanism, its cadence and cooldown; that Dependabot relocks
-with its own `uv` (0.11 today) and `lint:uv-lock:check` fails any pull request
-whose lock the pinned `uv` would write differently; and the recovery when that
-happens or when a security update moves a direct dependency's lock alone:
-relock or raise the floor on the branch, and merge by hand. Security updates
-are bound by neither the cooldown nor the one-open limit. An update that waits
-for a person holds the one open slot, so no further version update is proposed
-until it is merged or closed. That is the usual state, since only 5 of the 20
-requirements can ever merge unattended; a maintainer clears the slot.
+with its own `uv` (newer than the pinned one: it writes lock `revision` 5, the
+pinned one 3, and the drift check accepts either) and `lint:uv-lock:check`
+fails any pull request whose lock the pinned `uv` would write differently; and
+the recovery when that happens or when a security update moves a direct
+dependency's lock alone: relock or raise the floor on the branch, and merge by
+hand. Security updates are bound by neither the cooldown nor the one-open
+limit. An update that waits for a person holds the one open slot, so no further
+version update is proposed until it is merged or closed. That is the usual
+state, since only 5 of the 20 requirements can ever merge unattended; a
+maintainer clears the slot.
 
 The section also names what a green pull request leaves untested, with the
 command to run before merging: `httpx` and `cryptography` (`mise run
@@ -698,7 +700,8 @@ the same version again.
   tab shows the `uv` entry with no configuration error (GitHub's validation of
   `dependabot.yml`).
 - [ ] The first update pull request touches only `pyproject.toml` and
-  `uv.lock`, raises a floor, and passes `check-build-system`.
+  `uv.lock` and passes `check-build-system`; the first in-range update of a
+  ranged requirement raises its floor and keeps its ceiling.
 
 ---
 
@@ -721,12 +724,17 @@ inside its range may merge either way.
 Phase 5 does not start until all of these hold. If one fails, the work stops
 there and the question goes back to the user.
 
-- The user has answered the two questions passed back: whether this phase is
-  worth building for 5 of 20 requirements, and what to do about `dev` packages
-  that run on `main` in jobs sharing a cache scope with the signing jobs.
-- Phase 4's first pull request raised the floor and kept the ceiling. Its
-  committer identity is recorded, and its manifests, locks and commits
-  response (`gh api`) are saved as fixtures.
+- The user has answered the questions passed back:
+  - whether this phase is worth building for 5 of 20 requirements;
+  - what to do about `dev` packages that run on `main` in jobs sharing a cache
+    scope with the signing jobs, some with a token that can write, because
+    they declare no permissions and the repository's default is `write`;
+  - whether a transitive package younger than the cooldown needs a person.
+- The first in-range update of a ranged requirement, in either group, raised
+  its floor and kept its ceiling. Updates of other kinds that arrive earlier
+  are merged or closed to free the slot.
+- The committer identity is recorded from Phase 4's first pull request, and its
+  manifests, locks and commits response (`gh api`) are saved as fixtures.
 - On a trial pull request into a temporary protected branch that requires a
   status check, never into `main`: the disabling job's permissions are enough
   to turn auto-merge off, and GitHub refuses to merge a head pushed after
@@ -735,16 +743,20 @@ there and the question goes back to the user.
 
 ### Changes Required:
 
-#### 1. Red then green: the packages a group reaches
+#### 1. Red then green: whole lock entries, and the packages a group reaches
 
 **File**: `tests/unit/tasks/shared/test_python_requirements.py`, then
 `tasks/shared/python_requirements.py`
 
-`LockedPackage` gains a `dependencies` property over its entry, and
-`Lockfile.reachable(roots) -> frozenset[str]` follows it. The lock names a group
+`LockedPackage` gains its whole `entry`, so two are equal only when nothing in
+them differs, and a `dependencies` property over it. `Lockfile` gains
+`project_entry`, `outside_the_packages` and
+`reachable(roots) -> frozenset[str]`. The lock names a group
 for direct dependencies only, so a transitive package's group comes from this
 walk. Tests, one at a time:
 
+- a package whose hash alone differs is unequal; the project's own entry and
+  the settings outside the package entries are kept;
 - a root reaches itself, its dependencies and theirs;
 - a dependency under a marker, or in any `optional-dependencies` extra, is
   reached, so the walk errs towards reaching too much;
@@ -769,17 +781,22 @@ the property `not self.reasons`.
 Each rule is a small pure function named for what it finds, such as
 `packages_outside_dev`, `ceilings_moved`, `versions_lowered`,
 `entries_altered_in_place`, `files_beyond_the_manifest_and_lock` and
-`untrusted_commits`, and returns its reasons. `verdict()` only joins them. A
-requirement's floor and ceiling are judged through `departures`, never
-re-derived.
+`untrusted_commits`, and returns its reasons. `verdict()` only joins them.
+Whether a requirement fits its lock is judged through `departures`, never
+re-derived; whether a bound moved is judged by comparing the requirement before
+and after.
 
 A package is `dev`-only when it is reachable from the manifest's `dev` group
 and from no other group and no project dependency. Every package the update
 changes, whether its declaration or any part of its lock entry, must be
-`dev`-only in the before, after and target states. An update that cannot be
-read — a manifest or lock that does not parse, a duplicate or unlocked package,
-an unsupported version, a group entry that is not a string — needs a person,
-with the failure as its reason.
+`dev`-only in the before, after and target states.
+
+`judge(proposal: ProposedUpdate) -> Verdict` is the entry point. A
+`ProposedUpdate` holds the raw texts, the changed files and the commits.
+`judge` parses them and asks the `DependencyUpdate` for its verdict. When they
+cannot be read — a manifest or lock that does not parse, a duplicate or
+unlocked package, an unsupported version, a group entry that is not a string —
+the verdict needs a person, with the failure as its reason.
 
 Tests, one at a time; "a person" means a verdict with the reason named:
 
@@ -819,8 +836,11 @@ Tests, one at a time; "a person" means a verdict with the reason named:
   naming only the ceiling;
 - anything in the manifest outside `[dependency-groups]` changed (for example
   `[tool.uv]`, `requires-python`, `[tool.ruff]`) → a person;
-- anything in the lock outside its package entries changed, or the project's
-  own entry changed other than in the `dev` group's specifiers → a person;
+- anything in the lock outside its package entries changed, apart from
+  `revision`, or the project's own entry changed other than in the `dev`
+  group's specifiers → a person;
+- `revision` alone changed beside an in-range `dev` update → unattended,
+  because Dependabot's uv is newer than the pinned one and writes its own;
 - a changed file other than `pyproject.toml` or `uv.lock` at the root, such as
   `sub/uv.lock` → a person;
 - a commit whose author or committer is not Dependabot's identity, or which is
@@ -832,9 +852,8 @@ Tests, one at a time; "a person" means a verdict with the reason named:
   call for. If that was not an in-range `dev` update, a second case raises a
   `dev` floor on a copy and relocks it with the pinned `uv`.
 
-A transitive package that moves with a `dev` floor may be younger than the
-seven-day cooldown. Whether the verdict should then need a person is passed
-back to the user.
+If the user wants a person for a transitive package younger than the cooldown,
+that is one more rule here, over the `upload-time` each artefact carries.
 
 #### 3. Red then green: the classification task
 
@@ -852,17 +871,19 @@ run = "invoke dependency-update.classify"
 It needs only the `build` group, which mise's install hook has already
 installed, so it does not depend on `deps:install:python`.
 
-The task takes `--base`, `--head`, `--pull-request` and `--output`. An adapter,
-`dependency_update_between`, gathers the `DependencyUpdate`: it computes
-`git merge-base`; reads `pyproject.toml` and `uv.lock` at the merge base, the head
-and the base with `git show`; lists changed files with `git diff --name-only`;
-and reads every page of the pull request's commits through `run_gh` in
-`tasks/shared/github_actions_cache.py`, which has a timeout and names the
-command it ran. The task prints each reason for a person to read, and appends
-exactly one line, `unattended=true` or `unattended=false`, to the file named by
+The task takes `--base`, `--target`, `--head`, `--pull-request` and
+`--output`. An adapter, `proposed_update_between`, gathers the
+`ProposedUpdate`: it computes `git merge-base` of base and head; reads
+`pyproject.toml` and `uv.lock` at the merge base, the head and the target with
+`git show`; lists changed files with `git diff --name-only`; and reads every
+page of the pull request's commits through `run_gh`. That function, its error
+and its timeout first move from `tasks/shared/github_actions_cache.py` to
+`tasks/shared/gh.py`, which both callers import. The task passes the proposal
+to `judge`, prints each reason for a person to read, and appends exactly one
+line, `unattended=true` or `unattended=false`, to the file named by
 `--output`. The verdict is never read from the task's printed output, which
 `mise run` prefixes. It exits 0 for either verdict and non-zero, writing
-nothing to the file, only when it cannot gather the update. Tests:
+nothing to the file, only when it cannot gather the proposal. Tests:
 
 - an in-range `dev` update appends `unattended=true` to a file that already
   holds a line, keeping that line, and exits 0;
@@ -876,7 +897,10 @@ nothing to the file, only when it cannot gather the update. Tests:
 - against a real repository in `tmp_path` with a fork — an in-range `dev`
   update on the branch and a later commit on `main` touching `pyproject.toml`
   and `README.md` — the verdict is unattended, which holds only when both the
-  manifests and the changed-file list are taken from the merge base.
+  manifests and the changed-file list are taken from the merge base;
+- in the same repository, a later commit on `main` that makes the updated
+  package reachable from `build` → `unattended=false`, naming the package,
+  which holds only when the target is read from the tip of `main`.
 
 #### 4. Red then green: the workflow
 
@@ -894,12 +918,14 @@ nothing to the file, only when it cannot gather the update. Tests:
 - `classify` runs only when `github.actor` is `dependabot[bot]`, holds only
   `contents: read` and `pull-requests: read`, checks out
   `github.event.pull_request.base.sha` with `persist-credentials: false` and
-  `fetch-depth: 0`, fetches the head commit without checking it out, installs
+  `fetch-depth: 0`, fetches the head commit and the current tip of the base
+  branch without checking either out, so that a re-run judges today's `main`,
+  installs
   through mise with caching off and the repository's job-token withdrawal step
   (`if: always() && github.ref != 'refs/heads/main'`), runs
-  `mise run dependency-update:classify -- --base … --head … --pull-request …
-  --output "$GITHUB_OUTPUT"` from the event's SHAs with `GH_TOKEN` set, and
-  exposes that step's `unattended` output as a job output;
+  `mise run dependency-update:classify` with the event's base and head SHAs,
+  the fetched tip as `--target`, `--output "$GITHUB_OUTPUT"` and `GH_TOKEN`
+  set, and exposes that step's `unattended` output as a job output;
 - `enable-auto-merge` `needs: [disable-auto-merge, classify]`, holds only
   `contents: write` and `pull-requests: write`, has no checkout, setup or cache
   step, runs only when `needs.classify.outputs.unattended == 'true'`, and runs
@@ -916,9 +942,11 @@ condition loosened to `always()`, a checkout added to a job that can write,
 `classify` given a write permission or losing its actor condition, and
 `--match-head-commit` dropped.
 
-The disabling step's script is run under bash with a fake `gh`, as
-`_run_gate` in `test_workflows.py` runs one: auto-merge already off makes no
-disable call; on is turned off; a first failure is retried; still on after
+The disabling step's script is run with a fake `gh`, as `_run_gate` in
+`test_workflows.py` runs one but under the options GitHub gives the step (`bash
+-e`, or `bash --noprofile --norc -eo pipefail` when it sets `shell: bash`), so
+a retry that `-e` would cut short fails the test: auto-merge already off makes
+no disable call; on is turned off; a first failure is retried; still on after
 every retry exits non-zero; and `gh pr view` failing before or after exits
 non-zero.
 
@@ -933,11 +961,14 @@ workflow, so the new file must also satisfy them.
 
 **File**: `tests/unit/tasks/test_release_job_dependencies.py` (new):
 `test_no_job_with_the_release_secrets_installs_the_dev_group` takes every job
-in the `publish` environment, follows its `mise run` tasks through their
-`depends`, and fails if one reaches `deps:install:python` or if any `uv run`
-or `uv sync` in its steps does not name `--only-group build`. A broken copy of
-each kind proves that it can fail. It passes as soon as it is written; it
-holds the reason `dev` updates may merge unattended at all.
+in the `publish` environment and follows its `mise run` tasks through their
+`depends`. It fails if one reaches `deps:install:python`, or if a `uv run` or
+`uv sync` does not name `--only-group build` in the job's steps, in mise's
+`postinstall` hook, in a reached task's `run`, or in the module behind it
+(`invoke_body` in `tests/unit/tasks/mise_task_graph.py`). A broken copy of each
+kind proves that it can fail. It passes as soon as it is written; it holds the
+reason `dev` updates may merge unattended at all. It does not follow a call
+from that module into a helper elsewhere, and the README says so.
 
 **File**: `.github/workflows/dependency-update.yml` (new), written to pass
 those tests.
@@ -957,7 +988,7 @@ those tests.
   Dependabot update with a person's change, or a version update with a
   security update) can land a combination no CI run checked, and if the lock
   has drifted the recovery is `uv lock` on the tip of `main`; a change to
-  `main` after auto-merge is enabled is not judged again; and an automatic
+  `main` after classification is not judged again; and an automatic
   merge starts no push run on `main`, so it reaches the push pipeline with the
   next push;
 - recovery: re-run the failed jobs when `classify` or `enable-auto-merge`
