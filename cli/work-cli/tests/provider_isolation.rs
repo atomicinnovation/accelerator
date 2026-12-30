@@ -29,6 +29,7 @@ const PERMITTED_HTTP_CRATES: &[&str] = &[
     "shortcut-client",
     "research-adapters",
     "launcher",
+    "http-client",
     "visualiser/server",
     "http-test-support",
 ];

@@ -1,0 +1,13 @@
+pub mod http_client
+pub struct http_client::Client(_)
+impl http_client::Client
+pub fn http_client::Client::builder() -> reqwest::async_impl::client::ClientBuilder
+impl core::clone::Clone for http_client::Client
+pub fn http_client::Client::clone(&self) -> http_client::Client
+impl core::convert::From<reqwest::async_impl::client::Client> for http_client::Client
+pub fn http_client::Client::from(client: reqwest::async_impl::client::Client) -> Self
+impl core::fmt::Debug for http_client::Client
+pub fn http_client::Client::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::deref::Deref for http_client::Client
+pub type http_client::Client::Target = reqwest::async_impl::client::Client
+pub fn http_client::Client::deref(&self) -> &Self::Target

@@ -1367,3 +1367,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a daemon that always refuses is reported only after 10 s.
 - **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `thread::sleep(wait.saturating_sub(started.elapsed()));`
 - **Pinned by**: `cli/http-test-support/src/system_dns.rs::a_refused_lookup_is_not_repeated_until_its_wait_has_passed`
+
+### D8: Wrap reqwest's client in a type of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a type alias, with a source check for `default()`
+- **Why**: reqwest's `Default` would skip the shared builder, and neither
+  clippy nor a source check sees an inferred `Default::default()` on an alias.
+- **Cost**: each caller converts what it built with `.map(Client::from)`, which
+  accepts a client that did not come from the shared builder.
+- **Enforced at**: `cli/http-client/src/lib.rs` — `pub struct Client(reqwest::Client);`
+- **Pinned by**: `cli/http-client/tests/fixtures/public-api.txt`, which lists no
+  `Default`
+
+### D9: Report only hickory's query lines when its lookup is not seen
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: print the whole captured log
+- **Why**: hickory also logs the nameservers it uses, and a failure's output
+  ends up in CI logs and pull requests.
+- **Cost**: a failure says that no query was made, but not why.
+- **Enforced at**: `cli/http-client/tests/hickory_lookup.rs` — `.filter(|line| line.contains("hickory_net::xfer::dns_handle"))`
+- **Pinned by**: none

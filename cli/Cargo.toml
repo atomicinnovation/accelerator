@@ -30,6 +30,7 @@ members = [
     "migrate-cli",
     "tracker",
     "tracker-test-support",
+    "http-client",
     "http-test-support",
     "graphql-test-support",
     "tracker-support",
