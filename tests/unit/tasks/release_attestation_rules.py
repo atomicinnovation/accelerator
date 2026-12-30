@@ -1,21 +1,29 @@
 import re
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from itertools import pairwise
+from typing import Any
 
 from tasks.attestation import SUBJECT_CHECKSUMS_OUTPUT
 from tasks.ci_experiment.workflow import Job, Step, Workflow
 from tasks.shared.ci_timing.workflow import PRERELEASE_JOB_KEY, RELEASE_JOB_KEY
+from tasks.shared.targets import ALIASES
 from tests.unit.tasks.workflow_model import uses_action
 
 ATTEST_ACTION = "actions/attest-build-provenance"
 DOWNLOAD_ACTION = "actions/download-artifact"
+UPLOAD_ACTION = "actions/upload-artifact"
 TOKEN_ACTION = "actions/create-github-app-token"
 CHECK_COMMAND = "mise run attestation:check-published-files"
 
 ATTEST_KEYS = frozenset({"name", "uses", "with", "timeout-minutes"})
 CHECK_KEYS = frozenset({"name", "id", "run", "timeout-minutes"})
 CHECKSUMS_INPUT = "subject-checksums"
+DOWNLOAD_KEYS = frozenset({"name", "uses", "with"})
 DOWNLOAD_INPUTS = frozenset({"name", "path"})
+DOWNLOAD_PATH = "dist/release"
+ASSEMBLE_JOB_KEY = "assemble-runtime"
+RUNTIME_PREFIX = "accelerator-runtime-"
+RUNTIMES = tuple(f"{RUNTIME_PREFIX}{platform}" for platform in ALIASES)
 KEYS_THAT_IGNORE_A_REFUSAL = ("if", "continue-on-error")
 
 SIGN_COMMANDS = {
@@ -27,26 +35,75 @@ _FINALISE = re.compile(r"\bmise run (?:pre)?release:finalise\b")
 
 
 def release_attestation_findings(workflow: Workflow) -> list[str]:
-    return [
-        f"{job_id}: {finding}"
+    release_jobs = {
+        job_id: _release_job_findings(workflow.jobs[job_id], sign_commands)
         for job_id, sign_commands in SIGN_COMMANDS.items()
-        for finding in _release_job_findings(
-            workflow.jobs[job_id], sign_commands
-        )
+    }
+    findings = {
+        "main.yml": _defaults_findings(workflow.document),
+        **release_jobs,
+        ASSEMBLE_JOB_KEY: _upload_findings(workflow.jobs[ASSEMBLE_JOB_KEY]),
+    }
+    return [
+        f"{owner}: {finding}"
+        for owner, found in findings.items()
+        for finding in found
     ]
+
+
+def _defaults_findings(definition: Mapping[str, Any]) -> Iterator[str]:
+    if "defaults" in definition:
+        yield "has the key defaults"
 
 
 def _release_job_findings(
     job: Job, sign_commands: Sequence[str]
 ) -> Iterator[str]:
+    yield from _defaults_findings(job.definition)
+    yield from _download_findings(job)
     yield from _sign_findings(job, sign_commands)
     for cut in _cuts_of(job):
         yield from _cut_findings(cut)
     for before, step in pairwise(job.steps):
         if uses_action(step, ATTEST_ACTION):
             yield from _attest_findings(step, before)
-        if uses_action(step, DOWNLOAD_ACTION):
-            yield from _unlisted_input_findings(step, DOWNLOAD_INPUTS)
+
+
+def _download_findings(job: Job) -> Iterator[str]:
+    downloads = [s for s in job.steps if uses_action(s, DOWNLOAD_ACTION)]
+    for download in downloads:
+        yield from _unlisted_key_findings(download, DOWNLOAD_KEYS)
+        yield from _unlisted_input_findings(download, DOWNLOAD_INPUTS)
+        path = download.inputs.get("path")
+        if path != DOWNLOAD_PATH:
+            yield f"{download.name}: its path is {path}, not {DOWNLOAD_PATH}"
+    yield from _runtime_findings(downloads, "downloads")
+
+
+def _upload_findings(job: Job) -> Iterator[str]:
+    runtime_uploads = [
+        step
+        for step in job.steps
+        if uses_action(step, UPLOAD_ACTION)
+        and str(step.inputs.get("name")).startswith(RUNTIME_PREFIX)
+    ]
+    yield from _runtime_findings(runtime_uploads, "uploads")
+
+
+def _runtime_findings(steps: Sequence[Step], verb: str) -> Iterator[str]:
+    missing = set(RUNTIMES)
+    for step in steps:
+        artifact = step.inputs.get("name")
+        if artifact is None:
+            yield f"{step.name}: names no artifact"
+        elif artifact not in RUNTIMES:
+            yield f"{step.name}: {artifact} is no release platform's runtime"
+        elif artifact not in missing:
+            yield f"{step.name}: an earlier step {verb} {artifact}"
+        else:
+            missing.remove(artifact)
+    for artifact in sorted(missing):
+        yield f"no step {verb} {artifact}"
 
 
 def _sign_findings(job: Job, commands: Sequence[str]) -> Iterator[str]:

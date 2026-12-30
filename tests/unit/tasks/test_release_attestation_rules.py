@@ -47,6 +47,10 @@ POST_STABLE = Cut(
     finalise="Finalise post-stable prerelease",
 )
 
+A_DOWNLOAD = "Download linux-arm64 runtime"
+ITS_ARTIFACT = "accelerator-runtime-linux-arm64"
+
+each_release_job = pytest.mark.parametrize("job_id", ["prerelease", "release"])
 each_cut = pytest.mark.parametrize(
     "cut",
     [PRERELEASE, STABLE, POST_STABLE],
@@ -398,3 +402,132 @@ def test_a_sign_step_that_runs_more_than_its_command_is_found(main, cut):
     assert len(findings) == 1
     assert f"{cut.job_id}: the sign steps are " in findings[0]
     assert f"{cut.sign} (mise run " in findings[0]
+
+
+def test_defaults_on_the_workflow_are_found(main):
+    main.document["defaults"] = {"run": {"shell": "bash {0} || true"}}
+
+    assert release_attestation_findings(main) == [
+        "main.yml: has the key defaults"
+    ]
+
+
+@each_release_job
+def test_defaults_on_a_release_job_are_found(main, job_id):
+    main.document["jobs"][job_id]["defaults"] = {
+        "run": {"shell": "bash {0} || true"}
+    }
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: has the key defaults"
+    ]
+
+
+@each_release_job
+def test_a_download_by_pattern_is_found(main, job_id):
+    _step(main, job_id, A_DOWNLOAD)["with"] = {
+        "pattern": "accelerator-runtime-*",
+        "merge-multiple": True,
+        "path": "dist/release",
+    }
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: {A_DOWNLOAD}: sets the input pattern",
+        f"{job_id}: {A_DOWNLOAD}: sets the input merge-multiple",
+        f"{job_id}: {A_DOWNLOAD}: names no artifact",
+        f"{job_id}: no step downloads {ITS_ARTIFACT}",
+    ]
+
+
+@each_release_job
+def test_a_download_that_names_no_artifact_is_found(main, job_id):
+    del _step(main, job_id, A_DOWNLOAD)["with"]["name"]
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: {A_DOWNLOAD}: names no artifact",
+        f"{job_id}: no step downloads {ITS_ARTIFACT}",
+    ]
+
+
+@each_release_job
+@pytest.mark.parametrize(
+    "artifact",
+    ["accelerator-runtime-linux-riscv", "accelerator-runtime-*"],
+    ids=["unknown", "wildcard"],
+)
+def test_a_download_of_another_artifact_is_found(main, job_id, artifact):
+    _step(main, job_id, A_DOWNLOAD)["with"]["name"] = artifact
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: {A_DOWNLOAD}: {artifact} is no release platform's runtime",
+        f"{job_id}: no step downloads {ITS_ARTIFACT}",
+    ]
+
+
+@each_release_job
+def test_a_missing_download_is_found(main, job_id):
+    _remove(main, job_id, A_DOWNLOAD)
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: no step downloads {ITS_ARTIFACT}"
+    ]
+
+
+@each_release_job
+def test_a_platform_named_twice_is_found(main, job_id):
+    _insert_after(
+        main,
+        job_id,
+        A_DOWNLOAD,
+        dict(_step(main, job_id, A_DOWNLOAD)) | {"name": "Download again"},
+    )
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: Download again: an earlier step downloads {ITS_ARTIFACT}"
+    ]
+
+
+@each_release_job
+def test_a_download_to_another_path_is_found(main, job_id):
+    _step(main, job_id, A_DOWNLOAD)["with"]["path"] = "dist"
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: {A_DOWNLOAD}: its path is dist, not dist/release"
+    ]
+
+
+@each_release_job
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("if", "always()"), ("continue-on-error", True)],
+    ids=["if", "continue-on-error"],
+)
+def test_a_key_that_a_download_may_not_have_is_found(main, job_id, key, value):
+    _step(main, job_id, A_DOWNLOAD)[key] = value
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: {A_DOWNLOAD}: has the key {key}"
+    ]
+
+
+def test_a_runtime_that_is_not_uploaded_under_its_name_is_found(main):
+    upload = _step(main, "assemble-runtime", "Upload linux-arm64 runtime")
+    upload["with"]["name"] = "accelerator-runtime-linux-arm"
+
+    assert release_attestation_findings(main) == [
+        "assemble-runtime: Upload linux-arm64 runtime: "
+        "accelerator-runtime-linux-arm is no release platform's runtime",
+        f"assemble-runtime: no step uploads {ITS_ARTIFACT}",
+    ]
+
+
+def test_another_upload_beside_the_runtimes_gives_no_finding(main):
+    _steps(main, "assemble-runtime").append(
+        {
+            "name": "Upload the assembly log",
+            "uses": f"actions/upload-artifact@{'0' * 40}",
+            "with": {"name": "assembly-log", "path": "assembly.log"},
+        }
+    )
+
+    assert release_attestation_findings(main) == []
