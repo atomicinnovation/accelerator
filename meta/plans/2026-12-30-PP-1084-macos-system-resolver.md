@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
 tags: ["cli", "dns", "macos", "http", "reqwest", "clippy"]
 revision: "dcb34e72029ad2375aabfea02dd19611d5228846"
 repository: "accelerator"
-last_updated: "2026-12-30T02:41:20+00:00"
+last_updated: "2026-12-30T02:58:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,7 +56,7 @@ that depends on one.
 |---|---|---|
 | Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
 | Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup, and reading the rest of a message that has begun, are synchronous calls on the runtime thread, which neither the lookup bound nor a drop can interrupt. Apple's library limits the first wait to 60 s (`dnssd_clientstub.c:143`) and the second not at all | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. A daemon that stops in the middle of a message would still block a read, so to cover that too the reads move to the thread as well. |
-| Q4: what happens when one address family stays silent? | Once a family has an address, wait 2 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, and `Patience::grace`; the two Q4 tests expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; the two Q4 tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
+| Q4: what happens when one address family stays silent? | Once a family has an address, wait 2 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, `Patience::grace` and `the_grace_period_never_outlasts_the_bound`; Phase 3's test 6 and Phase 4's test 3 expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; those two tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
 
 ### Made in this plan
 
@@ -109,7 +109,7 @@ that depends on one.
    the daemon as gone (`dnssd_clientstub.c:1358-1379`).
 9. **Phases 4 and 5 share one pull request.** Every push to `main` publishes a
    prerelease, and Phase 5 proves two failure modes of the switch Phase 4 makes.
-   The other phases each have their own.
+   Phases 1, 2, 3 and 6 each have their own, and Phase 7 has none.
 10. **Everything but the FFI compiles on every target.** Waiting, ordering,
     `localhost` and errors are then tested and linted on Linux, which narrows
     the gap Q2's answer leaves.
@@ -157,6 +157,9 @@ that depends on one.
   - A name reached through a CNAME gives only address answers and negatives,
     although `kDNSServiceFlagsReturnIntermediates` is documented as reporting
     each CNAME step. The client library drops them.
+  - After `shutdown` on a waiting query's socket the wake-up comes, the first
+    `DNSServiceProcessResult` returns -65563 and every later one -65541, and
+    `poll` goes on reporting the socket.
   - A label over 63 characters or an empty label makes the start fail at once
     with -65540.
 - For a single-label name the daemon tries every search domain before it
@@ -211,7 +214,9 @@ hard cases, guard, close. Phase 6 needs only Phase 2, so it can go ahead if
 Phase 3 waits.
 
 "The pull request" means the one that carries the phase in question. AC13's
-evidence goes on the one for Phases 4 and 5, whenever it is run.
+evidence goes on the one for Phases 4 and 5, whenever it is run, and the rest of
+Phase 7's on the one for Phase 6. AC12, AC14 and AC15 are read against the
+combined diff of all of them.
 
 Rules for every phase:
 
@@ -223,11 +228,12 @@ Rules for every phase:
   name or a pull request. Use `fe80::1%en0` and `198.51.100.1`.
 - Tests call `no_proxy()` unless a proxy is the subject, and any wait that
   could hang has its own limit.
-- Tests that measure real time join the `real-time` group in
-  `cli/.config/nextest.toml`, with no retries, in the phase that adds them.
-  The same override ends a test after 60 s
+- Each phase adds its tests to two new overrides in `cli/.config/nextest.toml`
+  and leaves the existing ones alone. One covers every test that reaches the
+  system's DNS daemon and ends it after 60 s
   (`slow-timeout = { period = "30s", terminate-after = 2 }`), as a backstop for
-  a call that nothing in the process can interrupt.
+  a call that nothing in the process can interrupt. The other puts the tests
+  that measure real time in the `real-time` group, with no retries.
 - A phase ends with the bare `mise run` exiting 0 on a Mac, and with the pull
   request's CI green.
 
@@ -518,7 +524,8 @@ Dependencies: workspace `tokio`, and `libc` under
 `[target.'cfg(target_os = "macos")'.dependencies]`, and `tracing`.
 Dev-dependencies add tokio's `test-util` feature, which brings no package. The
 workspace's `tokio` requirement rises from `1` to the locked `1.53.3`, the first
-1.53 release with `register_with_interest`.
+1.53 release with `register_with_interest`. The comments on `tokio` and `libc`
+in `cli/Cargo.toml` each speak of two consumers; correct both here.
 
 #### 2. Gathering answers
 
@@ -653,15 +660,15 @@ What each part must get right:
 | `AsyncFd` must go before the service closes the socket | `AsyncFd` owns the `Query`: it deregisters first and drops its owner second. |
 | A false wake-up would block the runtime thread in `recv` | `read_answers` calls `poll` with a zero timeout before every `DNSServiceProcessResult`, and repeats the `poll` on `EINTR`. The socket stays blocking (decision 8). |
 | A daemon that goes away reports `POLLHUP`, perhaps without `POLLIN`, on every `poll`, while the wake-up for it comes once | Any reported event means "read", so the lookup fails at once and not at the bound. |
-| The drain must end, or it spins the runtime thread where neither the bound nor a drop can stop it | `read_answers` stops when `poll` reports no event, when `poll` fails, or at the first error from `DNSServiceProcessResult`. It records the error in the inbox and never reads that service again: Apple's library sleeps 1 s per call after 1,000 such reads. |
+| The drain must end, or it spins the runtime thread where neither the bound nor a drop can stop it | `read_answers` stops when `poll` reports no event, when `poll` fails, or at the first error from `DNSServiceProcessResult`. It records either error in the inbox and never reads that service again: Apple's library sleeps 1 s per call after 1,000 such reads. |
 | A failed start leaves no service to deallocate | `Query::start` builds a `Query` only on success, and frees the inbox itself on failure. |
 | Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. |
 | The future must be `Send` | `readable_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
 | No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
 | Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
-| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `gather` decides completeness by family. |
-| The callback's address can be null, for example when policy denies the lookup | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. |
+| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `take_batch` returns answers once the last one came with the flag clear, or as soon as a failure is recorded, so a family's later addresses are not cut off. `gather` decides completeness by family. An answer still held at the bound is lost, which needs a daemon that stops between two writes. |
+| The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
 Starting a lookup is synchronous, 1 ms to 4 ms in probes. **[PENDING Q3]**
@@ -706,7 +713,8 @@ thread, so that a hang fails the test:
     a waiting query's descriptor. `gather` fails within 1 s, with a bound far
     longer. Red without the stop at the first read error.
 21. `an_answer_read_before_a_failure_is_delivered_first`, by putting both in the
-    inbox. The failure follows without another wake-up.
+    inbox. The failure follows without another wake-up. An answer that came with
+    `kDNSServiceFlagsMoreComing` is held until the next one, or until a failure.
 22. `the_callback_translates_each_kind_of_answer`: call it directly with an
     inbox and a constructed `sockaddr`. The cases are an IPv4 address, a
     link-local IPv6 address with a scope id, an address without the add flag,
@@ -721,11 +729,11 @@ macOS only:
     bound and at most 1 s after it. `is_connect()` is true and `is_timeout()`
     false. Red with `io::ErrorKind::TimedOut`.
 24. `an_absent_name_is_reported_within_two_seconds` (AC6): a nonexistent
-    `.invalid` name fails.
+    `.invalid` name fails with `NoAddress`.
 25. `an_absent_family_is_reported_within_one_second` (AC6): `broadcasthost`
     answers. The limit is below the grace period, which would otherwise hide a
-    lost negative. 24 and 25 are each red without
-    `kDNSServiceFlagsReturnIntermediates`.
+    lost negative. 24 and 25 use the production patience, and each is red
+    without `kDNSServiceFlagsReturnIntermediates`.
 
 ### Success Criteria
 
@@ -807,7 +815,8 @@ In `cli/http-client/tests/`, through real clients:
 1. `the_lookup_matches_the_ci_runner` (AC2), every target. The expectation
    comes from `RUNNER_OS`. With neither `RUNNER_OS` nor `CI` set it skips and
    says why. With `CI` set and `RUNNER_OS` missing or unknown, it fails.
-   Red with the predicate inverted.
+   Red with the predicate inverted and `RUNNER_OS=macOS` set, since a
+   developer's Mac would otherwise skip it.
 2. `a_registered_local_name_is_reached` (AC1), macOS, blocking and async, with
    `RegisteredHost` on `127.0.0.1` and `::1` and a `MockHTTPServer`. Build the
    URL from the registered name and `address().port()`. Red on Phase 2's
@@ -828,8 +837,7 @@ red baseline there.
 - `cli/Cargo.toml:77-82`: hickory-dns is kept for musl, where `getaddrinfo`
   does not resolve in a static build. On macOS the `dns_sd` resolver replaces
   it per client, because hickory loses a link-local nameserver's zone and does
-  not follow split DNS. The comment on `tokio` in the same file names its
-  consumers, and gains this one.
+  not follow split DNS.
 - `cli/research-adapters/src/transport.rs:43-44`: the comment on `HttpTransport`
   says the client's resolver is bound to one runtime. That is now true of
   hickory only.
@@ -883,8 +891,9 @@ here is a fix that a failing test asks for.
 an unregistered `.local` name. `send` returns `Response::TimedOut` no earlier
 than 500 ms, and dropping the transport takes less than 1 s. `HttpTransport`
 offers no `no_proxy()`, so the test clears the proxy variables first and is the
-only one in its binary, as `page_transport_proxy.rs` is. **Red baseline**:
-`no_hickory_dns()` in the policy.
+only one in its binary. Edition 2021 lets it call `std::env::remove_var` without
+the `unsafe` block `page_transport_proxy.rs` has, which AC15 would forbid here.
+**Red baseline**: `no_hickory_dns()` in the policy.
 
 #### 2. The denied daemon (AC9)
 
@@ -893,9 +902,10 @@ per binary)
 
 The outer test runs its own binary again through Phase 1's `denied_the_daemon`
 with `--exact <name> --nocapture` and an environment flag, as
-`cli/config-adapters/tests/runner.rs:728` does. It limits the wait, reports the
-child's output on failure, and starts the child in its own process group, which
-it kills at the limit so that no `dns-sd` is left behind.
+`cli/config-adapters/tests/runner.rs:728` does. It limits the wait to
+20 s, below nextest's own limit, and reports the child's output on failure. It
+starts the child in its own process group and kills the group at the limit with
+`rustix`, which needs no `unsafe`, so that no `dns-sd` is left behind.
 
 Inside the sandbox, in order:
 
@@ -1006,7 +1016,9 @@ let client = reqwest::Client::builder()
 ```
 
 The text still matches the trust-roots scan. A second builder in the file is
-still rejected. The policy crate suppresses both lints for itself.
+still rejected. The policy crate suppresses both lints for itself with one
+attribute at the top of `cli/http-client/src/lib.rs`, away from the lines a
+rollback of Phase 4 would change.
 
 #### 4. Fixtures
 
@@ -1047,9 +1059,11 @@ and a raw client inside a `#[cfg(test)]` item.
 
 Two more tests:
 
-- `test_only_the_page_fetcher_suppresses_the_guard` scans every `src/` tree in
-  `cli/` for `disallowed_methods` and `disallowed_types`. Outside `http-client`
-  it finds `page_transport.rs` alone, and there only inside `#[expect]`.
+- `test_only_the_page_fetcher_suppresses_the_guard` scans every `src/` tree and
+  member manifest in `cli/` for `disallowed_methods`, `disallowed_types` and the
+  groups that hold them, `clippy::style` and `clippy::all`. Outside
+  `http-client` it finds `page_transport.rs` alone, and there only inside
+  `#[expect]`.
 - `test_every_ban_has_a_rejected_fixture` compares the paths in
   `cli/clippy.toml` with those clippy reported across the fixtures.
 
@@ -1100,7 +1114,8 @@ hand.
 1. Read the finished diff against AC12, AC14 and AC15.
 2. **[PENDING Q1]** Raise the follow-up item for the page fetcher through
    `/accelerator:create-work-item`.
-3. Run the bare `mise run` on a Mac and attach its closing output (AC18).
+3. Run the bare `mise run` on a Mac and attach its closing output (AC18) to the
+   pull request for Phase 6.
 
 ### Steps for the user: a Mac on a zoned-only network (AC13)
 
