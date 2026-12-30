@@ -5,7 +5,7 @@ title: "A Depth Argument for explore-pr Implementation Plan"
 date: "2026-12-30T02:49:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1087"
 parent: "work-item:PP-1087"
 derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-pr"]
