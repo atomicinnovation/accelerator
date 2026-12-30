@@ -80,3 +80,18 @@ fn a_directory_through_a_dotdot_in_a_missing_directory_is_refused() {
     assert!(removed.is_err());
     assert!(!scratch.dir().path("missing").exists());
 }
+
+#[test]
+fn appended_lines_follow_those_already_there_each_on_its_own_line() {
+    let scratch = Scratch::new();
+    scratch.write("log", "first\n");
+    let dir = scratch.dir();
+
+    dir.append_line("log", "second").expect("appended");
+    dir.append_line("log", "third").expect("appended");
+
+    assert_eq!(
+        scratch.read("log").as_deref(),
+        Some("first\nsecond\nthird\n")
+    );
+}

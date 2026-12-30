@@ -247,3 +247,37 @@ still see the reason each line names.
 - Original work item:
   `meta/work/PP-1120-concurrent-research-calls-join-lines-in-the-request-log.md`
 - Similar implementation: `cli/vcs-test-support/src/fixture_log.rs:92-107`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Append each log line and its newline in one write
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: lock the log around `writeln!`; wrap the file in a
+  buffered writer
+- **Why**: an append-mode write lands whole on a local filesystem, so one
+  write is enough and needs no lock.
+- **Cost**: one small allocation per line. A network filesystem may still
+  join lines.
+- **Enforced at**: `cli/research-adapters/src/scratch.rs` —
+  `log.write_all(format!("{line}\n").as_bytes())`
+- **Pinned by**:
+  `cli/research-adapters/src/scratch.rs::a_line_and_its_newline_go_out_in_one_write`
+
+### D2: Count the writes instead of racing processes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a test that starts several processes and reads the log
+- **Why**: a race passes or fails by luck. A recorded write shows the fault
+  every time.
+- **Cost**: a private function exists so that a test can pass its own writer.
+- **Enforced at**: `cli/research-adapters/src/scratch.rs` —
+  `fn write_whole_line(log: &mut impl Write, line: &str)`
+- **Pinned by**:
+  `cli/research-adapters/src/scratch.rs::a_line_and_its_newline_go_out_in_one_write`

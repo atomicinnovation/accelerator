@@ -5,7 +5,7 @@
 use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
-use std::io::Write as _;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -172,7 +172,7 @@ impl ScratchDir {
             .and_then(|()| {
                 OpenOptions::new().create(true).append(true).open(&path)
             })
-            .and_then(|mut log| writeln!(log, "{line}"))
+            .and_then(|mut log| write_whole_line(&mut log, line))
             .map_err(|error| {
                 format!("could not append to {}: {error}", path.display())
             })
@@ -198,5 +198,42 @@ impl ScratchDir {
 
     fn created(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.directory)
+    }
+}
+
+fn write_whole_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
+    log.write_all(format!("{line}\n").as_bytes())
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use std::io::Write;
+
+    use super::write_whole_line;
+
+    #[derive(Default)]
+    struct WriteRecorder {
+        writes: Vec<Vec<u8>>,
+    }
+
+    impl Write for WriteRecorder {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.writes.push(bytes.to_vec());
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_line_and_its_newline_go_out_in_one_write() {
+        let mut log = WriteRecorder::default();
+
+        write_whole_line(&mut log, "1798598059379").expect("written");
+
+        assert_eq!(log.writes, [b"1798598059379\n".to_vec()]);
     }
 }
