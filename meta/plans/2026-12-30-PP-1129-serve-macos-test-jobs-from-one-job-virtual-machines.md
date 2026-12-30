@@ -1333,3 +1333,32 @@ than 40 minutes, a restore-only cargo cache is added before stage 3.
   `meta/research/codebase/2026-12-30-PP-1129-macos-jobs-in-one-job-virtual-machines.md`
 - Similar work: `tasks/ci_experiment/` and its import test
   `tests/unit/tasks/ci_experiment/test_gate_closure.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Build the program's archive from a commit, not from the folder
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pack the files as they are in the workspace
+- **Why**: the sum that a reviewer compares must belong to reviewed text. A
+  file that an agent changed afterwards must not get in.
+- **Cost**: a change must be committed before it can be tried on the Mac.
+- **Enforced at**: `tasks/mac_vm/program_archive.py` — `latest(::@- & files(`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_program_archive.py::test_the_sources_are_those_of_the_last_commit_of_the_program`
+
+### D2: Give Tart one list of blocked targets
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one `--net-softnet-block` switch per rule, as the plan said
+- **Why**: Tart 2.43.0 declares this switch as a single text value
+  (`Run.swift`). It does not collect repeated switches, so all rules but one
+  would be lost.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/network_rules.py` — `return (_FILTER, _BLOCK + ",".join(blocks))`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_network_rules.py::test_a_second_list_is_refused_because_it_would_replace_the_first`
