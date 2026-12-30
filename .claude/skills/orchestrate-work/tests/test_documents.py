@@ -209,3 +209,19 @@ def test_the_questions_file_entry_leaves_the_protocol_to_its_definition():
 
     assert "decision protocol" in entry
     assert "trade-off" not in entry
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (COORDINATOR, "## 7. Rules for the whole run"),
+        (BRIEFS, "Every brief ends with:"),
+        (STEP_SKILL, "## Rules"),
+    ],
+    ids=["coordinator", "briefs", "step"],
+)
+def test_no_agent_in_a_run_may_edit_a_work_item_by_hand(document, start):
+    rules = passage(document, start, NEXT_HEADING)
+
+    assert "only through the accelerator work-item skills" in rules
+    assert "never edit a work item's file by hand" in rules

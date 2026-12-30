@@ -111,10 +111,12 @@ is, name the follow-up in the step report, and return `done`.
 **W10 Validate.** If the report finds a gap, fix it when the fix is within
 the plan and the policy, then validate again; otherwise pass it back.
 
-**W11 Close criteria.** Tick the criteria the validation shows met. Status
-`done` only when every criterion is met; otherwise leave the status and
-list the unmet criteria in the step report and, unless a follow-up item verifies
-them all, `needs-user`.
+**W11 Close criteria.** Tick the criteria the validation shows met. No work-item
+skill ticks a criterion yet. Until one does, change `[ ]` to `[x]` by hand, and
+nothing else: this is the one exception to the rule that only the work-item
+skills change an item. Status `done` only when every criterion is met; otherwise
+leave the status and list the unmet criteria in the step report and, unless a
+follow-up item verifies them all, `needs-user`.
 
 **W13 Sync.** Only when a tracker integration is configured. A conflict
 the sync cannot resolve is passed back.

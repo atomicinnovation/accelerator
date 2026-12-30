@@ -47,6 +47,9 @@ waits` what it waits for.
 Every brief ends with:
 
 ```
+Create, change, refine, split, sync or close a work item only through the
+accelerator work-item skills. Never edit a work item's file by hand, except
+where advance-work-item's reference/steps.md names an exception.
 End with the result block and nothing else:
 item: <key>   step: <step>   outcome: done | blocked | needs-user | failed
 wrote: <paths>

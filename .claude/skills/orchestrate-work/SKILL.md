@@ -306,6 +306,9 @@ journal entries to the journal PR (`journal-pr.md`).
 Put these in every brief's authority block or attribution line; obey them
 yourself.
 
+- Create, change, refine, split, sync or close a work item only through the
+  accelerator work-item skills. Never edit a work item's file by hand, except
+  where `steps.md` names an exception.
 - Never take an action on the hard-limits list. Never approve, release or
   deploy unless the user allowed it.
 - Push only an item's own branch, by name. Never push to the default

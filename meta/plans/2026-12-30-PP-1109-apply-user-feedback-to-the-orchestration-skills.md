@@ -1983,3 +1983,38 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the item to defer is held a few writes later; its journal entry
   covers the gap.
 - **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `through another, with the reason `unstacking`. Last the items to defer, with`
+
+### D39: State the work-item rule in every brief, not only in the skills
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: state it once, in the coordinator's rules
+- **Why**: a subagent sees neither the coordinator's rules nor, for a diagnosis
+  or a wait check, any skill of the run. The common ending is the only text
+  that every brief carries.
+- **Cost**: three statements of one rule to keep the same.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `accelerator work-item skills. Never edit a work item's file by hand, except`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `accelerator work-item skills. Never edit a work item's file by hand, except`
+  - `.claude/skills/advance-work-item/SKILL.md` — `accelerator work-item skills. Never edit a work item's file by hand, except`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_no_agent_in_a_run_may_edit_a_work_item_by_hand`
+
+### D40: Forbid the edit of a work item's file wherever it is
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name the folder `meta/work/`, as the plan's wording does
+- **Why**: the folder is configurable, and a split-off item's file waits in the
+  run directory, where the rule must hold too.
+- **Cost**: the rule needs a note that a copy or a move is not an edit.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/glossary.md` — `of them, wherever its file is. To copy or move the file unchanged is not an`
+
+### D41: Let the closing step tick criteria by hand, and nothing else
+
+- **Decided in**: plan, `[PENDING Q1]`
+- **Status**: active
+- **Alternatives**: leave the criteria unticked until a skill can tick them
+- **Why**: no work-item skill ticks a criterion yet, and the step would have no
+  way to do its work.
+- **Cost**: one exception to the rule, which all its statements must allow for.
+- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `nothing else: this is the one exception to the rule that only the work-item`

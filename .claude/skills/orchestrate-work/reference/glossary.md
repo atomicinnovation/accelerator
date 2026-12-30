@@ -85,6 +85,11 @@ written; do not coin a synonym.
 - **Added item** — an item the run added with the user's agreement: created
   when the scope was resolved, split off at `W2`, or found on the way. Its
   record holds `added: true`.
+- **Work-item skills** — the accelerator skills that create or change a work
+  item, such as `/create-work-item`, `/refine-work-item`, `/update-work-item`
+  and `/sync-work-items`. Every change to a work item in a run goes through one
+  of them, wherever its file is. To copy or move the file unchanged is not an
+  edit.
 - **Draft ID** — a work-item ID that starts `draft-`, provisional until the
   tracker confirms the item. It exists only when `work.id_pattern` is
   `{tracker}` and a tracker integration is configured. The item's `status`

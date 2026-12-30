@@ -232,6 +232,10 @@ next: <the next step or none>
 ## Rules
 
 - One step. Never start the next step, even when it looks small.
+- Create, change, refine, split, sync or close a work item only through the
+  accelerator work-item skills. Never edit a work item's file by hand, except
+  where `{skill dir}/reference/steps.md` names an exception. To copy or move the
+  file of a split-off item unchanged is not an edit.
 - Never take an action on the hard-limits list; never push to the default
   branch; push only the item's own branch, by name; never force-push a
   shared branch.
