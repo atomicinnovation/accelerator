@@ -1,3 +1,4 @@
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -6,7 +7,12 @@ from invoke import Context, task
 
 from tasks import github
 from tasks.shared.hashing import compute_sha256
-from tasks.shared.paths import RELEASE_STAGING, cli_binary_path
+from tasks.shared.paths import (
+    RELEASE_MANIFEST,
+    RELEASE_STAGING,
+    TREE_ARTEFACTS,
+    cli_binary_path,
+)
 from tasks.shared.targets import TARGETS
 
 SUBJECT_CHECKSUMS_OUTPUT = "subject-checksums"
@@ -20,6 +26,7 @@ class StagedRelease:
     published: tuple[Path, ...]
     verify_programs: frozenset[Path]
     staging: Path
+    manifest: Path
 
     @classmethod
     def in_checkout(cls) -> StagedRelease:
@@ -30,12 +37,14 @@ class StagedRelease:
                 for _triple, platform in TARGETS
             ),
             staging=RELEASE_STAGING,
+            manifest=RELEASE_MANIFEST,
         )
 
     def require_exactly_the_published_files(self) -> None:
         refusals = [
             *self._unexpected_entries(),
             *self._unusable_published_files(),
+            *self._runtime_archives_the_manifest_omits(),
         ]
         if refusals:
             raise UnexpectedReleaseFilesError(
@@ -62,6 +71,16 @@ class StagedRelease:
             else f"{path}: missing"
             for path in self.published
             if not _is_regular_file(path)
+        ]
+
+    def _runtime_archives_the_manifest_omits(self) -> list[str]:
+        if not _is_regular_file(self.manifest):
+            return []
+        listed = json.loads(self.manifest.read_text()).get("artifacts", {})
+        return [
+            f"{self.manifest}: lists no {name} runtime archives"
+            for name in TREE_ARTEFACTS
+            if name not in listed
         ]
 
 

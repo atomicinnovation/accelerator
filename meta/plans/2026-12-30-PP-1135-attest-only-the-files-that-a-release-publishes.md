@@ -658,3 +658,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_attestation.py::test_a_verify_program_is_not_attested`
   - `tests/unit/tasks/test_attestation.py::test_a_link_with_the_name_of_a_verify_program_is_refused`
+
+### D5: Require the signed manifest to list every runtime archive
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the manifest, and expect only the archives it lists
+- **Why**: the upload leaves out what the manifest does not list, so archives
+  would be attested that no release contains.
+- **Cost**: a release cut without runtime archives can never pass this check.
+- **Enforced at**: `tasks/attestation.py` —
+  `def _runtime_archives_the_manifest_omits(self) -> list[str]:`
+- **Pinned by**: `tests/unit/tasks/test_attestation.py::test_a_manifest_that_omits_one_runtime_is_refused_by_its_name`

@@ -54,14 +54,24 @@ class Checkout:
         ):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"{path.name} of the {cut} cut")
-        self.manifest.write_text(
-            json.dumps({"cut": cut, "artifacts": dict.fromkeys(TREE_ARTEFACTS)})
-        )
+        self.write_manifest(cut=cut, artifacts=dict.fromkeys(TREE_ARTEFACTS))
+
+    def write_manifest(self, **document: object) -> None:
+        self.manifest.write_text(json.dumps(document))
 
     def checksums_handed_over(self) -> list[Path]:
         return [
             Path(line.removeprefix("subject-checksums="))
             for line in self.step_output.read_text().splitlines()
+        ]
+
+    def runtime_archives(self) -> list[Path]:
+        return [
+            path
+            for path in self.published
+            if path.name.startswith(
+                tuple(f"accelerator-{name}-" for name in TREE_ARTEFACTS)
+            )
         ]
 
 
@@ -78,6 +88,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
                 _moved(path, root) for path in release.verify_programs
             ),
             staging=_moved(release.staging, root),
+            manifest=_moved(release.manifest, root),
         )
 
     monkeypatch.setattr(StagedRelease, "in_checkout", in_moved_checkout)
@@ -240,6 +251,7 @@ def test_the_checkout_holds_the_uploads_files_and_the_four_verify_programs():
 
     assert release.published == tuple(github.published_files())
     assert release.staging == REPO_ROOT / _STAGING
+    assert release.manifest == REPO_ROOT / _STAGING / "manifest.json"
     assert release.verify_programs == {
         REPO_ROOT / _STAGING / name for name in _VERIFY_PROGRAMS
     }
@@ -288,3 +300,42 @@ def test_a_refusal_names_every_path_that_is_wrong(checkout):
 
     for path in (*extras, missing):
         assert f"\n{path}: " in refusal
+
+
+def test_a_manifest_that_lists_no_runtime_archives_is_refused(checkout):
+    checkout.write_manifest(binaries={})
+
+    assert _refusal() == (
+        "refusing to attest this release:\n"
+        f"{checkout.manifest}: lists no driver runtime archives\n"
+        f"{checkout.manifest}: lists no browser runtime archives"
+    )
+
+
+@pytest.mark.parametrize(
+    ("listed", "omitted"), [("driver", "browser"), ("browser", "driver")]
+)
+def test_a_manifest_that_omits_one_runtime_is_refused_by_its_name(
+    checkout, listed: str, omitted: str
+):
+    checkout.write_manifest(artifacts={listed: {}})
+
+    assert _refusal() == (
+        "refusing to attest this release:\n"
+        f"{checkout.manifest}: lists no {omitted} runtime archives"
+    )
+
+
+def test_absent_runtime_archives_are_named_though_the_manifest_lists_none(
+    checkout,
+):
+    checkout.write_manifest(binaries={})
+    archives = checkout.runtime_archives()
+    for archive in archives:
+        archive.unlink()
+
+    refusal = _refusal()
+
+    assert len(archives) == 32
+    for archive in archives:
+        assert f"\n{archive}: missing" in refusal
