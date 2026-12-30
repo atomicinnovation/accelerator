@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
 revision: "aeed79375b76f25dbe17f9ff0a6543466dcc6739"
 repository: "accelerator"
-last_updated: "2026-12-30T01:34:31+00:00"
+last_updated: "2026-12-30T02:06:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,7 +33,7 @@ attaches unarchived, and the 4 `accelerator-verify` shims.
 | Phase | Delivers | State |
 |---|---|---|
 | 1 | The CLI cross-compile names each binary it scans | done |
-| 2 | The server cross-compile scans too; documents updated | ready |
+| 2 | The server cross-compile scans too; documents updated | done |
 | 3 | A unit test holds the scanned set to the attached set | **pending the user's decision on Q3** |
 | 4 | Full local gate, then the check after merge | after 1 and 2, and 3 if it is approved |
 
@@ -580,25 +580,25 @@ entry fails until the README names the helper.
 
 #### Automated Verification:
 
-- [ ] The naming and marked-server tests were seen to fail for the reasons
+- [x] The naming and marked-server tests were seen to fail for the reasons
       given above before the loop changed.
-- [ ] `mise run test:unit:tasks --filter 'test_build or registration_docs'`
+- [x] `mise run test:unit:tasks --filter 'test_build or registration_docs'`
       passes.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] With `accelerator-visualiser` added for a moment to
+- [x] `mise run build-system:check` exits 0.
+- [x] With `accelerator-visualiser` added for a moment to
       `_CLI_RELEASE_BINARIES`,
       `test_the_cross_compiles_stage_no_binary_twice` fails. Restore it.
-- [ ] With `_assert_no_e2e_insecure(src)` removed for a moment from the
+- [x] With `_assert_no_e2e_insecure(src)` removed for a moment from the
       server loop, the bypass test fails. Restore it.
-- [ ] `grep -rlI TEST_LOOPBACK_MARKER cli --exclude-dir=target
+- [x] `grep -rlI TEST_LOOPBACK_MARKER cli --exclude-dir=target
       --exclude-dir=node_modules` lists only `cli/launcher/src/main.rs` and
       `cli/test-loopback-seam/src/lib.rs`, neither of which the server
       builds in.
-- [ ] `grep -n "scan of every shipped artefact" RELEASING.md` finds nothing.
+- [x] `grep -n "scan of every shipped artefact" RELEASING.md` finds nothing.
 
 #### Manual Verification:
 
-- [ ] A reader of the two documents can tell which binaries are scanned,
+- [x] A reader of the two documents can tell which binaries are scanned,
       which are not, and why the server is scanned in its own task.
 
 ---
