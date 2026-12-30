@@ -669,7 +669,7 @@ only have come from the argument.
 
 - [x] `uv run pytest .claude/skills/explore-pr/tests` and
   `uv run pytest .claude/skills/land-pr/tests` pass
-- [ ] The bare `mise run` exits 0, after the last change to any file
+- [x] The bare `mise run` exits 0, after the last change to any file
 
 #### Manual Verification:
 
@@ -710,7 +710,7 @@ report.
 
 #### Automated Verification:
 
-- [ ] None beyond Phase 3. If a run leads to a change in wording, the test
+- [x] None beyond Phase 3. If a run leads to a change in wording, the test
   suites and the bare `mise run` pass again
 
 #### Manual Verification:
