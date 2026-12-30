@@ -3285,11 +3285,11 @@ bare `mise run`, cannot finish. There is no non-atomic fallback: the
 build fails closed rather than let a reader see `dist/` partly written.
 
 `test:integration:design-automation` needs the vendored Playwright driver and
-Chromium trees pinned in `pins.toml`. On a cold
-`cli/target/design-automation-cache/`, after a fresh clone, a `cargo clean` or
-a pin bump, the lane downloads them (~325 MB) from the artefact host, so
-`test:integration` and the bare `mise run` need the network that first time.
-CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
+Chromium pinned in `pins.toml`. After a fresh clone, a `cargo clean` or a pin
+bump, the lane downloads them, about 140 MB to 170 MB, so `test:integration`
+and the bare `mise run` need the network that first time. A pin that no release
+has needs more servers and tools; see
+[The runtime the lane tests](#the-runtime-the-lane-tests).
 
 ### The design-automation unit lane
 
@@ -3382,6 +3382,52 @@ complete (see above); the suites run on a cold browser`; the lane still runs
 the suites, and only they decide it. After that notice, each suite's first
 browser test may make the runner's first launch itself, and fails in
 `cold-start` if that outlasts the bound.
+
+#### The runtime the lane tests
+
+The lane takes its driver and browser from the first of these that has them,
+and prints which one it was, `design-automation: runtime from …`:
+
+1. The folders in `ACCELERATOR_TREE_DRIVER` and `ACCELERATOR_TREE_BROWSER`, if
+   both are set and exist. The lane prints nothing about these.
+2. Archives that an earlier run built and kept in
+   `cli/target/design-automation-archives`, if both equal their digests in
+   `pins.toml`. The lane compares them at every run.
+3. The launcher, which downloads them from the release with this tree's version
+   and keeps them in `cli/target/design-automation-cache`.
+4. Its own build, only when the launcher answers `digest-mismatch`, which is
+   its answer to a pin that no release has yet. The lane then builds both
+   archives for its own platform with the code the release uses, refuses them
+   unless both equal their pins, and keeps them for the next run.
+
+Anything else fails the lane: another answer of the launcher, a publisher's
+signature that does not verify, or a digest that differs. The lane never skips.
+
+A build needs `gpg`, which `mise` does not install, and `cosign`, which it does.
+It needs nodejs.org, the npm registry, Sigstore and Playwright's download
+server, and about 1 GB of disk in `cli/target` while it runs. It takes about a
+minute on a developer's machine, and two to five on a hosted runner. The
+launcher also answers `digest-mismatch` for a damaged download of a good
+release, so read its text, which the lane prints, before a build surprises you.
+
+A digest that differs means that the pin is wrong, or that the build is not
+reproducible on this machine. Do not copy the built digest into `pins.toml` to
+make the lane pass; follow "Refreshing the anchors" in `RELEASING.md`.
+
+Every daemon the lane starts, the warm-up's included, runs on the `node` in the
+driver, never on the test runner's Node from `mise.toml`. The first `ping` test
+compares that Node's version with `node.version` in `pins.toml`.
+
+CI keeps both folders in one `actions/cache` entry keyed on `pins.toml`. A pull
+request has no macOS integration job (see
+[Test jobs and their systems](#test-jobs-and-their-systems)), so a new macOS pin
+is first built in CI on `main`. Before the merge of a pin change, run the lane
+on a Mac.
+
+To make the lane ask the launcher again, delete
+`cli/target/design-automation-archives`. A run that was killed can leave a
+`cli/target/design-automation-work-*` folder, which is safe to delete when no
+lane is running.
 
 ### Opt-in research lanes
 

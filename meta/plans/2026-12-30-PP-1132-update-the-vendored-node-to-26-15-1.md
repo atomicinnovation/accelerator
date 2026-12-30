@@ -1000,3 +1000,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   `if refusal.cause != _DIGEST_MISMATCH:`
 - **Pinned by**:
   `tests/unit/tasks/test_design_automation_built_archives.py::test_any_other_refusal_fails_the_lane_and_builds_nothing`
+
+### D6: Keep the cache's name, and add the archives' folder to its paths
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - give the cache a new name
+  - keep the archives in a cache of their own
+- **Why**: GitHub also compares the list of paths, so an entry without the
+  archives no longer matches. A second cache would need a second step for the
+  same life cycle.
+- **Cost**: each system and scope starts cold once after this change.
+- **Enforced at**: `.github/workflows/main.yml` —
+  `cli/target/design-automation-archives`
+- **Pinned by**:
+  `tests/unit/tasks/test_workflows.py::test_the_integration_job_restores_the_runtime_trees_before_the_tests`

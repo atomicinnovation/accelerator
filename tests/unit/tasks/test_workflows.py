@@ -755,7 +755,10 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     cache = job["steps"][_step_index(job, _RUNTIME_TREE_CACHE)]
 
     assert _step_action(cache) == "actions/cache"
-    assert cache["with"]["path"] == "cli/target/design-automation-cache"
+    assert cache["with"]["path"].split() == [
+        "cli/target/design-automation-cache",
+        "cli/target/design-automation-archives",
+    ]
     assert "hashFiles('pins.toml')" in cache["with"]["key"]
     assert "runner.os" in cache["with"]["key"]
     assert _step_index(job, _RUNTIME_TREE_CACHE) < _step_index(
