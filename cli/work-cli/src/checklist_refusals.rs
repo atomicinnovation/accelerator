@@ -29,57 +29,46 @@ use crate::checklists::unreadable_document;
 use crate::exit_codes;
 use crate::refusal::Refusal;
 
-/// A work item as it was read, before any change.
-#[derive(Clone, Copy)]
-pub struct ReadWorkItem<'a> {
-    pub path: &'a Path,
-    pub document: &'a str,
-}
-
 /// `follow_up` is the other work item of a change that has one.
 pub fn checklist_refusal(
     refusal: &ChecklistRefusal,
-    source: ReadWorkItem<'_>,
-    follow_up: Option<ReadWorkItem<'_>>,
+    source: &Path,
+    follow_up: Option<&Path>,
 ) -> Refusal {
     let in_role = |role: &WorkItemRole| match role {
         WorkItemRole::Source => source,
         WorkItemRole::FollowUp => follow_up.unwrap_or(source),
     };
-    let path = source.path.display();
+    let path = source.display();
     match refusal {
         ChecklistRefusal::Unreadable { work_item, problem } => {
-            unreadable_document(in_role(work_item).path, *problem)
+            unreadable_document(in_role(work_item), *problem)
         }
         ChecklistRefusal::SectionNotFound {
             work_item: WorkItemRole::Source,
             reference,
             known,
-        } => section_not_found(&reference.to_string(), source.path, known),
+        } => section_not_found(&reference.to_string(), source, known),
         ChecklistRefusal::SectionNotFound {
             work_item: WorkItemRole::FollowUp,
             reference,
             known,
         } => target_not_found(
             &reference.to_string(),
-            in_role(&WorkItemRole::FollowUp).path,
+            in_role(&WorkItemRole::FollowUp),
             &indented(known),
         ),
         ChecklistRefusal::SectionAmbiguous {
             work_item,
             reference,
             candidates,
-        } => {
-            let ReadWorkItem { path, document } = in_role(work_item);
-            section_ambiguous(
-                &reference.to_string(),
-                path,
-                document,
-                candidates,
-            )
-        }
+        } => section_ambiguous(
+            &reference.to_string(),
+            in_role(work_item),
+            candidates,
+        ),
         ChecklistRefusal::NotFound { reference } => {
-            item_not_found(reference, source.path)
+            item_not_found(reference, source)
         }
         ChecklistRefusal::Ambiguous {
             matching,
@@ -91,12 +80,12 @@ pub fn checklist_refusal(
             indented(candidates.iter().map(described))
         )),
         ChecklistRefusal::Changed { previewed, now } => {
-            changed(previewed, now.as_deref(), source.path)
+            changed(previewed, now.as_deref(), source)
         }
         ChecklistRefusal::NotAtItsNumber {
             previewed,
             candidates,
-        } => not_at_its_number(previewed, candidates, source.path),
+        } => not_at_its_number(previewed, candidates, source),
         ChecklistRefusal::TickedAndUnticked { item } => failed(&format!(
             "E_CHECKLIST_ITEM_CONFLICT: the request both ticks and unticks \
              item \"{}\" of {path}. Drop one of the two.",
@@ -123,17 +112,15 @@ pub fn checklist_refusal(
                 placed(first),
                 placed(second),
                 first.text,
-                in_role(&WorkItemRole::FollowUp).path.display()
+                in_role(&WorkItemRole::FollowUp).display()
             ))
         }
-        ChecklistRefusal::AlreadyHeld { items } => already_held(
-            items,
-            source.path,
-            in_role(&WorkItemRole::FollowUp).path,
-        ),
+        ChecklistRefusal::AlreadyHeld { items } => {
+            already_held(items, source, in_role(&WorkItemRole::FollowUp))
+        }
         ChecklistRefusal::Misplaced { work_item, part } => {
-            misplaced(in_role(work_item).path, part.as_ref(), |holder| {
-                in_role(holder).path
+            misplaced(in_role(work_item), part.as_ref(), |holder| {
+                in_role(holder)
             })
         }
     }
@@ -581,14 +568,10 @@ mod tests {
     const FOLLOW_UP: &str = "drafts/later.md";
 
     fn refused(refusal: &ChecklistRefusal) -> Refusal {
-        let read = |path, document| ReadWorkItem {
-            path: Path::new(path),
-            document,
-        };
         checklist_refusal(
             refusal,
-            read(SOURCE, "# One\n\n# Two\n"),
-            Some(read(FOLLOW_UP, "\n\n\n# One\n\n# Two\n")),
+            Path::new(SOURCE),
+            Some(Path::new(FOLLOW_UP)),
         )
     }
 
@@ -733,18 +716,18 @@ mod tests {
     }
 
     #[test]
-    fn an_ambiguous_section_counts_its_lines_in_the_work_item_it_is_of() {
-        for (work_item, path, starts, lines) in [
-            (WorkItemRole::Source, SOURCE, [0, 7], [1, 3]),
-            (WorkItemRole::FollowUp, FOLLOW_UP, [3, 10], [4, 6]),
+    fn an_ambiguous_section_names_the_work_item_it_is_of() {
+        for (work_item, path) in [
+            (WorkItemRole::Source, SOURCE),
+            (WorkItemRole::FollowUp, FOLLOW_UP),
         ] {
             let candidates =
-                [("one/speed", starts[0]), ("two/speed", starts[1])].map(
-                    |(full, starts_at)| SectionCandidate {
+                [("one/speed", 1), ("two/speed", 3)].map(|(full, line)| {
+                    SectionCandidate {
                         reference: reference(full),
-                        starts_at,
-                    },
-                );
+                        line,
+                    }
+                });
 
             assert_refusal(
                 &ChecklistRefusal::SectionAmbiguous {
@@ -755,9 +738,8 @@ mod tests {
                 exit_codes::ERROR,
                 &format!(
                     "Error: E_SECTION_AMBIGUOUS: 'speed' fits several \
-                     sections of {path}:\n    one/speed (line {})\
-                     \n    two/speed (line {})\nUse one of these references.",
-                    lines[0], lines[1]
+                     sections of {path}:\n    one/speed (line 1)\
+                     \n    two/speed (line 3)\nUse one of these references."
                 ),
             );
         }

@@ -404,6 +404,21 @@ fn the_sections_leave_out_nothing_from_the_first_heading_on(
 }
 
 #[test]
+fn a_section_has_the_line_of_the_file_that_it_starts_on(
+) -> Result<(), TestError> {
+    let document = "---\nid: 1\n---\n- [ ] a\n\n# One\n\nTwo\n---\n- b\n";
+    for document in [document.to_owned(), document.replace('\n', "\r\n")] {
+        let lines: Vec<_> = sections_of(&document)?
+            .iter()
+            .map(|section| section.line)
+            .collect();
+
+        assert_eq!(lines, [4, 6, 8]);
+    }
+    Ok(())
+}
+
+#[test]
 fn every_section_of_one_name_is_read() -> Result<(), TestError> {
     assert_outline(
         "## Same\n\n- one\n\n## Same\n\n- two\n",

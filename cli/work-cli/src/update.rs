@@ -58,7 +58,6 @@ use crate::checklist_refusals::follow_up_unreadable;
 use crate::checklist_refusals::item_is_link;
 use crate::checklist_refusals::move_failure;
 use crate::checklist_refusals::request_refusal;
-use crate::checklist_refusals::ReadWorkItem;
 use crate::checklist_request;
 use crate::checklist_request::RequestedChange;
 use crate::cli::UpdateArgs;
@@ -539,17 +538,7 @@ fn move_to_follow_up(
     };
     let after =
         move_items(&before, request, &MarkdownSections).map_err(|refusal| {
-            checklist_refusal(
-                &refusal,
-                ReadWorkItem {
-                    path: source,
-                    document: &before.source,
-                },
-                Some(ReadWorkItem {
-                    path: follow_up,
-                    document: &before.follow_up,
-                }),
-            )
+            checklist_refusal(&refusal, source, Some(follow_up))
         })?;
     let source_after = fields.over(after.source)?;
     write_move(
@@ -609,13 +598,7 @@ fn change_in_place(
     let content = read(path)?;
     let fields = EditedFields::of(&content, args)?;
     let edited = change_checklists(&content, request, &MarkdownSections)
-        .map_err(|refusal| {
-            let source = ReadWorkItem {
-                path,
-                document: &content,
-            };
-            checklist_refusal(&refusal, source, None)
-        })?;
+        .map_err(|refusal| checklist_refusal(&refusal, path, None))?;
     let changed = fields.over(edited)?;
     if changed != content {
         write(path, &changed)?;

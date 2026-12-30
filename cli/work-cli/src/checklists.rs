@@ -34,7 +34,7 @@ pub fn list(path: &Path, reference: Option<&str>) -> Result<String, Refusal> {
     let listed: Vec<usize> = match reference {
         Some(reference) => {
             let index = find(&sections, reference).map_err(|problem| {
-                section_refusal(&problem, reference, path, &document)
+                section_refusal(&problem, reference, path)
             })?;
             vec![index]
         }
@@ -91,14 +91,13 @@ fn section_refusal(
     problem: &SectionProblem,
     reference: &str,
     item: &Path,
-    document: &str,
 ) -> Refusal {
     match problem {
         SectionProblem::NotFound { known } => {
             section_not_found(reference, item, known)
         }
         SectionProblem::Ambiguous { candidates } => {
-            section_ambiguous(reference, item, document, candidates)
+            section_ambiguous(reference, item, candidates)
         }
     }
 }
@@ -122,16 +121,13 @@ pub fn section_not_found(
     ))
 }
 
-/// `document` is the text of `item`, in which the lines are counted.
 pub fn section_ambiguous(
     reference: &str,
     item: &Path,
-    document: &str,
     candidates: &[SectionCandidate],
 ) -> Refusal {
     let lines = candidates.iter().map(|candidate| {
-        let line = line_at(document, candidate.starts_at);
-        format!("{} (line {line})", candidate.reference)
+        format!("{} (line {})", candidate.reference, candidate.line)
     });
     failed(&format!(
         "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n{}",
@@ -148,10 +144,6 @@ pub fn indented<Line: ToString>(
         .into_iter()
         .flat_map(|line| ["\n    ".to_owned(), line.to_string()])
         .collect()
-}
-
-fn line_at(document: &str, offset: usize) -> usize {
-    document[..offset].matches('\n').count() + 1
 }
 
 fn remedy_for(candidates: &[SectionCandidate]) -> &'static str {

@@ -59,6 +59,8 @@ pub struct HeadedSection {
     /// From the outermost to its own.
     pub headings: Vec<String>,
     pub span: Range<usize>,
+    /// The number of its first line in the file.
+    pub line: usize,
     pub items: Vec<ChecklistItem>,
     /// Whether any list of the section holds a box, nested lists included.
     pub holds_a_box: bool,
@@ -133,7 +135,7 @@ impl FromStr for SectionReference {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionCandidate {
     pub reference: SectionReference,
-    pub starts_at: usize,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -219,7 +221,7 @@ impl Sections {
                 reference.is_end_of(&full).then(|| {
                     let candidate = SectionCandidate {
                         reference: full,
-                        starts_at: section.span.start,
+                        line: section.line,
                     };
                     (index, candidate)
                 })
@@ -259,15 +261,16 @@ mod tests {
             paths
                 .iter()
                 .enumerate()
-                .map(|(index, path)| section(path, index * 10))
+                .map(|(index, path)| section(path, index + 1))
                 .collect(),
         )
     }
 
-    fn section(path: &[&str], starts_at: usize) -> HeadedSection {
+    fn section(path: &[&str], line: usize) -> HeadedSection {
         HeadedSection {
             headings: path.iter().map(|text| (*text).to_owned()).collect(),
-            span: starts_at..starts_at + 10,
+            span: 0..0,
+            line,
             items: Vec::new(),
             holds_a_box: true,
         }
@@ -307,12 +310,12 @@ mod tests {
         ))
     }
 
-    fn candidate(reference: &str, starts_at: usize) -> SectionCandidate {
+    fn candidate(reference: &str, line: usize) -> SectionCandidate {
         SectionCandidate {
             reference: SectionReference(
                 reference.split('/').map(str::to_owned).collect(),
             ),
-            starts_at,
+            line,
         }
     }
 
@@ -442,8 +445,8 @@ mod tests {
             find(&sections(paths), "title/parity"),
             Err(SectionProblem::Ambiguous {
                 candidates: vec![
-                    candidate("title/parity", 0),
-                    candidate("title/parity", 10),
+                    candidate("title/parity", 1),
+                    candidate("title/parity", 2),
                 ]
             })
         );
@@ -458,8 +461,8 @@ mod tests {
             find(&sections(paths), "parity"),
             Err(SectionProblem::Ambiguous {
                 candidates: vec![
-                    candidate("parity", 0),
-                    candidate("release/parity", 10),
+                    candidate("parity", 1),
+                    candidate("release/parity", 2),
                 ]
             })
         );

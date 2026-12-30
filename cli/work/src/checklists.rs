@@ -541,7 +541,7 @@ impl EditedDocument {
                 let name = before.reference_of(index).map_or_else(
                     || SectionName::Unreferenced {
                         heading: section.headings.last().cloned(),
-                        line: line_at(document, section.span.start),
+                        line: section.line,
                     },
                     SectionName::Reference,
                 );
@@ -873,10 +873,6 @@ fn changed_heading(
     })
 }
 
-fn line_at(document: &str, offset: usize) -> usize {
-    document[..offset].matches('\n').count() + 1
-}
-
 const fn is_blank(line: &str) -> bool {
     line.trim_ascii().is_empty()
 }
@@ -916,12 +912,13 @@ Outro
             let mut sections = vec![HeadedSection {
                 headings: Vec::new(),
                 span: 0..0,
+                line: 1,
                 items: Vec::new(),
                 holds_a_box: false,
             }];
             let mut above: Vec<(usize, String)> = Vec::new();
             let mut start = 0;
-            for line in document.split_inclusive('\n') {
+            for (index, line) in document.split_inclusive('\n').enumerate() {
                 let end = start + line.len();
                 let level = line.chars().take_while(|at| *at == '#').count();
                 if level > 0 {
@@ -933,6 +930,7 @@ Outro
                             .map(|(_, text)| text.clone())
                             .collect(),
                         span: start..end,
+                        line: index + 1,
                         items: Vec::new(),
                         holds_a_box: false,
                     });
@@ -1502,11 +1500,11 @@ Outro
                 candidates: vec![
                     SectionCandidate {
                         reference: section("one/speed"),
-                        starts_at: 6,
+                        line: 2,
                     },
                     SectionCandidate {
                         reference: section("two/speed"),
-                        starts_at: 29,
+                        line: 5,
                     },
                 ],
             })

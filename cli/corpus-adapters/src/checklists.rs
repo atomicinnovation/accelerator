@@ -28,12 +28,8 @@ impl SectionReader for MarkdownSections {
             .map_err(|_| UnreadableDocument::UnclosedFrontmatter)?
             .body;
         let body_start = document.len() - body.len();
-        let sections = Outline::of(&body).sections(&body);
         Ok(Sections::new(
-            sections
-                .into_iter()
-                .map(|section| shifted(section, body_start))
-                .collect(),
+            Outline::of(document, body_start).sections(document),
         ))
     }
 }
@@ -46,26 +42,6 @@ fn lone_carriage_return(document: &str) -> Option<usize> {
             line.strip_suffix("\r\n").unwrap_or(line).contains('\r')
         })
         .map(|index| index + 1)
-}
-
-fn shifted(section: HeadedSection, by: usize) -> HeadedSection {
-    let shift = |span: Range<usize>| span.start + by..span.end + by;
-    HeadedSection {
-        span: shift(section.span),
-        items: section
-            .items
-            .into_iter()
-            .map(|item| ChecklistItem {
-                text: item.text,
-                tick_box: item.tick_box.map(|tick_box| TickBox {
-                    state_offset: tick_box.state_offset + by,
-                    ..tick_box
-                }),
-                span: shift(item.span),
-            })
-            .collect(),
-        ..section
-    }
 }
 
 /// The text above the first heading, then the text below each heading that
@@ -94,17 +70,23 @@ struct TopLevelItem {
 }
 
 impl Outline {
-    fn of(body: &str) -> Self {
+    fn of(document: &str, body_start: usize) -> Self {
         let mut outline = Self {
-            above_the_first_heading: Region::default(),
+            above_the_first_heading: Region {
+                start: body_start,
+                ..Region::default()
+            },
             headed: Vec::new(),
         };
         let mut open = Vec::new();
-        for (event, range) in events(&ending_in_a_newline(body)) {
-            let range = range.start..range.end.min(body.len());
+        for (event, range) in
+            events(&ending_in_a_newline(&document[body_start..]))
+        {
+            let range = body_start + range.start
+                ..(body_start + range.end).min(document.len());
             match event {
                 MarkdownEvent::Start(tag) => {
-                    outline.open(body, &open, &tag, range);
+                    outline.open(document, &open, &tag, range);
                     open.push(tag);
                 }
                 MarkdownEvent::End(_) => {
@@ -118,7 +100,7 @@ impl Outline {
 
     fn open(
         &mut self,
-        body: &str,
+        document: &str,
         open: &[MarkdownTag],
         tag: &MarkdownTag,
         range: Range<usize>,
@@ -130,13 +112,13 @@ impl Outline {
                     text: String::new(),
                 },
                 Region {
-                    start: line_start(body, range.start),
+                    start: line_start(document, range.start),
                     ..Region::default()
                 },
             )),
             ([MarkdownTag::List(_)], MarkdownTag::Item) => {
                 self.region().items.push(TopLevelItem {
-                    range: line_start(body, range.start)..range.end,
+                    range: line_start(document, range.start)..range.end,
                     tick_box: None,
                     first_nested_block: None,
                 });
@@ -178,22 +160,22 @@ impl Outline {
             .map_or(&mut self.above_the_first_heading, |(_, region)| region)
     }
 
-    fn sections(&self, body: &str) -> Vec<HeadedSection> {
+    fn sections(&self, document: &str) -> Vec<HeadedSection> {
         let mut ends = self
             .headed
             .iter()
             .map(|(_, region)| region.start)
-            .chain([body.len()]);
-        let mut end = || ends.next().unwrap_or(body.len());
+            .chain([document.len()]);
+        let mut end = || ends.next().unwrap_or(document.len());
         let preamble =
             self.above_the_first_heading
-                .section(body, Vec::new(), end());
+                .section(document, Vec::new(), end());
         let mut path: Vec<&Heading> = Vec::new();
         let headed = self.headed.iter().map(|(heading, region)| {
             path.retain(|above| above.level < heading.level);
             path.push(heading);
             let texts = path.iter().map(|at| plain_text(&at.text)).collect();
-            region.section(body, texts, end())
+            region.section(document, texts, end())
         });
         Some(preamble)
             .filter(|preamble| !preamble.items.is_empty())
@@ -250,26 +232,27 @@ impl Region {
 
     fn section(
         &self,
-        body: &str,
+        document: &str,
         headings: Vec<String>,
         end: usize,
     ) -> HeadedSection {
         HeadedSection {
             headings,
             span: self.start..end,
-            items: self.items.iter().map(|item| item.read(body)).collect(),
+            line: document[..self.start].matches('\n').count() + 1,
+            items: self.items.iter().map(|item| item.read(document)).collect(),
             holds_a_box: self.holds_a_box,
         }
     }
 }
 
 impl TopLevelItem {
-    fn read(&self, body: &str) -> ChecklistItem {
+    fn read(&self, document: &str) -> ChecklistItem {
         let span = self.range.start
             ..self.range.start
-                + length_without_blank_end(&body[self.range.clone()]);
+                + length_without_blank_end(&document[self.range.clone()]);
         let text_start = self.tick_box.as_ref().map_or_else(
-            || span.start + marker_length(&body[span.clone()]),
+            || span.start + marker_length(&document[span.clone()]),
             |(_, range)| range.end,
         );
         let text_end = self
@@ -277,7 +260,7 @@ impl TopLevelItem {
             .unwrap_or(span.end)
             .clamp(text_start, span.end);
         ChecklistItem {
-            text: body[text_start..text_end].to_owned(),
+            text: document[text_start..text_end].to_owned(),
             tick_box: self.tick_box.as_ref().map(|(state, range)| TickBox {
                 state: *state,
                 state_offset: range.end - 2,
@@ -296,8 +279,8 @@ fn ending_in_a_newline(body: &str) -> Cow<'_, str> {
     }
 }
 
-fn line_start(body: &str, at: usize) -> usize {
-    body[..at].rfind('\n').map_or(0, |newline| newline + 1)
+fn line_start(document: &str, at: usize) -> usize {
+    document[..at].rfind('\n').map_or(0, |newline| newline + 1)
 }
 
 fn marker_length(item: &str) -> usize {
