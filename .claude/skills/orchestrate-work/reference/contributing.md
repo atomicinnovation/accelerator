@@ -55,8 +55,8 @@
   them. From the repository root:
 
   ```
-  uv run pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
-  uv run pytest .claude/skills/report-progress/tests
+  uv run --frozen pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
+  uv run --frozen pytest .claude/skills/report-progress/tests
   ```
 
   The second command is needed too: only on its own does it show that

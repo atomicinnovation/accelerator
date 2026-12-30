@@ -989,7 +989,11 @@ def test_the_ci_timing_fence_catches_an_alias_reached_through_a_dependent():
 def test_the_ci_timing_fence_catches_a_step_invoking_the_task_directly():
     reached, body_of = _synthetic_mise()
     workflow = {
-        "jobs": {"check": {"steps": [{"run": "uv run invoke measure.ci-run"}]}}
+        "jobs": {
+            "check": {
+                "steps": [{"run": "uv run --frozen invoke measure.ci-run"}]
+            }
+        }
     }
 
     assert _ci_timing_offences(workflow, reached, body_of) == [

@@ -3,9 +3,9 @@
 Each fixture under ``runner-reports/`` is one lane's output with its stamps,
 mise prefix and colour removed:
 
-- ``pytest-verbose.txt`` and ``pytest-verbose-xdist.txt``: ``uv run pytest
-  test_lane.py -v`` (and ``-n 2``) over a passing, a parametrised, a skipped
-  and a failing test.
+- ``pytest-verbose.txt`` and ``pytest-verbose-xdist.txt``: ``uv run
+  --frozen pytest test_lane.py -v`` (and ``-n 2``) over a passing, a
+  parametrised, a skipped and a failing test.
 - ``pytest-verbose-spaced-hyphen.txt`` and
   ``pytest-verbose-xdist-spaced-hyphen.txt``: the same over a passing test and
   a failing test whose node ID and message each hold a spaced hyphen, with

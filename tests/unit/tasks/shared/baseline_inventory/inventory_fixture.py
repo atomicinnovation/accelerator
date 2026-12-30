@@ -18,7 +18,8 @@ the read log, as the operator script saves them.
 
 The committed copies are these runs as `saved_run` writes them. Refresh
 them with
-`uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture`.
+`uv run --frozen python -m
+tests.unit.tasks.shared.baseline_inventory.inventory_fixture`.
 """
 
 import shutil

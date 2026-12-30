@@ -620,7 +620,7 @@ if it disagrees with it anywhere but those two constructs. On each new Claude
 Code release, re-probe and add its column:
 
 ```bash
-uv run python -m tasks.probe.claude_permissions \
+uv run --frozen python -m tasks.probe.claude_permissions \
     --claude "$(command -v claude)" --config-dir ~/.claude-probe --update
 ```
 

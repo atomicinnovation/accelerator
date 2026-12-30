@@ -98,6 +98,6 @@ def build_launcher() -> Path:
     Runs `build:cli:dev`'s exact command, so after a mise build it rebuilds
     nothing. A narrower selection would re-resolve the launcher's build
     script and relink it. Built here as well as behind that edge, so a suite
-    still runs standalone under a bare `uv run pytest`.
+    still runs standalone under a bare `uv run --frozen pytest`.
     """
     return _cargo_build(dev_build_command(DEV_BUILD), LAUNCHER.name)
