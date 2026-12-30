@@ -458,7 +458,8 @@ def server_cross_compile(context: Context) -> None:
         src = CLI_TARGET_DIR / triple / "release" / "accelerator-visualiser"
         _assert_magic_bytes(src, triple)
         _assert_no_e2e_insecure(src)
-        shutil.copy2(src, subbinary_asset_path("visualiser", platform))
+        asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
+        shutil.copy2(src, asset)
 
 
 @task
@@ -521,7 +522,8 @@ def cli_cross_compile(context: Context) -> None:
             _assert_no_test_loopback(src)
             if "musl" in triple:
                 _assert_static_elf(src)
-            shutil.copy2(src, cli_binary_path(name, platform))
+            asset = cli_binary_path(name, platform, RELEASE_STAGING)
+            shutil.copy2(src, asset)
 
         # Asserted in place under cli/target/, never copied into dist/release/:
         # these are diagnostics, not product.
