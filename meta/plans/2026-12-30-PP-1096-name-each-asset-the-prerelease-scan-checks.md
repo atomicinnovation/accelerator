@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
 revision: "aeed79375b76f25dbe17f9ff0a6543466dcc6739"
 repository: "accelerator"
-last_updated: "2026-12-30T00:19:43+00:00"
+last_updated: "2026-12-30T00:23:07+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -111,7 +111,8 @@ Checked against the code at `aeed7937`:
 - `cli_binary_path` and `subbinary_asset_path` bind `RELEASE_STAGING` as a
   default argument (`tasks/shared/paths.py:119-135`), so patching
   `tb.RELEASE_STAGING` alone would let an unstubbed copy write into the real
-  `dist/release/`. Both loops therefore pass the directory explicitly.
+  `dist/release/`. Phase 1 first makes both loops pass the directory
+  explicitly, before any new test runs.
 - The code and tests below, Phase 3's included, were run together as a
   prototype, then removed. With them, `test_build.py` and
   `mise run build-system:check` pass. Each red state described for
@@ -178,7 +179,22 @@ its refusals give the staged name. What it scans does not change.
 
 ### Changes Required:
 
-#### 1. Test support (refactor, tests green before and after)
+#### 1. Preparation (refactor, tests green before and after)
+
+**File**: `tasks/build.py`
+**Changes**: both staging loops name the staging directory. Do this before any
+new test runs: the refusal tests copy real files, and without it a red run
+would write stubs into the real `dist/release/`.
+
+```python
+            asset = cli_binary_path(name, platform, RELEASE_STAGING)
+            shutil.copy2(src, asset)
+```
+
+```python
+        asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
+        shutil.copy2(src, asset)
+```
 
 **File**: `tests/unit/tasks/test_build.py`
 **Changes**: split the pipe out of `_delivered_through_a_pipe`, so that a test
@@ -279,12 +295,31 @@ class TestScanningReleaseBinaries:
 
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
+
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_dynamic_binary(
+        self, cargo, staging_nothing, monkeypatch, capsys
+    ):
+        def refuse(binary: Path) -> None:
+            raise RuntimeError(f"{binary}: dynamically linked")
+
+        staged = []
+        monkeypatch.setattr(tb, "_assert_static_elf", refuse)
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        with pytest.raises(RuntimeError, match="dynamically linked"):
+            tb.cli_cross_compile(cargo)
+
+        assert not any("linux" in asset for asset in staged)
+        assert "linux" not in capsys.readouterr().out
 ```
 
-Expected failures today: the first test finds an empty line before each
+Expected failures after the preparation: the first test finds an empty line before each
 staging on the first triple, and the previous triple's canary line before each
 staging on the other three. The second finds an error that begins with the
-built path.
+built path. The third passes at once: it pins the static-linking check, which
+the next step moves.
 
 #### 3. The helper and the CLI loop
 
@@ -339,8 +374,10 @@ binaries" in place of "the cli launcher + verify shim".
 
 #### Automated Verification:
 
-- [ ] Each new test was seen to fail for the reason given above before its
-      code was written.
+- [ ] The first two new tests were seen to fail for the reasons given above
+      before their code was written.
+- [ ] With the static-linking check moved for a moment to after
+      `_stage_release_binary`, the third new test fails. Restore it.
 - [ ] `mise run test:unit:tasks --filter test_build` passes, with the
       existing canary and argument tests unedited.
 - [ ] With `flush=True` removed for a moment from the helper,
@@ -493,12 +530,20 @@ staged over the first.
   > contains a `TEST_LOOPBACK_MARKER` is different: do not re-run the job, and
   > never remove the scan. The binary holds the marker's bytes. Either it was
   > built with the `test-loopback` feature or, for a binary without that
-  > feature, such as the visualiser server, the seam or its marker text has
-  > reached it. Find the source and remove it.
+  > feature, such as the visualiser server, `cli/test-loopback-seam` or its
+  > marker text has reached it. Search the binary's sources and dependencies
+  > for `TEST_LOOPBACK_MARKER`. To unblock releases while you look, revert the
+  > merge that brought the marker in.
+
+- The opening sentence keeps its three checks, and adds that the marker scan
+  of each release binary can refuse too, and is handled differently.
+- The closing paragraph's "remove the refusing check as above" applies only
+  to those three checks. A marker refusal follows the new paragraph.
 
 - In the same section, "the scan of every shipped artefact" becomes "the scan
   of every unarchived binary a release attaches, the visualiser servers
-  included".
+  included", and "leaves the shipped artefacts scanned" becomes "leaves those
+  binaries scanned".
 
 #### 6. The build-system reference and its guard
 
@@ -535,8 +580,8 @@ entry fails until the README names the helper.
 
 #### Automated Verification:
 
-- [ ] Each new test was seen to fail for the reason given above before the
-      loop changed.
+- [ ] The naming and marked-server tests were seen to fail for the reasons
+      given above before the loop changed.
 - [ ] `mise run test:unit:tasks --filter 'test_build or registration_docs'`
       passes.
 - [ ] `mise run build-system:check` exits 0.
@@ -743,8 +788,9 @@ implementer's own entries start at D9.
   covered, and `tasks/release.py` does not change. Adding the server to the
   CLI list would ship the wrong build. A separate copy call is how the server
   came to be staged unscanned.
-- **Cost**: a future staging task must use the helper. Phase 3's test would
-  catch an omission. The static-linking check now runs before the scan.
+- **Cost**: a future staging task must use the helper. Step 8 of the
+  registration checklist says so. Only Phase 3's test, if it is approved,
+  would catch an omission. The static-linking check now runs before the scan.
 - **For PP-1026**: what lasts is that every attached binary is scanned and
   named, on a flushed line, before anything is signed. Scanning before the
   copy, and tests that observe `copy2`, belong to today's single-job layout.

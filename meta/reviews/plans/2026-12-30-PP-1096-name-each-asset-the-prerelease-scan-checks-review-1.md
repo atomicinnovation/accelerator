@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "documentation", "safety"]
 review_number: 1
-review_pass: 1
+review_pass: 2
 tags: []
-last_updated: "2026-12-30T00:20:29+00:00"
+last_updated: "2026-12-30T00:23:07+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -290,3 +290,75 @@ None.
 - **Scan a real cross-compiled server before merging** (suggestion, medium confidence)
   **Location**: Phase 4, Section 1
   The scan first meets a real server in the first prerelease after merge.
+
+## Re-Review (Pass 2) — 2026-12-30
+
+**Verdict:** COMMENT
+
+This pass ran the correctness, test-coverage and documentation lenses, whose
+subjects the edits changed most. The architecture, code-quality and safety
+findings were checked against the edited plan and the prototype, not by a
+fresh reviewer.
+
+### Previously Identified Issues
+
+- ✅ **Architecture, Code Quality**: Scanning and staging are two calls that
+  each loop must pair — Resolved: `_stage_release_binary` does both
+- ✅ **Architecture**: The plan does not say what survives PP-1026 — Resolved
+  in D1
+- ✅ **Test Coverage, Correctness**: The predicted failure of the CLI naming
+  test is wrong — Resolved
+- 🔵 **Documentation, Safety**: The runbook gives the wrong cause, after
+  advice that contradicts it — Partially resolved: the closing paragraph still
+  said to remove the refusing check
+- ✅ **Test Coverage**: No lasting test stops the server joining the CLI
+  staging list — Resolved
+- ✅ **Test Coverage**: Dropping the insecure-bypass check would escape every
+  test — Resolved
+- ✅ **Correctness**: "Every binary we build and ship" is untrue of the verify
+  shims — Resolved
+- ✅ **Code Quality**: The fixture works around a hidden path default —
+  Resolved
+- ✅ **Code Quality, Documentation**: Docstrings describe callers and leave a
+  stale summary line — Resolved
+- ✅ **Documentation, Test Coverage**: The checklist edit is incomplete and
+  unguarded — Resolved
+- ✅ **Code Quality**: The `_built` test helper has an unclear name — Resolved,
+  except that the magic bytes stay literal, so the tests do not depend on the
+  constants under test
+- ✅ **Correctness**: The coverage test fails a scanned binary that has its own
+  staging task — Resolved in Phase 3
+- ✅ **Documentation**: The coverage paragraph does not mention the debug
+  archives — Resolved
+- 🔵 **Test Coverage**: The recorder discards which file was copied — Not
+  taken: one helper now uses one path for the scan and the copy
+- 🔵 **Safety**: Scan a real cross-compiled server before merging — Not taken:
+  Phase 2 checks instead that no source the server builds in holds the
+  marker's text
+
+### New Issues Introduced
+
+All were fixed in the plan after this pass.
+
+- 🔵 **Correctness, Test Coverage**: The refusal tests' red runs copy stubs
+  into the real `dist/release/`, or fail for another reason when it is absent
+  (minor) — naming the staging directory is now the first refactor step
+- 🔵 **Test Coverage**: Dropping or misplacing the CLI loop's static-linking
+  check would escape every test (minor) — a test now pins it
+- 🔵 **Documentation**: The post-stable paragraph still tells the maintainer to
+  remove the refusing check (minor) — the advice is limited to the three checks
+- 🔵 **Documentation**: The marker paragraph does not say where to look or how
+  to unblock releases (minor) — it now does both
+- 🔵 **Test Coverage**: A success criterion asks for a red state that two tests
+  cannot have (suggestion) — it now names the tests it covers
+- 🔵 **Documentation**: A second "shipped artefacts" claim survives
+  (suggestion) — corrected
+- 🔵 **Correctness**: D1 relies on Phase 3, which may be dropped (suggestion) —
+  the claim is now conditional
+
+### Assessment
+
+The plan is acceptable and has no critical or major finding. After the last
+edits its code was run again as a prototype, phase by phase: the predicted red
+and green states and the static-linking mutants behaved as the plan says. The
+prototype was then removed. Phase 3 still waits for the answer to Q3.
