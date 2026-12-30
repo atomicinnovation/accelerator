@@ -68,18 +68,6 @@ pub fn corpus::body::Inline::eq(&self, other: &corpus::body::Inline) -> bool
 impl core::fmt::Debug for corpus::body::Inline
 pub fn corpus::body::Inline::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::body::Inline
-pub enum corpus::body::TaskMarker
-pub corpus::body::TaskMarker::Done
-pub corpus::body::TaskMarker::Open
-impl core::clone::Clone for corpus::body::TaskMarker
-pub fn corpus::body::TaskMarker::clone(&self) -> corpus::body::TaskMarker
-impl core::cmp::Eq for corpus::body::TaskMarker
-impl core::cmp::PartialEq for corpus::body::TaskMarker
-pub fn corpus::body::TaskMarker::eq(&self, other: &corpus::body::TaskMarker) -> bool
-impl core::fmt::Debug for corpus::body::TaskMarker
-pub fn corpus::body::TaskMarker::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for corpus::body::TaskMarker
-impl core::marker::StructuralPartialEq for corpus::body::TaskMarker
 pub struct corpus::body::Body
 impl corpus::body::Body
 pub fn corpus::body::Body::blocks(&self) -> &[corpus::body::SourcedBlock]
@@ -109,7 +97,7 @@ pub fn corpus::body::CanonicalBody::fmt(&self, f: &mut core::fmt::Formatter<'_>)
 impl core::marker::StructuralPartialEq for corpus::body::CanonicalBody
 pub struct corpus::body::ListItem
 pub corpus::body::ListItem::blocks: alloc::vec::Vec<corpus::body::Block>
-pub corpus::body::ListItem::task: core::option::Option<corpus::body::TaskMarker>
+pub corpus::body::ListItem::task: core::option::Option<corpus::checklists::BoxState>
 impl core::clone::Clone for corpus::body::ListItem
 pub fn corpus::body::ListItem::clone(&self) -> corpus::body::ListItem
 impl core::cmp::Eq for corpus::body::ListItem
@@ -166,6 +154,19 @@ impl core::marker::StructuralPartialEq for corpus::body::TableRow
 pub trait corpus::body::BodyParser
 pub fn corpus::body::BodyParser::parse(&self, markdown: &str) -> corpus::body::Body
 pub fn corpus::body::equivalent(left: &corpus::body::Body, right: &corpus::body::Body) -> bool
+pub mod corpus::checklists
+pub enum corpus::checklists::BoxState
+pub corpus::checklists::BoxState::Ticked
+pub corpus::checklists::BoxState::Unticked
+impl core::clone::Clone for corpus::checklists::BoxState
+pub fn corpus::checklists::BoxState::clone(&self) -> corpus::checklists::BoxState
+impl core::cmp::Eq for corpus::checklists::BoxState
+impl core::cmp::PartialEq for corpus::checklists::BoxState
+pub fn corpus::checklists::BoxState::eq(&self, other: &corpus::checklists::BoxState) -> bool
+impl core::fmt::Debug for corpus::checklists::BoxState
+pub fn corpus::checklists::BoxState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::checklists::BoxState
+impl core::marker::StructuralPartialEq for corpus::checklists::BoxState
 pub mod corpus::cluster
 pub struct corpus::cluster::Cluster
 pub corpus::cluster::Cluster::cluster_key: core::option::Option<alloc::string::String>

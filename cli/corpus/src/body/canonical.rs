@@ -13,7 +13,7 @@ use crate::body::ListItem;
 use crate::body::Section;
 use crate::body::SourcedBlock;
 use crate::body::TableRow;
-use crate::body::TaskMarker;
+use crate::checklists::BoxState;
 
 /// The meaning of a body, with every difference that is only notation
 /// removed. Two bodies are equivalent exactly when their canonical forms are
@@ -47,7 +47,7 @@ enum CanonicalBlock {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CanonicalItem {
-    task: Option<TaskMarker>,
+    task: Option<BoxState>,
     blocks: Vec<CanonicalBlock>,
 }
 
@@ -409,8 +409,8 @@ impl Digestible for CanonicalItem {
     fn write(&self, input: &mut DigestInput) {
         input.tag(match self.task {
             None => '-',
-            Some(TaskMarker::Open) => ' ',
-            Some(TaskMarker::Done) => 'x',
+            Some(BoxState::Unticked) => ' ',
+            Some(BoxState::Ticked) => 'x',
         });
         input.sequence(&self.blocks);
     }
@@ -481,8 +481,9 @@ impl Digestible for Alignment {
 mod tests {
     use crate::body::{
         Alignment, Block, Body, Inline, ListItem, SourcedBlock, TableCell,
-        TableRow, TaskMarker,
+        TableRow,
     };
+    use crate::checklists::BoxState;
 
     fn text(text: &str) -> Inline {
         Inline::Text(text.to_owned())
@@ -528,7 +529,7 @@ mod tests {
                 start: Some(3),
                 loose: true,
                 items: vec![ListItem {
-                    task: Some(TaskMarker::Done),
+                    task: Some(BoxState::Ticked),
                     blocks: vec![Block::Paragraph(vec![text("item")])],
                 }],
             },

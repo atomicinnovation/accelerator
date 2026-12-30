@@ -4,8 +4,9 @@ use std::ops::Range;
 
 use corpus::body::{
     Alignment, Block, Body, BodyParser, Inline, ListItem, SourcedBlock,
-    TableCell, TableRow, TaskMarker,
+    TableCell, TableRow,
 };
+use corpus::checklists::BoxState;
 use document::markdown::{self, MarkdownEvent, MarkdownTag};
 
 /// The [`BodyParser`] over `document`'s Markdown reader.
@@ -132,15 +133,15 @@ impl Cursor {
         }
     }
 
-    fn task_marker(&self) -> Option<TaskMarker> {
+    fn task_marker(&self) -> Option<BoxState> {
         let marker = match self.peek(0) {
             Some(MarkdownEvent::Start(MarkdownTag::Paragraph)) => self.peek(1),
             first => first,
         };
         match marker {
-            Some(MarkdownEvent::TaskListMarker(true)) => Some(TaskMarker::Done),
+            Some(MarkdownEvent::TaskListMarker(true)) => Some(BoxState::Ticked),
             Some(MarkdownEvent::TaskListMarker(false)) => {
-                Some(TaskMarker::Open)
+                Some(BoxState::Unticked)
             }
             _ => None,
         }
