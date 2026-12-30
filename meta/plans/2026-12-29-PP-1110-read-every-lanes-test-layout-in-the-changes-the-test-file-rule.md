@@ -800,6 +800,12 @@ implementation began:
 - 2026-12-29: the coordinator decided (Q3) that the unknown-layout remedy
   keeps this plan's wording.
 
+One more was raised during Phase 3 and settled before Phase 4:
+
+- 2026-12-30: the coordinator decided (Q5, option B) that only the modules
+  of the target's own root file are searched, so that a module file of
+  another target cannot be taken for the test's.
+
 ### D1: Decide a test layout for every lane in the lane runner table
 
 - **Decided in**: plan

@@ -120,10 +120,13 @@ Requirements:
    As in Rust, a root file's modules sit in its own directory. The test's
    files are the root files and, for each module on the module path, the
    module's file `<dir>/<m1>/…/<mj>.rs` or `<dir>/<m1>/…/<mj>/mod.rs`,
-   for each root file's directory `<dir>`. The test's file is the deepest
-   of them that the tree of the record's commit's first parent holds, and
-   the crate map is read from that parent's manifests; the record is
-   accepted when its commit changes that file. The candidates for
+   for each root file's directory `<dir>`. Only the modules of the target's
+   own root file are searched: the last of its root files, in the table's
+   order, that the tree of the record's commit's first parent holds, or all
+   of them when it holds none. The test's file is the deepest of the files
+   searched that the same tree holds, and the crate map is read from that
+   parent's manifests; the record is accepted when its commit changes that
+   file. The candidates for
    `accelerator config_command::core::context::tests::<test>` (crate
    `accelerator` at `cli/launcher`) are, in full:
    `cli/launcher/src/lib.rs`,
@@ -219,6 +222,9 @@ None. The questions raised during planning are settled:
 - 2026-12-29: the coordinator decided (Q3) that the "unknown test layout"
   rejection tells the author to give the lane a test layout before
   recording its references.
+- 2026-12-30: the coordinator decided (Q5, option B) that only the modules
+  of the target's own root file are searched, so that a module file of
+  another target cannot be taken for the test's; Requirement 2 says so.
 
 ## Dependencies
 
