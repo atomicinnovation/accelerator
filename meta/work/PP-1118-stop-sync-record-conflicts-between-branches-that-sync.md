@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-167"
 relates_to: ["work-item:PP-1093", "work-item:PP-978", "work-item:PP-1005", "work-item:PP-1103", "work-item:PP-963", "work-item:PP-876"]
 tags: ["sync", "baseline", "migration"]
-last_updated: "2026-12-30T06:43:12+00:00"
+last_updated: "2026-12-30T10:52:03+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-919", "work-item:PP-965", "work-item:PP-1069"]
@@ -36,6 +36,11 @@ The sync record is `<integrations>/<tracker>/last-sync.json`, one per tracker
 (Jira, Linear and Shortcut). This story changes how it is stored, in the CLI,
 and provides the migration for existing records. A follow-on task applies it to
 this repository.
+
+**Deferred.** 2026-12-30 (UTC): the user decided to defer this item. Until it
+is built, each pull request carries its own update of `last-sync.json` and the
+conflicts are accepted, so that no duplicate work items appear in Linear. It
+stays a draft.
 
 ## Context
 
@@ -545,8 +550,10 @@ recommendation unless he says otherwise.
 - git was not run for the experiments. Git and GitHub are therefore checked by
   the acceptance criteria. Git also treats changes to touching lines as a
   conflict.
-- High priority, because Toby Clemson asked for it to be finished in the
-  session in which he decided it.
+- High priority, because Toby Clemson first asked for it to be finished in the
+  session in which he decided on the format change. He deferred it later, on
+  2026-12-30 (UTC), as the Summary records, so the priority does not mean that
+  it should be picked up now.
 - Kept as one story although it is large. A format change without its
   migration and its refusals would leave repositories broken, so stages 2 and 3
   are released together. Stage 1 can go out alone.
