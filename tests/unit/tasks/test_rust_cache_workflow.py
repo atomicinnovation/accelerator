@@ -744,6 +744,68 @@ def test_each_fixture_reports_only_the_rule_it_breaks(
     assert {finding.rule for finding in findings} == {rule}
 
 
+def _uncached_unit_test_job(wf: Workflow, runs_on: str) -> dict:
+    steps = copy.deepcopy(wf["jobs"]["test-unit"]["steps"])
+    return {
+        "runs-on": runs_on,
+        "permissions": {"contents": "read"},
+        "steps": [
+            step
+            for step in steps
+            if not step.get("uses", "").startswith(
+                RUST_CACHE_ACTION_USES_PREFIX
+            )
+        ],
+    }
+
+
+class TestAMacVmJob:
+    LABEL = "accelerator-mac-vm-${{ github.run_id }}-unit"
+
+    def _rules_broken(self, wf, repository) -> set[Rule]:
+        return {finding.rule for finding in rust_cache_findings(wf, repository)}
+
+    @pytest.fixture
+    def job(self, wf) -> dict:
+        return _uncached_unit_test_job(wf, self.LABEL)
+
+    def test_it_runs_the_unit_tests_without_a_cargo_cache(
+        self, wf, repository, job
+    ):
+        wf["jobs"]["in-a-vm"] = job
+
+        assert self._rules_broken(wf, repository) == set()
+
+    @pytest.mark.parametrize(
+        "runs_on", ["macos-latest", "ubuntu-latest", "self-hosted"]
+    )
+    def test_no_other_job_may(self, wf, repository, runs_on):
+        wf["jobs"]["anywhere-else"] = _uncached_unit_test_job(wf, runs_on)
+
+        assert self._rules_broken(wf, repository) == {
+            Rule.FINGERPRINT_VARIABLE_IN_TASK
+        }
+
+    def test_it_may_not_restore_a_cargo_cache(self, wf, repository, job):
+        job["steps"] = copy.deepcopy(wf["jobs"]["test-unit"]["steps"])
+        wf["jobs"]["in-a-vm"] = job
+
+        assert self._rules_broken(wf, repository) == {
+            Rule.CARGO_CACHE_IN_A_MAC_VM
+        }
+
+    @pytest.mark.parametrize("right", ["read", "write"])
+    def test_it_may_not_hold_a_right_on_caches(
+        self, wf, repository, job, right
+    ):
+        job["permissions"]["actions"] = right
+        wf["jobs"]["in-a-vm"] = job
+
+        assert self._rules_broken(wf, repository) == {
+            Rule.CARGO_CACHE_IN_A_MAC_VM
+        }
+
+
 def test_a_cargo_variable_in_a_job_env_block_breaks_no_rule(
     wf, repository, tmp_path
 ):
