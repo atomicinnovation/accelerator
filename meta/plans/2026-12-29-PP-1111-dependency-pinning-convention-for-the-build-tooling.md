@@ -863,3 +863,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   parser learns it, and versions compare for equality only.
 - **Enforced at**: `tasks/shared/python_requirements.py` — `class UnrecognisedRequirement:`
 - **Pinned by**: `tests/unit/tasks/shared/test_python_requirements.py::test_any_other_requirement_is_unrecognised`
+
+### D7: Hold every requirement to the locked version, not to any tested one
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept a floor at or below the locked version
+- **Why**: a floor equal to the lock can be checked, and it is always a
+  version the suite has just run against.
+- **Cost**: moving a declared package in `uv.lock` alone fails the test until
+  a person raises its floor.
+- **Enforced at**: `tasks/shared/python_requirements.py` — `if floor != locked:`
+- **Pinned by**: `tests/unit/tasks/test_python_dependency_pins.py::test_every_requirement_conforms_to_the_convention`
+
+### D8: Accept an exact pin only when its comment names an existing check
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept a pin that cites a security review alone
+- **Why**: a named check can be looked up, so a pin whose reason has gone
+  fails the test. No pin rests on a security review alone today.
+- **Cost**: the first pin that does will have to change the test.
+- **Enforced at**: `tests/unit/tasks/manifest_comments.py` — `return check in declared_tasks or _is_a_test_file(check, repository)`
+- **Pinned by**: `tests/unit/tasks/test_manifest_comments.py::test_a_comment_without_a_real_check_and_a_reason_is_refused`
