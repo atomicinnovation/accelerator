@@ -7,21 +7,21 @@ title: "Read every lane's test layout in the changes-the-test-file rule"
 date: "2026-12-29T22:12:50+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "medium"
 parent: "work-item:PP-1014"
 blocked_by: ["work-item:PP-1095"]
 relates_to: ["work-item:PP-1049", "work-item:PP-1027", "work-item:PP-1051"]
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-29T23:30:00+00:00"
+last_updated: "2026-12-30T02:18:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1110: Read every lane's test layout in the changes-the-test-file rule
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -156,55 +156,55 @@ Requirements:
 
 ## Acceptance Criteria
 
-- [ ] Given the reproduction's record, when its commit changes the file
+- [x] Given the reproduction's record, when its commit changes the file
       that held the test, the deepest of the nine files listed in
       Requirement 2 that its parent holds (tried with the test in
       `src/lib.rs`, in an intermediate `mod.rs`, and in the innermost
       module's file), then "changes the test file" accepts it.
-- [ ] Given the same record, when its commit changes only
+- [x] Given the same record, when its commit changes only
       `cli/launcher/src/config_command/core/get.rs`, then the rule rejects
       it with a reason naming the file that held the test.
-- [ ] Given a record of `accelerator-work::bin/accelerator-work <m>::<test>`
+- [x] Given a record of `accelerator-work::bin/accelerator-work <m>::<test>`
       (crate at `cli/work-cli`), when its commit changes only
       `cli/work-cli/src/main.rs` or only `cli/work-cli/src/<m>.rs`, then
       the rule accepts it; when it changes only
       `cli/work-cli/src/lib.rs`, the rule rejects it.
-- [ ] Given a record of `accelerator-work::cli_show <test>` (an integration
+- [x] Given a record of `accelerator-work::cli_show <test>` (an integration
       test), when its commit changes only `cli/work-cli/tests/cli_show.rs`,
       then the rule accepts it; when it changes only
       `cli/work-cli/tests/cli_list.rs`, the rule rejects it.
-- [ ] Given a removal or rename record of a `test:e2e:visualiser` or
+- [x] Given a removal or rename record of a `test:e2e:visualiser` or
       `test:e2e:visualiser:docker` reference, when its commit changes
       `cli/visualiser/frontend/<spec file>`, then the rule accepts it; when
       it does not, the rule rejects it naming that path.
-- [ ] Given a rename record of the `test:e2e:visualiser` reference
+- [x] Given a rename record of the `test:e2e:visualiser` reference
       `[chromium] › e2e/cross-refs.spec.ts › <title>` whose commit changes
       only `cli/visualiser/frontend/e2e/navigation.spec.ts`, the replacement's
       file, then the rule rejects it naming
       `cli/visualiser/frontend/e2e/cross-refs.spec.ts`.
-- [ ] Given a `test:unit:visualiser` or `test:integration:visualiser`
+- [x] Given a `test:unit:visualiser` or `test:integration:visualiser`
       record such as `src/lib.rs activity_feed::tests::<test>`, when its
       commit changes the file that held the test under
       `cli/visualiser/server/`, then the rule accepts it; when it does
       not, the rule rejects it naming that file.
-- [ ] PP-1095's existing tests of the rule for pytest and Vitest records
+- [x] PP-1095's existing tests of the rule for pytest and Vitest records
       pass with their expectations unchanged.
-- [ ] Given a record in `test:unit:design-automation`, or in a lane absent
+- [x] Given a record in `test:unit:design-automation`, or in a lane absent
       from the table, when the coverage check runs, then the record is
       rejected by "changes the test file" with a reason containing
       "unknown test layout" and the lane.
-- [ ] Given a `test:unit:cli` record with no binary (`a_test_with_no_binary`)
+- [x] Given a `test:unit:cli` record with no binary (`a_test_with_no_binary`)
       or whose binary names no workspace crate (`no-such-crate a::b`), or a
       Playwright record with fewer than three ` › ` fields, then the rule
       rejects it with a reason containing "does not fit the nextest layout"
       or "does not fit the Playwright layout" and the lane.
-- [ ] The rule's table holds exactly Requirement 1's decisions, and given a
+- [x] The rule's table holds exactly Requirement 1's decisions, and given a
       lane in `LANE_RUNNERS` absent from the table, or a table lane absent
       from `LANE_RUNNERS`, a test fails naming that lane.
-- [ ] `tasks/README.md`'s description of the rule names the pytest,
+- [x] `tasks/README.md`'s description of the rule names the pytest,
       Vitest, nextest, Playwright and libtest layouts and the "unknown test
       layout" rejection.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
