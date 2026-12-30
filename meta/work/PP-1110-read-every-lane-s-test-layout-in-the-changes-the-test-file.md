@@ -125,8 +125,12 @@ Requirements:
    order, that the tree of the record's commit's first parent holds, or all
    of them when it holds none. The test's file is the deepest of the files
    searched that the same tree holds, and the crate map is read from that
-   parent's manifests; the record is accepted when its commit changes that
-   file. The candidates for
+   parent's manifests. That file must also hold the test function's name,
+   as a whole word; if it does not, the test's file cannot be located and
+   the record is rejected by "changes the test file" with a reason saying
+   so. Otherwise the record is accepted when its commit changes that file.
+   A libtest id's file is held to the name in the same way. The candidates
+   for
    `accelerator config_command::core::context::tests::<test>` (crate
    `accelerator` at `cli/launcher`) are, in full:
    `cli/launcher/src/lib.rs`,
@@ -148,9 +152,12 @@ Requirements:
 6. A record whose id does not fit its lane's layout (a nextest id with no
    binary, a binary naming no workspace crate, a Playwright id with fewer
    than three ` › ` fields) is rejected by "changes the test file" with a
-   reason containing "does not fit the <layout> layout" and the lane.
-7. A rejection for a lane with a known layout and an id that fits it
-   names every file the rule would have accepted.
+   reason containing "does not fit the <layout> layout" and the lane. For a
+   binary naming no workspace crate, the reason adds that the commit may be
+   later than the one that renamed or removed the crate.
+7. A rejection for a lane with a known layout, an id that fits it and a
+   test file that can be located names every file the rule would have
+   accepted.
 8. The description of the rule in `tasks/README.md` names each layout and
    the "unknown test layout" rejection.
 
@@ -164,6 +171,11 @@ Requirements:
 - [x] Given the same record, when its commit changes only
       `cli/launcher/src/config_command/core/get.rs`, then the rule rejects
       it with a reason naming the file that held the test.
+- [x] Given a `test:unit:cli`, `test:unit:visualiser` or
+      `test:integration:visualiser` record whose commit was made after the
+      module file that held the test was deleted, when that commit changes
+      only `src/lib.rs`, which does not hold the test function's name, then
+      the rule rejects it with a reason containing "cannot locate".
 - [x] Given a record of `accelerator-work::bin/accelerator-work <m>::<test>`
       (crate at `cli/work-cli`), when its commit changes only
       `cli/work-cli/src/main.rs` or only `cli/work-cli/src/<m>.rs`, then
@@ -225,6 +237,13 @@ None. The questions raised during planning are settled:
 - 2026-12-30: the coordinator decided (Q5, option B) that only the modules
   of the target's own root file are searched, so that a module file of
   another target cannot be taken for the test's; Requirement 2 says so.
+- 2026-12-30: the coordinator decided that the file found must also hold
+  the test function's name, so that a commit made after the test's file was
+  deleted is not accepted; Requirement 2 says so.
+- 2026-12-30: the coordinator decided that a crate missing from the parent
+  tree still does not fit the nextest layout, and that the reason adds that
+  the commit may be too late, since a correct crate name can reach this
+  outcome too; Requirement 6 says so.
 
 ## Dependencies
 
@@ -247,8 +266,9 @@ None. The questions raised during planning are settled:
 - The deepest module-path file that the commit's parent holds is the file
   that held the test, bar `#[path]` modules and explicit target paths;
   research found it held the test function for all 8,850 nextest ids in
-  the baseline inventory. Only the parent's path list and its `cli/`
-  manifests are read, no test file's contents.
+  the baseline inventory. Of the parent, only its path list, its `cli/`
+  manifests and the file found are read, and that file only for the test
+  function's name.
 
 ## Technical Notes
 
