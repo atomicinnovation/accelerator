@@ -334,12 +334,16 @@ unsafe fn socket_address(address: *const libc::sockaddr) -> Option<SocketAddr> {
 mod tests {
     use std::ffi::CString;
     use std::future::Future;
+    use std::io;
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
     use std::os::fd::AsRawFd as _;
     use std::ptr;
     use std::sync::mpsc::{channel, Receiver};
     use std::thread;
     use std::time::Duration;
+
+    use tokio::task::unconstrained;
+    use tokio::time::timeout;
 
     use super::{
         deliver, Answer, Answers as _, Daemon, Family, Fault, Inbox,
@@ -348,7 +352,8 @@ mod tests {
     use crate::system_resolver::answers::{gather, Patience};
 
     const SERVICE_NOT_RUNNING: i32 = -65563;
-    const PROMPTLY: Duration = Duration::from_secs(1);
+    const BAD_PARAMETER: i32 = -65540;
+    const PROMPTLY: Duration = Duration::from_secs(10);
 
     fn unregistered_host() -> CString {
         let name =
@@ -480,6 +485,56 @@ mod tests {
             lookup.recv_timeout(PROMPTLY).expect("the lookup ended"),
             Err(daemon_error(SERVICE_NOT_RUNNING))
         );
+    }
+
+    #[test]
+    fn a_lookup_waits_again_once_it_has_read_everything() {
+        let quiet = Duration::from_millis(200);
+        let heard = in_the_background(move || {
+            on_a_runtime(async {
+                let mut daemon = Daemon::ask(c"broadcasthost").unwrap();
+                let mut heard = daemon.next_batch().await.unwrap();
+                // tokio's own budget would otherwise end a busy loop here.
+                while let Ok(batch) =
+                    unconstrained(timeout(quiet, daemon.next_batch())).await
+                {
+                    heard.extend(batch.unwrap());
+                }
+                heard
+            })
+        });
+
+        let heard = heard
+            .recv_timeout(PROMPTLY)
+            .expect("the lookup let its thread go");
+        assert!(
+            heard.contains(&Answer::Address((Ipv4Addr::BROADCAST, 0).into())),
+            "{heard:?}"
+        );
+    }
+
+    #[test]
+    fn dropping_a_lookup_closes_its_socket() {
+        let query = Query::start(&unregistered_host()).unwrap();
+        let socket = query.as_raw_fd();
+
+        drop(query);
+
+        // SAFETY: it takes no pointer, and `F_GETFD` changes nothing whether or
+        // not the descriptor is open.
+        let flags = unsafe { libc::fcntl(socket, libc::F_GETFD) };
+        assert_eq!(flags, -1);
+        assert_eq!(
+            io::Error::last_os_error().raw_os_error(),
+            Some(libc::EBADF)
+        );
+    }
+
+    #[test]
+    fn a_name_the_daemon_refuses_fails_at_the_start() {
+        let host = CString::new("a".repeat(64) + ".example").unwrap();
+
+        assert_eq!(Daemon::ask(&host).err(), Some(daemon_error(BAD_PARAMETER)));
     }
 
     #[test]

@@ -356,6 +356,22 @@ mod tests {
     }
 
     #[test]
+    fn a_later_address_does_not_extend_the_grace_period() {
+        let other = address("198.51.100.2");
+        let outcome = gathered(
+            Script::default()
+                .then(vec![Answer::Address(ipv4())])
+                .then_after(
+                    Duration::from_secs(1),
+                    vec![Answer::Address(other)],
+                ),
+        );
+
+        assert_eq!(outcome.found, Ok(vec![ipv4(), other]));
+        assert_took(&outcome, PATIENCE.grace);
+    }
+
+    #[test]
     fn a_link_local_address_keeps_its_scope_id() {
         let link_local = SocketAddr::V6(SocketAddrV6::new(
             Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1),
