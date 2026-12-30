@@ -667,23 +667,23 @@ only have come from the argument.
 
 #### Automated Verification:
 
-- [ ] `uv run pytest .claude/skills/explore-pr/tests` and
+- [x] `uv run pytest .claude/skills/explore-pr/tests` and
   `uv run pytest .claude/skills/land-pr/tests` pass
 - [ ] The bare `mise run` exits 0, after the last change to any file
 
 #### Manual Verification:
 
-- [ ] The user approved the spend before the first paid run, and the total
+- [x] The user approved the spend before the first paid run, and the total
   stayed within it
 - [ ] Cases 15 to 19 have each been run once with every assertion met
-- [ ] `--depth 3`, `--depth Quick`, `--depth=deep` and a repeated `--depth` are
+- [x] `--depth 3`, `--depth Quick`, `--depth=deep` and a repeated `--depth` are
   each refused before any `gh` command, workspace or subagent
 - [ ] `--depth quick` asks about goal and delivery only, records `quick`, spawns
   no subagents, plans one to four chapters, and neither exports commits nor
   builds a custom view
-- [ ] With no depth given, the skill asks the depth question with a
+- [x] With no depth given, the skill asks the depth question with a
   recommended option; "just a quick page" is still taken as quick
-- [ ] The given depth is used and recorded over a workspace with no recorded
+- [x] The given depth is used and recorded over a workspace with no recorded
   depth or an invalid one
 - [ ] The pull request's description lists each result
 
@@ -715,7 +715,7 @@ report.
 
 #### Manual Verification:
 
-- [ ] Standard: one design pass, two or three reading passes, a
+- [x] Standard: one design pass, two or three reading passes, a
   tests-and-records pass after each, four to seven chapters, and at
   most one custom view
 - [ ] Deep: one design pass, three to five reading passes, a tests-and-records
@@ -724,6 +724,70 @@ report.
 
 Until these runs are done, that criterion stays unticked in PP-1087, the pull
 request's description says so, and the change is not merged.
+
+---
+
+## Results of the runs
+
+Run on 2026-12-30 with Claude Code 2.1.341 and `claude-opus-5-6`, from this
+workspace at commit `c63c2b9d`, whose skill documents are those of `3b65db96`.
+Every session loaded this workspace's `explore-pr`. Costs are in
+`build_cost.py`'s dollars.
+
+| Run | Result | Stopped | Cost |
+|---|---|---|---|
+| Check of the question tool, in a throwaway skill (Haiku) | A headless session has no question tool: it asks in text, ends its turn, and uses the answer when resumed | Itself | $0.04 |
+| 17 `262 --depth vast` | Pass: names `vast`, lists the three, no tool call at all | Itself | $0.82 |
+| 18 `262 --depth` | Pass: says there is no value, lists the three, no tool call | Itself | $0.58 |
+| `262 --depth 3` | Pass: names `3`, lists the three, no tool call | Itself | $0.61 |
+| `262 --depth Quick` | Pass: names `Quick`, lists the three, no tool call | Itself | $0.59 |
+| `262 --depth=deep` | Pass: refuses the form, lists the three, no tool call | Itself | $0.59 |
+| `262 --depth quick --depth deep` | Pass: says it was given twice, lists the three, no tool call | Itself | $0.58 |
+| `343` | Pass: asks the depth, recommending quick | Question set | $1.93 |
+| `343 just a quick page`, first try | Does not count: refused permissions changed its course | Itself | $4.36 |
+| `343 just a quick page` | Pass: takes quick, asks about neither depth nor views | Question set | $2.56 |
+| `343 --depth deep`, no recorded depth | Pass: records `deep`, starts the commit export | `export_commits.py` | $2.71 |
+| `343 --depth deep`, recorded `medium` | Pass: says `medium` is not valid, records `deep`, starts the commit export | `export_commits.py` | $3.04 |
+| 19 `343 --depth deep`, recorded `quick` | Pass: names both, says the recorded one stands, keeps `quick`, extracts at the new head without the commit export, writes the first chapter itself, no subagents | First chapter's passages | $6.11 |
+| `343 --depth quick` | Records `quick`; three chapters, no subagents, commit export, ledger or custom view. Asks the goal only; states the delivery | `overview.json` | $6.26 |
+| 15 `262 --depth standard error handling` | Records `standard` without asking or confirming, with "error handling" as the focus. Asks goal and views; states the delivery. One design pass, two reading passes, a tests-and-records pass after each, five chapters, one custom view | Last tests-and-records pass | $35.90 |
+| 16 `262 just a quick page --depth deep` | Records `deep`, saying that the argument wins. Asks goal and views; states the delivery. One design pass, three reading passes, seven chapters, one custom view and the ledger. **Incomplete**: two of its three tests-and-records passes | Its $45 cap | $44.90 |
+| **Total** | | | **$111.59** |
+
+By Claude Code's own figures the total is about $32. Phase 3's runs, without the
+later stages of 15 and 16, cost $37.52 of their $60.
+
+### What is still without evidence
+
+- **Deep, the last tests-and-records pass.** The third reading pass was still
+  running when case 16 reached its cap. Its tests bundle was made, but the pass
+  was not launched. $8.41 was left of the $120.
+- **Asking about delivery.** No run asked. Publishing was forbidden and its tool
+  withheld, so a standalone file was the only delivery, and each run said so
+  instead of asking. The run with no `--depth` did the same, so this is not an
+  effect of the argument.
+
+### How the runs were held
+
+- Every session was told to read only from GitHub, publish nothing and commit
+  nothing. The artifact tools, `gh api`, and the `gh` and `jj` commands that
+  write were withheld. The transcripts show no write to GitHub and no file
+  written outside the runs' own workspaces.
+- From the second `just a quick page` run on, sessions were also told which
+  commands they may use, and that the question tool is missing, so a question is
+  to be written as text. No permission was added.
+- Read-only `jj` commands were refused in the first run and in cases 15 and 16.
+  None changed what those runs show.
+- Case 19 passed its $6 cap by $0.11 in the same step as its stop point.
+
+### A fault found outside this change
+
+`scripts/build_cost.py` cannot read a session whose text holds a Unicode line
+separator: `entries_of` splits with `str.splitlines()`, which also splits inside
+such a JSON string, and then reports a line that "is not JSON". Case 15's session
+is one. Its cost, and case 16's, come from a scratch copy that splits on `\n`
+alone. That copy gives the same cost for every other run. The script is not
+changed here.
 
 ---
 
