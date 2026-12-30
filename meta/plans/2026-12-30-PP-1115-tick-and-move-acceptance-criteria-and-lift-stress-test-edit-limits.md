@@ -1087,6 +1087,11 @@ listing needs it, and `work` applies it to the texts of a request too.
   ambiguous with full references;
 - adding a box to a section leaves every reference as it was.
 
+As built, two public methods were added that the listing needs:
+`Sections::references`, the shortest reference of each section that has one, and
+`SectionReference::is_end_of`, for the remedy of an ambiguous reference. A name
+must also hold a letter or a digit (D38).
+
 #### 2. Reading sections from Markdown
 
 **File**: `cli/corpus-adapters/src/checklists.rs` (new)
@@ -1156,20 +1161,22 @@ the golden file and to `exit_codes.rs`.
 
 #### Automated Verification
 
-- [ ] Names and references pass: `mise run test:unit:cli --filter 'package(=corpus) and test(checklists)'`
-- [ ] The reader passes: `mise run test:unit:cli --filter 'package(=corpus-adapters) and binary(=checklists)'`
-- [ ] The listing passes: `mise run test:unit:cli --filter 'binary(=cli_checklists) or binary(=cli_surface)'`
-- [ ] Crate rules hold: `mise run cli:check`, `mise run pup:check` and the crate
+- [x] Names and references pass: `mise run test:unit:cli --filter 'package(=corpus) and test(checklists)'`
+- [x] The reader passes: `mise run test:unit:cli --filter 'package(=corpus-adapters) and binary(=checklists)'`
+- [x] The listing passes: `mise run test:unit:cli --filter 'binary(=cli_checklists) or binary(=cli_surface)'`
+- [x] Crate rules hold: `mise run cli:check`, `mise run pup:check` and the crate
       dependency check in `mise run check`
-- [ ] The public API matches its snapshot: `mise run public-api:check`
-- [ ] The full run exits 0: `mise run`
+- [x] The public API matches its snapshot: `mise run public-api:check`
+- [x] The full run exits 0: `mise run`
 
 #### Manual Verification
 
-- [ ] Over all of `meta/work/`, the listing gives 524 checklists in 484 items as
+- [x] Over all of `meta/work/`, the listing gives 524 checklists in 484 items as
       of 2026-12-30, plus those of items added or changed since. Only PP-63 and
       PP-864 have a reference with a parent in front, and none is `null`.
-- [ ] For each of those items, the listed texts and boxes are those that `work
+      Checked on 2026-12-30 with the built command: exactly these figures over
+      521 items. None of their 5,869 headings lacks a name.
+- [x] For each of those items, the listed texts and boxes are those that `work
       criteria` gives for the same lines.
 
 ---
