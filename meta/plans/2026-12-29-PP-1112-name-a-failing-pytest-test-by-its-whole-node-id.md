@@ -5,7 +5,7 @@ title: "Name a Failing Pytest Test by Its Whole Node ID Implementation Plan"
 date: "2026-12-29T23:50:00+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1112"
 parent: "work-item:PP-1112"
 derived_from: ["codebase-research:2026-12-29-PP-1112-how-the-pytest-reader-names-a-failing-test"]

@@ -7,7 +7,7 @@ title: "CI timing tool cuts a failing pytest ID short at a spaced hyphen"
 date: "2026-12-29T23:19:18+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "medium"
 relates_to: ["work-item:PP-1020"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1112: CI timing tool cuts a failing pytest ID short at a spaced hyphen
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -88,26 +88,26 @@ after it, serially and under xdist.
 
 ## Acceptance Criteria
 
-- [ ] Given `pytest -v` output, serial, in which a test whose node ID
+- [x] Given `pytest -v` output, serial, in which a test whose node ID
       contains ` - ` fails with a message, when the CI timing tool reads
       it with `first_failing_test(RunnerFormat.PYTEST_VERBOSE, ...)`, then
       it names the test by its whole node ID.
-- [ ] Given the same as xdist `pytest -v -n 2` output, when the tool reads
+- [x] Given the same as xdist `pytest -v -n 2` output, when the tool reads
       it, then it names the test by its whole serial node ID.
-- [ ] Given a failing test whose node ID contains ` - ` and whose message
+- [x] Given a failing test whose node ID contains ` - ` and whose message
       itself contains ` - `, when the tool reads the output, then the
       named test is the node ID, with none of the message.
-- [ ] Given a failing test whose node ID contains ` - ` and whose short
+- [x] Given a failing test whose node ID contains ` - ` and whose short
       summary line carries no message, when the tool reads the output,
       then it names the test by its whole node ID.
-- [ ] Given a failed CI job's log in which `test:unit:tasks` fails on a
+- [x] Given a failed CI job's log in which `test:unit:tasks` fails on a
       test whose node ID contains ` - `, when `attribute_failure` reads
       it, then the attribution's `test` and its failing task's `test` are
       both that whole node ID.
-- [ ] Given the existing `pytest-verbose.txt` and
+- [x] Given the existing `pytest-verbose.txt` and
       `pytest-verbose-xdist.txt` fixtures, when the tool reads them, then
       it still names `test_lane.py::test_a_failing_test`.
-- [ ] Given a pytest lane's output without any failing test, when the tool
+- [x] Given a pytest lane's output without any failing test, when the tool
       reads it, then it still names none.
 
 ## Open Questions
