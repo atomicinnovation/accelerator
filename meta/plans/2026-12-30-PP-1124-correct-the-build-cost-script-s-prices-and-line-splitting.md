@@ -566,3 +566,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   prices happen to match.
 - **Enforced at**: `.claude/skills/explore-pr/scripts/compare_passes.py` — `if None in dates.values() or len(set(dates.values())) > 1:`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_compare_passes.py::test_costs_at_different_or_undated_prices_are_refused_before_any_work`
+
+### D4: Keep the saved results at the script's current prices
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the saved costs as printed, marked as old prices
+- **Why**: later builds are judged against these costs, and only costs at the
+  same prices can be compared.
+- **Cost**: a price change means recalculating both files in the same commit,
+  and retires the test against Claude Code's own figures.
+- **Enforced at**: `.claude/skills/explore-pr/tests/test_build_cost.py` — `def test_a_saved_report_is_at_the_scripts_prices(cost, saved):`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_build_cost.py::test_each_saved_agent_costs_what_its_saved_tokens_cost`
+
+### D5: Infer the cache lifetimes of the two builds whose sessions are gone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave 258-1 and 250-2 without costs
+- **Why**: 250-1 and 264-2 both wrote to the one-hour cache in the main session
+  alone, and 258-1 is the build that the targets are set against.
+- **Cost**: if the pattern did not hold, each total is up to about 9 USD too
+  low.
+- **Enforced at**: `.claude/skills/explore-pr/tests/test_build_cost.py` — `def test_past_builds_cached_for_an_hour_in_the_main_session_alone(build):`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_build_cost.py::test_past_builds_cached_for_an_hour_in_the_main_session_alone`

@@ -15,7 +15,7 @@
   "control-tests-b": "1f0222b5",
   "control-tests-a-failed": "3f1e94ba"
  },
- "method": "Each pass ran as a headless `claude -p` session on the filled brief, its working directory the deck copy; the sessions were gathered as the subagents of one empty session and costed with `build_cost.py --workspace`. Three chapter groups at standard depth: production passes and the design pass on Opus, tests-and-records passes on Sonnet. The control re-ran the tests-and-records passes of groups a and b (pacing and engine) on Opus, on a copy of the workspace taken after the production passes, with the same bundles and briefs. Prices are build_cost.py's list prices, as in baseline.json; `cliReportedDollars` gives what Claude Code reported for each session.",
+ "method": "Each pass ran as a headless `claude -p` session on the filled brief, its working directory the deck copy; the sessions were gathered as the subagents of one empty session and costed with `build_cost.py --workspace`. Three chapter groups at standard depth: production passes and the design pass on Opus, tests-and-records passes on Sonnet. The control re-ran the tests-and-records passes of groups a and b (pacing and engine) on Opus, on a copy of the workspace taken after the production passes, with the same bundles and briefs. Every pass wrote to the one-hour cache. Prices are build_cost.py's list prices, read on 2026-12-30, as in baseline.json; `cliReportedDollars` gives what Claude Code reported for each session.",
  "groups": {
   "a": {
    "chapters": [
@@ -49,10 +49,10 @@
  },
  "goals": {
   "readingAndTestsDollarsPerThousandLines": {
-   "baseline": 5.58,
-   "rebuild": 4.24,
-   "target": 2.79,
-   "reduction": 0.24,
+   "baseline": 1.88,
+   "rebuild": 1.23,
+   "target": 0.94,
+   "reduction": 0.35,
    "met": false
   },
   "meanTurnsPerPass": {
@@ -63,7 +63,7 @@
    "target": 25,
    "met": false
   },
-  "followUp": "Both goals unmet. Turns fell 41%, but mean context per turn barely moved (202k to 186k) and output tokens ($28 of the reading passes' $73) were never targeted: target output tokens and bundle size next."
+  "followUp": "Both goals unmet. Turns fell 41%, but mean context per turn barely moved (202k to 186k) and output tokens ($7.58 of the reading passes' $18.43) were never targeted: target output tokens and bundle size next."
  },
  "readingPassesAgainstBaseline": [
   {
@@ -81,8 +81,8 @@
     115218
    ],
    "dollars": [
-    42.85,
-    20.63
+    15.25,
+    5.28
    ]
   },
   {
@@ -100,8 +100,8 @@
     161672
    ],
    "dollars": [
-    34.04,
-    32.3
+    11.06,
+    7.98
    ]
   },
   {
@@ -119,8 +119,8 @@
     101993
    ],
    "dollars": [
-    29.21,
-    20.17
+    9.48,
+    5.18
    ]
   }
  ],
@@ -191,11 +191,11 @@
     }
    },
    "passDollars": {
-    "treatment": 3.4870878000000003,
-    "control": 22.36124925,
-    "below": 0.8440566642313152
+    "treatment": 2.3418491,
+    "control": 5.8317134,
+    "below": 0.5984286367707987
    },
-   "pass dollars below the control": 0.8440566642313152
+   "pass dollars below the control": 0.5984286367707987
   },
   "verdict": {
    "criteria": [
@@ -222,10 +222,10 @@
     },
     {
      "name": "pass dollars below the control",
-     "value": 0.8440566642313152,
+     "value": 0.5984286367707987,
      "atLeast": 0.6,
      "atMost": null,
-     "holds": true
+     "holds": false
     }
    ],
    "holds": false
@@ -233,24 +233,28 @@
   "status": "decided",
   "criteria": {
    "held": [
-    "warnings above the control (0 against 0)",
-    "pass dollars below the control (84% lower)"
+    "warnings above the control (0 against 0)"
    ],
    "failed": [
-    "pins agree (81.5% against at least 85%)"
+    "pins agree (81.5% against at least 85%)",
+    "pass dollars below the control (59.8% lower against at least 60%)"
    ],
    "notScored": [
     "more inaccurate notes in ten: not scored: the model decision was already settled by pin agreement (81.5% < 85%)"
    ]
   },
-  "decision": "The tests-pass brief stays `**Model**: opus`: pin agreement fails."
+  "decision": "The tests-pass brief stays `**Model**: opus`: pin agreement and pass dollars both fail."
  },
  "buildTotal": {
-  "dollars": 106.01,
-  "withControl": 136.36,
+  "dollars": 29.39,
+  "withControl": 37.61,
   "note": "Passes only. The orchestrator's own work (planning, briefs, overview, readiness, fixes) ran in the coordinating session and is not counted."
  },
  "treatment": {
+  "prices": {
+   "readOn": "2026-12-30",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
   "agents": [
    {
     "name": "main session",
@@ -263,6 +267,8 @@
     "input": 0,
     "cacheRead": 0,
     "cacheWrite": 0,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 0,
     "output": 0,
     "dollars": 0,
     "changedLines": null,
@@ -279,8 +285,10 @@
     "input": 98,
     "cacheRead": 7901187,
     "cacheWrite": 289602,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 289602,
     "output": 107934,
-    "dollars": 25.378338,
+    "dollars": 6.0561254,
     "changedLines": null,
     "dollarsPerThousandLines": null
    },
@@ -295,10 +303,12 @@
     "input": 68,
     "cacheRead": 4870216,
     "cacheWrite": 249651,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 249651,
     "output": 115218,
-    "dollars": 20.62865025,
+    "dollars": 5.2758832,
     "changedLines": 1169,
-    "dollarsPerThousandLines": 17.64640739948674,
+    "dollarsPerThousandLines": 4.513159281437126,
     "groupChangedLines": 2578
    },
    {
@@ -312,10 +322,12 @@
     "input": 82,
     "cacheRead": 8781402,
     "cacheWrite": 373465,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 373465,
     "output": 161672,
-    "dollars": 32.30120175,
+    "dollars": 7.9777684,
     "changedLines": 2251,
-    "dollarsPerThousandLines": 14.349712016881385,
+    "dollarsPerThousandLines": 3.5440996890270995,
     "groupChangedLines": 4218
    },
    {
@@ -329,10 +341,12 @@
     "input": 60,
     "cacheRead": 5014947,
     "cacheWrite": 266764,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 266764,
     "output": 101993,
-    "dollars": 20.1746205,
+    "dollars": 5.1772014,
     "changedLines": 1074,
-    "dollarsPerThousandLines": 18.78456284916201,
+    "dollarsPerThousandLines": 4.820485474860336,
     "groupChangedLines": 12207
    },
    {
@@ -346,10 +360,12 @@
     "input": 40,
     "cacheRead": 1979891,
     "cacheWrite": 137296,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 137296,
     "output": 27354,
-    "dollars": 1.5192573,
+    "dollars": 1.0207931,
     "changedLines": 1169,
-    "dollarsPerThousandLines": 1.2996213002566295,
+    "dollarsPerThousandLines": 0.8732190761334473,
     "groupChangedLines": 2578
    },
    {
@@ -363,10 +379,12 @@
     "input": 42,
     "cacheRead": 2608640,
     "cacheWrite": 180022,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 180022,
     "output": 34002,
-    "dollars": 1.9678305,
+    "dollars": 1.321056,
     "changedLines": 2251,
-    "dollarsPerThousandLines": 0.8742027987561084,
+    "dollarsPerThousandLines": 0.5868751665926255,
     "groupChangedLines": 4218
    },
    {
@@ -380,10 +398,12 @@
     "input": 62,
     "cacheRead": 5745595,
     "cacheWrite": 293419,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 293419,
     "output": 81063,
-    "dollars": 4.04013075,
+    "dollars": 2.5589895,
     "changedLines": 1074,
-    "dollarsPerThousandLines": 3.7617604748603353,
+    "dollarsPerThousandLines": 2.382671787709497,
     "groupChangedLines": 12207
    }
   ],
@@ -397,6 +417,8 @@
     "input": 0,
     "cacheRead": 0,
     "cacheWrite": 0,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 0,
     "output": 0,
     "dollars": 0,
     "changedLines": null,
@@ -411,8 +433,10 @@
     "input": 98,
     "cacheRead": 7901187,
     "cacheWrite": 289602,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 289602,
     "output": 107934,
-    "dollars": 25.378338,
+    "dollars": 6.0561254,
     "changedLines": null,
     "dollarsPerThousandLines": null
    },
@@ -425,10 +449,12 @@
     "input": 210,
     "cacheRead": 18666565,
     "cacheWrite": 889880,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 889880,
     "output": 378883,
-    "dollars": 73.1044725,
+    "dollars": 18.430853,
     "changedLines": 4494,
-    "dollarsPerThousandLines": 16.267127837116156
+    "dollarsPerThousandLines": 4.101213395638629
    },
    "tests": {
     "agents": 3,
@@ -439,10 +465,12 @@
     "input": 144,
     "cacheRead": 10334126,
     "cacheWrite": 610737,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 610737,
     "output": 142419,
-    "dollars": 7.52721855,
+    "dollars": 4.9008386,
     "changedLines": 4494,
-    "dollarsPerThousandLines": 1.67494849799733
+    "dollarsPerThousandLines": 1.0905292834890967
    }
   },
   "total": {
@@ -454,13 +482,19 @@
    "input": 452,
    "cacheRead": 36901878,
    "cacheWrite": 1790219,
+   "cacheWriteFiveMinutes": 0,
+   "cacheWriteOneHour": 1790219,
    "output": 629236,
-   "dollars": 106.01002905,
+   "dollars": 29.387817000000002,
    "changedLines": 19003,
-   "dollarsPerThousandLines": 5.578594382465926
+   "dollarsPerThousandLines": 1.546483028995422
   }
  },
  "control": {
+  "prices": {
+   "readOn": "2026-12-30",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
   "agents": [
    {
     "name": "main session",
@@ -473,6 +507,8 @@
     "input": 0,
     "cacheRead": 0,
     "cacheWrite": 0,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 0,
     "output": 0,
     "dollars": 0,
     "changedLines": null,
@@ -489,10 +525,12 @@
     "input": 38,
     "cacheRead": 2025846,
     "cacheWrite": 143600,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 143600,
     "output": 42834,
-    "dollars": 8.944389,
+    "dollars": 2.4108012000000003,
     "changedLines": 1169,
-    "dollarsPerThousandLines": 7.651316509837467
+    "dollarsPerThousandLines": 2.0622764756201883
    },
    {
     "name": "Tests pass b: engine and doi (control)",
@@ -505,10 +543,12 @@
     "input": 52,
     "cacheRead": 3789341,
     "cacheWrite": 200317,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 200317,
     "output": 53015,
-    "dollars": 13.416860250000001,
+    "dollars": 3.4209122,
     "changedLines": 2251,
-    "dollarsPerThousandLines": 5.96039993336295
+    "dollarsPerThousandLines": 1.51972998667259
    }
   ],
   "roles": {
@@ -521,6 +561,8 @@
     "input": 0,
     "cacheRead": 0,
     "cacheWrite": 0,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 0,
     "output": 0,
     "dollars": 0,
     "changedLines": null,
@@ -535,10 +577,12 @@
     "input": 90,
     "cacheRead": 5815187,
     "cacheWrite": 343917,
+    "cacheWriteFiveMinutes": 0,
+    "cacheWriteOneHour": 343917,
     "output": 95849,
-    "dollars": 22.36124925,
+    "dollars": 5.8317134,
     "changedLines": 3420,
-    "dollarsPerThousandLines": 6.538376973684211
+    "dollarsPerThousandLines": 1.7051793567251463
    }
   },
   "total": {
@@ -550,15 +594,24 @@
    "input": 90,
    "cacheRead": 5815187,
    "cacheWrite": 343917,
+   "cacheWriteFiveMinutes": 0,
+   "cacheWriteOneHour": 343917,
    "output": 95849,
-   "dollars": 22.36124925,
+   "dollars": 5.8317134,
    "changedLines": 19003,
-   "dollarsPerThousandLines": 1.1767220570436248
+   "dollarsPerThousandLines": 0.3068838288691259
   }
  },
  "controlRefused": {
   "note": "The first run of control pass a could not write its files: the permission check refused every Write. It was re-run with --permission-mode acceptEdits; this run is left out of the comparison.",
-  "dollars": 7.9935825,
+  "model": "claude-opus-5-5",
+  "input": 24,
+  "cacheRead": 1208640,
+  "cacheWrite": 165994,
+  "cacheWriteFiveMinutes": 0,
+  "cacheWriteOneHour": 165994,
+  "output": 40905,
+  "dollars": 2.387876,
   "turns": 12
  },
  "designResumed": "The design pass's Write was refused the same way; its session was resumed once to write design.json, and its transcript holds both runs.",

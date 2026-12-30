@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "build_cost.py"
+BASELINES = SCRIPT.parent.parent / "evals" / "baselines" / "build-cost"
 OPUS = "claude-opus-5-5"
 
 
@@ -531,4 +532,217 @@ def test_the_help_names_the_charges_that_are_not_counted(monkeypatch):
     assert (
         "Fast mode, US-only inference and web searches are not counted"
         in result.stdout
+    )
+
+
+BUILDS = json.loads((BASELINES / "baseline.json").read_text())["builds"]
+REBUILD = json.loads((BASELINES / "pr-258-rebuild.json").read_text())
+SAVED_REPORTS = {
+    **BUILDS,
+    "rebuild treatment": REBUILD["treatment"],
+    "rebuild control": REBUILD["control"],
+}
+each_saved_report = pytest.mark.parametrize(
+    "saved", SAVED_REPORTS.values(), ids=SAVED_REPORTS
+)
+
+
+def dollars_of_saved_tokens(cost, saved):
+    return cost.Turn(
+        model=saved["model"],
+        input=saved["input"],
+        cache_write_five_minutes=saved["cacheWriteFiveMinutes"],
+        cache_write_one_hour=saved["cacheWriteOneHour"],
+        cache_read=saved["cacheRead"],
+        output=saved["output"],
+    ).dollars()
+
+
+def rate_of(saved):
+    return (
+        saved["dollars"] / saved["changedLines"] * 1_000
+        if saved["changedLines"]
+        else None
+    )
+
+
+@each_saved_report
+def test_a_saved_report_is_at_the_scripts_prices(cost, saved):
+    assert saved["prices"] == {
+        "readOn": cost.PRICES_READ_ON,
+        "source": cost.PRICES_SOURCE,
+    }
+
+
+@each_saved_report
+def test_each_saved_agent_costs_what_its_saved_tokens_cost(cost, saved):
+    for agent in saved["agents"]:
+        expected = dollars_of_saved_tokens(cost, agent) if agent["turns"] else 0
+        assert agent["dollars"] == pytest.approx(expected), agent["name"]
+        assert agent["dollarsPerThousandLines"] == pytest.approx(rate_of(agent))
+
+
+@each_saved_report
+def test_saved_roles_and_totals_add_up_their_agents(saved):
+    for role, tallied in saved["roles"].items():
+        agents = [each for each in saved["agents"] if each["role"] == role]
+        measured = [each for each in agents if each["changedLines"]]
+        assert_adds_up(tallied, agents)
+        assert tallied["dollarsPerThousandLines"] == pytest.approx(
+            rate_of(
+                {
+                    "dollars": sum(each["dollars"] for each in measured),
+                    "changedLines": tallied["changedLines"],
+                }
+            )
+        )
+    assert_adds_up(saved["total"], saved["agents"])
+    assert saved["total"]["dollarsPerThousandLines"] == pytest.approx(
+        rate_of(saved["total"])
+    )
+
+
+def assert_adds_up(tallied, agents):
+    for figure in (
+        "dollars",
+        "cacheWrite",
+        "cacheWriteFiveMinutes",
+        "cacheWriteOneHour",
+    ):
+        assert tallied[figure] == pytest.approx(
+            sum(each[figure] for each in agents)
+        ), figure
+
+
+@pytest.mark.parametrize("build", BUILDS)
+def test_past_builds_cached_for_an_hour_in_the_main_session_alone(build):
+    for agent in BUILDS[build]["agents"]:
+        unused = (
+            "cacheWriteFiveMinutes"
+            if agent["role"] == "orchestration"
+            else "cacheWriteOneHour"
+        )
+        assert agent[unused] == 0, agent["name"]
+        assert_lifetimes_cover_every_cache_write(agent)
+
+
+@pytest.mark.parametrize("side", ["treatment", "control"])
+def test_every_pass_of_the_rebuild_cached_for_an_hour(side):
+    for agent in REBUILD[side]["agents"]:
+        assert agent["cacheWriteFiveMinutes"] == 0, agent["name"]
+        assert_lifetimes_cover_every_cache_write(agent)
+
+
+def assert_lifetimes_cover_every_cache_write(agent):
+    lifetimes = agent["cacheWriteFiveMinutes"] + agent["cacheWriteOneHour"]
+    assert lifetimes == agent["cacheWrite"], agent["name"]
+
+
+@pytest.mark.parametrize(
+    ("name", "dollars"),
+    [
+        ("258-1", 53.69),
+        ("250-1", 29.09),
+        ("250-2", 51.93),
+        ("264-2", 63.02),
+        ("rebuild treatment", 29.39),
+        ("rebuild control", 5.83),
+    ],
+)
+def test_a_saved_builds_total_is_known_to_the_cent(name, dollars):
+    assert round(SAVED_REPORTS[name]["total"]["dollars"], 2) == dollars
+
+
+def test_the_rebuilds_pass_dollars_and_verdict_follow_its_reports(script):
+    compare = script("compare_passes")
+    comparison = REBUILD["comparison"]
+    measures = comparison["measures"]
+    judged = next(
+        each
+        for each in comparison["verdict"]["criteria"]
+        if each["name"] == compare.DOLLARS_BELOW
+    )
+    criterion = next(
+        each for each in compare.CRITERIA if each.name == compare.DOLLARS_BELOW
+    )
+
+    dollars = compare.pass_dollars(REBUILD["treatment"], REBUILD["control"])
+
+    assert measures["passDollars"] == pytest.approx(dollars)
+    assert measures[compare.DOLLARS_BELOW] == pytest.approx(dollars["below"])
+    assert judged["value"] == pytest.approx(dollars["below"])
+    assert judged["holds"] is criterion.holds(dollars["below"])
+
+
+def test_the_rebuilds_dollar_goal_follows_the_reports():
+    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
+    first_build = BUILDS["258-1"]
+    baseline = first_build["roles"]["reading"]["dollarsPerThousandLines"]
+    roles = REBUILD["treatment"]["roles"]
+    rebuild = rate_of(
+        {
+            "dollars": roles["reading"]["dollars"] + roles["tests"]["dollars"],
+            "changedLines": REBUILD["treatment"]["total"]["changedLines"],
+        }
+    )
+
+    assert goal["baseline"] == round(baseline, 2)
+    assert goal["rebuild"] == round(rebuild, 2)
+    assert goal["target"] == round(baseline / 2, 2)
+    assert goal["reduction"] == round(1 - rebuild / baseline, 2)
+    assert goal["met"] is (rebuild <= baseline / 2)
+
+
+def reading_dollars(saved, pass_id):
+    return next(
+        round(agent["dollars"], 2)
+        for agent in saved["agents"]
+        if agent["role"] == "reading" and agent["pass"] == pass_id
+    )
+
+
+@pytest.mark.parametrize("pass_id", ["a", "b", "c"])
+def test_the_reading_passes_side_by_side_follow_the_reports(pass_id):
+    side_by_side = next(
+        each
+        for each in REBUILD["readingPassesAgainstBaseline"]
+        if each["pass"] == pass_id
+    )
+
+    assert side_by_side["dollars"] == [
+        reading_dollars(BUILDS["258-1"], pass_id),
+        reading_dollars(REBUILD["treatment"], pass_id),
+    ]
+
+
+def test_the_rebuilds_whole_cost_includes_the_control_and_its_refused_run(
+    cost,
+):
+    treatment, control = (
+        REBUILD[side]["total"]["dollars"] for side in ("treatment", "control")
+    )
+    refused = REBUILD["controlRefused"]
+    whole = REBUILD["buildTotal"]
+
+    assert refused["dollars"] == pytest.approx(
+        dollars_of_saved_tokens(cost, refused)
+    )
+    assert whole["dollars"] == round(treatment, 2)
+    assert whole["withControl"] == round(
+        treatment + control + refused["dollars"], 2
+    )
+
+
+REPORTED_PASSES = {
+    f"{prefix}{agent['role']}-{agent['pass']}": agent
+    for prefix, side in (("", "treatment"), ("control-", "control"))
+    for agent in REBUILD[side]["agents"]
+    if agent["pass"]
+}
+
+
+@pytest.mark.parametrize("name", REPORTED_PASSES)
+def test_a_rebuild_pass_costs_what_claude_code_reported(name):
+    assert REPORTED_PASSES[name]["dollars"] == pytest.approx(
+        REBUILD["cliReportedDollars"][name], abs=0.0001
     )
