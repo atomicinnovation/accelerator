@@ -265,11 +265,14 @@ restore it.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks`, without a filter, because the renamed
-      function's callers and the task graph's test are in other files
-- [ ] `mise run test:integration:tasks --filter github`
-- [ ] `mise run build-system:check`
-- [ ] `mise run` exits 0, if this phase merges alone
+- [x] `mise run test:unit:tasks`, without a filter, because the renamed
+      function's callers and the task graph's test are in other files.
+      *2026-12-30: exit 0, 13,803 passed and 1 skipped*
+- [x] `mise run test:integration:tasks --filter github`. *2026-12-30: exit 0,
+      51 passed*
+- [x] `mise run build-system:check`. *2026-12-30: exit 0*
+- [x] `mise run` exits 0, if this phase merges alone. *2026-12-30: exit 0 on
+      the commit that ticks this*
 
 #### Manual Verification
 
