@@ -278,6 +278,7 @@ def _refusals() -> dict[type, object]:
         generator.PublishingJobRefusedError("release", "release"),
         generator.UnsupportedJobError("ci-passed", "needs all", ["check-cli"]),
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
+        generator.MacVmRefusedError("check-cli", "accelerator-mac-vm-1-unit"),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
         generator.CpuCountsNotReportedError("check-cli"),
         generator.RunnerSpeedNotProbedError("check-cli"),
