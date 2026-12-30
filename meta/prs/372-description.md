@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1103", "work-item:PP-1102", "work-item:PP-1098"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/372"
 pr_number: 372
 tags: ["skills", "orchestration"]
-revision: "64b80e4b3bbb8d3a20724e20865fa8fe19899c7c"
+revision: "8b4680c449678040dea7ffaaf4d753cc1ed8703a"
 repository: "accelerator"
-last_updated: "2026-12-29T22:23:33+00:00"
+last_updated: "2026-12-30T01:09:28+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -23,7 +23,7 @@ schema_version: 1
 
 ## Summary
 
-The skills' owner gave four pieces of feedback on the orchestration skills landed in PR #367 (PP-1102). This PR records them as work: a new story, PP-1109, that builds the four rules into the skills, and an extended PP-1103, the end-to-end trial, so that the trial checks those rules in a live run. Only `meta/` and the Linear sync state change; no skill, script or code changes.
+The skills' owner gave four pieces of feedback on the orchestration skills landed in PR #367 (PP-1102). This PR records them as work: a new story, PP-1109, that builds the four rules into the skills, and an extended PP-1103, the end-to-end trial, so that the trial checks those rules in a live run. Only `meta/` changes; no skill, script or code changes.
 
 ## Changes
 
@@ -37,7 +37,7 @@ The skills' owner gave four pieces of feedback on the orchestration skills lande
   - It carries the `explore-pr` check that `main` moved here from PP-1098 (decision D11). That check is now a gate, run in the pre-run dry-check session: a later turn's `explore-pr` script call, in the `default` permission mode, runs without a permission prompt.
   - PP-1098 has merged, so it joins `blocked_by`.
 - **Review artefacts**: `meta/reviews/work/` gains two PP-1109 reviews and three PP-1103 reviews. All end at COMMENT except PP-1103's first. The first PP-1109 review is filed under its draft name (`draft-8nw3ds-…-review-1.md`, five passes); the second (`PP-1109-…-review-2.md`) covers the sharpened framing in two passes. PP-1103's first review, on the long draft, ended REVISE; the second, on the rewritten item, reached COMMENT; the third covers the R3 change and the merged `explore-pr` check in four passes.
-- **Sync state**: `.accelerator/state/integrations/linear/last-sync.json` records the PP-1109 promotion and the pushes of both items.
+- **No sync state**: both items are synced to Linear, but the sync record (`.accelerator/state/integrations/linear/last-sync.json`) is not part of this PR; a later PR updates it for all open PRs together.
 
 ## Context
 
@@ -57,8 +57,7 @@ The skills' owner gave four pieces of feedback on the orchestration skills lande
 ## Notes for Reviewers
 
 - PP-1103's first review went 18 passes without converging. Each pass resolved its major findings by adding evidence procedure, and the next pass found new ones in what had been added. The item was then rewritten: it now states outcomes, and a reviewed plan, written before the run, fixes the procedures. A fresh five-lens review reached COMMENT. The first review's artefact records this history.
-- Rebasing onto `main` conflicted on PP-1103 and `last-sync.json`. PP-1103 keeps this branch's rewrite plus `main`'s `explore-pr` criterion and Decision Log entry. `last-sync.json` was merged with the sync-state merge helper, and no entry from either side was lost.
+- Rebasing onto `main` after PR #368 conflicted on PP-1103, which keeps this branch's rewrite plus `main`'s `explore-pr` criterion and Decision Log entry.
 - The first PP-1109 review keeps its draft-ID filename, as other promoted items' reviews do; its `target` and `work_item_id` were rewritten to PP-1109 by the promotion.
 - The first `/review-pr` round (review 1, COMMENT) found the R2 and R4 design inconsistent with `run_state.py` (`created_as`, deferral, the promotion's branch, the `W4` boundary); PP-1109 was revised to the stable-key and `deferred`-status design above.
 - The latest reviews leave only minor findings for the plans to pick up, such as reference answers for the worked-example check and which state-file copy counts as final.
-- If `last-sync.json` conflicts on merge with another branch that also synced, resolve it with the sync-state merge helper rather than by hand.
