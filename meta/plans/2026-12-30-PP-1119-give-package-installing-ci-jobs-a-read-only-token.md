@@ -225,15 +225,15 @@ def test_the_permissions_guard_names_an_installing_job_that_declares_none():
 
 #### Automated Verification:
 
-- [ ] Before step 3, `mise run test:unit:tasks --filter 'test_workflows'`
+- [x] Before step 3, `mise run test:unit:tasks --filter 'test_workflows'`
       fails for exactly six cases: the guard on `main.yml` and the five
       read-only checks
-- [ ] After step 3, the same command passes, and again after step 4
-- [ ] The build system checks, `actionlint` included, pass:
+- [x] After step 3, the same command passes, and again after step 4
+- [x] The build system checks, `actionlint` included, pass:
       `mise run build-system:check`
-- [ ] The diff of `.github/workflows` holds only the five `permissions:`
+- [x] The diff of `.github/workflows` holds only the five `permissions:`
       blocks
-- [ ] The full local run exits 0: `mise run`
+- [x] The full local run exits 0: `mise run`
 
 #### Manual Verification:
 
