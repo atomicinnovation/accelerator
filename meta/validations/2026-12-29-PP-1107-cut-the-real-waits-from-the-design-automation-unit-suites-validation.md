@@ -2,14 +2,14 @@
 type: "plan-validation"
 id: "2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites-validation"
 title: "Validation Report: Cut the Real Waits from the Design-Automation Unit Suites Implementation Plan"
-date: "2026-12-29T23:40:10+00:00"
+date: "2026-12-30T16:23:37+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
 result: "partial"
 target: "plan:2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites"
 tags: ["build-system", "design-automation", "performance", "tests"]
-last_updated: "2026-12-29T23:40:10+00:00"
+last_updated: "2026-12-30T16:23:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -18,19 +18,22 @@ schema_version: 1
 
 ### Implementation Status
 
-✓ Phase 1: Measure and classify, then start every suite file at once - Fully implemented; CI contention evidence open (D21: the pull request's CI runs)
-✓ Phase 2: Split `daemon-lifetime` - Fully implemented; CI contention evidence open
-✓ Phase 3: Split `browser-warm-up` - Fully implemented; CI contention evidence open
-✓ Phase 4: Split `supervised-daemon` - Fully implemented; CI contention evidence and the burst under slower cores open
-✓ Phase 5: Convert the slow-first-launch suite's controllable cases - Fully implemented; final-code CI runs and the CI comparison open
+✓ Phase 1: Measure and classify, then start every suite file at once - Fully implemented; CI contention evidence passes (D21)
+✓ Phase 2: Split `daemon-lifetime` - Fully implemented; CI contention evidence passes
+✓ Phase 3: Split `browser-warm-up` - Fully implemented; CI contention evidence passes
+✓ Phase 4: Split `supervised-daemon` - Fully implemented; CI contention evidence passes, but the burst is over the plan's rule in two macOS jobs
+✓ Phase 5: Convert the slow-first-launch suite's controllable cases - Fully implemented; final-code CI runs pass; the CI comparison has 3 of its 5 fast-class Ubuntu runs
 
-The result is partial only because every remaining criterion needs the
-pull request's CI runs, which do not exist until it is pushed.
+The result stays partial for one criterion: the comparison needs at least 5
+fast-class Ubuntu runs, and 3 of the 5 Ubuntu jobs drew a fast runner.
 
 ### Automated Verification Results
 
-✓ `mise run fix && mise run check` exit 0 on the stack's tip
-✓ `mise run` (bare default) exits 0 on `f53a0a72` (950 s)
+✓ `mise run fix && mise run check` exit 0 on the stack rebased onto pull request #394
+✓ `mise run` (bare default) exits 0 on the same stack
+✓ Three `mise run test:unit:design-automation` runs pass on the stack rebased onto `main`, 231 cases each: 15.97, 15.30 and 16.41 s
+✓ CI run 52717142161, head `229469e1` (before the rebase): 5 `test-unit` jobs per OS pass, 231 lane cases each, none skipped
+✓ `measure:compare-ci`: Ubuntu fast class 18.61 s (3 jobs), slow class 19.08 s (2 jobs); macOS 20.89 s (5 jobs)
 ✓ 20 consecutive `mise run test:unit:design-automation` runs pass, 231 cases each, median 15.00 s, loads before 7.42–15.88
 ✓ Lane at `--test-concurrency=21`: 231 cases, 231 passing, none skipped, 14.44 s at load 4.1
 ✓ Every mutation fails its converted case before and after shortening; each restored case passes
@@ -72,6 +75,9 @@ pull request's CI runs, which do not exist until it is pushed.
 
 #### Potential Issues:
 
+- The start-up burst had a median overhead of 3.34 s and 3.73 s in two of
+  the five macOS jobs, over the plan's rule of 2.5 s. D23 waives the rule
+  for pull request #379 only. Both jobs passed because of the raised limits.
 - The two moved cases' full names (describe > case) change; their case
   names do not, so a `--test-name-pattern` on the case name selects them
   as before.
@@ -81,12 +87,13 @@ pull request's CI runs, which do not exist until it is pushed.
 ### Manual Testing Required:
 
 1. CI on the pull request's head:
-  - [ ] At least 2 `test-unit` jobs per OS pass (contention evidence, burst)
-  - [ ] At least 5 `test-unit` jobs per OS pass `test:unit:design-automation`
+  - [x] At least 2 `test-unit` jobs per OS pass (contention evidence)
+  - [x] At least 5 `test-unit` jobs per OS pass `test:unit:design-automation`
   - [ ] At least 5 fast-class Ubuntu runs compared with the baseline
-        through `measure:compare-ci`: median at most 21.5 s
+        through `measure:compare-ci`: median at most 21.5 s (3 so far)
 
 ### Recommendations:
 
-- Read the pull request's CI runs before merging; a margin-bound failure
-  reverts the phase whose suite failed.
+- Take two more fast-class Ubuntu runs before the merge.
+- Decide before the merge whether to waive the burst rule for this pull
+  request too, or to cap the lane at 4 files at once on macOS (D23).
