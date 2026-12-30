@@ -477,6 +477,28 @@ second push removes only the first, the script, because the cache rule can be
 seen on macOS only while the job still runs there. The last push removes the
 other.
 
+**Results of 2026-12-30**, pull request #400. A temporary step printed the
+digests of the kept archives after the tests.
+
+| Push, run | System, job | Runtime from | Tests | The lane took |
+|-----------|-------------|--------------|-------|---------------|
+| 1, 52850997813 | Linux x64, 163608335598 | Archives built now | 39 passed, none skipped | 164 seconds, 122 of them until the warm-up ended |
+| 1, 52850997813, attempt 2 | macOS arm64, 163625317268 | Archives built now | 39 passed, none skipped | 322 seconds, 289 of them until the warm-up ended |
+| 2, 52859425583 | Linux x64, 163636874062 | Archives that an earlier run built, after a cache hit | 39 passed, none skipped | 70 seconds |
+| 2, 52859425583 | macOS arm64, 163636873895 | The same, after a cache hit | 39 passed, none skipped | 138 seconds |
+
+Both pushes gave these digests, each equal to its pin:
+
+| Archive | Digest |
+|---------|--------|
+| Driver, Linux x64 | `45c9a760f1c50e6de5ec2ea49e18e105023f64e8db6b2af4e2eaeae0ba9762d9` |
+| Browser, Linux x64 | `a74c5a0f879b0813578f429d95b02ffc72649f54cd4bb4d35ccde5ec7edd9bef` |
+| Driver, macOS arm64 | `545e85fa4d1fda32afef09bbc8612b76fcbeaf31c09d5de61f1792143cb26f4f` |
+| Browser, macOS arm64 | `752c22209a252737740a47ddf0cad7d64e631ca338c3f3c3c0a081d87bda34e0` |
+
+In attempt 1 of the first run the macOS job got no machine and was cancelled
+after 15 minutes. It was run again once.
+
 **On a developer's machine**, with the same script, also:
 
 - a wrong pin fails the lane and names both digests;
@@ -496,7 +518,8 @@ other.
 - [x] `mise.toml`, `mise.lock` and `pins.toml` do not change
 
 Results of 2026-12-30, on macOS arm64: 729 tests of the tasks, 233 cases of the
-unit lane and 39 of the runtime lane passed, none skipped.
+unit lane and 39 of the runtime lane passed, none skipped. After the rebase onto
+`main` with PP-1114, the unit lane has 263 cases, which is its new floor.
 
 The local proofs, with a script in the launcher's place:
 
@@ -510,9 +533,8 @@ The local proofs, with a script in the launcher's place:
 
 #### Manual Verification
 
-- [ ] The two CI pushes show what is described above on Linux, and the same two
-      runs on a Mac are quoted in the pull request
-- [ ] The three local proofs above are quoted in the pull request
+- [x] The two CI pushes show what is described above on Linux and on macOS
+- [x] The three local proofs above are quoted in the pull request
 - [ ] After the merge, the log of the second `main` run shows a cache hit and
       "the launcher's trees", because today's pins are published
 - [ ] A person reads the README's section: when the lane builds, which servers
@@ -886,6 +908,10 @@ A pull request has no macOS integration job, so all macOS times below fall on
   assemble.
 - To compare and unpack both archives: 1.1 seconds here. We allow a few seconds
   on a busy runner.
+
+**Measured on 2026-12-30, and longer than estimated**: a cold build took about 2
+minutes on the hosted Linux runner and nearly 5 on the hosted macOS one, beside
+the other lanes. On macOS this lane then ended last, 2 seconds after two others.
 
 The lanes run beside each other. In the last six macOS jobs on `main` that were
 read, this lane ended 2 to 3 minutes before the last lane did. So a cold build
