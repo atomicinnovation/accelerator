@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1092", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/382"
 pr_number: 382
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
-revision: "bc3eb729ad028cc56ecfc25aa82d6512e65dd68a"
+revision: "75a2b9e4a9e983fb4898baa2802ff0add0b5098a"
 repository: "accelerator"
-last_updated: "2026-12-30T08:12:01+00:00"
+last_updated: "2026-12-30T08:13:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -80,6 +80,9 @@ delivery. See [What was not seen](#what-was-not-seen).
 
 No `mise run` lane covers the two skill suites, so CI does not run them.
 
+The bare `mise run` passed before the rebase onto `main` and before the delivery
+rewording. It was not repeated since.
+
 ### Eval runs
 
 Run by hand on 2026-12-30, in headless sessions with Claude Code 2.1.341 and
@@ -137,3 +140,5 @@ today's. By Claude Code's own figures the total is about $32.
 - Found on the way and not fixed here: `build_cost.py` cannot read a session
   whose text holds a Unicode line separator. The costs of cases 15 and 16 come
   from a corrected scratch copy.
+- `last-sync.json` changes in its own commit, and only in PP-1087's entry: the
+  item was synced to Linear alone.
