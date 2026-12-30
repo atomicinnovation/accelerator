@@ -118,8 +118,11 @@ skills change an item. Status `done` only when every criterion is met; otherwise
 leave the status and list the unmet criteria in the step report and, unless a
 follow-up item verifies them all, `needs-user`.
 
-**W13 Sync.** Only when a tracker integration is configured. A conflict
-the sync cannot resolve is passed back.
+**W13 Sync.** Only when a tracker integration is configured. Run
+`/sync-work-items --target <work_item>`, and never without the target: it would
+promote every draft in the workspace, and move the sync record's own timestamp,
+which then conflicts between branches. A conflict the sync cannot resolve is
+passed back.
 
 **W14 Clean up.** Remove the item workspace through the session's VCS,
 unless a later step report, a follow-up item, a deferred item or an open wait

@@ -2018,3 +2018,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   way to do its work.
 - **Cost**: one exception to the rule, which all its statements must allow for.
 - **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `nothing else: this is the one exception to the rule that only the work-item`
+
+### D42: Sync only the landed item after its merge
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a sync of every item, which also brings in other changes
+- **Why**: a sync without a target promotes every draft in the workspace, and
+  moves the sync record's own timestamp, which then conflicts between branches.
+- **Cost**: a change that someone made to another item in the tracker is not
+  brought in.
+- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — ``/sync-work-items --target <work_item>`, and never without the target: it would`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_final_sync_names_the_one_item_it_syncs`

@@ -121,6 +121,7 @@ def passage(document, start, end):
 
 
 NEXT_HEADING = r"\n#+ "
+NEXT_PIPELINE_STEP = r"\n\*\*W"
 NEXT_GLOSSARY_ENTRY = r"\n- \*\*|\n#+ "
 
 
@@ -225,3 +226,9 @@ def test_no_agent_in_a_run_may_edit_a_work_item_by_hand(document, start):
 
     assert "only through the accelerator work-item skills" in rules
     assert "never edit a work item's file by hand" in rules
+
+
+def test_the_final_sync_names_the_one_item_it_syncs():
+    assert "/sync-work-items --target <work_item>" in passage(
+        PIPELINE, "**W13 Sync.**", NEXT_PIPELINE_STEP
+    )
