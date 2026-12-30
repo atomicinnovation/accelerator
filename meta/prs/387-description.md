@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1116"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/387"
 pr_number: 387
 tags: ["build-system", "dependencies", "uv", "dependabot"]
-revision: "e75b7e8525fd714df7d3c4c23d28430801ee8d4a"
+revision: "479a0a1c66d4b31f704a72ed4011deea77a9f421"
 repository: "accelerator"
-last_updated: "2026-12-30T10:31:47+00:00"
+last_updated: "2026-12-30T10:32:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -63,7 +63,7 @@ No locked version moves and no package is added.
 
 ## Testing
 
-- [x] The bare `mise run` exited 0 on 792ce073. Since then only documents under `meta/` and two comments in `pyproject.toml` have changed
+- [x] The bare `mise run` exited 0 on 792ce073. Since then only documents under `meta/`, the Linear sync record and two comments in `pyproject.toml` have changed
 - [x] `mise run fix && mise run check` exits 0, and `fix` changed nothing. After the two comments changed, `mise run build-system:check` and the pin tests passed again
 - [x] The new and changed tests: 202 unit tests and 4 integration tests passed
 - [x] With a requirement edited and no relock, `mise run build-system:check` fails, says the lock "needs to be updated" and leaves `uv.lock` alone. On a scratch copy, `uv lock` then makes the check pass
