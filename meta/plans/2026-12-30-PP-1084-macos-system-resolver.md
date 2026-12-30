@@ -54,9 +54,9 @@ that depends on one.
 
 | Question | Planned on | If the user answers differently |
 |---|---|---|
-| Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 6 | "Add it to PP-1084": a new phase before Phase 6 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 6 raises no item. |
-| Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup is a synchronous call on the runtime thread | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. |
-| Q4: what happens when one address family stays silent? | Once a family has an address, wait 1 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, and `Patience::grace`; the two Q4 tests expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; the two Q4 tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
+| Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
+| Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup, and reading the rest of a message that has begun, are synchronous calls on the runtime thread | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. A daemon that stops in the middle of a message would still block a read, so to cover that too the reads move to the thread as well. |
+| Q4: what happens when one address family stays silent? | Once a family has an address, wait 2 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, and `Patience::grace`; the two Q4 tests expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; the two Q4 tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
 
 ### Made in this plan
 
@@ -85,18 +85,24 @@ that depends on one.
    lateness AC5 allows. The research suggested 5 s, hickory's per-query
    timeout, but the daemon may retry and change nameserver inside one lookup,
    so a shorter bound risks failing a slow network that works today.
-5. **The grace period is 1 s. [PENDING Q4]** It is long against the
-   milliseconds that separate the two families in practice, and short against
-   every deadline.
+5. **The grace period is 2 s. [PENDING Q4]** The daemon first repeats an
+   unanswered unicast query about 1 s after sending it (`uDNS.c:4801-4803`), so
+   a 1 s grace would end just as the repeat is answered. One lost packet for
+   the IPv4 query would then leave a Mac without IPv6 only addresses it cannot
+   reach, where hickory waits and connects. 2 s covers one lost packet and
+   still fits the launcher's 3 s help connection.
 6. **The two runner checks are ordinary tests, in Phase 1.** They live with the
    test helpers they exercise, in `cli/http-test-support`, and run in
    `test:unit:cli` on the pull request's `macos-latest` leg. They need no FFI,
    because `/usr/bin/dns-sd` makes the lookup. Phase 3 does not start until
    they have passed there.
-7. **The clients move before the resolver exists.** Phase 2 changes no
-   behaviour; Phase 3 switches the lookup in one place. It gives every "red
-   before the change" test its true baseline, and leaves no unused private code
-   between merges.
+7. **The clients move, then the resolver is built, then it is switched on.**
+   Phase 2 changes no behaviour, Phase 3 adds a resolver nothing installs, and
+   Phase 4 switches the lookup in one place. The repository's first
+   hand-written `unsafe` is then reviewed without a behaviour change beside it,
+   and reverting Phase 4 alone restores hickory. Phase 3 leaves unused private
+   code between merges, under one `expect(dead_code)` that stops compiling as
+   soon as Phase 4 uses it.
 8. **The socket stays blocking and is polled before each read.** Apple's
    published source handles a non-blocking socket only at the start of a
    message. If the rest of a message is late, `DNSServiceProcessResult` reports
@@ -128,10 +134,10 @@ that depends on one.
 
 ### Key Discoveries
 
-- Six facts were checked with throwaway probes during planning, on macOS 26.3:
+- These facts were checked with throwaway probes during planning, on macOS 26.3:
   - The binding shown in Phase 3 answered a two-family `.local` name in 3 ms,
     `broadcasthost` in 3 ms, a nonexistent `.invalid` name in 2 ms, and a
-    one-family `.local` name in 1.0 s, its grace period.
+    one-family `.local` name in 1.0 s, the grace period the probe used.
   - `AsyncFd::readable_mut` keeps the lookup's future `Send` with only
     `unsafe impl Send` on the query. `readable()` would need `Sync` as well.
   - Clippy's bans report renamed imports, builders held in a variable,
@@ -142,6 +148,14 @@ that depends on one.
   - `dns-sd -lo -P` registers a name on this machine only.
   - `dns-sd -G` under the deny profile exits with
     `failed -65563 (Service Not Running)`.
+  - `dns-sd -G` prints an absent family as an `Add` line that ends in
+    `No Such Record`, with a zero address. It flushes each line, so killing it
+    loses nothing.
+  - A name reached through a CNAME gives only address answers and negatives,
+    although `kDNSServiceFlagsReturnIntermediates` is documented as reporting
+    each CNAME step. The client library drops them.
+  - A label over 63 characters or an empty label makes the start fail at once
+    with -65540.
 - For a single-label name the daemon tries every search domain before it
   reports "no such record" (`ClientRequests.c:523-535`), so a negative never
   arrives too early.
@@ -157,24 +171,24 @@ that depends on one.
 
 | | The work item's criterion | Phase |
 |---|---|---|
-| AC1 | a registered `.local` name is reached | 3 |
-| AC2 | the lookup named matches `RUNNER_OS` | 3 |
-| AC3 | hickory is used on Linux | 2, 3 |
-| AC4 | a stalled lookup does not delay teardown | 3 (blocking), 4 (`HttpTransport`) |
+| AC1 | a registered `.local` name is reached | 4 |
+| AC2 | the lookup named matches `RUNNER_OS` | 4 |
+| AC3 | hickory is used on Linux | 2, 4 |
+| AC4 | a stalled lookup does not delay teardown | 4 (blocking), 5 (`HttpTransport`) |
 | AC5 | the lookup bound is a connection failure | 3 |
 | AC6 | absent names and families answer quickly | 3 |
 | AC7 | supplied answers; the last case is **[PENDING Q4]** | 3 |
-| AC8 | a one-family `.local` name is reached **[PENDING Q4]** | 3 |
-| AC9 | behaviour with the daemon denied | 4 |
-| AC10 | the lookup policy guard | 5 |
+| AC8 | a one-family `.local` name is reached **[PENDING Q4]** | 4 |
+| AC9 | behaviour with the daemon denied | 5 |
+| AC10 | the lookup policy guard | 6 |
 | AC11 | the trust-roots guard keeps its clients | 2, then every phase |
 | AC12 | six builders come from the policy | 2 |
-| AC13 | a Mac on a zoned-only network | 6, manual |
+| AC13 | a Mac on a zoned-only network | 7, manual |
 | AC14 | the page fetcher's tests are unchanged | every phase |
-| AC15 | limits on the diff | every phase, checked in 6 |
-| AC16 | both darwin triples link | 3 |
-| AC17 | the Cargo comment and the changelog | 3 |
-| AC18 | `mise run` exits 0 | 6 |
+| AC15 | limits on the diff | every phase, checked in 7 |
+| AC16 | both darwin triples link | 4 |
+| AC17 | the Cargo comment and the changelog | 4 |
+| AC18 | `mise run` exits 0 | 7 |
 
 ## What We're NOT Doing
 
@@ -189,7 +203,8 @@ that depends on one.
 ## Implementation Approach
 
 Each phase is one agent's work and merges alone. The order is: prove the runner,
-move the clients, switch the lookup, prove the hard cases, guard, close.
+move the clients, build the resolver, switch the lookup, prove the hard cases,
+guard, close.
 
 Rules for every phase:
 
@@ -226,6 +241,7 @@ under `#[cfg(target_os = "macos")]`),
 ```rust
 pub enum SystemLookup {
     Answered(Vec<IpAddr>),
+    NoSuchRecord,
     Silent,
     Refused(i32),
 }
@@ -244,7 +260,9 @@ impl RegisteredHost {
 
 - `system_lookup` runs `/usr/bin/dns-sd -G v4v6 <name>`, which never exits by
   itself, kills it after `wait`, and reads its output. An IPv6 address is
-  printed with a `%<0>` suffix, and a failure as `failed -65563 (...)`.
+  printed with a `%<0>` suffix, and a failure as `failed -65563 (...)`. An
+  `Add` line ending in `No Such Record` is a negative, not an address: with no
+  address at all the result is `NoSuchRecord`, and `Silent` means no line came.
 - `RegisteredHost::at` starts one
   `/usr/bin/dns-sd -lo -P <service> _accelerator._tcp local 9 <name> <address>`
   per address and waits until `system_lookup` returns every address, panicking
@@ -273,6 +291,8 @@ already exempt from pinning.
 - `a_name_registered_in_both_families_is_answered_in_both`
 - `a_name_registered_with_an_ipv4_address_alone_gets_no_ipv6_answer`
 - `a_local_name_nobody_registered_is_met_with_silence` (3 s)
+- `a_nonexistent_unicast_name_is_told_apart_from_silence`: a `.invalid` name
+  gives `NoSuchRecord`
 - `denying_the_daemons_socket_refuses_a_lookup`: `example.com` gives
   `Refused(-65563)` with the profile and an answer without it. The second half
   is the control that proves the first.
@@ -285,7 +305,7 @@ Phase 2 is unaffected and can proceed.
 | Failing check | Change to the plan before Phase 3 starts |
 |---|---|
 | The registered name is not answered | AC1 and AC8 cannot run in CI. Take the change to those criteria to the user. The proposal: keep both tests, run them on a developer's Mac before merge, and attach the output. |
-| The unregistered name is answered or refused | AC4 and AC5 need another silent name. Look one up with the FFI-free helper before writing them; if there is none, supply silent answers through the `Answers` trait for AC5, and take AC4 to the user. |
+| The unregistered name is answered, refused or reported absent | AC4 and AC5 need another silent name. Look one up with the FFI-free helper before writing them; if there is none, supply silent answers through the `Answers` trait for AC5, and take AC4 to the user. |
 | The denied lookup is not refused | AC9 cannot run in CI. Take it to the user as for AC1. |
 
 ### Success Criteria
@@ -433,12 +453,12 @@ output as `cli/vcs-cli/src/report.rs:145-159` does.
 
 ---
 
-## Phase 3: macOS looks hosts up through the system resolver
+## Phase 3: The system resolver, built but not installed
 
 ### Overview
 
-The policy gains `HostLookup` and, on macOS, the `dns_sd` resolver. This phase
-changes behaviour for all six clients at once. It starts after Phase 1's checks
+`http-client` gains the `dns_sd` resolver and the tests that drive it directly.
+No client uses it, so no behaviour changes. It starts after Phase 1's checks
 have passed on `macos-latest`.
 
 ### Changes Required
@@ -447,7 +467,7 @@ have passed on `macos-latest`.
 
 ```
 cli/http-client/src/
-├── lib.rs                      Client, HostLookup
+├── lib.rs                      Client
 ├── blocking.rs
 ├── system_resolver.rs          the Resolve implementation, localhost, bounds
 └── system_resolver/
@@ -460,43 +480,21 @@ cli/http-client/src/
 `#![deny(clippy::undocumented_unsafe_blocks)]`. Only `mod daemon` has
 `#[allow(unsafe_code)]`, so the compiler enforces "one module".
 
+Nothing but tests uses the resolver yet, so the module is declared as:
+
+```rust
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no client installs the resolver yet")
+)]
+mod system_resolver;
+```
+
 Dependencies: workspace `tokio`, and `libc` under
 `[target.'cfg(target_os = "macos")'.dependencies]`. Dev-dependencies add
 tokio's `test-util` feature, which brings no package.
 
-#### 2. The policy
-
-```rust
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HostLookup {
-    SystemResolver,
-    HickoryDns,
-}
-
-impl HostLookup {
-    pub const fn for_this_target() -> Self {
-        if cfg!(target_os = "macos") {
-            Self::SystemResolver
-        } else {
-            Self::HickoryDns
-        }
-    }
-
-    fn installed_on(self, builder: ClientBuilder) -> ClientBuilder {
-        match self {
-            Self::SystemResolver => {
-                builder.dns_resolver(Arc::new(SystemResolver::default()))
-            }
-            Self::HickoryDns => builder,
-        }
-    }
-}
-```
-
-The macOS resolver is not public. With a wrong predicate on Linux every lookup
-fails loudly through `unsupported.rs`; it does not fall back to hickory.
-
-#### 3. Gathering answers
+#### 2. Gathering answers
 
 ```rust
 pub enum Answer {
@@ -518,11 +516,13 @@ pub async fn gather(
     let mut found = Found::default();
     let mut give_up = Instant::now() + patience.bound;
     while !found.complete() {
-        let Ok(batch) = timeout_at(give_up, answers.next_batch()).await
-        else {
-            break;
-        };
-        batch?.into_iter().for_each(|answer| found.record(answer));
+        match timeout_at(give_up, answers.next_batch()).await {
+            Ok(Ok(batch)) => {
+                batch.into_iter().for_each(|answer| found.record(answer));
+            }
+            Ok(Err(failure)) if found.is_empty() => return Err(failure),
+            Ok(Err(_)) | Err(_) => break,
+        }
         if !found.is_empty() {
             give_up = give_up.min(Instant::now() + patience.grace);
         }
@@ -537,6 +537,14 @@ pub async fn gather(
 
 - `Found` keeps the two families apart and returns IPv6 first. A family is
   answered once it has given an address or a negative.
+- `Found` keeps one copy of an address. The daemon can report the same one on
+  two interfaces, and hyper-util divides `connect_timeout` by the number of
+  addresses.
+- A withdrawal removes its address, and a family left with none counts as
+  unanswered again. A shortened wait stays shortened.
+- A failure never discards an address already found: the lookup fails only when
+  neither family has one. `Daemon` therefore hands over the answers it read
+  before a failure first, and the failure on the next call.
 - The `if !found.is_empty()` block is the whole of the grace rule.
   **[PENDING Q4]**
 - `LookupFailure` implements `Display` and `Error` by hand and never wraps an
@@ -544,15 +552,14 @@ pub async fn gather(
   `TimedOut` in the chain, and tokio's `Elapsed` converts to one. The tracker
   clients would then report a timed-out request.
 - Production patience is two named constants: `LOOKUP_BOUND`, 8 s, and
-  `SECOND_FAMILY_GRACE`, 1 s **[PENDING Q4]**.
-- On Linux nothing but tests constructs an `Answer`, so its `dead_code` lint
-  fires there and not on a Mac. Give the enum
-  `#[cfg_attr(not(any(test, target_os = "macos")), expect(dead_code, reason = "…"))]`
-  and check the `check-cli` job.
+  `SECOND_FAMILY_GRACE`, 2 s **[PENDING Q4]**.
 
-#### 4. The binding
+#### 3. The binding
 
-This shape was compiled and run in the planning probe. Every `unsafe` block, and
+The planning probe compiled and ran this shape, except that its `next_batch`
+returned a read failure at once. Here `read_answers` leaves a failure in the
+inbox, behind the answers read before it, and `take_batch` is asked before each
+wait, because a failed socket may never wake the task again. Every `unsafe` block, and
 the `unsafe impl`, gains a `// SAFETY:` comment.
 
 ```rust
@@ -586,16 +593,16 @@ impl Daemon {
 impl Answers for Daemon {
     async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
         loop {
+            if let Some(batch) = self.0.get_mut().take_batch() {
+                return batch;
+            }
             let mut ready = self
                 .0
                 .readable_mut()
                 .await
                 .map_err(|_| LookupFailure::Unwatchable)?;
-            ready.get_inner_mut().read_answers()?;
+            ready.get_inner_mut().read_answers();
             ready.clear_ready();
-            if let Some(batch) = ready.get_inner_mut().take_batch() {
-                return Ok(batch);
-            }
         }
     }
 }
@@ -607,19 +614,21 @@ What each part must get right:
 |---|---|
 | Every safe `AsyncFd` constructor is deprecated in tokio 1.53.3, and warnings are denied | `register_with_interest`. Its contract, that the descriptor stays open while registered, holds because `Query` owns the service. |
 | `AsyncFd` must go before the service closes the socket | `AsyncFd` owns the `Query`: it deregisters first and drops its owner second. |
-| A false wake-up would block the runtime thread in `recv` | `read_answers` calls `poll` with a zero timeout before every `DNSServiceProcessResult`, repeats the `poll` on `EINTR`, and stops when nothing is readable. The socket stays blocking (decision 8). |
+| A false wake-up would block the runtime thread in `recv` | `read_answers` calls `poll` with a zero timeout before every `DNSServiceProcessResult`, repeats the `poll` on `EINTR`, and stops when it reports no event. The socket stays blocking (decision 8). |
+| A daemon that goes away reports `POLLHUP`, perhaps without `POLLIN`, and an edge-triggered wake-up for it comes once | Any reported event means "read". `DNSServiceProcessResult` then returns its error, which fails the lookup at once instead of at the bound. |
+| A failed start leaves no service to deallocate | `Query::start` builds a `Query` only on success, and frees the inbox itself on failure. |
 | Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. |
 | The future must be `Send` | `readable_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
-| No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. |
+| No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
 | Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
 | `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `gather` decides completeness by family. |
-| The callback's address can be null, for example when policy denies the lookup | A null address, or any error but "no such record", fails the lookup with the daemon's code. |
+| The callback's address can be null, for example when policy denies the lookup | A null address, or any error but "no such record", is a failure that carries the daemon's code. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
 Starting a lookup is synchronous, 1 ms to 4 ms in probes. **[PENDING Q3]**
 
-#### 5. Tests, in the order to write them
+#### 4. Tests, in the order to write them
 
 The answer rules, in `answers.rs`, on every target, with a scripted `Answers`
 and paused time:
@@ -633,57 +642,132 @@ and paused time:
    **[PENDING Q4]**
 7. `the_grace_period_never_outlasts_the_bound` **[PENDING Q4]**
 8. `a_link_local_address_keeps_its_scope_id`
-9. `a_withdrawn_address_is_not_returned`
-10. `a_daemon_error_fails_the_lookup`
+9. `a_withdrawn_address_is_not_returned`, and its family is waited for again
+10. `a_daemon_error_fails_the_lookup`, and
+    `a_daemon_error_keeps_an_address_already_found`
+11. `an_address_reported_twice_is_returned_once`
 
 The resolver, in `system_resolver.rs`, on every target:
 
-11. `localhost_and_names_under_it_are_loopback_without_the_daemon`:
+12. `localhost_and_names_under_it_are_loopback_without_the_daemon`:
     `localhost`, `LOCALHOST`, `localhost.` and `foo.localhost`, but not
     `notlocalhost` or `localhost.example`
-12. `a_name_the_daemon_cannot_carry_is_refused`: an interior NUL
-13. `the_lookup_bound_is_clearly_below_ten_seconds`
-14. `the_failure_is_not_an_io_timeout`: walks the error's source chain
+13. `a_name_the_daemon_cannot_carry_is_refused`: an interior NUL
+14. `the_lookup_bound_is_clearly_below_ten_seconds`
+15. `the_failure_is_not_an_io_timeout`: walks the error's source chain
 
-The binding, in `daemon.rs`, macOS only:
+The binding, inside the crate because the resolver is private, macOS only:
 
-15. `a_false_wake_up_does_not_block`: start a query for an unregistered `.local`
+16. `a_false_wake_up_does_not_block`: start a query for an unregistered `.local`
     name and call `read_answers` directly, with nothing to read. It must return
     within 1 s, measured from another thread so a hang fails the test. Red
     without the `poll`.
-
-The policy, in `cli/http-client/tests/`, through real clients:
-
-16. `the_lookup_matches_the_ci_runner` (AC2), every target. The expectation
-    comes from `RUNNER_OS`. With neither `RUNNER_OS` nor `CI` set it skips and
-    says why. With `CI` set and `RUNNER_OS` missing or unknown, it fails.
-    Red with the predicate inverted.
-17. `a_registered_local_name_is_reached` (AC1), macOS, blocking and async, with
-    `RegisteredHost` on `127.0.0.1` and `::1` and a `MockHTTPServer`. Build the
-    URL from the registered name and `address().port()`. Red on Phase 2's
-    policy.
-18. `an_ipv4_only_local_name_is_reached_after_the_grace_period` (AC8), macOS
-    **[PENDING Q4]**
-19. `an_unanswered_name_is_a_connection_failure_at_the_bound` (AC5), macOS: a
-    crate-internal test, since it sets a short bound. `is_connect()` is true
+17. `an_unanswered_name_is_a_connection_failure_at_the_bound` (AC5), macOS: a
+    real client over the resolver with a short bound. `is_connect()` is true
     and `is_timeout()` false. Red with `io::ErrorKind::TimedOut`.
-20. `absent_names_and_families_are_reported_within_two_seconds` (AC6), macOS:
+18. `absent_names_and_families_are_reported_within_two_seconds` (AC6), macOS:
     a nonexistent `.invalid` name fails and `broadcasthost` answers. Red
     without `kDNSServiceFlagsReturnIntermediates`.
-21. `dropping_a_blocking_client_abandons_its_lookup` (AC4, first half), macOS:
-    a 500 ms deadline, an unregistered `.local` name, a timeout no earlier than
-    500 ms, and a drop within 1 s. **Red baseline**: `no_hickory_dns()` in
-    place of the resolver, where the drop takes about 5 s.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:cli --filter 'package(http-client)'` passes on a Mac,
+  and in CI on both runners
+- [ ] `check-cli` passes on Ubuntu
+- [ ] `mise run public-api:check` passes with the snapshot unchanged
+- [ ] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
+  and the lint attributes in `lib.rs` and `system_resolver.rs`
+- [ ] `mise run` exits 0
+
+#### Manual Verification
+
+- [ ] Each red baseline's failing output is attached to the pull request
+- [ ] Every `// SAFETY:` comment is read against tokio's contract and Apple's
+  `dns_sd.h`
+
+---
+
+## Phase 4: macOS clients use the system resolver
+
+### Overview
+
+The policy gains `HostLookup` and installs Phase 3's resolver on macOS. This
+phase changes behaviour for all six clients at once.
+
+### Changes Required
+
+#### 1. The policy
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostLookup {
+    SystemResolver,
+    HickoryDns,
+}
+
+impl HostLookup {
+    pub const fn for_this_target() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::SystemResolver
+        } else {
+            Self::HickoryDns
+        }
+    }
+
+    fn installed_on(self, builder: ClientBuilder) -> ClientBuilder {
+        match self {
+            Self::SystemResolver => {
+                builder.dns_resolver(Arc::new(SystemResolver::default()))
+            }
+            Self::HickoryDns => builder,
+        }
+    }
+}
+```
+
+The macOS resolver is not public. With a wrong predicate on Linux every lookup
+fails loudly through `unsupported.rs`; it does not fall back to hickory.
+
+The module's `expect(dead_code)` now fails to compile and is removed. On Linux
+nothing but tests constructs an `Answer`, so the lint still fires there. Give
+that enum
+`#[cfg_attr(not(any(test, target_os = "macos")), expect(dead_code, reason = "…"))]`
+and check the `check-cli` job.
+
+#### 2. Tests, in the order to write them
+
+In `cli/http-client/tests/`, through real clients:
+
+1. `the_lookup_matches_the_ci_runner` (AC2), every target. The expectation
+   comes from `RUNNER_OS`. With neither `RUNNER_OS` nor `CI` set it skips and
+   says why. With `CI` set and `RUNNER_OS` missing or unknown, it fails.
+   Red with the predicate inverted.
+2. `a_registered_local_name_is_reached` (AC1), macOS, blocking and async, with
+   `RegisteredHost` on `127.0.0.1` and `::1` and a `MockHTTPServer`. Build the
+   URL from the registered name and `address().port()`. Red on Phase 2's
+   policy.
+3. `an_ipv4_only_local_name_is_reached_after_the_grace_period` (AC8), macOS
+   **[PENDING Q4]**
+4. `dropping_a_blocking_client_abandons_its_lookup` (AC4, first half), macOS:
+   a 500 ms deadline, an unregistered `.local` name, a timeout no earlier than
+   500 ms, and a drop within 1 s. **Red baseline**: `no_hickory_dns()` in
+   place of the resolver, where the drop takes about 5 s.
 
 Phase 2's hickory test becomes `#[cfg(not(target_os = "macos"))]`. Repeat its
 red baseline there.
 
-#### 6. Documentation
+#### 3. Documentation
 
 - `cli/Cargo.toml:77-82`: hickory-dns is kept for musl, where `getaddrinfo`
   does not resolve in a static build. On macOS the `dns_sd` resolver replaces
   it per client, because hickory loses a link-local nameserver's zone and does
-  not follow split DNS.
+  not follow split DNS. The comment on `tokio` in the same file names its
+  consumers, and gains this one.
+- `cli/research-adapters/src/transport.rs:43-44`: the comment on `HttpTransport`
+  says the client's resolver is bound to one runtime. That is now true of
+  hickory only.
 - `CHANGELOG.md`, `[Unreleased]`, `### Breaking`: macOS resolves through the
   system resolver, so a Jira site or release mirror configured with a partial
   host name of several labels needs its full name.
@@ -698,8 +782,6 @@ red baseline there.
 - [ ] `mise run test:integration:deny` passes
 - [ ] `check-cli` passes on Ubuntu, the only place the Linux `dead_code` rule
   shows
-- [ ] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
-  and the lint attributes in `lib.rs` and `system_resolver.rs`
 - [ ] `mise run build:cli:cross-compile` links for `aarch64-apple-darwin` and
   `x86_64-apple-darwin` (AC16); its output is attached to the pull request
 - [ ] `mise run` exits 0
@@ -707,12 +789,10 @@ red baseline there.
 #### Manual Verification
 
 - [ ] Each red baseline's failing output is attached to the pull request
-- [ ] Every `// SAFETY:` comment is read against tokio's contract and Apple's
-  `dns_sd.h`
 
 ---
 
-## Phase 4: Prove teardown and a denied daemon
+## Phase 5: Prove teardown and a denied daemon
 
 ### Overview
 
@@ -769,7 +849,7 @@ Inside the sandbox, in order:
 
 ---
 
-## Phase 5: A guard keeps new clients on the policy
+## Phase 6: A guard keeps new clients on the policy
 
 ### Overview
 
@@ -810,12 +890,14 @@ cargo clippy --workspace --lib --bins --all-features --keep-going --locked
 It joins `cli:check` and `lint:check`, so CI's existing `check-cli` job runs it.
 The checks in `tasks/lint/cli.py` and `tasks/lint/server.py` add
 `-A clippy::disallowed_methods -A clippy::disallowed_types` after `-D warnings`.
+The two `fix` tasks pass the same `-A` flags: the workspace denies warnings, so
+a ban reported in test code would stop clippy fixing that crate.
 
 It is a separate task because the tests of `lint:cli:check` allow it one cargo
 call. Tests to change first:
 
-- `tests/unit/tasks/test_lint.py`: the argument lists of both existing checks,
-  and a class for the new one, including that it never passes `--all-targets`
+- `tests/unit/tasks/test_lint.py`: the argument lists of both existing checks
+  and both fixes, and a class for the new one, including that it never passes `--all-targets`
   or `-A`
 - `tests/support/stub_gated_tasks.py`, and
   `_FAILING_COMMAND_FAILS_THE_TASK` in
@@ -848,8 +930,9 @@ still rejected. The policy crate suppresses both lints for itself.
 
 Each case writes a small workspace into a temporary directory, with the real
 `cli/clippy.toml` and `cli/Cargo.lock` copied in, the real `cli/http-client` as
-a path dependency and the real reqwest, and runs the lane's clippy arguments
-with `--offline`. Cases share a target directory; a first build took 5 s on a
+a path dependency and the real reqwest. `cargo metadata --offline` first fits
+the copied lockfile to the fixture, since the lane's own `--locked` would refuse
+it; then the lane's clippy arguments run with `--offline`. Cases share a target directory; a first build took 5 s on a
 developer's Mac. Take the arguments from `tasks/lint/http_clients.py`, so the
 fixture cannot drift from the lane.
 
@@ -908,7 +991,7 @@ In a throwaway jj workspace under the scratch directory, not in the repository:
 
 ---
 
-## Phase 6: Zoned-only network and closing checks
+## Phase 7: Zoned-only network and closing checks
 
 ### Overview
 
@@ -1004,7 +1087,8 @@ real address.
    must print a non-zero exit and a connection error. If both succeed, another
    nameserver is present: repeat step 1.
 
-5. Read the output of steps 1 to 4, then attach it to the pull request.
+5. Read the output of steps 1 to 4. The preview lists issue titles, so remove
+   any that should not be public. Then attach it to the pull request.
 6. Remove the markers:
 
    ```bash
@@ -1048,7 +1132,7 @@ name, then for a read without the `poll`.
 
 - A lookup starts with a 1 ms to 4 ms exchange with the daemon, which has its
   own cache.
-- A host with one silent address family costs 1 s per new connection.
+- A host with one silent address family costs 2 s per new connection.
   **[PENDING Q4]**
 - The guard re-checks the workspace's own crates once more in `check-cli` and
   in a local `mise run check`. Alternating between the two calls repeats that
@@ -1056,7 +1140,7 @@ name, then for a read without the `poll`.
 
 ## Migration Notes
 
-There is no data to migrate. Reverting Phase 3 returns macOS to hickory-dns for
+There is no data to migrate. Reverting Phase 4 returns macOS to hickory-dns for
 all six clients without touching a call site. The change should land before the
 stable 1.24.0, as the work item records.
 
