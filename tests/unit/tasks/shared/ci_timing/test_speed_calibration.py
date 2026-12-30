@@ -48,7 +48,10 @@ from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
     speed_of,
     unprobed_job,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import run_record
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    mac_vm_job_record,
+    run_record,
+)
 
 UBUNTU = Stratum(os=OperatingSystem.UBUNTU, cpus=None)
 MACOS = Stratum(os=OperatingSystem.MACOS, cpus=3)
@@ -197,6 +200,19 @@ class TestCalibrationRepetitions:
         [left_out] = repetitions.left_out
         assert left_out.repetition == 1
         assert left_out.reason is LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT
+
+    @pytest.mark.parametrize("stratum", [UBUNTU, MACOS])
+    @pytest.mark.parametrize("cpus", [3, 4])
+    def test_a_repetition_run_in_a_mac_vm_is_listed_apart(self, stratum, cpus):
+        ordinary = repetition_job(1, os=stratum.os, cpus=3)
+        in_a_mac_vm = mac_vm_job_record(repetition_job(2).name, cpus=cpus)
+
+        repetitions = _repetitions([ordinary, in_a_mac_vm], stratum)
+
+        assert [each.repetition for each in repetitions.considered] == [1]
+        [left_out] = repetitions.left_out
+        assert left_out.repetition == 2
+        assert left_out.reason is LeftOutReason.RUNS_IN_A_MAC_VM
 
     def test_jobs_of_another_stratum_or_no_repetition_are_not_read(self):
         record = run_record(

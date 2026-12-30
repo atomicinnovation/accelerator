@@ -12,6 +12,7 @@ from tasks.shared.ci_timing.calibration_file import (
 )
 from tasks.shared.ci_timing.comparison import Arm
 from tasks.shared.ci_timing.exact_arithmetic import decimal_text
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.speed_calibration import (
     MAXIMUM_CALIBRATION_REPETITIONS,
     MINIMUM_WARM_REPETITIONS,
@@ -155,6 +156,15 @@ def _set_apart(selection: CalibrationSelection) -> Iterator[str]:
         yield "Repetitions the stratum leaves out:"
         yield from (
             f"{_place(each)}: {each.reason}" for each in selection.left_out
+        )
+    in_a_mac_vm = sum(
+        each.reason is LeftOutReason.RUNS_IN_A_MAC_VM
+        for each in selection.left_out
+    )
+    if in_a_mac_vm:
+        yield (
+            f"Repetitions left out because they run in a VM on the "
+            f"maintainer's Mac: {in_a_mac_vm}"
         )
     yield (
         f"Warm repetitions: {len(selection.warm)}; cold repetitions: "

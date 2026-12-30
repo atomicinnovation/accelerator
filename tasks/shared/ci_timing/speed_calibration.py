@@ -248,9 +248,22 @@ def calibration_repetitions(
         for job in record.jobs:
             number = repetition_number(job.name)
             named_arm = repetition_arm(job.name)
-            if number is None or named_arm is None or not stratum.holds(job):
+            if number is None or named_arm is None:
                 continue
             arm = Arm(named_arm)
+            if job.ran_in_a_mac_vm:
+                left_out.append(
+                    LeftOutRepetition(
+                        run,
+                        job.name,
+                        number,
+                        arm,
+                        LeftOutReason.RUNS_IN_A_MAC_VM,
+                    )
+                )
+                continue
+            if not stratum.holds(job):
+                continue
             if not job.ran:
                 did_not_run.append(
                     RepetitionThatDidNotRun(run, job.name, number, arm)
