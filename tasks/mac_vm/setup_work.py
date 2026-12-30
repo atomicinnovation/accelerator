@@ -26,7 +26,7 @@ from .step_runner import (
     SUDO,
     Command,
     Console,
-    Context,
+    Desk,
     Notes,
     StepStoppedError,
     Terminal,
@@ -227,9 +227,9 @@ class LiveWork:
         return self._judge(lambda: rows_after_a_restart(site))
 
 
-def live_context() -> Context:
+def live_desk() -> Desk:
     settings = Path.home() / ".config/accelerator-mac-vm"
-    return Context(
+    return Desk(
         ThisMachine(),
         Terminal(),
         Notes(settings / "steps.json"),

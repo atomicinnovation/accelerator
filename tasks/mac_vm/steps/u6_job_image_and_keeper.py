@@ -1,4 +1,4 @@
-from ..step_runner import Check, Context, Do, Part, Step
+from ..step_runner import Check, Desk, Do, Part, Step
 from . import facts
 from .facts import ACCOUNT, IMAGE
 from .u5_base_image import STEP as BASE_IMAGE
@@ -6,24 +6,24 @@ from .u5_base_image import STEP as BASE_IMAGE
 _COMMAND = "/opt/ci-vm/u6"
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Do(
             "builds the job image from the base, with no hand work",
-            lambda context: context.work.build_the_image(),
+            lambda desk: desk.work.build_the_image(),
         ),
         Do(
             "makes one start entry in this account and starts the keeper",
-            lambda context: context.work.install_the_keeper(),
+            lambda desk: desk.work.install_the_keeper(),
         ),
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Do(
             "stops the keeper and deletes its start entry",
-            lambda context: context.work.remove_the_keeper(),
+            lambda desk: desk.work.remove_the_keeper(),
         ),
     )
 

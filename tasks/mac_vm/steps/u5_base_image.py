@@ -1,4 +1,4 @@
-from ..step_runner import Check, Context, Do, Explain, Part, Step
+from ..step_runner import Check, Desk, Do, Explain, Part, Step
 from . import facts
 from .facts import ACCOUNT, BASE
 from .u4_programs import STEP as PROGRAMS
@@ -29,12 +29,12 @@ Do this in that window:
 Keep these lines in view."""
 
 
-def _look_for_a_base(context: Context) -> None:
-    context.work.accept_an_existing_base()
+def _look_for_a_base(desk: Desk) -> None:
+    desk.work.accept_an_existing_base()
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
-    address, expected = context.work.bootstrap()
+def _parts(desk: Desk) -> tuple[Part, ...]:
+    address, expected = desk.work.bootstrap()
     return (
         Do("looks for a base that is finished already", _look_for_a_base),
         Explain(
@@ -44,17 +44,17 @@ def _parts(context: Context) -> tuple[Part, ...]:
         Do(
             "downloads Apple's image, checks it, opens the machine behind its "
             "walls, and tries its guest agent afterwards",
-            lambda context: context.work.make_the_base(),
+            lambda desk: desk.work.make_the_base(),
             unless=facts.exists(BASE),
         ),
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Do(
             "deletes the base, the job images and the downloads",
-            lambda context: context.work.delete_the_images(),
+            lambda desk: desk.work.delete_the_images(),
         ),
     )
 

@@ -1,7 +1,7 @@
 from ..step_runner import (
     Check,
     Command,
-    Context,
+    Desk,
     Do,
     Explain,
     Part,
@@ -24,14 +24,14 @@ _COMMAND = "mise run mac-vm:remove"
 _SWITCH = "ACCELERATOR_MAC_VM_UNTIL"
 
 
-def _switch_is_set(context: Context) -> bool:
-    return _SWITCH in context.mac.output(
+def _switch_is_set(desk: Desk) -> bool:
+    return _SWITCH in desk.mac.output(
         ["gh", "variable", "list", "--json", "name", "--jq", ".[].name"]
     )
 
 
-def _stop_if_a_runner_is_registered(context: Context) -> None:
-    count = context.mac.output(
+def _stop_if_a_runner_is_registered(desk: Desk) -> None:
+    count = desk.mac.output(
         [
             *("gh", "api", "repos/{owner}/{repo}/actions/runners"),
             *("--jq", ".total_count"),
@@ -44,12 +44,12 @@ def _stop_if_a_runner_is_registered(context: Context) -> None:
         )
 
 
-def _forget_all_notes(context: Context) -> None:
+def _forget_all_notes(desk: Desk) -> None:
     for key in ("u2", "u3", "u7", "u8"):
-        context.notes.forget(key)
+        desk.notes.forget(key)
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Command(
             ("gh", "variable", "delete", _SWITCH),
@@ -82,7 +82,7 @@ def _parts(context: Context) -> tuple[Part, ...]:
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain("To set everything up again, start at mise run mac-vm:u2."),
     )
@@ -114,7 +114,7 @@ STEP = Step(
         ),
         Check(
             "the notes of these steps are gone",
-            lambda context: not context.notes.path.exists(),
+            lambda desk: not desk.notes.path.exists(),
         ),
     ),
 )

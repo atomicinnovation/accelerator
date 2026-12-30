@@ -111,7 +111,7 @@ class Notes:
 
 
 @dataclass
-class Context:
+class Desk:
     mac: Mac
     console: Console
     notes: Notes
@@ -124,10 +124,10 @@ class Later:
     """A word of a command that is known only when the step runs."""
 
     label: str
-    look_up: Callable[[Context], str]
+    look_up: Callable[[Desk], str]
 
 
-type Fact = Callable[[Context], bool]
+type Fact = Callable[[Desk], bool]
 
 
 @dataclass(frozen=True)
@@ -137,9 +137,9 @@ class Command:
     given: Later | None = None
     may_fail: bool = False
 
-    def resolved(self, context: Context) -> list[str]:
+    def resolved(self, desk: Desk) -> list[str]:
         return [
-            word if isinstance(word, str) else word.look_up(context)
+            word if isinstance(word, str) else word.look_up(desk)
             for word in self.words
         ]
 
@@ -169,7 +169,7 @@ class Question:
 @dataclass(frozen=True)
 class Do:
     text: str
-    does: Callable[[Context], None]
+    does: Callable[[Desk], None]
     commands: tuple[Command, ...] = ()
     unless: Fact | None = None
 
@@ -191,18 +191,18 @@ class Step:
     changes: tuple[str, ...]
     minutes: str
     undo_text: str
-    parts: Callable[[Context], tuple[Part, ...]]
-    undo: Callable[[Context], tuple[Part, ...]]
+    parts: Callable[[Desk], tuple[Part, ...]]
+    undo: Callable[[Desk], tuple[Part, ...]]
     checks: tuple[Check, ...]
     account: str = MAINTAINER
     asks_for_the_password: bool = False
     before: Step | None = None
     always_at_the_end: tuple[Command, ...] = ()
-    ending: Callable[[Context], str] = lambda _: ""
+    ending: Callable[[Desk], str] = lambda _: ""
     repeats: bool = False
 
-    def is_complete(self, context: Context) -> bool:
-        return all(check.holds(context) for check in self.checks)
+    def is_complete(self, desk: Desk) -> bool:
+        return all(check.holds(desk) for check in self.checks)
 
 
 class Mode(Enum):
@@ -219,34 +219,34 @@ def sudo(
     return Command((SUDO, *words), unless=unless, may_fail=may_fail)
 
 
-def _run_command(command: Command, context: Context) -> None:
-    if command.unless and command.unless(context):
+def _run_command(command: Command, desk: Desk) -> None:
+    if command.unless and command.unless(desk):
         return
-    context.console.say(f"  $ {command.text}")
-    given = command.given.look_up(context) if command.given else None
-    worked = context.mac.run(command.resolved(context), given)
+    desk.console.say(f"  $ {command.text}")
+    given = command.given.look_up(desk) if command.given else None
+    worked = desk.mac.run(command.resolved(desk), given)
     if not worked and not command.may_fail:
         raise StepStoppedError(f"this command failed: {command.text}")
 
 
-def _run_part(part: Part, context: Context) -> None:
+def _run_part(part: Part, desk: Desk) -> None:
     match part:
         case Command():
-            _run_command(part, context)
+            _run_command(part, desk)
         case Explain():
-            if part.unless and part.unless(context):
+            if part.unless and part.unless(desk):
                 return
-            context.console.wait(part.text)
-            if part.until and not part.until(context):
+            desk.console.wait(part.text)
+            if part.until and not part.until(desk):
                 raise StepStoppedError(part.otherwise)
         case Question():
-            if not context.console.confirm(part.text):
+            if not desk.console.confirm(part.text):
                 raise StepStoppedError(part.if_no)
         case Do():
-            if part.unless and part.unless(context):
+            if part.unless and part.unless(desk):
                 return
-            context.console.say(f"  {part.text}")
-            part.does(context)
+            desk.console.say(f"  {part.text}")
+            part.does(desk)
 
 
 def _lines_of(part: Part) -> list[str]:
@@ -260,14 +260,14 @@ def _lines_of(part: Part) -> list[str]:
             return [f"  This program: {part.text}", *shown]
 
 
-def _is_in_the_right_account(step: Step, context: Context) -> bool:
-    account = context.mac.output(["/usr/bin/id", "-un"]).strip()
+def _is_in_the_right_account(step: Step, desk: Desk) -> bool:
+    account = desk.mac.output(["/usr/bin/id", "-un"]).strip()
     is_the_vm_account = account == "ci-vm"
     return is_the_vm_account == (step.account == "ci-vm")
 
 
-def _introduce(step: Step, context: Context) -> None:
-    say = context.console.say
+def _introduce(step: Step, desk: Desk) -> None:
+    say = desk.console.say
     say(f"{step.key.upper()}: {step.title}")
     say("It changes:")
     for change in step.changes:
@@ -278,56 +278,56 @@ def _introduce(step: Step, context: Context) -> None:
     say(f"To undo it: {step.undo_text}")
 
 
-def _print(step: Step, context: Context) -> int:
-    _introduce(step, context)
-    say = context.console.say
+def _print(step: Step, desk: Desk) -> int:
+    _introduce(step, desk)
+    say = desk.console.say
     say("The step does this:")
-    for part in (*step.parts(context), *step.always_at_the_end):
+    for part in (*step.parts(desk), *step.always_at_the_end):
         for line in _lines_of(part):
             say(line)
-    return _print_undo(step, context)
+    return _print_undo(step, desk)
 
 
-def _print_undo(step: Step, context: Context) -> int:
-    context.console.say(f"{step.command} --undo does this:")
-    for part in step.undo(context):
+def _print_undo(step: Step, desk: Desk) -> int:
+    desk.console.say(f"{step.command} --undo does this:")
+    for part in step.undo(desk):
         for line in _lines_of(part):
-            context.console.say(line)
+            desk.console.say(line)
     return 0
 
 
-def _check(step: Step, context: Context) -> int:
-    results = [(check, check.holds(context)) for check in step.checks]
+def _check(step: Step, desk: Desk) -> int:
+    results = [(check, check.holds(desk)) for check in step.checks]
     for check, holds in results:
-        context.console.say(f"  {'yes' if holds else 'NO '}  {check.text}")
+        desk.console.say(f"  {'yes' if holds else 'NO '}  {check.text}")
     is_done = all(holds for _, holds in results)
     state = "is done" if is_done else "is not done"
-    context.console.say(f"{step.key.upper()} {state}.")
+    desk.console.say(f"{step.key.upper()} {state}.")
     return 0 if is_done else 1
 
 
 def _carry_out(
     step: Step,
     parts: Sequence[Part],
-    context: Context,
+    desk: Desk,
     at_the_end: Sequence[Command] = (),
 ) -> bool:
-    say = context.console.say
+    say = desk.console.say
     failure = ""
     try:
         for part in parts:
-            _run_part(part, context)
+            _run_part(part, desk)
     except StepStoppedError as error:
         failure = str(error)
     except KeyboardInterrupt:
         failure = "you stopped it"
     for command in at_the_end:
         try:
-            _run_command(command, context)
+            _run_command(command, desk)
         except StepStoppedError as error:
             failure = failure or str(error)
     if step.asks_for_the_password:
-        context.mac.run([SUDO, "-k"])
+        desk.mac.run([SUDO, "-k"])
     if failure:
         say(f"It failed: {failure}")
         say(
@@ -337,12 +337,12 @@ def _carry_out(
     return not failure
 
 
-def _refusal(step: Step, context: Context) -> str:
-    if not _is_in_the_right_account(step, context):
+def _refusal(step: Step, desk: Desk) -> str:
+    if not _is_in_the_right_account(step, desk):
         return (
             f"This step runs in {_place_of(step)}. There, run: {step.command}"
         )
-    if not context.console.is_a_person:
+    if not desk.console.is_a_person:
         return "Only a person at a terminal can start this step."
     return ""
 
@@ -353,30 +353,30 @@ def _place_of(step: Step) -> str:
     return "the account ci-vm (choose it in the user menu)"
 
 
-def _run(step: Step, context: Context) -> int:
-    say = context.console.say
-    if step.is_complete(context) and not step.repeats:
+def _run(step: Step, desk: Desk) -> int:
+    say = desk.console.say
+    if step.is_complete(desk) and not step.repeats:
         say(f"{step.key.upper()} is done already. Nothing was changed.")
         return 0
-    if step.before and not step.before.is_complete(context):
+    if step.before and not step.before.is_complete(desk):
         earlier = step.before
         say(
             f"{earlier.key.upper()} is not complete. First run: "
             f"{earlier.command}"
         )
         return 1
-    _introduce(step, context)
-    if not context.console.confirm("Shall this start?"):
+    _introduce(step, desk)
+    if not desk.console.confirm("Shall this start?"):
         say("Nothing was changed.")
         return 1
-    parts = step.parts(context)
-    if not _carry_out(step, parts, context, step.always_at_the_end):
+    parts = step.parts(desk)
+    if not _carry_out(step, parts, desk, step.always_at_the_end):
         return 1
-    ending = step.ending(context)
+    ending = step.ending(desk)
     if ending:
         say(ending)
         return 0
-    missing = [c.text for c in step.checks if not c.holds(context)]
+    missing = [c.text for c in step.checks if not c.holds(desk)]
     if missing:
         say(f"It failed: this is not so: {'; '.join(missing)}")
         say(f"Take it back with {step.command} --undo")
@@ -385,31 +385,31 @@ def _run(step: Step, context: Context) -> int:
     return 0
 
 
-def _undo(step: Step, context: Context) -> int:
-    say = context.console.say
+def _undo(step: Step, desk: Desk) -> int:
+    say = desk.console.say
     say(f"This takes back {step.key.upper()}: {step.undo_text}")
-    if not context.console.confirm("Shall this start?"):
+    if not desk.console.confirm("Shall this start?"):
         say("Nothing was changed.")
         return 1
-    if not _carry_out(step, step.undo(context), context):
+    if not _carry_out(step, step.undo(desk), desk):
         return 1
     say(f"Done: {step.key.upper()} was taken back.")
     return 0
 
 
-def run_step(step: Step, context: Context, mode: Mode) -> int:
+def run_step(step: Step, desk: Desk, mode: Mode) -> int:
     match mode:
         case Mode.CHECK:
-            return _check(step, context)
+            return _check(step, desk)
         case Mode.PRINT:
-            return _print(step, context)
+            return _print(step, desk)
         case Mode.PRINT_UNDO:
-            return _print_undo(step, context)
+            return _print_undo(step, desk)
         case Mode.RUN | Mode.UNDO:
-            if refusal := _refusal(step, context):
-                context.console.say(refusal)
+            if refusal := _refusal(step, desk):
+                desk.console.say(refusal)
                 return 1
-            return (_run if mode == Mode.RUN else _undo)(step, context)
+            return (_run if mode == Mode.RUN else _undo)(step, desk)
 
 
 class ThisMachine:

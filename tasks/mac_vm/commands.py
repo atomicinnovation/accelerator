@@ -5,14 +5,14 @@ from invoke import Collection, Context, Exit, Task, task
 from .fetching import sum_of
 from .layout import Layout
 from .setup_steps import STEPS, main, overview
-from .setup_work import LiveWork, live_context
+from .setup_work import LiveWork, live_desk
 from .step_runner import Step
 
 
 @task(default=True)
 def setup(context: Context) -> None:
     """Show all set-up steps, their state and the next one."""
-    print(overview(live_context()))
+    print(overview(live_desk()))
 
 
 @task

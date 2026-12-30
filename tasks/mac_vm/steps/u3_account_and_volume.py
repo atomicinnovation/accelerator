@@ -3,7 +3,7 @@ import plistlib
 from ..step_runner import (
     Check,
     Command,
-    Context,
+    Desk,
     Do,
     Explain,
     Later,
@@ -19,33 +19,33 @@ from .u2_licences import STEP as LICENCES
 _COMMAND = "mise run mac-vm:u3"
 
 
-def _disk(context: Context) -> str:
-    info = context.mac.output(["/usr/sbin/diskutil", "info", "-plist", "/"])
+def _disk(desk: Desk) -> str:
+    info = desk.mac.output(["/usr/sbin/diskutil", "info", "-plist", "/"])
     return str(plistlib.loads(info.encode())["APFSContainerReference"])
 
 
-def _stop_if_the_account_is_not_apart(context: Context) -> None:
-    if not facts.account_is_set_apart(context):
+def _stop_if_the_account_is_not_apart(desk: Desk) -> None:
+    if not facts.account_is_set_apart(desk):
         raise StepStoppedError(
             "the new account is in the group staff or admin, so the wall "
             f"between the accounts would be weak. Run {_COMMAND} --undo"
         )
 
 
-def _stop_if_the_volume_is_not_ours(context: Context) -> None:
-    was_made_here = context.notes.read("u3").get("volume") == "begun"
+def _stop_if_the_volume_is_not_ours(desk: Desk) -> None:
+    was_made_here = desk.notes.read("u3").get("volume") == "begun"
     if (
-        facts.has_the_volume(context)
-        and not facts.volume_belongs_to_the_account(context)
+        facts.has_the_volume(desk)
+        and not facts.volume_belongs_to_the_account(desk)
         and not was_made_here
     ):
         raise StepStoppedError(
             "there is a volume named ci-vm that this step did not make"
         )
-    context.notes.write("u3", {"volume": "begun"})
+    desk.notes.write("u3", {"volume": "begun"})
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         sudo(
             *("/usr/sbin/dseditgroup", "-o", "create"),
@@ -123,12 +123,12 @@ SIGN_OUT = Explain(
 )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         SIGN_OUT,
         *delete_the_volume(),
         *delete_the_account(),
-        Do("forgets its note", lambda context: context.notes.forget("u3")),
+        Do("forgets its note", lambda desk: desk.notes.forget("u3")),
     )
 
 
@@ -163,9 +163,9 @@ STEP = Step(
         ),
         Check(
             "the volume ci-vm is there and only its account may enter",
-            lambda context: (
-                facts.has_the_volume(context)
-                and facts.volume_belongs_to_the_account(context)
+            lambda desk: (
+                facts.has_the_volume(desk)
+                and facts.volume_belongs_to_the_account(desk)
             ),
         ),
         Check(

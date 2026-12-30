@@ -2,7 +2,7 @@ from ..pins import pinned
 from ..step_runner import (
     Check,
     Command,
-    Context,
+    Desk,
     Do,
     Later,
     Part,
@@ -22,36 +22,36 @@ _READ_THE_SUMS = sudo("/usr/bin/shasum", "-a", "256", *_IN_ROOTS_FOLDER)
 
 _DELETE_THE_DOWNLOADS = Do(
     "deletes the downloaded archives",
-    lambda context: context.work.forget_the_downloads(),
+    lambda desk: desk.work.forget_the_downloads(),
 )
 
 
-def _fetch(context: Context) -> None:
-    context.found["build"] = context.work.fetch()
+def _fetch(desk: Desk) -> None:
+    desk.found["build"] = desk.work.fetch()
 
 
 def _fetched(name: str) -> Later:
     return Later(
         f"new folder/{name}.tar.gz",
-        lambda context: f"{context.found['build']}/{name}.tar.gz",
+        lambda desk: f"{desk.found['build']}/{name}.tar.gz",
     )
 
 
-def _compare_the_sums(context: Context) -> None:
-    text = context.mac.output(_READ_THE_SUMS.resolved(context))
+def _compare_the_sums(desk: Desk) -> None:
+    text = desk.mac.output(_READ_THE_SUMS.resolved(desk))
     sums = [line.split()[0] for line in text.splitlines() if line.strip()]
     if len(sums) != len(_ARCHIVES):
         raise StepStoppedError("the sums cannot be read")
-    context.console.say("The sums in the folder that only root can change:")
+    desk.console.say("The sums in the folder that only root can change:")
     for name, found in zip(_ARCHIVES, sums, strict=True):
-        context.console.say(f"    {found}  {name}")
+        desk.console.say(f"    {found}  {name}")
     for name, found in zip(_ARCHIVES, sums, strict=True):
         if name != "program" and found != pinned(name).sha256:
             raise StepStoppedError(f"{name} does not have its pinned sum")
 
 
-def _own_number(context: Context) -> str:
-    return context.mac.output(["/usr/bin/id", "-u"]).strip() + "\n"
+def _own_number(desk: Desk) -> str:
+    return desk.mac.output(["/usr/bin/id", "-u"]).strip() + "\n"
 
 
 def _remove_arrivals() -> Command:
@@ -65,12 +65,12 @@ def _unpack(name: str, folder: str, *members: str) -> Command:
     )
 
 
-def _stop_if_opt_is_not_roots(context: Context) -> None:
-    if not facts.folder_of_opt_is_roots(context):
+def _stop_if_opt_is_not_roots(desk: Desk) -> None:
+    if not facts.folder_of_opt_is_roots(desk):
         raise StepStoppedError("others than root can change the folder /opt")
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Do("checks that only root can change /opt", _stop_if_opt_is_not_roots),
         Do(
@@ -126,7 +126,7 @@ def delete_the_programs() -> tuple[Part, ...]:
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return delete_the_programs()
 
 
@@ -162,8 +162,8 @@ STEP = Step(
         ),
         Check(
             "the folder for the keeper's socket belongs to ci-vm",
-            lambda context: (
-                facts.owner_and_mode(f"{ROOT}/run")(context)
+            lambda desk: (
+                facts.owner_and_mode(f"{ROOT}/run")(desk)
                 == f"{ACCOUNT}:{ACCOUNT}:755"
             ),
         ),

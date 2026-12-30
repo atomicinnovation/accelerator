@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from ..step_runner import Check, Context, Do, Explain, Part, Question, Step
+from ..step_runner import Check, Desk, Do, Explain, Part, Question, Step
 
 _TEXTS = """\
 Read these three licences in your browser:
@@ -9,11 +9,11 @@ Read these three licences in your browser:
     macOS    https://www.apple.com/legal/sla/ (your version, section 2B(iii))"""
 
 
-def _note(context: Context) -> None:
-    context.notes.write("u2", {"accepted": datetime.now(UTC).isoformat()})
+def _note(desk: Desk) -> None:
+    desk.notes.write("u2", {"accepted": datetime.now(UTC).isoformat()})
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain(_TEXTS),
         Question(
@@ -24,10 +24,8 @@ def _parts(context: Context) -> tuple[Part, ...]:
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
-    return (
-        Do("forgets the noted yes", lambda context: context.notes.forget("u2")),
-    )
+def _undo(desk: Desk) -> tuple[Part, ...]:
+    return (Do("forgets the noted yes", lambda desk: desk.notes.forget("u2")),)
 
 
 STEP = Step(
@@ -42,7 +40,7 @@ STEP = Step(
     checks=(
         Check(
             "you accepted the licences",
-            lambda context: bool(context.notes.read("u2")),
+            lambda desk: bool(desk.notes.read("u2")),
         ),
     ),
 )

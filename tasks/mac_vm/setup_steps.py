@@ -3,8 +3,8 @@
 import sys
 from collections.abc import Sequence
 
-from .setup_work import live_context
-from .step_runner import Context, Mode, Step, run_step
+from .setup_work import live_desk
+from .step_runner import Desk, Mode, Step, run_step
 from .steps import (
     u2_licences,
     u3_account_and_volume,
@@ -53,11 +53,11 @@ def _place(step: Step) -> str:
     return "in the account ci-vm" if is_the_vm_accounts else "in your account"
 
 
-def overview(context: Context) -> str:
+def overview(desk: Desk) -> str:
     lines = ["The steps in order, U1 (the approval) being done:"]
     upcoming: Step | None = None
     for step in _IN_ORDER:
-        is_done = step.is_complete(context)
+        is_done = step.is_complete(desk)
         if not is_done and upcoming is None:
             upcoming = step
         state = "done" if is_done else "open"
@@ -88,4 +88,4 @@ def main(key: str, arguments: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    return run_step(step_named(key), live_context(), mode)
+    return run_step(step_named(key), live_desk(), mode)

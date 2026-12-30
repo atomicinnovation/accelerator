@@ -5,7 +5,7 @@ from ..step_runner import (
     SUDO,
     Check,
     Command,
-    Context,
+    Desk,
     Do,
     Explain,
     Fact,
@@ -45,22 +45,22 @@ def _alias(address: str) -> Command:
 
 
 def _is_absent(address: str) -> Fact:
-    return lambda context: (
-        f"inet {address} " not in context.mac.output(["/sbin/ifconfig", "lo0"])
+    return lambda desk: (
+        f"inet {address} " not in desk.mac.output(["/sbin/ifconfig", "lo0"])
     )
 
 
-def _was_not_added_here(context: Context) -> bool:
-    return context.found.get("aliases") != "ours"
+def _was_not_added_here(desk: Desk) -> bool:
+    return desk.found.get("aliases") != "ours"
 
 
 def _remove_alias(address: str, unless: Fact) -> Command:
     return sudo(*("/sbin/ifconfig", "lo0", "-alias", address), unless=unless)
 
 
-def _stop_if_an_address_is_taken(context: Context) -> None:
-    text = context.mac.output(["/sbin/ifconfig", "-a"])
-    loopback = context.mac.output(["/sbin/ifconfig", "lo0"])
+def _stop_if_an_address_is_taken(desk: Desk) -> None:
+    text = desk.mac.output(["/sbin/ifconfig", "-a"])
+    loopback = desk.mac.output(["/sbin/ifconfig", "lo0"])
     networks = [
         ipaddress.ip_network(
             f"{found[1]}/{ipaddress.IPv4Address(int(found[2], 16))}",
@@ -73,13 +73,11 @@ def _stop_if_an_address_is_taken(context: Context) -> None:
         is_used = any(ipaddress.ip_address(address) in net for net in networks)
         if is_used or f"inet {address} " in loopback:
             raise StepStoppedError(f"this Mac uses {address} already")
-    context.found["aliases"] = "ours"
+    desk.found["aliases"] = "ours"
 
 
-def _choose_the_device(context: Context) -> None:
-    neighbours = _NEIGHBOUR.findall(
-        context.mac.output(["/usr/sbin/arp", "-an"])
-    )
+def _choose_the_device(desk: Desk) -> None:
+    neighbours = _NEIGHBOUR.findall(desk.mac.output(["/usr/sbin/arp", "-an"]))
     usable = sorted(
         {
             address
@@ -89,63 +87,63 @@ def _choose_the_device(context: Context) -> None:
     )
     if not usable:
         raise StepStoppedError("no other home device was found")
-    context.found["device"] = context.console.choose(
+    desk.found["device"] = desk.console.choose(
         "Which of these is another device in your home, not the router? It "
         "gets a few harmless test packets, and its address is not stored.",
         usable,
     )
 
 
-def _note(context: Context, **more: str | bool) -> None:
-    version = context.work.version() or {}
-    context.notes.write("u7", {**version, **more})
+def _note(desk: Desk, **more: str | bool) -> None:
+    version = desk.work.version() or {}
+    desk.notes.write("u7", {**version, **more})
 
 
-def _try_the_walls(context: Context) -> None:
-    holds, report = context.work.try_the_walls(
-        context.console, context.found["device"], (END_THE_KEEPER,)
+def _try_the_walls(desk: Desk) -> None:
+    holds, report = desk.work.try_the_walls(
+        desk.console, desk.found["device"], (END_THE_KEEPER,)
     )
-    context.console.say(report)
+    desk.console.say(report)
     if not holds:
-        context.notes.forget("u7")
+        desk.notes.forget("u7")
         raise StepStoppedError(
             "at least one wall is open or not proved. Show the table to the "
             "agent, and do not go on"
         )
-    _note(context, boot=context.mac.boot_time())
+    _note(desk, boot=desk.mac.boot_time())
 
 
-def _try_after_the_restart(context: Context) -> None:
-    holds, report = context.work.try_after_the_restart()
-    context.console.say(report)
+def _try_after_the_restart(desk: Desk) -> None:
+    holds, report = desk.work.try_after_the_restart()
+    desk.console.say(report)
     if not holds:
         raise StepStoppedError("a machine is still there after the restart")
-    _note(context, restarted=True)
+    _note(desk, restarted=True)
 
 
-def _stop_unless_it_was_restarted(context: Context) -> None:
-    if context.notes.read("u7").get("boot") == context.mac.boot_time():
+def _stop_unless_it_was_restarted(desk: Desk) -> None:
+    if desk.notes.read("u7").get("boot") == desk.mac.boot_time():
         raise StepStoppedError(
             "the walls held, but the Mac was not restarted yet. Restart it, "
             "sign in to both accounts, and run this again"
         )
 
 
-def _is_noted_for_this_version(context: Context) -> bool:
-    version = context.work.version()
-    note = context.notes.read("u7")
+def _is_noted_for_this_version(desk: Desk) -> bool:
+    version = desk.work.version()
+    note = desk.notes.read("u7")
     return version is not None and all(
         note.get(name) == value for name, value in version.items()
     )
 
 
-def waits_for_the_restart(context: Context) -> bool:
-    note = context.notes.read("u7")
-    return _is_noted_for_this_version(context) and "boot" in note
+def waits_for_the_restart(desk: Desk) -> bool:
+    note = desk.notes.read("u7")
+    return _is_noted_for_this_version(desk) and "boot" in note
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
-    if waits_for_the_restart(context):
+def _parts(desk: Desk) -> tuple[Part, ...]:
+    if waits_for_the_restart(desk):
         return (
             Do(
                 "checks that the Mac was restarted",
@@ -183,19 +181,19 @@ def _parts(context: Context) -> tuple[Part, ...]:
     )
 
 
-def _hold_until_the_restart(context: Context) -> str:
-    if not waits_for_the_restart(context):
+def _hold_until_the_restart(desk: Desk) -> str:
+    if not waits_for_the_restart(desk):
         return ""
-    context.console.say(
+    desk.console.say(
         "The walls hold. One thing is left. A machine starts now. Leave this "
         "window open and restart the Mac from the Apple menu. Then sign in to "
         f"both accounts and run {_COMMAND} again."
     )
-    context.work.hold_a_vm_until_the_restart()
+    desk.work.hold_a_vm_until_the_restart()
     return f"Not complete yet: restart the Mac, then run {_COMMAND} again."
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         *(
             _remove_alias(address, _is_absent(address))
@@ -203,7 +201,7 @@ def _undo(context: Context) -> tuple[Part, ...]:
         ),
         Do(
             "forgets the noted result",
-            lambda context: context.notes.forget("u7"),
+            lambda desk: desk.notes.forget("u7"),
         ),
     )
 
@@ -240,7 +238,7 @@ STEP = Step(
         ),
         Check(
             "no machine was left after a restart",
-            lambda context: bool(context.notes.read("u7").get("restarted")),
+            lambda desk: bool(desk.notes.read("u7").get("restarted")),
         ),
     ),
 )

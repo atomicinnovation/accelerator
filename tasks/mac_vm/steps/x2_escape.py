@@ -2,7 +2,7 @@ from ..step_runner import (
     SUDO,
     Check,
     Command,
-    Context,
+    Desk,
     Do,
     Explain,
     Later,
@@ -22,8 +22,8 @@ _COMMAND = "mise run mac-vm:escape"
 _no_account = facts.negated(facts.has_the_account)
 
 
-def _number(context: Context) -> str:
-    return context.mac.output(["/usr/bin/id", "-u", ACCOUNT]).strip()
+def _number(desk: Desk) -> str:
+    return desk.mac.output(["/usr/bin/id", "-u", ACCOUNT]).strip()
 
 
 def _end_the_session(kind: str) -> Command:
@@ -31,19 +31,19 @@ def _end_the_session(kind: str) -> Command:
         *("/bin/launchctl", "bootout"),
         Later(
             f"{kind}/the number of ci-vm",
-            lambda context: f"{kind}/{_number(context)}",
+            lambda desk: f"{kind}/{_number(desk)}",
         ),
         unless=_no_account,
         may_fail=True,
     )
 
 
-def _forget_the_notes(context: Context) -> None:
+def _forget_the_notes(desk: Desk) -> None:
     for key in ("u3", "u7", "u8"):
-        context.notes.forget(key)
+        desk.notes.forget(key)
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain(
             "Switch the Wi-Fi off and take out every network cable, now.",
@@ -90,7 +90,7 @@ def _parts(context: Context) -> tuple[Part, ...]:
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain(
             "This cannot be taken back. Set up again from mise run mac-vm:u3, "

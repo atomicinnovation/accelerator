@@ -1,6 +1,6 @@
 from ..step_runner import (
     Check,
-    Context,
+    Desk,
     Do,
     Explain,
     Part,
@@ -24,8 +24,8 @@ STOP_THE_KEEPER = Explain(
 )
 
 
-def _stop_until_the_walls_hold(context: Context) -> None:
-    if not WALL_TESTS.is_complete(context):
+def _stop_until_the_walls_hold(desk: Desk) -> None:
+    if not WALL_TESTS.is_complete(desk):
         raise StepStoppedError(
             "the new program is not proved yet. The old one is kept. Run in "
             "this order: mise run mac-vm:u4, /opt/ci-vm/u5, /opt/ci-vm/u6, "
@@ -33,8 +33,8 @@ def _stop_until_the_walls_hold(context: Context) -> None:
         )
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
-    if _has_an_old_program(context):
+def _parts(desk: Desk) -> tuple[Part, ...]:
+    if _has_an_old_program(desk):
         return (
             Do(
                 "checks that the walls hold with the new program",
@@ -49,22 +49,18 @@ def _parts(context: Context) -> tuple[Part, ...]:
     return (STOP_THE_KEEPER, sudo("/bin/mv", ROOT, OLD_ROOT))
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     is_whole = facts.negated(_has_an_old_program)
     return (
         Explain(
             STOP_THE_KEEPER.text,
             until=STOP_THE_KEEPER.until,
             otherwise=STOP_THE_KEEPER.otherwise,
-            unless=lambda context: (
-                is_whole(context) or not context.mac.exists(SOCKET)
-            ),
+            unless=lambda desk: is_whole(desk) or not desk.mac.exists(SOCKET),
         ),
         sudo(
             *("/bin/rm", "-rf", ROOT),
-            unless=lambda context: (
-                is_whole(context) or not context.mac.exists(ROOT)
-            ),
+            unless=lambda desk: is_whole(desk) or not desk.mac.exists(ROOT),
         ),
         sudo("/bin/mv", OLD_ROOT, ROOT, unless=is_whole),
         Explain(
@@ -73,8 +69,8 @@ def _undo(context: Context) -> tuple[Part, ...]:
     )
 
 
-def _ending(context: Context) -> str:
-    if not _has_an_old_program(context):
+def _ending(desk: Desk) -> str:
+    if not _has_an_old_program(desk):
         return "Done: the upgrade is complete and the old program is gone."
     return (
         "Done: the old program is put aside. Now run, in this order: mise run "

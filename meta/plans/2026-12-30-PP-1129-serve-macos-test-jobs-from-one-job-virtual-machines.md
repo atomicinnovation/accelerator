@@ -1370,7 +1370,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the steps before U5 run from the workspace, which an agent can change.
   So the maintainer runs them from the reviewed commit and reads `--print` first.
 - **Enforced at**:
-  - `tasks/mac_vm/step_runner.py` — `if not context.console.is_a_person:`
+  - `tasks/mac_vm/step_runner.py` — `if not desk.console.is_a_person:`
   - `tasks/mac_vm/setup_steps.py` — `STEPS: tuple[Step, ...] = (*_IN_ORDER, *_AT_ANY_TIME)`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py`
 

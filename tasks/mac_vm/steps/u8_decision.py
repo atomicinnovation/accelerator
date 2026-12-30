@@ -1,35 +1,35 @@
 from datetime import UTC, datetime
 
-from ..step_runner import Check, Context, Do, Explain, Part, Step
+from ..step_runner import Check, Desk, Do, Explain, Part, Step
 from .u7_wall_tests import STEP as WALL_TESTS
 
 
-def _decide(context: Context) -> None:
-    answer = context.console.choose(
+def _decide(desk: Desk) -> None:
+    answer = desk.console.choose(
         "Do the walls hold, and may the trial be prepared?", ["yes", "no"]
     )
-    context.notes.write(
+    desk.notes.write(
         "u8", {"answer": answer, "date": datetime.now(UTC).isoformat()}
     )
     if answer == "no":
-        context.console.say(
+        desk.console.say(
             "Then the work stops here. To take everything off this Mac, run: "
             "mise run mac-vm:remove"
         )
 
 
-def _parts(context: Context) -> tuple[Part, ...]:
+def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain("Read the agent's report on the walls."),
         Do("asks for your yes or no and notes it with its date", _decide),
     )
 
 
-def _undo(context: Context) -> tuple[Part, ...]:
+def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Do(
             "forgets the noted answer",
-            lambda context: context.notes.forget("u8"),
+            lambda desk: desk.notes.forget("u8"),
         ),
     )
 
@@ -44,7 +44,5 @@ STEP = Step(
     before=WALL_TESTS,
     parts=_parts,
     undo=_undo,
-    checks=(
-        Check("you decided", lambda context: bool(context.notes.read("u8"))),
-    ),
+    checks=(Check("you decided", lambda desk: bool(desk.notes.read("u8"))),),
 )
