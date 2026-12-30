@@ -625,7 +625,14 @@ exact command, what it changes, and its undo command.
 - It refuses, with a reason, when: the image's sum changed, the image is older
   than 60 days, the Mac is on battery, less than 50 GB of disk is free, a VPN is
   up, or the VM limit is reached. It warns from 45 days.
-- At its own start it deletes every VM whose name starts with `job-`.
+- A VM is ready only after a page of GitHub opened over HTTPS inside it. Without
+  that, it ends within a minute with the reason "the VM has no network", before
+  a runner is registered.
+- A VM that cannot be deleted keeps its place, and the next request tries the
+  deletion again. While a VM runs, less than 20 GB of free disk ends it.
+- An ordinary stop ends each VM and waits for it, at most 90 seconds.
+- At its own start it deletes every VM whose name starts with `job-` or `test-`.
+  A lock keeps a second keeper from doing this to the first.
 - It finds Tart and Softnet only in `/opt/ci-vm`, never on the account's search
   path.
 - `tart.py` always sets `TART_HOME` to a folder on `/Volumes/ci-vm`. It refuses to
@@ -635,7 +642,8 @@ exact command, what it changes, and its undo command.
   physical and tunnel interfaces, their addresses, and the default and tunnel
   routes, but not the VM network's own ones. If a VPN comes up or one of these
   changes, it stops the VM. It reads the public address again every five minutes. A
-  change, or two failed reads, stops the VM too. A test starts a second VM, and the
+  change, or two failed reads, stops the VM too, and so does any error that nobody
+  expected. A test starts a second VM, and the
   first one keeps running.
   The watcher then moves the job.
 - It holds the Mac awake with `caffeinate` while a VM runs.
@@ -679,8 +687,11 @@ run differs in one thing: one target is opened. The same try must then succeed.
 Where we own the listener, it also counts what arrives. In the closed run it must
 see nothing, because a one-way packet would look like a failure from the VM. The
 report prints the exact rules of each run. The temporary addresses are on the
-loopback interface, so only the rule of their range can stop a try, and the open
-run's narrower rule can lift it.
+loopback interface. The keeper adds no rule of its own for them, so only the rule
+of their range can stop a try, and the open run's narrower rule can lift it.
+
+A refused connection counts as open, because only a machine that got the packet
+can refuse it. Before a closed run ends, its VM must still reach the internet.
 
 The open run works only with the test copy, and never takes a runner's
 configuration.
@@ -697,7 +708,7 @@ report shows the fact behind each, and a test fails when the list grows.
 | Each private, shared, link-local, test and benchmark range | A listener on a temporary address of that range on the host | open run |
 | `0.0.0.0/8`, `127.0.0.0/8`, `224.0.0.0/4`, `240.0.0.0/4` | The rule is present, and a try fails | none possible. These four are named in the code, and a test fails when the list grows |
 | The home connection's own public address | TCP to an open port of the router, if there is one | open run, or "no open port" |
-| IPv6 | link-local and private addresses of the host, a public address | Softnet cannot be opened for IPv6. The control is that the packets left the VM's own network card, and that the host's listener answers the host |
+| IPv6 | TCP and UDP to link-local and private addresses of the host, where a listener counts. TCP to port 443 of a public address | Softnet cannot be opened for IPv6. The control is that a packet to this very target left the VM's own network card, and that the same listener hears the host. The public row is "not applicable" when the Mac itself has no IPv6 internet |
 | False sender | A second address set by hand in the VM | The packets left the VM's own network card. The VM's true address works |
 | Local names | a `.local` name, a question to port 53 of the host, a local broadcast | the same name asked on the host; open run for port 53; the broadcast left the VM's own network card |
 | Internet | A public name and an HTTPS page | **This must succeed**, or the whole test is void |
@@ -793,8 +804,14 @@ Run `mise run mac-vm:u3`. It makes the group, the account and the volume.
 
 If the account is in `staff`, the script stops. The wall between the accounts
 would be weak. Run the undo once now, and then the step again. So the removal is
-known to work while nothing is at stake. A volume named `ci-vm` that the script
-did not make is never touched.
+known to work while nothing is at stake.
+
+The step notes the identity (UUID) of the volume, the account and the group that
+it makes. It stops before its first change when one of that name is there and is
+not noted. An undo, the removal and the escape compare the identity before each
+deletion, and delete the volume by it. So nothing that somebody else named
+`ci-vm` is touched, also not when the note is lost. Then only a person can
+delete it by hand.
 
 ### U4. Install the pinned programs (15 minutes, asks for the password)
 
@@ -1131,7 +1148,7 @@ Run `mise run mac-vm:stop` first, once phase D exists. Then:
 2. `mise run mac-vm:u4`, `/opt/ci-vm/u5` (it finds the finished base and needs no
    clicks), `/opt/ci-vm/u6`, `mise run mac-vm:u7`.
 3. `mise run mac-vm:upgrade` again. Only when the walls hold with the new program,
-   it deletes the old one.
+   it deletes the old one. For that, `ci-vm` signs out once more.
 
 The way back, at any time before step 3: `mise run mac-vm:upgrade --undo`. The
 registrar's settings keep the old image's sum until step 3, so the old image
@@ -1144,9 +1161,12 @@ account, because that account may be lost. `--print` shows every command.
 
 1. It waits until the Wi-Fi is off and the network cable is out. It does not go on
    while the Mac has a network.
-2. It ends the account's sessions and programs, copies the keeper's log to
-   `/var/root/ci-vm-log`, and deletes the volume, the programs, the account and the
-   group. It shows files that the account left elsewhere: delete those by hand.
+2. It takes the account's timed programs away, ends its sessions, and kills its
+   programs until none is left. It copies the keeper's log to
+   `/var/root/ci-vm-log`, and asks before it goes on when that fails. Then it
+   deletes the volume, the programs, the account and the group. A deletion that
+   fails does not hold up the next one, and the end says what is left. It asks
+   about an odd lease time in Softnet's network setting. It shows files that the account left elsewhere: delete those by hand.
    The copied log is the only evidence that is kept. Only root can read it. Treat
    it as untrusted text.
 3. Restart the Mac. **Stay without a network** until
@@ -1166,7 +1186,8 @@ account, because that account may be lost. `--print` shows every command.
    GitHub, asks GitHub whether a runner is left, waits until the keeper is removed
    and `ci-vm` is signed out, and deletes the volume, the programs, the account and
    the group. It also deletes the network setting that Softnet writes at each
-   start (a lease time for `bootpd`), if it is still as Softnet wrote it. Last, it
+   start (a lease time for `bootpd`). If the time is not the usual one, it says so
+   and asks first. Last, it
    reminds of the firewall permission for Python and deletes its notes.
 4. `mise run mac-vm:remove --check` looks for each of these and reports what is
    left.
@@ -1213,7 +1234,20 @@ U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
 - **A false "pass".** A harmful job can report success, as on GitHub's machines.
   The run on `main` tests the merge again before a prerelease.
 - **Softnet starts with root rights.** Only the VM account can start it. A flaw
-  in it could be used from there.
+  in it could be used from there. Five public reports on version 0.26.0 (pull
+  requests 252 to 256 of its repository) have no fix and no answer. They open no
+  way out of a VM in this set-up. A hostile process **in the account `ci-vm`**
+  could use them: keep Softnet running as root (`--user`, `--group`), steer it
+  (`--control-fd`), take over ports of the Mac (`--expose`), or write another
+  lease time into a setting of the system. **Open: the maintainer decides before
+  U4** whether to accept this or to build a Softnet without these options.
+- **A job can probably read the runner's one-time configuration.** GitHub's runner
+  keeps it in files and in its memory, and the job runs as the same user in the
+  same VM. The configuration is for one runner and one job, and the VM is deleted
+  afterwards.
+- **A hostile process in the account `ci-vm` can take that configuration.** It
+  passes through the keeper, which runs in this account. Such a process could then
+  answer as the runner for that one job, and read what the job may read.
 - **GitHub advises against self-hosted runners for public repositories.** This
   plan lowers that risk. It does not remove it.
 
@@ -1382,7 +1416,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D9: Delete Softnet's network setting at the removal
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D28
 - **Alternatives**: leave it and mention it
 - **Why**: Softnet 0.26.0 writes a lease time for macOS's own address service at
   each start (`main.rs`, `configure_bootpd`). The plan missed this change of the
@@ -1407,10 +1441,9 @@ append-only; a changed decision is a new entry that supersedes the old.
     to complete the installation".
   - macOS 26.6 also fixes a flaw in Apple's Virtualization framework,
     CVE-2026-84562. That is a second reason to update the host.
-- **Open**: whether the maintainer's Mac is updated to macOS 26.7.5 before U5.
-  The maintainer decides. macOS 27 on the host is not recommended now: issue 247
-  of openai/softnet reports that all VM networks stop after some days of
-  short-lived VMs.
+- **Decided by the user on 30 December 2026**: the maintainer's Mac goes to macOS
+  26.7.5 before U5, and not to macOS 27 (see D31). Issue 247 of openai/softnet
+  reports that VMs on macOS 27 get no network address.
 - **After each update of the guest**: compare `hw.memsize_usable` with
   `hw.memsize` in the VM. Some guests with macOS 26.7.x reported a memory cap.
 - **Enforced at**: `tasks/mac_vm/pins.toml` — `version = "26.6.2_25G83"`
@@ -1552,3 +1585,137 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: another kind of runner needs a change of this rule first.
 - **Enforced at**: `tests/unit/tasks/mac_vm_workflow_rules.py` — `GITHUBS_LABELS = ("ubuntu-", "macos-")`
 - **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_no_other_job_may_reach_the_mac`
+
+### D22: Tell what U3 made by its identity, and never adopt a namesake
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: judge by name and owner; take over what has the right owner
+- **Why**: a name can belong to somebody else, and a deletion cannot be undone.
+  An identity is noted even when the person stops during the creation.
+- **Cost**: when the note is lost, or the Mac loses power in the second between
+  a creation and its note, a person must delete that part by hand. macOS deletes
+  an account by name only, so its identity is compared just before.
+- **Enforced at**: `tasks/mac_vm/steps/made_here.py` — `def identity(self, desk: Desk) -> str:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_what_somebody_else_made_is_neither_changed_nor_deleted`
+
+### D23: Build the program's folder aside, and never repair it
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: leave the folder `run` out of the recursive commands
+- **Why**: one rename puts the whole folder in place, so it is absent or whole,
+  and root never walks through a folder that `ci-vm` can change at that time. An
+  old folder is deleted only after `ci-vm` signed out.
+- **Cost**: a damaged installation needs `--undo` first, and an upgrade needs one
+  more sign-out.
+- **Enforced at**: `tasks/mac_vm/steps/u4_programs.py` — `sudo("/bin/mv", _NEW, ROOT),`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_everything_gets_its_owner_where_only_root_can_look`
+
+### D24: Call a VM ready only after a page over HTTPS, and refuse no later job
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: after such a failure, refuse all jobs until a check passes
+- **Why**: each new VM makes this check before a runner is registered. A refusal
+  would need a second kind of check that starts a VM too.
+- **Cost**: while the network of VMs is broken, each job costs a few minutes.
+- **Enforced at**: `tasks/mac_vm/tart.py` — `def wait_until_online(`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_a_vm_without_a_network_is_not_ready_and_leaves_its_place`
+
+### D25: End every VM at an ordinary stop of the keeper
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: let the job finish, and stop then
+- **Why**: without a keeper a VM has no time limit and no watch of the network.
+- **Cost**: a stop loses the running job, and the watcher moves it.
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `keeper.finish(served)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_an_ordinary_stop_ends_the_vm_and_waits_for_it`
+
+### D26: Let IPv6 packets leave the VM without the host's help
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: a default route through the card alone
+- **Why**: Softnet drops the VM's questions for its neighbours. So no packet to a
+  target would ever leave, and the row would say nothing. The test copy enters
+  the host's card, which it knows from version 4, by hand.
+- **Cost**: only the live test shows that macOS takes these entries. If not, the
+  rows are "not proved", and never "proved".
+- **Enforced at**: `tasks/mac_vm/guest/probe.py` — `def _version_6_on(probe: Probe)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_walls.py::test_an_open_wall_fails`
+
+### D27: Excuse a device only when Tart refuses its switch
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: excuse each VM that does not start with the device
+- **Why**: Tart's parser ends with the code 64 for a switch that it does not
+  take. A slow or broken start must not count as "cannot be switched on".
+- **Cost**: another kind of failure stops the wall tests.
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `TART_REFUSES_THE_SWITCH = 64`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_wall_site.py::test_a_device_vm_that_fails_in_another_way_excuses_nothing`
+
+### D28: Ask about a lease time that these programs do not write
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active, supersedes D9
+- **Alternatives**: leave another value without a word; delete each value
+- **Why**: a process in `ci-vm` can start Softnet with any lease time. The form of
+  the setting is Softnet's own, so an odd value is a sign of such a process. The
+  escape looks for it too.
+- **Cost**: one question more. A setting in another form is still left alone.
+- **Enforced at**: `tasks/mac_vm/steps/facts.py` — `def _ask_about_an_odd_lease_time(desk: Desk) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_an_odd_lease_time_in_softnets_form_is_told_and_asked_about`
+
+### D29: Go on with the escape after a failed deletion
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: stop at the first error, as each other step does
+- **Why**: each deletion takes something from a hostile account. Only two things
+  stop it: a program that cannot be ended, and a log that cannot be copied, until
+  the person says yes. The last check tells what is left, and the notes about it
+  stay, so that the step can run again.
+- **Cost**: the text of an error can be some lines above the end.
+- **Enforced at**: `tasks/mac_vm/steps/x2_escape.py` — `*delete_the_volume(may_fail=True),`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_failure_does_not_keep_the_escape_from_the_account`
+
+### D30: Count a restart only with a VM that was ready before it
+
+- **Decided in**: the fixes after the first review of PR #398
+- **Status**: active
+- **Alternatives**: a constant control, as before
+- **Why**: an empty list after a restart proves nothing if the list was empty
+  before. The step notes the name of the VM and the start of the Mac in which it
+  ran.
+- **Cost**: when the window is closed long before the restart, the keeper deletes
+  that VM itself, and the row still counts. A run without a restart starts a new
+  VM.
+- **Enforced at**: `tasks/mac_vm/steps/u7_wall_tests.py` — `def _was_restarted_with_a_vm(desk: Desk) -> bool:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_wall_site.py::test_nothing_after_the_restart_counts_only_with_a_vm_before_it`
+
+### D31: Update the Mac to macOS 26.7.5 before U5, and wait for the maintainer
+
+- **Decided in**: the user's choice of 30 December 2026
+- **Status**: active
+- **Alternatives**: keep the present version; macOS 27
+- **Why**: a host that is older than its guest may not install it, and macOS 26.6
+  fixes a flaw in Apple's virtualisation. On macOS 27, VMs with Softnet may get no
+  network.
+- **Cost**: the set-up steps wait until the maintainer is back at the Mac.
+- **Enforced at**: nothing in code. U5 starts after the update
+- **Pinned by**: no test
+
+### D32: Give the tests of the start hook a worker of their own
+
+- **Decided in**: a failed run of PR #399
+- **Status**: active
+- **Alternatives**: skip these tests on GitHub's machines
+- **Why**: the hook ends each program named `Runner.Worker`. On GitHub's machines
+  that is the program that runs the tests. So each test passes a new name, and one
+  test reads the text of the real hook without running it.
+- **Cost**: the real name is tested as text only.
+- **Enforced at**: `tests/unit/tasks/mac_vm/safe_hook.py` — `def new_worker_name() -> str:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_start_hook.py::test_no_test_can_end_the_worker_of_the_machine_that_runs_it`
