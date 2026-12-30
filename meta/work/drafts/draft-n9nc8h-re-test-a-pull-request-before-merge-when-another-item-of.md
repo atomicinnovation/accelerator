@@ -10,7 +10,7 @@ kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1103"]
 blocked_by: ["work-item:PP-1109"]
-relates_to: ["work-item:PP-1014", "work-item:PP-1106"]
+relates_to: ["work-item:PP-1014", "work-item:PP-1035", "work-item:PP-1106"]
 tags: ["skills", "orchestration"]
 last_updated: "2026-12-30T06:47:42+00:00"
 last_updated_by: "Toby Clemson"
@@ -32,8 +32,10 @@ changed the same files, so that two changes that each pass alone do not break
 
 Today the merge watch (`watch_pr.py`, step `L7` of `land-pr`) merges any pull
 request whose required checks passed, however old the base they passed against.
-This adds one check just before the merge. Terms such as run, item, watch,
-settled and merge authority are defined in
+This adds one check just before the merge. To make the check safe, the merges of
+a run also take turns, each item's re-tests are limited, and a pull request
+waiting for the user's merge is checked again when another item lands. Terms
+such as run, item, watch and merge authority are defined in
 `.claude/skills/orchestrate-work/reference/glossary.md`.
 
 ## Context
@@ -63,7 +65,8 @@ another's last CI run and its merge, and leaving out `meta/` and
 | a file in the same directory | 1 | yes |
 | the same file | 0 | yes |
 
-A run that lands several items at once will see more of each.
+Pull request #371 is still open, so it is not one of the 45. A run that lands
+several items at once will see more of each.
 
 ## Requirements
 
@@ -84,14 +87,16 @@ A run that lands several items at once will see more of each.
     pull request's required checks, or the earliest such run if there are
     several. A re-run of failed jobs keeps the original run's time, since it
     tests the same merged code again.
-  The run state is read at the time of the check, so an item that was raised or
-  landed after the watch started is included.
+- **What the watch reads.** The coordinator gives the watch the run directory and
+  the item's record key when it builds the watch command. The watch reads the
+  run state at the time of the check, so an item that was raised or landed after
+  the watch started is included.
 - **When the check runs.** The watch checks once everything else allows the
   merge, immediately before it merges or, without `--merge`, before it reports
   the pull request ready. When the base requires no check there is no CI result
   to protect, and the check does not apply.
-- **What a counted, related merge does.** The watch does not merge. It prints one
-  line naming each such pull request and the shared paths, and ends with an
+- **What a counted, related merge does.** The watch does not merge. It prints
+  one line naming each such pull request and the shared paths, and ends with an
   outcome of its own, distinct from "behind or in conflict with its base". The
   coordinator then dispatches `/land-pr update`, which rebases the branch onto
   the latest base, runs the project's checks and pushes, so CI runs again. The
@@ -99,8 +104,9 @@ A run that lands several items at once will see more of each.
 - **Merges happen one at a time within a run.** From the check until the host
   shows the pull request merged or refuses the merge, no other watch of the run
   checks or merges. A watch waiting for its turn reads the pull request again
-  before it checks. A watch that ends or is killed never leaves the others
-  waiting.
+  before it checks. A watch gives up its turn when its check ends without a
+  merge attempt, so never holds it between polls, and a watch that ends or is
+  killed never leaves the others waiting.
 - **When the re-run fails,** the pull request is not merged. The watch ends with
   failing checks and `/land-pr repair` follows, as today. The repair brief also
   names the merges that caused the re-test and the shared paths, since a clash
@@ -114,15 +120,20 @@ A run that lands several items at once will see more of each.
   a hand-over. When the check would cause a third, the coordinator does not
   dispatch the update. It asks the user, by the decision protocol, whether to
   re-test once more, to merge the pull request themselves as it stands, or to
-  hold the item.
+  hold the item. A re-test the user allows raises the count too, and every later
+  one needs the user's answer again.
 - **When the check cannot be made,** because the host cannot be reached or the
   run state cannot be read, the watch does not merge. It says so and tries again
   at its next poll, until it times out as today. When the host cannot give a
-  complete list of changed paths, the pull requests count as related.
+  complete list of changed paths, the pull requests count as related, and the
+  watch's line and the repair brief say "file list incomplete" in place of the
+  shared paths.
 - **Without merge authority,** an item can wait a long time for the user to
   merge. When another item of the run lands, the coordinator starts the watch
-  again for each item that waits for the user's merge. It tells the user only if
-  the item is no longer ready.
+  again for each item that waits for the user's merge. If that watch ends as
+  ready, the user hears nothing new. If it ends any other way, the coordinator
+  tells the user at once not to merge yet, and asks again when the pull request
+  is ready.
 - **Documents.** `land-pr` (the watch options, exit statuses and the `update`
   stage's opening list of reasons), section 5 of `orchestrate-work`, the repair
   brief in `briefs.md`, and the glossary describe the check. The glossary
@@ -132,7 +143,8 @@ A run that lands several items at once will see more of each.
 ### Out of scope
 
 - A merge queue, or requiring pull requests to be up to date with `main`.
-- Merges from outside the run.
+- Merges from outside the run. If the user widens the check to them (see Open
+  Questions), that is a separate item.
 - Clashes between changes that share no file, such as a helper changed in one
   and a new caller added in another. `main`'s own CI still finds these after the
   merge.
@@ -142,7 +154,8 @@ A run that lands several items at once will see more of each.
 ## Acceptance Criteria
 
 Unless a criterion says otherwise, it is checked by the script tests of
-`land-pr` and `orchestrate-work`, with the host's answers faked.
+`land-pr` and `orchestrate-work`, with the host's answers faked. A criterion
+that says "when it is read" is checked by reading the document in review.
 
 - [ ] Given a pull request whose required checks passed, when another item's
   pull request merged into the same base after that CI run was created and
@@ -152,40 +165,58 @@ Unless a criterion says otherwise, it is checked by the script tests of
   #371's CI run created at 2026-12-30T01:08:57Z and #374 merged at
   2026-12-30T03:01:36Z, when the watch checks #371, then it ends with the new
   outcome and names #374 and `tests/unit/tasks/task_source_scan.py`.
-- [ ] Given each of these alone, when the watch checks, then it merges: the other
-  pull request merged before the CI run was created; it shares no path; it shares
-  only paths under an ignored prefix; it is not an item of the run; it merged
-  into another base branch; the base requires no check.
-- [ ] Given a merge at exactly the time the CI run was created, or a CI run whose
-  failed jobs were re-run after the merge, when the paths overlap, then the merge
-  counts.
+- [ ] Given each of these alone, when the watch checks, then it merges: the
+  other pull request merged before the CI run was created; it shares no path; it
+  shares only paths under an ignored prefix; it is not an item of the run; it
+  merged into another base branch; the base requires no check.
+- [ ] Given a merge at exactly the time the CI run was created, or a CI run
+  whose failed jobs were re-run after the merge, or a merge between the creation
+  of two runs that both supply required checks, when the paths overlap, then the
+  merge counts.
 - [ ] Given a file one pull request renamed and the other changed under its old
   path, when the watch checks, then they are related.
 - [ ] Given no ignored prefixes in the watch options, when the only shared path
   is under `meta/`, then the pull requests are related.
 - [ ] Given an item recorded in the run state, and merged, only after the watch
   started, when the watch checks, then that merge is considered.
-- [ ] Given two watches of one run whose related pull requests are both ready,
-  when they run at the same time, then exactly one merges and the other ends with
-  the new outcome; and given the watch whose turn it is has been killed, then the
-  other goes on.
+- [ ] Given two watches of one run, both with `--merge`, whose related pull
+  requests target the same base, are both ready, and had their CI runs created
+  before either merged, when they run at the same time, then exactly one merges
+  and the other ends with the new outcome.
+- [ ] Given a host that accepts a merge but shows the pull request merged only
+  at a later read, when a second watch is ready, then it neither checks nor
+  merges until the first shows as merged.
+- [ ] Given a pull request that gets a new head or a failed check while its
+  watch waits for its turn, when the turn comes, then the watch acts on the new
+  state.
+- [ ] Given a watch whose merge was refused, whose check could not be made, or
+  which was killed during its turn, then another watch can take its turn at
+  once.
 - [ ] Given a watch without `--merge`, when a counted merge is related, then it
   ends with the new outcome and does not report the pull request ready.
-- [ ] Given the host cannot be reached or the run state cannot be read during the
-  check, then the watch does not merge, says why, and tries again at its next
-  poll; and given an incomplete list of changed paths, then the pull requests
-  count as related.
+- [ ] Given the host cannot be reached or the run state cannot be read during
+  the check, then the watch does not merge, says why, and tries again at its
+  next poll; given that lasts until the watch's time limit, then it ends with
+  the existing timeout outcome; and given an incomplete list of changed paths,
+  then the pull requests count as related and the line says the list is
+  incomplete.
 - [ ] Given section 5 of `orchestrate-work/SKILL.md`, when it is read, then the
   new outcome increases the item's re-test count in its record and dispatches
-  `/land-pr update`, followed by a new watch; when the count is already two it
+  `/land-pr update`, followed by a new watch; when the count is two or more it
   dispatches nothing and asks the user, by the decision protocol, with the three
-  choices the Requirements give; and when an item lands, the watch starts again
-  for each item waiting for the user's merge.
-- [ ] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they are
-  read, then `update` lists the new outcome among its reasons and its conflict
-  rules are unchanged; the repair brief carries the merges and shared paths that
-  caused a re-test; and the watch options and exit statuses include the new
-  ones.
+  choices the Requirements give, and a re-test the user allows raises the count;
+  when an item lands, the watch starts again for each item waiting for the
+  user's merge, and the user is told not to merge yet only when it ends as
+  anything but ready; and the watch command passes the run directory and the
+  record key.
+- [ ] Given `run_state.py`, when an item's re-test count is stored and the state
+  is read again, then the count is the same, and an item without one counts as
+  zero.
+- [ ] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they
+  are read, then `update` lists the new outcome among its reasons and its
+  conflict rules are unchanged; the repair brief carries the merges and shared
+  paths that caused a re-test; and the watch options and exit statuses include
+  the new ones.
 - [ ] Given the glossary, when it is read, then it defines related pull requests
   as the Requirements do, and `land-pr` and `orchestrate-work` refer to it
   without defining the term again.
@@ -198,21 +229,35 @@ Unless a criterion says otherwise, it is checked by the script tests of
 
 ## Open Questions
 
-None.
+- Should merges from outside the run, such as a pull request the user merges by
+  hand, count too? Asked of the user. It does not block this item, which counts
+  only the run's own items, as the user worded the decision; a yes becomes a
+  separate item.
 
 ## Dependencies
 
 - Blocked by: PP-1109 (first round of user feedback), not yet merged. It changes
   the same parts of `land-pr`, `orchestrate-work` section 5, the glossary, the
-  briefs and `run_state.py`.
-- Blocks: PP-1103 (the end-to-end trial), so that the trial runs with this check.
+  briefs and `run_state.py`. This item also relies on three things in its plan
+  that its own criteria do not state; confirm them in the merged change first:
+  `update` keeps the user's approval when a rebase changes none of the item's
+  own work, a stacked item whose base merged goes to `update` before its watch,
+  and a deferred item's separate pull request is not stored in `items/<key>/pr`.
+- Blocks: PP-1103 (the end-to-end trial), so that the trial runs with this
+  check. PP-1103 does not name this item yet. It must, in its `blocked_by`, its
+  Summary and its preconditions, before the trial is planned.
+- Coordinates with: PP-1035 (stop re-running every suite on `main`), a draft.
+  This item leaves clashes that share no file to `main`'s own CI, so `main` must
+  still test any combination no pull request run has tested.
 - External: the host must report a pull request's changed paths, its merge time
-  and the creation time of its CI runs. GitHub does.
+  and the creation time of its CI runs. GitHub does. The base branch must
+  require at least one check, or this check never applies; `main` requires `CI
+  passed` (its ruleset, read on 2026-12-30).
 
 ## Assumptions
 
-- CI tests a pull request merged into its base as the base stood when the run was
-  created, as GitHub's `pull_request` runs do by default. This repository's
+- CI tests a pull request merged into its base as the base stood when the run
+  was created, as GitHub's `pull_request` runs do by default. This repository's
   workflow relies on that default. It is why a merge before that time needs no
   re-test, even when the branch does not contain it.
 - The coordinator runs one session at a time on one machine, so the watches of a
@@ -222,9 +267,8 @@ None.
 
 - How it fits the watch: `Watch.merge_when_allowed` in
   `.claude/skills/land-pr/scripts/watch_pr.py` is the one place that merges or
-  reports ready, so the check belongs there. `gh pr merge
-  --match-head-commit` already protects against a changed head, but not against a
-  changed base.
+  reports ready, so the check belongs there. `gh pr merge --match-head-commit`
+  already protects against a changed head, but not against a changed base.
 - How it fits PP-1109: its records are keyed by a record key, and
   `items/<key>/pr` holds the item's own pull request. A deferred item's separate
   pull request is `deferral_pr`, which this check need not read. Its `update`
@@ -243,23 +287,25 @@ None.
 - "Related files" is "the same file". It finds the clash that prompted this item
   and would have cost nothing in the last 45 merges. "Same directory" is a poor
   measure here: `tests/unit/tasks` holds the tests of most build work, so
-  parallel build items would nearly always re-test each other. "Every merge" is a
-  merge queue's cost without its batching. The definition can widen later if the
-  trial shows clashes it misses.
+  parallel build items would nearly always re-test each other. "Every merge" is
+  a merge queue's cost without its batching. The definition can widen later if
+  the trial shows clashes it misses.
 - The check runs only when the pull request could merge, not at every poll.
   Several merges during one CI run then cause one re-test, not several.
 - Re-tests end even without the limit: each needs another item to merge, and an
-  item merges once. The limit of two keeps the extra cost of one unlucky item to about
-  80 minutes of macOS time before the user is asked.
+  item merges once. The limit of two keeps the extra cost of one unlucky item to
+  about 80 minutes of macOS time before the user is asked.
 - The limit does not lead to an automatic merge, because that would give up the
   protection exactly where clashes are most likely.
-- "Another item of the run" is the user's wording. Whether merges from outside
-  the run should count too has been put to the user; the item is complete without
-  it.
+- "Another item of the run" is the user's wording.
+- The watch starts again for pull requests that wait for the user's merge
+  because, in a run without merge authority, that wait is where a pull request
+  goes stale. Without it the check would protect only runs that merge by
+  themselves.
 
 ## References
 
 - Evidence: pull requests #371 (PP-1104) and #374 (PP-1106)
 - Decision: the user's answer to question 5 on PP-1109, 2026-12-30
-- Related: PP-1014, PP-1103, PP-1104, PP-1106, PP-1109
+- Related: PP-1014, PP-1035, PP-1103, PP-1104, PP-1106, PP-1109
 - Skills: `.claude/skills/land-pr/`, `.claude/skills/orchestrate-work/`
