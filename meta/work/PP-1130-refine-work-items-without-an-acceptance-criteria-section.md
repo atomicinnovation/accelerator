@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-cm9d5j"
+id: "PP-1130"
+external_id: "PP-1130"
+aliases: ["draft-cm9d5j"]
 title: "Refine Work Items Without an Acceptance Criteria Section"
 date: "2026-12-30T15:40:05+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-30T15:40:05+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-cm9d5j: Refine Work Items Without an Acceptance Criteria Section
+# PP-1130: Refine Work Items Without an Acceptance Criteria Section
 
 **Kind**: Bug
 **Status**: Draft
