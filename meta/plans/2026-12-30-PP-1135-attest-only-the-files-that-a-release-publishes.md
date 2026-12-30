@@ -12,7 +12,7 @@ relates_to: ["work-item:PP-1126", "work-item:PP-1127", "work-item:PP-1128"]
 tags: ["ci", "security", "release", "github-actions"]
 revision: "b20a28a44824e06a8b0b99bc11cf65163cb6e494"
 repository: "accelerator"
-last_updated: "2026-12-30T20:09:55+00:00"
+last_updated: "2026-12-30T20:21:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -124,9 +124,11 @@ the first cut's output.
 - Checking for extra entries in the debug archives' folder.
 - Comparing the files again at upload. `*:finalise` reads them from disk after
   the attest step, and only a token step runs in between, which the rules
-  enforce. It verifies signatures, but not the notices file or the debug
-  archives. If one of those changed in that minute, it would be published
-  without valid provenance, and `gh attestation verify` would refuse it.
+  enforce. It verifies the binaries, the archives and the manifest, but not the
+  notices file, the debug archives or the `.minisig` files of sub-binaries and
+  runtime archives. If one of those changed in that minute, it would be
+  published without valid provenance, and `gh attestation verify` would refuse
+  it.
 - Taking back an attestation when its cut fails later. If `*:finalise` stops,
   for example because `main` moved, the attestation of that cut stays, as today.
 
@@ -159,9 +161,9 @@ notices file.
 (new), `tasks/__init__.py`, `mise.toml`
 
 The tests stage every real published name under `tmp_path`, at its path relative
-to the repository root, and replace `StagedRelease.in_checkout` with one for
-that folder. No test reads or writes the real `dist/release`. Write them in this
-order, each failing first:
+to the repository root. They replace `StagedRelease.in_checkout` with one that
+calls the real method and only moves its paths to that folder. No test reads or
+writes the real `dist/release`. Write them in this order, each failing first:
 
 1. The published files and the four programs pass. The checksums file is exactly
    one `<sha256>  <base name>` line for each published file, with two spaces,
@@ -186,6 +188,8 @@ order, each failing first:
     output has the second cut's digests.
 11. A file added through `_subbinary_uploads` reaches both the upload and the
     checksums file.
+12. The real `in_checkout` has the files of `published_files()`, the four
+    programs, written out, and the real staging folder and manifest path.
 
 ```python
 SUBJECT_CHECKSUMS_OUTPUT = "subject-checksums"
@@ -294,8 +298,9 @@ The rules accept one exact shape for the steps that carry the protection:
 - The sign commands are, in order, `prerelease:sign` in `prerelease`, then
   `release:sign` and `prerelease:sign` in `release`. Each is followed by its own
   check and attest step before the next sign or finalise step. A deleted attest
-  step is therefore found too. Another step may stand between sign and check,
-  because the check sees what it did.
+  step is therefore found too. Another step may stand between sign and check:
+  the attested digests are taken after it. The check would see a file that it
+  adds or removes, but not a change to what a listed file contains.
 - The step directly after attest is the `create-github-app-token` step that
   `test_each_finalise_is_preceded_by_a_fresh_push_token` requires directly
   before finalise. So nothing else runs between attest and finalise.
@@ -325,9 +330,11 @@ changed workflow at a time, see it accepted, and write its rule.
 that requirement 6 lists, on each step or job that it names. Every finding must
 name the job and the step. More cases: an attest step that takes the other cut's
 output, a deleted attest step, a step added between attest and finalise, an `if`
-and a `continue-on-error` on a sign, token and finalise step, and `defaults` on
-the workflow and on each job. One test shows that a new step name, action commit
-and `timeout-minutes` give no finding.
+and a `continue-on-error` on a sign, token and finalise step, `defaults` on the
+workflow and on each job, a removed sign step, swapped sign commands in
+`release`, an `env` on a check and an attest step, and a download with a
+`continue-on-error`, another `path` or a platform named twice. One test shows
+that a new step name, action commit and `timeout-minutes` give no finding.
 
 Remove `test_every_attest_block_declares_the_same_subjects`,
 `test_attest_globs_cover_every_published_asset`, `_subject_paths` and
@@ -427,8 +434,7 @@ name a file that no release contains", and give no steps.
 ## If the Check Refuses
 
 The check runs before `*:finalise`, the first step that commits, tags, pushes or
-creates a release. So the cut that it refuses leaves nothing behind. The same
-holds, and the same table applies, if the attest step itself fails.
+creates a release. So the cut that it refuses leaves nothing behind.
 
 | Where | What users have | What to do |
 | --- | --- | --- |
@@ -442,6 +448,11 @@ holds, and the same table applies, if the attest step itself fails.
   holds then, and does not ask for approval again. After another stable release
   it would publish the next minor version, which nobody approved. Use "Re-run
   failed jobs", never "Re-run all jobs", which also cuts a prerelease.
+- **If the attest step itself fails**, nothing was published either, but an
+  attestation may already exist. It does no harm. After a passing fault of
+  GitHub's service there is nothing to merge: re-run the failed prerelease job,
+  or a stable job under the two conditions above. Never re-run after the stable
+  tag exists.
 - **A re-run takes only some corrections.** It pulls the newest tasks after
   prepare has loaded those of the run's commit. So it takes a correction to the
   list, the check or signing, but not one to the build or to `main.yml`. It also
@@ -571,6 +582,8 @@ not depend on the answer.
   `meta/work/PP-1135-attest-only-the-files-that-a-release-publishes.md`
 - Its review:
   `meta/reviews/work/PP-1135-attest-only-the-files-that-a-release-publishes-review-1.md`
+- This plan's review:
+  `meta/reviews/plans/2026-12-30-PP-1135-attest-only-the-files-that-a-release-publishes-review-1.md`
 - The pattern for workflow rules: `tests/unit/tasks/release_cache_rules.py`
 - The attest action at the pinned commit:
   <https://github.com/actions/attest/blob/a1948c3f048ba23858d222213b7c278aabede763/src/subject.ts>
