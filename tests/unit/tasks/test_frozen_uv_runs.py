@@ -25,6 +25,7 @@ def _unfrozen_uv_commands(text: str) -> list[int]:
 def _files_that_give_uv_commands(root: Path) -> list[Path]:
     return sorted(
         {
+            root / "CLAUDE.md",
             root / "mise.toml",
             *(root / ".claude").rglob("*.md"),
             *(root / ".github/workflows").glob("*.yml"),

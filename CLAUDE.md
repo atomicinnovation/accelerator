@@ -156,8 +156,8 @@ These are non-negotiable. They override convenience.
   persists for every later command, so no skill document runs `cd` at all.
   There is no older-Python floor; a `.claude/` `ruff.toml` extends the root
   `pyproject.toml` and never sets a lower `target-version`. A skill's tests
-  run with `uv run pytest .claude/skills/<skill>/tests` from the repository
-  root; no `mise run` lane covers them.
+  run with `uv run --frozen pytest .claude/skills/<skill>/tests` from the
+  repository root; no `mise run` lane covers them.
 - **Skill scripts run unprompted** — `.claude/hooks/skill_script_gate.py`
   lets a local skill's own `scripts/`, `bin/` and `tools/` files run
   without a prompt in every turn and subagent, so a skill script must
@@ -169,6 +169,6 @@ These are non-negotiable. They override convenience.
   plain file name inside the script's own output folder. It must never
   write under `.claude/` to a path taken from its arguments, or into any skill's
   `scripts/`, `bin/` or `tools/` folder. The gate's tests run with
-  `uv run pytest -rs .claude/hooks/tests` from the repository root before
-  every commit that touches the gate; no `mise run` lane covers them. If
+  `uv run --frozen pytest -rs .claude/hooks/tests` from the repository root
+  before every commit that touches the gate; no `mise run` lane covers them. If
   the gate cannot run, Bash calls simply prompt.
