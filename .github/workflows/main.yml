@@ -194,6 +194,10 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
+          sha256: >-
+            ${{ fromJSON(env.PINNED_MISE_SHA256)[format('{0}-{1}',
+            runner.os, runner.arch)]
+            || 'no-checksum-is-pinned-for-this-runner' }}
           install: true
           cache: false
           experimental: true
