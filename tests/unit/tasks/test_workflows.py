@@ -33,6 +33,7 @@ import yaml
 
 import tasks
 from tasks import measure
+from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.mise_task_graph import (
@@ -781,6 +782,78 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     assert _step_index(job, _RUNTIME_TREE_CACHE) < _step_index(
         job, "Run integration tests"
     )
+
+
+# --- Job token permissions ---------------------------------------------
+
+
+def _installs_packages(job):
+    return any(step.action == MISE_ACTION for step in job.steps)
+
+
+def _installing_jobs_holding_the_default_token(workflow):
+    return [
+        job.id
+        for job in workflow.jobs.values()
+        if _installs_packages(job)
+        and job.effective_permissions.is_repository_default
+    ]
+
+
+def _main_workflow_without_permissions_on(job_name):
+    workflow = Workflow.load(WORKFLOW.read_text())
+    del workflow.document["jobs"][job_name]["permissions"]
+    return workflow
+
+
+def test_the_permissions_guard_names_an_installing_job_that_declares_none():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+
+    assert _installing_jobs_holding_the_default_token(workflow) == [
+        DOCS_BUILD_JOB
+    ]
+
+
+def test_the_permissions_guard_ignores_a_job_that_installs_nothing():
+    workflow = _main_workflow_without_permissions_on(DOCS_DEPLOY_JOB)
+
+    assert DOCS_DEPLOY_JOB not in _installing_jobs_holding_the_default_token(
+        workflow
+    )
+
+
+def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+    workflow.document["permissions"] = {"contents": "read"}
+
+    assert _installing_jobs_holding_the_default_token(workflow) == []
+
+
+@pytest.mark.parametrize(
+    "workflow_path",
+    workflow_paths(REPO_ROOT / ".github/workflows"),
+    ids=lambda path: path.name,
+)
+def test_every_job_that_installs_packages_declares_its_permissions(
+    workflow_path,
+):
+    workflow = Workflow.load(workflow_path.read_text())
+
+    assert _installing_jobs_holding_the_default_token(workflow) == []
+
+
+READ_ONLY_CHECKS = (
+    "check-build-system",
+    "check-docs",
+    "check-measure-harness",
+    "check-supply-chain",
+    "check-visualiser-frontend",
+)
+
+
+@pytest.mark.parametrize("job_name", READ_ONLY_CHECKS)
+def test_a_check_that_only_reads_the_code_holds_a_read_only_token(wf, job_name):
+    assert wf["jobs"][job_name].get("permissions") == {"contents": "read"}
 
 
 # --- Pull-request contention -------------------------------------------

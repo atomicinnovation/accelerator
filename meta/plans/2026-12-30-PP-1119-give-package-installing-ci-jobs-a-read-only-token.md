@@ -271,3 +271,41 @@ Do not remove its `permissions:` block.
   `meta/work/PP-1119-give-package-installing-ci-jobs-a-read-only-token.md`
 - Similar test: `test_build_docs_runs_unprivileged` in
   `tests/unit/tasks/test_workflows.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Give each of the five jobs its own `contents: read`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - declare the permission once for the whole workflow
+  - declare `permissions: {}`, as `smoke-runtime` does
+- **Why**: a workflow-level block would also change `approve-release`, which
+  the user keeps to themselves. `contents: read` is what checkout documents
+  as its need, and it does not depend on the repository staying public.
+- **Cost**: the same two lines appear in five jobs.
+- **Enforced at**:
+  - `.github/workflows/main.yml` — `check-build-system:`
+  - `.github/workflows/main.yml` — `check-supply-chain:`
+  - `.github/workflows/main.yml` — `check-visualiser-frontend:`
+  - `.github/workflows/main.yml` — `check-measure-harness:`
+  - `.github/workflows/main.yml` — `check-docs:`
+- **Pinned by**: `tests/unit/tasks/test_workflows.py::test_a_check_that_only_reads_the_code_holds_a_read_only_token`
+
+### D2: Treat a `jdx/mise-action` step as the sign that a job installs packages
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - require every job to declare permissions, whatever it installs
+  - look for install commands in each job's steps
+- **Why**: every installing job uses this action today. Requiring it of every
+  job would fail on `approve-release`, which is out of scope.
+- **Cost**: a job that installs packages another way escapes the guard.
+- **Enforced at**: `tests/unit/tasks/test_workflows.py` — `return any(step.action == MISE_ACTION for step in job.steps)`
+- **Pinned by**: `tests/unit/tasks/test_workflows.py::test_the_permissions_guard_ignores_a_job_that_installs_nothing`

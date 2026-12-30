@@ -369,6 +369,8 @@ jobs:
   check-build-system:
     name: Check build system
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -577,6 +579,8 @@ jobs:
   check-supply-chain:
     name: Check supply chain
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -797,6 +801,8 @@ jobs:
   check-visualiser-frontend:
     name: Check visualiser frontend
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -832,6 +838,8 @@ jobs:
   check-measure-harness:
     name: Check measurement harness
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     # Non-blocking, and absent from the prerelease `needs` list on purpose: the
     # harness dispatches through the real bootstrap, so it needs network egress
     # and a published signed release for the tree's own version — and the tree
@@ -893,6 +901,8 @@ jobs:
   check-docs:
     name: Check documentation site
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
