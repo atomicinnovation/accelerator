@@ -7,20 +7,20 @@ title: "macOS HTTP Clients Resolve Hosts Through the System Resolver"
 date: "2026-12-28T00:08:26+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-860"
 relates_to: ["work-item:PP-1081"]
 tags: ["cli", "dns", "macos", "http"]
-last_updated: "2026-12-28T02:10:00+00:00"
+last_updated: "2026-12-30T02:19:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1084: macOS HTTP Clients Resolve Hosts Through the System Resolver
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
