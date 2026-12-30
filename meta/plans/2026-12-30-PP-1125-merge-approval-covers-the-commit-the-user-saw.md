@@ -5,7 +5,7 @@ title: "A Merge Approval Covers Only the Commit That the User Saw Implementation
 date: "2026-12-30T15:06:13+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1125"
 parent: "work-item:PP-1125"
 derived_from: ["codebase-research:2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw"]
@@ -13,12 +13,14 @@ relates_to: ["plan:2026-12-30-PP-1109-apply-user-feedback-to-the-orchestration-s
 tags: ["skills", "orchestration", "land-pr", "approval"]
 revision: "bc2d56e2eaeb1930e674f14235b5032122d0098b"
 repository: "accelerator"
-last_updated: "2026-12-30T15:36:05+00:00"
+last_updated: "2026-12-30T15:38:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 # A Merge Approval Covers Only the Commit That the User Saw Implementation Plan
+
+**Ready since 2026-12-30**: reviewed to COMMENT, and accepted by the coordinator.
 
 ## Overview
 
