@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1046", "work-item:PP-1050", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/386"
 pr_number: 386
 tags: ["build-system", "ci", "release-guard", "measurement"]
-revision: "69e7df3e9903e14e497f26ee1e842cac9c33ec21"
+revision: "590ebbb76eaf6e064b8f125c8b09552e97e55553"
 repository: "accelerator"
-last_updated: "2026-12-30T10:53:48+00:00"
+last_updated: "2026-12-30T13:00:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -67,16 +67,16 @@ The samples are small, and the job's time varies widely from run to run. No caus
 
 ## Testing
 
-- [x] `mise run fix`, then `mise run check`: both exit 0, run again after the response to the review.
-- [x] `test:unit:tasks`, filtered to the ledger, coverage, inventory and documentation tests: 2266 passed.
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top of the stack, #390, which holds this PR's commits. Only the stack's PR descriptions changed after that run.
+- [x] `mise run test:unit:tasks --filter 'ledger or coverage or inventory or documentation'`, on this PR in the stack: 2039 passed.
 - [x] The comparison's medians, and the split by PP-1106's fix, recomputed from the saved run records.
 - [x] `measure:check-coverage` over runs 52288254054/1, 52295065038/3 and 52339719958/1, offline: `Coverage: holds`.
 - [x] Frontmatter validation passes on the work item, the plan and the validation report.
 - [x] Each sync preview showed one update and no creation, and each sync changed only PP-1022's entry.
-- Bare `mise run` was not run, because only records change.
 
 ## Notes for Reviewers
 
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389, #383, #387 and #390 are stacked in this order on #384. This PR sits on #388 and holds the commits below it until they merge. #390 is merged with a merge commit, which brings all eight to `main`.
 - **`-pre.140` was read by hand.** GitHub answered HTTP 502 for part of its job listing, so the timing tool could not build its record. Its times come from attempt 7's own job listing, and its CPU counts from the job logs.
 - **`-pre.154` came from a third attempt and counts.** PP-1050 judges an attempt on its prerelease and the jobs that needs, and all of them succeeded.
 - **`-pre.153` does not count**, because its prerelease job failed. Its log shows the guard checks passing before that.
