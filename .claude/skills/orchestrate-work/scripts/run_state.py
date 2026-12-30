@@ -30,7 +30,7 @@ that changed.
 continue lets an item go on once its question, its checkpoint or its wait has
 ended, in one write: it removes the question, and sets the item blocked while
 a wait names it, done when it has no next step, and ready otherwise. A wait
-given as --released does not count, and none holds an item at W1.1.
+given as --released does not count, and none holds an item at W1 or W1.1.
 
 recover puts right the records of a run whose agents and watches were lost,
 except those of the items given as --live, and prints one line for each thing
@@ -53,13 +53,20 @@ from pathlib import Path
 
 from item_status import (
     POST_LANDING_STEPS,
+    PREPARATION_STEPS,
+    STEPS_NO_WAIT_STOPS,
     WATCH_STEP,
+    awaits_approval,
+    depends_on_a_deferred_item,
+    has_a_standing_wait,
+    has_merged,
     in_agreed_order,
     is_closed_for_this_run,
     is_deferred,
     is_settled,
-    is_waited_for,
+    is_stuck,
     item_named,
+    waits_for_a_decision_before_its_watch,
 )
 from now import utc_now
 from recovery import recovery_of
@@ -69,17 +76,17 @@ SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
-PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
-DRAFT_SYNC_STEP = "W1.1"
 UPDATE_STAGE = "update"
-APPROVAL_LEVEL = 3
-HIGHEST_LEVEL = 5
-ANSWERED = ("needs_user", "paused_for")
+ENDED_BY_CONTINUING = ("needs_user", "paused_for")
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
 HANDOVER_TICKS = 40
 DISCUSSION_WEIGHT = 5
+
+
+class UnknownItemError(LookupError):
+    pass
 
 
 def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
@@ -132,20 +139,25 @@ def update_all(
     for path in values:
         _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
-        state = _load(run_dir)
-        changed = [
-            path for path, value in values.items() if _put(state, path, value)
-        ]
-        if any(_is_setting(path) for path in values):
-            _record_settings_copy(run_dir, state["settings"])
-        if not changed:
-            return False
-        _write(run_dir, state)
-        for path in changed:
-            subject, field = _subject_of(path)
-            value = _compact(values[path])
-            _append(run_dir, at, subject, f"set {field} = {value}")
-        return True
+        return _change(run_dir, _load(run_dir), values, at)
+
+
+def _change(
+    run_dir: Path, state: dict[str, object], values: dict[str, object], at: str
+) -> bool:
+    changed = [
+        path for path, value in values.items() if _put(state, path, value)
+    ]
+    if any(_is_setting(path) for path in values):
+        _record_settings_copy(run_dir, state["settings"])
+    if not changed:
+        return False
+    _write(run_dir, state)
+    for path in changed:
+        subject, field = _subject_of(path)
+        value = _compact(values[path])
+        _append(run_dir, at, subject, f"set {field} = {value}")
+    return True
 
 
 def _put(state: dict[str, object], path: str, value: object) -> bool:
@@ -198,6 +210,7 @@ def continue_item(
 ) -> None:
     with _locked(run_dir, patience):
         state = _load(run_dir)
+        _refuse_unknown_items([key], state)
         item = state["items"][key]
         if item["status"] == "running" or is_settled(item):
             raise PermissionError(
@@ -205,7 +218,9 @@ def continue_item(
             )
         item["status"] = _status_when_continued(item, state, released)
         answered = [
-            field for field in ANSWERED if item.pop(field, MISSING) != MISSING
+            field
+            for field in ENDED_BY_CONTINUING
+            if item.pop(field, MISSING) != MISSING
         ]
         _write(run_dir, state)
         _append(run_dir, at, key, f"set status = {_compact(item['status'])}")
@@ -218,9 +233,9 @@ def _status_when_continued(
 ) -> str:
     if not item.get("next"):
         return "done"
-    if item["next"] == DRAFT_SYNC_STEP:
+    if item["next"] in STEPS_NO_WAIT_STOPS:
         return "ready"
-    return "blocked" if is_waited_for(item, state, released) else "ready"
+    return "blocked" if has_a_standing_wait(item, state, released) else "ready"
 
 
 def changed_settings(
@@ -258,6 +273,9 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
         elif running < budget:
             lines.append(action)
             running += 1
+    lines.extend(
+        f"stuck {item_id}" for item_id, item in ordered if is_stuck(item, state)
+    )
     lines.extend(
         f"held {item_id} {item['on_hold']}"
         for item_id, item in ordered
@@ -319,11 +337,23 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     return [*lines, f"tick {count}"]
 
 
-def recover(run_dir: Path, now: str, live: Sequence[str] = ()) -> list[str]:
-    changes, lines = recovery_of(_load(run_dir), live)
-    for path, value in changes:
-        update(run_dir, path, value, now, by=COORDINATOR)
+def recover(
+    run_dir: Path, now: str, live: Sequence[str] = (), patience: float = 10
+) -> list[str]:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        _refuse_unknown_items(live, state)
+        changes, lines = recovery_of(state, live)
+        _change(run_dir, state, dict(changes), now)
     return lines
+
+
+def _refuse_unknown_items(
+    keys: Sequence[str], state: dict[str, object]
+) -> None:
+    unknown = [key for key in keys if key not in state["items"]]
+    if unknown:
+        raise UnknownItemError(f"no item has the key {', '.join(unknown)}")
 
 
 def claim(run_dir: Path, session_id: str, now: str) -> None:
@@ -341,7 +371,10 @@ def runs(root: Path) -> list[tuple[str, str]]:
 
 def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
     return (
-        bool(item.get("next")) and _may_advance(item) and _released(item, items)
+        bool(item.get("next"))
+        and _may_advance(item)
+        and not waits_for_a_decision_before_its_watch(item)
+        and _released(item, items)
     )
 
 
@@ -352,7 +385,7 @@ def _next_action(
         return f"dispatch {item_id} {item['next']}"
     if _stacked_on_a_merged_base(item, state["items"]):
         return f"dispatch {item_id} {UPDATE_STAGE}"
-    if _awaits_approval(item_id, item, state.get("settings", {})):
+    if awaits_approval(item_id, item, state.get("settings", {})):
         return f"approval {item_id}"
     return f"watch {item_id}"
 
@@ -361,21 +394,7 @@ def _stacked_on_a_merged_base(
     item: dict[str, object], items: dict[str, object]
 ) -> bool:
     base = item_named(item.get("stacked_on"), items)
-    return base is not None and (
-        is_settled(base) or base.get("next") in POST_LANDING_STEPS
-    )
-
-
-def _awaits_approval(
-    item_id: str, item: dict[str, object], settings: dict[str, object]
-) -> bool:
-    if item.get("approved") is True:
-        return False
-    involvement = settings.get("involvement", {})
-    level = item.get("level") or involvement.get("items", {}).get(
-        item_id, involvement.get("run", HIGHEST_LEVEL)
-    )
-    return bool(settings.get("pr_review")) or level >= APPROVAL_LEVEL
+    return base is not None and has_merged(base)
 
 
 def _may_advance(item: dict[str, object]) -> bool:
@@ -400,20 +419,22 @@ def _waits_on_a_deferred_item(
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
     if item["next"] in PREPARATION_STEPS:
         return True
-    base = item_named(item.get("stacked_on"), items)
-    for name in item.get("depends_on", []):
-        dependency = item_named(name, items)
-        if dependency is None or is_settled(dependency):
-            continue
-        if (
-            dependency is base
-            and not is_deferred(dependency)
-            and dependency.get("pr")
-            and item["next"] != WATCH_STEP
-        ):
-            continue
+    if depends_on_a_deferred_item(item, items):
         return False
-    return True
+    base = item_named(item.get("stacked_on"), items)
+    if base is not None and not _base_allows(item["next"], base):
+        return False
+    dependencies = (
+        item_named(name, items) for name in item.get("depends_on", [])
+    )
+    return all(
+        dependency is None or dependency is base or is_settled(dependency)
+        for dependency in dependencies
+    )
+
+
+def _base_allows(step: str, base: dict[str, object]) -> bool:
+    return has_merged(base) or (bool(base.get("pr")) and step != WATCH_STEP)
 
 
 def _is_setting(path: str) -> bool:
@@ -607,7 +628,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command in {"continue", "tick", "recover", "claim"}:
             _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
-    except PermissionError as refusal:
+    except (PermissionError, UnknownItemError) as refusal:
         parser.error(str(refusal))
     return 0
 

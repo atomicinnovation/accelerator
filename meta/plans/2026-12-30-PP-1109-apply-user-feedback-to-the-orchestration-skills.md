@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T07:58:12+00:00"
+last_updated: "2026-12-30T08:52:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1507,7 +1507,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a caller has to choose the right one of two similar names.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_closed_for_this_run(`
-  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if dependency is None or is_settled(dependency):`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `dependency is None or dependency is base or is_settled(dependency)`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_deferred_item_does_not_release_its_dependants`
 
 ### D2: A dependent of a deferred item may still be prepared
@@ -1605,7 +1605,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   run before its dependencies.
 - **Cost**: a new preparation step has to be added to the set and to
   `scheduling.md`.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_step_outside_preparation_waits_for_dependencies`
 
 ### D10: Find an item by its record key or by its work-item ID
@@ -1686,7 +1686,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the item is `ready` while its wait stands, so releasing a wait has
   to look at the item's step and status first.
 - **Enforced at**:
-  - `.claude/skills/advance-work-item/reference/steps.md` — `this item, set the run item status `blocked` instead of `ready`. A`
+  - `.claude/skills/advance-work-item/reference/steps.md` — `instead of `ready` when the waits register (`run_state.py get <run dir>`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `1. If its item is still at `W1.1` and the wait is not for the tracker, leave it`
 
 ### D16: Remove a released wait last
@@ -1765,7 +1765,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a landing stage must judge whether it changed something the user
   has not seen.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/SKILL.md` — `1. **On `approval <key>`**, set the item `paused` and ask for the approval by`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `1. **On `approval <key>`**, have the question prepared, with the links to the`
   - `.claude/skills/land-pr/SKILL.md` — `push a change it left. A rebase that needed no such change, or a new`
 
 ### D22: Have a subagent gather a target summary the coordinator lacks
@@ -1930,7 +1930,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the work-item status stays `blocked` until that step starts.
 - **Enforced at**:
   - `.claude/skills/advance-work-item/SKILL.md` — `When the record has `added: true`, the item's work-item status is `blocked` and`
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `next step then sets its work-item status `ready` through `/update-work-item`;`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `then sets its work-item status `ready` through `/update-work-item`; its brief`
 
 ### D35: Record the user's choice to wait in the wait itself
 
@@ -2131,7 +2131,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   the approval.
 - **Cost**: one more line of the tick, and the tick reads the involvement level.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `def _awaits_approval(`
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def awaits_approval(`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_unapproved_pull_request_is_put_to_the_user_before_its_watch`
 
@@ -2218,7 +2218,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   take several paths.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/run_state.py` — `def continue_item(`
-  - `.claude/skills/advance-work-item/SKILL.md` — `2. Update the item with `{run-state} set`, `next` and `status` last and in one`
+  - `.claude/skills/advance-work-item/SKILL.md` — `be dispatched from then on. Write `next` and `status` last and in one`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_answered_item_continues_in_one_write`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_several_values_are_set_in_one_write`
@@ -2234,7 +2234,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more optional field, `after_sync`.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `item's `after_sync` to its `next` (`W12` after `L1`), then its `next` to`
-  - `.claude/skills/advance-work-item/reference/steps.md` — `4. When the record has an `after_sync`, set `next` to that step in place of the`
+  - `.claude/skills/advance-work-item/reference/steps.md` — `4. When you record the result, the next step is the record's `after_sync` when`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record`
 
@@ -2293,7 +2293,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: an interruption between the user's approval and its record means
   that they are asked twice.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `file. Never take the approval of a pull request from an earlier record:`
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `take the approval of a pull request from an earlier record: always ask for`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `so an approval given before it does not count: ask for it again.`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_recovery_never_takes_an_approval_from_an_earlier_record`
@@ -2312,4 +2312,136 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a repository with a merge queue needs this rule before it uses the
   skills.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `- Stop the watch of a held item's own pull request, if one runs: it could`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `- If its own pull request has merged after all, it is landed, not deferred.`
+
+### D61: Let the watch itself read the record before it merges
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: tell the coordinator to stop the watch in each case that
+  ends the merge; have the tick print a line to stop it
+- **Why**: a demand for approval, a hold and a repair can all arrive while a
+  watch runs, and each review found one more case that no document named. The
+  merge is one line of code, so one check before it covers every case, with no
+  time between the user's word and its effect.
+- **Cost**: `watch_pr.py` reads the run's record, has a new option `--run` and a
+  new exit status 8, and refuses to merge for a run that records no merge
+  authority.
+- **Enforced at**:
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `def what_withholds_the_merge(`
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def what_ends_the_watch(`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_change_of_the_record_ends_a_running_watch_at_its_next_poll`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_a_running_watch_ends_as_soon_as_the_merge_must_wait`
+
+### D62: Let an open decision about an item keep its pull request from merging
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: hold an item as soon as the user asks to defer it, before
+  its dependents are discussed
+- **Why**: the coordinator records its question before it asks, so the field is
+  set at the right moment already. It covers every decision about the item, not
+  only a deferral, and the order of the holds (D38) stays as it is.
+- **Cost**: a question that has nothing to do with the merge holds it up too.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def waits_for_a_decision_before_its_watch(`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `**When the user asks to defer an item**, set its `open_decision` before you do`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_open_decision_keeps_its_pull_request_from_the_watch`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_no_watch_starts_while_the_merge_must_wait`
+
+### D63: Hold the request to merge in its wait alone
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: keep the open decision as well, and end both when the wait
+  is released
+- **Why**: the user answers this question by merging, which the wait sees and an
+  open decision does not. With one record there is nothing left to outlive the
+  other. It narrows D52, which still holds for every other question.
+- **Cost**: the coordinator must remove the wait when the user answers in
+  another way.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — `The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first.`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_request_to_merge_is_held_by_its_wait_alone`
+
+### D64: Resume an interrupted step whatever waits stand
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: make an exception for `update` and `repair` only
+- **Why**: a running item with a wait was once the trace of a draft sync cut off
+  between its next step and its status. A step now writes both at once (D54), so
+  a running item is always one whose step was under way. The rule for the old
+  trace is removed, and an interrupted watch always goes back to `ready`.
+- **Cost**: none known.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/recovery.py` — `def _correction(item: dict[str, object]) -> tuple[str, str] | None:`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_recovery.py::test_an_interrupted_step_gets_an_agent_beside_a_wait`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_a_step_that_was_running_at_a_restart_is_never_dropped`
+
+### D65: Name an item that nothing moves
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: name each way to such a state in the documents
+- **Why**: an item taken back without its base stopped in silence while the
+  report said `moving`. One line of the tick covers that way and those not yet
+  thought of. An item stacked on a deferred one is never released, even when its
+  dependencies no longer name that one.
+- **Cost**: one more line of the tick, and one more word in the report.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_stuck(`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `## An item that nothing moves`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_that_nothing_moves_is_reported`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_between_restarts_no_item_stops_without_a_line`
+
+### D66: Write the step and `running` together at every dispatch
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: a rule for `update` and `repair` only
+- **Why**: a landing stage that the tick asks for does not follow a watch, so the
+  rule that stood there missed it. One command for every dispatch has no such
+  exception. It carries out D48.
+- **Cost**: for most steps the command repeats what `next` holds already.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — `in one write: `run_state.py set {run dir} items/<key>/next <step>`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_dispatch_names_its_step_and_marks_its_item_in_one_write`
+
+### D67: Never let a go-ahead hold a deferral up
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: go by the step that asked, as D50 could be read
+- **Why**: a go-ahead lets the next step start, and a deferral has already
+  answered that. The scripts read the status, so the documents now do too. It
+  makes D50 more exact.
+- **Cost**: none known.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_overtaken_by_its_deferral(`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_recovery.py::test_a_go_ahead_never_holds_a_deferral_up`
+
+### D68: Test the rules of the record over every record
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **2026-12-30 08:40 UTC, the coordinator decided**: state what must always hold,
+  fix the faults through that, and turn the reviewer's sweep into a test.
+- **Alternatives**: one test for each state that a review names
+- **Why**: two rounds of fixes to single states each left new gaps. A test over
+  the combinations finds the state that nobody named. It found one at once: an
+  item stacked on another but not listed as dependent on it could be watched
+  before its base merged.
+- **Cost**: the test states each rule a second time, in its own words, and runs
+  for some seconds.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/contributing.md` — `- **What must hold for every record is tested over every record.**`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_after_a_restart_every_open_item_has_something_that_moves_it`

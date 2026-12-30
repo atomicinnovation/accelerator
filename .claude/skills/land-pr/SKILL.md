@@ -241,7 +241,7 @@ prints one line
 per change of state and exits with: 0 merged (or ready, without
 `--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
 with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch
-itself failed.
+itself failed, 8 merge withheld because the item's record no longer allows it.
 
 ## Record and return
 
@@ -249,7 +249,10 @@ itself failed.
    stage>.md`, from `{skill dir}/../advance-work-item/templates/step-report.md`.
 2. Set `checks` from the host's current check status, and append one
    narrative event with `{run-state} event`.
-3. End with the result block and nothing else:
+3. When the outcome is `blocked` or `failed`, set `items/{item}/status` to it,
+   and leave `next` as it is. "Decisions" and "The approval" say how the other
+   outcomes are recorded. Only a draft refused at `L1` leaves the status alone.
+4. End with the result block and nothing else:
 
 ```
 item: {item}   step: <L-step>   outcome: done | blocked | needs-user | failed

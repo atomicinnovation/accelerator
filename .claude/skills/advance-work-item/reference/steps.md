@@ -50,11 +50,12 @@ to its end, even when the ID is already a tracker key.
    promotion: the move of the file, the references it rewrote and the tracker's
    sync record. Then, as the last act, name the branch at that commit `<tracker
    key>-<short kebab-case slug of the title>`, which `/raise-pr` adopts at `L1`.
-4. When the record has an `after_sync`, set `next` to that step in place of the
-   next one in the plan, and then unset `items/<key>/after_sync`.
-5. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
-   this item, set the run item status `blocked` instead of `ready`. A
-   checkpoint's `paused` comes before both.
+4. When you record the result, the next step is the record's `after_sync` when
+   it has one, in place of the next one in the plan. The status is `blocked`
+   instead of `ready` when the waits register (`run_state.py get <run dir>
+   waits`) holds a wait for this item. A checkpoint's `paused` comes before
+   both. Write the step and the status in one write, and only then unset
+   `items/<key>/after_sync`.
 
 If the tracker is unreachable (`tracker-unreachable`), nothing was sent: return
 `blocked` and leave `next` at `W1.1`. If the sync stops for the user, meets a

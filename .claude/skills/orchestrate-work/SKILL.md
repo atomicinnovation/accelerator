@@ -142,6 +142,8 @@ One tick:
      before its watch (section 5);
    - `watch <key>` — the item's pull request is ready for its watch
      (`L7`), which you run yourself (section 5);
+   - `stuck <key>` — nothing in the run moves this item ("An item that
+     nothing moves", `scheduling.md`);
    - `held <key> <reason>` — an item held for a deferral: go on with it
      ("Deferring an item", `scheduling.md`);
    - `due <wait>` — a wait whose time has come;
@@ -168,16 +170,13 @@ Tick again whenever a subagent returns, a watch prints, the user answers,
 or a wait's time arrives. Between ticks do nothing; an update alone never
 starts new work.
 
-**Ticks re-invoke this skill.** A skill's `allowed-tools` grant lasts only
-for the turn that invoked the skill. So the cadence prompt, the recurring
-prompt that drives the run, is `/orchestrate-work tick <run-id>`, never a
-bare "tick". Each tick is then a fresh invocation, and this skill's scripts
-run without prompting. Other turns (the user's messages, subagent
-notifications, watch output) do not re-invoke the skill. In those turns,
-the scripts run without prompting only once the project's gating hook is
-installed (it allows the skills' own scripts in every turn). Without the
-hook, the usual permission prompts appear. Where a turn has several
-script calls to make, prefer to make them in the next tick.
+**Ticks re-invoke this skill.** A skill's `allowed-tools` grant lasts only for
+the turn that invoked the skill. So the cadence prompt, the recurring prompt
+that drives the run, is `/orchestrate-work tick <run-id>`, never a bare "tick".
+Each tick is then a fresh invocation, and this skill's scripts run without
+prompting. In other turns (the user's messages, subagent notifications, watch
+output) they do so only once the project's gating hook is installed. Where a
+turn has several script calls to make, prefer to make them in the next tick.
 
 ### The run record belongs to the coordinator
 
@@ -209,12 +208,13 @@ For an item's next step:
 - Steps `W1`, `W1.1`, `W2`–`W11`, `W13`, `W14` go to `/advance-work-item`;
   implementation goes one phase at a time (`W9.1`, `W9.2`, …), each phase in
   its own subagent. `W12` goes to `/land-pr prepare`; `update` and `repair` go
-  to that stage of `/land-pr`, once `next` names it.
-- Before dispatching, mark the item: `run_state.py set {run dir}
-  items/<key>/status '"running"'`. After dispatching, record the agent's id
-  in `items/<key>/agent`. A `landed` item's `W13` and `W14` are dispatched
-  the same way. The tick that finds it `landed` releases its dependants; any
-  not dispatched then wait until it is `done`.
+  to that stage of `/land-pr`.
+- Before every dispatch, whoever asked for it, name the step and mark the item
+  in one write: `run_state.py set {run dir} items/<key>/next <step>
+  items/<key>/status running`. After dispatching, record the agent's id in
+  `items/<key>/agent`. A `landed` item's `W13` and `W14` are dispatched the same
+  way. The tick that finds it `landed` releases its dependants; any not
+  dispatched then wait until it is `done`.
 - Dispatch in the background so several items run at once.
 - **Level 4 stress tests and plan design** (`W3`, `W6`, `W7` for an item at
   level 4) start a live session by default instead of a dispatch: follow
@@ -224,14 +224,16 @@ For an item's next step:
   pass-back through the questions file when the user is away or prefers
   it.
 
-When a result block arrives:
+When a result block arrives and the item is still `running`, the step did not
+finish its record: set `status` to the outcome or, for `done`, dispatch a resume
+agent. Then:
 
 | outcome | what you do |
 |---|---|
 | `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file, and then set the item `running`. Only then resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue.", or, if it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. If the wait cannot end within the run, ask them: wait or defer ("Long external waits"). |
-| `failed` | Dispatch diagnosis (`briefs.md`), or `/land-pr repair` for `update` or `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
+| `failed` | Dispatch diagnosis (`briefs.md`), or `repair` for `update` or `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
 
 At level 5 every `done` but `W14`'s is a checkpoint. At level 3 and above,
 the plan review (`W8`) and the step before the watch are checkpoints.
@@ -242,35 +244,37 @@ the plan review (`W8`) and the step before the watch are checkpoints.
 review deck if the user chose PR review, reviews and responds, and records
 the watch options for the item in `items/<key>/watch`. Then:
 
-1. **On `approval <key>`**, set the item `paused` and ask for the approval by
-   the decision protocol, with the links to the pull request and the review
-   deck. Then follow "Checkpoints" (`involvement-levels.md`).
+1. **On `approval <key>`**, have the question prepared, with the links to the
+   pull request and the review deck. Set `needs_user`, `questions` and the
+   status `paused` in one `set`, and ask. Go on as "Checkpoints"
+   (`involvement-levels.md`) says.
 2. **On `watch <key>`**, mark the item `running`, then build the watch command from
    the state file, never from text a subagent wrote:
 
    ```
-   {skill dir}/../land-pr/scripts/watch_pr.py <items/<key>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --subject <key>
+   {skill dir}/../land-pr/scripts/watch_pr.py <items/<key>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --run {run dir} --subject <key>
    ```
 
    The options come from the `items/<key>/watch` object: `--transient
    '<pattern>'` for each `transient` entry, `--transient-log '<pattern>'`
    for each `transient_log` entry, `--max-reruns <n>`, and
    `--hold-while-busy` when it is true. Refuse a pattern that holds a
-   single quote. Add `--merge` only with merge authority. Run it in the
+   single quote. Add `--merge` only with merge authority. With `--run`, the
+   watch ends once the item's record no longer allows the merge. Run it in the
    background, so each line it prints arrives as a notification.
 3. **On the watch's exit status** (for 0, its last line picks the row: the
-   user may have merged). Write `next` before you dispatch: only then
-   does an interrupted stage not look like an interrupted watch. The stage sets it back to `L7`.
+   user may have merged):
 
    | Status | Meaning | What you do |
    |---|---|---|
    | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) and its status to `landed`, in one `set`. |
-   | 0, `ready to merge` | ready | Ask the user to merge, by the decision protocol, add a wait with the user as unblocker, and set the item `blocked`. |
-   | 1, 2, 6 | checks failing, merge refused, changes requested | Set `next` to `repair`; dispatch it. A refused merge is never a success. |
-   | 3 | behind or in conflict with its base | Set `next` to `update`; dispatch it. |
-   | 4 | closed | Unset `approved`, ask the user, by the decision protocol, and set `blocked`. |
+   | 0, `ready to merge` | ready | Add a wait until the pull request is merged or closed, with the user as unblocker, set the item `blocked`, then ask the user to merge, by the decision protocol. The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first. |
+   | 1, 2, 6 | checks failing, merge refused, changes requested | Dispatch `repair`. |
+   | 3 | behind or in conflict with its base | Dispatch `update`. |
+   | 4 | closed | Set `open_decision` and the status `blocked` in one `set`, unset `approved`, and ask the user. |
    | 5 | timed out | Report the item as slow and start the watch again. |
-   | 7 | the watch itself failed | Start the watch again once; if it fails again, set `failed` and report its last line. |
+   | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
+   | 8 | the record withholds the merge | If the item is still `running`, set it `ready`. Tick. |
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a
@@ -293,11 +297,6 @@ journal entries to the journal PR (`journal-pr.md`).
   (a question, a checkpoint, a refused merge, a rule slip).
 - In quiet hours, hold reports and notifications, but keep working. Send
   notifications through the channel the user named, if any.
-- State the flow state plainly: moving, slow and why, halted and why, or
-  finished. For each wait: what it waits for, who can unblock it, and what
-  the user can do now.
-- Use idle capacity: when the flow state is slow because some items wait,
-  tick so that independent items run within the budget.
 
 ## 7. Rules for the whole run
 

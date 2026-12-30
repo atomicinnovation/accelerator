@@ -159,10 +159,12 @@ written; do not coin a synonym.
   user: about an item in `items/<key>/open_decision`, about the run in the state
   file's own `open_decision`. It holds one sentence, and the path of the
   question's file when there is one. The coordinator sets it before it asks, and
-  unsets it only when the answer is in the journal and acted on. A second
-  question is added to the text, never put in its place. A question that a step
-  raised, or that ends a checkpoint, is held in `needs_user` and `questions`
-  instead, and no step writes an open decision.
+  unsets it only when the answer is in the journal and acted on. While an item
+  has one, its pull request is not merged. The request to merge a pull request
+  is no open decision: the wait for that merge records it, and ends with it. A
+  second question is added to the text, never put in its place. A question that
+  a step raised, or that ends a checkpoint, is held in `needs_user` and
+  `questions` instead, and no step writes an open decision.
 - **Open obligation** — something the user agreed or was asked that is not
   finished yet, and keeps the run open. Four fields hold one: `split_off` (items
   split off an item that have no record yet), `proposals` (proposed items the
@@ -230,12 +232,12 @@ written; do not coin a synonym.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
   See "Checkpoints" in `involvement-levels.md`.
-- **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for
-  a pull request is its **approval**, held as `items/<key>/approved: true`. It
-  covers only what the user has seen, and is unset before anything else in the
-  pull request changes. The tick prints `approval <key>` in place of `watch
-  <key>` while it is missing and the level (3 or above) or the choice of PR
-  review calls for it.
+- **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for a
+  pull request is its **approval**, held as `items/<key>/approved: true`. It
+  covers only what the user has seen: "The approval" in `/land-pr` says which
+  changes end it. The tick prints `approval <key>` in place of `watch <key>`
+  while it is missing and the level (3 or above) or the choice of PR review
+  calls for it.
 
 ## Decision protocol
 
@@ -324,12 +326,17 @@ touches.
   an added item, finished in the run unless the user defers it.
 - **Flow state** — the run's state in one word, with its reason:
   - **moving** — work is in hand and nothing is in trouble;
-  - **slow** — work is in hand, but items need the user, are blocked, failed or
-    on hold, or have failing checks;
+  - **slow** — work is in hand, but items need the user, are stuck, blocked,
+    failed or on hold, or have failing checks;
   - **halted** — nothing can move until someone acts;
   - **finished** — every item is settled or deferred, and no obligation is open.
+- **Stuck** — an item that no step, wait, question or hold can move. The tick
+  prints `stuck <key>` for it, and the report names it. See "An item that
+  nothing moves" in `scheduling.md`.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
-  printing one line per change of state.
+  printing one line per change of state. The watch of an item's own pull request
+  ends once the item's record no longer allows the merge: another next step, a
+  hold, an open decision, or an approval that is due and not given.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,

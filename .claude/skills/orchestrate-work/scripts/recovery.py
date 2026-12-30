@@ -8,14 +8,14 @@ from collections.abc import Collection
 
 from item_status import (
     POST_LANDING_STEPS,
+    STEPS_NO_WAIT_STOPS,
     WATCH_STEP,
+    has_a_standing_wait,
+    has_an_open_live_session,
     in_agreed_order,
     is_overtaken_by_its_deferral,
-    is_waited_for,
     waits_for_an_answer,
 )
-
-STEPS_NO_WAIT_STOPS = frozenset({"W1", "W1.1"})
 
 
 def recovery_of(
@@ -24,15 +24,15 @@ def recovery_of(
     changes = []
     lines = ["ask run"] if state.get("open_decision") else []
     for key, item in in_agreed_order(state.get("items", {})):
-        correction = None if key in live else _correction(item, state)
+        correction = None if key in live else _correction(item)
         if correction:
             field, value = correction
             changes.append((f"items/{key}/{field}", value))
         elif key not in live and _needs_an_agent(item):
             lines.append(f"resume {key} {item['next']}")
-        elif key not in live and _lacks_its_wait(item, state):
+        elif key not in live and _needs_its_wait_checked(item, state):
             lines.append(f"recheck {key}")
-        if item["status"] == "paused" and item.get("paused_for"):
+        if has_an_open_live_session(item):
             lines.append(f"live-session {key}")
         if item.get("open_decision") or waits_for_an_answer(item):
             lines.append(f"ask {key}")
@@ -43,9 +43,7 @@ def recovery_of(
     return changes, lines
 
 
-def _correction(
-    item: dict[str, object], state: dict[str, object]
-) -> tuple[str, str] | None:
+def _correction(item: dict[str, object]) -> tuple[str, str] | None:
     step = item.get("next")
     if item["status"] == "landed" and step and step not in POST_LANDING_STEPS:
         return "next", _first_step_after_landing(item)
@@ -57,10 +55,6 @@ def _correction(
         return "status", "done"
     if step in POST_LANDING_STEPS:
         return "status", "landed"
-    if step not in STEPS_NO_WAIT_STOPS and is_waited_for(item, state):
-        return "status", "blocked"
-    if step == WATCH_STEP and item.get("open_decision"):
-        return "status", "blocked"
     if step == WATCH_STEP or is_overtaken_by_its_deferral(item):
         return "status", "ready"
     return None
@@ -78,10 +72,12 @@ def _needs_an_agent(item: dict[str, object]) -> bool:
     )
 
 
-def _lacks_its_wait(item: dict[str, object], state: dict[str, object]) -> bool:
+def _needs_its_wait_checked(
+    item: dict[str, object], state: dict[str, object]
+) -> bool:
     may_lack_its_wait = item.get(
         "next"
-    ) in STEPS_NO_WAIT_STOPS or not is_waited_for(item, state)
+    ) in STEPS_NO_WAIT_STOPS or not has_a_standing_wait(item, state)
     return (
         item["status"] == "blocked"
         and may_lack_its_wait

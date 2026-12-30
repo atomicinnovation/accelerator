@@ -24,6 +24,24 @@
 - **A rule about the record belongs in a script.** `run_state.py tick`,
   `continue` and `recover` decide what a record allows, in one write each, and
   their tests cover every status. The documents say when to run them.
+- **What must hold for every record is tested over every record.**
+  `tests/test_record_invariants.py` builds each combination of status, step,
+  hold, question, wait, approval and base. Add a new field or status there
+  first. These always hold:
+  1. After a restart, a step that was running gets an agent, unless the deferral
+     of its item overtakes it. No item gets two.
+  2. Every open item has something that moves it: an agent or a watch, a line
+     from `tick` or `recover`, a wait, a question, or a dependency that can
+     still land.
+  3. No watch starts or goes on while the item is on hold, a decision about it
+     is open, an approval is due, or its next step is another one.
+  4. A wait or a question ends with its cause: each is recorded in one place,
+     and what ends it removes that record.
+  5. The report says `moving` only when something moves, and `finished` only
+     when nothing is left to do.
+
+  The first, second, third and fifth are tested there. The fourth depends on
+  what the user did, which no record shows: the documents state it.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang

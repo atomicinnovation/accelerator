@@ -479,20 +479,105 @@ def test_an_item_at_a_landing_stage_is_dispatched_to_it(run_state, stage):
     ]
 
 
+NOT_DUE_FOR_B = {"item": "b", "trigger": {"at": LATER}}
+
+
 def test_items_that_are_not_ready_are_not_dispatched(run_state):
     items = {
         "a": item(status="needs-user"),
         "b": item(status="blocked"),
-        "c": item(step=None),
     }
 
-    assert tick(run_state, items) == []
+    assert tick(run_state, items, waits={"w1": NOT_DUE_FOR_B}) == []
 
 
 def test_a_deferred_item_does_not_release_its_dependants(run_state):
     items = {"a": item(status="deferred"), "b": item(depends_on=["a"])}
 
+    assert tick(run_state, items) == ["stuck b"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "blocked"},
+        {"step": None},
+        {"depends_on": ["a"]},
+        {"stacked_on": "a"},
+        {"step": "L7", "level": 2, "depends_on": [], "stacked_on": "a"},
+    ],
+    ids=["no-wait", "no-step", "dependent", "stacked", "half-replanned"],
+)
+def test_an_item_that_nothing_moves_is_reported(run_state, fields):
+    items = {"a": item(status="deferred", pr=12), "b": item(**fields)}
+
+    assert tick(run_state, items) == ["stuck b"]
+
+
+@pytest.mark.parametrize(
+    "known",
+    [
+        {"open_decision": "Re-plan it?"},
+        {"on_hold": "unstacking"},
+        {"step": "W4"},
+        {"status": "needs-user"},
+    ],
+    ids=["asked", "held", "preparation", "question"],
+)
+def test_an_item_that_something_moves_is_not_called_stuck(run_state, known):
+    items = {"a": item(status="deferred"), "b": item(depends_on=["a"], **known)}
+
+    assert "stuck b" not in tick(run_state, items)
+
+
+def test_an_open_decision_keeps_its_pull_request_from_the_watch(run_state):
+    items = {
+        "a": item(step="L7", pr=12, approved=True, open_decision="Defer it?")
+    }
+
     assert tick(run_state, items) == []
+
+
+@pytest.mark.parametrize("depends_on", [[], ["a"]])
+def test_an_item_waits_for_its_base_whether_or_not_it_lists_it(
+    run_state, depends_on
+):
+    items = {
+        "a": item(status="running", step="W9.1"),
+        "b": item(depends_on=depends_on, stacked_on="a"),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_a_pull_request_of_an_unstacked_dependency_releases_nothing(run_state):
+    items = {
+        "a": item(status="running", step="L7", pr=12),
+        "b": item(depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == []
+
+
+def test_an_approval_leaves_its_place_in_the_budget_to_the_next_item(
+    run_state,
+):
+    items = {
+        "a": item(step="L7", pr=12, level=3, order=1),
+        "b": item(order=2),
+    }
+
+    assert tick(run_state, items, {"parallelism": {"items": 1}}) == [
+        "approval a",
+        "dispatch b W5",
+    ]
+
+
+def test_an_approved_pull_request_is_watched_in_a_run_with_reviews(run_state):
+    settings = {"involvement": {"run": 1}, "pr_review": True}
+    items = {"a": item(step="L7", pr=12, approved=True)}
+
+    assert tick(run_state, items, settings) == ["watch a"]
 
 
 def test_a_dependant_of_a_deferred_item_may_still_be_prepared(run_state):
@@ -568,7 +653,7 @@ def test_an_item_stacked_on_a_deferred_base_is_held(run_state):
         "b": item(depends_on=["a"], stacked_on="a"),
     }
 
-    assert tick(run_state, items) == []
+    assert tick(run_state, items) == ["stuck b"]
 
 
 def test_a_stacked_item_waits_for_a_dependency_that_is_not_its_base(run_state):
@@ -1007,8 +1092,11 @@ def test_a_released_wait_no_longer_holds_its_item(
     assert state_of(run_dir)["waits"] == waits
 
 
-def test_a_draft_is_synced_before_its_waits_hold_it(run_dir, run_state):
-    items = {"new-1": item("paused", "W1.1")}
+@pytest.mark.parametrize("step", ["W1", "W1.1"])
+def test_an_item_is_created_and_synced_before_its_waits_hold_it(
+    run_dir, run_state, step
+):
+    items = {"new-1": item("blocked", step)}
     record_items(run_state, run_dir, items, {"w1": {"item": "new-1"}})
 
     continue_item(run_state, run_dir, "new-1")
@@ -1045,6 +1133,15 @@ def test_an_item_that_runs_or_has_landed_is_not_continued(
 
     assert f"a is {status}" in capsys.readouterr().err
     assert state_of(run_dir)["items"]["a"] == item(status)
+
+
+def test_an_unknown_item_is_not_continued(run_dir, run_state, capsys):
+    record_items(run_state, run_dir, {"new-1": item("paused")})
+
+    with pytest.raises(SystemExit):
+        continue_item(run_state, run_dir, "PP-1")
+
+    assert "PP-1" in capsys.readouterr().err
 
 
 def test_only_the_coordinator_continues_an_item(run_dir, run_state, capsys):

@@ -25,11 +25,14 @@ sys.path.insert(
 )
 
 from item_status import (
+    has_an_open_live_session,
     in_agreed_order,
     is_closed_for_this_run,
     is_deferred,
     is_overtaken_by_its_deferral,
     is_settled,
+    is_stuck,
+    waits_for_a_decision_before_its_watch,
     waits_for_an_answer,
 )
 
@@ -104,16 +107,19 @@ def flow_state(run: Run) -> str:
     if not run.open_items and not run.open_decision:
         return "finished"
     trouble = _trouble(run)
-    if not any(_is_in_hand(item) for item in run.open_items.values()):
+    if not any(_is_in_hand(item, run) for item in run.open_items.values()):
         return f"halted ({trouble})"
     if trouble:
         return f"slow ({trouble})"
     return "moving"
 
 
-def _is_in_hand(item: dict) -> bool:
+def _is_in_hand(item: dict, run: Run) -> bool:
     return item["status"] == "running" or (
-        item["status"] == "ready" and not item.get("on_hold")
+        item["status"] == "ready"
+        and not item.get("on_hold")
+        and not is_stuck(item, run.state)
+        and not waits_for_a_decision_before_its_watch(item)
     )
 
 
@@ -121,7 +127,7 @@ def _needs_the_user(item: dict) -> bool:
     return bool(
         item.get("open_decision")
         or item.get("proposals")
-        or item.get("paused_for")
+        or has_an_open_live_session(item)
         or waits_for_an_answer(item)
     )
 
@@ -129,6 +135,13 @@ def _needs_the_user(item: dict) -> bool:
 def _trouble(run: Run) -> str:
     groups = (
         ("needs you", "need you", _needs_the_user),
+        (
+            "stuck",
+            "stuck",
+            lambda item: (
+                item["status"] == "ready" and is_stuck(item, run.state)
+            ),
+        ),
         ("blocked", "blocked", lambda item: item["status"] == "blocked"),
         ("failed", "failed", lambda item: item["status"] == "failed"),
         ("on hold", "on hold", lambda item: item.get("on_hold")),

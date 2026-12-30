@@ -53,13 +53,14 @@ before the first tick:
      line is in the events log.
    - **`ask <key>`**, or `ask run`: a question may still be open. Look for the
      answer in the answers file and the journal first. An answer counts only
-     when it is newer than the question's `Asked:` line and names the same
-     round. Then act on it as if the user had just given it. Otherwise put the
-     question to the user again, or have one prepared when there is none on
-     file. Never take the approval of a pull request from an earlier record:
-     always ask for it again, since the pull request may have changed after the
-     user gave it. When the same item also has a `resume` line, settle the
-     question first, and dispatch one agent.
+     when it is newer than the question's `Asked:` line. In the answers file it
+     also names the same round; in the journal it is about the same decision.
+     Then act on it as if the user had just given it. Otherwise put the question
+     to the user again, or have one prepared when there is none on file. Never
+     take the approval of a pull request from an earlier record: always ask for
+     it again, since the pull request may have changed after the user gave it.
+     When the same item also has a `resume` line, settle the question first, and
+     dispatch one agent.
    - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its
      wait again if what it waited for still holds it. At `W1.1` that is the
      tracker: another wait of the item does not count. Otherwise let the item

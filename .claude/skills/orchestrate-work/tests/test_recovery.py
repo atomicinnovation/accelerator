@@ -100,19 +100,20 @@ def test_a_landed_item_left_with_no_next_step_stays_so(recover):
     assert recover(items) == (items, [])
 
 
-@pytest.mark.parametrize("step", ["W5", "L7"])
-def test_a_running_item_with_a_standing_wait_is_blocked(recover, step):
-    recovered, lines = recover({"a": item("running", step)}, waits=WAIT_FOR_A)
-
-    assert recovered["a"] == item("blocked", step)
-    assert lines == []
-
-
-@pytest.mark.parametrize("step", ["W1", "W1.1"])
-def test_a_wait_does_not_stop_the_creation_or_sync_of_its_item(recover, step):
+@pytest.mark.parametrize("step", ["W1", "W1.1", "W5", "update", "repair"])
+def test_an_interrupted_step_gets_an_agent_beside_a_wait(recover, step):
     items = {"a": item("running", step)}
 
     assert recover(items, waits=WAIT_FOR_A) == (items, [f"resume a {step}"])
+
+
+def test_an_interrupted_watch_starts_again_beside_a_wait(recover, run_state):
+    items = {"a": item("running", "L7", pr=12, level=2)}
+
+    recovered, lines = recover(items, waits=WAIT_FOR_A)
+
+    assert lines == []
+    assert run_state.plan_tick({"items": recovered}, AT) == ["watch a"]
 
 
 def test_a_blocked_item_without_a_wait_is_checked_again(recover):
@@ -295,13 +296,96 @@ def test_a_reason_for_a_pause_that_has_ended_is_no_live_session(
     assert recover(items) == (items, [])
 
 
-@pytest.mark.parametrize("status", ["running", "blocked"])
-def test_a_closed_pull_request_the_user_was_asked_about_is_not_watched(
-    recover, status
+@pytest.mark.parametrize("status", ["running", "blocked", "failed"])
+def test_a_pull_request_the_user_was_asked_about_is_not_watched(
+    recover, run_state, status
 ):
-    items = {"a": item(status, "L7", open_decision="Closed. Reopen or defer?")}
+    items = {
+        "a": item(
+            status, "L7", level=2, open_decision="Closed. Reopen or defer?"
+        )
+    }
 
     recovered, lines = recover(items)
 
-    assert recovered["a"]["status"] == "blocked"
     assert lines == ["ask a"]
+    assert run_state.plan_tick({"items": recovered}, AT) == []
+
+
+def test_a_failed_watch_the_user_was_asked_about_stays_failed(recover):
+    items = {"a": item("failed", "L7", open_decision="It failed twice.")}
+
+    assert recover(items) == (items, ["ask a"])
+
+
+def test_a_landed_item_keeps_the_step_it_has_reached(recover):
+    items = {"a": item("landed", "W14")}
+
+    assert recover(items) == (items, [])
+
+
+@pytest.mark.parametrize(
+    ("status", "step"), [("running", "W3"), ("ready", "W2")]
+)
+def test_a_split_is_recorded_unless_its_own_step_still_runs(
+    recover, status, step
+):
+    items = {"a": item(status, step, split_off="/run/items/a/split-off")}
+
+    _, lines = recover(items)
+
+    assert "split-off a" in lines
+
+
+def test_a_go_ahead_never_holds_a_deferral_up(recover, run_state):
+    items = {
+        "a": item("paused", "W1.1", needs_user="Go on?", on_hold="deferral")
+    }
+
+    recovered, lines = recover(items)
+
+    assert lines == []
+    assert run_state.plan_tick({"items": recovered}, AT) == ["held a deferral"]
+
+
+def test_a_question_beside_an_ended_live_session_is_asked(recover):
+    items = {
+        "a": item("needs-user", needs_user="Which?", paused_for="live session")
+    }
+
+    assert recover(items) == (items, ["ask a"])
+
+
+def test_a_live_agent_of_an_unknown_item_is_refused(recover, run_dir, capsys):
+    items = {"new-1": item("running", "L7", work_item="PP-1")}
+
+    with pytest.raises(SystemExit):
+        recover(items, "--live", "PP-1")
+
+    assert "PP-1" in capsys.readouterr().err
+    assert json.loads((run_dir / "state.json").read_text())["items"] == items
+
+
+def test_a_recovery_corrects_every_record_in_one_write(
+    recover, run_state, monkeypatch
+):
+    items = {"a": item("running", "L7"), "b": item("running", "W13")}
+    write = run_state._write
+    writes = []
+
+    def counted(directory, state):
+        writes.append(json.loads(json.dumps(state["items"])))
+        write(directory, state)
+
+    monkeypatch.setattr(run_state, "_write", counted)
+
+    recovered, _ = recover(items)
+
+    assert [written for written in writes if written != items] == [recovered]
+
+
+def test_a_recovery_waits_for_a_step_that_is_writing(run_dir, run_state):
+    (run_dir / ".lock").mkdir()
+
+    with pytest.raises(TimeoutError):
+        run_state.recover(run_dir, AT, patience=0.05)

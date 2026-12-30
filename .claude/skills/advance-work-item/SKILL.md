@@ -207,7 +207,12 @@ block's `needs-user:` line names the question.
 
 1. Write the step report to `{run dir}/items/{item}/steps/{step}.md` from
    `{skill dir}/templates/step-report.md`. Every detail goes here.
-2. Update the item with `{run-state} set`, `next` and `status` last and in one
+2. Validate any document you wrote with `accelerator corpus frontmatter
+   validate --file <path>`; fix what it reports.
+3. Append one narrative event: `{run-state} event {run dir} {item} "{step}
+   <done|blocked|needs-user|failed>: <what, in under ten words>"`.
+4. As your last act, update the item with `{run-state} set`: the next step may
+   be dispatched from then on. Write `next` and `status` last and in one
    write (`set {run dir} items/{item}/next <step> items/{item}/status
    <status>`), so that an interruption never leaves the next step without its
    checkpoint:
@@ -217,10 +222,6 @@ block's `needs-user:` line names the question.
    `paused`, in place of `ready` or `blocked`, for a finished step with a
    checkpoint; `done` only at `W14`), `blockers` (a list) when blocked, `pr`
    and `checks` when known.
-3. Append one narrative event: `{run-state} event {run dir} {item} "{step}
-   <done|blocked|needs-user|failed>: <what, in under ten words>"`.
-4. Validate any document you wrote with `accelerator corpus frontmatter
-   validate --file <path>`; fix what it reports.
 
 ### 7. Return the result block
 

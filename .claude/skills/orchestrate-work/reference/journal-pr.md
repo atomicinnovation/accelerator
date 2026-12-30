@@ -70,15 +70,17 @@ calls for.
    so the subagent marks the draft ready and refreshes the description
    through `/describe-pr`.
 2. Run the watch on the journal PR, built as for an item (SKILL.md, section 5)
-   from `journal/pr`, with no options and `--subject run`, and with `--merge`
-   only under merge authority; without it, ask the user to merge and add a wait
-   with the user as unblocker.
+   from `journal/pr`, with no options but `--subject run`, without `--run`,
+   since no item's record decides this merge, and with `--merge` only under
+   merge authority; without it, ask the user to merge and add a wait with the
+   user as unblocker.
 3. When it merges, set `journal/last_merged_at` to the time from
    `now.py`, `journal/pr` to `null`, and bring the journal workspace onto
    the latest default branch with a fresh `<run-id>-journal-<n>` branch,
    recorded in `journal/branch`. The next publication opens the next
    journal PR, for the same journal file.
 
-A failed check or refused merge on the journal PR gets the brief "Repairing the
-journal PR" (`briefs.md`), and then its watch again. The journal PR is no item:
-a landing stage would write a record for it, and the run could not finish.
+When the watch ends with failing checks, a refused merge, requested changes or a
+base that moved, dispatch the brief "Repairing the journal PR" (`briefs.md`),
+and then start the watch again. The journal PR is no item: a landing stage would
+write a record for it, and the run could not finish.

@@ -327,10 +327,76 @@ def test_a_question_passed_back_is_recorded_on_the_item(document, start):
     assert "`needs-user`" in rule
 
 
-@pytest.mark.parametrize("stage", ["update", "repair"])
-def test_the_coordinator_records_a_landing_stage_as_the_next_step(stage):
-    assert f"set `next` to `{stage}`" in passage(
-        COORDINATOR, "## 5. Landing", NEXT_HEADING
+def test_every_dispatch_names_its_step_and_marks_its_item_in_one_write():
+    assert "items/<key>/next <step> items/<key>/status running" in passage(
+        COORDINATOR, "## 4. Dispatch", NEXT_HEADING
+    )
+
+
+@pytest.mark.parametrize("outcome", ["blocked", "failed"])
+def test_a_landing_stage_records_the_outcome_that_stops_it(outcome):
+    ending = passage(LANDING_SKILL, "## Record and return", NEXT_HEADING)
+
+    assert f"`{outcome}`" in ending[: ending.index("end with the result block")]
+    assert "set `items/{item}/status` to it" in ending
+
+
+def test_the_coordinator_corrects_an_item_its_step_left_running():
+    assert "the item is still `running`" in passage(
+        COORDINATOR, "When a result block arrives", r"\n\|"
+    )
+
+
+def test_the_request_to_merge_is_held_by_its_wait_alone():
+    row = passage(COORDINATOR, "| 0, `ready to merge` |", r"\n")
+
+    assert row.index("add a wait") < row.index("ask the user")
+    assert "set no `open_decision`" in row
+    assert "on any answer but the merge, remove the wait first" in row
+
+
+def test_the_watch_of_an_item_reads_its_record():
+    landing = passage(COORDINATOR, "## 5. Landing", NEXT_HEADING)
+
+    assert "--run {run dir} --subject <key>" in landing
+
+
+def test_the_coordinator_knows_every_exit_status_of_the_watch():
+    text = (SKILLS / "land-pr" / "scripts" / "watch_pr.py").read_text()
+    statuses = set(re.findall(r"^[A-Z_]+ = (\d)$", text, re.MULTILINE))
+    table = passage(COORDINATOR, "| Status | Meaning |", r"\n\n")
+
+    listed = {
+        status
+        for row in re.findall(r"\| ([\d, ]+?)(?:, `[^`]*`)? \|", table)
+        for status in row.split(", ")
+    }
+    assert listed == statuses
+
+
+def test_a_deferral_is_on_the_record_before_anything_is_asked():
+    request = passage(
+        SCHEDULING, "**When the user asks to defer an item**", r"\n\n"
+    )
+
+    assert "set its `open_decision` before you do or ask anything" in request
+
+
+def test_an_item_is_taken_back_only_off_a_base_that_stays_deferred():
+    take_back = passage(
+        SCHEDULING, "**Taking a deferred item back.**", NEXT_HEADING
+    )
+
+    assert take_back.index("an item that stays deferred") < take_back.index(
+        "give the item its status back"
+    )
+
+
+def test_a_step_validates_its_documents_before_it_records_its_result():
+    ending = passage(STEP_SKILL, "### 6. Record the result", NEXT_HEADING)
+
+    assert ending.index("frontmatter validate") < ending.index(
+        "items/{item}/status"
     )
 
 
@@ -401,9 +467,14 @@ def test_the_recovery_rules_name_each_line_a_recovery_prints(script):
 
 
 def test_an_older_run_records_the_work_item_of_each_existing_item():
-    assert "earlier version of these skills" in passage(
-        RECOVERY, "## After a restart", NEXT_HEADING
+    instruction = passage(
+        RECOVERY,
+        "**In a run opened under an earlier version of these skills**",
+        r"\n2\. ",
     )
+
+    assert "set `work_item` to the record key" in instruction
+    assert "unless its key is run-local" in instruction
 
 
 def test_the_documents_and_the_scripts_agree_on_the_steps_a_deferral_needs(
@@ -432,14 +503,13 @@ def test_only_a_question_about_the_deferral_holds_it_up():
 
     assert "`open_decision`" in conditions
     assert "a question from any other step does not count" in conditions
+    assert "neither does a go-ahead" in conditions
 
 
-def test_a_deferral_frees_the_place_of_a_watch_it_stopped():
-    deferral = passage(SCHEDULING, "## Deferring an item", NEXT_HEADING)
+def test_a_withheld_merge_frees_the_place_of_its_watch():
+    row = passage(COORDINATOR, "| 8 |", r"\n")
 
-    assert deferral.index("stop the watch") < deferral.index(
-        "then set the item `ready`"
-    )
+    assert "set it `ready`" in row
 
 
 def test_a_take_back_is_on_the_record_until_the_item_has_its_status_back():
@@ -573,6 +643,6 @@ def test_the_journals_pull_request_is_repaired_without_an_item():
     assert "change nothing in the run state" in brief
     assert "/land-pr" not in passage(
         SKILL / "reference" / "journal-pr.md",
-        "A failed check or refused merge",
+        "When the watch ends with failing checks",
         NEXT_HEADING,
     )

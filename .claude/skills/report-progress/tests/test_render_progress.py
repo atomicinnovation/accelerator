@@ -189,9 +189,8 @@ def test_the_report_and_the_dispatch_agree_on_what_is_closed(
     run = render.load_run(make_run(tmp_path, {"0042": item(status, "W5")}))
 
     assert (render.flow_state(run) == "finished") == closed
-    assert run_state.plan_tick(run.state, LATE) == (
-        ["dispatch 0042 W5"] if dispatched else []
-    )
+    lines = run_state.plan_tick(run.state, LATE)
+    assert ("dispatch 0042 W5" in lines) == dispatched
 
 
 def test_settled_items_share_one_line(render, tmp_path):
@@ -521,6 +520,47 @@ def test_an_open_decision_about_the_run_is_shown(render, tmp_path):
     ]
 
 
+def test_a_run_open_only_for_its_own_decision_is_not_finished(render):
+    state = {"run_id": "run-1", "items": {}, "open_decision": "Close it?"}
+
+    lines = render.summarise(render.Run(state, []))
+
+    assert lines[0] == "run-1: halted (the run needs you)"
+
+
+def test_an_open_live_session_needs_the_user(render, tmp_path):
+    record = item("paused", "W3", paused_for="live session")
+
+    lines = summary(render, tmp_path, {"0042": record})
+
+    assert lines[0] == "run-1: halted (1 needs you: 0042)"
+
+
+def test_an_ended_live_session_needs_nothing(render, tmp_path):
+    record = item("running", "W4", paused_for="live session")
+
+    assert summary(render, tmp_path, {"0042": record})[0] == "run-1: moving"
+
+
+def test_an_item_whose_dependency_was_deferred_is_stuck(render, tmp_path):
+    items = {
+        "0042": item("deferred", "W5"),
+        "0043": item("ready", "W5", depends_on=["0042"]),
+    }
+
+    assert summary(render, tmp_path, items)[0] == (
+        "run-1: halted (1 stuck: 0043)"
+    )
+
+
+def test_a_pull_request_kept_from_its_watch_does_not_move(render, tmp_path):
+    record = item("ready", "L7", open_decision="Defer it?")
+
+    assert summary(render, tmp_path, {"0042": record})[0] == (
+        "run-1: halted (1 needs you: 0042)"
+    )
+
+
 def test_both_questions_about_an_item_are_shown(render, tmp_path):
     items = {
         "0042": item(
@@ -539,8 +579,16 @@ def test_both_questions_about_an_item_are_shown(render, tmp_path):
         item("running", "W5", needs_user="Which?"),
         item("needs-user", "W5", needs_user="Which?", on_hold="deferral"),
         item("deferred", "W5", needs_user="Which?", on_hold="take-back"),
+        item("deferred", "W5", needs_user="Which?"),
+        item("paused", "W1.1", needs_user="Which?", on_hold="deferral"),
     ],
-    ids=["answered", "answered-by-its-deferral", "deferred"],
+    ids=[
+        "answered",
+        "answered-by-its-deferral",
+        "taken-back",
+        "deferred",
+        "go-ahead-overtaken-by-its-deferral",
+    ],
 )
 def test_a_question_that_waits_for_no_answer_is_not_shown(
     render, tmp_path, record
