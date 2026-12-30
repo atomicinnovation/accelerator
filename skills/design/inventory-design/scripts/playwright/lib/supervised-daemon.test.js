@@ -6,7 +6,12 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
-import { CONTENTION_ALLOWANCE_MS, eventually, TIMER_GRANULARITY_MS } from './__fixtures__/test-timing.js';
+import {
+  CONTENTION_ALLOWANCE_MS,
+  eventually,
+  IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
+  TIMER_GRANULARITY_MS,
+} from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
@@ -174,7 +179,11 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
 
   test('a daemon that goes idle and exits on its own lets the supervision settle', { timeout: CASE_TIMEOUT_MS }, async () => {
     const result = await superviseDaemons(
-      supervisionAgainstTheFakeBrowser({ baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '300' }) }),
+      supervisionAgainstTheFakeBrowser({
+        baseEnv: () => ({
+          ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),
+        }),
+      }),
       async daemons => {
         const daemon = await daemons.startDaemon();
         await daemon.send(STATUS);

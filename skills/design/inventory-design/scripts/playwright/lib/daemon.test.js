@@ -12,6 +12,11 @@ import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 import { budgetFrom, originOf } from './daemon.js';
+import {
+  CONTENTION_ALLOWANCE_MS,
+  eventually,
+  IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
+} from './__fixtures__/test-timing.js';
 
 function withTmpDir(fn) {
   const dir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-test-')));
@@ -165,16 +170,20 @@ test('daemon module declares IDLE_MS default of 10 minutes', async () => {
   assert.match(src, /IDLE_MS\s*=\s*parseInt\(process\.env\.ACCELERATOR_PLAYWRIGHT_IDLE_MS\s*\|\|\s*'600000'/);
 });
 
-test('idle timer shuts down daemon and writes server-stopped.json', { timeout: 5000 }, async () => {
+test('idle timer shuts down daemon and writes server-stopped.json', { timeout: 30000 }, async () => {
   await withTmpDir(async dir => {
-    const daemonEnv = { ...process.env, ACCELERATOR_PLAYWRIGHT_IDLE_MS: '300' };
+    const daemonEnv = {
+      ...process.env,
+      ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),
+    };
     const child = forkDaemon(dir, daemonEnv);
     try {
-      const info = await waitForInfo(dir, 5000);
-      // Don't send any traffic — wait for idle timeout
-      await new Promise(r => setTimeout(r, 1500));
-      const stopped = existsSync(resolve(dir, SERVER_STOPPED_FILE));
-      assert.ok(stopped, 'server-stopped.json should exist after idle timeout');
+      await waitForInfo(dir, 5000);
+      await eventually(
+        () => existsSync(resolve(dir, SERVER_STOPPED_FILE)),
+        IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS + CONTENTION_ALLOWANCE_MS,
+        'server-stopped.json did not appear for a daemon sent no traffic'
+      );
     } finally {
       try { child.kill('SIGTERM'); } catch {}
     }

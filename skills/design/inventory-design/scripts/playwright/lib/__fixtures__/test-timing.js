@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export const TIMER_GRANULARITY_MS = 50;
 export const CONTENTION_ALLOWANCE_MS = 5000;
+export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = 2000;
 
 export const BROWSER_THAT_EVALUATES_IN_NODE = resolve(
   import.meta.dirname,
