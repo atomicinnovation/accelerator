@@ -89,12 +89,14 @@ says otherwise. "The depth table" is the table of Quick, Standard and Deep in
 step 3 of `explore-pr`'s `SKILL.md`; steps 4 to 7 define the commit export,
 chapters, passes and custom views. A standard or deep run may be stopped once
 its last tests-and-records pass is launched and its custom views are chosen: the
-finished page is not needed as evidence.
+finished page is not needed as evidence. The deep run may stop one
+tests-and-records pass short of that (see the decision under Open Questions).
 
 - [ ] Given `/explore-pr <n> --depth <d>` for each `<d>` of `quick`, `standard`
       and `deep`, when the skill runs, then it does not ask about depth, still
-      asks about goal and delivery (and, at `standard` and `deep`, interactive
-      views), and writes `"depth": "<d>"` to the workspace's `explore.json`.
+      asks about goal (and, at `standard` and `deep`, interactive views), asks
+      about delivery when there is a choice and otherwise states what it will
+      do, and writes `"depth": "<d>"` to the workspace's `explore.json`.
 - [ ] Given `--depth quick`, when the skill runs, then it spawns no subagents,
       plans one to four chapters, and neither exports commits nor builds a
       custom view.
@@ -146,14 +148,23 @@ finished page is not needed as evidence.
 
 ## Open Questions
 
-One is open with the user, and holds up only the evidence for the third
-criterion:
+None is open. The user decided:
 
-- How much should be spent on showing that the standard and deep depths work?
-  The criterion as written needs one run at each, followed until its last
-  tests-and-records pass is launched.
+- 2026-12-30, the user decided (Q3, option A): one standard and one deep run on
+  a small merged pull request, stopping to ask before all runs together pass
+  $120.
+- 2026-12-30, the user decided (D35, option A): the deep run stands as it is,
+  with no further spend. It launched its design pass, three reading passes and
+  two of its three tests-and-records passes, then reached its cost cap, so the
+  third was not seen. The skill gives standard and deep the same instruction to
+  launch these passes, this item does not change it, and the standard run
+  launched one for each of its reading passes.
+- 2026-12-30, the user decided (D36, option A): the skill asks about delivery
+  when there is a choice, and otherwise states what it will do. No run could
+  show the question, because publishing was forbidden in the tests; each run
+  that agreed the page's shape stated a standalone file instead.
 
-The coordinator has decided the rest:
+The coordinator decided the rest:
 
 - 2026-12-30: Only the depth gets an argument.
 - 2026-12-30: An existing workspace keeps its recorded depth when `--depth`
