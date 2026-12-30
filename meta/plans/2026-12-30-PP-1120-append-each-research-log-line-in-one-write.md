@@ -195,24 +195,24 @@ fn write_whole_line(log: &mut impl Write, line: &str) -> std::io::Result<()> {
 
 #### Automated Verification:
 
-- [ ] Before step 4, the new unit test fails, showing two writes:
+- [x] Before step 4, the new unit test fails, showing two writes:
       `mise run test:unit:cli --filter
       'test(a_line_and_its_newline_go_out_in_one_write)'`
-- [ ] After step 4, the same command passes.
-- [ ] The crate's tests pass:
+- [x] After step 4, the same command passes.
+- [x] The crate's tests pass:
       `mise run test:unit:cli --filter 'package(research-adapters)'`
-- [ ] The tests that failed in CI pass: `mise run test:unit:cli --filter
+- [x] The tests that failed in CI pass: `mise run test:unit:cli --filter
       'binary_id(accelerator-research::fetch_doi) & test(pool)'`
-- [ ] `mise run public-api:check` passes with no snapshot change, because
+- [x] `mise run public-api:check` passes with no snapshot change, because
       `write_whole_line` is private.
-- [ ] `jj diff --stat` lists only `scratch.rs`, `tests/scratch.rs` and
+- [x] `jj diff --stat` lists only `scratch.rs`, `tests/scratch.rs` and
       `CHANGELOG.md`, apart from this plan and the work item. So the callers
       and the tests' strict parsing are unchanged.
-- [ ] The bare `mise run` exits 0.
+- [x] The bare `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] In the diff, `append_line` writes to the log only through
+- [x] In the diff, `append_line` writes to the log only through
       `write_whole_line`.
 
 ---
