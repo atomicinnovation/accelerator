@@ -1482,3 +1482,55 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the registrar must be handed the label too, when it is written.
 - **Enforced at**: `tasks/mac_vm_on_github.py` — `from tasks.ci_experiment.mac_vm_label import (`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_on_github.py::test_the_choice_needs_no_installed_package`
+
+### D18: Run the trial for the unit tests alone, beside PR #395
+
+- **Decided in**: implementation, after the user's decision D52 of 30 December
+  2026
+- **Status**: active
+- **Alternatives**: a Mac VM job for the integration and E2E tests as well
+- **Why**: since PR #395 a pull request runs these two on macOS no more, so
+  there is no normal job to compare a Mac VM job with. The unit tests are the
+  one macOS job that a pull request still waits for.
+- **Cost**: the choosing job's "longest job first" has one job to place, so its
+  order is not tried yet.
+- **Enforced at**: `tasks/mac_vm/allowed.py` — `MacVmJob(id="test-unit-mac-vm", name="unit", test_step="Run unit tests"),`
+- **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_every_listed_job_is_in_the_workflow`
+
+### D19: State every condition of the rules in the job's own `if`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ask only for the choice and the first attempt, as the plan's
+  example did
+- **Why**: a mistake in the choosing job alone must not send a fork or a push to
+  the Mac. The workflow test asks for this one text, so a weaker condition fails.
+- **Cost**: the same rule stands in two places.
+- **Enforced at**:
+  - `.github/workflows/main.yml` — `&& github.event.pull_request.head.repo.full_name == github.repository`
+  - `tests/unit/tasks/mac_vm_workflow_rules.py` — `if " ".join(str(job.get("if")).split()) != condition_of(listed):`
+- **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_a_broken_copy_of_the_mac_vm_job_is_found_and_named`
+
+### D20: Do nothing in the choosing job while the switch is not set
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: check out `main` and read the switch on each pull request
+- **Why**: with no switch there is nothing to choose. The job then only reports
+  its CPU count, needs no answer from GitHub, and also works in the pull request
+  that adds it, when `main` does not hold its code yet.
+- **Cost**: an empty switch is judged in the workflow and not in the Python code.
+- **Enforced at**: `tests/unit/tasks/test_mac_vm_workflow.py` — `assert [step["if"] for step in others] == [WHILE_THE_SWITCH_IS_SET] * 2`
+- **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_it_does_nothing_without_a_switch_or_a_pull_request`
+
+### D21: Let every other job ask only for GitHub's own machines
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: look for the label's beginning in each job
+- **Why**: GitHub compares labels without regard to capitals, and an expression
+  can build any text. So the test names what is allowed, `ubuntu-` and `macos-`,
+  and refuses all else, in each workflow file, those of experiments included.
+- **Cost**: another kind of runner needs a change of this rule first.
+- **Enforced at**: `tests/unit/tasks/mac_vm_workflow_rules.py` — `GITHUBS_LABELS = ("ubuntu-", "macos-")`
+- **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_no_other_job_may_reach_the_mac`

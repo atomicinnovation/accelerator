@@ -125,6 +125,104 @@ jobs:
           if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
           cat "$RUNNER_TEMP/workflow-annotations"; fi
 
+  # A trial beside the job above. Until ACCELERATOR_MAC_VM_UNTIL is set, no job
+  # asks for the maintainer's Mac.
+  choose-mac:
+    name: Choose the macOS machines
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 5
+    outputs:
+      unit: ${{ steps.choose.outputs.unit }}
+    steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+
+      # The choice never runs the pull request's own code.
+      - name: Checkout main
+        if: >-
+          github.event_name == 'pull_request'
+          && vars.ACCELERATOR_MAC_VM_UNTIL != ''
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Choose the machines
+        id: choose
+        if: >-
+          github.event_name == 'pull_request'
+          && vars.ACCELERATOR_MAC_VM_UNTIL != ''
+        env:
+          ACCELERATOR_MAC_VM_UNTIL: ${{ vars.ACCELERATOR_MAC_VM_UNTIL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I tasks/mac_vm_on_github.py choose
+
+  test-unit-mac-vm:
+    name: Run unit tests (Mac VM)
+    needs: choose-mac
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.run_attempt == 1
+      && needs.choose-mac.outputs.unit == 'mac'
+    runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+    continue-on-error: true
+    timeout-minutes: 60
+    cache-mode: read
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          version: "2026.10.8"
+          install: true
+          cache: true
+          cache_save: false
+          cache_key_prefix: mise-test-unit-macos-latest-v1
+          experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
+      - name: Run unit tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
+        run: mise run test:unit
+
+      - name: Raise the job's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
+
   test-integration:
     name: Run integration tests
     strategy:

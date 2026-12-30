@@ -102,10 +102,12 @@ PUBLISHER_REACHED = {
     "deploy-docs": "release",
 }
 STRUCTURAL_REASON = {
+    "choose-mac": "outputs",
     "ci-passed": "needs",
     "assemble-runtime": "artifact",
     "smoke-runtime": "needs",
 }
+MAC_VM_JOBS = {"test-unit-mac-vm"}
 
 
 MAIN_DOCUMENT = Workflow.load(MAIN_TEXT).document
@@ -168,7 +170,10 @@ def test_the_supported_jobs_are_those_with_no_upstream_or_hand_off():
 
 def test_every_main_job_is_classified():
     classified = (
-        SUPPORTED_JOBS | set(PUBLISHER_REACHED) | set(STRUCTURAL_REASON)
+        SUPPORTED_JOBS
+        | set(PUBLISHER_REACHED)
+        | set(STRUCTURAL_REASON)
+        | MAC_VM_JOBS
     )
 
     assert set(_main().jobs) == classified
@@ -912,6 +917,12 @@ def test_an_os_the_job_does_not_run_on_is_refused_naming_its_oses():
 
 
 MAC_VM_LABEL = "accelerator-mac-vm-51554964779-unit"
+
+
+@pytest.mark.parametrize("job_id", sorted(MAC_VM_JOBS))
+def test_mains_own_mac_vm_job_is_refused(job_id):
+    with pytest.raises(MacVmRefusedError, match=job_id):
+        _generated(job_id, oses=("ubuntu-latest",))
 
 
 def test_an_experiment_that_asks_for_a_mac_vm_is_refused():
