@@ -383,18 +383,22 @@ version.
    behaviour is tested, such as byte-for-byte golden output or an audited lint
    rule set, or whose exact version a security review requires. The comment
    above the pin reads `# Exact pin: <check>: <reason>`, where `<check>` is the
-   test path or `mise` task that would notice the version moving. Where a
-   security review requires the pin, the reason says where to find the review.
+   test path, or the `mise` task ending in `:check` or starting with `test:`,
+   that would notice the version moving. Where a security review requires the
+   pin, the reason says where to find the review. No pin rests on a review
+   alone yet, and the test below refuses one, so the first must extend it.
 4. **CI refuses drift** between `pyproject.toml` and `uv.lock`.
 5. **Updates are deliberate and regular.** Each update is one pull request, run
    against the full suite, and raises the floor to the version it locks. Moving
    a declared package in `uv.lock` alone is therefore not a valid update. An
    update may merge on green CI if it changes only the `dev` group and stays
-   inside the range declared before it. Every other update needs a person to
-   review it:
+   inside the range declared before it. Read its `uv.lock` diff even so: once
+   merged, it also runs on `main`, in jobs whose caches the release jobs
+   restore. Every other update needs a person to review it:
    - any update to the `build` group, security updates included, because the
-     unattended `prerelease` job installs that group and has a step that holds
-     the release signing key;
+     unattended `prerelease` job and the `release` job install that group, and
+     they hold the release signing key and the releaser token and may push and
+     attest;
    - one that crosses a ceiling or moves an exact pin;
    - one that moves only the lock, as an update to a transitive package does.
 
@@ -415,17 +419,21 @@ enough: it keeps every locked version that still satisfies its requirement.
 **Enforcement:** `lint:uv-lock:check` holds rule 4. It runs `uv lock --check`,
 which fails when `uv.lock` no longer matches `pyproject.toml`. It is part of
 `build-system:check`, which CI's `check-build-system` job runs on every pull
-request. Every `uv run` under `tasks/` passes `--frozen`, so no task can re-lock
-a drifted tree before the check reads it;
-`tests/unit/tasks/test_frozen_uv_runs.py` holds them to that. A `uv run` typed
-by hand is outside that guard and may rewrite `uv.lock`.
+request. Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the
+workflows passes `--frozen`, so no task or test can re-lock a drifted tree
+before the check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them
+to that. One typed by hand without `--frozen` is outside that guard and may
+rewrite `uv.lock`. `tests/integration/tasks/test_uv_lock_drift.py` proves the
+check against real `uv`. It resolves again, so it needs the package index
+unless `uv` has it cached.
 
 `tests/unit/tasks/test_python_dependency_pins.py` holds rules 2 and 3: every
 requirement has the locked version as its floor and the next breaking release
 as its ceiling, or is an exact pin whose comment names an existing check. The
 `# Exact pin:` comments in `pyproject.toml` list the current exact pins and
-their reasons. The same test refuses a package declared in both groups, a
-pre-release in `uv.lock` and a change to `[tool.uv]`.
+their reasons. The same test refuses a package declared in both groups or
+outside them under `[project]`, a pre-release in `uv.lock` and a change to
+`[tool.uv]`.
 
 `tests/unit/tasks/test_dependabot_config.py` holds the settings that rule 5
 relies on in `.github/dependabot.yml`. Which updates may merge rests on review.
@@ -434,21 +442,36 @@ relies on in `.github/dependabot.yml`. Which updates may merge rests on review.
 proposes one package at a time, raising its floor and relocking. It waits until
 a release is seven days old, so that a bad or malicious one has time to be
 found. The relock can also move transitive packages, which may be newer than
-that, so read the `uv.lock` diff.
+that. Check the `upload-time` in `uv.lock` of every package that moved, and wait
+if one is less than seven days old, unless the update fixes a vulnerability.
 
 Only one version update is open at a time. Nothing further is proposed until a
 maintainer merges or closes it, and Dependabot reports the limit as an error
 meanwhile. Security updates are bound by neither the wait nor that limit.
 
+Expect a backlog at first. When Dependabot was set up, 14 of the 20 declared
+packages had an update waiting, and eight of those crossed a ceiling or moved an
+exact pin. Packages come in no fixed order, and at most one a weekday when each
+is merged the same day, so clearing the backlog takes about three weeks or more.
+To go faster, update a package by hand with the steps above.
+
 A person merges every update. Rule 5 lets an in-range `dev` update merge on
 green CI alone, but nothing does that yet.
 
-**Before merging an update**, run the check that pull-request CI leaves out:
+**Before merging an update** to a package below, or to one it depends on, run
+the check that pull-request CI leaves out:
 
-| Package                     | Command                                  |
-| --------------------------- | ---------------------------------------- |
-| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs` |
-| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`       |
+1. Read the `uv.lock` diff first. The next steps run the new release on your
+   machine, with your own credentials in reach.
+2. Check out the update's branch.
+3. Run `mise run deps:install:python`. The commands below do not install
+   Python packages, so without this step they test the old version and can pass.
+4. Run every command in the package's row.
+
+| Package                     | Commands                                                                  |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs`                                  |
+| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`, `mise run build:server:cross-compile` |
 
 **When an update fails its checks**, fix it on its branch and merge it by hand:
 
@@ -459,6 +482,13 @@ green CI alone, but nothing does that yet.
 - `test_python_dependency_pins.py` fails when a security update moves a
   declared package in `uv.lock` alone. Raise its floor in `pyproject.toml` to
   the locked version, then run `uv lock`.
+- The same test fails when a `0.x` package reaches 1.x, because Dependabot keeps
+  the precision of the old ceiling and writes one such as `<1.1`. Change the
+  ceiling to `<2`, then run `uv lock`.
+
+**When nobody can fix a version update soon**, close it, because it holds the
+only slot. Dependabot then moves on to another package, and proposes this one
+again at its next release.
 
 **To back out an update**, revert it, and in the same pull request add an
 `ignore` entry to `.github/dependabot.yml` that names the package and the bad
@@ -1937,7 +1967,7 @@ test. To refresh the fixture, rewrite the copies, then regenerate the
 expected files from them, in that order:
 
 ```bash
-uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
+uv run --frozen python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
 mise run measure:baseline-inventory -- \
   --copies tests/unit/tasks/fixtures/baseline-inventory/copies \
   --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json \
