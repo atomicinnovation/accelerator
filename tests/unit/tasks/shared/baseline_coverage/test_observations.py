@@ -38,6 +38,10 @@ from tests.unit.tasks.shared.baseline_coverage.records import (
     scheduled_run,
     step,
 )
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    mac_vm_job_record,
+    task_record,
+)
 
 RUN = "10/1"
 TEST_A = "tests/test_a.py::test_a"
@@ -363,3 +367,14 @@ def test_each_reading_subject_is_described_in_the_report_s_words(subject, text):
     assert reading.described == (
         f"in {RUN}, job Tests, {text} not reported: {UNRECOGNISED}"
     )
+
+
+def test_a_job_run_in_a_mac_vm_shows_nothing_and_hides_nothing():
+    ordinary = job("Tests", UBUNTU, lanes=[lane(TASKS, TEST_A)])
+    in_a_mac_vm = mac_vm_job_record(
+        "Run unit tests (Mac VM)",
+        lanes=[lane(TASKS, TEST_B)],
+        tasks=[task_record("lint:check")],
+    )
+
+    assert _shown(ordinary, in_a_mac_vm) == _shown(ordinary)

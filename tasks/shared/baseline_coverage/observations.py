@@ -204,7 +204,9 @@ class _RunReading:
         return tuple(
             job
             for job in self.run.record.jobs
-            if job.ran and (job.completed or not scheduled)
+            if job.ran
+            and not job.runs_in_a_mac_vm
+            and (job.completed or not scheduled)
         )
 
     def _jobs_on_os(self) -> tuple[_JobOnOs, ...]:
