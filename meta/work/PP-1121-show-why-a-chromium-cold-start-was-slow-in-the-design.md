@@ -257,8 +257,8 @@ with `ps`:
 - **Limits.** It is one instant, so a slow browser may be caught asleep. Linux
   reports the state of a process's main thread only, and `ps` rounds CPU time
   down to whole seconds there; macOS gives hundredths. If the daemon has
-  itself gone, its browser is no longer among its processes and the list is
-  empty.
+  itself gone, its browser is no longer among its processes, and the evidence
+  says that they could not be read.
 - **Cost.** One `ps` took 20 to 260 ms on a machine with a load of 20 to 50 on
   16 cores.
 
@@ -290,8 +290,8 @@ that finished. A run in which most of them do not finish fails anyway.
 - "Far above normal (about 10 s)" is read as strictly above 10 000 ms.
 - Filtered runs raise nothing, because the median of one or two cold starts
   says little about the runner. CI runs the lane unfiltered.
-- "Never changes whether the lane passes" is about the median. An error while
-  writing the annotations file is not caught, as for the file's other writers.
+- "Never changes whether the lane passes" also covers an annotations file that
+  cannot be written: the error goes to stderr, as for a build script's retry.
 - "Never delay the failure" is read as: the failure is decided first, and the
   reading can hold back its report by at most 500 ms. Evidence printed with a
   failure cannot take no time at all.
