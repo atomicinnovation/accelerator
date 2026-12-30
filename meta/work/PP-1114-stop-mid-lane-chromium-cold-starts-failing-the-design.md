@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-29T23:19:07+00:00"
+last_updated: "2026-12-30T19:36:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -138,7 +138,7 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given a completed warm-up and a mid-lane daemon test whose own cold
+- [x] Given a completed warm-up and a mid-lane daemon test whose own cold
       start is delayed (with a fake or delayed browser) beyond the daemon
       deadline that test had before the fix (its timeout then, less 1 s)
       but within the cold-start bound, when it runs, then it passes with its
@@ -148,16 +148,16 @@ Out of scope:
       `cold-start`, and passes after it, with timing bounds that do not
       depend on CPU speed (lower bounds from times the daemon records
       itself, upper bounds leaving at least 5 s for contention).
-- [ ] Given a cold start that never finishes, when a daemon test runs, then
+- [x] Given a cold start that never finishes, when a daemon test runs, then
       it fails before the `node --test` timeout that covers the cold start
       (Requirement 1) with `DaemonDeadlinePassed`
       naming `cold-start` and carrying `server-stopped.json` and the
       daemon's stderr. The existing daemon tests pass with their assertions
       unchanged.
-- [ ] Every daemon test in both runtime files is subject to the cold-start
+- [x] Every daemon test in both runtime files is subject to the cold-start
       bound, checked by a test that fails if any daemon test in either file
       is declared outside the mechanism that applies it.
-- [ ] The cold-start bound, whatever fix is chosen, exceeds by at least 5 s
+- [x] The cold-start bound, whatever fix is chosen, exceeds by at least 5 s
       the largest cold start in the evidence: every mid-lane `# cold start`
       line of at least 10 macOS `test-integration` jobs that run `main`'s
       code from before the fix with the other integration lanes alongside
@@ -169,9 +169,9 @@ Out of scope:
       launch is not known, so the bound is at least 31749 ms. The evidence,
       with the run ids and whether release-guard's macOS builds ran in each
       job, is recorded on this item.
-- [ ] `tasks/README.md`'s design-automation section states the cold-start
+- [x] `tasks/README.md`'s design-automation section states the cold-start
       bound, and it matches the value in the code.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 - [ ] Post-merge, recorded later, as a check that supports rather than
       proves the fix: the next 20 macOS `test-integration` jobs after merge
       show no failure of a daemon test in the design-automation lane,
