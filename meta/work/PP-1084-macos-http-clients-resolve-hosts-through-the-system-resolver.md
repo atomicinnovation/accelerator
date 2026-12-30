@@ -26,21 +26,19 @@ schema_version: 1
 
 ## Summary
 
-On macOS, the CLI's reqwest-based HTTP clients that do not need a
-bounded lookup (one capped in time) should resolve host names through the
-operating system's resolver rather than hickory-dns. hickory's macOS
-configuration reader keeps a zoned link-local IPv6 nameserver as an
-unroutable bare address, so on a network whose only nameserver is such an
-address these clients cannot resolve any host once hickory-resolver 0.26.4
-(PP-1081) is in the build. macOS's own resolver handles scoped, VPN and
-split DNS correctly. Only the web page fetcher, which needs a bounded
-lookup, keeps hickory, and it stays unable to resolve on such networks
-until upstream hickory fixes the scope id (see Out of scope). All the
-affected clients apply one shared host lookup policy, and a guard keeps
-every future reqwest client in `cli/` on it. A system lookup must not be
-able to hold up the command's exit: today's hickory lookups are cancelled
-when a client is dropped, and a blocking `getaddrinfo` is not (see
-Shutdown risk).
+On macOS, the CLI's reqwest-based HTTP clients should resolve host names
+through the operating system's resolver rather than hickory-dns.
+hickory-resolver 0.26.4, in `main` since PP-1081, keeps a zoned link-local
+IPv6 nameserver as an unroutable bare address, so on a network whose only
+nameserver is such an address these clients cannot resolve any host. This
+item adds a resolver over Apple's `dns_sd` API, which asks the same system
+daemon as `getaddrinfo` and so follows per-interface, VPN and split DNS
+(different nameservers for different domains), and which, unlike
+`getaddrinfo`, can be cancelled. One shared host lookup policy wires
+it into every affected client on macOS and leaves hickory-dns in place on
+every other platform, and a guard keeps future reqwest clients in `cli/` on
+that policy. The web page fetcher keeps its own hickory lookup and is out of
+scope.
 
 ## Context
 
@@ -49,12 +47,13 @@ workspace enables reqwest's `hickory-dns` feature (`cli/Cargo.toml`). The
 comment there records why: hickory bypasses `getaddrinfo`, so DNS resolves
 in the statically linked musl builds.
 
-PP-1081 (PR #355, open when this item was drafted) moves
-`hickory-resolver` from 0.26.3 to 0.26.4 so the research CLI's resolver can
-be built when the system configuration lists a zoned link-local IPv6
-nameserver. On Apple targets 0.26.4 strips the zone and keeps the
+PP-1081 moved `hickory-resolver` from 0.26.3 to 0.26.4 so the research CLI's
+resolver can be built when the system configuration lists a zoned link-local
+IPv6 nameserver. On Apple targets 0.26.4 strips the zone and keeps the
 nameserver as a bare address. Without its scope id, macOS cannot route to a
-link-local address. A throwaway probe on an affected machine, whose system
+link-local address. The zone (`%en0` in `fe80::1%en0`) names the network
+interface the address belongs to; code carries it as a numeric **scope id**.
+A throwaway probe on an affected machine, whose system
 configuration read (documentation addresses substituted):
 
 ```
@@ -77,7 +76,8 @@ is a zoned link-local address, the two hickory versions differ:
 - Under 0.26.4 the configuration loads with one unroutable nameserver, the
   fallback never runs, and every lookup fails.
 
-The reqwest clients that resolve through hickory today:
+The reqwest clients that resolve through hickory today, called the six
+clients below:
 
 | Client | Builder |
 |---|---|
@@ -98,119 +98,124 @@ the exception. Its client resolves nothing itself: `PinnedResolver` answers
 only with the addresses that `DnsHostResolver`
 (`cli/research-adapters/src/host_resolver.rs`) found through a hickory
 lookup capped in time, and then checked against loopback and private
-ranges. `DnsHostResolver` builds its resolver with
-`TokioResolver::builder_tokio()` and has no fallback, so on a network whose
-only nameserver is a zoned link-local address it gets the same unroutable
-bare nameserver under 0.26.4. `getaddrinfo` cannot be capped in time short
-of abandoning a thread, which is why that path uses hickory.
+ranges. `DnsHostResolver` has no fallback, so on a zoned-only network it
+fails under 0.26.4 as the six clients do.
 
-reqwest 0.13.5 offers `ClientBuilder::no_hickory_dns()` on both its async
-and blocking builders. It turns hickory off for that client, which then
-resolves through hyper-util's `GaiResolver`: `getaddrinfo` run through
-tokio's `spawn_blocking`. On macOS that goes to the system resolver
-(mDNSResponder).
+### Why not `getaddrinfo`
 
-### Shutdown risk
+reqwest's `ClientBuilder::no_hickory_dns()` would also reach the system
+resolver, by running `getaddrinfo` on a tokio blocking thread. That call
+cannot be cancelled, and dropping a tokio runtime waits for its running
+blocking tasks. Five of the six clients are `reqwest::blocking::Client`s,
+whose drop joins an internal runtime thread, and `HttpTransport` owns a
+runtime with the same wait. A stalled lookup would therefore hold up the
+command after its request deadline has passed: a probe measured 5 s. The
+launcher drops its client before it starts the sub-binary, so there it would
+delay the command itself, not only its exit.
 
-A `getaddrinfo` call on a tokio blocking thread cannot be cancelled, and
-dropping a tokio runtime waits for its running blocking tasks
-(`BlockingPool::drop` calls `shutdown(None)` in tokio 1.54.1). A request
-deadline returns control to the caller, but tearing the client down does
-not:
-
-- Five of the six clients are `reqwest::blocking::Client`s. Dropping one
-  joins its internal runtime thread (`InnerClientHandle::drop` in reqwest
-  0.13.5), and that thread then drops its tokio runtime, which waits for
-  any lookup still running.
-- The scholarly `HttpTransport` owns a `current_thread` runtime
-  (`cli/research-adapters/src/transport.rs`), dropped normally, with the
-  same wait.
-
-So with `no_hickory_dns()` alone, a stalled system lookup holds up the drop
-of the client or transport until `getaddrinfo` gives up on its own, which
-can stretch the command's exit past every request deadline, including the
-launcher's 5 s help path. Today's hickory lookups are async tasks, cancelled
-when the runtime drops, so this is a regression the change would introduce.
-The design must bound it; see the Requirements and the first Open Question.
+A `dns_sd` lookup is a socket the runtime polls. Dropping it cancels the
+query at once, as dropping a hickory lookup does today, and no thread is
+left behind.
 
 ## Requirements
 
-- On macOS, each client in the Context table resolves host names through
-  the system resolver, not hickory-dns.
-- On every other target each of those clients keeps resolving through
-  hickory-dns exactly as today. The choice is keyed on
-  `target_os = "macos"`, so the musl release targets, which are
+On 2026-12-29 the user decided that macOS uses a `dns_sd` resolver, behind a
+shared host-lookup abstraction that is wired by platform: hickory on the
+other platforms and the custom macOS resolver on macOS.
+
+**Host lookup policy**
+
+- One shared **host lookup policy** makes the choice: a value naming the
+  lookup a client uses on the target it is built for (the macOS resolver on
+  macOS, hickory-dns elsewhere), and one way of obtaining a reqwest client
+  builder, async or blocking, that carries that lookup. What the policy does
+  to a builder is driven only by that named value (one `match` on it), so a
+  test of the value is also a test of the behaviour.
+- Each of the six clients gets its builder through the policy. Whether the
+  policy hands out the builder (preferred: it reduces the guard to path
+  bans) or decorates one the caller made is a planning choice.
+- On every target other than macOS each of those clients keeps resolving
+  through reqwest's own hickory-dns resolver exactly as today. The choice is
+  keyed on `target_os = "macos"`, so the musl release targets, which are
   `target_os = "linux"`, take the same branch as the Linux build that CI's
   `ubuntu-latest` leg tests.
-- The choice is made by one shared **host lookup policy**: a value naming
-  the lookup a client uses on the target it is built for (the system
-  resolver on macOS, hickory-dns elsewhere), and one way of obtaining a
-  reqwest client builder that carries that lookup. What the policy does to
-  a builder is driven only by that named value (one `match` on it), so a
-  test of the value is also a test of the behaviour. Every client in the
-  Context table gets its builder through the policy. Whether the policy
-  hands out the builder (preferred: it reduces the guard to path bans) or
-  decorates one the caller made is a planning choice.
-- **No system lookup can delay teardown.** On macOS, dropping a client or
-  transport in the Context table returns promptly while a system lookup is
-  stalled: neither the blocking client's internal runtime thread nor an
-  owned runtime such as `HttpTransport`'s waits for an outstanding
-  `getaddrinfo`. The mechanism is a planning choice among the options in
-  the first Open Question.
+- The policy has the same public surface on every target; the macOS resolver
+  is not public. Its home is a new `technical-library` crate, named for
+  outbound HTTP client construction (for example `http-client`) so the
+  duplicated TLS setup can join it later. It holds only the policy for now,
+  its cargo-public-api snapshot pins that, and it is registered through the
+  plain library crate checklist in `tasks/README.md`.
+
+**The macOS resolver**
+
+- It looks names up with `DNSServiceGetAddrInfo` through an in-house binding
+  to the system library, with no new third-party dependency.
+- It asks for IPv4 and IPv6 addresses together and is complete when both
+  families have been answered, whether with addresses or with none. It
+  returns the IPv6 addresses first, the order hickory gives today, and keeps
+  the scope id of a link-local address. It fails when neither family has an
+  address.
+- **No lookup waiting for an answer can delay teardown.** Dropping a client
+  or transport cancels its outstanding lookups and returns promptly.
+- It has its own time bound, because the system gives no answer at all for
+  some names. Reaching the bound fails the lookup, which the client reports
+  as a connection failure. That is accurate: no request has been sent, so
+  the tracker clients rightly treat a first attempt as not applied.
+- It answers `localhost` with the loopback addresses itself, without the
+  system daemon, as hickory and `getaddrinfo` do. A sandbox that blocks the
+  daemon's socket may still hand commands an HTTP proxy at `localhost`, and
+  every client would fail there if `localhost` needed the daemon.
+- When the daemon cannot be reached, any other lookup fails with an error;
+  it does not panic or fall back to hickory or a public nameserver.
+- All `unsafe` code is confined to one module, and every `unsafe` block
+  states why it is sound.
+
+**Lookup policy guard**
+
 - A **lookup policy guard** fails when production code in `cli/` makes a
   reqwest client without the policy. Production code means the `src/`
   trees of the `cli/` crates outside `#[cfg(test)]` items; `tests/`,
-  examples, benches and the visualiser's test-only use are excluded. The
-  guard runs in a CI lane on every pull request.
-  - Every way of starting a client or builder outside the policy is
-    rejected: `Client::builder()`, `ClientBuilder::new()`,
-    `ClientBuilder::default()`, `Client::new()`, `Client::default()` and
-    the free `get` functions, async and blocking.
-  - Every DNS-affecting builder call outside the policy is rejected
-    wherever it appears, before or after the policy is applied:
-    `dns_resolver`, `resolve`, `resolve_to_addrs`, `hickory_dns` and
-    `no_hickory_dns`. reqwest stores the resolver overrides on the
-    builder's configuration whatever their position and applies them at
-    build time, so call order does not make them safe.
-  - Because every start of a builder is banned at its source, a builder
-    returned unbuilt from a function or passed to a helper needs no
-    separate rule; if planning keeps a source analyser, it states how such
-    a builder is treated.
-  - The web page fetcher's builder in `page_transport.rs` is the one
-    named exemption, and it is visible at that site (for example an
-    `#[expect(clippy::disallowed_methods)]` with its reason), not a rule
-    keyed on the file name.
-  - Preferred mechanism: clippy's `disallowed-methods` (and, where a form
-    is a trait method such as `Default::default` that a method path does
-    not match, `disallowed-types`) in `cli/clippy.toml`. Clippy matches
-    resolved paths, so renamed imports and local bindings need no extra
-    work, and it runs in the existing `cli:check` lint lane. Planning
-    confirms that each rejected form above fires on a fixture; any form
-    clippy cannot express falls back to the policy handing out the builder
-    plus a type ban, or to a source guard. A source guard, if kept, is a
-    `tasks/lint/` lane under `check`, alongside the repo's other
-    structural guards, unless planning records why a unit test is better.
-- The web page fetcher keeps its bounded hickory lookup through
-  `DnsHostResolver` and `PinnedResolver` on every target, macOS included,
-  and `DnsHostResolver` is unchanged.
-- The policy most likely lives in a new `technical-library` crate, since no
-  existing crate is a dependency of all six clients (the launcher depends
-  only on `kernel`). It is named for outbound HTTP client construction
-  (for example `http-client`), so the duplicated TLS setup can join it
-  later, registered through the plain library crate checklist in
-  `tasks/README.md`, and holds only the policy for now; its
-  cargo-public-api snapshot pins that.
+  examples, benches and the visualiser's test-only use are excluded, and so
+  is the policy's own implementation. The guard runs in a CI lane on every
+  pull request. A guard built on clippy does not see code compiled only on
+  macOS there, because that lane runs on Linux; see Open Questions.
+- Every way of starting a client or builder outside the policy is
+  rejected: `Client::builder()`, `ClientBuilder::new()`,
+  `ClientBuilder::default()`, `Client::new()`, `Client::default()` and
+  the free `get` functions, async and blocking.
+- Every DNS-affecting builder call outside the policy is rejected
+  wherever it appears, before or after the policy is applied:
+  `dns_resolver`, `resolve`, `resolve_to_addrs`, `hickory_dns` and
+  `no_hickory_dns`. reqwest applies them at build time whatever their
+  position, so call order does not make them safe.
+- The web page fetcher's builder in `page_transport.rs` is the one
+  named exemption, and it is visible at that site (for example an
+  `#[expect(clippy::disallowed_methods)]` with its reason), not a rule
+  keyed on the file name.
+- Preferred mechanism: clippy's `disallowed-methods` (and, where a form
+  is a trait method such as `Default::default` that a method path does
+  not match, `disallowed-types`) in `cli/clippy.toml`. Clippy matches
+  resolved paths, so renamed imports and local bindings need no extra
+  work, and it runs in the existing `cli:check` lint lane. Planning
+  confirms that each rejected form above fires on a fixture; any form
+  clippy cannot express falls back to the policy handing out the builder
+  plus a type ban. If neither can express it and a source guard is needed,
+  the guard and its criterion move to a separate task under PP-860.
+
+**Documentation**
+
 - The `cli/Cargo.toml` comment on reqwest's `hickory-dns` feature is updated
-  to say that macOS builds turn it off per client and why.
+  to say that hickory-dns is kept for musl and replaced per client by the
+  `dns_sd` resolver on macOS, and why.
 
 Out of scope:
 
 - Linux handling of zoned nameservers in `/etc/resolv.conf` (as in
   PP-1081).
-- The web page fetcher on a macOS network whose only nameserver is a zoned
-  link-local address. It stays unable to resolve there until upstream
-  hickory issue #3713 (keep the scope id of a link-local nameserver) lands;
-  this item does not fix it.
+- The web page fetcher. `DnsHostResolver` and `PinnedResolver` are unchanged
+  on every target, so page fetches still fail on a macOS network whose only
+  nameserver is a zoned link-local address. The macOS resolver makes a
+  later fix possible (see Open Questions).
 - Moving or merging the TLS setup each client crate duplicates
   (`install_crypto_provider`, `bundled_trust_roots`).
 - Adding or changing any client's request timeout.
@@ -237,11 +242,10 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
   skips, saying why; when `CI` is set and `RUNNER_OS` is missing or not
   one of `macOS` and `Linux`, it fails.
 - [ ] Given CI's `ubuntu-latest` runner, when a client is built through the
-  policy, then it resolves through hickory-dns, shown by an observation
-  planning chooses (a name the two resolvers answer differently on the
-  runner, or a seam in the policy that reports the lookup installed on the
-  built builder). The test is red when the policy turns hickory off on
-  every target.
+  policy, then it resolves through hickory-dns, shown by a lookup the
+  client makes (a name the two resolvers answer differently on the runner,
+  or a record of which resolver answered), not by the policy's own named
+  value. The test is red when the policy turns hickory off on every target.
 - [ ] Given `macos-latest` and a lookup of a name that nothing answers (a
   nonexistent `.local` name), when the request's 500 ms deadline passes and
   the client is dropped, then the drop returns within 1 s, both for a
@@ -265,11 +269,11 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
     addresses first;
   - when an answer is a link-local IPv6 address, it returns the address
     with its scope id.
-- [ ] Given a macOS process that cannot reach the system's DNS daemon (for
-  example one run under a sandbox that denies the daemon's socket), when a
-  client built through the policy requests `localhost`, then the request
-  reaches a loopback listener; and when it requests any other name, then it
-  fails with a connection failure and does not panic.
+- [ ] Given a macOS process that is denied the system DNS daemon's socket
+  (for example under a sandbox), when a client built through the policy
+  requests `localhost`, then the request reaches a loopback listener within
+  1 s; and when it requests any other name, then it fails with a connection
+  failure within 1 s and does not panic.
 - [ ] Given the lookup policy guard:
   - its fixtures show it failing for every rejected form in the
     Requirements, async and blocking, including `ClientBuilder::default()`,
@@ -285,13 +289,13 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
     the Context table, by file, not merely a failure overall;
   - run on the post-change source, it passes, and it shows that it saw
     every construction site: the six clients obtain their builders through
-    the policy, and the page fetcher's exemption is an `#[expect]` (which
-    fails if it stops matching) or, for a source guard, the guard reports
-    exactly seven recognised sites by file, six compliant and one exempt.
+    the policy, and the page fetcher's exemption is an `#[expect]`, which
+    fails if it stops matching.
 - [ ] Given a macOS machine whose only system nameserver is a zoned
   link-local IPv6 address (shaped like `fe80::1%en0`), when
   `accelerator work sync --preview` from a build with this change runs
-  against the configured Linear team, then it lists that team's issues; and
+  against a configured Linear team that has at least one issue not yet in
+  `meta/work/`, then it exits 0 and lists that issue; and
   the same command from a build of the change's base commit on `main`,
   which carries hickory-resolver 0.26.4, fails with a connection error.
   Evidence attached to the pull request: the machine's `scutil --dns`
@@ -321,40 +325,18 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
 
 ## Open Questions
 
-- **For the user and planning: how is the shutdown risk bounded?** Planning
-  chooses, and the user confirms, before implementation starts. Options:
-  - A system-resolver `Resolve` installed by the policy on macOS that runs
-    `getaddrinfo` on a detached `std::thread` feeding a oneshot, awaited
-    under a timeout; on timeout or drop the thread is abandoned, not
-    joined. It bounds the lookup itself as well, and the runtime has no
-    blocking task to wait for. Cost: a thread per lookup, and abandoned
-    threads under repeated stalls until each `getaddrinfo` returns.
-  - `shutdown_background` or `shutdown_timeout` on runtimes the code owns.
-    That covers `HttpTransport`, but the blocking reqwest client's internal
-    runtime is not ours to shut down, so the five blocking clients would
-    also need another option (or to move to an async client on an owned
-    runtime).
-  - Accept the risk: the wait at teardown is bounded only by the system
-    resolver's own timeout. This needs the user's explicit acceptance and
-    would replace the teardown requirement and criterion with a recorded
-    risk.
-  - Another approach planning finds, provided it meets the teardown
-    requirement.
-- Which host name does the first criterion's test use? hickory reads
-  `/etc/hosts`, so a hosts entry does not separate the two resolvers. A
-  name answered only by mDNSResponder, such as the runner's own
-  `<hostname>.local`, is the leading candidate. Planning confirms it on
-  `macos-latest` before implementation starts, without changing the
-  runner's system or network configuration. If no such name resolves
-  there, planning rewrites the first criterion before implementation
-  starts as: given a client built through the policy on `macos-latest`,
-  when it requests `localhost`, then the addresses it connects with are
-  those `getaddrinfo` returns and the lookup went through the policy's
-  system resolver. `localhost` resolves the same through both resolvers, so
-  that version is red only through a seam that records which resolver
-  answered, which is weaker evidence than the name-based test.
-- Where does the host lookup policy live? The Requirements record a new
-  `technical-library` crate as the likely home; planning confirms it.
+None blocks planning. The default stated applies unless the user says
+otherwise.
+
+- Should the web page fetcher's `DnsHostResolver` also use the macOS
+  resolver? Default: no, as a follow-up item, because it vets addresses
+  before connecting and that security check deserves its own review.
+- Should CI lint the macOS-only code? `cli:check` runs on Linux alone, so
+  clippy sees neither the macOS resolver nor a client built only on macOS.
+  Default: no new CI job; `mise run` on a macOS machine before merge covers
+  it.
+- Is a hung system DNS daemon an accepted risk (see Assumptions)? Default:
+  yes.
 
 ## Dependencies
 
@@ -371,12 +353,18 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
     library, and the mDNSResponder daemon that answers it.
   - reqwest `=0.13.5` (`dns_resolver`, `Resolve`) and tokio's `net` feature
     (`AsyncFd`), which the workspace already enables.
+  - The zig toolchain behind the release's `cargo zigbuild`, whose own
+    `libSystem.tbd` must export the `dns_sd` functions, as it does today. A
+    toolchain update that dropped them would break the darwin builds.
   - hickory-resolver 0.26.4, which stays the lookup on every other target
     and for the web page fetcher. Its issue #3713 (keep the scope id of a
     link-local nameserver) is open with no owner. This item does not wait
     for it, and its fix would not remove the need for the macOS resolver,
     because hickory would still not follow split DNS or answer `.local`
     names.
+- No ordering constraint: PP-754 (platform-gating of Unix-specific code) and
+  PP-801 (unify the tracker client interfaces) are drafts that touch the
+  same crates; whichever lands second adapts.
 - CI: the `macos-latest` and `ubuntu-latest` legs of
   `.github/workflows/main.yml`, which already run the `cli/` unit tests on
   both runners. The first criterion also relies on the `macos-latest`
@@ -391,27 +379,30 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
 
 ## Assumptions
 
-- Every client in the Context table already sets a **request deadline**,
-  capping how long one request can keep its caller waiting: the Linear,
-  Jira and Shortcut transports through reqwest's `timeout`, Linear uploads
-  through `UPLOAD_TIMEOUT`, the scholarly `HttpTransport` through its
-  per-request deadline, and the launcher fetcher through the builder's
-  `.timeout(limits.total)` (300 s, or 5 s on the help path) and, on the
-  streaming path, the per-request `.timeout(limits.idle_timeout)`. Those
-  deadlines include host resolution, so they bound how long a request
-  keeps its caller waiting. They do not bound teardown: with
-  `getaddrinfo` on a blocking thread, dropping the client waits for the
-  lookup (see Shutdown risk), which the teardown requirement addresses.
-- Losing hickory's time bound on the resolution itself is acceptable for
-  these clients only if teardown is bounded, because they talk to trusted,
-  configured service hosts, not to arbitrary page hosts.
-- macOS builds are dynamically linked against the system libraries, so
-  `getaddrinfo` there reaches the system resolver. The musl concern in
-  `cli/Cargo.toml` applies only to the Linux builds.
+- The system DNS daemon, mDNSResponder, is running and responsive. Starting
+  a lookup is a short synchronous exchange with it, and Apple's client
+  library would wait up to 60 s in that exchange for a daemon that accepts
+  the connection and then hangs. The lookup bound and prompt teardown do not
+  cover that case. It is accepted because such a machine has no working name
+  resolution for any program.
+- Each of the six clients already sets a **request deadline**, capping how
+  long one request can keep its caller waiting, host resolution included.
+  The lookup bound (at most 10 s) is no longer than any of them except on
+  the launcher's help path, which allows 3 s to connect and 5 s in all per
+  request, and there the shorter limit cancels the lookup.
 - macOS's system resolver answers through a zoned link-local nameserver,
-  keeping its scope, where hickory 0.26.4 cannot. The sixth criterion
+  keeping its scope, where hickory 0.26.4 cannot. The zoned-only criterion
   verifies this; planning can check it early on the affected network with
   `dscacheutil -q host -a name <host>`, which asks the system resolver.
+- The `macos-latest` runner answers its own `<hostname>.local` through
+  mDNSResponder, as a developer machine did in a probe. Planning confirms it
+  before implementation starts, without changing the runner's configuration.
+  If it does not, the first criterion's test registers a name of its own
+  through `dns_sd` for the test's duration.
+- A name of several labels that does not resolve as given no longer has the
+  machine's search domains tried after it on macOS, as hickory does. That is
+  macOS's own behaviour. Only a Jira site or a release mirror configured
+  with a partial name could notice, and it needs its full name instead.
 
 ## Technical Notes
 
@@ -470,45 +461,55 @@ Existing code the change meets:
   `cli/launcher/src/launch/outbound/resolve/ownership/accounts.rs`.
 - The zig toolchain's own `libSystem.tbd` exports `DNSServiceGetAddrInfo`,
   so the darwin cross-builds should link it without a macOS SDK.
-- If planning finds the guard substantially larger than the per-client
-  change, it can be split into its own task under PP-860, provided the
-  release order above still holds for the resolver change.
 
 ## Drafting Notes
 
+- 2026-12-29: the user decided on a `dns_sd` resolver on macOS behind a
+  shared host-lookup abstraction wired by platform, hickory elsewhere. It
+  settles how the shutdown risk is bounded. Not chosen: `getaddrinfo` on a
+  detached thread (leaks a thread per stalled lookup), patching hickory (its
+  scope-id fix would still leave split DNS and `.local` unsolved, and its
+  maintainers do not plan either), and c-ares (no split DNS, and a C build
+  for every release target).
+- Findings from stress-testing the item on 2026-12-30 (UTC) against the
+  macOS SDK, Apple's source and probes are in the macOS resolver's
+  requirements, the criteria, the Assumptions and the Technical Notes. The
+  ones that changed the design: absent names are never answered by default,
+  the two address families can arrive apart, `localhost` must not need the
+  daemon, and starting a lookup is synchronous.
 - Parented under PP-860 (Rust CLI Consolidation and Hardening), not PP-22
   as PP-1081 is: the change spans the tracker clients and the launcher as
   well as the research crates, and PP-22 owns only topic research.
-- Kind is `task`, not `bug`: the defect it closes is introduced by
-  PP-1081, which has not been released, so no released build exhibits it.
+- Kind is `task`, not `bug`: the defect it closes came with PP-1081, which
+  has shipped in prereleases only.
 - Scope is macOS only, per Toby Clemson's decision of 2026-12-28. Linux
   handling of zoned nameservers in `/etc/resolv.conf` stays out of scope,
   as in PP-1081.
 - Release order is recorded as prose, not a `blocks` edge, at Toby
-  Clemson's direction. If PP-1081 ships first, the regression window is
-  judged acceptable, for two reasons: networks whose only nameserver is a
-  zoned link-local address are uncommon, and PP-1081 fixes the more common
-  case of a zoned nameserver alongside a routable one.
+  Clemson's direction. If the stable release comes first, the regression
+  window is judged acceptable, for two reasons: networks whose only
+  nameserver is a zoned link-local address are uncommon, and PP-1081 fixes
+  the more common case of a zoned nameserver alongside a routable one.
 - Treated the scholarly `HttpTransport` as one of the clients to move. It
-  sets a request deadline but needs no bounded lookup, so it does not need
+  sets a request deadline and vets no addresses, so it does not need
   hickory.
 - The probe output uses documentation addresses only (`fe80::1%en0`,
   `198.51.100.1`), not the affected network's addresses.
-- Review of PR #356 found that the original Assumption (request deadlines
-  keep the caller's wait bounded) does not hold at teardown. The Shutdown
-  risk, the teardown requirement and criterion, and the first Open
-  Question record it; the bounding mechanism is left to planning and the
-  user.
 
 ## References
 
 - Related: PP-1081 (Host Lookups Fail When a System Nameserver Is a Zoned
   Link-Local IPv6 Address), PR #355
 - Parent: PP-860
-- Upstream: hickory-dns issue #3713
+- Upstream: hickory-dns issues #3713 (scope id) and #2251 (split DNS)
+- Apple `dns_sd.h` in the macOS SDK (`DNSServiceGetAddrInfo`,
+  `DNSServiceRefSockFD`, `DNSServiceProcessResult`,
+  `DNSServiceRefDeallocate`), and `mDNSShared/dnssd_clientstub.c` and
+  `mDNSShared/ClientRequests.c` in Apple's mDNSResponder source
 - reqwest 0.13.5 `src/dns/hickory.rs` (`new_resolver` Google fallback),
-  `ClientBuilder::no_hickory_dns`, `async_impl/client.rs` (resolver
-  overrides applied at build time) and `blocking/client.rs`
-  (`InnerClientHandle::drop` joins the runtime thread)
-- tokio 1.54.1 `runtime/blocking/pool.rs` (`BlockingPool::drop` waits for
-  blocking tasks)
+  `src/dns/resolve.rs` (`Resolve`), `src/async_impl/client.rs` (resolver
+  precedence and overrides applied at build time) and
+  `src/blocking/client.rs` (`InnerClientHandle::drop` joins the runtime
+  thread)
+- tokio 1.53.3 `src/runtime/blocking/pool.rs` (`BlockingPool::drop` waits
+  for blocking tasks) and `src/io/async_fd.rs`
