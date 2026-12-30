@@ -1391,3 +1391,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a failure says that no query was made, but not why.
 - **Enforced at**: `cli/http-client/tests/hickory_lookup.rs` — `.filter(|line| line.contains("hickory_net::xfer::dns_handle"))`
 - **Pinned by**: none
+
+### D10: A crate denied reqwest is denied http-client too
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: deny reqwest alone, and rely on the crate dependency lint
+- **Why**: a crate could otherwise obtain a transport by naming this one, which
+  the dependency lint allows an adapter or a technical library to do.
+- **Cost**: each such rule names two crates.
+- **Enforced at**:
+  - `tests/integration/pup/test_import_rule.py` — `assert denying_reqwest <= denying_http_client`
+  - `cli/work-cli/tests/provider_isolation.rs` — `["reqwest", "http_client"].into_iter().find(|client| {`
+- **Pinned by**:
+  - `tests/integration/pup/test_import_rule.py::test_every_rule_denying_reqwest_denies_the_shared_http_client`
+  - `cli/work-cli/tests/provider_isolation.rs::a_planted_http_client_import_outside_a_provider_crate_is_caught`

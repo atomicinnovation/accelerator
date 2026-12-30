@@ -250,6 +250,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -267,6 +268,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -285,6 +287,7 @@
                         "^std::process(::|$)",
                         "^std::fs(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                     ]),
@@ -304,6 +307,7 @@
                         "^std::process(::|$)",
                         "^std::fs(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -323,6 +327,7 @@
                         "^std::fs(::|$)",
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -342,6 +347,7 @@
                         "^std::fs(::|$)",
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -361,6 +367,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                         "^jira_client(::|$)",
@@ -495,6 +502,7 @@
                     allowed_only: None,
                     denied: Some([
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                     ]),
@@ -530,6 +538,7 @@
                     denied: Some([
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                     ]),

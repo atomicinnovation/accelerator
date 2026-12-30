@@ -1581,6 +1581,38 @@ def test_tracker_support_rule_rejects_a_transport(tmp_path: Path) -> None:
     assert "tracker_support_carries_policy_not_transport" in output, output
 
 
+def test_tracker_support_rule_rejects_the_shared_http_client(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(
+        tmp_path,
+        "tracker-support",
+        _client_from("http_client"),
+        dependency="http-client",
+    )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "tracker_support_carries_policy_not_transport" in output, output
+
+
+def test_every_rule_denying_reqwest_denies_the_shared_http_client() -> None:
+    rules = re.findall(
+        r'name: "(\w+)",(.*?)(?=name: "|\Z)', CLI_PUP_RON.read_text(), re.DOTALL
+    )
+    denying_reqwest = {
+        name for name, body in rules if '"^reqwest(::|$)"' in body
+    }
+    denying_http_client = {
+        name for name, body in rules if '"^http_client(::|$)"' in body
+    }
+
+    assert denying_reqwest
+    assert denying_reqwest <= denying_http_client
+
+
 def test_tracker_support_rule_rejects_spawning(tmp_path: Path) -> None:
     _require_tools()
     _write_shared_crate_probe(tmp_path, "tracker-support", _SPAWN_VIOLATION)
