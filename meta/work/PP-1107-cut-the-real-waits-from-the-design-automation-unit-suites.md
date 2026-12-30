@@ -219,18 +219,29 @@ Out of scope:
       `--test-concurrency` of at least its discovered suite count, or
       the verification notes record the highest setting that passed
       and the failing runs that ruled out a higher one.
-- [ ] Given the commit that changes only `--test-concurrency`, when
+- [x] Given the commit that changes only `--test-concurrency`, when
       the verification notes are read, then they record the
       concurrency runs: 20 passing local runs against that commit,
       before the first conversion commit, and at least 2 passing CI
       `test-unit` jobs per OS on the pull request's head, which
       contains it.
-- [ ] Given the final code (concurrency and every conversion
+      *Evidence:* the 20 local runs are in the plan's notes; the CI jobs
+      are those of the next criterion.
+- [x] Given the final code (concurrency and every conversion
       applied), when the lane runs 20 times in a row locally, and in at
       least 5 CI `test-unit` jobs on each of Ubuntu and macOS
       (pull-request pushes or the CI experiment harness, before merge),
       then `test:unit:design-automation` passes every time; a job that
       fails in another lane is recorded and replaced.
+      *Evidence:* 20 local runs passed (plan notes). In CI run
+      52717142161, on head `229469e1`, five jobs per OS passed, each with
+      231 cases passing and none skipped. Ubuntu: 163153518189,
+      163178334535, 163189288414, 163200415903, 163361933019. macOS:
+      163253082784, 163279016531, 163306270312, 163321834034,
+      163361851716. No job failed; ten more macOS jobs were cancelled
+      because they got no runner. This evidence is from the head before
+      the rebase onto pull request #394, which changed none of the lane's
+      code or tests.
 - [ ] Given at least 5 fast-class Ubuntu CI runs of the final code,
       collected before merge,
       when their `test:unit:design-automation` durations are compared
@@ -246,6 +257,10 @@ Out of scope:
       classified real-timing or margin-bound, with its TAP `duration_ms` beside
       the suite's run-alone time; a remaining case classified controllable fails the
       criterion.
+      *So far, from the same ten jobs:* only 3 of the 5 Ubuntu jobs are
+      fast-class, so 2 more are needed. Their median is 18.61 s. The
+      slow-class median is 19.08 s (2 jobs, against 43.92 s) and the
+      macOS median 20.89 s (5 jobs, against 52.19 s).
 - [x] The verification notes record the local lane wall time and each
       suite's time before and after, and the lane's wall time after
       the concurrency change and after each round of Requirement 4's

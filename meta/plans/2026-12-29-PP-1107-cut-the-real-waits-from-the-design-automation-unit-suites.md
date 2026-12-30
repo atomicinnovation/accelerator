@@ -14,7 +14,7 @@ reviewer: "Toby Clemson"
 tags: ["build-system", "design-automation", "performance", "tests"]
 revision: "a7a3ad3b73a00c3e67e4e7e7eafca67ec7f19e7a"
 repository: "accelerator"
-last_updated: "2026-12-29T18:13:45+00:00"
+last_updated: "2026-12-30T15:54:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -304,7 +304,7 @@ constraint beside `_EXPECTED_DESIGN_AUTOMATION_SUITES`, test first.
 
 #### Manual Verification:
 
-- [ ] The contention evidence (≥2 CI `test-unit` jobs per OS on the pull
+- [x] The contention evidence (≥2 CI `test-unit` jobs per OS on the pull
       request's head, which contains the flag) passes
 - [x] Baseline, after-Phase-1 measurement and burst sizing are recorded
 
@@ -362,7 +362,7 @@ and never mutated; pids are per case; no module-level state is mutable.
 #### Manual Verification:
 
 - [x] `jj diff` shows moves plus import and path rewrites only
-- [ ] Contention evidence passes; measurement recorded
+- [x] Contention evidence passes; measurement recorded
 
 ---
 
@@ -407,7 +407,7 @@ between files.
 
 - [x] Moves plus import rewrites only; constants and bounds of `:76`,
       `:86`, `:156` untouched
-- [ ] Contention evidence passes; measurement recorded
+- [x] Contention evidence passes; measurement recorded
 
 ---
 
@@ -453,7 +453,7 @@ process with `:315`.
 #### Manual Verification:
 
 - [x] Moves plus import rewrites only
-- [ ] Contention evidence passes; measurement and burst sizing recorded
+- [x] Contention evidence passes; measurement and burst sizing recorded
 
 ---
 
@@ -503,8 +503,8 @@ following test's deadline (`:76`, `:86`).
 
 - [x] No converted case has fewer `assert` calls; any changed assertion is
       listed beside its replacement
-- [ ] Contention evidence passes; final measurement recorded
-- [ ] Final-code runs: at least 5 CI `test-unit` jobs per OS pass
+- [x] Contention evidence passes; final measurement recorded
+- [x] Final-code runs: at least 5 CI `test-unit` jobs per OS pass
       `test:unit:design-automation`
 - [ ] At least 5 fast-class Ubuntu runs of the final code, before merge,
       compared with the baseline:
@@ -1090,9 +1090,7 @@ load below 16 (7.42–15.88); runs 3, 4, 6, 15, 16, 18, 19 and 20 ended
 above 16, the highest at 34.5.
 
 The contention evidence and the final-code runs come from the pull
-request's own CI runs (D21).
-
-(Still to fill in: final-code runs; CI comparison.)
+request's own CI runs (D21), under "The final code in CI" below.
 
 ### The idle-exit cases' budget
 
@@ -1264,6 +1262,60 @@ runs: 20 passed, each with 231 cases, median 15.54 s
 (15.11–16.57 s), each started at a load below 16
 (9.17–15.83); the highest load at an end was
 43.01.
+
+### The final code in CI
+
+Run 52717142161, on the pull request's head `229469e1`, taken before the
+rebase onto pull request #394. The rebase changed no file of the lane: in
+`tasks/test/unit.py` it only brings `--frozen` to three other lanes.
+
+Ten `test-unit` jobs ran, five per OS, and all ten passed. In each,
+`test:unit:design-automation` ran 231 cases: 231 passed, none skipped.
+
+| Attempt | Job | OS | Speed class (single-core) | Lane | Median overhead | "stopped during a launch", of 9000 ms |
+|---|---|---|---|---|---|---|
+| 1 | 163153518189 | Ubuntu | slow (0.0958 s) | 18.91 s | 1.40 s | 4628 ms |
+| 2 | 163178334535 | Ubuntu | fast (0.0739 s) | 18.52 s | 1.21 s | 4299 ms |
+| 3 | 163189288414 | Ubuntu | slow (0.0893 s) | 19.25 s | 1.54 s | 4752 ms |
+| 4 | 163200415903 | Ubuntu | fast (0.0710 s) | 19.25 s | 1.36 s | 4793 ms |
+| 15 | 163361933019 | Ubuntu | fast (0.0575 s) | 18.61 s | 1.35 s | 4254 ms |
+| 8 | 163253082784 | macOS | uncalibrated | 20.89 s | 1.95 s | 5216 ms |
+| 10 | 163279016531 | macOS | uncalibrated | 22.51 s | 3.34 s | 6764 ms |
+| 12 | 163306270312 | macOS | uncalibrated | 23.29 s | 3.73 s | 7391 ms |
+| 13 | 163321834034 | macOS | uncalibrated | 19.81 s | 2.29 s | 5605 ms |
+| 15 | 163361851716 | macOS | uncalibrated | 18.89 s | 2.00 s | 5395 ms |
+
+The attempt is the one that lists the job; attempt 15's Ubuntu job started
+at 10:49 UTC and was carried over. The other ten macOS jobs (163153518294,
+163178415407, 163189290646, 163200418142, 163211472097, 163219815727,
+163242005765, 163270293374, 163297087465 and 163341682664) were cancelled
+with no runner and no step run, so none is a failure.
+
+**Comparison**, through `measure:compare-ci` with the baseline runs above:
+
+| Stratum | Baseline median | Final code median (range) | Jobs |
+|---|---|---|---|
+| Ubuntu, fast class | 41.52 s | 18.61 s (18.52–19.25) | 3 |
+| Ubuntu, slow class | 43.92 s | 19.08 s (18.91–19.25) | 2 |
+| macOS, 3 CPUs | 52.19 s | 20.89 s (18.89–23.29) | 5 |
+
+The fast-class median is under 21.5 s, but it rests on three jobs and the
+criterion asks for five, so it stays open. The tool gives the Ubuntu set
+the verdict "too few runs". It rejects the macOS set for slower times in
+other tasks and for the end-to-end lane that got no runner, not for this
+lane.
+
+**The burst is over this plan's rule in two macOS jobs.** Overhead is
+counted as under "The limits short of the allowance", over 48 cases; the
+same count gives 1.73 to 2.06 s for five of #375's earlier macOS jobs, as
+recorded there. The rule asks for a median under half the allowance, 2.5 s.
+Attempts 10 and 12 have 3.34 s and 3.73 s, and the waiver in D23 names only
+pull request #379. In both, "a daemon stopped during a launch that never
+returns" took longer than its old 6000 ms limit, so it would have failed
+without the raise. The largest overhead of a case whose limit did not
+change is 4.52 s, which leaves `withDaemon`'s 5000 ms wait about 0.5 s.
+Nothing failed. Whether to waive the rule here too, or to use the fallback
+cap on macOS, is the user's decision.
 
 ## References
 
