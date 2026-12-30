@@ -1,6 +1,7 @@
 //! What a host lookup heard for each address family, and when it has heard
 //! enough.
 
+use std::error::Error;
 use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -57,6 +58,22 @@ impl LookupFailure {
         Self::Unavailable(cause.to_string())
     }
 }
+
+impl fmt::Display for LookupFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoAddress => formatter.write_str("the host has no address"),
+            Self::Unanswered => {
+                formatter.write_str("nobody answered for the host in time")
+            }
+            Self::Unavailable(cause) => {
+                write!(formatter, "the system could not look it up: {cause}")
+            }
+        }
+    }
+}
+
+impl Error for LookupFailure {}
 
 /// Collects answers until each family has given one, or patience runs out.
 ///

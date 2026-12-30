@@ -1466,3 +1466,61 @@ append-only; a changed decision is a new entry that supersedes the old.
   missing from that connection.
 - **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `Ok(Err(failure)) if found.is_empty() => return Err(failure),`
 - **Pinned by**: `cli/http-client/src/system_resolver/answers.rs::a_daemon_error_keeps_an_address_already_found`
+
+### D16: Give a host lookup 8 s in all
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: 5 s, hickory's limit for one query; 10 s, the most allowed
+- **Why**: it stays clearly below the launcher's 10 s connect limit, so a lookup
+  that ran out of time is not reported as a slow connection, and leaves the
+  daemon time to retry.
+- **Cost**: a host nobody answers for holds each attempt for 8 s.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `const LOOKUP_BOUND: Duration = Duration::from_secs(8);`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_lookup_bound_is_clearly_below_ten_seconds`
+
+### D17: Answer `localhost` and names under it without the daemon
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask the daemon, which also answers them; cover `localhost`
+  alone
+- **Why**: hickory answers all of them itself today, and a sandboxed program
+  that is denied the daemon may still need a local proxy.
+- **Cost**: a hosts-file entry that points one of these names elsewhere is
+  ignored.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `if names_this_machine(host) {`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::localhost_and_names_under_it_are_loopback_without_the_daemon`
+
+### D18: Carry a lookup's cause as text, never as an I/O error
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wrap the `io::Error`, or tokio's `Elapsed`, as the source
+- **Why**: reqwest calls any failure with a timed-out I/O error in its chain a
+  request timeout, and the tracker clients would then say so.
+- **Cost**: a caller cannot match on the cause, only print it.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `impl Error for LookupFailure {}`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_failure_is_not_an_io_timeout`
+
+### D19: Log each failed lookup at debug level
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on the error handed to reqwest
+- **Why**: none of the clients prints the cause inside a reqwest error, so a
+  denied daemon and an absent name would look alike.
+- **Cost**: a debug log names the hosts that could not be found.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `tracing::debug!(host, %failure, "host lookup failed");`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::a_failed_lookup_is_logged_with_its_cause`
+
+### D20: Fail every lookup on a target without `dns_sd`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compile the resolver on macOS alone; fall back to hickory
+- **Why**: the code around the FFI is then linted on Linux, and installing the
+  resolver on the wrong target is noticed at once.
+- **Cost**: a stand-in module that no shipped client reaches.
+- **Enforced at**: `cli/http-client/src/system_resolver/unsupported.rs` — `LookupFailure::unavailable(&"this target has no dns_sd")`
+- **Pinned by**: `cli/http-client/src/system_resolver/unsupported.rs::asking_fails_and_says_why`
