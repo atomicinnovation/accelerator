@@ -5,6 +5,7 @@
 2026-12-18T23:08:49.5579020Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
 2026-12-18T23:09:59.8157590Z ##[group]Run mise run test:unit
 2026-12-18T23:10:08.2352270Z [36m[2m[test:unit:tasks][0m [1m$ invoke test.unit.tasks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-18T23:11:22.8918930Z [36m[2m[test:unit:tasks][0m tests/unit/tasks/shared/shared_fixtures/test_runs.py::TestSweepingAbandonedRuns::test_keeps_a_run_whose_process_is_alive FAILED [ 14%]
 2026-12-18T23:19:00.3931320Z [36m[2m[test:unit:tasks][0m =========================== short test summary info ============================
 2026-12-18T23:19:00.4044460Z [36m[2m[test:unit:tasks][0m FAILED tests/unit/tasks/shared/shared_fixtures/test_runs.py::TestSweepingAbandonedRuns::test_keeps_a_run_whose_process_is_alive - AssertionError: the child never reported its run
 2026-12-18T23:19:00.4153560Z [36m[2m[test:unit:tasks][0m assert []

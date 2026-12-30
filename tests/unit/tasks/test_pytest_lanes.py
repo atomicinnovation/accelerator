@@ -3,8 +3,11 @@ import shlex
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
+from tasks.shared.ci_timing.lanes import LANE_RUNNERS
+from tasks.shared.ci_timing.runner_reports import RunnerFormat
 from tasks.shared.selection import Selection
 from tasks.test import integration, unit
+from tests.unit.tasks.mise_task_graph import invoke_body
 
 _LANES = {
     "test:integration:dev": (
@@ -55,6 +58,12 @@ _LANES = {
 
 _MISE_TASKS = sorted(_LANES)
 
+_LANES_READ_AS_VERBOSE_PYTEST = sorted(
+    lane
+    for lane, runner in LANE_RUNNERS.items()
+    if runner is RunnerFormat.PYTEST_VERBOSE
+)
+
 
 @pytest.fixture
 def context(mocker):
@@ -80,6 +89,17 @@ def test_an_unfiltered_lane_runs_its_command_unchanged(context, mise_task):
     lane(context)
 
     assert _command_run(context) == command
+
+
+@pytest.mark.parametrize("mise_task", _LANES_READ_AS_VERBOSE_PYTEST)
+def test_a_lane_read_as_verbose_pytest_runs_pytest_verbosely(
+    context, mise_task
+):
+    invoke_body(mise_task)(context)
+
+    words = shlex.split(_command_run(context))
+    assert words[:3] == ["uv", "run", "pytest"]
+    assert "-v" in words
 
 
 @pytest.mark.parametrize("mise_task", _MISE_TASKS)
