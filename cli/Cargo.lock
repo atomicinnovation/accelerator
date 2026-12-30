@@ -4693,6 +4693,7 @@ version = "1.24.0-pre.154"
 dependencies = [
  "config",
  "config-adapters",
+ "http-client",
  "http-test-support",
  "remote-projection",
  "reqwest",
