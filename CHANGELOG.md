@@ -450,6 +450,7 @@
   A checklist is a section with check boxes, whatever its heading. Each comes
   with its reference, the heading in kebab case such as `acceptance-criteria`,
   and with its items: their number, their text and whether their box is ticked.
+  `nested_boxes` counts the boxes of its nested lists, which have no entry.
   `--section` lists one section, also one without a box. It changes nothing.
 - **`work update <path> --checklists <file>` ticks and unticks checklist items,
   and moves them to a section of a follow-up item.** The file is a JSON request
@@ -461,8 +462,9 @@
   moved item keeps its box and every line it holds. A failed move is undone. If
   it is cut short or cannot be undone, an item can be left in both work items,
   but the move never takes it from both, and the command or the next attempt
-  says so. A work item named by a symbolic link to its file is refused; a linked
-  directory is followed.
+  says so. A move also stops when it finds that another program has saved either
+  file since it began, and keeps that save. A work item named by a symbolic link
+  to its file is refused; a linked directory is followed.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an

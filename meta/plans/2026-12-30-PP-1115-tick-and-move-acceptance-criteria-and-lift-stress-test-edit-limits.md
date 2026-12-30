@@ -34,6 +34,10 @@ built the command for one section, `## Acceptance Criteria`, in pull request
 record of what was built; where they and "The command's interface" differ, the
 interface is right.
 
+Two reviews of #391 changed the code again. The code blocks of phases 1 to 2b
+show the first forms; the interface, the refusals and the decision log are
+current.
+
 ## Decisions
 
 - **2026-12-30, coordinator (Q3): yes.** The CLI gains a read-only listing of an
@@ -260,11 +264,11 @@ array, one object per checklist and one line per item:
 
 ```json
 [
-  {"section": "acceptance-criteria", "headings": ["PP-7: Search", "Acceptance Criteria"], "items": [
+  {"section": "acceptance-criteria", "headings": ["PP-7: Search", "Acceptance Criteria"], "nested_boxes": 0, "items": [
     {"box": "unticked", "number": 1, "section": "acceptance-criteria", "text": "Given `a`, when \"b\", then $c"},
     {"box": null, "number": 2, "section": "acceptance-criteria", "text": "An item without a box"}
   ]},
-  {"section": "release/before-merge", "headings": ["PP-7: Search", "Release", "Before merge"], "items": [
+  {"section": "release/before-merge", "headings": ["PP-7: Search", "Release", "Before merge"], "nested_boxes": 2, "items": [
     {"box": "ticked", "number": 1, "section": "release/before-merge", "text": "The changelog has an entry"}
   ]}
 ]
@@ -275,6 +279,9 @@ array, one object per checklist and one line per item:
 - `section` is the shortest reference, also when `--section` was given a longer
   one. It is repeated in each item, so that an item can be copied into a request
   unchanged. It is `null` for a section that no reference names alone.
+- `nested_boxes` counts the boxes in nested lists, which have no entry. A caller
+  must not say that everything is ticked while it is above 0 without a look in
+  the file. Such boxes are changed there by hand.
 - Without a checklist the output is `[]`. With `--section` it is an array of
   that one section, whose `items` can be `[]` or all without a box.
 
@@ -321,32 +328,36 @@ against the working directory, as the command's `<path>` is.
 ### Refusals
 
 All print `Error: E_…: …` on stderr, name the work item and the cause, and write
-nothing, except where the last two rows say otherwise. When several apply, the
-first in this table is reported. Each message ends with its remedy, as those of
-`work rekey` do.
+nothing, except where the last two rows say otherwise. The first item at fault is
+reported: ticks, then unticks, then moves, each in the order of the request, and
+then the target. Each message ends with its remedy, as those of `work rekey` do.
 
 | Code | Exit | When | Remedy in the message |
 |---|---|---|---|
 | `E_CHECKLIST_REQUEST` | 2 | The file is missing, not JSON, empty of operations, or has an unknown or repeated key, a malformed entry, or a `section` that is `null` | The key or entry at fault, and `work update --help`. For `null`: give the section a heading with a name of its own |
-| `E_FOLLOW_UP_NOT_FOUND` | 1 | `path` is not an existing file, or has no frontmatter | Create the item first, or correct the path. No frontmatter: name another file |
+| `E_FOLLOW_UP_NOT_FOUND` | 1 | `path` is not an existing file, or has no frontmatter | Correct the path, which starts at the working directory when it is relative, or create the item first. No frontmatter: name another file |
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
 | `E_ITEM_IS_LINK` | 1 | A work item is named by a symbolic link to its file | Name the file it leads to |
-| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | Lists the references it has. For a move's target: no section is created, so add the heading to the follow-up or name one of these |
-| `E_SECTION_AMBIGUOUS` | 1 | Several sections fit the reference; each is listed with its full reference and line | Use a full reference. Where they are equal, or one is the end of the other: rename a heading |
-| `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | No item of the section has the number or contains the text | Run `work checklists` |
+| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | The reference, when the text of a heading was given. Otherwise lists those it has. For a move's target also: no section is created, so add a heading only if none there is the one meant |
+| `E_SECTION_AMBIGUOUS` | 1 | Several sections fit the reference; each is listed with its full reference and line | Use one that stands in the list once and is not the end of another; rename a heading for the rest |
+| `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | No item of the section has the number or contains the text | Run `work checklists`. In a section without items of its own: they belong to a heading below it. For a text, where nested lists hold boxes: change those by hand |
 | `E_CHECKLIST_ITEM_AMBIGUOUS` | 1 | Several in the section contain the text; they are listed with their numbers | Use a number |
 | `E_CHECKLIST_ITEM_CHANGED` | 4 | The previewed text is gone from the section, its box differs, or several items have it and none its number | Shows what the number holds now, or lists the several; list and preview again |
 | `E_CHECKLIST_ITEM_CONFLICT` | 1 | One item is both moved and ticked or unticked, or both ticked and unticked | Ticked and unticked: drop one of the two. Moved and ticked: tick first, list again, then move |
-| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box of its own | Leave it out, or give it a box |
+| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box of its own | Leave it out, or give it a box. When it holds nested boxes: change those by hand |
 | `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text, or two moved items have the same one | See "Order of writes" in phase 2 |
-| `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the item as the unchanged file holds it, and the likely causes; or the heading that would appear, go or change, and to put a blank line before a line such as `---` |
+| `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the item as the unchanged file holds it, and the likely causes; or the heading that would appear, go or read differently, and to put a blank line before a line such as `---` |
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back | Correct the cause named, and run it again |
-| `E_FOLLOW_UP_CHANGED` | 4 | Another program changed or removed the follow-up between the two writes; the source is as it was | Delete any copy from the follow-up, then run it again |
+| `E_SOURCE_CHANGED` | 4 | Another program changed or removed the source since it was read; its save is kept, and the follow-up is as it was | List the checklists, and run it again |
+| `E_FOLLOW_UP_CHANGED` | 4 | Another program changed or removed the follow-up since it was read or written; the move did not change the source | Delete any copy from the follow-up, then run it again |
 | `E_MOVE_RESTORE_INCOMPLETE` | 4 | A write failed and a file could not be put back | See "Undo" in phase 2 |
 
 `work checklists` gives the two section refusals too, for `--section`. Exit 4 is
 the code of `exit_codes.rs` for a run that waits for a person, which collisions,
 stale previews and incomplete restores already use.
+
+A file with a carriage return that no line feed follows is refused with exit 1,
+a plain message and its line, by the listing too.
 
 Existing messages stay for the rest: an unreadable source, broken frontmatter
 and a bad `--set` key fail as they do now, before any checklist is looked at.
@@ -1375,7 +1386,7 @@ that adds the target section, and those of the reader in phase 2a.
 | `naming_a_criterion_twice_is_naming_it_once` | `naming_an_item_twice_is_naming_it_once` |
 | `references_are_read_against_the_document_before_any_edit` | the same name |
 | `a_document_without_the_section_is_refused` | `a_section_that_is_not_there_is_refused_with_those_that_are` |
-| `the_refusal_that_ranks_first_is_given_whatever_the_request_order` | the same name |
+| `the_refusal_that_ranks_first_is_given_whatever_the_request_order` | `of_several_items_at_fault_the_first_named_is_refused`, since D54 |
 | `a_criterion_that_does_not_read_back_as_expected_is_misplaced` | `an_item_that_does_not_read_back_as_expected_is_misplaced` |
 | `a_criterion_lost_from_the_read_back_is_misplaced` | `an_item_lost_from_the_read_back_is_misplaced` |
 | `a_section_that_does_not_read_back_as_expected_is_misplaced` | the same name |
@@ -1480,7 +1491,7 @@ that adds the target section, and those of the reader in phase 2a.
 | `ticks_and_unticks_apply_together_with_field_changes` | the same name |
 | `every_criterion_is_ticked_together_with_a_status_change` | `every_item_is_ticked_together_with_a_status_change` |
 | `one_operation_that_is_refused_stops_every_other` | the same name |
-| `a_criterion_already_ticked_does_not_stop_the_rest` | `an_item_already_ticked_does_not_stop_the_rest` |
+| `a_criterion_already_ticked_does_not_stop_the_rest` | None since the second review: `a_box_already_in_the_wanted_state_is_left_alone` in `cli/work/src/checklists.rs` holds the case |
 | `a_request_that_changes_nothing_writes_nothing` | the same name |
 | `a_field_value_that_is_already_there_keeps_the_frontmatter_as_written` | the same name |
 | `a_change_elsewhere_since_the_listing_does_not_count` | the same name |
@@ -2038,14 +2049,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D2: Look at the whole request before choosing the refusal to report
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D54
 - **Alternatives**: stop at the first entry that is refused
 - **Why**: the plan orders the refusals. Stopping early would report whichever
   entry the request happened to name first.
 - **Cost**: only one cause is reported, though all were found.
 - **Enforced at**: `cli/work/src/checklists.rs` —
-  `const fn rank(&self) -> usize {`
-- **Pinned by**: `cli/work/src/checklists.rs::the_refusal_that_ranks_first_is_given_whatever_the_request_order`
+  nowhere since D54
+- **Pinned by**: nothing since D54
 
 ### D3: Show the previewed criterion itself when only its box differs
 
@@ -2158,7 +2169,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: after an interrupted move, the user deletes the copy by hand before
   running the move again.
 - **Enforced at**: `cli/work/src/checklists.rs` —
-  `fn already_held(`
+  `fn refuse_held(`
 - **Pinned by**:
   - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
   - `cli/work-adapters/tests/checklists.rs::an_item_the_follow_up_holds_is_compared_line_by_line`
@@ -2202,7 +2213,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   both items. The other order leaves it in neither.
 - **Cost**: after such a stop the user removes a second copy by hand.
 - **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
-  `return Err(undo(cause, &[follow_up], reader, writer));`
+  `return Err(undo(MoveObstacle::FailedWrite(error), &[follow_up]));`
 - **Pinned by**: `cli/work-adapters/tests/item_changes.rs::a_move_writes_the_follow_up_before_the_source`
 
 ### D15: Stop the undo at the first item that cannot be put back
@@ -2511,13 +2522,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D44: Fit the remedy to the sections that a reference confuses
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D55
 - **Alternatives**: one sentence for every case
 - **Why**: "use a full reference" is wrong when the full references are equal,
   and "rename a heading" is needless when they are not.
 - **Cost**: three messages for one code.
 - **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `fn remedy_for(candidates: &[SectionCandidate]) -> &'static str {`
+  nowhere since D55
 - **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
 
 ### D45: Read the whole document back after an edit
@@ -2628,3 +2639,129 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
   `pub fn checklist_refusal(`
 - **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_missing_section_names_the_work_item_that_lacks_it`
+
+### D53: Compare each file with what was read before a write replaces it
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - compare the follow-up only, as D21 did alone
+  - exchange each file with its new content in one system call and look at what
+    came out
+- **Why**: an editor or the visualiser takes no lock. A save of the source
+  between the two writes was lost in 150 of 150 runs, with exit 0. The exchange
+  would close the gap, but it is another call on macOS and on Linux, not every
+  file system has it, and an undo would need it too.
+- **Cost**: three more reads. A save between a check and its write is still
+  lost, in the source and in the follow-up.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `return Err(undo(MoveObstacle::SourceChanged, &[follow_up]));`
+- **Pinned by**:
+  - `cli/work-adapters/tests/item_changes.rs::a_source_changed_between_the_writes_is_kept_and_the_follow_up_put_back`
+  - `cli/work-adapters/tests/item_changes.rs::an_item_changed_before_the_first_write_stops_the_move`
+
+### D54: Report the first item at fault, without a rank
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D2
+- **Alternatives**: collect every refusal and give the most basic one
+- **Why**: each message is right by itself, and only one was ever shown. The
+  order of the request is easier to follow, and the rule takes no code.
+- **Cost**: a request with two faults can name the less basic one first.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let place = source.place_of(reference)?;`
+- **Pinned by**: `cli/work/src/checklists.rs::of_several_items_at_fault_the_first_named_is_refused`
+
+### D55: Give one remedy for a reference that fits several sections
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D44
+- **Alternatives**: a sentence for each of three cases
+- **Why**: the sentence for the mixed case is right in the two others.
+- **Cost**: when every reference can be used, the reader has to see that.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `Use one that stands here once and is not the end of another. To name \`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+
+### D56: Refuse a file that has a carriage return without a line feed
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: end a line there too, wherever lines are told apart
+- **Why**: the Markdown parser ends a line at a lone carriage return, and the
+  edits did not, so a move of two items could panic. Several places tell
+  lines apart, and none of the work items here has such a file.
+- **Cost**: such a file is not even listed until its line endings are changed.
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `if let Some(line) = lone_carriage_return(document) {`
+- **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_carriage_return_without_a_line_feed_is_an_error`
+
+### D57: Count the nested boxes of a section in the listing
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - leave them out, as D40 did alone
+  - count them in each item
+- **Why**: a caller that saw every listed item ticked could say that all is
+  done while a nested box was open. An entry is copied into a request, so a key
+  there would change the format of the request.
+- **Cost**: the count does not say which item holds them, or how many are
+  ticked.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` — `section.nested_boxes(),`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::lists_each_checklist_with_its_headings_and_items`
+
+### D58: Answer the text of a heading with its reference
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - accept the text of a heading as a reference
+  - list the references only
+- **Why**: advice to add the heading would double it, and then no reference
+  names either section. Accepting the text would give a section two names.
+- **Cost**: a second attempt with the reference.
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `.and_then(|reference| reference.in_kebab_case())`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_section_given_by_its_heading_is_met_with_its_reference`
+
+### D59: Name an altered heading without saying how it is altered
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: a message each for one that appears, goes or changes
+- **Why**: the text of the heading shows which it is, and all three have one
+  remedy.
+- **Cost**: the reader compares the text with the file.
+- **Enforced at**: `cli/work/src/checklists.rs` — `Heading(String),`
+- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_misplaced_heading_is_named_with_its_likely_cause`
+
+### D60: Leave a tick's write, file modes and hard links as in a field change
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: compare the file again before a tick is written, and refuse
+  a read-only file and one with a second hard link
+- **Why**: `work update --set` has all three today. One command should treat a
+  file in one way, whatever it changes in it. A tick has no first write to wait
+  for, so its gap is the time to work out one edit.
+- **Cost**: a save within that time is lost, a read-only file is changed, and a
+  hard link is split from its file. The pull request names them as limits.
+- **Enforced at**: `cli/work-cli/src/update.rs` —
+  `write(path, &changed)?;`
+- **Pinned by**: nothing
+
+### D61: End an item's text at a nested list or code block, not at a quotation
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: end the text where a quotation begins
+- **Why**: quoted prose is part of what the item says, and a request can match
+  it. The work item defines the text in this way.
+- **Cost**: where the quotation begins with a list, the text ends in a stray
+  `>`.
+- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
+  `[MarkdownTag::List(_), MarkdownTag::Item, ..],`
+- **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_nested_block_inside_a_quotation_ends_the_text_too`
