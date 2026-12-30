@@ -1,0 +1,233 @@
+---
+type: "plan"
+id: "2026-12-30-PP-1119-give-package-installing-ci-jobs-a-read-only-token"
+title: "Give Package-Installing CI Jobs a Read-Only Token Implementation Plan"
+date: "2026-12-30T07:05:04+00:00"
+author: "Toby Clemson"
+producer: "create-plan"
+status: "draft"
+work_item_id: "work-item:PP-1119"
+parent: "work-item:PP-1119"
+tags: ["ci", "security", "github-actions"]
+revision: "21d9b11597290f6f3299d30d3a7ce7eca32435c1"
+repository: "accelerator"
+last_updated: "2026-12-30T07:05:04+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# Give Package-Installing CI Jobs a Read-Only Token Implementation Plan
+
+## Overview
+
+Five jobs in `.github/workflows/main.yml` install third-party packages while
+holding the repository's default token, which can write. This plan gives each
+one `contents: read` and adds a test that fails when any installing job is
+left with the default. It is one phase, written test first.
+
+## Current State Analysis
+
+- `check-build-system`, `check-supply-chain`, `check-visualiser-frontend`,
+  `check-measure-harness` and `check-docs` in `main.yml` have a
+  `jdx/mise-action` step and no `permissions:`. The workflow declares none
+  either, so they get the repository's default.
+- Every other installing job in `main.yml`, and the one job in
+  `runtime-pin-guard.yml`, declares its permissions.
+- `approve-release` declares none but installs nothing, so it is out of
+  scope.
+- No existing test covers a job that declares no permissions.
+
+## Desired End State
+
+Each of the five jobs declares exactly `contents: read`, and
+`tests/unit/tasks/test_workflows.py` fails, naming the job, when a job with a
+`jdx/mise-action` step in any workflow file holds the default.
+
+### Key Discoveries:
+
+- `tasks/ci_experiment/workflow.py` already models what the guard needs:
+  `Job.effective_permissions` falls back to the workflow's permissions, and
+  `Permissions.is_repository_default` is true when neither declares any.
+  `MISE_ACTION` names the action, and `Step.action` drops the pinned commit.
+  Other tests in `tests/unit/tasks` already import from this module.
+- `test_every_mise_action_installs_the_mise_floor` in
+  `tests/unit/tasks/test_workflows.py` shows the pattern for a test over every
+  workflow file.
+- `contents: read` is enough for all five jobs. The evidence is in the work
+  item's Technical Notes. The strongest is `smoke-runtime`, which declares
+  `permissions: {}` and still installs mise's tools and saves its cache.
+- `main.yml` puts a job's `permissions:` straight after `runs-on:`.
+
+These tests and the workflow edit were tried in a scratch copy of the
+repository. Before the edit, the six expected cases failed. After it, all 80
+tests in `test_workflows.py` passed, as did the CI experiment, rust-cache,
+job-token and continue-on-error workflow tests.
+
+## What We're NOT Doing
+
+- Changing the repository's default token permission.
+- Adding permissions to `approve-release`.
+- Judging how broad a declared permission is.
+- Detecting packages installed without `jdx/mise-action`. No job does that
+  today.
+- Changing generated CI experiment workflows, which already set their own
+  permissions.
+
+## Implementation Approach
+
+The guard's tests come first, then the guard, which then fails on the real
+`main.yml` and names the five jobs. The workflow edit makes it pass. The test
+and the edit land together, because the guard fails without the edit.
+
+## Phase 1: Guard and narrow the installing jobs' tokens
+
+### Changes Required:
+
+#### 1. Test the guard, then write it
+
+**File**: `tests/unit/tasks/test_workflows.py`
+
+Import the workflow model beside the other `tasks` imports:
+
+```python
+from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
+```
+
+Above `_PINNED_ACTION`, add two tests of the guard and run them. They fail
+because the guard does not exist:
+
+```python
+def _main_workflow_without_permissions_on(job_name):
+    workflow = Workflow.load(WORKFLOW.read_text())
+    del workflow.document["jobs"][job_name]["permissions"]
+    return workflow
+
+
+def test_the_permissions_guard_names_an_installing_job_that_declares_none():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+
+    assert DOCS_BUILD_JOB in _installing_jobs_holding_the_default_token(
+        workflow
+    )
+
+
+def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+    workflow.document["permissions"] = {"contents": "read"}
+
+    assert _installing_jobs_holding_the_default_token(workflow) == []
+```
+
+Then add the guard above them, and both tests pass:
+
+```python
+def _installs_packages(job):
+    return any(step.action == MISE_ACTION for step in job.steps)
+
+
+def _installing_jobs_holding_the_default_token(workflow):
+    return [
+        job.id
+        for job in workflow.jobs.values()
+        if _installs_packages(job)
+        and job.effective_permissions.is_repository_default
+    ]
+```
+
+#### 2. Run the guard over the real workflows
+
+**File**: `tests/unit/tasks/test_workflows.py`
+
+Add both tests below. The first fails for `main.yml`, naming the five jobs,
+and passes for `runtime-pin-guard.yml`. The second fails for each job:
+
+```python
+@pytest.mark.parametrize(
+    "workflow_path",
+    workflow_paths(REPO_ROOT / ".github/workflows"),
+    ids=lambda path: path.name,
+)
+def test_every_job_that_installs_packages_declares_its_permissions(
+    workflow_path,
+):
+    workflow = Workflow.load(workflow_path.read_text())
+
+    assert _installing_jobs_holding_the_default_token(workflow) == []
+
+
+READ_ONLY_CHECKS = (
+    "check-build-system",
+    "check-docs",
+    "check-measure-harness",
+    "check-supply-chain",
+    "check-visualiser-frontend",
+)
+
+
+@pytest.mark.parametrize("job_name", READ_ONLY_CHECKS)
+def test_a_check_that_only_reads_the_code_holds_a_read_only_token(wf, job_name):
+    assert wf["jobs"][job_name].get("permissions") == {"contents": "read"}
+```
+
+#### 3. Narrow the five jobs
+
+**File**: `.github/workflows/main.yml`
+
+In each of the five jobs, add this straight after `runs-on:`, and change
+nothing else:
+
+```yaml
+    permissions:
+      contents: read
+```
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] Before step 3, `mise run test:unit:tasks --filter 'test_workflows'`
+      fails for exactly six cases: the guard on `main.yml` and the five
+      read-only checks
+- [ ] After step 3, the same command passes
+- [ ] The build system checks, `actionlint` included, pass:
+      `mise run build-system:check`
+- [ ] The diff of `.github/workflows` holds only the five `permissions:`
+      blocks
+- [ ] The full local run exits 0: `mise run`
+
+#### Manual Verification:
+
+- [ ] On the pull request's CI run, `check-build-system`, `check-docs`,
+      `check-supply-chain` and `check-visualiser-frontend` succeed, and the
+      "GITHUB_TOKEN Permissions" group in each log lists only
+      `Contents: read` and `Metadata: read`
+- [ ] On the first push run on `main` after the merge, the logs of
+      `check-measure-harness` on `ubuntu-latest` and `macos-latest` list the
+      same two permissions, each job reaches its smoke-check step, and none
+      of their steps fails with a 401, a 403 or "Resource not accessible by
+      integration"
+
+The harness check has to wait for the merge, because that job runs only on
+pushes to `main`. Read its logs rather than its result: it may fail without
+failing the run, and it fails today when the tree's own version is not
+published yet, which has nothing to do with the token.
+
+## Testing Strategy
+
+The guard is tested in both directions: it names an installing job that
+declares nothing, and it accepts permissions declared for the whole workflow.
+Running it over the real `main.yml` also shows that it ignores
+`approve-release`, which installs nothing. The CI logs are the evidence that
+the narrower token is enough.
+
+## Migration Notes
+
+If a job turns out to need more, add only the missing permission to that job.
+Do not remove its `permissions:` block.
+
+## References
+
+- Work item:
+  `meta/work/PP-1119-give-package-installing-ci-jobs-a-read-only-token.md`
+- Similar test: `test_build_docs_runs_unprivileged` in
+  `tests/unit/tasks/test_workflows.py`
