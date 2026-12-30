@@ -521,22 +521,22 @@ Each of these goes in the commit of the part that needs it.
 
 #### Automated Verification
 
-- [ ] The rules pass: `mise run test:unit:cli --filter 'package(=work) and test(criteria)'`
-- [ ] The reader passes: `mise run test:unit:cli --filter 'package(=work-adapters) and binary(=criteria)'`
-- [ ] The command passes: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
-- [ ] Formatting and clippy pass: `mise run cli:check`
-- [ ] The layering holds: `mise run pup:check`
-- [ ] The public API matches its snapshot: `mise run public-api:check`
-- [ ] The full run exits 0: `mise run`
+- [x] The rules pass: `mise run test:unit:cli --filter 'package(=work) and test(criteria)'`
+- [x] The reader passes: `mise run test:unit:cli --filter 'package(=work-adapters) and binary(=criteria)'`
+- [x] The command passes: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
+- [x] Formatting and clippy pass: `mise run cli:check`
+- [x] The layering holds: `mise run pup:check`
+- [x] The public API matches its snapshot: `mise run public-api:check`
+- [x] The full run exits 0: `mise run`
 
 #### Manual Verification
 
-- [ ] On a scratch copy of PP-1115's file, `work criteria` gives 19 criteria
+- [x] On a scratch copy of PP-1115's file, `work criteria` gives 19 criteria
       whose numbers and texts match the file read by eye.
-- [ ] Over scratch copies of all of `meta/work/`, listing fails only for items
+- [x] Over scratch copies of all of `meta/work/`, listing fails only for items
       without the section, and ticking then unticking a first unticked criterion
       leaves each file identical.
-- [ ] Each refusal message says what to do without reading the source.
+- [x] Each refusal message says what to do without reading the source.
 
 ---
 
