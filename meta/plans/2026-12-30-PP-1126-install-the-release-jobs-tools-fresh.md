@@ -403,29 +403,29 @@ for them.
 
 #### Automated Verification
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter "minisign"`
-- [ ] `mise exec -- minisign -v` reports 0.12 in the repository. Without
+- [x] The new tests pass: `mise run test:unit:tasks --filter "minisign"`
+- [x] `mise exec -- minisign -v` reports 0.12 in the repository. Without
       `minisign`, the next two lanes skip their signing tests outside CI and
       still pass
-- [ ] The signing tests pass, and none is skipped: `mise run test:unit:tasks
+- [x] The signing tests pass, and none is skipped: `mise run test:unit:tasks
       --filter "signing"`
-- [ ] The launcher's signing test passes: `mise run test:unit:cli --filter
+- [x] The launcher's signing test passes: `mise run test:unit:cli --filter
       "binary(tree_resolution)"`
-- [ ] `mise install --locked` ends with no change to `mise.lock`
-- [ ] `mise run check` exits 0
+- [x] `mise install --locked` ends with no change to `mise.lock`
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
 Use a scratch copy of `mise.toml` and `mise.lock` that holds only `minisign`,
 with mise's data, cache, state and config folders in the scratch folder.
 
-- [ ] With the right checksum the install passes, and with a wrong one it fails
+- [x] With the right checksum the install passes, and with a wrong one it fails
       with a checksum mismatch, on each platform:
   - macOS on ARM: on this machine
   - macOS on Intel: mise's Intel program under Rosetta
   - Linux on x64 and on ARM: `MISE_OS=linux` with `MISE_ARCH=x64` or `arm64`
-- [ ] On macOS on ARM, `minisign -v` reports 0.12
-- [ ] For each Linux platform, `file` on the program in the folder that
+- [x] On macOS on ARM, `minisign -v` reports 0.12
+- [x] For each Linux platform, `file` on the program in the folder that
       `bin_path` names shows an ELF program for that processor
 - [ ] The pull request names the three platforms that were tried without a
       machine of that kind
