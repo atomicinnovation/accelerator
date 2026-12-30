@@ -10,7 +10,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from tasks.ci_experiment.actions_state import GhActions
-from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
+from tasks.ci_experiment.api_requests import (
+    API_REQUEST_LIMIT,
+    RECORD_NAME,
+    ApiRequestRecord,
+    CountedGh,
+)
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
@@ -71,6 +76,7 @@ from tasks.shared.ci_timing.speed_classes import (
 )
 from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.clock import Clock
+from tests.unit.tasks.ci_experiment import requests_made
 from tests.unit.tasks.ci_experiment.actions_api import (
     REPOSITORY,
     FakeActionsApi,
@@ -711,9 +717,8 @@ class World:
         self.github.workflows = self.repository.workflows_by_commit
         self.run_scripts: dict[str, RunScript] = {}
         self.default_script: RunScript | None = None
-        self.record = ApiRequestRecord(
-            tmp_path / "api-requests.json", now=self.time.now
-        )
+        self._record_path = tmp_path / RECORD_NAME
+        self.record = ApiRequestRecord(self._record_path, now=self.time.now)
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
         self.repetition_records = FakeRepetitionRecords(
@@ -785,6 +790,16 @@ class World:
 
     def request_count(self) -> int:
         return self.record.count()
+
+    def record_requests_made(self, count: int) -> None:
+        if self.request_count() + count > API_REQUEST_LIMIT:
+            raise ValueError(
+                f"{count} more requests would take the hour past the limit "
+                f"of {API_REQUEST_LIMIT}"
+            )
+        requests_made.record_requests_made(
+            self._record_path, self.time.now(), count
+        )
 
     def fail(
         self,

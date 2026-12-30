@@ -77,6 +77,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     repetition_job,
     runs_listed_for,
 )
+from tests.unit.tasks.ci_experiment.state_home import isolated_state_home
 from tests.unit.tasks.shared.build_measurement.repositories import isolate
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
     MACOS_ON_3,
@@ -390,23 +391,21 @@ def test_every_budget_limit_refuses_the_push_with_exit_75(world, limit):
     assert world.repository.pushes == []
 
 
-def _requests_a_first_push_makes(tmp_path) -> int:
-    rehearsal = World(tmp_path / "rehearsal")
-    push_with(FIRST_PUSH, rehearsal.ports())
-    return rehearsal.request_count()
-
-
-def _seed_requests(world: World, count: int) -> None:
-    for _ in range(count):
-        world.record.reserve()
+@pytest.fixture(scope="module")
+def requests_a_first_push_makes(tmp_path_factory) -> int:
+    with pytest.MonkeyPatch.context() as environment:
+        isolated_state_home(environment, tmp_path_factory.mktemp("state-home"))
+        rehearsal = World(tmp_path_factory.mktemp("rehearsal"))
+        push_with(FIRST_PUSH, rehearsal.ports())
+        return rehearsal.request_count()
 
 
 def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
-    world, tmp_path
+    world, requests_a_first_push_makes
 ):
-    whole_push = _requests_a_first_push_makes(tmp_path)
+    whole_push = requests_a_first_push_makes
     listing = 2
-    _seed_requests(world, API_REQUEST_LIMIT - (whole_push - listing))
+    world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing))
 
     report = push_with(FIRST_PUSH, world.ports())
 
@@ -416,10 +415,12 @@ def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
     assert _push_lock_is_free(world)
 
 
-def test_one_request_past_the_limit_pushes_nothing(world, tmp_path):
-    whole_push = _requests_a_first_push_makes(tmp_path)
+def test_one_request_past_the_limit_pushes_nothing(
+    world, requests_a_first_push_makes
+):
+    whole_push = requests_a_first_push_makes
     listing = 2
-    _seed_requests(world, API_REQUEST_LIMIT - (whole_push - listing) + 1)
+    world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing) + 1)
 
     refusal = _refusal(FIRST_PUSH, world)
 
@@ -1452,7 +1453,7 @@ def test_polling_counts_every_request_until_the_hours_limit(world):
     world.run_scripts[_attempt(Arm.BASELINE, 1).name] = RunScript(
         polls_in_progress=10_000
     )
-    _seed_requests(world, API_REQUEST_LIMIT - 20)
+    world.record_requests_made(API_REQUEST_LIMIT - 20)
 
     refusal = _refusal(_macos_request(), world)
 
@@ -1646,8 +1647,8 @@ def test_a_breach_before_a_later_attempt_stops_with_earlier_ones_pushed(
 
 def _limit_reached_on_push(world: World) -> None:
     world.repository.on_push.append(
-        lambda attempt, commit: _seed_requests(
-            world, API_REQUEST_LIMIT - world.request_count()
+        lambda attempt, commit: world.record_requests_made(
+            API_REQUEST_LIMIT - world.request_count()
         )
     )
 
@@ -2432,7 +2433,7 @@ def test_a_runner_shortage_bounds_the_requests_a_push_makes(tmp_path):
         push_with(_macos_request(), rehearsal.ports())
     up_to_the_stop = rehearsal.request_count()
     world = _shortage_world(tmp_path / "facing the limit")
-    _seed_requests(world, API_REQUEST_LIMIT - up_to_the_stop)
+    world.record_requests_made(API_REQUEST_LIMIT - up_to_the_stop)
 
     refusal = _refusal(_macos_request(), world)
 
@@ -2957,7 +2958,7 @@ def test_a_step_reaching_the_limit_during_its_speed_reads_pushes_nothing(
     _landed(world, Arm.BASELINE, [FAST_RUNNER] * 3)
     _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
     history_requests = 2
-    _seed_requests(world, API_REQUEST_LIMIT - history_requests - 1)
+    world.record_requests_made(API_REQUEST_LIMIT - history_requests - 1)
 
     refusal = _refusal(ExperimentRequest(slug=SLUG), world)
 
