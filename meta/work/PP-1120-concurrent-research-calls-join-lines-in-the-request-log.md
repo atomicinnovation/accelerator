@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-gf7a48"
+id: "PP-1120"
+external_id: "PP-1120"
+aliases: ["draft-gf7a48"]
 title: "Concurrent research calls join lines in the request log"
 date: "2026-12-30T06:59:14+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-30T06:59:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-gf7a48: Concurrent research calls join lines in the request log
+# PP-1120: Concurrent research calls join lines in the request log
 
 **Kind**: Bug
 **Status**: Ready
