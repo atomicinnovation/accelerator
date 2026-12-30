@@ -97,7 +97,8 @@ The work has three pull requests, in this order.
 1. When the launcher refuses an archive with the cause `digest-mismatch`, the
    lane builds both archives for its own platform. It uses the same code as the
    release: `vendor:verify-upstream-inputs` and
-   `vendor:assemble-tree-artifacts` check the publishers' signatures.
+   `vendor:assemble-tree-artifacts`. The first checks the publishers'
+   signatures.
 2. The lane uses a built archive only if its digest equals the one in
    `pins.toml`. If not, it fails and names both digests.
 3. For any other cause, the lane fails as it does today. It never skips.
@@ -124,6 +125,8 @@ The work has three pull requests, in this order.
 10. The notice for `runtime-libraries-missing`, in
     `cli/design/src/runtime/downgrade.rs`, no longer says that only the
     browser can need the missing library. It names `libatomic` as an example.
+    The executor also gives that reason every time the driver ends at once for
+    want of a library. Today it seldom does (see Technical Notes).
 11. The pull request names both platform changes, because a user can lose the
     browser crawl through them.
 12. On the day of the merge, a person reads Node's security announcements for
@@ -192,11 +195,13 @@ The work has three pull requests, in this order.
       passes on Linux and macOS with no test skipped, and a daemon reports
       Node `v26.15.1`.
 - [ ] Given a plain `ubuntu:24.04` container, which has no `libatomic`, when
-      `accelerator design executor ping` runs there with the new driver, then it
-      exits 3 with the reason `runtime-libraries-missing`. The driver's log
-      names `libatomic.so.1`, which shows that Node is the cause and not the
-      browser. The pull request quotes both, and says how the driver reached the
-      container.
+      `accelerator-design executor ping` runs there 60 times with the new
+      driver, then it exits 3 with the reason `runtime-libraries-missing` each
+      time. The driver's log names `libatomic.so.1`, which shows that Node is
+      the cause and not the browser. The pull request quotes both. The program
+      is started directly, with the driver's folder in
+      `ACCELERATOR_TREE_DRIVER`, because the launcher accepts only a published
+      driver.
 - [ ] Given that reason in `hybrid` mode, when `accelerator design
       notify-downgrade` prints its notice, then the notice names `libatomic`,
       does not say that only the browser can need the library, and says that the
@@ -236,8 +241,12 @@ The work has three pull requests, in this order.
 
 ## Open Questions
 
-None stops the work. Each has a recommendation, which applies unless the user
-decides otherwise. "The user" here is Toby Clemson.
+None stops the work. "The user" here is Toby Clemson. On 30 December 2026 the
+coordinator, the session that runs this work for the user, settled questions 1,
+2 and 5 as recommended, and question 3 as far as our own work goes: document the
+library and name it, do not ship it. Two points still wait for the user: macOS
+13.5 as the minimum (question 4), and `libatomic` as a new need on Linux. The
+recommendation applies until the user answers.
 
 1. **A newer Node 26 may exist on the day of the work. Take it?** Recommended:
    yes, as "The version" in Requirements says. Never go below 26.15.1.
@@ -285,9 +294,10 @@ decides otherwise. "The user" here is Toby Clemson.
   v1.23.0 of 23 June 2026, and the pins came in August.
 - The GitHub runners have `gpg` and `cosign`. The runner image lists show
   `gpg` on macOS and Ubuntu, and `mise.toml` installs `cosign`.
-- The GitHub Linux runners have `libatomic`, because their compilers bring it.
-  We did not check this on a runner. For x64 the lane shows it before the merge.
-  For arm64 only `smoke-runtime` does, after the merge, so check it earlier.
+- The GitHub Linux runners have `libatomic`. Both image lists, x64 and arm64,
+  name `g++`, and Ubuntu's compiler packages need `libatomic1`. We did not check
+  this on a runner. For x64 the lane shows it before the merge. For arm64 only
+  `smoke-runtime` does, after the merge.
 - No user of the browser crawl is on macOS 13.4 or earlier. If this is wrong,
   they lose the browser crawl: `hybrid` mode falls back and `runtime` mode
   stops. We read the minimum from the binaries and did not start them
@@ -335,6 +345,25 @@ flaw. Node's announcement says that 26.15.0 and earlier 26 releases have it and
 
 Playwright 1.64.1 accepts Node 20 and later, and its documentation names 22, 24
 and 26 as supported. No package in our two lock files excludes Node 26.
+
+### A missing library is seldom reported today
+
+Checked on 30 December 2026 in a plain `ubuntu:24.04` container on arm64, with
+the published `accelerator-design` of `v1.24.0-pre.154` and the Node 26.15.1
+binary:
+
+| Result of 60 runs of `accelerator-design executor ping` | Runs |
+|---------------------------------------------------------|------|
+| Exit 1, `could not write the identity handoff: Broken pipe` | 58 |
+| Exit 3, `runtime-libraries-missing` | 2 |
+
+The executor starts the driver and then writes the daemon's identity to it. When
+the driver has already ended, that write fails, and `spawn` in
+`cli/design-adapters/src/process.rs` reports an internal error. The executor
+reads the driver's log only if the write came first, and then after 30 seconds.
+The skill still falls back in `hybrid` mode, but with the general reason
+`executor-ping-failed`, so the user never sees the notice of requirement 10.
+With Node 22.23.4 the same run exits 0.
 
 ### Archives and download size
 
