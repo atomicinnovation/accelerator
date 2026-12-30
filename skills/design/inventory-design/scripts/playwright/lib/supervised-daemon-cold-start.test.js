@@ -199,6 +199,31 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     }
   });
 
+  test("a cold start that never finishes is found behind another daemon's later command", { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    const coldStartBoundMs = 3000;
+    const deadlineMs = coldStartBoundMs + 2 * CONTENTION_ALLOWANCE_MS;
+    try {
+      const { failure, afterMs } = await supervisedRejection(
+        supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs }),
+        async daemons => {
+          const warm = await daemons.startDaemon();
+          const cold = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
+          pids.push(warm.pid, cold.pid);
+          await warm.send(WARM_UP);
+          await Promise.all([cold.send(WARM_UP), warm.send(EVALUATION_THAT_NEVER_SETTLES)]);
+        }
+      );
+
+      assert.ok(failure instanceof ColdStartOutlastedItsBound, failure.stack);
+      assert.equal(failure.phase, PHASES.COLD_START);
+      assert.match(failure.message, /began (launching Chromium|loading playwright-core) \d+ms ago/);
+      assert.ok(afterMs < deadlineMs - TIMER_GRANULARITY_MS, `the cold start failed after ${afterMs}ms`);
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
   test('a cold start with no bound is charged to the deadline', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     try {
