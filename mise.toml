@@ -1002,6 +1002,10 @@ run = "invoke release.sign"
 description = "CI stable release step 3: commit, tag, push, create release, upload, publish"
 run = "invoke release.finalise"
 
+[tasks."attestation:check-published-files"]
+description = "CI release step between sign and attest: refuse anything but the published files, and write their checksums for the attest step"
+run = "invoke attestation.check-published-files"
+
 [tasks."prerelease"]
 description = "Local dev only: full prerelease flow without SLSA attestation"
 depends = ["deps:install:rust-targets", "deps:install:node", "github:check-auth", "git:check-clean"]
