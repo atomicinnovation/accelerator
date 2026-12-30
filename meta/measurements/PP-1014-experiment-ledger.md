@@ -1141,6 +1141,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   sibling item, `draft-pve89h` (promoted to PP-1100 on 2026-12-29), moves the
   grouping figure, and no new calibration is attempted until it lands
   (accepted by the user on 2026-12-26, decision 7 below).
+  On 2026-12-30 PP-1100 recorded that no figure in the job qualifies, and
+  the user decided to keep the committed classes and the grouping task.
+  PP-1076 takes over the search, and no new calibration is attempted until
+  it lands. See the entry `ubuntu grouping tasks against
+  speed-calibration-ubuntu-2` under "Classifying measure searches".
 - Checks left exactly as before: the five-crate release check (task
   `test:integration:release-guard`, fixture `guarded_release_check` and
   test `test_a_release_build_with_test_loopback_does_not_compile` for
@@ -3356,6 +3361,105 @@ Notes:
   logs. Reproduced exactly on 2026-12-26
 - **Follow-up**: PP-1076, Make the runner-speed probe separate
   multi-core speed differences of a few percent
+
+#### ubuntu grouping tasks against speed-calibration-ubuntu-2: no candidate qualifies
+
+- **Work item**: PP-1100, Group runner speed calibration on a
+  compile-heavy figure
+- **Calibration in force**: `runner_speed_calibration.toml` with sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`;
+  stratum ubuntu, classifying part single-core, guard band 0.0045 s,
+  grouping task `test:integration:release-guard`
+- **Source experiments and runs**: no experiment was pushed. The figures
+  come from the `test-integration` jobs of 40 CI runs on `ubuntu-latest`,
+  created from 12:28 on 2026-12-28 to 23:33 on 2026-12-29 (UTC), after
+  PP-1022 merged. Every checkout includes its merge commit, `d66ee540`.
+  They are not every run of that window: cancelled runs, runs not yet
+  finished and some failed runs of other branches are left out. More jobs
+  could only narrow the gaps, so they could not make a failing candidate
+  qualify. Each run was read at its latest attempt and is given as run
+  ID/attempt, under the class the calibration in force places its job in:
+  - fast, 19 jobs, all warm: 52378081926/4, 52506185380/5,
+    52395678104/2, 52608485948/1, 52367808740/1, 52524441079/1,
+    52617357164/1, 52369219451/1, 52629585723/1, 52557103142/1,
+    52582370841/3, 52628450609/1, 52607869967/1, 52616955738/2,
+    52533816980/1, 52405734124/2, 52594654357/1, 52594299397/1 and
+    52377726904/3
+  - slow, 18 jobs, all warm: 52500706311/1, 52604937610/2,
+    52541146360/1, 52624905378/1, 52631415021/1, 52395031255/1,
+    52505697574/1, 52413245303/1, 52575643413/2, 52578315468/1,
+    52402240065/1, 52601969402/1, 52352662113/1, 52357375576/4,
+    52539274800/1, 52637549539/1, 52525692518/1 and 52616139647/2
+  - left out, 3 jobs: 52295065038/3 (fast, but cold), 52356925128/2
+    (single-core 0.0862 s, between the classes) and 52584867065/1
+    (single-core 0.1091 s, beyond the slow class)
+- **Selection criteria**: the candidates are the job's five tasks that run
+  a cargo build. A candidate qualifies when its `Finished in` figures for
+  all 37 warm, placed jobs, sorted and split wherever the next figure is
+  more than 10% above the one before, give exactly the fast and the slow
+  jobs, every fast figure below every slow one. The user decided on
+  2026-12-30 that every such job must separate, not 4 fast and 4 slow ones
+  chosen from them. Every candidate could be judged
+- **Candidates**: only the grouping task varies. The placing figure is
+  single-core and the guard band 0.0045 s, the widest spread, for every
+  candidate, as in the calibration in force. Figures are in seconds. The
+  class gap is how far the lowest slow figure lies above the highest fast
+  one, and a negative one means the classes overlap. Groups are listed
+  fastest first, as fast + slow jobs:
+
+  | candidate | fast | slow | class gap | groups | fails |
+  | --- | --- | --- | --- | --- | --- |
+  | `build:cli:fixture-size` | 26.7–38.14 | 39.47–49.51 | +3.5% | 1 + 0, 18 + 18 | one group holds both classes |
+  | `test:integration:release-guard` (in force) | 27.44–37.64 | 37.08–46.08 | −1.5% | 19 + 18 | classes overlap; one group |
+  | `build:cli:dev` | 46.3–76.68 | 70.12–98.63 | −8.6% | 19 + 18 | classes overlap; one group |
+  | `test:integration:visualiser` | 73.3–105.0 | 85.92–128.16 | −18.2% | 19 + 15, 0 + 3 | classes overlap; a group holds both |
+  | `build:server:dev` | 31.74–76.87 | 44.99–106.97 | −41.5% | 15 + 15, 4 + 0, 0 + 3 | classes overlap; a group holds both |
+
+- **Outcome**: no candidate qualifies. The two causes found:
+  - `build:cli:dev` and `build:server:dev` share cargo's debug build lock,
+    and whichever starts first wins it: server in 30 of the 37 jobs, cli
+    in 7. A slow runner whose `build:cli:dev` wins the lock beats a fast
+    one whose build loses it, and the 7 jobs are the two groups of 4 and 3
+    that split off for `build:server:dev`. Taking the later of the two
+    builds removes the race, but its class gap is still only 3.3%
+  - the other three are short compiles beside other work, so contention moves
+    them by about as much as runner speed does. PP-1022 removed the long
+    compile in release-guard, and no long compile is left in the job
+
+  No other task of the job qualifies either. `test:integration:deny`,
+  which builds nothing, orders the classes with a gap of 4.2%. A smaller
+  percentage in the rule does not help: for `build:cli:fixture-size` and
+  `test:integration:deny`, the two figures that order the classes, the
+  widest gap inside a class (10.6% and 6.8%) exceeds the class gap.
+
+  The user decided on 2026-12-30 to close the search on this record: the
+  committed classes stay and release-guard stays the grouping task. They
+  still fit: every slow `build:cli:fixture-size` figure is above every
+  fast one. The user also decided that no calibration experiment runs,
+  because its result would almost certainly not hold, and a result that
+  does not hold is not written. In 2,000 random draws of 20 of the 39 warm
+  jobs for each candidate, run through the shipped `calibrate`,
+  `build:cli:fixture-size` and release-guard held 17 times each,
+  `build:cli:dev` once and the others never. The draws overlap, so they
+  are a guide and not a probability. They also come from many commits,
+  where an experiment uses one, which may narrow the spread a little. No
+  script for the draws is kept. Until the follow-up lands, ubuntu has no
+  working way to recalibrate
+- **Reproduction**: each job's figures are in the "Appendix: the figures"
+  of `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
+  The script that recomputes the table above from them, and its expected
+  output, are the "Appendix: recomputing the five figures" of
+  `meta/plans/2026-12-30-PP-1100-pass-the-grouping-task-into-the-runner-speed-calibration.md`.
+  It uses only the standard library and no code of this repository, so it
+  runs at any revision that holds both documents. The research document
+  read has sha256
+  `0b2690a3d2f533fb5a585614b29665d88a74c2f82350241aceba126b23d2561c`.
+  From the repository root, with the script extracted to `<script.py>`:
+  `python3 <script.py> <research document>`. To read a run again, use `mise run measure:ci-run --
+  <run-id>/<attempt>`; GitHub keeps the logs until about 2027-03-28
+- **Follow-up**: PP-1076, Make the runner-speed probe separate
+  multi-core speed differences of a few percent, which takes over the
+  search for a grouping figure
 
 ## Runner speed probe checks
 
