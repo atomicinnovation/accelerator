@@ -1226,3 +1226,50 @@ the items written with it valid.
   and undo), `cli/work-cli/src/batch_manifest.rs` (a JSON request)
 - Decisions: `meta/decisions/ADR-0045-skills-vs-cli-division-of-labour.md`,
   `meta/decisions/ADR-0053-thin-cli-over-a-hexagonal-ports-and-adapters-core.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Follow a previewed criterion by its text, not its number
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - require the text to be at the previewed number still
+  - refuse whenever the file has changed since the listing
+- **Why**: a criterion added above, or an edit elsewhere, must not stop a tick
+  the user confirmed. The number only settles which of several equal texts is
+  meant.
+- **Cost**: a criterion moved within the section since the preview is changed
+  without a word about the move.
+- **Enforced at**: `cli/work/src/criteria.rs` — `fn resolve_previewed(`
+- **Pinned by**:
+  - `cli/work/src/criteria.rs::a_previewed_criterion_is_followed_to_its_new_number`
+  - `cli/work/src/criteria.rs::of_two_equal_texts_the_one_at_the_previewed_number_is_meant`
+
+### D2: Look at the whole request before choosing the refusal to report
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: stop at the first entry that is refused
+- **Why**: the plan orders the refusals. Stopping early would report whichever
+  entry the request happened to name first.
+- **Cost**: only one cause is reported, though all were found.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `const fn rank(&self) -> usize {`
+- **Pinned by**: `cli/work/src/criteria.rs::the_refusal_that_ranks_first_is_given_whatever_the_request_order`
+
+### D3: Show the previewed criterion itself when only its box differs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: always show what the previewed number holds now, as the
+  plan's table words it
+- **Why**: when the criterion has moved as well, its old number holds another
+  one, which would tell the user nothing about the change of box.
+- **Cost**: the message can show another number than the one previewed.
+- **Enforced at**: `cli/work/src/criteria.rs` — `.or(at_number)`
+- **Pinned by**: `cli/work/src/criteria.rs::a_box_that_differs_from_the_preview_shows_that_criterion_now`

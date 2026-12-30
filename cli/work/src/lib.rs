@@ -8,6 +8,7 @@ pub mod convergence;
 pub mod corpus_trust;
 pub mod create;
 pub mod create_batch;
+pub mod criteria;
 pub mod dirtiness;
 pub mod draft_id;
 pub mod filter;

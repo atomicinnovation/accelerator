@@ -131,6 +131,137 @@ impl core::fmt::Debug for work::create_batch::BatchKeyword
 pub fn work::create_batch::BatchKeyword::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for work::create_batch::BatchKeyword
 impl core::marker::StructuralPartialEq for work::create_batch::BatchKeyword
+pub mod work::criteria
+pub enum work::criteria::BoxState
+pub work::criteria::BoxState::Ticked
+pub work::criteria::BoxState::Unticked
+impl core::clone::Clone for work::criteria::BoxState
+pub fn work::criteria::BoxState::clone(&self) -> work::criteria::BoxState
+impl core::cmp::Eq for work::criteria::BoxState
+impl core::cmp::PartialEq for work::criteria::BoxState
+pub fn work::criteria::BoxState::eq(&self, other: &work::criteria::BoxState) -> bool
+impl core::fmt::Debug for work::criteria::BoxState
+pub fn work::criteria::BoxState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::criteria::BoxState
+impl core::marker::StructuralPartialEq for work::criteria::BoxState
+pub enum work::criteria::CriteriaRefusal
+pub work::criteria::CriteriaRefusal::Ambiguous
+pub work::criteria::CriteriaRefusal::Ambiguous::candidates: alloc::vec::Vec<work::criteria::NumberedCriterion>
+pub work::criteria::CriteriaRefusal::Ambiguous::matching: alloc::string::String
+pub work::criteria::CriteriaRefusal::Changed
+pub work::criteria::CriteriaRefusal::Changed::now: core::option::Option<work::criteria::NumberedCriterion>
+pub work::criteria::CriteriaRefusal::Changed::previewed: work::criteria::NumberedCriterion
+pub work::criteria::CriteriaRefusal::Conflict
+pub work::criteria::CriteriaRefusal::Conflict::criterion: work::criteria::NumberedCriterion
+pub work::criteria::CriteriaRefusal::Misplaced
+pub work::criteria::CriteriaRefusal::Misplaced::criterion: core::option::Option<work::criteria::NumberedCriterion>
+pub work::criteria::CriteriaRefusal::Misplaced::item: work::criteria::ItemRole
+pub work::criteria::CriteriaRefusal::NoBox
+pub work::criteria::CriteriaRefusal::NoBox::criterion: work::criteria::NumberedCriterion
+pub work::criteria::CriteriaRefusal::NotFound
+pub work::criteria::CriteriaRefusal::NotFound::reference: work::criteria::CriterionReference
+pub work::criteria::CriteriaRefusal::SectionMissing
+pub work::criteria::CriteriaRefusal::SectionMissing::item: work::criteria::ItemRole
+impl core::clone::Clone for work::criteria::CriteriaRefusal
+pub fn work::criteria::CriteriaRefusal::clone(&self) -> work::criteria::CriteriaRefusal
+impl core::cmp::Eq for work::criteria::CriteriaRefusal
+impl core::cmp::PartialEq for work::criteria::CriteriaRefusal
+pub fn work::criteria::CriteriaRefusal::eq(&self, other: &work::criteria::CriteriaRefusal) -> bool
+impl core::fmt::Debug for work::criteria::CriteriaRefusal
+pub fn work::criteria::CriteriaRefusal::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::CriteriaRefusal
+pub enum work::criteria::CriterionReference
+pub work::criteria::CriterionReference::Matching(alloc::string::String)
+pub work::criteria::CriterionReference::Number(usize)
+pub work::criteria::CriterionReference::Previewed
+pub work::criteria::CriterionReference::Previewed::number: usize
+pub work::criteria::CriterionReference::Previewed::state: core::option::Option<work::criteria::BoxState>
+pub work::criteria::CriterionReference::Previewed::text: alloc::string::String
+impl core::clone::Clone for work::criteria::CriterionReference
+pub fn work::criteria::CriterionReference::clone(&self) -> work::criteria::CriterionReference
+impl core::cmp::Eq for work::criteria::CriterionReference
+impl core::cmp::PartialEq for work::criteria::CriterionReference
+pub fn work::criteria::CriterionReference::eq(&self, other: &work::criteria::CriterionReference) -> bool
+impl core::fmt::Debug for work::criteria::CriterionReference
+pub fn work::criteria::CriterionReference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::CriterionReference
+pub enum work::criteria::ItemRole
+pub work::criteria::ItemRole::FollowUp
+pub work::criteria::ItemRole::Source
+impl core::clone::Clone for work::criteria::ItemRole
+pub fn work::criteria::ItemRole::clone(&self) -> work::criteria::ItemRole
+impl core::cmp::Eq for work::criteria::ItemRole
+impl core::cmp::PartialEq for work::criteria::ItemRole
+pub fn work::criteria::ItemRole::eq(&self, other: &work::criteria::ItemRole) -> bool
+impl core::fmt::Debug for work::criteria::ItemRole
+pub fn work::criteria::ItemRole::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::criteria::ItemRole
+impl core::marker::StructuralPartialEq for work::criteria::ItemRole
+pub struct work::criteria::CriteriaRequest
+pub work::criteria::CriteriaRequest::ticks: alloc::vec::Vec<work::criteria::CriterionReference>
+pub work::criteria::CriteriaRequest::unticks: alloc::vec::Vec<work::criteria::CriterionReference>
+impl core::clone::Clone for work::criteria::CriteriaRequest
+pub fn work::criteria::CriteriaRequest::clone(&self) -> work::criteria::CriteriaRequest
+impl core::cmp::Eq for work::criteria::CriteriaRequest
+impl core::cmp::PartialEq for work::criteria::CriteriaRequest
+pub fn work::criteria::CriteriaRequest::eq(&self, other: &work::criteria::CriteriaRequest) -> bool
+impl core::default::Default for work::criteria::CriteriaRequest
+pub fn work::criteria::CriteriaRequest::default() -> work::criteria::CriteriaRequest
+impl core::fmt::Debug for work::criteria::CriteriaRequest
+pub fn work::criteria::CriteriaRequest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::CriteriaRequest
+pub struct work::criteria::CriteriaSection
+pub work::criteria::CriteriaSection::criteria: alloc::vec::Vec<work::criteria::Criterion>
+pub work::criteria::CriteriaSection::span: core::ops::range::Range<usize>
+impl work::criteria::CriteriaSection
+pub fn work::criteria::CriteriaSection::numbered(&self) -> alloc::vec::Vec<work::criteria::NumberedCriterion>
+impl core::clone::Clone for work::criteria::CriteriaSection
+pub fn work::criteria::CriteriaSection::clone(&self) -> work::criteria::CriteriaSection
+impl core::cmp::Eq for work::criteria::CriteriaSection
+impl core::cmp::PartialEq for work::criteria::CriteriaSection
+pub fn work::criteria::CriteriaSection::eq(&self, other: &work::criteria::CriteriaSection) -> bool
+impl core::fmt::Debug for work::criteria::CriteriaSection
+pub fn work::criteria::CriteriaSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::CriteriaSection
+pub struct work::criteria::Criterion
+pub work::criteria::Criterion::span: core::ops::range::Range<usize>
+pub work::criteria::Criterion::text: alloc::string::String
+pub work::criteria::Criterion::tick_box: core::option::Option<work::criteria::TickBox>
+impl core::clone::Clone for work::criteria::Criterion
+pub fn work::criteria::Criterion::clone(&self) -> work::criteria::Criterion
+impl core::cmp::Eq for work::criteria::Criterion
+impl core::cmp::PartialEq for work::criteria::Criterion
+pub fn work::criteria::Criterion::eq(&self, other: &work::criteria::Criterion) -> bool
+impl core::fmt::Debug for work::criteria::Criterion
+pub fn work::criteria::Criterion::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::Criterion
+pub struct work::criteria::NumberedCriterion
+pub work::criteria::NumberedCriterion::number: usize
+pub work::criteria::NumberedCriterion::state: core::option::Option<work::criteria::BoxState>
+pub work::criteria::NumberedCriterion::text: alloc::string::String
+impl core::clone::Clone for work::criteria::NumberedCriterion
+pub fn work::criteria::NumberedCriterion::clone(&self) -> work::criteria::NumberedCriterion
+impl core::cmp::Eq for work::criteria::NumberedCriterion
+impl core::cmp::PartialEq for work::criteria::NumberedCriterion
+pub fn work::criteria::NumberedCriterion::eq(&self, other: &work::criteria::NumberedCriterion) -> bool
+impl core::fmt::Debug for work::criteria::NumberedCriterion
+pub fn work::criteria::NumberedCriterion::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::criteria::NumberedCriterion
+pub struct work::criteria::TickBox
+pub work::criteria::TickBox::state: work::criteria::BoxState
+pub work::criteria::TickBox::state_offset: usize
+impl core::clone::Clone for work::criteria::TickBox
+pub fn work::criteria::TickBox::clone(&self) -> work::criteria::TickBox
+impl core::cmp::Eq for work::criteria::TickBox
+impl core::cmp::PartialEq for work::criteria::TickBox
+pub fn work::criteria::TickBox::eq(&self, other: &work::criteria::TickBox) -> bool
+impl core::fmt::Debug for work::criteria::TickBox
+pub fn work::criteria::TickBox::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::criteria::TickBox
+impl core::marker::StructuralPartialEq for work::criteria::TickBox
+pub trait work::criteria::CriteriaReader
+pub fn work::criteria::CriteriaReader::read(&self, document: &str) -> core::option::Option<work::criteria::CriteriaSection>
+pub fn work::criteria::change_criteria(document: &str, request: &work::criteria::CriteriaRequest, reader: &dyn work::criteria::CriteriaReader) -> core::result::Result<alloc::string::String, work::criteria::CriteriaRefusal>
 pub mod work::dirtiness
 pub enum work::dirtiness::Dirtiness
 pub work::dirtiness::Dirtiness::Clean
