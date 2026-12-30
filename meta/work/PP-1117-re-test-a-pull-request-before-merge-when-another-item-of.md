@@ -68,9 +68,9 @@ merge, and leaving out `meta/` and `.accelerator/state/`:
 | a file in the same directory | 1 | yes |
 | the same file | 0 | yes |
 
-Pull request #371 is still open, so it is not one of the 45. Both pull requests
-were items of one run and targeted `main`. A run that lands several items at
-once will see more re-tests under every definition.
+Pull request #371 merged later, at 08:52Z that day, so it is not one of the 45.
+Both pull requests were items of one run and targeted `main`. A run that lands
+several items at once will see more re-tests under every definition.
 
 ## Requirements
 
@@ -94,11 +94,11 @@ once will see more re-tests under every definition.
     it, such as an external status, the time is when the host recorded that
     check;
   - the host's answer, not the run state, says whether and when it merged.
-- **What the watch reads.** The coordinator gives the watch the run directory
-  and the item's record key (the key of its record in the run state, which
-  PP-1109 defines) when it builds the watch command. The watch reads the run
-  state at the time of the check, so an item that was raised or landed after the
-  watch started is included.
+- **What the watch reads.** The coordinator already gives the watch the run
+  directory (`--run`) and the item's record key (`--subject`), the key of its
+  record in the run state, when it builds the watch command. The watch reads the
+  run state at the time of the check, so an item that was raised or landed after
+  the watch started is included.
 - **When the staleness check runs.** The watch makes it once everything else
   allows the merge, immediately before it merges or, without `--merge`, before
   it reports the pull request ready. When the base requires no CI check there is
@@ -295,15 +295,14 @@ that says "when it is read" is checked by reading the document in review.
 
 ## Dependencies
 
-- Blocked by: PP-1109 (first round of user feedback), not yet merged. It changes
-  the same parts of `land-pr`, `orchestrate-work` section 5, the glossary, the
-  briefs and `run_state.py`. This item also relies on three things in its plan
-  that its own criteria do not state; this item's planner confirms them in the
-  merged change first: `update` keeps the user's approval when a rebase changes
-  none of the item's own work, a stacked item whose base merged goes to `update`
+- Blocked by: PP-1109 (first round of user feedback). The block has ended: pull
+  request #380 brought the parts that this item needs to `main` on 2026-12-30,
+  though PP-1109 itself is still open for a later part. This item also relies on
+  three things that PP-1109's own criteria do not state. All three are in the
+  merged change: `update` keeps the user's approval when a rebase changes none
+  of the item's own work, a stacked item whose base merged goes to `update`
   before its watch, and a deferred item's separate pull request is not stored in
-  `items/<key>/pr`. If one is missing, add it here when it is wording only, and
-  ask the user otherwise.
+  `items/<key>/pr`.
 - Blocks: PP-1103 (the end-to-end trial), so that the trial runs with this
   check. PP-1103 does not name this item yet. Whoever syncs PP-1103 next adds it
   to its `blocked_by`, its Summary and its preconditions, before the trial is
@@ -347,7 +346,11 @@ that says "when it is read" is checked by reading the document in review.
   again. It also sends a stacked item whose base has merged to `/land-pr update`
   before its watch, so that case is updated once, and it is not counted as a
   re-test.
-- The watch takes no run directory today, only `--events` and `--subject`.
+- The watch has the run directory and the record key since PP-1109 (`--run` and
+  `--subject`). With them it ends, with status 8, once the item's record no
+  longer allows the merge, for example when the item is not `running`. So a
+  watch that is started again for an item that waits for the user's merge needs
+  the item set `running` first.
 - `gh pr view --json files` may return only the first 100 files; the paged REST
   endpoint also gives a renamed file's previous path.
 - A lock the operating system releases when its holder dies meets the rule that
