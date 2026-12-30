@@ -16,6 +16,8 @@ const DRIVER_TREE_VAR = 'ACCELERATOR_TREE_DRIVER';
 const BROWSER_TREE_VAR = 'ACCELERATOR_TREE_BROWSER';
 const PLAYWRIGHT_CORE_ENTRY = 'node_modules/playwright-core/index.mjs';
 const CHROMIUM_SHELL = 'chrome-headless-shell';
+const DRIVER_NODE = 'node';
+const PINNED_NODE_VAR = 'ACCELERATOR_PINNED_NODE';
 
 function requireTree(variable, member) {
   const tree = process.env[variable];
@@ -33,6 +35,20 @@ function requireTree(variable, member) {
       'this lane does not skip.'
   );
   return resolve(tree, member);
+}
+
+export function requirePinnedNodeVersion() {
+  const version = process.env[PINNED_NODE_VAR];
+  assert.ok(
+    version,
+    `${PINNED_NODE_VAR} is not set. Run this suite through ` +
+      '`mise run test:integration:design-automation`.'
+  );
+  return `v${version}`;
+}
+
+export function requireNode() {
+  return requireTree(DRIVER_TREE_VAR, DRIVER_NODE);
 }
 
 // The environment the executor gives the daemon: the driver tree as the root

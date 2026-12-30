@@ -933,4 +933,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   integration job on pull requests, because hosted macOS machines are scarce.
 - **Cost**: a wrong macOS arm64 pin, or a macOS runner that cannot build, shows
   only on `main`. It stops the next prerelease, but ships nothing.
-- **Enforced at**: `tasks/README.md` — `| `test-integration` | Linux           |`
+- **Enforced at**: `tasks/README.md` — ``| `test-integration` | Linux           |``
+
+### D2: Every suite names the Node its daemons run on
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - default to the test runner's Node
+  - put the driver's Node first on `PATH` and start the suites with it
+- **Why**: a default would let a suite test the wrong Node unnoticed, which is
+  the fault this corrects. The daemon also gets none of the test runner's own
+  options: today they reach it, `--test-name-pattern` of a filtered run
+  included.
+- **Cost**: each suite that starts a daemon passes one more option.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+    `node: resolveNode(),`
+  - `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+    `execArgv: [],`
+- **Pinned by**:
+  - `lib/supervised-daemon.test.js::a daemon starts once, on the named Node`
+  - `lib/supervised-daemon.test.js::no option of the test runner's Node reaches
+    the named Node`

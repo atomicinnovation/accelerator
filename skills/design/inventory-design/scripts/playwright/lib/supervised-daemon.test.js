@@ -14,6 +14,7 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
 import {
   assertArrivedAtItsBound,
   CASE_TIMEOUT_MS,
@@ -24,6 +25,22 @@ import {
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
+
+const DAEMON_ENTRY_POINT = resolve(import.meta.dirname, '../run.js');
+
+async function nodeLaunchesOfOneDaemon() {
+  const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-node-'));
+  const recorder = nodeThatRecordsItsLaunches(dir);
+  try {
+    await superviseDaemons(
+      supervisionAgainstTheFakeBrowser({ resolveNode: () => recorder.node }),
+      daemons => daemons.startDaemon()
+    );
+    return recorder.firstArguments();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 function fakeBrowserLog() {
   const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-log-'));
@@ -297,6 +314,21 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     } finally {
       killSurvivors([...pids, ...browserPids()]);
       log.remove();
+    }
+  });
+});
+
+describe('a supervised daemon runs on the Node its suite names', () => {
+  test('a daemon starts once, on the named Node', { timeout: CASE_TIMEOUT_MS }, async () => {
+    assert.deepEqual(await nodeLaunchesOfOneDaemon(), [DAEMON_ENTRY_POINT]);
+  });
+
+  test("no option of the test runner's Node reaches the named Node", { timeout: CASE_TIMEOUT_MS }, async () => {
+    process.execArgv.push('--no-warnings');
+    try {
+      assert.deepEqual(await nodeLaunchesOfOneDaemon(), [DAEMON_ENTRY_POINT]);
+    } finally {
+      process.execArgv.pop();
     }
   });
 });

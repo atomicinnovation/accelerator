@@ -5,6 +5,7 @@ from invoke import Context, Exit, Result
 from invoke.exceptions import CommandTimedOut
 
 from tasks.shared.paths import CLI_TARGET_DIR
+from tasks.shared.vendor import pins
 from tasks.test import integration
 from tasks.test.helpers import accelerator_env
 from tests.unit.tasks.design_automation_lane_runs import (
@@ -231,6 +232,19 @@ def test_every_node_process_in_the_lane_shares_one_lane_owned_compile_cache(
     shared = warm_up_run(context).kwargs["env"]["NODE_COMPILE_CACHE"]
     assert Path(shared).is_relative_to(CLI_TARGET_DIR)
     assert _suite_environment(context)["NODE_COMPILE_CACHE"] == shared
+
+
+def test_every_node_process_in_the_lane_is_told_which_node_is_pinned(
+    context, monkeypatch, trees
+):
+    _exported(monkeypatch, trees)
+    monkeypatch.setattr(pins, "node_version", lambda: "26.15.1")
+    context.run.side_effect = [_WARMED_UP, _PASSING_SUITES]
+
+    integration.design_automation(context)
+
+    for run in (warm_up_run(context), suite_run(context)):
+        assert run.kwargs["env"]["ACCELERATOR_PINNED_NODE"] == "26.15.1"
 
 
 def test_a_warm_up_past_its_deadline_is_cut_off_and_the_suites_decide(

@@ -12,6 +12,7 @@ from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
 )
+from tasks.shared.vendor import pins
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
 from tasks.test.filters import (
     LIBTEST_INTEGRATION_FILTER_HELP,
@@ -411,7 +412,11 @@ _LANE_COMPILE_CACHE = CLI_TARGET_DIR / "design-automation-compile-cache"
 
 
 def _lane_environment(runtime_trees: dict[str, str]) -> dict[str, str]:
-    return {**runtime_trees, "NODE_COMPILE_CACHE": str(_LANE_COMPILE_CACHE)}
+    return {
+        **runtime_trees,
+        "ACCELERATOR_PINNED_NODE": pins.node_version(),
+        "NODE_COMPILE_CACHE": str(_LANE_COMPILE_CACHE),
+    }
 
 
 def _warm_up_the_browser(

@@ -15,11 +15,12 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
-import { requireRuntime } from './runtime-preflight.js';
+import { requireNode, requirePinnedNodeVersion, requireRuntime } from './runtime-preflight.js';
 
 const TEST_TOKEN = 'runtimetokenruntimetokenruntime0';
 
 const daemonTest = daemonTestsAgainst({
+  resolveNode: requireNode,
   resolveRuntime: requireRuntime,
   token: TEST_TOKEN,
   startUpMs: 10000,
@@ -31,7 +32,7 @@ daemonTest('ping returns ok: true without launching a browser', { timeout: 20000
   const daemon = await daemons.startDaemon();
   const res = await daemon.send({ protocol: 1, command: 'ping' });
   assert.equal(res.ok, true);
-  assert.equal(typeof res.node, 'string');
+  assert.equal(res.node, requirePinnedNodeVersion());
   assert.equal(typeof res.chromium, 'string');
 });
 

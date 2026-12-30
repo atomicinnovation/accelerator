@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 
 import { warmUpBrowser, warmUpReport } from './browser-warm-up.js';
-import { requireRuntime } from './runtime-preflight.js';
+import { requireNode, requireRuntime } from './runtime-preflight.js';
 
 const WARM_UP_DEADLINE_MS = 120000;
 
-const outcome = await warmUpBrowser({ resolveRuntime: requireRuntime, deadlineMs: WARM_UP_DEADLINE_MS }).then(
+const outcome = await warmUpBrowser({
+  resolveNode: requireNode,
+  resolveRuntime: requireRuntime,
+  deadlineMs: WARM_UP_DEADLINE_MS,
+}).then(
   coldStart => ({ coldStart }),
   failure => ({ failure })
 );

@@ -10,13 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
-import { requireRuntime } from './runtime-preflight.js';
+import { requireNode, requireRuntime } from './runtime-preflight.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = resolve(__dir, '__fixtures__');
 const TEST_TOKEN = 'runjstokenrunjstokenrunjstoken00';
 
 const daemonTest = daemonTestsAgainst({
+  resolveNode: requireNode,
   resolveRuntime: requireRuntime,
   token: TEST_TOKEN,
   startUpMs: 6000,

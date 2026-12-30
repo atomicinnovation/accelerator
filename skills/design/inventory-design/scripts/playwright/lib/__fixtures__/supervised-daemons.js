@@ -21,6 +21,7 @@ export function supervisionAgainstTheFakeBrowser(options = {}) {
     deadlineMs: DEADLINE_MS,
     token: TEST_TOKEN,
     tmpPrefix: 'supervised-daemon-',
+    resolveNode: () => process.execPath,
     resolveRuntime: () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE }),
     baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
     ...options,

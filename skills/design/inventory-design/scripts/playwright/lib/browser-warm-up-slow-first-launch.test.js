@@ -27,7 +27,11 @@ describe('a runner whose first Chromium launch is slow', { concurrency: true }, 
 
   test('a warm-up pays the slow first launch itself and reports it, so the following test is answered in time', { timeout: CASE_TIMEOUT_MS }, async () => {
     await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
+      const warmUp = await warmUpBrowser({
+        resolveNode: () => process.execPath,
+        resolveRuntime,
+        deadlineMs: WARM_UP_DEADLINE_MS,
+      });
       const following = await followingTest(resolveRuntime);
 
       assert.equal(following.answer.result, 2, JSON.stringify(following.answer));
