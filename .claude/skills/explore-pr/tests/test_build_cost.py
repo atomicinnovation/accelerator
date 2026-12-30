@@ -769,25 +769,6 @@ def test_the_rebuilds_pass_dollars_and_verdict_follow_its_reports(script):
     )
 
 
-def test_the_rebuilds_dollar_goal_follows_the_reports():
-    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
-    first_build = BUILDS["258-1"]
-    baseline = first_build["roles"]["reading"]["dollarsPerThousandLines"]
-    roles = REBUILD["treatment"]["roles"]
-    rebuild = rate_of(
-        {
-            "dollars": roles["reading"]["dollars"] + roles["tests"]["dollars"],
-            "changedLines": REBUILD["treatment"]["total"]["changedLines"],
-        }
-    )
-
-    assert goal["baseline"] == round(baseline, 2)
-    assert goal["rebuild"] == round(rebuild, 2)
-    assert goal["target"] == round(baseline / 2, 2)
-    assert goal["reduction"] == round(1 - rebuild / baseline, 2)
-    assert goal["met"] is (rebuild <= baseline / 2)
-
-
 def models_of(saved, role):
     return sorted(
         {each["model"] for each in saved["agents"] if each["role"] == role}
@@ -797,7 +778,7 @@ def models_of(saved, role):
 def test_the_rebuilds_dollar_goal_names_the_models_behind_each_figure():
     goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
 
-    assert goal["models"] == {
+    assert goal["asRun"]["models"] == {
         "baseline": {"reading": models_of(BUILDS["258-1"], "reading")},
         "rebuild": {
             "reading": models_of(REBUILD["treatment"], "reading"),
@@ -828,19 +809,53 @@ def rate_with_five_minute_writes(cost, saved, roles, model):
     )
 
 
-@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-5"])
-def test_the_rebuild_is_set_against_the_first_build_at_one_models_prices(
-    cost, model
-):
-    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
-    baseline = rate_with_five_minute_writes(
-        cost, BUILDS["258-1"], ["reading"], model
-    )
-    rebuild = rate_with_five_minute_writes(
-        cost, REBUILD["treatment"], ["reading", "tests"], model
+def rates_at_one_models_prices(cost, model):
+    return (
+        rate_with_five_minute_writes(cost, BUILDS["258-1"], ["reading"], model),
+        rate_with_five_minute_writes(
+            cost, REBUILD["treatment"], ["reading", "tests"], model
+        ),
     )
 
-    assert goal["atOneModelsPrices"][model] == {
+
+def test_the_rebuilds_dollar_goal_is_judged_at_its_reading_models_prices(cost):
+    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
+    [comparison_model] = models_of(REBUILD["treatment"], "reading")
+    baseline, rebuild = rates_at_one_models_prices(cost, comparison_model)
+
+    assert goal["comparisonModel"] == comparison_model
+    assert goal["cacheWrites"] == "five-minute"
+    assert goal["baseline"] == round(baseline, 2)
+    assert goal["rebuild"] == round(rebuild, 2)
+    assert goal["target"] == round(baseline / 2, 2)
+    assert goal["increase"] == round(rebuild / baseline - 1, 2)
+    assert goal["met"] is (rebuild <= baseline / 2)
+
+
+def test_the_rebuilds_cost_as_it_ran_stands_beside_the_judged_one():
+    as_run = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]["asRun"]
+    baseline = BUILDS["258-1"]["roles"]["reading"]["dollarsPerThousandLines"]
+    roles = REBUILD["treatment"]["roles"]
+    rebuild = rate_of(
+        {
+            "dollars": roles["reading"]["dollars"] + roles["tests"]["dollars"],
+            "changedLines": REBUILD["treatment"]["total"]["changedLines"],
+        }
+    )
+
+    assert as_run["judged"] is False
+    assert as_run["baseline"] == round(baseline, 2)
+    assert as_run["rebuild"] == round(rebuild, 2)
+    assert as_run["reduction"] == round(1 - rebuild / baseline, 2)
+
+
+def test_the_rebuild_costs_more_at_the_first_builds_model_too(cost):
+    goal = REBUILD["goals"]["readingAndTestsDollarsPerThousandLines"]
+    [first_model] = models_of(BUILDS["258-1"], "reading")
+    baseline, rebuild = rates_at_one_models_prices(cost, first_model)
+
+    assert goal["atTheFirstBuildsModel"] == {
+        "model": first_model,
         "baseline": round(baseline, 2),
         "rebuild": round(rebuild, 2),
         "increase": round(rebuild / baseline - 1, 2),

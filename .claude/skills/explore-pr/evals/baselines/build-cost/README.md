@@ -33,9 +33,10 @@ the script printed them; the costs are recalculated from them.
   one-hour cache, and every subagent only to the five-minute one. The
   sessions of 258-1 and 250-2 are gone, so theirs are inferred from that
   pattern. If it did not hold, each of those two totals could be up to about
-  $9 too low. The $1.88 baseline and the $0.94 target rest on the same
-  inference: if 258-1's reading passes wrote to the one-hour cache, they cost
-  $2.30 per 1,000 lines, and half of that is $1.15.
+  $9 too low. 258-1's $1.88 rests on the same inference: if its reading
+  passes wrote to the one-hour cache, they cost $2.30 per 1,000 lines. The
+  target does not depend on it, because it prices every cache write at the
+  five-minute rate.
 - 250-1 ran in a session that had done other work first, so its main
   session re-reads that earlier context, and costs more than a build alone
   would.
@@ -95,13 +96,31 @@ exactly.
 A change to how passes are briefed is judged against 258-1:
 
 - reading passes, production and tests together, cost at least 50% less per
-  1,000 changed lines: at most $0.94, against $1.88;
+  1,000 changed lines than 258-1's, with both builds' tokens at one model's
+  prices and one cache lifetime. At Opus 5.5 prices that is at most $0.56,
+  against $1.12;
 - passes average 25 turns or fewer, against 59.3.
 
-The dollar target does not say how to compare builds on different models, and
-the model alone moves the figure a long way. 258-1's own tokens at Opus 5.5
-prices cost $1.12 per 1,000 lines, 40% less, with no change to the briefs. So
-the target's dollars alone do not show what a change to the briefs did.
+To work out the dollar figures:
+
+1. The comparison model is the one that the judged build's reading passes ran
+   on. If they ran on more than one, take the one that read the most changed
+   lines. If its price depends on each turn's context, as Haiku 5.5's does,
+   saved totals cannot be priced at it: keep the comparison model used last.
+2. Price the saved tokens of both builds at that model's prices in
+   `scripts/build_cost.py`, tests passes included, whatever they ran on. Price
+   every cache write at the five-minute rate.
+3. The target is half of 258-1's figure from step 2. So a new comparison model
+   or a new price gives a new target in dollars, and the rule stays the same.
+4. Report beside it what the build cost on the models it ran on. That figure
+   is not judged.
+
+This removes the difference in price between models, but not the difference in
+tokens: another model would use a different number of tokens for the same work.
+When a change comes close to the target, consider a new baseline: the old
+briefs run on the present model, for the same pull request. Its reading passes
+would cost about $21 to $25 if they used as many tokens as 258-1's. It is a
+paid run, so it needs the user's approval.
 
 ## The measured rebuild of #258
 
@@ -113,25 +132,25 @@ sessions, gathered as one session's subagents and costed with
 Opus control on groups a and b), the goals against 258-1, and
 `compare_passes.py`'s measures and verdict.
 
-The rebuild's reading and tests passes cost $1.23 per 1,000 changed lines,
-35% less than 258-1's $1.88. The target is missed. The 35% is not a measure of
-the new briefs, because the models differ: 258-1's reading passes ran on Fable
-5.2, and the rebuild's on Opus 5.5, with its tests passes on Sonnet 5.5. The
-cache differs too: the rebuild wrote to the one-hour cache, which costs more
-than the five-minute one that 258-1's passes used.
-
-These are the same saved tokens at one model's prices, with every cache write
-at the five-minute rate, per 1,000 changed lines:
+The rebuild misses the dollar target. Its reading passes ran on Opus 5.5, so
+that is the comparison model. These are both builds' saved tokens at one
+model's prices, with every cache write at the five-minute rate, per 1,000
+changed lines:
 
 | Prices of | 258-1's reading passes | The rebuild's reading and tests passes | Rebuild against 258-1 |
 | --- | --- | --- | --- |
-| Fable 5.2 | $1.88 | $2.19 | 16% more |
-| Opus 5.5 | $1.12 | $1.25 | 11% more |
+| Opus 5.5 (judged) | $1.12 | $1.25 | 11% more |
+| Fable 5.2, 258-1's own model | $1.88 | $2.19 | 16% more |
 
-This is a guide, not a measurement. Another model would use a different number
-of tokens for the same work, and each side is one build. The figures do not
-show that the new briefs save money, and they do not show what the briefs
-would cost on 258-1's model.
+As they ran, the rebuild's passes cost $1.23, 35% less than 258-1's $1.88. That
+is not a measure of the new briefs, because the models differ: 258-1's reading
+passes ran on Fable 5.2, and the rebuild's on Opus 5.5, with its tests passes on
+Sonnet 5.5. The cache differs too: the rebuild wrote to the one-hour cache,
+which costs more than the five-minute one that 258-1's passes used.
+
+Each side is one build, and the tokens are repriced, not measured again. The
+figures do not show that the new briefs save money, and they do not show what
+the briefs would cost on 258-1's model.
 
 Turns per pass halved, from 59.3 to 29.5, but the rebuild ran six passes
 instead of three. The total hardly changed: 177 turns against 178.
