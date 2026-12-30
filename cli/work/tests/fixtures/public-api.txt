@@ -1,4 +1,157 @@
 pub mod work
+pub mod work::checklists
+pub enum work::checklists::ChecklistRefusal
+pub work::checklists::ChecklistRefusal::AlreadyHeld
+pub work::checklists::ChecklistRefusal::AlreadyHeld::items: alloc::vec::Vec<work::checklists::HeldItem>
+pub work::checklists::ChecklistRefusal::Ambiguous
+pub work::checklists::ChecklistRefusal::Ambiguous::candidates: alloc::vec::Vec<work::checklists::NumberedItem>
+pub work::checklists::ChecklistRefusal::Ambiguous::matching: alloc::string::String
+pub work::checklists::ChecklistRefusal::Changed
+pub work::checklists::ChecklistRefusal::Changed::now: core::option::Option<work::checklists::NumberedItem>
+pub work::checklists::ChecklistRefusal::Changed::previewed: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::Misplaced
+pub work::checklists::ChecklistRefusal::Misplaced::item: core::option::Option<work::checklists::PlacedItem>
+pub work::checklists::ChecklistRefusal::Misplaced::work_item: work::checklists::WorkItemRole
+pub work::checklists::ChecklistRefusal::MovedAndMarked
+pub work::checklists::ChecklistRefusal::MovedAndMarked::item: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::MovedWithSameText
+pub work::checklists::ChecklistRefusal::MovedWithSameText::first: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::MovedWithSameText::second: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::NoBox
+pub work::checklists::ChecklistRefusal::NoBox::item: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::NotAtItsNumber
+pub work::checklists::ChecklistRefusal::NotAtItsNumber::candidates: alloc::vec::Vec<work::checklists::NumberedItem>
+pub work::checklists::ChecklistRefusal::NotAtItsNumber::previewed: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::NotFound
+pub work::checklists::ChecklistRefusal::NotFound::reference: work::checklists::ItemReference
+pub work::checklists::ChecklistRefusal::SectionMissing
+pub work::checklists::ChecklistRefusal::SectionMissing::work_item: work::checklists::WorkItemRole
+pub work::checklists::ChecklistRefusal::TickedAndUnticked
+pub work::checklists::ChecklistRefusal::TickedAndUnticked::item: work::checklists::NumberedItem
+impl core::clone::Clone for work::checklists::ChecklistRefusal
+pub fn work::checklists::ChecklistRefusal::clone(&self) -> work::checklists::ChecklistRefusal
+impl core::cmp::Eq for work::checklists::ChecklistRefusal
+impl core::cmp::PartialEq for work::checklists::ChecklistRefusal
+pub fn work::checklists::ChecklistRefusal::eq(&self, other: &work::checklists::ChecklistRefusal) -> bool
+impl core::fmt::Debug for work::checklists::ChecklistRefusal
+pub fn work::checklists::ChecklistRefusal::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::ChecklistRefusal
+pub enum work::checklists::ItemReference
+pub work::checklists::ItemReference::Matching(alloc::string::String)
+pub work::checklists::ItemReference::Number(usize)
+pub work::checklists::ItemReference::Previewed
+pub work::checklists::ItemReference::Previewed::number: usize
+pub work::checklists::ItemReference::Previewed::state: core::option::Option<corpus::checklists::BoxState>
+pub work::checklists::ItemReference::Previewed::text: alloc::string::String
+impl core::clone::Clone for work::checklists::ItemReference
+pub fn work::checklists::ItemReference::clone(&self) -> work::checklists::ItemReference
+impl core::cmp::Eq for work::checklists::ItemReference
+impl core::cmp::PartialEq for work::checklists::ItemReference
+pub fn work::checklists::ItemReference::eq(&self, other: &work::checklists::ItemReference) -> bool
+impl core::fmt::Debug for work::checklists::ItemReference
+pub fn work::checklists::ItemReference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::ItemReference
+pub enum work::checklists::WorkItemRole
+pub work::checklists::WorkItemRole::FollowUp
+pub work::checklists::WorkItemRole::Source
+impl core::clone::Clone for work::checklists::WorkItemRole
+pub fn work::checklists::WorkItemRole::clone(&self) -> work::checklists::WorkItemRole
+impl core::cmp::Eq for work::checklists::WorkItemRole
+impl core::cmp::PartialEq for work::checklists::WorkItemRole
+pub fn work::checklists::WorkItemRole::eq(&self, other: &work::checklists::WorkItemRole) -> bool
+impl core::fmt::Debug for work::checklists::WorkItemRole
+pub fn work::checklists::WorkItemRole::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::checklists::WorkItemRole
+impl core::marker::StructuralPartialEq for work::checklists::WorkItemRole
+pub struct work::checklists::BoxChanges
+pub work::checklists::BoxChanges::ticks: alloc::vec::Vec<work::checklists::ItemReference>
+pub work::checklists::BoxChanges::unticks: alloc::vec::Vec<work::checklists::ItemReference>
+impl core::clone::Clone for work::checklists::BoxChanges
+pub fn work::checklists::BoxChanges::clone(&self) -> work::checklists::BoxChanges
+impl core::cmp::Eq for work::checklists::BoxChanges
+impl core::cmp::PartialEq for work::checklists::BoxChanges
+pub fn work::checklists::BoxChanges::eq(&self, other: &work::checklists::BoxChanges) -> bool
+impl core::default::Default for work::checklists::BoxChanges
+pub fn work::checklists::BoxChanges::default() -> work::checklists::BoxChanges
+impl core::fmt::Debug for work::checklists::BoxChanges
+pub fn work::checklists::BoxChanges::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::BoxChanges
+pub struct work::checklists::Checklist
+pub work::checklists::Checklist::items: alloc::vec::Vec<corpus::checklists::ChecklistItem>
+pub work::checklists::Checklist::span: core::ops::range::Range<usize>
+impl work::checklists::Checklist
+pub fn work::checklists::Checklist::numbered(&self) -> alloc::vec::Vec<work::checklists::NumberedItem>
+impl core::clone::Clone for work::checklists::Checklist
+pub fn work::checklists::Checklist::clone(&self) -> work::checklists::Checklist
+impl core::cmp::Eq for work::checklists::Checklist
+impl core::cmp::PartialEq for work::checklists::Checklist
+pub fn work::checklists::Checklist::eq(&self, other: &work::checklists::Checklist) -> bool
+impl core::fmt::Debug for work::checklists::Checklist
+pub fn work::checklists::Checklist::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::Checklist
+pub struct work::checklists::HeldItem
+pub work::checklists::HeldItem::held: work::checklists::NumberedItem
+pub work::checklists::HeldItem::is_same: bool
+pub work::checklists::HeldItem::moved: work::checklists::NumberedItem
+impl core::clone::Clone for work::checklists::HeldItem
+pub fn work::checklists::HeldItem::clone(&self) -> work::checklists::HeldItem
+impl core::cmp::Eq for work::checklists::HeldItem
+impl core::cmp::PartialEq for work::checklists::HeldItem
+pub fn work::checklists::HeldItem::eq(&self, other: &work::checklists::HeldItem) -> bool
+impl core::fmt::Debug for work::checklists::HeldItem
+pub fn work::checklists::HeldItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::HeldItem
+pub struct work::checklists::MoveRequest
+pub work::checklists::MoveRequest::changes: work::checklists::BoxChanges
+pub work::checklists::MoveRequest::moves: alloc::vec::Vec<work::checklists::ItemReference>
+impl core::clone::Clone for work::checklists::MoveRequest
+pub fn work::checklists::MoveRequest::clone(&self) -> work::checklists::MoveRequest
+impl core::cmp::Eq for work::checklists::MoveRequest
+impl core::cmp::PartialEq for work::checklists::MoveRequest
+pub fn work::checklists::MoveRequest::eq(&self, other: &work::checklists::MoveRequest) -> bool
+impl core::default::Default for work::checklists::MoveRequest
+pub fn work::checklists::MoveRequest::default() -> work::checklists::MoveRequest
+impl core::fmt::Debug for work::checklists::MoveRequest
+pub fn work::checklists::MoveRequest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::MoveRequest
+pub struct work::checklists::NumberedItem
+pub work::checklists::NumberedItem::number: usize
+pub work::checklists::NumberedItem::state: core::option::Option<corpus::checklists::BoxState>
+pub work::checklists::NumberedItem::text: alloc::string::String
+impl core::clone::Clone for work::checklists::NumberedItem
+pub fn work::checklists::NumberedItem::clone(&self) -> work::checklists::NumberedItem
+impl core::cmp::Eq for work::checklists::NumberedItem
+impl core::cmp::PartialEq for work::checklists::NumberedItem
+pub fn work::checklists::NumberedItem::eq(&self, other: &work::checklists::NumberedItem) -> bool
+impl core::fmt::Debug for work::checklists::NumberedItem
+pub fn work::checklists::NumberedItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::NumberedItem
+pub struct work::checklists::PlacedItem
+pub work::checklists::PlacedItem::item: work::checklists::NumberedItem
+pub work::checklists::PlacedItem::work_item: work::checklists::WorkItemRole
+impl core::clone::Clone for work::checklists::PlacedItem
+pub fn work::checklists::PlacedItem::clone(&self) -> work::checklists::PlacedItem
+impl core::cmp::Eq for work::checklists::PlacedItem
+impl core::cmp::PartialEq for work::checklists::PlacedItem
+pub fn work::checklists::PlacedItem::eq(&self, other: &work::checklists::PlacedItem) -> bool
+impl core::fmt::Debug for work::checklists::PlacedItem
+pub fn work::checklists::PlacedItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::PlacedItem
+pub struct work::checklists::WorkItemDocuments
+pub work::checklists::WorkItemDocuments::follow_up: alloc::string::String
+pub work::checklists::WorkItemDocuments::source: alloc::string::String
+impl core::clone::Clone for work::checklists::WorkItemDocuments
+pub fn work::checklists::WorkItemDocuments::clone(&self) -> work::checklists::WorkItemDocuments
+impl core::cmp::Eq for work::checklists::WorkItemDocuments
+impl core::cmp::PartialEq for work::checklists::WorkItemDocuments
+pub fn work::checklists::WorkItemDocuments::eq(&self, other: &work::checklists::WorkItemDocuments) -> bool
+impl core::fmt::Debug for work::checklists::WorkItemDocuments
+pub fn work::checklists::WorkItemDocuments::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::WorkItemDocuments
+pub trait work::checklists::ChecklistReader
+pub fn work::checklists::ChecklistReader::read(&self, document: &str) -> core::option::Option<work::checklists::Checklist>
+pub fn work::checklists::change_checklists(document: &str, request: &work::checklists::BoxChanges, reader: &dyn work::checklists::ChecklistReader) -> core::result::Result<alloc::string::String, work::checklists::ChecklistRefusal>
+pub fn work::checklists::move_items(before: &work::checklists::WorkItemDocuments, request: &work::checklists::MoveRequest, reader: &dyn work::checklists::ChecklistReader) -> core::result::Result<work::checklists::WorkItemDocuments, work::checklists::ChecklistRefusal>
 pub mod work::convergence
 pub struct work::convergence::OffPatternItem
 pub work::convergence::OffPatternItem::id: alloc::string::String
