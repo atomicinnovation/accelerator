@@ -1,8 +1,21 @@
 import pytest
 
-from tests.unit.tasks.manifest_comments import names_the_check_behind_a_pin
+from tests.unit.tasks.manifest_comments import (
+    comment_above,
+    names_the_check_behind_a_pin,
+)
 
-DECLARED_TASKS = {"lint:build-system:check"}
+DECLARED_TASKS = {
+    "lint:build-system:check",
+    "test:unit:tasks",
+    "deps:install:python",
+    "lint:build-system:fix",
+}
+
+
+def test_a_line_that_is_not_there_is_named():
+    with pytest.raises(AssertionError, match="no line starts with '\"ruff=='"):
+        comment_above('# A reason.\n"ruff == 0.15.16",', '"ruff==')
 
 
 @pytest.fixture
@@ -21,8 +34,9 @@ def repository(tmp_path):
         "Exact pin: tests/unit/test_golden.py: compared byte for byte.",
         "Exact pin: tests/unit/test_golden.py:\ncompared byte\nfor byte.",
         "Exact pin: lint:build-system:check: runs every rule.",
+        "Exact pin: test:unit:tasks: compares output.",
     ],
-    ids=["test-file", "wrapped", "task-with-colons"],
+    ids=["test-file", "wrapped", "check-task", "test-task"],
 )
 def test_a_comment_naming_a_check_and_a_reason_is_accepted(repository, comment):
     assert names_the_check_behind_a_pin(comment, repository, DECLARED_TASKS)
@@ -40,6 +54,8 @@ def test_a_comment_naming_a_check_and_a_reason_is_accepted(repository, comment):
         "Exact pin: test_outside.py: compared byte for byte.",
         "Exact pin: tests/../test_outside.py: compared byte for byte.",
         "Exact pin: lint:unknown:check: runs every rule.",
+        "Exact pin: deps:install:python: must not move.",
+        "Exact pin: lint:build-system:fix: must not move.",
         "Stubs.\nExact pin: lint:build-system:check: runs every rule.",
     ],
     ids=[
@@ -52,6 +68,8 @@ def test_a_comment_naming_a_check_and_a_reason_is_accepted(repository, comment):
         "outside-the-tests",
         "outside-by-traversal",
         "unknown-task",
+        "install-task",
+        "fix-task",
         "other-text-first",
     ],
 )

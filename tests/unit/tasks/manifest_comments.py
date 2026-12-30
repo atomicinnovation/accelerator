@@ -11,10 +11,15 @@ def comment_above(text: str, needle: str) -> str:
     """The contiguous run of `#` lines immediately above the line matching."""
     lines = text.splitlines()
     index = next(
-        position
-        for position, line in enumerate(lines)
-        if line.strip().startswith(needle)
+        (
+            position
+            for position, line in enumerate(lines)
+            if line.strip().startswith(needle)
+        ),
+        None,
     )
+    if index is None:
+        raise AssertionError(f"no line starts with {needle!r}")
     comment = []
     cursor = index - 1
     while cursor >= 0 and lines[cursor].lstrip().startswith("#"):
@@ -30,7 +35,13 @@ def names_the_check_behind_a_pin(
     if pin is None:
         return False
     check = pin["check"]
-    return check in declared_tasks or _is_a_test_file(check, repository)
+    return (
+        check in declared_tasks and _is_a_checking_task(check)
+    ) or _is_a_test_file(check, repository)
+
+
+def _is_a_checking_task(name: str) -> bool:
+    return name.endswith(":check") or name.startswith("test:")
 
 
 def _is_a_test_file(check: str, repository: Path) -> bool:
