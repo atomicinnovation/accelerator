@@ -1350,3 +1350,87 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/unit/tasks/mise_checksum_rules.py` — `if platform is None:`
 - **Pinned by**:
   `tests/unit/tasks/test_mise_checksum_rules.py::test_a_runner_of_an_unknown_platform_is_found`
+
+### D10: Leave the pinned checksums that no job uses uncompared
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - compare the whole map in each workflow file with the table
+  - keep only the Linux on x64 value in `runtime-pin-guard.yml`
+- **Why**: this settles Q1 of `release-tools-questions.md` with option A. The
+  one job of `runtime-pin-guard.yml` runs on Linux on x64, so three of its four
+  values are never used. A stale one cannot make a check pass or go missing: if
+  a job started to use it, the test would name it and the step would stop.
+- **Cost**: an upgrade of mise can leave those three values behind, and nothing
+  fails. The README says so.
+- **Enforced at**: `tests/unit/tasks/mise_checksum_rules.py` — `for label in labels[job.id]:`
+- **Pinned by**: none
+
+### D11: Install the release jobs' tools fresh, and accept only the boolean `false`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - give the release jobs a tools cache under a name of their own
+  - accept the text `'false'` too, as `is_switched_off` does
+- **Why**: a name is no barrier to a package that deliberately writes to the
+  cache, and `mise.lock` does not check what a cache restores.
+- **Cost**: each release run needs the tools' download servers.
+- **Enforced at**: `tests/unit/tasks/release_cache_rules.py` — `elif step.inputs["cache"] is not False:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_workflows.py::test_the_release_jobs_restore_no_cache_but_their_own_cargo_cache`
+  - `tests/unit/tasks/test_release_cache_rules.py::test_a_cache_input_other_than_the_boolean_false_is_found`
+
+### D12: List the actions and inputs a release job may use
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - refuse only the actions that are known to restore a cache
+  - share the list of six actions in `release_fidelity.py`
+- **Why**: a list of known caches misses the one that nobody has thought of.
+  The list in `release_fidelity.py` answers another question: whether an action
+  sets a build variable. `mise_toml` or `tool_versions` would switch off the
+  locked install, and with it the checksum of `minisign`.
+- **Cost**: whoever adds an action or an input to a release job must check it
+  and extend a list.
+- **Enforced at**:
+  - `tests/unit/tasks/release_cache_rules.py` — `and step.action not in ACTIONS_THAT_RESTORE_NO_UNLISTED_CACHE`
+  - `tests/unit/tasks/release_cache_rules.py` — `for name in sorted(step.inputs.keys() - RELEASE_MISE_INPUTS):`
+  - `tests/unit/tasks/release_cache_rules.py` — `for name in sorted(step.inputs.keys() - RELEASE_RUST_CACHE_INPUTS):`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_cache_rules.py::test_an_unlisted_action_in_a_release_job_is_found`
+  - `tests/unit/tasks/test_release_cache_rules.py::test_a_mise_input_that_switches_off_the_locked_install_is_found`
+  - `tests/unit/tasks/test_release_cache_rules.py::test_another_cargo_cache_input_in_a_release_job_is_found`
+
+### D13: Keep the release jobs' cargo cache names apart in every workflow file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check only the release jobs' own steps
+- **Why**: the release jobs still restore a cargo cache. Another job could take
+  its name by accident, through an input, a saved key or an equal job id.
+- **Cost**: a saved key may not start with an expression, even a harmless one.
+- **Enforced at**:
+  - `tests/unit/tasks/release_cache_rules.py` — `if is_release_job and file_name != RELEASE_WORKFLOW:`
+  - `tests/unit/tasks/release_cache_rules.py` — `if key.startswith((RUST_CACHE_NAME, EXPRESSION)):`
+  - `tests/unit/tasks/release_cache_rules.py` — `yield from _borrowed_cargo_name_findings(step)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_cache_rules.py::test_a_release_job_id_in_another_workflow_is_found`
+  - `tests/unit/tasks/test_release_cache_rules.py::test_a_saved_key_that_can_name_a_cargo_cache_is_found`
+  - `tests/unit/tasks/test_release_cache_rules.py::test_another_job_that_could_borrow_a_release_cargo_name_is_found`
+
+### D14: Compare action names without regard to case in the rules for all jobs
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare the exact text, as the list for a release job does
+- **Why**: GitHub ignores case, so `swatinem/rust-cache` runs the same action.
+  In a release job another case is already refused, because it is not on the
+  list.
+- **Cost**: the two kinds of rule compare names in two ways.
+- **Enforced at**: `tests/unit/tasks/workflow_model.py` — `return (step.action or "").casefold() == action.casefold()`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_cache_rules.py::test_a_borrowed_name_is_found_when_the_action_is_in_another_case`
+  - `tests/unit/tasks/test_mise_checksum_rules.py::test_an_action_name_in_another_case_is_checked_too`

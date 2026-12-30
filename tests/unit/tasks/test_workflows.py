@@ -46,6 +46,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_reached_by,
     tasks_run_by,
 )
+from tests.unit.tasks.release_cache_rules import release_cache_findings
 from tests.unit.tasks.workflow_copies import repository_workflows
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION_USES_PREFIX,
@@ -754,6 +755,10 @@ def test_every_mise_action_installs_the_mise_floor(workflow_path):
 
 def test_every_mise_action_checks_mise_against_its_release_checksum():
     assert mise_checksum_findings(repository_workflows()) == []
+
+
+def test_the_release_jobs_restore_no_cache_but_their_own_cargo_cache():
+    assert release_cache_findings(repository_workflows()) == []
 
 
 def test_the_lock_holds_a_checksum_of_minisign_for_every_platform():

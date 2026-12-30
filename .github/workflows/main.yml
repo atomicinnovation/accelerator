@@ -1260,7 +1260,7 @@ jobs:
             runner.os, runner.arch)]
             || 'no-checksum-is-pinned-for-this-runner' }}
           install: true
-          cache: true
+          cache: false
           experimental: true
 
       - name: Withdraw mise's copy of the job token
@@ -1455,7 +1455,7 @@ jobs:
             runner.os, runner.arch)]
             || 'no-checksum-is-pinned-for-this-runner' }}
           install: true
-          cache: true
+          cache: false
           experimental: true
 
       - name: Withdraw mise's copy of the job token
