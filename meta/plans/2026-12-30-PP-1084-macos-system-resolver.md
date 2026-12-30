@@ -740,13 +740,15 @@ The resolver, in `system_resolver.rs`, on every target:
 18. `a_failed_lookup_is_logged_with_its_cause`: a thread-local subscriber
 
 The binding, in `daemon.rs`, macOS only. Tests 19 to 21 measure from another
-thread, so that a hang fails the test:
+thread, so that a hang fails the test. They allow 5 s. That tolerates a busy
+runner, and stays clearly below 8 s, when a lookup gives up anyway: noticing a
+lost daemon only then would be no use.
 
 19. `a_false_wake_up_does_not_block`: start a query for an unregistered `.local`
     name and call `read_answers` directly, with nothing to read. It returns
-    within 1 s. Red without the `poll`.
+    within 5 s. Red without the `poll`.
 20. `a_daemon_that_goes_away_fails_the_lookup_at_once`: call `libc::shutdown` on
-    a waiting query's descriptor. `gather` fails within 1 s, with a bound far
+    a waiting query's descriptor. `gather` fails within 5 s, with a bound far
     longer. Red without the stop at the first read error.
 21. `answers_read_before_a_failure_are_delivered_first`, by putting both in the
     inbox. The failure follows without another wake-up.

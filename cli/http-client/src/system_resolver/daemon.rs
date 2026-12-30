@@ -395,7 +395,7 @@ mod tests {
 
     const SERVICE_NOT_RUNNING: i32 = -65563;
     const BAD_PARAMETER: i32 = -65540;
-    const PROMPTLY: Duration = Duration::from_secs(10);
+    const PROMPTLY: Duration = Duration::from_secs(5);
     const UNDEFINED: *const libc::sockaddr = ptr::without_provenance(1);
 
     fn unregistered_host() -> CString {
