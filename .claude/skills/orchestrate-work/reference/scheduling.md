@@ -198,6 +198,74 @@ wait for the tracker holds an item. Its other waits begin after that step. An
 item with no next step becomes `done`. None of this is done to an item whose
 step still runs.
 
+## Deferring an item
+
+Only the user defers. Put an item to them when it reports `needs-user`, or
+`failed` twice: they answer it or defer it. A `blocked` item is reported at
+once, and becomes a choice between waiting and deferring as "Long external
+waits" says. Until then the run is not finished.
+
+Whenever you put a question of your own about an item to the user, set the
+item's `needs_user` and `questions`, and unset `needs_user` on the answer. After
+a compaction they are the only sign that you asked.
+
+1. If other items depend on it, name them in the same decision, with those
+   stacked on it, directly or through another item. The user defers them too, or
+   says how to re-plan them. A dependent left as it is would be prepared and
+   then held at `W5` for good.
+2. Append a journal entry that names the item, the user's words deferring it,
+   the reason, what is left open, what they decided about each dependent, and
+   where the item's file is: its workspace, or a `split-off/` folder in the run
+   directory. Whatever holds the only copy of the file is kept.
+3. Hold each item to defer: `run_state.py set <run dir> items/<key>/on_hold
+   deferral`. Hold each item that stays and is stacked on one, directly or
+   through another, with the reason `unstacking`.
+4. Stop the watch of a held item, if one runs: it could still merge the pull
+   request. Let a running step of a held item return. For an item to defer, do
+   not act on the result: name any open question in a journal entry. If its pull
+   request has merged after all, it is landed, not deferred. Set its `next` to
+   `W13` (or `W14`) and then its status to `landed`, say so in a new journal
+   entry, unset its `on_hold` and those with the reason `unstacking`, and stop
+   here. If dependents were to be deferred with it, ask whether that still
+   stands, and keep their hold until the user answers.
+5. Record the deferral with `run_state.py set <run dir> items/<key>/status
+   deferred`, and unset `needs_user`. Leave the wait, the workspace and any open
+   pull request as they are.
+6. Re-plan each dependent that stays with `run_state.py set <run dir>
+   items/<key>/depends_on '<json>'`, then unstack the held ones (below).
+7. Unset the deferred item's `on_hold`. An interruption before this repeats the
+   steps from step 4, which does no harm.
+
+**On a `held` line**, go on at step 4, unless an agent is at work on an item of
+this deferral, or one waits for the user (its `needs_user` is set). A question
+that a step of an item to defer raised does not count: the deferral answers it.
+
+**Unstacking.** The branches of the held items that stay hold the deferred
+commits. Take them one at a time, from the lowest up:
+
+1. Dispatch "Unstacking an item" (`briefs.md`), and record the agent in
+   `items/<key>/agent`. An item with no workspace yet has nothing to move, and
+   needs no agent. If the commits cannot be separated, the user decides again.
+2. If its `stacked_on` names the deferred item, unset that field: it is now
+   stacked on nothing. Every other item keeps it.
+3. Unset `approved`, since the user has not seen the new branch. If the user
+   answered one of the item's questions meanwhile, let it continue ("Letting an
+   item continue"): its next step reads the answers file.
+4. Unset `on_hold` last.
+
+**An item whose change has merged is never deferred.** If its `W13` or `W14`
+fails, is blocked or needs the user, and the user leaves it there, set its
+`next` to `null` and its status back to `landed`, and unset `needs_user`.
+
+**If the user takes a deferred item back**, journal it and let it continue
+("Letting an item continue"). The stacking rules see to a base that has merged
+since.
+
+An item that the user agrees to and defers in the same answer is journalled as
+both. Record a split-off one with `on_hold` already set to `deferral`, and go on
+at step 4. Let one that is still to be created run its `W1`, and `W1.1` if it
+has a draft ID, before you hold it.
+
 ## New work found on the way
 
 When a step proposes an item outside its own item's scope, put it to the user,

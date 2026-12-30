@@ -179,6 +179,18 @@ def test_an_agreed_item_is_recorded_as_added():
     )
 
 
+def test_the_deferral_names_the_command_that_records_it():
+    assert "items/<key>/status deferred" in passage(
+        SCHEDULING, "## Deferring an item", NEXT_HEADING
+    )
+
+
+def test_the_coordinator_knows_the_line_for_an_item_on_hold():
+    assert "`held <key> <reason>`" in passage(
+        COORDINATOR, "## 3. The tick loop", NEXT_HEADING
+    )
+
+
 def test_the_questions_file_entry_leaves_the_protocol_to_its_definition():
     entry = passage(GLOSSARY, "- **Questions file**", NEXT_GLOSSARY_ENTRY)
 

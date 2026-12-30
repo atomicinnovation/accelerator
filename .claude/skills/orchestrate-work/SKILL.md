@@ -140,6 +140,8 @@ One tick:
      agreed order, with dependencies respected;
    - `watch <key>` — the item's pull request is ready for its watch
      (`L7`), which you run yourself (section 5);
+   - `held <key> <reason>` — an item held for a deferral: go on with it
+     ("Deferring an item", `scheduling.md`);
    - `due <wait>` — a wait whose time has come;
    - `check <wait>` — a wait whose condition needs checking;
    - `journal-rollover` — the journal PR is due to merge and be replaced;
@@ -227,7 +229,7 @@ When a result block arrives:
 | `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, by the decision protocol, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. |
-| `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol. |
+| `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol, to answer it or defer it. |
 
 At level 5 every `done` but `W14`'s is a checkpoint. At level 3 and above,
 the plan review (`W8`) and the step before the watch are checkpoints.

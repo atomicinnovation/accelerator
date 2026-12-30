@@ -13,8 +13,8 @@ Run state: write only items/<key>/… with run_state.py, and append to the
 events log. Never change settings/ or any other part of the state file.
 ```
 
-Every step brief, and "Preparing a decision", also carries the decision
-protocol, because the subagent does not see the glossary's:
+Every step brief, "Preparing a decision" and "Unstacking an item" also carry the
+decision protocol, because the subagent does not see the glossary's:
 
 ```
 Putting a decision to the user: never use a discrete-option prompt tool. Give
@@ -182,6 +182,40 @@ section or step report the decision is about>.
 Template: <abs path of advance-work-item/templates/questions.md>
 Write to: <run dir>/items/<key>/questions/<decision>.md
 <the decision protocol, as above>
+```
+
+## Unstacking an item
+
+For an item that stays in the run while an item below it is deferred.
+
+```
+Move one item's branch off the commits of a deferred item. Do not change the
+run state: the coordinator does.
+
+Run directory: <abs path>
+Item: <key>   Work item: <work_item>
+Item workspace: <abs path>   Branch: <name, or none yet>
+Pull request: <n or none>
+Deferred item: <work_item>   Its branch: <name>
+New base: <the default branch | the new branch of the item below>
+Commit and PR attribution: <the user's rule>
+Hard limits: <the list>
+<the decision protocol, as above>
+
+An earlier attempt may have been interrupted: inspect the branch first, and do
+only what is left.
+1. Fetch. Move the item's own commits, and no others, onto the latest new base.
+2. Check that the branch holds no commit of the deferred item, and no old copy
+   of a commit of the item below.
+3. If there is a pull request, retarget it to the new base with the host's CLI.
+4. Run the project's checks as CLAUDE.md says.
+5. If the branch was pushed before, push it by name.
+6. If there is a pull request, run /describe-pr <n>; never write its description
+   by hand.
+Write what you did to <run dir>/items/<key>/steps/unstacking.md.
+If the commits cannot be separated with certainty, change nothing on the host.
+Write the question to <run dir>/items/<key>/questions/unstacking.md, from <abs
+path of advance-work-item/templates/questions.md>, and return needs-user.
 ```
 
 ## Resuming after an interruption

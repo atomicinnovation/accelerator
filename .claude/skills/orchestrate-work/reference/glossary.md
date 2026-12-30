@@ -125,7 +125,8 @@ written; do not coin a synonym.
   the items that depend on it.
 - **Closed for this run** — an item that is settled or deferred.
 - **Deferral** — the user's explicit decision, recorded in the decision
-  journal, to leave an item to a future run. Never the coordinator's own.
+  journal, to leave an item to a future run. Never the coordinator's own. See
+  "Deferring an item" in `scheduling.md`.
 - **On hold** — an item whose record holds a reason in `items/<key>/on_hold`.
   The coordinator sets it while it defers or unstacks the item. The tick
   neither dispatches nor watches a held item, whatever its status, so a step

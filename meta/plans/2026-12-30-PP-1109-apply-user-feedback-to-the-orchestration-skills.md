@@ -1874,3 +1874,55 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `.claude/skills/advance-work-item/SKILL.md` — `never `needs_user`, which a later step would overwrite. The step's outcome and`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — ``items/<key>/proposals/<step>` only when the answer is in the journal and an`
+
+### D30: Leave the deferral's own rule in the scheduling reference
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: say in the coordinator's tick list when to do nothing on a
+  `held` line
+- **Why**: the coordinator loads that list at every tick, and the condition
+  matters only while a deferral is under way.
+- **Cost**: the coordinator opens the reference at a `held` line.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — `- `held <key> <reason>` — an item held for a deferral: go on with it`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `**On a `held` line**, go on at step 4, unless an agent is at work on an item of`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_knows_the_line_for_an_item_on_hold`
+
+### D31: Let neither a wait nor a watch hold a deferral up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: do nothing on a `held` line while a wait for the item stands
+  or its watch runs, as the plan's wording would
+- **Why**: a deferred item keeps its external wait, so an interrupted deferral
+  of a waiting follow-up would never go on; and a watch that survives a
+  compaction has to be stopped, not waited for.
+- **Cost**: a deferral that adds a wait or a watch of its own must except it by
+  name.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `this deferral, or one waits for the user (its `needs_user` is set). A question`
+
+### D32: Defer in repeatable steps behind a hold
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: set `deferred` as soon as the user says so
+- **Why**: a running step or a watch would still overwrite the status or merge
+  the pull request, and an interruption would leave dependents on a base that
+  never lands.
+- **Cost**: a deferral takes several writes, and the item stays open until the
+  running step has returned.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Hold each item to defer: `run_state.py set <run dir> items/<key>/on_hold`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `7. Unset the deferred item's `on_hold`. An interruption before this repeats the`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_deferral_names_the_command_that_records_it`
+
+### D33: Give a merged item that cannot be cleaned up no next step
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the user defer it like any other item
+- **Why**: its change is on the default branch, so its dependents may go on; a
+  deferral would hold them.
+- **Cost**: such an item stays `landed`, and its workspace may stay behind.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `**An item whose change has merged is never deferred.** If its `W13` or `W14``
