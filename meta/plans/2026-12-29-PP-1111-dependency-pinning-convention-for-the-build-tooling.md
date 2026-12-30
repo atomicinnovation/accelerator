@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1111-dependency-pinning-conventi
 tags: ["build-system", "dependencies", "uv", "dependabot"]
 revision: "dc313b152ed27010d490289e89e93ec0a7851b7d"
 repository: "accelerator"
-last_updated: "2026-12-30T10:29:35+00:00"
+last_updated: "2026-12-30T10:52:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -816,7 +816,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D3: Freeze every `uv run` under `tasks/` and scan the source for it
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D13
 - **Alternatives**: make `deps:install:python` depend on the drift check,
   with no source edits
 - **Why**: a lane's unflagged `uv run` re-locks a drifted tree, and lanes
@@ -882,7 +882,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D8: Accept an exact pin only when its comment names an existing check
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D14
 - **Alternatives**: accept a pin that cites a security review alone
 - **Why**: a named check can be looked up, so a pin whose reason has gone
   fails the test. No pin rests on a security review alone today.
@@ -935,7 +935,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D12: Let an ignore entry name only versions of one package
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D15
 - **Alternatives**: accept any entry Dependabot accepts, including a
   wildcard name or a whole kind of update
 - **Why**: an entry is there to keep one bad release out. A broader one would
@@ -943,3 +943,81 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: holding a package below its next major needs a change to the test.
 - **Enforced at**: `tests/unit/tasks/test_dependabot_config.py` — `ignored.keys() == {"dependency-name", "versions"}`
 - **Pinned by**: `tests/unit/tasks/test_dependabot_config.py::test_a_broader_ignore_is_refused`
+
+### D13: Freeze every `uv run` and `uv sync` the repository runs
+
+- **Decided in**: response to PR #387's review
+- **Status**: active
+- **Supersedes**: D3
+- **Alternatives**: keep scanning only `uv run`, only under `tasks/`
+- **Why**: a test ran an unfrozen `uv run` from an argument list in the
+  repository root and re-locked a drifted tree. The install just before the
+  drift check is a `uv sync`, and nothing held its `--frozen` in place. The
+  scan now reads `tasks/`, `tests/`, `mise.toml` and the workflows, and sees
+  argument lists.
+- **Cost**: after editing `pyproject.toml`, a contributor still runs `uv lock`
+  by hand. The scan matches text, so docstrings follow the rule too, and a
+  command put together from variables escapes it.
+- **Enforced at**: `tests/unit/tasks/test_frozen_uv_runs.py` — `UNFROZEN_UV_COMMAND = re.compile(`
+- **Pinned by**: `tests/unit/tasks/test_frozen_uv_runs.py::test_nothing_runs_uv_without_freezing_the_lock`
+
+### D14: Accept only a checking task or a test file as the check behind a pin
+
+- **Decided in**: response to PR #387's review
+- **Status**: active
+- **Supersedes**: D8
+- **Alternatives**:
+  - accept any `mise` task
+  - accept a pin that cites a security review alone
+- **Why**: an install or fix task notices nothing when a version moves. Tasks
+  that check end in `:check` or start with `test:`.
+- **Cost**: whether the named check depends on the version still rests on
+  review, and the first pin that rests on a security review alone changes the
+  test.
+- **Enforced at**: `tests/unit/tasks/manifest_comments.py` — `name.endswith(":check") or name.startswith("test:")`
+- **Pinned by**: `tests/unit/tasks/test_manifest_comments.py::test_a_comment_without_a_real_check_and_a_reason_is_refused`
+
+### D15: Let an ignore entry name only plain versions of one package
+
+- **Decided in**: response to PR #387's review
+- **Status**: active
+- **Supersedes**: D12
+- **Alternatives**: accept any list of versions, ranges included
+- **Why**: `versions: [">=0"]` covers every version, so it would stop every
+  later update to the package. The entry may hold no setting beyond the
+  six in use and `ignore`, because one such as `allow` narrows the updates just
+  as quietly.
+- **Cost**: each bad version is listed one by one, and a new setting needs a
+  change to the test.
+- **Enforced at**: `tests/unit/tasks/test_dependabot_config.py` — `def _is_one_version(version) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_dependabot_config.py::test_a_broader_ignore_is_refused`
+  - `tests/unit/tasks/test_dependabot_config.py::test_no_other_setting_narrows_or_redirects_the_updates`
+
+### D16: Install an update by instruction, not by a task dependency
+
+- **Decided in**: response to PR #387's review
+- **Status**: active
+- **Alternatives**: make `vendor:verify-upstream-inputs` and the two
+  cross-compile tasks depend on `deps:install:python`
+- **Why**: `assemble-runtime` runs `vendor:verify-upstream-inputs` just before
+  it assembles the runtime archives. The dependency would install the `dev`
+  group in that job, and rule 5 lets a `dev` update merge with less care because
+  it stays away from the release. The maintainer also has to read the `uv.lock`
+  diff before anything is installed.
+- **Cost**: a person who skips the install step tests the old version. The
+  README says so at that step.
+- **Enforced at**: `tasks/README.md` — `Run `mise run deps:install:python`. The commands below do not install`
+
+### D17: Read a pull request's diff even when green CI is enough
+
+- **Decided in**: response to PR #387's review
+- **Status**: active
+- **Alternatives**: require a person's review for every `dev` update
+- **Why**: a merged `dev` package runs on `main`, in jobs whose caches the
+  release jobs restore. The user decided that an in-range `dev` update may merge
+  on green CI, and a person merges every update until PP-1116, so the README
+  tells that person what to look at without changing who may merge.
+- **Cost**: nothing enforces the reading. PP-1116 records the cache route as an
+  open question.
+- **Enforced at**: `tasks/README.md` — `inside the range declared before it. Read its `uv.lock` diff even so: once`
