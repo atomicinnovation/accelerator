@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-29-PP-1095-account-for-baseline-references-dropped-si
 tags: ["build-system", "baseline-coverage", "measurement"]
 revision: "d5d9c5b8047e903cf07b0ab7be3dafaa7148bbf3"
 repository: "accelerator"
-last_updated: "2026-12-30T01:18:43+00:00"
+last_updated: "2026-12-30T02:04:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -721,15 +721,15 @@ file that held the test, and rejected naming it otherwise.
 
 #### Automated Verification:
 
-- [ ] The new tests fail before the code and pass after:
+- [x] The new tests fail before the code and pass after:
       `mise run test:unit:tasks --filter "test_layouts or named_commit_judgement"`
-- [ ] `mise run test:unit:tasks` passes
-- [ ] `mise run build-system:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:tasks` passes
+- [x] `mise run build-system:check` passes
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] `mise run measure:check-coverage` over the committed inventory and
+- [x] `mise run measure:check-coverage` over the committed inventory and
       ledger reports the same outcome as before the change, since every
       record is a pytest record
 
