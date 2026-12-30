@@ -829,3 +829,36 @@ Questions passed back while planning:
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::is given time for its cold starts, up to their bound, on top of its own timeout`
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a wall clock set back during a supervision does not postpone its deadline`
+
+### D13: Leave the limits that PP-1107 left short as they are
+
+- **Decided in**: the rebase onto PP-1107's raised limits (its D23 and D24)
+- **Status**: active
+- **Alternatives**:
+  - add `DAEMON_START_UP_MS` to `withDaemon`'s start-up wait and to
+    `daemon.test.js`'s 5000 ms timeouts
+  - do the same in this plan's own cold-start cases, whose limits leave
+    5000 ms for a start-up and its contention together, where PP-1107's rule
+    asks for 6000 ms
+- **Why**: this plan's two suites make the unit lane's start-up burst bigger,
+  but do not bring these limits near failing. In the pull request's macOS job
+  163069632891, the worst seen, the burst added at most 3.12 s to a start-up.
+  The slowest of `daemon.test.js`'s 5000 ms cases took 2.74 s: its cases run
+  one after another, so only the first two met the burst, and the rest took
+  about 0.4 s. With every daemon's identity handed over late by a temporary
+  delay, removed afterwards, the results were:
+
+  | Suite | 3200 ms late | 4500 ms late |
+  |---|---|---|
+  | `daemon.test.js` | one failure, below | the same one |
+  | `daemon-lifetime.test.js`, `daemon-latest-request-record.test.js` (`withDaemon`) | pass | pass |
+  | `supervised-daemon-cold-start.test.js`, `daemon-test-declaration.test.js` | pass | pass |
+
+  The failure is "Playwright's launch timeout is the acquisition budget left
+  at the launch, plus one second", which passed its 8000 ms timeout. It starts
+  two daemons in turn and the delay held back both. It runs late in its file,
+  after the burst, and took 1.89 s in that job.
+- **Cost**: a start-up slowed by more than about 4.5 s fails these cases.
+  PP-1107's fallback, `--test-concurrency=4` on macOS, applies then.
+- **Enforced at**: none: no limit changes
+- **Pinned by**: none: a limit that is too short fails only under contention
