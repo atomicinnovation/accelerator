@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1112-how-the-pytest-reader-names
 tags: ["ci-timing", "pytest", "build-system", "testing"]
 revision: "165fc5428dd2488980f079bde6a0526d544b4bcd"
 repository: "accelerator"
-last_updated: "2026-12-30T01:16:29+00:00"
+last_updated: "2026-12-30T01:47:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -362,6 +362,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   message.
 - **Cost**: a log that holds a summary line but no progress line names no
   failing test.
+  - 2026-12-30, the coordinator decided to accept a further limit rather than
+    check the name against the summary line, which would bring back the
+    ambiguous signal. In a serial run, a failing test that writes past
+    pytest's capture is named correctly only when what it writes:
+    - starts on a new line; otherwise its first line is read as part of the
+      name;
+    - ends with a newline; otherwise the test is not named, or is misnamed
+      if the output ends in a space;
+    - holds no line shaped like a node ID, `x::y`, or like one of pytest's
+      own outcome lines; otherwise that line is read in the test's place.
+
+    No current test breaks these conditions. Under pytest-xdist the outcome
+    line carries the node ID, so the two are never split.
 - **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` — `def _pytest_failing(lines: Iterable[str]) -> str | None:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAFailingTestWhoseNodeIdHoldsASpacedHyphen::test_is_attributed_by_its_whole_node_id`
 
