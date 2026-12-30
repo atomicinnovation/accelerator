@@ -10,9 +10,9 @@ relates_to: ["work-item:PP-1104", "work-item:PP-1118", "work-item:PP-1123"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/388"
 pr_number: 388
 tags: ["records"]
-revision: "fd43ce4e32b6569fa3c05ee900f7c2668ba3ea92"
+revision: "eee08915bcfc1ce89e5ca49697c3d19c99304f52"
 repository: "accelerator"
-last_updated: "2026-12-30T10:53:01+00:00"
+last_updated: "2026-12-30T13:00:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,15 +56,21 @@ on either. PP-1118's open question on the layout is still to be decided.
   `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
 - [x] `accelerator corpus frontmatter validate` passes for each document added
   or changed
-- [x] `mise run check` exits 0
-- [x] Compared with `main`, `last-sync.json` differs only in the PP-1104,
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
+  of the stack, #390, which holds this PR's commits. Only the stack's PR
+  descriptions changed after that run
+- [x] Compared with #384, `last-sync.json` differs only in the PP-1104,
   PP-1118 and PP-1123 entries
 - [x] A sync preview of each of the three items reports it in sync with Linear
 
 ## Notes for Reviewers
 
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389,
+  #383, #387 and #390 are stacked in this order on #384. This PR sits on #384
+  and holds the commits below it until they merge. #390 is merged with a merge
+  commit, which brings all eight to `main`.
 - The review of PP-1118 keeps the draft ID in its file name, as other reviews
   written before an item's promotion do.
-- The sync record is a single line, so any other PR that syncs an item will
-  conflict with this one. The fix is to take `main`'s copy and add these three
-  entries again.
+- The sync record is a single line, so a PR outside the stack that syncs an item
+  will conflict with this one. Inside the stack the conflicts are settled: each
+  PR keeps the entries from below and adds only its own.
