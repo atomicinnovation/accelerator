@@ -833,7 +833,7 @@ Questions passed back while planning:
 ### D13: Leave the limits that PP-1107 left short as they are
 
 - **Decided in**: the rebase onto PP-1107's raised limits (its D23 and D24)
-- **Status**: active
+- **Status**: superseded by D14
 - **Alternatives**:
   - add `DAEMON_START_UP_MS` to `withDaemon`'s start-up wait and to
     `daemon.test.js`'s 5000 ms timeouts
@@ -860,5 +860,34 @@ Questions passed back while planning:
   after the burst, and took 1.89 s in that job.
 - **Cost**: a start-up slowed by more than about 4.5 s fails these cases.
   PP-1107's fallback, `--test-concurrency=4` on macOS, applies then.
+- **Enforced at**: none: no limit changes
+- **Pinned by**: none: a limit that is too short fails only under contention
+
+### D14: Take PP-1107's raised limits, and leave this plan's own cases as they are
+
+- **Decided in**: the rebase onto `main` once PP-1107 had merged (its D25)
+- **Status**: active
+- **Supersedes**: D13. Its first alternative is now moot: PP-1107 itself
+  raised `withDaemon`'s start-up wait to 6000 ms and the timeouts of
+  `daemon.test.js` to 11300 ms, and the launch-timeout case that failed under
+  D13's delay to 23600 ms. This plan changes none of them. D13's second
+  alternative, this plan's own cases, stays open to the user.
+- **Alternatives**: add `DAEMON_START_UP_MS` to this plan's own cases that
+  leave 5000 ms for a start-up and its contention together, where PP-1107's
+  rule asks for 6000 ms:
+  - in `supervised-daemon-cold-start.test.js`, "a finished cold start keeps
+    extending the deadline through its own command", the same "through the next
+    command", "a cold start that fails keeps extending the deadline once it is
+    answered", and "a cold start that never finishes is found behind another
+    daemon's later command", which starts two daemons in turn on 10000 ms
+  - in `slow-cold-starts.js`, "a cold start slower than its deadline"
+- **Why**: a rebase is not the place to change limits that PP-1107's decision
+  does not name. The cases passed with every start-up 4500 ms late (D13).
+- **Cost**: little room. PP-1107 has since measured one start-up slowed by
+  4.52 s in a macOS job, more than the 3.12 s D13 called the worst seen. With
+  the quiet start-up of about 0.25 s, that leaves these cases about 0.2 s, the
+  same room that led PP-1107 to raise `withDaemon`'s wait. This plan's two
+  suites make the burst bigger still. PP-1107's fallback,
+  `--test-concurrency=4` on macOS, applies if one of them fails.
 - **Enforced at**: none: no limit changes
 - **Pinned by**: none: a limit that is too short fails only under contention
