@@ -3,6 +3,7 @@ import re
 import shutil
 import tarfile
 import time
+import traceback
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
@@ -1130,6 +1131,21 @@ class TestScanningReleaseBinaries:
 
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
+
+    def test_a_marker_refusal_shows_only_the_message_with_the_staged_name(
+        self, cargo, staging, monkeypatch, tmp_path
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(tmp_path, triple, _MARKER)
+
+        with pytest.raises(RuntimeError) as refusal:
+            tb.server_cross_compile(cargo)
+
+        shown = "".join(traceback.format_exception(refusal.value))
+        assert re.findall(r"^RuntimeError: (\S+)", shown, re.MULTILINE) == [
+            f"accelerator-visualiser-{platform}:"
+        ]
 
     def test_the_server_cross_compile_refuses_a_server_with_the_e2e_bypass(
         self, cargo, staging, monkeypatch, tmp_path
