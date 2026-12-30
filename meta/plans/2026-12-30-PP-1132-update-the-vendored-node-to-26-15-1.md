@@ -470,6 +470,13 @@ that, and the runner's image list names `gpg`. To know it earlier, "Prove the
 lane's own build" can also take the exclusion of macOS out of
 `test-integration`. That costs one macOS job, and the coordinator decides it.
 
+**Decided by the coordinator on 2026-12-30**: the proof takes the exclusion out
+of `test-integration`, and of no other job (see D7 in the
+[Decision Log](#decision-log)). So the proof is two temporary commits. The
+second push removes only the first, the script, because the cache rule can be
+seen on macOS only while the job still runs there. The last push removes the
+other.
+
 **On a developer's machine**, with the same script, also:
 
 - a wrong pin fails the lane and names both digests;
@@ -1029,3 +1036,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   `cli/target/design-automation-archives`
 - **Pinned by**:
   `tests/unit/tasks/test_workflows.py::test_the_integration_job_restores_the_runtime_trees_before_the_tests`
+
+### D7: Prove the build on a hosted macOS machine before the merge
+
+- **Decided in**: implementation, by the coordinator, on 2026-12-30
+- **Status**: active; supersedes D1 for pull request 1. D1 still holds for every
+  later change of a pin
+- **Alternatives**:
+  - let two runs on a Mac stand in for the hosted machine, as D1 says
+  - take the exclusion of macOS out for good
+- **Why**: a Mac on a desk does not show whether the hosted machine has `gpg`,
+  the memory and the network that a build needs. New pins reach `main` with pull
+  request 2, and a lane that cannot build there would stop the prerelease.
+- **Cost**: a macOS integration job for each proving push, while hosted macOS
+  machines are scarce. A job that gets no machine is run again, at most three
+  times, which "What We're NOT Doing" otherwise rules out.
+- **Enforced at**: nothing. The commits that prove it are removed before the
+  pull request is ready, and its difference from `main` leaves the exclusion as
+  it is.
