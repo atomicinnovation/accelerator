@@ -14,6 +14,7 @@ import pytest
 from invoke import Context, Result, UnexpectedExit
 
 import tasks.build as tb
+from tasks.attestation import StagedRelease
 from tasks.build import (
     VersionCoherenceError,
     _assert_no_e2e_insecure,
@@ -829,11 +830,6 @@ class TestFixtureSizeFloor:
         overlap = set(tb._CLI_FIXTURE_BINARIES) & set(tb._CLI_RELEASE_BINARIES)
         assert not overlap, f"fixture binaries staged as product: {overlap}"
 
-    def test_no_fixture_binary_carries_the_attested_prefix(self) -> None:
-        # dist/release/accelerator-* is provenance-attested by a glob.
-        for name in tb._CLI_FIXTURE_BINARIES:
-            assert not name.startswith("accelerator-"), name
-
     def test_no_fixture_binary_is_a_release_upload(self) -> None:
         # The direct assertion, not just the constants: published_files()
         # enumerates assets explicitly rather than globbing, so nothing would be
@@ -1213,6 +1209,24 @@ class TestScanningReleaseBinaries:
         tb.cli_cross_compile(cargo)
 
         assert sorted(staged) == sorted(set(staged))
+
+    def test_the_cross_compiles_stage_only_what_the_release_check_allows(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        release = StagedRelease.in_checkout()
+        allowed = {
+            path.name for path in (*release.published, *release.verify_programs)
+        }
+        staged = set()
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.add(asset.name)
+        )
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        assert staged
+        assert staged - allowed == set()
 
     def test_the_server_cross_compile_names_each_server_before_staging_it(
         self, cargo, staging_nothing, monkeypatch
