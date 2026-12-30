@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-q24hs9"
+id: "PP-1134"
+external_id: "PP-1134"
+aliases: ["draft-q24hs9"]
 title: "Take the Item's File Lock When the Visualiser Changes a Status"
 date: "2026-12-30T16:18:36+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-30T16:18:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-q24hs9: Take the Item's File Lock When the Visualiser Changes a Status
+# PP-1134: Take the Item's File Lock When the Visualiser Changes a Status
 
 **Kind**: Bug
 **Status**: Draft
