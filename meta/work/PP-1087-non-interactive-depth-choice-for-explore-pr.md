@@ -11,7 +11,7 @@ status: "done"
 kind: "story"
 priority: "medium"
 tags: []
-last_updated: "2026-12-30T02:37:04+00:00"
+last_updated: "2026-12-30T08:26:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 relates_to: ["work-item:PP-1092", "work-item:PP-1098", "work-item:PP-1102", "work-item:PP-1103"]
@@ -68,9 +68,11 @@ most between pull requests.
   message that lists the valid values.
 - When the pull request already has an `explore-pr` workspace (the directory of
   data the page is built from) with a recorded depth, that depth stands. If
-  `--depth` names another, the skill says so and carries on at the recorded
-  depth. A workspace with no recorded depth takes the given one.
-- Without `--depth`, behaviour is unchanged, including depth given in free text.
+  `--depth` or free text names another, the skill says so and carries on at the
+  recorded depth. A workspace with no recorded depth takes the given one.
+- Without `--depth`, the choice of depth for a new page is unchanged, including
+  depth given in free text. The delivery question changes for every run, as
+  decided under Open Questions.
 - `land-pr` passes the depth it chooses as `--depth`. Its existing rule stays
   and now names the depths: `quick` for a small, mechanical change; `deep` for a
   large, cross-cutting or risky one; `standard` otherwise. It answers the other
@@ -195,15 +197,15 @@ The coordinator decided the rest:
 
 - `explore-pr` is a repo-local skill under `.claude/skills/explore-pr/`, not a
   shipped plugin skill under `skills/`.
-- `SKILL.md` is at its line limit: `tests/test_documents.py:44` and `:356`
-  assert at most 363 lines, and it has 363. New wording has to replace old
-  wording or go into a file under `reference/`.
-- Where depth acts in `SKILL.md`: the question and its table (`:161-169`),
-  the views question (`:175`), the commit export (`:200-202`), chapters
-  (`:209-210`), passes (`:219-221`, `:228-237`) and custom views
-  (`:251-252`). Step 4 records it in `explore.json` (`:182-183`).
-- `scripts/build.py:2846-2862` already reports an unknown `depth` in
-  `explore.json`, but only at build time, after the reading is done.
+- `SKILL.md` is at its line limit: `tests/test_documents.py` asserts at most
+  363 lines, and it has 363. New wording has to replace old wording
+  or go into a file under `reference/`.
+- Where depth acts in `SKILL.md`: step 3 holds the question, its table and the
+  views question; step 4 records the depth in `explore.json` and decides the
+  commit export; step 5 sets the chapters; steps 5 and 6 the passes; and step 7
+  the custom views.
+- `scripts/build.py` already reports an unknown `depth` in `explore.json`, but
+  only at build time, after the reading is done.
 - The static checks of `SKILL.md` are in `tests/test_documents.py`; the
   behavioural cases are in `evals/evals.json`, where case 4 already takes
   "just a quick page" as the quick depth.
