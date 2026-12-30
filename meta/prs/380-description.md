@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/380"
 pr_number: 380
 tags: ["skills", "orchestration", "work-items", "run-state"]
-revision: "a40dda0011192011a016ccff24a1be7d9504b622"
+revision: "f52893cfff4a8bab578cc31fc3741916cf2f3194"
 repository: "accelerator"
-last_updated: "2026-12-30T08:18:02+00:00"
+last_updated: "2026-12-30T09:50:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -60,11 +60,21 @@ phases 1 to 6 of the plan. **PP-1109 stays open**: phase 7 waits for PP-1115.
   decides more, with a test for every status, and the documents say when to run
   it:
   - `tick` prints `approval <key>` while a pull request needs the user's
-    approval, and `dispatch <key> update` when its base has merged;
+    approval, `dispatch <key> update` when its base has merged, and `stuck <key>`
+    for an item that nothing in the run can move;
   - `recover` puts the records right after agents and watches were lost, and
     prints what is left to do;
   - `continue` lets an item go on in one write, and `set` and `unset` take several
-    paths in one write.
+    paths in one write;
+  - `watch_pr.py --run` reads the item's record at each poll and again just
+    before it merges. It ends with the new exit status 8 when the record no
+    longer allows the merge: a hold, an open decision, a due approval, or no merge
+    authority.
+- **Rules that hold for every record (second review).** `contributing.md` lists
+  five, such as "every open item has something that moves it". A new test,
+  `test_record_invariants.py`, checks four of them over every generated
+  combination of status, step, hold, question, wait, approval and base. The
+  report now uses the tick's own rule for what can start.
 - **New on the record.** Two fields: `open_decision` holds the coordinator's own
   question, and `after_sync` the step that follows a repeated draft sync. Two
   existing fields take new values: `next` can name a landing stage (`update` or
@@ -77,7 +87,7 @@ phases 1 to 6 of the plan. **PP-1109 stays open**: phase 7 waits for PP-1115.
 
 - Work item:
   `meta/work/PP-1109-apply-the-first-round-of-user-feedback-to-the-orchestration.md`
-- Plan, with its decision log (D1 to D60):
+- Plan, with its decision log (D1 to D70):
   `meta/plans/2026-12-30-PP-1109-apply-user-feedback-to-the-orchestration-skills.md`
 - Research:
   `meta/research/codebase/2026-12-30-PP-1109-orchestration-skills-user-feedback.md`
@@ -107,19 +117,17 @@ lacked nothing:
 ## Testing
 
 - [x] The suites of `orchestrate-work`, `land-pr` and `report-progress` pass
-  together (441 tests), and `report-progress` passes on its own (60 tests), which
+  together (519 tests), and `report-progress` passes on its own (70 tests), which
   shows that it finds the shared module by itself.
 - [x] The skill script gate's own tests pass (330 tests).
-- [x] `mise run fix` and `mise run check` exit 0, and the fix changed no file.
-- [x] The tests of the script changes from the review were written first and
-  failed first. The tests that close gaps were each checked against a copy with
-  the rule broken.
-- [x] A fresh subagent then read the changed documents as an adversary, with the
-  review's interruption scenarios. What it found is fixed, except the three
-  points in the notes below.
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0, and they
+  changed no file.
+- [x] The eleven rules that the second review found untested, and the main rules
+  the scripts gained since, were each broken on a copy. A test now fails for each.
+- [x] After each review, a fresh subagent read the changes as an adversary. What
+  it found is fixed, except the points in the notes below.
 - [x] Phases 1 to 6 were each checked against the plan's success criteria by
   reading the final text.
-- [ ] The bare `mise run` was not run: the plan asks for it in phase 7.
 - [ ] No orchestration run has used these rules yet. That trial is PP-1103.
 
 ## Notes for Reviewers
@@ -141,11 +149,15 @@ lacked nothing:
   results above come from a local run.
 - **Runs that are already open** need one `/orchestrate-work resume <run-id>`
   after this lands. Its first instruction brings the records up to date.
-- **Where to look hardest:** "The approval" in `land-pr/SKILL.md` with
-  `recovery.py`, since together they keep unapproved code from merging, and
-  "Deferring an item" in `orchestrate-work/reference/scheduling.md`. The order of
-  the writes in these documents is still prose that an agent has to follow.
-- **Three points are left open.** An approval is not tied to a commit, so a push
-  by someone outside the run after the approval would merge with it. A subagent
-  that forgets to pause its item at a checkpoint is caught only if the coordinator
-  is not interrupted at that moment. `run_state.py runs` lists closed runs too.
+- **Where to look hardest:** `what_ends_the_watch` in `item_status.py` with "The
+  approval" in `land-pr/SKILL.md`, since together they keep unapproved code from
+  merging, and "Deferring an item" in
+  `orchestrate-work/reference/scheduling.md`. The order of the writes in these
+  documents is still prose that an agent has to follow.
+- **Four points are left open.** An approval is not tied to a commit, so a push
+  by someone outside the run after the approval would merge with it. The user
+  decided that this is a separate item. A subagent that forgets to pause its
+  item at a checkpoint is caught only if the coordinator is not interrupted at
+  that moment. `run_state.py runs` lists closed runs too. Items that depend on
+  each other in a circle get no line from the tick, but the report says
+  `halted`.
