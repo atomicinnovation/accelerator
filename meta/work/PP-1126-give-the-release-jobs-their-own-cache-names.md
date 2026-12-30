@@ -214,13 +214,13 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given `main.yml`, when the `jdx/mise-action` steps of `prerelease` and
+- [x] Given `main.yml`, when the `jdx/mise-action` steps of `prerelease` and
       `release` are read, then each has `cache: false`.
-- [ ] Given the change's diff, when `.github/workflows` is read, then the only
+- [x] Given the change's diff, when `.github/workflows` is read, then the only
       differences are `cache: true` becoming `cache: false` in those two steps,
       a `sha256` input in each of the 19 `jdx/mise-action` steps, and the
       pinned checksums that those inputs use.
-- [ ] Given `mise.lock`, when its `minisign` entry is read, then it holds a
+- [x] Given `mise.lock`, when its `minisign` entry is read, then it holds a
       SHA-256 checksum for each of the four platforms, and each equals the
       checksum of the file that `minisign` 0.12 publishes for that platform.
 - [ ] Given a scratch copy of `mise.toml` and `mise.lock`, when `minisign` is
@@ -235,9 +235,9 @@ Out of scope:
       equal. Given the pinned action's own script, run on a developer's machine
       with a scratch home folder and a wrong `sha256`, then it fails with
       "SHA256 mismatch", and its output is quoted in the pull request.
-- [ ] Given the repository's workflow files, when the test runs, then it
+- [x] Given the repository's workflow files, when the test runs, then it
       passes.
-- [ ] Given a copy of the workflow files with one breakage from the table in
+- [x] Given a copy of the workflow files with one breakage from the table in
       requirement 3, when the test runs over it, then it fails and names what
       requirement 3 asks for. The cases are:
       - rows a to d, each for both release jobs: a, a missing job and a missing
@@ -254,12 +254,12 @@ Out of scope:
         in the table
       - row i: a missing checksum for each of the four platforms, and a missing
         `minisign` entry
-- [ ] Given another job with a `prefix-key` that starts with
+- [x] Given another job with a `prefix-key` that starts with
       `ci-experiment-`, or the one `shared-key` row e allows, when the test
       runs, then it passes.
-- [ ] Given `tasks/README.md`, when a maintainer reads its section on the
+- [x] Given `tasks/README.md`, when a maintainer reads its section on the
       release jobs' caches, then it states every fact in "README text".
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
 - [ ] Given the pull request's CI run, when it ends, then every job that a pull
       request starts has passed its install step, on Linux and on macOS, and
       the tests that sign with `minisign`, in `test_signing.py` and in

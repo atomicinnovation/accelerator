@@ -5,7 +5,7 @@ title: "Install the Release Jobs' Tools Fresh Implementation Plan"
 date: "2026-12-30T14:08:00+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1126"
 parent: "work-item:PP-1126"
 derived_from: ["codebase-research:2026-12-30-PP-1126-fresh-release-tools-and-checksums-for-minisign-and-mise"]
