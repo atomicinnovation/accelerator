@@ -528,3 +528,27 @@ amount after it.
 Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Price a model by its exact ID, and stop on any other
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - match a part of the name, as before
+  - fall back to the nearest family's price with a warning
+- **Why**: models of one family have different list prices, so a guessed price
+  is wrong without a word.
+- **Cost**: each new model stops the script until its price is added.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/build_cost.py` — `if model not in PRICES:`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_build_cost.py::test_a_model_with_no_list_price_cannot_be_priced`
+
+### D2: Stop when a message's cache writes have no recorded lifetime
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: price the unexplained writes at the five-minute rate
+- **Why**: the one-hour rate is 1.6 times the five-minute one, so an assumed
+  lifetime can be badly wrong.
+- **Cost**: a transcript in an older format, without lifetimes, cannot be costed.
+- **Enforced at**: `.claude/skills/explore-pr/scripts/build_cost.py` — `if turn.cache_write != cache_writes:`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_build_cost.py::test_cache_writes_of_unknown_lifetime_are_named_and_the_script_exits_2`

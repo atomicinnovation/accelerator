@@ -8,7 +8,7 @@ is another, beside the session in `<session>/subagents/`. A subagent's
 turns all count, however long it ran past the window. A line of the
 transcript repeats its API message's usage for every block it carries, so
 usage is counted once per message. Prices are list prices, in dollars per
-million tokens, with every cache write at the five-minute rate.
+million tokens, with each cache write at the rate of its recorded lifetime.
 
 Given the build's WORKSPACE, a pass's changed lines come from its bundle
 manifest, `briefs/bundle-<pass>.json`, or else from the paths its files
@@ -24,26 +24,122 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+PRICES_READ_ON = "2026-12-30"
+PRICES_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
+LONG_PROMPT_TOKENS = 100_000
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, kw_only=True)
 class Price:
     input: float
-    cache_write: float
+    cache_write_five_minutes: float
+    cache_write_one_hour: float
     cache_read: float
     output: float
 
 
-PRICES = {
-    "opus": Price(input=15, cache_write=18.75, cache_read=1.50, output=75),
-    "sonnet": Price(input=3, cache_write=3.75, cache_read=0.30, output=15),
-    "haiku": Price(input=1, cache_write=1.25, cache_read=0.10, output=5),
-}
-PRICE_CLASS_OF = (
-    ("opus", "opus"),
-    ("fable", "opus"),
-    ("sonnet", "sonnet"),
-    ("haiku", "haiku"),
+FABLE_5_2 = Price(
+    input=8,
+    cache_write_five_minutes=10,
+    cache_write_one_hour=16,
+    cache_read=0.20,
+    output=40,
 )
+FABLE_5_1 = Price(
+    input=10,
+    cache_write_five_minutes=12.50,
+    cache_write_one_hour=20,
+    cache_read=0.25,
+    output=50,
+)
+FABLE_5 = Price(
+    input=10,
+    cache_write_five_minutes=12.50,
+    cache_write_one_hour=20,
+    cache_read=1,
+    output=50,
+)
+OPUS_5_5 = Price(
+    input=4,
+    cache_write_five_minutes=5,
+    cache_write_one_hour=8,
+    cache_read=0.20,
+    output=20,
+)
+OPUS_5 = Price(
+    input=5,
+    cache_write_five_minutes=6.25,
+    cache_write_one_hour=10,
+    cache_read=0.50,
+    output=25,
+)
+SONNET_5_5 = Price(
+    input=2,
+    cache_write_five_minutes=2.50,
+    cache_write_one_hour=4,
+    cache_read=0.10,
+    output=10,
+)
+SONNET_5 = Price(
+    input=2,
+    cache_write_five_minutes=2.50,
+    cache_write_one_hour=4,
+    cache_read=0.20,
+    output=10,
+)
+SONNET_4_6 = Price(
+    input=3,
+    cache_write_five_minutes=3.75,
+    cache_write_one_hour=6,
+    cache_read=0.30,
+    output=15,
+)
+HAIKU_5_5 = Price(
+    input=0.10,
+    cache_write_five_minutes=0.125,
+    cache_write_one_hour=0.20,
+    cache_read=0.01,
+    output=0.50,
+)
+HAIKU_5_5_LONG_PROMPT = Price(
+    input=0.50,
+    cache_write_five_minutes=0.625,
+    cache_write_one_hour=1,
+    cache_read=0.05,
+    output=2.50,
+)
+HAIKU_4_5 = Price(
+    input=1,
+    cache_write_five_minutes=1.25,
+    cache_write_one_hour=2,
+    cache_read=0.10,
+    output=5,
+)
+
+PRICES = {
+    "claude-fable-5-2": FABLE_5_2,
+    "claude-mythos-5-2": FABLE_5_2,
+    "claude-fable-5-1": FABLE_5_1,
+    "claude-mythos-5-1": FABLE_5_1,
+    "claude-fable-5": FABLE_5,
+    "claude-mythos-5": FABLE_5,
+    "claude-opus-5-6": OPUS_5_5,
+    "claude-opus-5-5": OPUS_5_5,
+    "claude-opus-5": OPUS_5,
+    "claude-opus-4-8": OPUS_5,
+    "claude-opus-4-7": OPUS_5,
+    "claude-opus-4-6": OPUS_5,
+    "claude-opus-4-5": OPUS_5,
+    "claude-opus-4-5-20251101": OPUS_5,
+    "claude-sonnet-5-6": SONNET_5_5,
+    "claude-sonnet-5-5": SONNET_5_5,
+    "claude-sonnet-5": SONNET_5,
+    "claude-sonnet-4-6": SONNET_4_6,
+    "claude-haiku-5-5": HAIKU_5_5,
+    "claude-haiku-4-5": HAIKU_4_5,
+    "claude-haiku-4-5-20251001": HAIKU_4_5,
+}
+LONG_PROMPT_PRICES = {"claude-haiku-5-5": HAIKU_5_5_LONG_PROMPT}
 ROLE_OF = (("design", "design"), ("tests", "tests"), ("", "reading"))
 PASS_ID = re.compile(r"\bpass\s+([A-Za-z]|[A-Za-z]?\d+)\b", re.IGNORECASE)
 MAIN_SESSION = "main session"
@@ -61,44 +157,72 @@ class UnreadableTranscriptError(Exception):
 
 class UnpricedModelError(ValueError):
     def __init__(self, model: str) -> None:
-        super().__init__(f"no price class for model {model}")
+        super().__init__(
+            f"no list price for model {model}; add it to PRICES from "
+            f"{PRICES_SOURCE}"
+        )
 
 
-def price_of(model: str) -> Price:
-    for fragment, price_class in PRICE_CLASS_OF:
-        if fragment in model.lower():
-            return PRICES[price_class]
-    raise UnpricedModelError(model)
+class UnknownCacheLifetimeError(ValueError):
+    def __init__(
+        self, transcript: Path, message_id: str, cache_writes: int, turn: Turn
+    ) -> None:
+        super().__init__(
+            f"{transcript}: message {message_id} has {cache_writes} "
+            f"cache-write tokens, but records "
+            f"{turn.cache_write_five_minutes} five-minute and "
+            f"{turn.cache_write_one_hour} one-hour ones, so the cache "
+            f"lifetime of its writes is not known"
+        )
+
+
+def price_of(model: str, context: int) -> Price:
+    if model not in PRICES:
+        raise UnpricedModelError(model)
+    if context > LONG_PROMPT_TOKENS:
+        return LONG_PROMPT_PRICES.get(model, PRICES[model])
+    return PRICES[model]
 
 
 @dataclass(frozen=True)
 class Turn:
     model: str
     input: int
-    cache_write: int
+    cache_write_five_minutes: int
+    cache_write_one_hour: int
     cache_read: int
     output: int
+
+    @property
+    def cache_write(self) -> int:
+        return self.cache_write_five_minutes + self.cache_write_one_hour
 
     @property
     def context(self) -> int:
         return self.input + self.cache_write + self.cache_read
 
     def dollars(self) -> float:
-        price = price_of(self.model)
+        price = price_of(self.model, self.context)
         return (
             self.input * price.input
-            + self.cache_write * price.cache_write
+            + self.cache_write_five_minutes * price.cache_write_five_minutes
+            + self.cache_write_one_hour * price.cache_write_one_hour
             + self.cache_read * price.cache_read
             + self.output * price.output
         ) / TOKENS_PER_PRICE
 
     def merged(self, repeat: Turn) -> Turn:
         return Turn(
-            self.model,
-            max(self.input, repeat.input),
-            max(self.cache_write, repeat.cache_write),
-            max(self.cache_read, repeat.cache_read),
-            max(self.output, repeat.output),
+            model=self.model,
+            input=max(self.input, repeat.input),
+            cache_write_five_minutes=max(
+                self.cache_write_five_minutes, repeat.cache_write_five_minutes
+            ),
+            cache_write_one_hour=max(
+                self.cache_write_one_hour, repeat.cache_write_one_hour
+            ),
+            cache_read=max(self.cache_read, repeat.cache_read),
+            output=max(self.output, repeat.output),
         )
 
 
@@ -129,6 +253,10 @@ def usage_totals(turns: Sequence[Turn]) -> dict:
         "input": sum(turn.input for turn in turns),
         "cacheRead": sum(turn.cache_read for turn in turns),
         "cacheWrite": sum(turn.cache_write for turn in turns),
+        "cacheWriteFiveMinutes": sum(
+            turn.cache_write_five_minutes for turn in turns
+        ),
+        "cacheWriteOneHour": sum(turn.cache_write_one_hour for turn in turns),
         "output": sum(turn.output for turn in turns),
         "dollars": sum(turn.dollars() for turn in turns),
     }
@@ -191,12 +319,15 @@ def stamped_in(entry: dict, window: Window) -> bool:
 
 def turn_of(message: dict) -> Turn:
     usage = message["usage"]
+    lifetimes = usage.get("cache_creation") or {}
     return Turn(
-        message.get("model", ""),
-        usage.get("input_tokens") or 0,
-        usage.get("cache_creation_input_tokens") or 0,
-        usage.get("cache_read_input_tokens") or 0,
-        usage.get("output_tokens") or 0,
+        model=message.get("model", ""),
+        input=usage.get("input_tokens") or 0,
+        cache_write_five_minutes=lifetimes.get("ephemeral_5m_input_tokens")
+        or 0,
+        cache_write_one_hour=lifetimes.get("ephemeral_1h_input_tokens") or 0,
+        cache_read=usage.get("cache_read_input_tokens") or 0,
+        output=usage.get("output_tokens") or 0,
     )
 
 
@@ -213,6 +344,9 @@ def turns_in(transcript: Path, window: Window) -> tuple[Turn, ...]:
             continue
         key = message.get("id") or entry.get("uuid")
         turn = turn_of(message)
+        cache_writes = message["usage"].get("cache_creation_input_tokens") or 0
+        if turn.cache_write != cache_writes:
+            raise UnknownCacheLifetimeError(transcript, key, cache_writes, turn)
         held = by_message.get(key)
         by_message[key] = held.merged(turn) if held else turn
     return tuple(by_message.values())
@@ -452,7 +586,11 @@ def main(argv: list[str]) -> int:
             agents_of(arguments.session, window_from(arguments)),
             arguments.workspace,
         )
-    except (UnreadableTranscriptError, UnpricedModelError) as error:
+    except (
+        UnreadableTranscriptError,
+        UnpricedModelError,
+        UnknownCacheLifetimeError,
+    ) as error:
         print(f"build_cost.py: {error}", file=sys.stderr)
         return 2
     if arguments.json:

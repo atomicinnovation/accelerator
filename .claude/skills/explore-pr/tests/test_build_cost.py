@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -12,6 +13,8 @@ OPUS = "claude-opus-5-5"
 
 def turn_line(at, message_id, model=OPUS, usage=None, spawns=()):
     usage = usage or {}
+    five_minutes = usage.get("cache_write_five_minutes", 0)
+    one_hour = usage.get("cache_write_one_hour", 0)
     return {
         "type": "assistant",
         "timestamp": at,
@@ -20,7 +23,11 @@ def turn_line(at, message_id, model=OPUS, usage=None, spawns=()):
             "model": model,
             "usage": {
                 "input_tokens": usage.get("input", 0),
-                "cache_creation_input_tokens": usage.get("cache_write", 0),
+                "cache_creation_input_tokens": five_minutes + one_hour,
+                "cache_creation": {
+                    "ephemeral_5m_input_tokens": five_minutes,
+                    "ephemeral_1h_input_tokens": one_hour,
+                },
                 "cache_read_input_tokens": usage.get("cache_read", 0),
                 "output_tokens": usage.get("output", 0),
             },
@@ -108,14 +115,19 @@ def test_usage_is_counted_once_per_api_message_however_many_lines_repeat_it(
             turn_line(
                 "2026-11-23T17:30:01Z",
                 "m1",
-                usage={"cache_read": 500, "output": 40},
+                usage={
+                    "cache_write_five_minutes": 7,
+                    "cache_write_one_hour": 11,
+                    "cache_read": 500,
+                    "output": 40,
+                },
             ),
         ],
     )
 
     turns = cost.turns_in(transcript, cost.Window())
 
-    assert turns == (cost.Turn(OPUS, 0, 0, 500, 40),)
+    assert turns == (cost.Turn(OPUS, 0, 7, 11, 500, 40),)
 
 
 @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
@@ -137,29 +149,97 @@ def test_a_line_separator_inside_a_messages_text_does_not_split_its_line(
 
 
 def test_a_turns_context_is_its_input_cache_writes_and_cache_reads(cost):
-    assert cost.Turn(OPUS, 3, 20, 400, 5_000).context == 423
+    assert cost.Turn(OPUS, 3, 20, 100, 400, 5_000).context == 523
+
+
+TOKEN_KINDS = (
+    "input",
+    "cache_write_five_minutes",
+    "cache_write_one_hour",
+    "cache_read",
+    "output",
+)
+MILLION = 1_000_000
+LIST_PRICES = {
+    ("claude-fable-5-2", "claude-mythos-5-2"): (8, 10, 16, 0.20, 40),
+    ("claude-fable-5-1", "claude-mythos-5-1"): (10, 12.50, 20, 0.25, 50),
+    ("claude-fable-5", "claude-mythos-5"): (10, 12.50, 20, 1, 50),
+    ("claude-opus-5-6", "claude-opus-5-5"): (4, 5, 8, 0.20, 20),
+    (
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-opus-4-5",
+        "claude-opus-4-5-20251101",
+    ): (5, 6.25, 10, 0.50, 25),
+    ("claude-sonnet-5-6", "claude-sonnet-5-5"): (2, 2.50, 4, 0.10, 10),
+    ("claude-sonnet-5",): (2, 2.50, 4, 0.20, 10),
+    ("claude-sonnet-4-6",): (3, 3.75, 6, 0.30, 15),
+    ("claude-haiku-5-5",): (0.50, 0.625, 1, 0.05, 0.50),
+    ("claude-haiku-4-5", "claude-haiku-4-5-20251001"): (1, 1.25, 2, 0.10, 5),
+}
+
+
+def turn_with(cost, model, **tokens):
+    return cost.Turn(model, *(tokens.get(kind, 0) for kind in TOKEN_KINDS))
 
 
 @pytest.mark.parametrize(
-    ("model", "dollars"),
+    ("model", "kind", "dollars"),
     [
-        ("claude-opus-5-5", 110.25),
-        ("claude-fable-5-2", 110.25),
-        ("claude-sonnet-4-5", 22.05),
-        ("claude-haiku-4-5", 7.35),
+        (model, kind, dollars)
+        for models, prices in LIST_PRICES.items()
+        for model in models
+        for kind, dollars in zip(TOKEN_KINDS, prices, strict=True)
     ],
 )
-def test_each_model_is_priced_by_its_class(cost, model, dollars):
-    million = 1_000_000
-
-    turn = cost.Turn(model, million, million, million, million)
+def test_a_million_tokens_of_one_kind_cost_the_models_list_price(
+    cost, model, kind, dollars
+):
+    turn = turn_with(cost, model, **{kind: MILLION})
 
     assert turn.dollars() == pytest.approx(dollars)
 
 
-def test_a_model_with_no_price_class_cannot_be_priced(cost):
-    with pytest.raises(cost.UnpricedModelError, match="claude-unknown-1"):
-        cost.Turn("claude-unknown-1", 1, 0, 0, 0).dollars()
+@pytest.mark.parametrize(
+    ("cache_read", "dollars"), [(40_000, 0.0104), (40_001, 0.05200005)]
+)
+def test_haiku_5_5_costs_more_once_its_context_passes_100_000_tokens(
+    cost, cache_read, dollars
+):
+    turn = turn_with(
+        cost,
+        "claude-haiku-5-5",
+        input=10_000,
+        cache_write_five_minutes=20_000,
+        cache_write_one_hour=30_000,
+        cache_read=cache_read,
+        output=1_000,
+    )
+
+    assert turn.dollars() == pytest.approx(dollars, rel=1e-9)
+
+
+def test_a_real_passes_tokens_cost_what_claude_code_reported(cost):
+    turn = cost.Turn("claude-opus-5-5", 68, 0, 249_651, 4_870_216, 115_218)
+
+    assert round(turn.dollars(), 4) == 5.2759
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "claude-unknown-1",
+        "claude-opus-5-60",
+        "claude-opus-9",
+        "claude-sonnet-4-5",
+        "anthropic.claude-opus-5-6",
+    ],
+)
+def test_a_model_with_no_list_price_cannot_be_priced(cost, model):
+    with pytest.raises(cost.UnpricedModelError, match=re.escape(model)):
+        turn_with(cost, model, input=1).dollars()
 
 
 def test_a_subagents_role_comes_from_its_description(cost, tmp_path):
@@ -238,14 +318,14 @@ def test_the_cost_per_thousand_changed_lines_is_dollars_over_thousands(cost):
         "Reading pass A",
         "reading",
         "a",
-        (cost.Turn(OPUS, 0, 0, 0, 100_000),),
+        (cost.Turn(OPUS, 0, 0, 0, 0, 100_000),),
     )
 
     summary = agent.summary(changed_lines=2_500)
 
-    assert summary["dollars"] == pytest.approx(7.5)
+    assert summary["dollars"] == pytest.approx(2.0)
     assert summary["changedLines"] == 2_500
-    assert summary["dollarsPerThousandLines"] == pytest.approx(3.0)
+    assert summary["dollarsPerThousandLines"] == pytest.approx(0.8)
 
 
 def test_a_pass_with_unknown_lines_has_no_cost_per_thousand(cost):
@@ -263,8 +343,8 @@ def test_a_summary_gives_turns_and_mean_and_peak_context(cost):
         "orchestration",
         None,
         (
-            cost.Turn(OPUS, 0, 100, 900, 1),
-            cost.Turn(OPUS, 0, 0, 3_000, 2),
+            cost.Turn(OPUS, 0, 60, 40, 900, 1),
+            cost.Turn(OPUS, 0, 0, 0, 3_000, 2),
         ),
     )
 
@@ -275,6 +355,8 @@ def test_a_summary_gives_turns_and_mean_and_peak_context(cost):
     assert summary["peakContext"] == 3_000
     assert summary["cacheRead"] == 3_900
     assert summary["cacheWrite"] == 100
+    assert summary["cacheWriteFiveMinutes"] == 60
+    assert summary["cacheWriteOneHour"] == 40
     assert summary["output"] == 3
 
 
@@ -377,3 +459,53 @@ def test_a_missing_transcript_is_named_and_the_script_exits_2(tmp_path):
 
     assert result.returncode == 2
     assert str(missing) in result.stderr
+
+
+def test_a_model_with_no_list_price_is_named_and_the_script_exits_2(tmp_path):
+    session = write_transcript(
+        tmp_path / "session.jsonl",
+        [turn_line("2026-11-23T17:30:00Z", "m1", model="claude-opus-5-60")],
+    )
+
+    result = run(session)
+
+    assert result.returncode == 2
+    assert "claude-opus-5-60" in result.stderr
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize(
+    ("lifetimes", "described"),
+    [
+        (None, ("0 five-minute", "0 one-hour")),
+        (
+            {"ephemeral_5m_input_tokens": 7, "ephemeral_1h_input_tokens": 4},
+            ("7 five-minute", "4 one-hour"),
+        ),
+    ],
+)
+def test_cache_writes_of_unknown_lifetime_are_named_and_the_script_exits_2(
+    tmp_path, lifetimes, described
+):
+    line = turn_line(
+        "2026-11-23T17:30:00Z", "m1", usage={"cache_write_one_hour": 18}
+    )
+    line["message"]["usage"]["cache_creation"] = lifetimes
+    session = write_transcript(tmp_path / "session.jsonl", [line])
+
+    result = run(session)
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    for part in (str(session), "message m1", "18 cache-write", *described):
+        assert part in result.stderr
+
+
+def test_a_message_without_cache_writes_needs_no_lifetimes(cost, tmp_path):
+    line = turn_line("2026-11-23T17:30:00Z", "m1", usage={"output": 40})
+    del line["message"]["usage"]["cache_creation"]
+    transcript = write_transcript(tmp_path / "session.jsonl", [line])
+
+    turns = cost.turns_in(transcript, cost.Window())
+
+    assert turns == (cost.Turn(OPUS, 0, 0, 0, 0, 40),)
