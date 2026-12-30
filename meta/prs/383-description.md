@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1081"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/383"
 pr_number: 383
 tags: ["cli", "dns", "macos", "http", "ffi"]
-revision: "21fd8ab2800e2a8f446072b4ef477cd6d51d13b3"
+revision: "37570a47282531a914dfc3e1b0ad3fabf780427a"
 repository: "accelerator"
-last_updated: "2026-12-30T10:30:00+00:00"
+last_updated: "2026-12-30T11:58:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,7 +38,7 @@ code is in one file, `cli/http-client/src/system_resolver/daemon.rs`.
 ## How to read this PR
 
 The two phases are in separate commits, in this order, and the changes made
-after the review follow them. The phases share a PR only because macOS CI
+after the reviews follow them. The phases share a PR only because macOS CI
 runners are scarce.
 
 1. **Phase 2**, from "Add an http-client crate that hands out HTTP clients" to
@@ -50,11 +50,13 @@ runners are scarce.
      `localhost`, the time limit and the log line
    - "Ask the system's DNS daemon for a host's addresses": **all the `unsafe`
      code**
-3. **After the review**, seven commits from "Pin what a waiting DNS lookup must
-   do and release" on. Three change how the resolver works: when the 2 s wait
-   counts, what happens to an address that promises more, and one query for each
-   address family.
-4. The other commits change only documents and the Linear sync record.
+3. **After the first review**, seven commits from "Pin what a waiting DNS lookup
+   must do and release" on. Three change how the resolver works: when the 2 s
+   wait counts, what happens to an address that promises more, and one query for
+   each address family.
+4. **After the second review**, which found no fault in the code, only tests and
+   documents change.
+5. The other commits change only documents and the Linear sync record.
 
 ## Changes
 
@@ -142,7 +144,11 @@ blocks the runtime thread. The user accepted this on 2026-12-30.
 Each line of the resolver below was broken on purpose, and the named test
 failed. The rows about the "added" flag, the scope id,
 `kDNSServiceFlagsReturnIntermediates`, reading on after an error and the I/O
-timeout come from before the review, and were not repeated after it.
+timeout come from before the first review, and were not repeated after it.
+
+The tests in the first two rows, and two others that could hang, fail after 5 s.
+A lookup gives up at 8 s anyway, so the limit is below that. With a limit of
+10 s, a lookup that took 7 s to notice a lost daemon passed. With 5 s it fails.
 
 | Broken on purpose | Test that failed |
 |---|---|
@@ -153,7 +159,7 @@ timeout come from before the review, and were not repeated after it.
 | `dns_sd` service not released | `dropping_a_query_closes_its_socket` |
 | Failed start treated as a start | `a_name_the_daemon_refuses_fails_at_the_start` |
 | Failure delivered before answers already read | `answers_read_before_a_failure_are_delivered_first` |
-| Address read beside "no such record" | `the_callback_translates_each_kind_of_answer`, with a bad pointer (crashed with SIGSEGV) |
+| Address read beside "no such record" | `an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`, with a bad pointer (crashed with SIGSEGV) |
 | The two families' queries swapped | `an_absent_family_is_reported_within_one_second` |
 | Scope id of a link-local address dropped | `the_callback_translates_each_kind_of_answer` |
 | "Added" flag ignored | `the_callback_translates_each_kind_of_answer`, `an_absent_family_is_reported_within_one_second` |
@@ -172,8 +178,8 @@ address was found.
 
 These are the baselines the plan asks for, from when each phase was built.
 Process IDs and backtrace notes are left out. The blocking client's own hickory
-test, added after the review, failed alone when only the blocking builder went
-without hickory-dns.
+test, added after the first review, failed alone when only the blocking builder
+went without hickory-dns.
 
 <details>
 <summary>Phase 2: the shared builder without hickory-dns</summary>
@@ -257,12 +263,13 @@ Summary [  8.235s] 9 tests run: 7 passed, 2 failed
 
 ## Testing
 
-Run on a Mac, on the code as it stands after the review:
+Run on a Mac, on the code as it stands after the second review:
 
 - [x] `mise run test:unit:cli --filter 'package(http-client)'`: 44 passed, none
   skipped
 - [x] `mise run fix` and `mise run check` exit 0
-- [x] The bare `mise run` exits 0
+- [x] The bare `mise run` exited 0 after the first review. It was not run again:
+  since then only tests and documents have changed.
 - [ ] `test-unit` passes in CI on `ubuntu-latest` and `macos-latest`
 - [ ] `check-cli` passes in CI. It alone lints the Linux build of the resolver.
 
@@ -280,7 +287,10 @@ nameservers.
 - **Two queries for each lookup** cost a second socket and a second start of a
   few milliseconds. In Apple's published source the daemon already runs a
   request for both families as two separate queries, so the answers are the
-  same.
+  same, with one exception. The callback now ignores a "more coming" flag beside
+  "no such record", because the header leaves it undefined there. An address that
+  followed such an answer within 100 ms is now missed if the other family has
+  already answered. No probe of the real daemon showed that flag there.
 - **The 100 ms limit** on waiting for what an answer promised is not in the
   original plan. Apple's library drops alias steps, so what was promised may
   never come. The address itself is recorded at once, so it cannot be lost.
@@ -293,7 +303,7 @@ nameservers.
   stops compiling once Phase 4 uses it.
 - **Linear sync record**: the update to `last-sync.json` covers PP-1084 alone.
 - The plan's Decision Log, D8 to D29, gives the reason for each choice. D26 to
-  D29 come from the review.
+  D29 come from the first review.
 
 ## Context
 
