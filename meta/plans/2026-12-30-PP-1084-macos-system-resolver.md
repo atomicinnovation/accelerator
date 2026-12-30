@@ -49,16 +49,21 @@ them; the table under "Acceptance criteria" names each one.
 - 2026-12-30 07:14 (UTC), the user decided Q4, what happens when one address
   family stays silent: option A. Once one family has an address, wait 2 s for
   the other, then return what was found.
+- 2026-12-30 07:15 (UTC), the user decided Q3, whether a hung system DNS daemon
+  is an accepted risk: option A, accept it, with no separate thread. Starting a
+  lookup, and reading the rest of a message that has begun, are synchronous
+  calls on the runtime thread, which neither the lookup bound nor a drop can
+  interrupt. Apple's library limits the first wait to 60 s
+  (`dnssd_clientstub.c:143`) and the second not at all.
 
 ### Pending the user's decision
 
-The plan follows the recommendation on each. **[PENDING Qn]** marks every place
-that depends on one.
+The plan follows the recommendation. **[PENDING Q1]** marks every place that
+depends on it.
 
 | Question | Planned on | If the user answers differently |
 |---|---|---|
 | Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
-| Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup, and reading the rest of a message that has begun, are synchronous calls on the runtime thread, which neither the lookup bound nor a drop can interrupt. Apple's library limits the first wait to 60 s (`dnssd_clientstub.c:143`) and the second not at all | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. A daemon that stops in the middle of a message would still block a read, so to cover that too the reads move to the thread as well. |
 
 ### Made in this plan
 
@@ -201,7 +206,7 @@ that depends on one.
 ## What We're NOT Doing
 
 - Moving the page fetcher to the new resolver. **[PENDING Q1]**
-- Guarding against a hung daemon. **[PENDING Q3]**
+- Guarding against a hung daemon.
 - Adding a macOS lint step to CI.
 - Handling zoned nameservers on Linux.
 - Moving or merging `install_crypto_provider` or `bundled_trust_roots`.
@@ -687,7 +692,7 @@ What each part must get right:
 | The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
-Starting a lookup is synchronous, 1 ms to 4 ms in probes. **[PENDING Q3]**
+Starting a lookup is synchronous, 1 ms to 4 ms in probes.
 
 #### 4. Tests, in the order to write them
 
@@ -1239,8 +1244,7 @@ user owns it.
 
 - [ ] The user's run of steps 1 to 5 is attached to the pull request
 - [ ] AC12, AC14 and AC15 are confirmed against the diff
-- [ ] Q1 and Q3 are answered, and every **[PENDING Qn]** place matches the
-  answer
+- [ ] Q1 is answered, and every **[PENDING Q1]** place matches the answer
 
 ---
 
@@ -1252,7 +1256,7 @@ user owns it.
   loopback listeners only. A wildcard listener can raise the macOS firewall
   prompt.
 - **The real absence of the daemon**: a process under `sandbox-exec`. A hung
-  daemon cannot be simulated. **[PENDING Q3]**
+  daemon cannot be simulated.
 - **The guards**: real clippy and real reqwest against fixtures.
 
 If a macOS test hangs, look first for a missing address family in a registered
@@ -1553,7 +1557,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: Apple's library takes a message whose rest is late on a non-blocking
   socket for a daemon that has gone.
 - **Cost**: a daemon that stops partway through a message blocks the runtime
-  thread. That risk is part of Q3, which is open with the user.
+  thread, a risk the user accepted on 2026-12-30 (UTC).
 - **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `while self.has_something_to_read()? {`
 - **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::a_false_wake_up_does_not_block`
 
