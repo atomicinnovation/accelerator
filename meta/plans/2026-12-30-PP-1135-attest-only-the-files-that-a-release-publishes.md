@@ -670,3 +670,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/attestation.py` —
   `def _runtime_archives_the_manifest_omits(self) -> list[str]:`
 - **Pinned by**: `tests/unit/tasks/test_attestation.py::test_a_manifest_that_omits_one_runtime_is_refused_by_its_name`
+
+### D6: Signing keeps its own lists, tied to the published list by a test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: derive what to sign from the published list's file endings
+- **Why**: what to sign is a different question from what to publish, and file
+  endings are a fragile answer to it.
+- **Cost**: two lists, which only a test keeps together.
+- **Enforced at**: `tests/unit/tasks/test_signing.py` —
+  `class TestSigningAndPublishing:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_signing.py::TestSigningAndPublishing::test_every_signed_file_and_its_signature_is_published`
+  - `tests/unit/tasks/test_signing.py::TestSigningAndPublishing::test_every_published_signature_is_made_by_the_signing_tasks`
