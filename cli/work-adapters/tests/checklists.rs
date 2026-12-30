@@ -8,7 +8,6 @@ use work::checklists::change_checklists;
 use work::checklists::move_items;
 use work::checklists::BoxChanges;
 use work::checklists::ChecklistRefusal;
-use work::checklists::HeadingChange;
 use work::checklists::ItemNaming;
 use work::checklists::ItemReference;
 use work::checklists::MisplacedPart;
@@ -571,30 +570,25 @@ fn an_item_whose_only_box_is_nested_moves_between_sections_without_one() {
 
 #[test]
 fn a_move_that_would_make_or_swallow_a_heading_names_it() {
-    for (source, follow_up, work_item, text, change) in [
+    for (source, follow_up, work_item, text) in [
         (
             "# Search\n\nProse.\n- [ ] m\n---\n",
             "# Later\n",
             WorkItemRole::Source,
             "Prose.",
-            HeadingChange::Appears,
         ),
         (
             "# Search\n\n- [ ] m\n",
             "# Later\n  ## Sub\n\n- [ ] a\n",
             WorkItemRole::FollowUp,
             "Sub",
-            HeadingChange::Goes,
         ),
     ] {
         assert_eq!(
             moved_to(source, follow_up, &[("search", 1)], "later"),
             Err(ChecklistRefusal::Misplaced {
                 work_item,
-                part: Some(MisplacedPart::Heading {
-                    text: text.to_owned(),
-                    change,
-                }),
+                part: Some(MisplacedPart::Heading(text.to_owned())),
             })
         );
     }

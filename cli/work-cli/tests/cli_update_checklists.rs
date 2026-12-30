@@ -1539,7 +1539,8 @@ fn a_move_that_would_make_a_heading_names_it() -> Result<(), TestError> {
         1,
         &[
             "E_CHECKLIST_ITEM_MISPLACED",
-            "work/0001-search.md would have a new heading \"Prose.\"",
+            "the heading \"Prose.\" would appear, go or read differently in \
+             work/0001-search.md",
             "a blank line before a line such as `---`",
         ],
     )?;

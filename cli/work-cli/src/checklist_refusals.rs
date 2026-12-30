@@ -8,7 +8,6 @@ use corpus::checklists::BoxState;
 use corpus::checklists::SectionReference;
 use corpus::StoreError;
 use work::checklists::ChecklistRefusal;
-use work::checklists::HeadingChange;
 use work::checklists::HeldItem;
 use work::checklists::ItemNaming;
 use work::checklists::ItemReference;
@@ -249,9 +248,7 @@ fn misplaced<'a>(
     path_in: impl Fn(&WorkItemRole) -> &'a Path,
 ) -> Refusal {
     match part {
-        Some(MisplacedPart::Heading { text, change }) => {
-            misplaced_heading(edited, text, *change)
-        }
+        Some(MisplacedPart::Heading(text)) => misplaced_heading(edited, text),
         Some(MisplacedPart::Item(PlacedItem { work_item, item })) => {
             misplaced_item(edited, path_in(work_item), item)
         }
@@ -259,27 +256,13 @@ fn misplaced<'a>(
     }
 }
 
-fn misplaced_heading(
-    edited: &Path,
-    text: &str,
-    change: HeadingChange,
-) -> Refusal {
+fn misplaced_heading(edited: &Path, text: &str) -> Refusal {
     let edited = edited.display();
-    let change = match change {
-        HeadingChange::Appears => {
-            format!("{edited} would have a new heading \"{text}\"")
-        }
-        HeadingChange::Goes => {
-            format!("{edited} would lose the heading \"{text}\"")
-        }
-        HeadingChange::Changes => {
-            format!("the heading \"{text}\" of {edited} would read differently")
-        }
-    };
     failed(&format!(
-        "E_CHECKLIST_ITEM_MISPLACED: after the change, {change}. In \
-         {edited}, put a blank line before a line such as `---`, and remove \
-         the spaces before an indented heading."
+        "E_CHECKLIST_ITEM_MISPLACED: after the change, the heading \"{text}\" \
+         would appear, go or read differently in {edited}. There, put a blank \
+         line before a line such as `---`, and remove the spaces before an \
+         indented heading."
     ))
 }
 
@@ -306,8 +289,8 @@ fn misread(edited: &Path, part: &str, indentation: &str) -> Refusal {
     let edited = edited.display();
     failed(&format!(
         "E_CHECKLIST_ITEM_MISPLACED: after the change, {part} would not read \
-         back as expected in {edited}. Check {indentation}, and look above \
-         its place in {edited} for a code fence that is not closed or a \
+         back as expected in {edited}. Check {indentation}, and look \
+         further up in {edited} for a code fence that is not closed or a \
          missing blank line."
     ))
 }
@@ -658,8 +641,8 @@ mod tests {
             "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, item \
              \"parity 2. [x] Lists\" of 0001.md would not read back as \
              expected in drafts/later.md. Check its indentation in 0001.md, \
-             and look above its place in drafts/later.md for a code fence \
-             that is not closed or a missing blank line.",
+             and look further up in drafts/later.md for a code fence that is \
+             not closed or a missing blank line.",
         );
     }
 
@@ -767,38 +750,34 @@ mod tests {
     }
 
     #[test]
-    fn a_misplaced_heading_is_named_with_what_would_happen_to_it() {
-        for (change, happens) in [
-            (
-                HeadingChange::Appears,
-                "0001.md would have a new heading \"Prose.\"",
-            ),
-            (
-                HeadingChange::Goes,
-                "0001.md would lose the heading \"Prose.\"",
-            ),
-            (
-                HeadingChange::Changes,
-                "the heading \"Prose.\" of 0001.md would read differently",
-            ),
-        ] {
-            assert_refusal(
-                &ChecklistRefusal::Misplaced {
-                    work_item: WorkItemRole::Source,
-                    part: Some(MisplacedPart::Heading {
-                        text: "Prose.".to_owned(),
-                        change,
-                    }),
-                },
-                exit_codes::ERROR,
-                &format!(
-                    "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, \
-                     {happens}. In 0001.md, put a blank line before a line \
-                     such as `---`, and remove the spaces before an indented \
-                     heading."
-                ),
-            );
-        }
+    fn a_misplaced_heading_is_named_with_its_likely_cause() {
+        assert_refusal(
+            &ChecklistRefusal::Misplaced {
+                work_item: WorkItemRole::Source,
+                part: Some(MisplacedPart::Heading("Prose.".to_owned())),
+            },
+            exit_codes::ERROR,
+            "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, the \
+             heading \"Prose.\" would appear, go or read differently in \
+             0001.md. There, put a blank line before a line such as `---`, \
+             and remove the spaces before an indented heading.",
+        );
+    }
+
+    #[test]
+    fn a_change_that_moves_no_item_and_no_heading_is_misplaced_as_a_whole() {
+        assert_refusal(
+            &ChecklistRefusal::Misplaced {
+                work_item: WorkItemRole::FollowUp,
+                part: None,
+            },
+            exit_codes::ERROR,
+            "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, the \
+             checklists would not read back as expected in drafts/later.md. \
+             Check the indentation of their items, and look further up in \
+             drafts/later.md for a code fence that is not closed or a \
+             missing blank line.",
+        );
     }
 
     #[test]

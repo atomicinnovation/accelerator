@@ -1,7 +1,6 @@
 //! The checklist items of a work item: how a request names one, the changes it
 //! makes to their boxes, and their move to a follow-up item.
 
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -125,17 +124,11 @@ pub struct HeldItem {
     pub is_same: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HeadingChange {
-    Appears,
-    Goes,
-    Changes,
-}
-
 /// What would not read back as expected after a change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MisplacedPart {
-    Heading { text: String, change: HeadingChange },
+    /// The text of one that would appear, go or read differently.
+    Heading(String),
     Item(PlacedItem),
 }
 
@@ -805,15 +798,11 @@ fn changed_heading(
     let found: Vec<_> = found.iter().map(|section| &section.headings).collect();
     let is_changed = |index: &usize| expected.get(*index) != found.get(*index);
     let index = (0..expected.len().max(found.len())).find(is_changed)?;
-    let (change, headings) = match expected.len().cmp(&found.len()) {
-        Ordering::Less => (HeadingChange::Appears, found[index]),
-        Ordering::Greater => (HeadingChange::Goes, expected[index]),
-        Ordering::Equal => (HeadingChange::Changes, expected[index]),
-    };
-    Some(MisplacedPart::Heading {
-        text: headings.last().cloned().unwrap_or_default(),
-        change,
-    })
+    let is_added = found.len() > expected.len();
+    let headings = if is_added { &found } else { &expected }[index];
+    Some(MisplacedPart::Heading(
+        headings.last().cloned().unwrap_or_default(),
+    ))
 }
 
 const fn is_blank(line: &str) -> bool {
@@ -1530,14 +1519,8 @@ Outro
         })))
     }
 
-    fn misplaced_heading(
-        text: &str,
-        change: HeadingChange,
-    ) -> Result<String, ChecklistRefusal> {
-        misplaced(Some(MisplacedPart::Heading {
-            text: text.to_owned(),
-            change,
-        }))
+    fn misplaced_heading(text: &str) -> Result<String, ChecklistRefusal> {
+        misplaced(Some(MisplacedPart::Heading(text.to_owned())))
     }
 
     #[test]
@@ -1627,7 +1610,7 @@ Outro
     #[test]
     fn a_heading_that_does_not_read_back_as_expected_is_misplaced() {
         type Misreading = fn(&mut Vec<HeadedSection>);
-        let misreadings: [(Misreading, &str, HeadingChange); 5] = [
+        let misreadings: [(Misreading, &str); 5] = [
             (
                 |sections| {
                     let mut added = sections[2].clone();
@@ -1636,41 +1619,33 @@ Outro
                     sections.insert(3, added);
                 },
                 "Added",
-                HeadingChange::Appears,
             ),
             (
                 |sections| {
                     sections.remove(2);
                 },
                 "Speed",
-                HeadingChange::Goes,
             ),
             (
                 |sections| {
                     sections.pop();
                 },
                 "???",
-                HeadingChange::Goes,
             ),
             (
                 |sections| sections[3].headings[0].push_str(" it"),
                 "Release",
-                HeadingChange::Changes,
             ),
             (
                 |sections| {
                     sections[2].headings.remove(0);
                 },
                 "Speed",
-                HeadingChange::Changes,
             ),
         ];
 
-        for (misread, text, change) in misreadings {
-            assert_eq!(
-                misreading(SECTIONS, misread),
-                misplaced_heading(text, change)
-            );
+        for (misread, text) in misreadings {
+            assert_eq!(misreading(SECTIONS, misread), misplaced_heading(text));
         }
     }
 
