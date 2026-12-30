@@ -141,7 +141,7 @@ describe('the warm-up report', () => {
   });
 
   test('a failed warm-up reports its failure and exits 1', () => {
-    const report = warmUpReport({ failure: new DaemonDeadlinePassed(120000, null) });
+    const report = warmUpReport({ failure: new DaemonDeadlinePassed('daemon deadline of 120000ms passed', null) });
 
     assert.equal(report.exitCode, 1);
     assert.equal(

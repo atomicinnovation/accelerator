@@ -31,6 +31,7 @@ from .design_automation import (
     PLAYWRIGHT_DIR,
     refuse_filtered_run_that_ran_nothing,
     refuse_unguarded_suite,
+    refuse_unsupervised_runtime_suite,
     tap_counts,
 )
 from .helpers import accelerator_env, repo_root
@@ -460,7 +461,9 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
         )
 
     for suite in suites:
-        refuse_unguarded_suite(suite.name, suite.read_text())
+        source = suite.read_text()
+        refuse_unguarded_suite(suite.name, source)
+        refuse_unsupervised_runtime_suite(suite.name, source)
 
     _warm_up_the_browser(context, root, lane_environment)
 

@@ -112,3 +112,42 @@ def refuse_unguarded_suite(name: str, source: str) -> None:
             f"{listed}",
             code=1,
         )
+
+
+_STRING_OR_COMMENT = re.compile(
+    r"""
+    (?P<string>
+        ' (?: \\. | [^'\\\n] )* '
+      | " (?: \\. | [^"\\\n] )* "
+      | ` (?: \\. | [^`\\] )* `
+    )
+    | // [^\n]*
+    | /\* .*? \*/
+    """,
+    re.DOTALL | re.VERBOSE,
+)
+
+_ESCAPES_FROM_SUPERVISION = {
+    "node:test": re.compile(r"""(['"`])node:test\1"""),
+    "coldStartBoundMs": re.compile(r"\bcoldStartBoundMs\b"),
+}
+
+
+def _without_comments(source: str) -> str:
+    return _STRING_OR_COMMENT.sub(lambda found: found["string"] or " ", source)
+
+
+def refuse_unsupervised_runtime_suite(name: str, source: str) -> None:
+    code = _without_comments(source)
+    escapes = [
+        escape
+        for escape, pattern in _ESCAPES_FROM_SUPERVISION.items()
+        if pattern.search(code)
+    ]
+    if escapes:
+        raise Exit(
+            f"{name} uses {' and '.join(escapes)} itself; a runtime suite "
+            "declares every test through daemonTestsAgainst(...), so that "
+            "every daemon in the lane is supervised under the same limits",
+            code=1,
+        )

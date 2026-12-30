@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
-import { appendFileSync } from 'node:fs';
 
 import { daemonTestsAgainst, DIAGNOSIS_ALLOWANCE_MS } from '../../../daemon-test-declaration.js';
-import { BROWSER_THAT_EVALUATES_IN_NODE, DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS } from '../test-timing.js';
+import { DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS } from '../test-timing.js';
+import { AGAINST_THE_FAKE_BROWSER, startedDaemon } from './against-the-fake-browser.js';
 
-const daemonTest = daemonTestsAgainst({
-  token: 'declarationtokendeclarationtoke0',
-  tmpPrefix: 'daemon-test-declaration-',
-  resolveRuntime: () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE }),
-  baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
-});
-
-async function startedDaemon(daemons, env) {
-  const daemon = await daemons.startDaemon(env);
-  appendFileSync(process.env.DECLARATION_PID_LOG, `${daemon.pid}\n`);
-  return daemon;
-}
+const daemonTest = daemonTestsAgainst(AGAINST_THE_FAKE_BROWSER);
 
 const HUNG_COMMAND_TIMEOUT_MS = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DIAGNOSIS_ALLOWANCE_MS;
 

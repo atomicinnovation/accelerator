@@ -5,9 +5,10 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+import { DaemonDeadline } from './daemon-deadline.js';
 import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
-import { coldStartOf, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
+import { coldStartOf, coldStartSpentBy, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
 
 const RUN_JS = resolve(import.meta.dirname, 'run.js');
 const IDENTITY_FD = 4;
@@ -38,13 +39,19 @@ function renderFailure(headline, evidence) {
 }
 
 export class DaemonDeadlinePassed extends DaemonSupervisionFailure {
-  constructor(deadlineMs, diagnosis) {
+  constructor(overrun, diagnosis) {
     super(
       diagnosis
-        ? `daemon deadline of ${deadlineMs}ms passed while waiting on ${diagnosis.phase}`
-        : `daemon deadline of ${deadlineMs}ms passed: no daemon wait was pending; the test body itself overran`,
+        ? `${overrun} while waiting on ${diagnosis.phase}`
+        : `${overrun}: no daemon wait was pending; the test body itself overran`,
       diagnosis ?? {}
     );
+  }
+}
+
+export class ColdStartOutlastedItsBound extends DaemonDeadlinePassed {
+  constructor(coldStartBoundMs, diagnosis) {
+    super(`cold start outlasted its bound of ${coldStartBoundMs}ms`, diagnosis);
   }
 }
 
@@ -236,12 +243,15 @@ class DaemonSupervision {
   #timers = new Set();
   #daemons = new Set();
   #pendingWaits = new Set();
+  #deadline = null;
+  #answeredColdStarts = [];
   #tmpDirs = [];
   #stopOnAbort = () => this.#stopDaemons();
 
   constructor({
     token,
     deadlineMs,
+    coldStartBoundMs = 0,
     signal = null,
     onColdStart = () => {},
     startUpMs = 10000,
@@ -254,6 +264,7 @@ class DaemonSupervision {
     this.#options = {
       token,
       deadlineMs,
+      coldStartBoundMs,
       signal,
       onColdStart,
       startUpMs,
@@ -266,8 +277,10 @@ class DaemonSupervision {
   }
 
   run(exercise) {
-    const { deadlineMs, signal } = this.#options;
-    this.#after(deadlineMs, () => this.#deadlinePassed());
+    const { deadlineMs, coldStartBoundMs, signal } = this.#options;
+    const startedAtMs = performance.now();
+    this.#deadline = new DaemonDeadline({ startedAtMs, deadlineMs, coldStartBoundMs });
+    this.#checkDeadlineAgain([], startedAtMs);
     signal?.addEventListener('abort', this.#stopOnAbort, { once: true });
     const supervisor = {
       startDaemon: env => this.#startDaemon(env),
@@ -320,12 +333,42 @@ class DaemonSupervision {
     throw new DaemonSupervisionFailure('the daemon supervision has already ended');
   }
 
-  #deadlinePassed() {
+  #checkDeadlineAgain(coldStarts, now) {
+    this.#after(this.#deadline.nextCheckInMs(coldStarts, now), () => this.#checkDeadline());
+  }
+
+  #checkDeadline() {
+    const now = performance.now();
+    const coldStarts = [...this.#answeredColdStarts, ...this.#pendingColdStarts()];
+    if (this.#deadline.outlastedItsBound(coldStarts)) this.#coldStartOutlastedItsBound(coldStarts);
+    else if (this.#deadline.timeLeftMs(coldStarts, now) <= 0) this.#deadlinePassed(coldStarts);
+    else this.#checkDeadlineAgain(coldStarts, now);
+  }
+
+  #pendingColdStarts() {
+    return [...this.#pendingWaits].flatMap(pendingWait => {
+      const record = readRequestPhases(pendingWait.daemon.stateDir);
+      const spent = coldStartSpentBy(record, pendingWait.requestId, Date.now());
+      return spent ? [{ ...spent, pendingWait }] : [];
+    });
+  }
+
+  #coldStartOutlastedItsBound(coldStarts) {
+    const { pendingWait } = coldStarts.find(coldStart => coldStart.running);
+    this.#overrun(new ColdStartOutlastedItsBound(this.#options.coldStartBoundMs, this.#diagnose(pendingWait)));
+  }
+
+  #deadlinePassed(coldStarts) {
     const latestWait = [...this.#pendingWaits].at(-1);
-    const failure = new DaemonDeadlinePassed(
-      this.#options.deadlineMs,
-      latestWait ? this.#diagnose(latestWait) : null
+    this.#overrun(
+      new DaemonDeadlinePassed(
+        `${this.#deadline.describe(coldStarts)} passed`,
+        latestWait ? this.#diagnose(latestWait) : null
+      )
     );
+  }
+
+  #overrun(failure) {
     for (const pendingWait of this.#pendingWaits) pendingWait.reject(failure);
     this.#settle({ failed: true, error: failure });
   }
@@ -433,7 +476,10 @@ class DaemonSupervision {
       }),
       awaiting
     );
-    const coldStart = coldStartOf(readRequestPhases(daemon.stateDir), requestId);
+    const record = readRequestPhases(daemon.stateDir);
+    const spent = coldStartSpentBy(record, requestId, Date.now());
+    if (spent) this.#answeredColdStarts.push({ ...spent, running: false });
+    const coldStart = coldStartOf(record, requestId);
     if (coldStart) this.#options.onColdStart(coldStart);
     return answer;
   }

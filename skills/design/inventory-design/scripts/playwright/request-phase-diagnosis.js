@@ -8,7 +8,7 @@ export const PHASES = Object.freeze({
   REPLY: 'reply',
 });
 
-function recordOfRequest(record, requestId) {
+export function recordOfRequest(record, requestId) {
   return record?.request_id === requestId ? record : null;
 }
 
@@ -41,6 +41,17 @@ export function coldStartOf(record, requestId) {
     launchMs: launched - launchBegan,
     pageSetupMs: pageReady - launched,
   };
+}
+
+export function coldStartSpentBy(record, requestId, now) {
+  const {
+    playwright_load_began_at_ms: began,
+    page_ready_at_ms: pageReady,
+    response_sent_at_ms: answered,
+  } = recordOfRequest(record, requestId) ?? {};
+  if (!stamped(began)) return null;
+  const ended = pageReady ?? answered;
+  return { beganAtMs: began, endedAtMs: ended ?? now, running: !stamped(ended) };
 }
 
 export function describeColdStart({ totalMs, loadMs, launchMs, pageSetupMs }) {

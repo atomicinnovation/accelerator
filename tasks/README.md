@@ -3322,7 +3322,9 @@ The fallback is `--test-concurrency=4` on macOS. The measurements are in
 
 Every test in the lane's two suites, `daemon-runtime.test.js` and
 `test-run.js`, is declared through `daemonTest`, which supervises the daemons
-it starts. A daemon interaction that does not complete fails the test, naming
+it starts. The lane refuses a suite that imports `node:test` or sets a
+cold-start bound of its own, so that no test escapes that supervision or its
+limits. A daemon interaction that does not complete fails the test, naming
 the phase it waited on:
 
 - `start-up`: the daemon has not written `server-info.json`;
@@ -3334,41 +3336,50 @@ the phase it waited on:
 - `command`: the daemon received the request and has not answered it;
 - `reply`: the daemon answered, and the answer never arrived.
 
-The failure carries the daemon's `server-stopped.json`, or `none` if it had
-not stopped, and its stderr. When it arrives depends on what ended the wait.
-A test that runs out of time fails 1 s before its `node --test` timeout; if
-no daemon wait was pending then, the failure says the test body itself
-overran, and carries no evidence. A daemon that has not started within the
-suite's own start-up budget (10 s in `daemon-runtime.test.js`, 6 s in
-`test-run.js`) fails start-up at that budget, and a lost connection or a
-daemon that exits fails at once. Daemon stderr appears only in a failure; a
-passing test prints none. Each test's first browser command reports its
-cold start as a TAP diagnostic, `# cold start <n>ms (playwright-core load
-<n>ms, launch <n>ms, page setup <n>ms)`, so every run records how long
-Chromium took to become ready. A supervised daemon is stopped when its test
-ends, is aborted or passes its deadline. One that does not honour SIGTERM
-within 5 s is SIGKILLed together with the processes it started, so a wedged
-Chromium does not outlive it, and one whose test process dies stops itself.
+The failure carries the daemon's `server-stopped.json`, or `none` if it had not
+stopped, and its stderr. When it arrives depends on what ended the wait. A
+test's *daemon deadline* is its declared timeout less 1 s, extended by the time
+its daemons' cold starts spend, up to the *cold-start bound*
+(`COLD_START_BOUND_MS`, 32 s, in `daemon-test-declaration.js`) for all of its
+cold starts together. A cold start that ends in an error counts like one that
+succeeds, and time that two spend side by side counts once. So a declared
+timeout is the time a test may take apart from its cold start, and `daemonTest`
+adds the bound to it for `node --test`. A test that passes its daemon deadline
+fails; if no daemon wait was pending then, the failure says the test body
+itself overran, and carries no evidence. A cold start still running when the
+bound is spent fails then, naming `cold-start`.
+Either failure comes at least 1 s before the `node --test` timeout, and long
+before the daemon's own 180 s limit on acquiring its browser. A daemon that has
+not started within the suite's own start-up budget (10 s in
+`daemon-runtime.test.js`, 6 s in `test-run.js`) fails start-up at that budget,
+and a lost connection or a daemon that exits fails at once. Daemon stderr
+appears only in a failure; a passing test prints none. Each test's first
+browser command reports its cold start as a TAP diagnostic, `# cold start <n>ms
+(playwright-core load <n>ms, launch <n>ms, page setup <n>ms)`, so every run
+records how long Chromium took to become ready. A supervised daemon is stopped
+when its test ends, is aborted or passes its daemon deadline. One that does not
+honour SIGTERM within 5 s is SIGKILLed together with the processes it started,
+so a wedged Chromium does not outlive it, and one whose test process dies stops
+itself.
 
-Before the suites start, filtered or not, the lane warms the browser up
-once: `run-browser-warm-up.js` starts one supervised daemon and opens a
-blank page, so Chromium's first launch and page setup on the runner are
-paid outside every test's budget, and not by both suites at once. It does
-not shorten any test's own load of playwright-core: every test's daemon is
-a fresh Node process that loads it again, so a `cold-start` failure in the
-load phase is not something the warm-up absorbed. What does shorten that
-load a little is Node's compile cache: the lane points `NODE_COMPILE_CACHE`
-at `cli/target/design-automation-compile-cache` for the warm-up and the
-suites, and each daemon writes its cache once its browser has launched, so
-the daemons after the first reuse the compiled modules. The warm-up prints
-`design-automation: Chromium warm-up: cold start …` with the same
-breakdown, and gives up after 120 s; the lane cuts it off after 150 s if
-it has not exited by then. A warm-up that does not complete prints its
-failure, naming the phase it waited on where there was one, and then `the
-Chromium warm-up did not complete (see above); the suites run on a cold
-browser`; the lane still runs the suites, and only they decide it. Expect
-the suites' first tests to fail in `cold-start` too after that notice: the
-browser that would not start for the warm-up is the one they launch.
+Before the suites start, filtered or not, the lane warms the browser up once:
+`run-browser-warm-up.js` starts one supervised daemon and opens a blank page,
+so Chromium's first launch on the runner, and that launch's page setup, use up
+no test's cold-start bound and are not paid by both suites at once. It does not shorten any test's own load of playwright-core: every test's
+daemon is a fresh Node process that loads it again, so a `cold-start` failure
+in the load phase is not something the warm-up absorbed. What does shorten that
+load a little is Node's compile cache: the lane points `NODE_COMPILE_CACHE` at
+`cli/target/design-automation-compile-cache` for the warm-up and the suites,
+and each daemon writes its cache once its browser has launched, so the daemons
+after the first reuse the compiled modules. The warm-up prints
+`design-automation: Chromium warm-up: cold start …` with the same breakdown,
+and gives up after 120 s; the lane cuts it off after 150 s if it has not exited
+by then. A warm-up that does not complete prints its failure, naming the phase
+it waited on where there was one, and then `the Chromium warm-up did not
+complete (see above); the suites run on a cold browser`; the lane still runs
+the suites, and only they decide it. After that notice, each suite's first
+browser test may make the runner's first launch itself, and fails in
+`cold-start` if that outlasts the bound.
 
 ### Opt-in research lanes
 

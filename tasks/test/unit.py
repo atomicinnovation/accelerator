@@ -124,11 +124,11 @@ def vcs(context: Context, filter_: str | None = None) -> None:
 # gated itself on an absent runtime looked identical to a passing one. Both
 # floors are asserted, and the executed count comes from the runner's own TAP
 # summary rather than from anything this task counts itself.
-_EXPECTED_DESIGN_AUTOMATION_SUITES = 21
+_EXPECTED_DESIGN_AUTOMATION_SUITES = 23
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
-_EXPECTED_DESIGN_AUTOMATION_CASES = 231
+_EXPECTED_DESIGN_AUTOMATION_CASES = 261
 
 
 def _starting_every_suite_at_once(suites: Sequence[Path]) -> str:
