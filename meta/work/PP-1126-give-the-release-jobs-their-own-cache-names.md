@@ -223,14 +223,14 @@ Out of scope:
 - [x] Given `mise.lock`, when its `minisign` entry is read, then it holds a
       SHA-256 checksum for each of the four platforms, and each equals the
       checksum of the file that `minisign` 0.12 publishes for that platform.
-- [ ] Given a scratch copy of `mise.toml` and `mise.lock`, when `minisign` is
+- [x] Given a scratch copy of `mise.toml` and `mise.lock`, when `minisign` is
       installed for each of the four platforms, then the install passes with
       the right checksum and fails with a wrong one. After the install that
       passed, the `minisign` on the path is the program built for that platform
       and reports version 0.12 where it can run, except on macOS on Intel,
       where it is the ARM program, as today. The platforms that were tried
       without a machine of that kind are named in the pull request.
-- [ ] Given the pinned checksum of mise for each of the four platforms, when it
+- [x] Given the pinned checksum of mise for each of the four platforms, when it
       is compared with the mise release's `SHASUMS256.txt`, then the two are
       equal. Given the pinned action's own script, run on a developer's machine
       with a scratch home folder and a wrong `sha256`, then it fails with

@@ -427,7 +427,7 @@ with mise's data, cache, state and config folders in the scratch folder.
 - [x] On macOS on ARM, `minisign -v` reports 0.12
 - [x] For each Linux platform, `file` on the program in the folder that
       `bin_path` names shows an ELF program for that processor
-- [ ] The pull request names the three platforms that were tried without a
+- [x] The pull request names the three platforms that were tried without a
       machine of that kind
 
 ---
@@ -757,7 +757,7 @@ each job the harness supports.
 
 #### Manual Verification
 
-- [ ] The pinned action's own script fails with "SHA256 mismatch" on a wrong
+- [x] The pinned action's own script fails with "SHA256 mismatch" on a wrong
       checksum, and the pull request quotes its output. Run the `dist/index.js`
       of commit `e6a8b397…` with `node`, with `HOME` and every `MISE_*_DIR` in a
       new scratch folder, `INPUT_VERSION=2026.10.8`, `INPUT_INSTALL=false`,
