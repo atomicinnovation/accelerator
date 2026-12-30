@@ -288,3 +288,48 @@ def test_the_clean_up_names_the_command_that_closes_the_item_in_the_run():
     assert "items/<key>/status done" in passage(
         PIPELINE, "**W14 Clean up.**", NEXT_PIPELINE_STEP
     )
+
+
+def test_a_repair_withdraws_the_approval_before_it_changes_anything():
+    repair = passage(LANDING_SKILL, "## Stage: repair", NEXT_HEADING)
+
+    assert repair.index("unset `items/{item}/approved`") < repair.index(
+        "push the branch"
+    )
+
+
+def test_an_update_withdraws_the_approval_before_it_pushes_a_resolution():
+    update = passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING)
+
+    assert update.index("unset `items/{item}/approved`") < update.index(
+        "push the branch"
+    )
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (STEP_SKILL, "### 5. The questions file"),
+        (LANDING_SKILL, "## Decisions"),
+    ],
+    ids=["step", "landing"],
+)
+def test_a_question_passed_back_is_recorded_on_the_item(document, start):
+    rule = passage(document, start, NEXT_HEADING)
+
+    assert "items/{item}/needs_user" in rule
+    assert "items/{item}/questions" in rule
+    assert "`needs-user`" in rule
+
+
+@pytest.mark.parametrize("stage", ["update", "repair"])
+def test_the_coordinator_records_a_landing_stage_as_the_next_step(stage):
+    assert f"set `next` to `{stage}`" in passage(
+        COORDINATOR, "## 5. Landing", NEXT_HEADING
+    )
+
+
+def test_the_coordinator_knows_the_line_for_a_missing_approval():
+    assert "`approval <key>`" in passage(
+        COORDINATOR, "## 3. The tick loop", NEXT_HEADING
+    )

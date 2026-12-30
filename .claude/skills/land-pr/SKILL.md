@@ -93,8 +93,15 @@ the user, apply its delegation policy: decide the classes it lets you
 decide and record each as an assumption in the step report; write the
 others to the questions file from
 `{skill dir}/../advance-work-item/templates/questions.md`, by the glossary's
-decision protocol, and return `needs-user`. Never use a discrete-option
-prompt tool. Never approve a pull request, release or deploy.
+decision protocol. Never use a discrete-option prompt tool. Never approve a
+pull request, release or deploy.
+
+Before you return `needs-user`, record the question with `{run-state} set`:
+`items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
+'"<path>"'`, and last `items/{item}/status` `needs-user`. Leave `next` as it
+is. When resumed, read the answers file, then clear `items/{item}/needs_user`
+with `{run-state} unset`. A draft refused at `L1` is no question for the user:
+change nothing on the record for it.
 
 ## Stage: prepare (L1–L5)
 
@@ -147,18 +154,18 @@ The base moved: the pull request is behind it, conflicts with it, or the
 branch it stacks on has merged.
 
 1. Fetch, then rebase the item's branch onto the latest base (the default
-   branch once a stacked base has merged; retarget the pull request to it
-   with the host's CLI).
-2. Resolve conflicts. A machine-managed JSON state file that both sides
+   branch once a stacked base has merged).
+2. Resolve conflicts. Before you resolve one in the item's own code or
+   documents, unset `items/{item}/approved` ("The approval"). A machine-managed JSON state file that both sides
    changed is merged with
    `{skill dir}/scripts/merge_state_file.py <base> <ours> <theirs> --into
    <path>`, taking the three versions from the VCS. A conflict it names, and
    any conflict in code or documents you cannot resolve with certainty, is
    passed back.
-3. Run the project's checks as CLAUDE.md says; push the branch by name.
-   Once the branch is rebased off a merged base and pushed, and its pull
-   request retargeted, unset `items/{item}/stacked_on` with `{run-state}
-   unset`, never before.
+3. Run the project's checks as CLAUDE.md says; push the branch by name. Off a
+   merged base, then retarget the pull request to the default branch with the
+   host's CLI, and only after that unset `items/{item}/stacked_on` with
+   `{run-state} unset`.
 4. Run `/describe-pr <n>` if the change alters what the description says.
 5. Set `next` to `L7` and `status` as "The approval" says.
 
@@ -172,10 +179,12 @@ changes. The brief carries the watch's last line and exit status.
 2. A failure the project documents as transient that the watch did not
    rerun: rerun it, and propose adding it to the skill's customisation in
    the step report.
-3. Otherwise fix it in the item workspace, following the project's rules
-   (a failing test first where the fix is code), run the checks, push the
-   branch, and run `/describe-pr <n>` again.
-4. Requested changes: invoke `/respond-to-pr <n>` as in L5.
+3. Otherwise unset `items/{item}/approved` ("The approval"). Only then fix it in
+   the item workspace, following the project's rules (a failing test first where
+   the fix is code), run the checks, push the branch, and run `/describe-pr <n>`
+   again.
+4. Requested changes: unset the approval the same way, then invoke
+   `/respond-to-pr <n>` as in L5.
 5. A refused merge stays a failure until its cause is understood and
    removed. If it cannot be removed within the policy, return
    `needs-user`.
@@ -184,19 +193,24 @@ changes. The brief carries the watch's last line and exit status.
 ## The approval
 
 The user approves the pull request before the watch when the authority block
-calls for a checkpoint or the brief says PR review was chosen. `prepare`,
-`update` and `repair` each end with this:
+calls for a checkpoint or the brief says PR review was chosen.
 
-1. In `update` and `repair`, unset `items/{item}/approved` when you changed the
-   item's own code or documents: the user has not seen that change. A rebase
-   that needed no such change, or a new description, keeps the approval.
-2. When the approval is needed and `items/{item}/approved` is not set, write it
+**An approval covers only what the user has seen.** In any stage, unset
+`items/{item}/approved` before you change the item's own code or documents, not
+after it: an interruption must never leave an approval beside a change the user
+has not seen. When you go on from an interrupted attempt, do the same before you
+push a change it left. A rebase that needed no such change, or a new
+description, keeps the approval.
+
+`prepare`, `update` and `repair` each end with this, after `next` is `L7`:
+
+1. When the approval is needed and `items/{item}/approved` is not set, write it
    to the questions file as a question of class `checkpoint`, as "Decisions"
    says, with the links to the pull request and the review deck. Set
    `items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
    '"<path>"'` and `status` `paused`. The outcome stays `done`, and the result
    block's `needs-user:` line names the question.
-3. Otherwise set `status` to `ready`.
+2. Otherwise set `status` to `ready`.
 
 ## The watch options
 

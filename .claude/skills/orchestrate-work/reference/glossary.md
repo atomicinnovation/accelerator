@@ -110,7 +110,9 @@ written; do not coin a synonym.
   a draft sync and `W9.<phase>` for each implementation phase) or of landing
   (`L1` to `L7`: raise, describe, review deck, review, respond, record the
   watch options, and the watch). Exactly one step runs per subagent; `L7` runs
-  in the coordinator.
+  in the coordinator. An item's **next step** can also be a **landing stage**,
+  `update` or `repair`, which brings a raised pull request back to `L7`. While
+  one runs or is due, `next` names it, so that nothing watches the pull request.
 - **Step plan** — the steps an item will run, decided at scheduling: which
   optional steps (refine, stress tests) it takes and why.
 - **Run item status** — where an item stands in the run, kept in its record
@@ -118,7 +120,7 @@ written; do not coin a synonym.
   status**, the `status` field in the work item's frontmatter, is a separate
   record. The run item status is one of:
   - `ready` — its next step may be dispatched;
-  - `running` — a subagent is on its next step;
+  - `running` — a subagent is on its next step, or its watch runs;
   - `needs-user` — a questions file waits for the user;
   - `paused` — a checkpoint waits for the user's go-ahead;
   - `blocked` — something outside the run holds it (see waits register);
@@ -167,7 +169,8 @@ written; do not coin a synonym.
   before that one merges; its pull request targets the lower branch.
 - **Merged base** — the item that a stacked item's `stacked_on` names, once it
   has merged: when it is settled, or when its next step is `W13` or `W14`,
-  whatever its status.
+  whatever its status. The tick prints `dispatch <key> update` for a stacked
+  item at `L7` whose base has merged.
 
 ## Delegation
 
@@ -214,7 +217,11 @@ written; do not coin a synonym.
   user's go-ahead is needed (for example after the plan review at level 3).
   See "Checkpoints" in `involvement-levels.md`.
 - **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for
-  a pull request is its **approval**, held as `items/<key>/approved: true`.
+  a pull request is its **approval**, held as `items/<key>/approved: true`. It
+  covers only what the user has seen, and is unset before anything else in the
+  pull request changes. The tick prints `approval <key>` in place of `watch
+  <key>` while it is missing and the level (3 or above) or the choice of PR
+  review calls for it.
 
 ## Decision protocol
 

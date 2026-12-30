@@ -190,7 +190,8 @@ a round from `{skill dir}/templates/questions.md`. Each question follows the
 glossary's decision protocol, which the brief repeats, and fills in every field
 of the template. Never ask what evidence answers. Set
 `{run-state} set {run dir} items/{item}/needs_user '"<one sentence>"'` and
-`items/{item}/questions '"<path>"'`.
+`items/{item}/questions '"<path>"'`. When you return `needs-user`, set the
+item's `status` to `needs-user` after both.
 
 When resumed, read the answers file
 (`{run dir}/items/{item}/questions/{step}-answers.md`), then clear

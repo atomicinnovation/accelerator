@@ -41,8 +41,9 @@ The step that ends at one also asks for the go-ahead.
 **The approval of a pull request** is asked for once, before the watch, when a
 checkpoint is due there or the user chose PR review. On the go-ahead the
 coordinator also sets `items/<key>/approved` to `true`. While that is set, no
-checkpoint is due after a landing stage. `/land-pr` unsets it when it changes
-something the user has not seen.
+checkpoint is due after a landing stage. `/land-pr` unsets it before it changes
+anything the user has seen. The tick reads the level from the item's `level`,
+then from `settings/involvement`: change both when the user changes the level.
 
 ## Question classes
 
