@@ -46,6 +46,9 @@ them; the table under "Acceptance criteria" names each one.
   shared host lookup abstraction. This is not reopened.
 - 2026-12-30 (UTC), the coordinator, on Q2: option A. CI gains no new macOS
   lint step. `mise run` on a Mac before merge lints the macOS-only code.
+- 2026-12-30 07:14 (UTC), the user decided Q4, what happens when one address
+  family stays silent: option A. Once one family has an address, wait 2 s for
+  the other, then return what was found.
 
 ### Pending the user's decision
 
@@ -56,7 +59,6 @@ that depends on one.
 |---|---|---|
 | Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
 | Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup, and reading the rest of a message that has begun, are synchronous calls on the runtime thread, which neither the lookup bound nor a drop can interrupt. Apple's library limits the first wait to 60 s (`dnssd_clientstub.c:143`) and the second not at all | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. A daemon that stops in the middle of a message would still block a read, so to cover that too the reads move to the thread as well. |
-| Q4: what happens when one address family stays silent? | Once a family has an address, wait 2 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, `Patience::grace` and `the_grace_period_never_outlasts_the_bound`; Phase 3's test 6 and Phase 4's test 3 expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; those two tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
 
 ### Made in this plan
 
@@ -86,7 +88,7 @@ that depends on one.
    hickory's per-query timeout, but the daemon may retry and change nameserver
    inside one lookup, so a shorter bound risks failing a slow network that works
    today.
-5. **The grace period is 2 s. [PENDING Q4]** The daemon first repeats an
+5. **The grace period is 2 s.** The daemon first repeats an
    unanswered unicast query about 1 s after sending it (`uDNS.c:4801-4803`), so
    a 1 s grace would end just as the repeat is answered. One lost packet for
    the IPv4 query would then leave a Mac without IPv6 only addresses it cannot
@@ -183,8 +185,8 @@ that depends on one.
 | AC4 | a stalled lookup does not delay teardown | 4 (blocking), 5 (`HttpTransport`) |
 | AC5 | the lookup bound is a connection failure | 3 |
 | AC6 | absent names and families answer quickly | 3 |
-| AC7 | supplied answers; the last case is **[PENDING Q4]** | 3 |
-| AC8 | a one-family `.local` name is reached **[PENDING Q4]** | 4 |
+| AC7 | supplied answers; the last case is a silent family | 3 |
+| AC8 | a one-family `.local` name is reached | 4 |
 | AC9 | behaviour with the daemon denied | 5 |
 | AC10 | the lookup policy guard | 6 |
 | AC11 | the trust-roots guard keeps its clients | 2, then every phase |
@@ -595,7 +597,6 @@ pub async fn gather(
   neither family has one. `Daemon` therefore hands over the answers it read
   before a failure first, and the failure on the next call.
 - The `if !found.is_empty()` block is the whole of the grace rule.
-  **[PENDING Q4]**
 - `LookupFailure` has three variants: `NoAddress`, `Unanswered` and
   `Unavailable`. The last carries the cause as text: the daemon's code, the
   operating system error behind a failed registration, or "unsupported target".
@@ -610,7 +611,7 @@ pub async fn gather(
   `TimedOut` in the chain, and tokio's `Elapsed` converts to one. The tracker
   clients would then report a timed-out request.
 - Production patience is two named constants: `LOOKUP_BOUND`, 8 s, and
-  `SECOND_FAMILY_GRACE`, 2 s **[PENDING Q4]**.
+  `SECOND_FAMILY_GRACE`, 2 s.
 
 #### 3. The binding
 
@@ -699,8 +700,7 @@ and paused time:
 4. `two_families_without_addresses_fail_before_the_bound`
 5. `a_silent_daemon_fails_the_lookup_at_the_bound`
 6. `a_silent_second_family_is_given_up_on_after_the_grace_period`
-   **[PENDING Q4]**
-7. `the_grace_period_never_outlasts_the_bound` **[PENDING Q4]**
+7. `the_grace_period_never_outlasts_the_bound`
 8. `a_link_local_address_keeps_its_scope_id`
 9. `a_withdrawn_address_is_not_returned`, and its family is waited for again
 10. `an_address_withdrawn_on_one_interface_is_kept_for_another`
@@ -841,7 +841,7 @@ In `cli/http-client/tests/`, through real clients:
    policy.
 3. `an_ipv4_only_local_name_is_reached_after_the_grace_period` (AC8), macOS: the
    request arrives no earlier than 2 s and at most 3 s after it is sent. The
-   constant is private, so the test states the 2 s itself. **[PENDING Q4]**
+   constant is private, so the test states the 2 s itself.
 4. `dropping_a_blocking_client_abandons_its_lookup` (AC4, first half), macOS:
    a 500 ms deadline, an unregistered `.local` name, a timeout no earlier than
    500 ms, and a drop within 1 s. **Red baseline**: `no_hickory_dns()` in
@@ -1239,7 +1239,7 @@ user owns it.
 
 - [ ] The user's run of steps 1 to 5 is attached to the pull request
 - [ ] AC12, AC14 and AC15 are confirmed against the diff
-- [ ] Q1, Q3 and Q4 are answered, and every **[PENDING Qn]** place matches the
+- [ ] Q1 and Q3 are answered, and every **[PENDING Qn]** place matches the
   answer
 
 ---
@@ -1263,7 +1263,6 @@ name, then for a read without the `poll`.
 - A lookup starts with a 1 ms to 4 ms exchange with the daemon, which has its
   own cache.
 - A host with one silent address family costs 2 s per new connection.
-  **[PENDING Q4]**
 - The guard re-checks the workspace's own crates once more in `check-cli` and
   in a local `mise run check`. Alternating between the two calls repeats that
   each time.
@@ -1450,7 +1449,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 ### D14: Stop waiting for a silent family 2 s after the other has an address
 
-- **Decided in**: plan, pending the user's answer to Q4
+- **Decided in**: plan; confirmed by the user on 2026-12-30 (UTC)
 - **Status**: active
 - **Alternatives**: return what was found at the lookup's bound; fail the lookup
 - **Why**: the daemon can leave a family unanswered for ever, although the
