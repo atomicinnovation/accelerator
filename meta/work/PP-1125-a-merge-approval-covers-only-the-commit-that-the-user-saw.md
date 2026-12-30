@@ -152,9 +152,9 @@ the run makes would then cost the user a question.
   question says so. A question for a record with `approved: true` says that the
   earlier approval named no commit.
 
-  Every approval question of a landing stage also says when the head is not the
-  commit that the run pushed last. Text from a commit or a file name is quoted,
-  since whoever pushed wrote it.
+  Every approval question also says for which commit the run can vouch, when that
+  is not the head or is not known, and lists what came after it. Text from a
+  commit or a file name is quoted, since whoever pushed wrote it.
 - **Descriptions.** A commit that changes the pull request's description file is
   a new commit like any other. Before the run makes one, it unsets `approved`,
   as for the item's own documents. One from outside the run ends the watch with
