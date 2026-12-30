@@ -7,7 +7,7 @@ description: Prepare one work item's pull request for merge in an
   review, and record the watch that merges it — or bring a raised pull
   request up to date with its base, or repair one whose checks or merge
   failed. Use when dispatched by orchestrate-work with a landing brief.
-argument-hint: "[prepare | update | repair] [run directory] [item id]"
+argument-hint: "[prepare | update | repair] [run directory] [record key]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -46,7 +46,8 @@ accelerator:web-search-researcher.
 
 **IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{now}`, `{run dir}`,
 `{item}` or `{prs directory}` appears below, substitute the resolved
-value. Take every time from `{now}`.
+value. `{item}` is the item's record key, never its work-item ID. Take every
+time from `{now}`.
 
 You run one landing stage for one item, in its item workspace, then end
 with the result block. The skills you run (`/explore-pr`, `/review-pr`,
@@ -102,9 +103,14 @@ with `{run-state} get`), move the item off it as steps 1 to 4 of "Stage:
 update" say, leaving out what needs a pull request while there is none.
 `next` does not change.
 
-1. **L1 Raise.** Invoke `/raise-pr` for the item, from the item workspace.
-   For a stacked item, the base is the branch it stacks on. Record the
-   number: `{run-state} set {run dir} items/{item}/pr <n>`.
+1. **L1 Raise.** Read the item's record with `{run-state} get {run dir}
+   items/{item}`. Its work-item ID is its `work_item`, or the record key when it
+   has none. If the ID starts `draft-`, raise no pull request. Return
+   `needs-user`, naming the item and the sync it needs: `/sync-work-items
+   --target <draft ID>`. Otherwise invoke `/raise-pr` with the work-item ID,
+   from the item workspace. For a stacked item, the base is the branch it
+   stacks on. Record the number:
+   `{run-state} set {run dir} items/{item}/pr <n>`.
 2. **L2 Describe.** `/raise-pr` describes the pull request through
    `/describe-pr`; confirm the description exists at
    `{prs directory}/<n>-description.md` and was posted.

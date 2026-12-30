@@ -1,13 +1,13 @@
 ---
 name: advance-work-item
 description: Run exactly one next step of the work-item pipeline for one item
-  in an orchestration run — create, refine, stress-test, review, research,
-  plan, implement one phase, validate, close criteria, sync or clean up —
-  deciding or passing back each question by the brief's delegation policy,
-  writing the full output to the run directory, updating the item's state,
-  and ending with the result block. Use when dispatched by orchestrate-work
-  as a fresh subagent with a step brief; not for interactive use.
-argument-hint: "[run directory] [item id] [step] | live [brief path]"
+  in an orchestration run — create, sync a draft, refine, stress-test, review,
+  research, plan, implement one phase, validate, close criteria, sync or clean
+  up — deciding or passing back each question by the brief's delegation policy,
+  writing the full output to the run directory, updating the item's state, and
+  ending with the result block. Use when dispatched by orchestrate-work as a
+  fresh subagent with a step brief; not for interactive use.
+argument-hint: "[run directory] [record key] [step] | live [brief path]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -48,8 +48,11 @@ accelerator:web-search-researcher.
 **Glossary**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/reference/glossary.md`
 
 **IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{now}`, `{run dir}`,
-`{item}` or `{step}` appears below, substitute the resolved value. Take
-every time from `{now}`; never guess it.
+`{item}`, `{work item}` or `{step}` appears below, substitute the resolved
+value. `{item}` is the item's record key, never its work-item ID: it names the
+record and the run directory's paths. `{work item}` is the item's current
+work-item ID: it names the item everywhere else. Take every time from `{now}`;
+never guess it.
 
 You run **one** step for **one** item, then stop. The coordinator that
 dispatched you holds no detail: everything you learn goes to files, and you
@@ -59,11 +62,14 @@ are defined in the glossary; read it if a term is unclear.
 
 ## Inputs
 
-Your brief gives: the run directory, the item, the step, the item
-workspace, the default branch, the authority block (involvement level,
+Your brief gives: the run directory, the item's record key and work-item ID,
+the step, the item workspace, the path of the item file when it is not on the
+default branch, the default branch, the authority block (involvement level,
 delegation policy, checkpoint, review-findings rule, hard limits, questions
 and answers file paths), the attribution rule and the local files to copy.
-If any is missing, return `outcome: failed` with `needs-user:` naming it.
+If one the step needs is missing, return `outcome: failed` with `needs-user:`
+naming it. An older brief has no work-item ID: use the record's `work_item`, or
+the record key when it has none.
 
 **Live mode.** Invoked as `/advance-work-item live <brief path>`, you run
 in a session the user talks to directly (a level-4 stress test or plan
@@ -96,9 +102,17 @@ workspace. If the brief says "create it":
 
 - Create an isolated workspace from the latest default branch — fetch
   first — using the session's detected VCS (a worktree, or a VCS
-  workspace), beside the main checkout, named for the item.
+  workspace), beside the main checkout, named after the record key as the
+  glossary's "Item workspace" says.
+- When the item has a draft ID or no ID yet, name no branch: use a detached
+  worktree, or an unnamed change.
 - Copy the local files the brief lists, keeping their permissions.
 - Record it: `{run-state} set {run dir} items/{item}/workspace '"<path>"'`.
+
+When the brief names an item file and the item has a confirmed ID, the item's
+first step copies that file, unchanged, to the work items directory in the item
+workspace, and commits it as the item's first commit. `W1.1` does this for a
+draft.
 
 Honour any workspace boundary the session reports: never commit or push
 against the parent repository.
@@ -120,7 +134,7 @@ certainty.
 
 Follow `{skill dir}/reference/steps.md` for what the step does, which
 skill it runs and when it is done. Invoke the skill through the Skill tool
-with the item and the documents it needs, and run it as written: it starts
+with `{work item}` and the documents it needs, and run it as written: it starts
 its own agents (reviewers, locators, analysers, researchers) from this
 subagent, with the agent names above. The skills are written for a
 user at the keyboard; there is none. Wherever a skill would ask the user —
@@ -184,7 +198,8 @@ When resumed, read the answers file
 1. Write the step report to `{run dir}/items/{item}/steps/{step}.md` from
    `{skill dir}/templates/step-report.md`. Every detail goes here.
 2. Update the item, one field at a time, with `{run-state} set`:
-   `next` (the following step from the item's `steps`, or `null`),
+   `next` (the step that follows, from the brief or else from the item's
+   `steps`, or `null`; leave it when this step must run again),
    `status` (`ready`, `needs-user`, `blocked` or `failed`; `done` only at
    `W14`), `blockers` (a list) when blocked, `pr` and `checks` when known.
 3. Append one narrative event: `{run-state} event {run dir} {item} "{step}

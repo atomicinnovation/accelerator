@@ -103,7 +103,7 @@ design decisions of `/create-plan` (`W6`).
 session of its own, so the coordinator's context stays clean:
 
 1. The coordinator writes the live-session brief (`briefs.md`, "A live
-   session") to `<run dir>/items/<id>/live/<step>-brief.md`: the skill,
+   session") to `<run dir>/items/<key>/live/<step>-brief.md`: the skill,
    the item's document paths, the authority block, and the paths of the
    step report and the result file.
 2. It prepares the command that starts the session in the item workspace

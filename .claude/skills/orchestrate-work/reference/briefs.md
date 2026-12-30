@@ -9,7 +9,7 @@ Every step brief (a work-item step, a live session, landing a pull
 request) carries this line:
 
 ```
-Run state: write only items/<id>/… with run_state.py, and append to the
+Run state: write only items/<key>/… with run_state.py, and append to the
 events log. Never change settings/ or any other part of the state file.
 ```
 
@@ -17,7 +17,7 @@ Every brief ends with:
 
 ```
 End with the result block and nothing else:
-item: <id>   step: <step>   outcome: done | blocked | needs-user | failed
+item: <key>   step: <step>   outcome: done | blocked | needs-user | failed
 wrote: <paths>
 pr: <n or none>   checks: <passing | failing: names | pending | none>
 needs-user: <one sentence or none>
@@ -31,7 +31,10 @@ Put every detail, log, diff and finding in files under the run directory.
 Run /advance-work-item for one step.
 
 Run directory: <abs path>
-Item: <id>   Step: <step>   Item workspace: <abs path or "create it">
+Item: <key>   Work item: <work_item, or "not created yet">
+Step: <step>   Item workspace: <abs path or "create it">
+Item file: <path, only when it is not on the default branch>
+Step that follows: <only when it is not the next one in the step plan>
 Default branch: <name>
 <the authority block from involvement-levels.md, filled in>
 Commit and PR attribution: <the user's rule>
@@ -40,7 +43,7 @@ Local files to copy into a new item workspace: <paths and modes>
 
 ## A live session
 
-Written to `<run dir>/items/<id>/live/<step>-brief.md`; the command starts
+Written to `<run dir>/items/<key>/live/<step>-brief.md`; the command starts
 an agent session in the item workspace with `/advance-work-item live
 <brief path>`.
 
@@ -48,12 +51,13 @@ an agent session in the item workspace with `/advance-work-item live
 Run /advance-work-item for one step, in live mode: the user is here.
 
 Run directory: <abs path>
-Item: <id>   Step: <step>   Item workspace: <abs path>
+Item: <key>   Work item: <work_item, or "not created yet">
+Step: <step>   Item workspace: <abs path>
 Skill: <the step's skill>
 Documents: <the item's work item, research, plan paths>
 <the authority block, filled in>
-Step report: <run dir>/items/<id>/steps/<step>.md
-Result file: <run dir>/items/<id>/steps/<step>-result.md
+Step report: <run dir>/items/<key>/steps/<step>.md
+Result file: <run dir>/items/<key>/steps/<step>-result.md
 Commit and PR attribution: <the user's rule>
 ```
 
@@ -63,7 +67,8 @@ Commit and PR attribution: <the user's rule>
 Run /land-pr <stage> for one item.
 
 Run directory: <abs path>
-Item: <id>   Stage: prepare | update | repair
+Item: <key>   Work item: <work_item, or "not created yet">
+Stage: prepare | update | repair
 Item workspace: <abs path>   Base branch: <name>
 PR review chosen: <yes | no>   Merge authority: <yes | no>
 Watch result (repair only): <the watch's last line and exit status>
@@ -95,8 +100,9 @@ Commit and PR attribution: <the user's rule>
 
 ```
 Resolve this scope to work items and write <run dir>/scope.md: one line per
-item with id, title, status, kind, dependencies (blocked_by, blocks and
-links in the body), and whether a dependency outside the list is not done.
+item with id, whether that is a draft ID (it starts "draft-"), title, status,
+kind, dependencies (blocked_by, blocks and links in the body), and whether a
+dependency outside the list is not done.
 Scope: <the user's words>
 Work items directory: <abs path>
 Use accelerator work list / show; do not change any item.
@@ -121,17 +127,17 @@ logs. It dispatches `/land-pr repair` for check failures and refused
 merges, and for any other failure:
 
 ```
-Diagnose why <step> failed for item <id>. The step report is <path>; the
-item workspace is <path>. Write the diagnosis to
-<run dir>/items/<id>/steps/<step>-diagnosis.md: what failed, the evidence,
-the cause, and the smallest fix. Do not fix anything.
+Diagnose why <step> failed for item <key>, work item <work_item, or "not
+created yet">. The step report is <path>; the item workspace is <path>.
+Write the diagnosis to <run dir>/items/<key>/steps/<step>-diagnosis.md: what
+failed, the evidence, the cause, and the smallest fix. Do not fix anything.
 ```
 
 ## Resuming after an interruption
 
 ```
 You resume an interrupted step. Before acting, inspect: the item's record
-(run_state.py get <run dir> items/<id>), its step reports, its questions
+(run_state.py get <run dir> items/<key>), its step reports, its questions
 and answers files, and the item workspace's state through the session's
 VCS. Decide whether the step finished, partly finished or never started,
 and say which in the step report. Then continue it as the brief below says.

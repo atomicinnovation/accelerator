@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T03:48:39+00:00"
+last_updated: "2026-12-30T03:57:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -741,16 +741,16 @@ Phases 4, 5 and 7.
 
 #### Automated Verification
 
-- [ ] Each red test was seen to fail for the reason it names, then passes
-- [ ] The three check commands pass
-- [ ] The phase's diff changes no line of `LP`'s `L3`
+- [x] Each red test was seen to fail for the reason it names, then passes
+- [x] The three check commands pass
+- [x] The phase's diff changes no line of `LP`'s `L3`
 
 #### Manual Verification
 
-- [ ] Read `steps`, `scheduling` and `AWI` for the three kinds of draft item
+- [x] Read `steps`, `scheduling` and `AWI` for the three kinds of draft item
       (created, split off, already in scope): each gets its tracker key before
       any branch, document or pull request
-- [ ] An item with a confirmed ID meets no new step
+- [x] An item with a confirmed ID meets no new step
 
 ---
 
@@ -1622,3 +1622,89 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/report-progress/tests/test_render_progress.py::test_every_item_is_shown_by_its_work_item`
   - `.claude/skills/report-progress/tests/test_render_progress.py::test_the_board_shows_an_item_by_its_work_item`
+
+### D12: Give an item one record key for the whole run
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rename the record when the draft takes its tracker key
+- **Why**: dependencies, waits, events and run directory paths would all have
+  to follow the rename, across an interruption too.
+- **Cost**: an item has two names, and every document must say which it means.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/glossary.md` — `- **Record key** — the name of an item's record in the state file, written`
+  - `.claude/skills/advance-work-item/SKILL.md` — `value. `{item}` is the item's record key, never its work-item ID: it names the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_new_tracker_key_leaves_an_item_under_its_record_key`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_no_document_uses_a_retired_name_for_an_item`
+
+### D13: Name the branch as the last act of the draft sync
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: name the branch when the workspace is made, and rename it
+- **Why**: until the sync ends the only name is the draft ID, and nothing may
+  be named after it.
+- **Cost**: the creation and the promotion are commits without a branch, so
+  only the item workspace holds them until the sync ends.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/reference/steps.md` — `Then, as the last act, name the branch at`
+  - `.claude/skills/advance-work-item/SKILL.md` — `- When the item has a draft ID or no ID yet, name no branch: use a detached`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_draft_is_synced_between_its_creation_and_its_refinement`
+
+### D14: Commit the tracker's sync record with the promotion
+
+- **Decided in**: plan, on the recommendation, `[PENDING Q2]`
+- **Status**: active
+- **Alternatives**: keep the sync record out of the item's pull request
+- **Why**: the work item assumes it, and leaving it out needs another route to
+  the default branch, which is a separate item.
+- **Cost**: parallel items conflict on the sync record's file.
+- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `and the tracker's sync record.`
+
+### D15: Let the draft sync mark a waiting item blocked
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: mark every follow-up `blocked` as soon as it is recorded
+- **Why**: a blocked item is never dispatched, so it would never get its
+  tracker key.
+- **Cost**: the item is `ready` while its wait stands, so releasing a wait has
+  to look at the item's step and status first.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/reference/steps.md` — `this item, set `status` `blocked` instead of `ready`.`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `1. If its item is still at `W1.1` and the wait is not for the tracker, leave it`
+
+### D16: Remove a released wait last
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: remove the wait first, then set its item `ready`
+- **Why**: an interruption between the two would leave a blocked item with no
+  wait to release it.
+- **Cost**: an interrupted release is reported and done once more.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `Keep this order: after an interruption the tick reports the wait again. Never`
+
+### D17: Refuse a pull request for an item with a draft ID
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let `L1` sync the draft itself
+- **Why**: landing is the last place where a draft ID can be caught, and the
+  sync belongs to one step only.
+- **Cost**: a refused item goes back for one more step before it lands.
+- **Enforced at**:
+  - `.claude/skills/land-pr/SKILL.md` — `has none. If the ID starts `draft-`, raise no pull request. Return`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `When `L1` refuses an item because it still has a draft ID, set the item's `next``
+
+### D18: Give the step brief a line for the step that follows
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: change the item's `steps` for the one repeated sync
+- **Why**: a sync repeated after `L1` refused the item goes on at `W12`, which
+  the step plan cannot say.
+- **Cost**: one more optional line in the step brief.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `Step that follows: <only when it is not the next one in the step plan>`
+  - `.claude/skills/advance-work-item/SKILL.md` — `(the step that follows, from the brief or else from the item's`

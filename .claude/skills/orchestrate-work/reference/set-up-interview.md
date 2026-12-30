@@ -93,7 +93,7 @@ only what it leaves open:
 - Write each setting with `run_state.py set <run dir> settings/<name>
   <value> --as coordinator`; the script refuses a setting without
   `--as coordinator` and copies each one to the settings copy:
-  `scope`, `involvement` (`{"run": n, "items": {"<id>": n}}`),
+  `scope`, `involvement` (`{"run": n, "items": {"<key>": n}}`, by record key),
   `pr_review` (`true` or `false`), `merge_authority` (`true` or `false`),
   `merge_method` (`"merge"`, `"squash"` or `"rebase"`), `reporting`
   (`{"cadence": "<every tick | on change | HH:MM,...>", "quiet_hours":

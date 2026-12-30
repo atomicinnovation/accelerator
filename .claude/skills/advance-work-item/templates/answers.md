@@ -1,4 +1,4 @@
-# Answers: {item id} {step}
+# Answers: {work-item ID} {step}
 
 Run: {run id}
 Answered: {UTC time from now.py}

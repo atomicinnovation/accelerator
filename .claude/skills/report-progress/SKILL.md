@@ -56,6 +56,8 @@ hand and never assembled by reading step reports, logs or diffs.
 - Then one line per open item: its step, status, pull request and checks,
   what it needs from the user and what blocks it, followed by what it
   finished since the last report.
+- An item is named by its work-item ID, or by its record key while it has
+  none.
 - `settled:` lists items that landed or are done.
 - `deferred:` lists items the user left to a future run.
 - `added:` lists every item the run added, each with its status. One that is

@@ -134,9 +134,9 @@ One tick:
    the settings copy, it prints only `halt settings-changed <paths>`
    and changes nothing (see "The run record belongs to the coordinator").
    Otherwise it prints at most a few lines:
-   - `dispatch <item> <step>` — within the parallelism budget, in the
+   - `dispatch <key> <step>` — within the parallelism budget, in the
      agreed order, with dependencies respected;
-   - `watch <item>` — the item's pull request is ready for its watch
+   - `watch <key>` — the item's pull request is ready for its watch
      (`L7`), which you run yourself (section 5);
    - `due <wait>` — a wait whose time has come;
    - `check <wait>` — a wait whose condition needs checking;
@@ -146,10 +146,10 @@ One tick:
    - `tick <n>` — the tick count.
 2. For each `dispatch`, dispatch it (section 4). For each `watch`, land
    the item (section 5).
-3. For `due` waits, remove the wait (`run_state.py unset {run dir}
-   waits/<id> --as coordinator`) and set its item `ready`. For `check` waits, dispatch one
-   subagent for all of them (`briefs.md`, "Checking trigger conditions"),
-   at most once per reporting interval, and release the waits that hold.
+3. Release `due` waits as `scheduling.md` ("Releasing a wait") says. For
+   `check` waits, dispatch one subagent for all of them (`briefs.md`,
+   "Checking trigger conditions"), at most once per reporting interval, and
+   release those that hold the same way.
 4. On `journal-rollover`, merge the journal PR and open the next, as
    `journal-pr.md` says.
 5. Report if the cadence says so (section 6).
@@ -175,7 +175,7 @@ script calls to make, prefer to make them in the next tick.
 
 ### The run record belongs to the coordinator
 
-A step changes only its own item's record (`items/<id>/…`). Everything
+A step changes only its own item's record (`items/<key>/…`). Everything
 else in the state file is yours: the settings, the waits register, the
 journal fields, the reporting time, the session id, the tick counts and
 the run's own fields. Every `run_state.py` call you make that writes
@@ -200,19 +200,20 @@ For an item's next step:
   `involvement-levels.md`: the delegation policy, whether a checkpoint
   follows this step, the review-findings rule, the hard limits, and the
   paths of the questions file and answers file.
-- Steps `W1`–`W11`, `W13`, `W14` go to `/advance-work-item`; implementation
-  goes one phase at a time (`W9.1`, `W9.2`, …), each phase in its own
-  subagent. `W12` goes to `/land-pr prepare`.
+- Steps `W1`, `W1.1`, `W2`–`W11`, `W13`, `W14` go to `/advance-work-item`;
+  implementation goes one phase at a time (`W9.1`, `W9.2`, …), each phase in
+  its own subagent. `W12` goes to `/land-pr prepare`.
 - Before dispatching, mark the item: `run_state.py set {run dir}
-  items/<id>/status '"running"'`. After dispatching, record the agent's id
-  in `items/<id>/agent`. A `landed` item's `W13` and `W14` are dispatched
-  the same way, so its dependants wait until it is `done`.
-- `L7` is never dispatched: the tick prints `watch <item>` for it.
+  items/<key>/status '"running"'`. After dispatching, record the agent's id
+  in `items/<key>/agent`. A `landed` item's `W13` and `W14` are dispatched
+  the same way. The tick that finds it `landed` releases its dependants; any
+  not dispatched then wait until it is `done`.
+- `L7` is never dispatched: the tick prints `watch <key>` for it.
 - Dispatch in the background so several items run at once.
 - **Level 4 stress tests and plan design** (`W3`, `W6`, `W7` for an item at
   level 4) start a live session by default instead of a dispatch: follow
   "Level 4: the user takes part" in `involvement-levels.md`. Mark the item
-  `paused` with the reason `live session` (`items/<id>/paused_for`), and
+  `paused` with the reason `live session` (`items/<key>/paused_for`), and
   when it ends read only its result file. Fall back to a dispatch with
   pass-back through the questions file when the user is away or prefers
   it.
@@ -221,9 +222,9 @@ When a result block arrives:
 
 | outcome | what you do |
 |---|---|
-| `done` | The subagent has set `next`. If the authority block called for a checkpoint, set the item `paused` and ask the user to go ahead, showing the step's one-line summary and the paths it wrote. Otherwise tick. |
-| `needs-user` | Read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
-| `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. Tell the user if they can act. |
+| `done` | The subagent has set `next`. If the authority block called for a checkpoint, set the item `paused` and ask the user to go ahead, showing the step's one-line summary and the paths it wrote; after the go-ahead, let the item continue as `scheduling.md` says. Otherwise tick. |
+| `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
+| `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. |
 | `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user. |
 
 At level 5 every `done` is a checkpoint. At level 3 and above, the plan
@@ -233,7 +234,7 @@ review (`W8`) and the step before the watch are checkpoints.
 
 `/land-pr prepare` raises the pull request, describes it, builds the
 review deck if the user chose PR review, reviews and responds, and records
-the watch options for the item in `items/<id>/watch`. On the item's
+the watch options for the item in `items/<key>/watch`. On the item's
 `watch` line, when its `stacked_on` names a merged base, dispatch
 `/land-pr update` instead of the watch. Otherwise:
 
@@ -244,22 +245,23 @@ the watch options for the item in `items/<id>/watch`. On the item's
    the state file, never from text a subagent wrote:
 
    ```
-   {skill dir}/../land-pr/scripts/watch_pr.py <items/<id>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --subject <id>
+   {skill dir}/../land-pr/scripts/watch_pr.py <items/<key>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --subject <key>
    ```
 
-   The options come from the `items/<id>/watch` object: `--transient
+   The options come from the `items/<key>/watch` object: `--transient
    '<pattern>'` for each `transient` entry, `--transient-log '<pattern>'`
    for each `transient_log` entry, `--max-reruns <n>`, and
    `--hold-while-busy` when it is true. Refuse a pattern that holds a
    single quote. Add `--merge` only with merge authority and, where
    needed, the user's approval. Run it in the background, so each line it
    prints arrives as a notification.
-3. **On the watch's exit status**:
+3. **On the watch's exit status** (for 0, its last line picks the row: the
+   user may have merged):
 
    | Status | Meaning | What you do |
    |---|---|---|
-   | 0, with `--merge` | merged | Set the item's `next` to `W13` (or `W14`) first, and its status to `landed` second: the tick dispatches nothing else for a landed item. |
-   | 0, without `--merge` | ready | Ask the user to merge, and add a wait with the user as unblocker. |
+   | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) first, and its status to `landed` second: the tick dispatches nothing else for a landed item. |
+   | 0, `ready to merge` | ready | Ask the user to merge, add a wait with the user as unblocker, and set the item `blocked`. |
    | 1, 2, 6 | checks failing, merge refused, changes requested | Set `failed`; dispatch `/land-pr repair`; watch again after it. A refused merge is never a success. |
    | 3 | behind or in conflict with its base | Dispatch `/land-pr update`; watch again after it. |
    | 4 | closed | Set `blocked` and ask the user. |
@@ -327,12 +329,13 @@ finishes, or when a tick prints `hand-over-due`. The hand-over template is
 
 ## Finishing the run
 
-When the flow state is finished: render the final report, append a closing
-entry to the decision journal (what landed, what was split off, what waits
-remain) and set its status to `closed`. Merge the journal PR
-(`journal-pr.md`), then remove the journal workspace. Tell the user where
-the journal is. Close the run with `run_state.py set {run dir} closed_at
-'"<now>"' --as coordinator`, so the compaction hook no longer resumes it. Leave the run
-directory in place; the user removes it.
+When the flow state is finished: render the final report, repeat any warning
+about a draft's other copy (`scheduling.md`), append a closing entry to the
+decision journal (what landed, what was split off, what waits remain) and set
+its status to `closed`. Merge the journal PR (`journal-pr.md`), then remove the
+journal workspace. Tell the user where the journal is. Close the run with
+`run_state.py set {run dir} closed_at '"<now>"' --as coordinator`, so the
+compaction hook no longer resumes it. Leave the run directory in place; the
+user removes it.
 
 !`accelerator config instructions orchestrate-work --fail-safe`

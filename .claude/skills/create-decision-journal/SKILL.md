@@ -59,7 +59,8 @@ journal in the current working copy and commit it only if the user asks.
    - `date`, `last_updated`, `revision`, `repository`, `author` and
      `last_updated_by` from the metadata above;
    - `scope`, `involvement` and `run_id` from the caller, or empty;
-   - `relates_to` with a `work-item:<id>` reference for each item in scope;
+   - `relates_to` with a `work-item:<id>` reference for each item in scope
+     that has a confirmed ID, never a draft ID;
    - `status: "open"`;
    - keep the `## Entries` heading, and remove the placeholder entry.
 4. Write the file, commit it as "Where the journal lives" says, and
@@ -77,7 +78,8 @@ Given a journal's path and a decision:
    changed decision is a new entry that names the one it replaces.
 3. Update `last_updated` and `last_updated_by` in the frontmatter, and
    commit the entry as "Where the journal lives" says.
-4. To close a journal, append a closing entry and set `status: "closed"`.
+4. To close a journal, append a closing entry, add to `relates_to` the items
+   that joined or got their tracker key later, and set `status: "closed"`.
 
 Keep personal details, real network addresses and secrets out of the
 journal.

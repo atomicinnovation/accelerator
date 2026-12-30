@@ -28,8 +28,8 @@ written; do not coin a synonym.
   settings as the coordinator last wrote them, kept outside the state
   file. A tick whose settings differ from the copy halts the run.
 - **Events log** — `events.log` in the run directory: one line per change,
-  `<UTC time> TAB <subject> TAB <text>`, where the subject is an item id or
-  `run`. Scripts and agents append; nothing rewrites it.
+  `<UTC time> TAB <subject> TAB <text>`, where the subject is a record key
+  or `run`. Scripts and agents append; nothing rewrites it.
 - **Decision journal** — a document of type `journal` and kind `decision`
   in `meta/journals/`, one per run, holding every decision with its
   options, who decided and why. Distinct from an ADR.
@@ -77,14 +77,31 @@ written; do not coin a synonym.
 ## Work
 
 - **Item** — one work item in the scope, there from the start or added. Its
-  record in the state file has a **run item status** and a **next step**.
+  record in the state file is kept under its record key, and has a **run item
+  status** and a **next step**.
 - **Added item** — an item the run added with the user's agreement: created
   when the scope was resolved, split off at `W2`, or found on the way. Its
   record holds `added: true`.
-- **Step** — one row of the work-item pipeline (`W1` to `W14`, with
-  `W9.<phase>` for each implementation phase) or of landing (`L1` to
-  `L7`: raise, describe, review deck, review, respond, record the watch
-  options, and the watch). Exactly one step runs per subagent; `L7` runs
+- **Draft ID** — a work-item ID that starts `draft-`, provisional until the
+  tracker confirms the item. It exists only when `work.id_pattern` is
+  `{tracker}` and a tracker integration is configured. The item's `status`
+  field says nothing about it.
+- **Record key** — the name of an item's record in the state file, written
+  `<key>` in paths. It never changes and is never a draft ID. An existing item
+  that joins with a confirmed ID uses that ID. An item with a draft ID, and
+  every item the run creates or splits off, gets the next free **run-local
+  key**: `new-1`, `new-2` and so on. Dependencies, `stacked_on`, waits, events,
+  the result block's `item:` and the run directory's paths all use the record
+  key.
+- **`work_item`** — the attribute `items/<key>/work_item`: the item's current
+  work-item ID. Briefs, branches, pull request titles, documents and reports
+  name the item by it. When a record has none, the record key is the ID.
+- **Draft sync** — `W1.1`: a targeted `/sync-work-items` push of one item with
+  a draft ID, so that it takes its tracker key.
+- **Step** — one row of the work-item pipeline (`W1` to `W14`, with `W1.1` for
+  a draft sync and `W9.<phase>` for each implementation phase) or of landing
+  (`L1` to `L7`: raise, describe, review deck, review, respond, record the
+  watch options, and the watch). Exactly one step runs per subagent; `L7` runs
   in the coordinator.
 - **Step plan** — the steps an item will run, decided at scheduling: which
   optional steps (refine, stress tests) it takes and why.
@@ -107,17 +124,19 @@ written; do not coin a synonym.
 - **Closed for this run** — an item that is settled or deferred.
 - **Deferral** — the user's explicit decision, recorded in the decision
   journal, to leave an item to a future run. Never the coordinator's own.
-- **On hold** — an item whose record holds a reason in `items/<id>/on_hold`.
+- **On hold** — an item whose record holds a reason in `items/<key>/on_hold`.
   The coordinator sets it while it defers or unstacks the item. The tick
   neither dispatches nor watches a held item, whatever its status, so a step
   that returns meanwhile cannot set it going again. It prints
-  `held <id> <reason>` instead. No agent is started on a held item except by
+  `held <key> <reason>` instead. No agent is started on a held item except by
   the deferral itself. An answer to one of its questions is written to the
   answers file, and acted on when the hold ends.
 - **Item workspace** — the isolated working copy (worktree or VCS
-  workspace) an item works in, made from the latest default branch.
+  workspace) an item works in, made from the latest default branch. It is
+  named after the record key, with the run id in front when the key is
+  run-local (`<run-id>-new-1`), because `new-1` exists in every run.
 - **Step report** — the full output of one step, at `<run directory>/
-  items/<id>/steps/<step>.md`. Everything that does not fit in the result
+  items/<key>/steps/<step>.md`. Everything that does not fit in the result
   block goes here.
 - **Dependency graph** — which items must land before which, from each
   item's `blocked_by`, `blocks` and links.
@@ -156,17 +175,17 @@ written; do not coin a synonym.
 - **Assumption** — a delegated question the subagent answered itself,
   recorded with its evidence in the step report and, where the skill keeps
   one, in the document's own log.
-- **Questions file** — `<run directory>/items/<id>/questions/<step>.md`:
+- **Questions file** — `<run directory>/items/<key>/questions/<step>.md`:
   the questions a subagent passes back, each with context, options with
   trade-offs and a recommendation.
-- **Answers file** — `<run directory>/items/<id>/questions/<step>-answers.md`:
+- **Answers file** — `<run directory>/items/<key>/questions/<step>-answers.md`:
   the user's answers, written by the coordinator, read by the subagent when
   it resumes.
 - **Live session** — a session the user talks to directly, started at
   level 4 for a stress test or `/create-plan`'s design decisions. It runs
   one step from a live-session brief, writes its outputs to the item's
   files and its result block to the step's **result file**
-  (`<run directory>/items/<id>/steps/<step>-result.md`). The item is
+  (`<run directory>/items/<key>/steps/<step>-result.md`). The item is
   `paused` with the reason `live session` while it runs.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
@@ -185,7 +204,7 @@ written; do not coin a synonym.
   with, and nothing else:
 
   ```
-  item: <id>   step: <step>   outcome: done | blocked | needs-user | failed
+  item: <key>   step: <step>   outcome: done | blocked | needs-user | failed
   wrote: <paths>
   pr: <n or none>   checks: <passing | failing: names | pending | none>
   needs-user: <one sentence or none>

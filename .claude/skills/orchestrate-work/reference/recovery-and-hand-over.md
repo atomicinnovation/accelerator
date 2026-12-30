@@ -30,13 +30,20 @@ Read only these, in this order:
    --session ${CLAUDE_SESSION_ID} --as coordinator`. This also resets the hand-over weight.
 
 Do not re-read step reports, logs or the conversation. After a restart or
-a hand-over, every subagent and watch of the old session is gone. Go by
-each item's status and `next`:
+a hand-over, every subagent and watch of the old session is gone. Before the
+first tick, go by each item's status and `next`; the first rule that fits
+applies:
 
 - **`running` at `W13` or `W14`**: it has merged. Set it back to `landed`
   and tick.
 - **`landed`, with `next` a step before landing**: set `next` to `W13`, or
   to `W14` without a tracker.
+- **`running` past `W1.1`, with a wait for it in the register**: set it
+  `blocked`, and start no agent or watch. Either its `W1.1` was interrupted
+  after it set `next`, or it waits at `L7` for the user's merge.
+- **`blocked`, with no wait in the register**: add its wait again if what it
+  waited for still holds it. Otherwise let it continue, as `scheduling.md`
+  says.
 - **`running` at `L7`**: restart its watch. When its `stacked_on` names a
   merged base, dispatch `/land-pr update` instead.
 - **any other `running` item**: dispatch a resume agent (see `briefs.md`).
@@ -44,7 +51,7 @@ each item's status and `next`:
 Restart the watch of the journal PR too, if one was merging. After a
 compaction the session's background subagents and watches may still be
 live: apply the rules for `running` items only to those whose task has
-ended, by the agent ids in `items/<id>/agent` and the background tasks the
+ended, by the agent ids in `items/<key>/agent` and the background tasks the
 session still lists, so that no item has two agents and no pull request
 two watches. Check the journal workspace through the
 session's VCS: entries committed but not on the journal PR are published
