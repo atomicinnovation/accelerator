@@ -5,7 +5,7 @@ title: "Serve macOS Test Jobs from One-Job Virtual Machines Implementation Plan"
 date: "2026-12-30T15:30:20+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1129"
 parent: "work-item:PP-1129"
 derived_from: ["codebase-research:2026-12-30-PP-1129-macos-jobs-in-one-job-virtual-machines"]
@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-30T15:41:39+00:00"
+last_updated: "2026-12-30T16:08:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,6 +33,9 @@ machine. It can be built and merged while the walls are proved.
 
 **Nothing is installed and no setting is changed until the maintainer approves
 this plan.**
+
+30 December 2026: the maintainer approved this plan in its short version, F1:
+`test-unit` only at first, one VM and a trial of three commits.
 
 ### Names
 
