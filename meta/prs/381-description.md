@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/381"
 pr_number: 381
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
-revision: "b26dc8b79c3b1b5f9190e056ff7ed2b74a4482b7"
+revision: "58090aff99fc6e18ebefa11f9eae51f485b6ce66"
 repository: "accelerator"
-last_updated: "2026-12-30T07:46:56+00:00"
+last_updated: "2026-12-30T11:32:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -52,8 +52,8 @@ PP-1022 could not show from the logs which binaries the scan had covered, which 
 
 ## Testing
 
-- [x] After the rebase onto `main`, and before the review's changes, the bare `mise run` exits 0
-- [x] With the review's changes, `mise run test:unit:tasks`, `mise run fix` and `mise run check` exit 0
+- [x] The bare `mise run`, `mise run fix` and `mise run check` exit 0 at the head of #384, after the rebase onto `main` that brought in #377. That head holds this PR's commits and those of #382. Only the three PR descriptions changed after the run
+- [x] At this PR's own head, the `test_build` and `test_registration_docs` tests pass
 - [x] Seven deliberate breaks each fail at least one of the new tests. They include removing the flush, staging the server without the scan, and dropping a CLI binary from the list
 - [x] Eight more breaks, tried with the review's changes, each fail at least one test. They include staging a file other than the scanned one, building every CLI binary's path from the first target, and dropping the format check or moving it after staging
 - [ ] On the first prerelease after the merge, the prepare log names every attached binary: 52 names at today's counts, which are the 48 attached binaries and the 4 `accelerator-verify` shims, which are not attached
@@ -63,4 +63,4 @@ PP-1022 could not show from the logs which binaries the scan had covered, which 
 - **The third acceptance criterion stays open after the merge.** It is checked on the first prerelease after the merge that publishes. Nobody should trigger one for it. Until then the work item stays in progress, and the validation report's result is `partial` for this reason alone.
 - **The scan first reads a real server in that prerelease.** No pull-request lane runs the release cross-compile, so the tests here use small stand-in files. A false refusal is unlikely: the server has no `test-loopback` feature, and a manual search of the servers in two earlier prereleases found no marker.
 - **The server is scanned in its own task on purpose.** The CLI cross-compile builds the server a second time, into the same path, after the shipped copy is staged. A scan there would read a build that does not ship.
-- **This PR carries PP-1096's own Linear sync record.** In `.accelerator/state/integrations/linear/last-sync.json`, only the PP-1096 entry changes. The file is a single line, so it conflicts with any other open PR that changes it.
+- **This PR carries PP-1096's own Linear sync record.** In `.accelerator/state/integrations/linear/last-sync.json`, only the PP-1096 entry changes. The file is a single line, so it conflicts with any other open PR that changes it, except #382 and #384, which are stacked on this one.
