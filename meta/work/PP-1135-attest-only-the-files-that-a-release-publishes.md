@@ -136,35 +136,35 @@ Out of scope:
 
 Before the merge:
 
-- [ ] Given the published files in their two folders, and the four
+- [x] Given the published files in their two folders, and the four
       `accelerator-verify-<platform>` programs in `dist/release`, when the check
       runs, then it passes and gives the attest step the published files only:
       135 paths, if the set of published files has not changed by then.
-- [ ] Given that state with one more entry in `dist/release`, when the check runs, then it fails
+- [x] Given that state with one more entry in `dist/release`, when the check runs, then it fails
       and names the entry. Tests cover a file whose name starts with
       `accelerator-`, a file with another name, a hidden file, a folder and a
       link.
-- [ ] Given that state without one listed file, when the check runs, then it
+- [x] Given that state without one listed file, when the check runs, then it
       fails and names the file. Tests cover a binary, a signature, the manifest,
       a runtime archive and a debug archive.
-- [ ] Given that state with a link, and then a folder, in place of a listed file,
+- [x] Given that state with a link, and then a folder, in place of a listed file,
       when the check runs, then it fails and names the path.
-- [ ] Given that state with two extra entries and one listed file missing, when
+- [x] Given that state with two extra entries and one listed file missing, when
       the check runs, then the message names all three.
-- [ ] Given no runtime archives and a signed manifest that lists none, when the
+- [x] Given no runtime archives and a signed manifest that lists none, when the
       check runs, then it fails and names the missing archives.
-- [ ] Given every listed file, but a signed manifest that lists no runtime
+- [x] Given every listed file, but a signed manifest that lists no runtime
       archives, when the check runs, then it fails and says so.
-- [ ] Given a file that a test adds to the source of the published list, when
+- [x] Given a file that a test adds to the source of the published list, when
       the upload list and the attest list are read, then both contain it.
-- [ ] Given the lists of files to sign, when a test compares them with the
+- [x] Given the lists of files to sign, when a test compares them with the
       published list, then each signed file and its signature are on it.
-- [ ] Given `main.yml`, when the workflow test runs, then it passes. Given each
+- [x] Given `main.yml`, when the workflow test runs, then it passes. Given each
       change in requirement 6's table, then it fails and names the job and the
       step.
-- [ ] Given the tests and text in requirement 7, when they are read, then none
+- [x] Given the tests and text in requirement 7, when they are read, then none
       says that a wildcard selects the attested files.
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
 
 After the merge, from ordinary runs on `main`:
 

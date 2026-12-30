@@ -5,14 +5,14 @@ title: "Attest Only the Files That a Release Publishes Implementation Plan"
 date: "2026-12-30T20:09:55+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1135"
 parent: "work-item:PP-1135"
 relates_to: ["work-item:PP-1126", "work-item:PP-1127", "work-item:PP-1128"]
 tags: ["ci", "security", "release", "github-actions"]
 revision: "b20a28a44824e06a8b0b99bc11cf65163cb6e494"
 repository: "accelerator"
-last_updated: "2026-12-30T20:21:06+00:00"
+last_updated: "2026-12-30T22:12:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -411,10 +411,12 @@ name a file that no release contains", and give no steps.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "attestation or workflows"`
-- [ ] `mise run test:unit:tasks --filter registration`
-- [ ] `mise run lint:workflows:check`
-- [ ] No text says that a wildcard selects the attested files. Read each place
+- [x] `mise run test:unit:tasks --filter "attestation or workflows"`.
+      *2026-12-30: exit 0, 286 passed*
+- [x] `mise run test:unit:tasks --filter registration`. *2026-12-30: exit 0,
+      96 passed*
+- [x] `mise run lint:workflows:check`. *2026-12-30: exit 0*
+- [x] No text says that a wildcard selects the attested files. Read each place
       listed above: `tasks/build.py:71` and `tasks/shared/paths.py:143` break
       the phrase across lines, so the search does not find them. As a second
       check, this prints nothing:
@@ -428,11 +430,11 @@ name a file that no release contains", and give no steps.
         --exclude='*release_attestation_rules.py'
       ```
 
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0. *2026-12-30: exit 0*
 
 #### Manual Verification
 
-- [ ] In the pull request's diff, the three check and attest pairs differ only
+- [x] In the pull request's diff, the three check and attest pairs differ only
       in step name and id.
 
 ---
