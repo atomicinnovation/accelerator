@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from invoke import Context, Exit
 
@@ -96,3 +98,24 @@ def test_the_runtime_lane_refuses_an_unsupervised_suite_before_running_any(
         integration.design_automation(context)
 
     context.run.assert_not_called()
+
+
+def _runtime_lane_documentation() -> str:
+    readme = (REPO_ROOT / "tasks/README.md").read_text()
+    _, _, onwards = readme.partition("### The design-automation runtime lane\n")
+    section, _, _ = onwards.partition("\n### ")
+    return section
+
+
+def test_the_documented_cold_start_bound_is_the_one_daemon_tests_get():
+    declaration = (
+        REPO_ROOT / PLAYWRIGHT_DIR / "daemon-test-declaration.js"
+    ).read_text()
+    bound = re.search(r"COLD_START_BOUND_MS = (\d+);", declaration)
+    documented = re.search(
+        r"`COLD_START_BOUND_MS`,\s+(\d+)\s+s\b", _runtime_lane_documentation()
+    )
+
+    assert bound, "daemon-test-declaration.js states no bound"
+    assert documented, "tasks/README.md states no bound in seconds"
+    assert int(documented[1]) * 1000 == int(bound[1])
