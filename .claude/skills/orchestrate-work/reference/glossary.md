@@ -8,7 +8,7 @@ written; do not coin a synonym.
 ## The run
 
 - **Run** — one orchestration of a set of work items, from the set-up
-  interview to the last item landed. It has a **run id**:
+  interview until it is **finished** (see flow state). It has a **run id**:
   `<filename stamp>-<slug>`, for example `2026-03-04_05-06-07-sign-in`.
 - **Coordinator** — the main session running `orchestrate-work`. The only
   long-lived context in a run. It schedules, dispatches, asks the user and
@@ -76,8 +76,11 @@ written; do not coin a synonym.
 
 ## Work
 
-- **Item** — one work item in the scope. Its record in the state file has a
-  **status** and a **next step**.
+- **Item** — one work item in the scope, there from the start or added. Its
+  record in the state file has a **run item status** and a **next step**.
+- **Added item** — an item the run added with the user's agreement: created
+  when the scope was resolved, split off at `W2`, or found on the way. Its
+  record holds `added: true`.
 - **Step** — one row of the work-item pipeline (`W1` to `W14`, with
   `W9.<phase>` for each implementation phase) or of landing (`L1` to
   `L7`: raise, describe, review deck, review, respond, record the watch
@@ -85,7 +88,10 @@ written; do not coin a synonym.
   in the coordinator.
 - **Step plan** — the steps an item will run, decided at scheduling: which
   optional steps (refine, stress tests) it takes and why.
-- **Item status** — one of:
+- **Run item status** — where an item stands in the run, kept in its record
+  in the state file and changed only through `run_state.py`. The **work-item
+  status**, the `status` field in the work item's frontmatter, is a separate
+  record. The run item status is one of:
   - `ready` — its next step may be dispatched;
   - `running` — a subagent is on its next step;
   - `needs-user` — a questions file waits for the user;
@@ -93,8 +99,21 @@ written; do not coin a synonym.
   - `blocked` — something outside the run holds it (see waits register);
   - `failed` — its last step failed and needs diagnosis;
   - `landed` — its pull request merged;
-  - `done` — landed, synced and cleaned up.
-- **Settled** — an item that is `landed` or `done`.
+  - `done` — landed, synced and cleaned up;
+  - `deferred` — the user left it to a future run: it is not dispatched,
+    releases no dependents and is closed for this run.
+- **Settled** — an item that is `landed` or `done`. A settled item releases
+  the items that depend on it.
+- **Closed for this run** — an item that is settled or deferred.
+- **Deferral** — the user's explicit decision, recorded in the decision
+  journal, to leave an item to a future run. Never the coordinator's own.
+- **On hold** — an item whose record holds a reason in `items/<id>/on_hold`.
+  The coordinator sets it while it defers or unstacks the item. The tick
+  neither dispatches nor watches a held item, whatever its status, so a step
+  that returns meanwhile cannot set it going again. It prints
+  `held <id> <reason>` instead. No agent is started on a held item except by
+  the deferral itself. An answer to one of its questions is written to the
+  answers file, and acted on when the hold ends.
 - **Item workspace** — the isolated working copy (worktree or VCS
   workspace) an item works in, made from the latest default branch.
 - **Step report** — the full output of one step, at `<run directory>/
@@ -106,6 +125,9 @@ written; do not coin a synonym.
   parallel within the parallelism budget.
 - **Stacked item** — an item whose branch builds on another item's branch
   before that one merges; its pull request targets the lower branch.
+- **Merged base** — the item that a stacked item's `stacked_on` names, once it
+  has merged: when it is settled, or when its next step is `W13` or `W14`,
+  whatever its status.
 
 ## Delegation
 
@@ -191,7 +213,7 @@ written; do not coin a synonym.
   - **slow** — work is in hand, but items need the user, are blocked,
     failed, or have failing checks;
   - **halted** — nothing can move until someone acts;
-  - **finished** — every item is settled.
+  - **finished** — every item is settled or deferred.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state.
 - **Required check** — a check the base branch's protection or rulesets
