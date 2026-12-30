@@ -7,7 +7,7 @@ title: "Wrong Prices and Line Splitting in the explore-pr Build Cost Script"
 date: "2026-12-30T08:01:54+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "medium"
 tags: ["explore-pr", "skills", "build-cost"]
@@ -18,7 +18,7 @@ schema_version: 1
 # PP-1124: Wrong Prices and Line Splitting in the explore-pr Build Cost Script
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -120,49 +120,49 @@ https://platform.claude.com/docs/en/about-claude/pricing:
 
 ## Acceptance Criteria
 
-- [ ] Given one turn of any model in the table, when its cost is calculated,
+- [x] Given one turn of any model in the table, when its cost is calculated,
       then each kind of token is priced at that model's rate. A
       `claude-haiku-5-5` turn uses the higher rates only when its input, cache
       writes and cache reads together exceed 100,000 tokens.
-- [ ] Given a turn that wrote to both caches, when its cost is calculated, then
+- [x] Given a turn that wrote to both caches, when its cost is calculated, then
       the five-minute and one-hour writes are each priced at their own rate. A
       turn with cache writes but no recorded lifetime stops the script with
       exit code 2 and a message that says so.
-- [ ] Given the token counts of reading pass a of the #258 rebuild (68 input,
+- [x] Given the token counts of reading pass a of the #258 rebuild (68 input,
       249,651 one-hour cache writes, 4,870,216 cache reads and 115,218 output on
       `claude-opus-5-5`), then the cost is 5.2759 USD to four decimal places, as
       Claude Code reported.
-- [ ] Given a session that used a model not in the table, including one whose
+- [x] Given a session that used a model not in the table, including one whose
       name contains a listed ID or family, such as `claude-opus-5-60` or
       `claude-opus-9`, then the script prints no report, names the model and
       exits with code 2.
-- [ ] Given a session whose text holds U+2028, U+2029 and U+0085 unescaped,
+- [x] Given a session whose text holds U+2028, U+2029 and U+0085 unescaped,
       then the script reads it and counts its usage. A test proves each
       character.
-- [ ] Every report, as JSON and as Markdown, gives the date and source of its
+- [x] Every report, as JSON and as Markdown, gives the date and source of its
       prices.
-- [ ] Given two cost reports whose price dates differ, or either of which has
+- [x] Given two cost reports whose price dates differ, or either of which has
       none, when `compare_passes.py --cost` reads them, then it stops with a
       non-zero exit code. Its message gives each report's date, or says that it
       has none, and says to run `build_cost.py` again for the older one.
       Reports with the same date still compare.
-- [ ] `baseline.json` and `pr-258-rebuild.json` hold costs at the current prices
+- [x] `baseline.json` and `pr-258-rebuild.json` hold costs at the current prices
       and give their price date. A test recalculates every saved agent's cost
       from its saved tokens and fails if it differs from the saved cost, so a
       later price change cannot leave them behind.
-- [ ] Each saved agent holds its five-minute and one-hour cache writes
+- [x] Each saved agent holds its five-minute and one-hour cache writes
       separately. In `baseline.json` the main sessions have only one-hour
       writes and the subagents only five-minute writes. In
       `pr-258-rebuild.json` every pass has only one-hour writes. The build
       totals are then 53.69, 29.09, 51.93 and 63.02 USD for 258-1, 250-1, 250-2
       and 264-2, and 29.39 USD for the #258 rebuild without its control.
-- [ ] The README of the build-cost baselines gives the recalculated figures and
+- [x] The README of the build-cost baselines gives the recalculated figures and
       targets, and says which builds' cache lifetimes are inferred. The dollar
       target keeps its rule, half of 258-1's cost per 1,000 changed lines, so it
       becomes 0.94 USD against 1.88 USD. No old
       dollar figure remains in it, `streaming.md` or `asking.md` unless it is
       marked as being at the old prices.
-- [ ] The script's help text and the baselines' README say that fast mode,
+- [x] The script's help text and the baselines' README say that fast mode,
       US-only inference and web searches are not counted.
 
 ## Open Questions
