@@ -115,9 +115,10 @@ session of its own, so the coordinator's context stays clean:
 3. It marks the item `paused` with the reason `live session`. Other items
    continue in parallel.
 4. The live session runs `/advance-work-item` in live mode: the user
-   answers the pass-back questions in person; the session writes the
-   updated document, the assumptions and the step report to the item's
-   files, writes the result block to the result file, and ends with it.
+   answers the pass-back questions in person, put by the glossary's decision
+   protocol; the session writes the updated document, the assumptions and the
+   step report to the item's files, writes the result block to the result
+   file, and ends with it.
 5. When the user says the session is done, or a tick finds the result
    file, the coordinator reads the result file, and only it, and continues
    the item as for any result block.
@@ -127,5 +128,5 @@ session of its own, so the coordinator's context stays clean:
 
 **Fallback: pass-back through the questions file**, when the user is away
 or prefers it. The dispatched subagent passes back every `stress-test` and
-`design-choice` question, in batches of three to five by default, or one
-question at a time for a dense or intricate design point.
+`design-choice` question, by the same protocol, in batches of three to five by
+default, or one question at a time for a dense or intricate design point.

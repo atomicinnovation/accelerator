@@ -1708,3 +1708,46 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/briefs.md` — `Step that follows: <only when it is not the next one in the step plan>`
   - `.claude/skills/advance-work-item/SKILL.md` — `(the step that follows, from the brief or else from the item's`
+
+### D19: Restate the decision protocol where a subagent can see it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: define it in the glossary only and refer to it everywhere
+- **Why**: a subagent sees only its brief, and writes its questions from the
+  template.
+- **Cost**: three texts must agree; the tests check that each names every part,
+  not that the wording matches.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/glossary.md` — `How anyone in a run puts a decision to the user: in conversation, in a live`
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `Putting a decision to the user: never use a discrete-option prompt tool. Give`
+  - `.claude/skills/advance-work-item/templates/questions.md` — `{Write for a user who runs several items at once and has not looked at this one`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_statement_of_the_decision_protocol_names_each_part`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_only_a_definition_or_a_record_of_a_decision_lists_trade_offs`
+
+### D22: Have a subagent gather a target summary the coordinator lacks
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep each item's purpose on its record
+- **Why**: the coordinator reads questions files and nothing longer, and a
+  purpose alone does not supply what led to the decision or what it touches.
+- **Cost**: one more short subagent for some of the coordinator's decisions.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `## Preparing a decision`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `otherwise dispatch "Preparing a decision" (`briefs.md`) and relay its file.`
+
+### D25: Ask for how much a problem matters and how far each option reaches
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave both to "anything else that helps the user decide"
+- **Why**: a reader given only a decision text understood the item, but
+  missed how often the problem occurs, how big an option is and whether it
+  touches other items.
+- **Cost**: every question is a little longer.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/glossary.md` — `4. **Options**, each with its trade-offs, how big it is, and whether it reaches`
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `4. Options, each with its trade-offs, how big it is, and whether it reaches`
+  - `.claude/skills/advance-work-item/templates/questions.md` — `reach: {how big it is, and whether it reaches beyond this item}.`

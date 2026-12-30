@@ -7,7 +7,13 @@ SKILL = Path(__file__).resolve().parent.parent
 COORDINATOR = SKILL / "SKILL.md"
 GLOSSARY = SKILL / "reference" / "glossary.md"
 SCHEDULING = SKILL / "reference" / "scheduling.md"
+BRIEFS = SKILL / "reference" / "briefs.md"
+INVOLVEMENT_LEVELS = SKILL / "reference" / "involvement-levels.md"
+SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
 SKILLS = SKILL.parent
+STEP_SKILL = SKILLS / "advance-work-item" / "SKILL.md"
+LANDING_SKILL = SKILLS / "land-pr" / "SKILL.md"
+QUESTIONS_TEMPLATE = SKILLS / "advance-work-item" / "templates" / "questions.md"
 PIPELINE = SKILLS / "advance-work-item" / "reference" / "steps.md"
 ORCHESTRATION_SKILLS = (
     "orchestrate-work",
@@ -54,12 +60,16 @@ def test_the_coordinator_skill_stays_within_its_byte_budget():
     )
 
 
+def on_one_line(text):
+    return " ".join(text.split()).lower()
+
+
 def documents_mentioning(text):
     return [
         str(document.relative_to(SKILLS))
         for name in ORCHESTRATION_SKILLS
         for document in sorted((SKILLS / name).rglob("*.md"))
-        if text in document.read_text()
+        if text in on_one_line(document.read_text())
     ]
 
 
@@ -101,3 +111,70 @@ def test_the_scheduling_rules_list_the_steps_dispatch_calls_preparation(
         set(re.findall(r"`([^`]+)`", listed.group(1)))
         == script("run_state").PREPARATION_STEPS
     )
+
+
+def passage(document, start, end):
+    _, found, rest = document.read_text().partition(start)
+    assert found, f"{document} has no passage starting {start!r}"
+    return on_one_line(start + re.split(end, rest, maxsplit=1)[0])
+
+
+NEXT_HEADING = r"\n#+ "
+NEXT_GLOSSARY_ENTRY = r"\n- \*\*|\n#+ "
+
+
+def test_only_a_definition_or_a_record_of_a_decision_lists_trade_offs():
+    assert set(documents_mentioning("trade-off")) == {
+        "orchestrate-work/reference/glossary.md",
+        "orchestrate-work/reference/briefs.md",
+        "advance-work-item/templates/questions.md",
+        "create-decision-journal/SKILL.md",
+        "create-decision-journal/templates/decision-journal.md",
+    }
+
+
+@pytest.mark.parametrize(
+    "document", [GLOSSARY, BRIEFS, QUESTIONS_TEMPLATE], ids=lambda d: d.name
+)
+@pytest.mark.parametrize(
+    "part",
+    [
+        "target summary",
+        "context",
+        "problem",
+        "options",
+        "recommendation",
+        "what it is for",
+        "where it sits in the run",
+        "what led here",
+        "what the decision touches",
+    ],
+)
+def test_every_statement_of_the_decision_protocol_names_each_part(
+    document, part
+):
+    assert part in on_one_line(document.read_text())
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (COORDINATOR, "**How to ask for any decision**"),
+        (SET_UP_INTERVIEW, "# The set-up interview"),
+        (INVOLVEMENT_LEVELS, "## Level 4: the user takes part"),
+        (STEP_SKILL, "**Live mode.**"),
+        (STEP_SKILL, "### 5. The questions file"),
+        (LANDING_SKILL, "## Decisions"),
+    ],
+)
+def test_a_passage_on_asking_the_user_refers_to_the_decision_protocol(
+    document, start
+):
+    assert "decision protocol" in passage(document, start, NEXT_HEADING)
+
+
+def test_the_questions_file_entry_leaves_the_protocol_to_its_definition():
+    entry = passage(GLOSSARY, "- **Questions file**", NEXT_GLOSSARY_ENTRY)
+
+    assert "decision protocol" in entry
+    assert "trade-off" not in entry

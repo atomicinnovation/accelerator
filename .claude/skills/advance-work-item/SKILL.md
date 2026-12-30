@@ -74,8 +74,7 @@ the record key when it has none.
 **Live mode.** Invoked as `/advance-work-item live <brief path>`, you run
 in a session the user talks to directly (a level-4 stress test or plan
 design). Read the brief from that file. Questions the delegation policy
-passes back go to the user in person, by the decision protocol (context,
-options with trade-offs, a recommendation, an invitation to discuss), one
+passes back go to the user in person, by the glossary's decision protocol, one
 at a time where the skill asks one at a time; there is no questions file.
 Everything else is as below. Write the result block to the brief's result
 file as well as ending with it, and clear the item's `paused_for` with
@@ -183,9 +182,9 @@ At level 5 the policy is empty: every question passes back.
 ### 5. The questions file
 
 Path: from the brief (`{run dir}/items/{item}/questions/{step}.md`). Append
-a round from `{skill dir}/templates/questions.md`: for each question, its
-class, a few sentences of context with paths, the options with trade-offs,
-and your recommendation. Never ask what evidence answers. Set
+a round from `{skill dir}/templates/questions.md`. Each question follows the
+glossary's decision protocol, which the brief repeats, and fills in every field
+of the template. Never ask what evidence answers. Set
 `{run-state} set {run dir} items/{item}/needs_user '"<one sentence>"'` and
 `items/{item}/questions '"<path>"'`.
 

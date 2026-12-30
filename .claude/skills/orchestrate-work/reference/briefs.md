@@ -13,6 +13,37 @@ Run state: write only items/<key>/… with run_state.py, and append to the
 events log. Never change settings/ or any other part of the state file.
 ```
 
+Every step brief, and "Preparing a decision", also carries the decision
+protocol, because the subagent does not see the glossary's:
+
+```
+Putting a decision to the user: never use a discrete-option prompt tool. Give
+at least these five, and invite discussion:
+1. Target summary. The user runs several items at once and may not have looked
+   at this one for hours. It must let them switch back to it and answer without
+   opening any file. A work item key, a pull request number or a title alone is
+   not a summary. For an item, give:
+   - What it is for: its work-item ID (never the record key), its title, and in
+     a sentence or two the problem it solves, in plain words.
+   - Where it sits in the run: which items depend on it, what it waits for, and
+     its current step, each in words and not only by its key or number.
+   - What led here: what happened on it recently that raised the decision.
+   - What the decision touches: the pull request, plan section or criterion,
+     with enough of its content quoted or paraphrased.
+   For a decision about the run, give the same for the run: what it is for, its
+   items, where it stands, what led to the question, and what the decision
+   touches.
+2. Context: what was being done and what was found, and how often or how badly
+   it matters.
+3. Problem: what must be decided, and why it cannot stay as it is.
+4. Options, each with its trade-offs, how big it is, and whether it reaches
+   beyond this item.
+5. Recommendation, or recommendations, with the reason.
+Add anything else that helps the user decide. `run_state.py get <run dir>
+items` shows which items depend on this one, and `run_state.py get <run dir>
+waits` what it waits for.
+```
+
 Every brief ends with:
 
 ```
@@ -131,6 +162,26 @@ Diagnose why <step> failed for item <key>, work item <work_item, or "not
 created yet">. The step report is <path>; the item workspace is <path>.
 Write the diagnosis to <run dir>/items/<key>/steps/<step>-diagnosis.md: what
 failed, the evidence, the cause, and the smallest fix. Do not fix anything.
+```
+
+## Preparing a decision
+
+For a decision that no step has written down, when the coordinator does not
+hold every part of its target summary. For a decision about the run, name the
+run in place of the item, and write to `<run dir>/questions/<decision>.md`.
+
+```
+Write one question for the user. Change nothing but the file you write.
+
+Run directory: <abs path>
+Item: <key>   Work item: <work_item, or "not created yet">
+Decision: <what the user must decide, and what raised it>
+Read: the item's record (run_state.py get <run dir> items/<key>), its lines in
+<run dir>/events.log, the work item at <abs path>, and <the pull request, plan
+section or step report the decision is about>.
+Template: <abs path of advance-work-item/templates/questions.md>
+Write to: <run dir>/items/<key>/questions/<decision>.md
+<the decision protocol, as above>
 ```
 
 ## Resuming after an interruption

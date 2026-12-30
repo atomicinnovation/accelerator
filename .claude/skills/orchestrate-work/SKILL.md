@@ -116,13 +116,15 @@ hard limits and local files. Resolve the scope and agree the dependency
 graph, lanes, order and step plans with `{skill dir}/reference/scheduling.md`.
 Level and delegation rules are in `{skill dir}/reference/involvement-levels.md`.
 
-**How to ask for any decision**, now and for the rest of the run: write the
-context in a few sentences, list the options with their trade-offs and your
-recommendation, and invite the user to discuss. Never use a discrete-option
-prompt tool. Record the outcome, with the time from `now.py`, in the
-decision journal (append an entry with `/create-decision-journal` in the
-journal workspace, which commits it at once), saying whether the user or
-you decided.
+**How to ask for any decision**, now and for the rest of the run: follow the
+glossary's "Decision protocol", in conversation, and invite the user to
+discuss. Never use a discrete-option prompt tool. Relay a question from a file
+whole; never shorten it to a key and a title. For a decision no file holds,
+write it yourself only when you hold every part the protocol asks for;
+otherwise dispatch "Preparing a decision" (`briefs.md`) and relay its file.
+Record the outcome, with the time from `now.py`, in the decision journal
+(append an entry with `/create-decision-journal` in the journal workspace,
+which commits it at once), saying whether the user or you decided.
 
 ## 3. The tick loop
 
@@ -187,9 +189,9 @@ which updates both.
 On `halt settings-changed <paths>`, something other than you changed those
 settings. Dispatch nothing. Tell the user at once, naming each path with
 its value in the state file and in the settings copy, and treat it as a
-rule slip. Then, as the user decides, either restore the agreed value or
-accept the new one, each with `run_state.py set <run dir> <path> <value>
---as coordinator`, and tick again.
+rule slip. Ask, by the decision protocol, whether to restore the agreed
+value or accept the new one. Do either with `run_state.py set <run dir>
+<path> <value> --as coordinator`, and tick again.
 
 ## 4. Dispatch
 
@@ -225,7 +227,7 @@ When a result block arrives:
 | `done` | The subagent has set `next`. If the authority block called for a checkpoint, set the item `paused` and ask the user to go ahead, showing the step's one-line summary and the paths it wrote; after the go-ahead, let the item continue as `scheduling.md` says. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. |
-| `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user. |
+| `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol. |
 
 At level 5 every `done` is a checkpoint. At level 3 and above, the plan
 review (`W8`) and the step before the watch are checkpoints.
@@ -261,10 +263,10 @@ the watch options for the item in `items/<key>/watch`. On the item's
    | Status | Meaning | What you do |
    |---|---|---|
    | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) first, and its status to `landed` second: the tick dispatches nothing else for a landed item. |
-   | 0, `ready to merge` | ready | Ask the user to merge, add a wait with the user as unblocker, and set the item `blocked`. |
+   | 0, `ready to merge` | ready | Ask the user to merge, by the decision protocol, add a wait with the user as unblocker, and set the item `blocked`. |
    | 1, 2, 6 | checks failing, merge refused, changes requested | Set `failed`; dispatch `/land-pr repair`; watch again after it. A refused merge is never a success. |
    | 3 | behind or in conflict with its base | Dispatch `/land-pr update`; watch again after it. |
-   | 4 | closed | Set `blocked` and ask the user. |
+   | 4 | closed | Set `blocked` and ask the user, by the decision protocol. |
    | 5 | timed out | Report the item as slow and start the watch again. |
    | 7 | the watch itself failed | Start the watch again once; if it fails again, set `failed` and report its last line. |
 

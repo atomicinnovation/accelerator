@@ -92,9 +92,9 @@ Your brief carries the authority block. Wherever a skill you run would ask
 the user, apply its delegation policy: decide the classes it lets you
 decide and record each as an assumption in the step report; write the
 others to the questions file from
-`{skill dir}/../advance-work-item/templates/questions.md` and return
-`needs-user`. Never use a discrete-option prompt tool. Never approve a pull
-request, release or deploy.
+`{skill dir}/../advance-work-item/templates/questions.md`, by the glossary's
+decision protocol, and return `needs-user`. Never use a discrete-option
+prompt tool. Never approve a pull request, release or deploy.
 
 ## Stage: prepare (L1–L5)
 

@@ -176,8 +176,10 @@ written; do not coin a synonym.
   recorded with its evidence in the step report and, where the skill keeps
   one, in the document's own log.
 - **Questions file** — `<run directory>/items/<key>/questions/<step>.md`:
-  the questions a subagent passes back, each with context, options with
-  trade-offs and a recommendation.
+  the questions a subagent passes back. Each
+  follows the decision protocol, from `advance-work-item`'s
+  `templates/questions.md`. A decision that no step raised has a file of its
+  own beside them, named after the decision.
 - **Answers file** — `<run directory>/items/<key>/questions/<step>-answers.md`:
   the user's answers, written by the coordinator, read by the subagent when
   it resumes.
@@ -189,10 +191,55 @@ written; do not coin a synonym.
   `paused` with the reason `live session` while it runs.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
-- **Decision protocol** — how anyone in a run asks the user for a
-  decision: a few sentences of context, the options with their trade-offs,
-  a recommendation, and an invitation to discuss. Never a discrete-option
-  prompt tool.
+
+## Decision protocol
+
+How anyone in a run puts a decision to the user: in conversation, in a live
+session or in a questions file. Never through a discrete-option prompt tool.
+Give at least:
+
+1. **Target summary** — what the decision is about (below).
+2. **Context** — what was being done and what was found, and how often or how
+   badly it matters.
+3. **Problem** — what must be decided, and why it cannot stay as it is.
+4. **Options**, each with its trade-offs, how big it is, and whether it reaches
+   beyond this item.
+5. **Recommendation**, or recommendations, with the reason.
+
+Add anything else that helps the user decide, and invite them to discuss.
+
+**The target summary** lets a user who runs several items in parallel, and has
+not looked at this one for hours, switch back to it and answer without opening
+any file. A work item key, a pull request number or a title alone is not a
+summary. For an item, give:
+
+- **What it is for**: its work-item ID (never the record key), its title, and
+  in a sentence or two the problem it solves, in plain words.
+- **Where it sits in the run**: which items depend on it, what it waits for,
+  and its current step, each in words and not only by its key or number.
+- **What led here**: what happened on it recently that raised the decision.
+- **What the decision touches**: the pull request, plan section or criterion,
+  with enough of its content quoted or paraphrased.
+
+When the decision is about the run, give the same for the run: what it is for,
+its items, where it stands, what led to the question, and what the decision
+touches.
+
+**Example of a target summary**
+
+- **What it is for.** DEMO-12, "Keep the form when an upload fails". Today,
+  when a file attached to the support form fails to upload, the page reloads
+  and the user loses everything they typed. The item keeps the text and sends
+  the file again by itself.
+- **Where it sits in the run.** It goes first. DEMO-15 (upload progress bar)
+  and DEMO-18 (help page on attachments) depend on it. It waits for nothing. It
+  is at `W8`, the review of its plan, so no code is written yet.
+- **What led here.** The plan was written this morning. Its review found that
+  when a file arrives but the server's reply is lost, the retry stores the file
+  twice.
+- **What the decision touches.** Phase 2 of the plan, which says: "On a failed
+  or timed-out upload, send the same file again, up to three times." Nothing in
+  the plan lets the server recognise a file it already has.
 
 ## Coordination
 
