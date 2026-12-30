@@ -109,9 +109,12 @@ in an x86-64 Linux container (the work item has the figures):
   rounds `time` down to whole seconds, so the evidence prints it as `ps` gives
   it, not a sum that would look exact.
 - One `ps` took 20 to 260 ms on a machine under heavy load.
+- macOS showed `S` for a process that had slept for 24 s, not the `I` its
+  manual describes, and printed `time` with a full stop under a German locale.
 - A prototype of Phases 1 and 2's supervisor changes passed its new tests and
-  the existing supervisor and warm-up suites on macOS, and an earlier form of
-  the new tests on Linux.
+  the existing supervisor and warm-up suites on macOS, and its new tests on
+  Linux. With the real playwright-core on macOS, the browser it
+  launched was the daemon's child.
 
 ## What We're NOT Doing
 
@@ -163,6 +166,15 @@ bound leaves the daemon ample time to reach the launch under contention; the
 assert.match(failure.message, /daemon stderr:\n {2}\S+Z pw:browser <launching> /);
 ```
 
+**File**: `PLAYWRIGHT/lib/supervised-daemon.test.js`
+**Changes**: one new case, in the manner of "a daemon starts in its own state
+directory whatever the environment names": with `pw:protocol` as the test
+process's own `DEBUG`, a daemon's stderr still holds the launch line.
+
+**File**: `PLAYWRIGHT/lib/daemon-test-declaration.test.js`
+**Changes**: assert that the report of the passing "a cold command" holds no
+`pw:browser`.
+
 **File**: `PLAYWRIGHT/lib/browser-warm-up.test.js`
 **Changes**: in "a warm-up whose launch never returns…", assert the same, and
 raise its `deadlineMs` from 3000 to `CONTENTION_ALLOWANCE_MS + 1000`, so that
@@ -186,6 +198,16 @@ function failureOf(command) {
   );
 }
 
+async function launchedOrEnded(daemon, command) {
+  let ended = false;
+  command.catch(() => {}).then(() => {
+    ended = true;
+  });
+  while (!ended && !daemon.stderr().includes('<launched>')) {
+    await sleep(25);
+  }
+}
+
 daemonTest('a cold start that fails mid-launch carries the browser launch log', { timeout: 30000 }, async daemons => {
   const scratch = await daemons.tmpDir();
   const browser = resolve(scratch, 'browser');
@@ -196,8 +218,7 @@ daemonTest('a cold start that fails mid-launch carries the browser launch log', 
   });
 
   const pending = failureOf(daemon.send({ protocol: 1, command: 'navigate', url: 'about:blank' }));
-  const ended = pending.then(() => true, () => true);
-  while (!daemon.stderr().includes('<launched>') && !(await Promise.race([ended, sleep(25, false)])));
+  await launchedOrEnded(daemon, pending);
   daemon.kill('SIGKILL');
 
   const { phase, message } = await pending;
@@ -215,6 +236,11 @@ message.
 **Changes**: raise `_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES` from 38 to 40,
 the new executed total (39 today plus this one). Update the TAP totals in
 `tests/unit/tasks/test_design_automation_runtime_trees.py` to match.
+
+**File**: `tasks/test/unit.py`
+**Changes**: raise `_EXPECTED_DESIGN_AUTOMATION_CASES` to the `# pass` count of
+an unfiltered `mise run test:unit:design-automation`: at least 262, 261 today
+plus one.
 
 #### 4. The supervisor (green)
 
@@ -301,6 +327,10 @@ function processOn(line) {
   return { pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), state, cpuTime, name: name.join(' ') };
 }
 
+export function isRunning(pid, table) {
+  return table.some(entry => entry.pid === pid && !entry.state.startsWith('Z'));
+}
+
 export function readProcessTable({ ps = 'ps', timeoutMs } = {}) {
   return execFileSync(ps, ['-A', '-o', COLUMNS], {
     encoding: 'utf8',
@@ -324,28 +354,36 @@ today's tests are unaffected.
 #### 3. Supervisor tests (red)
 
 **File**: `PLAYWRIGHT/lib/supervised-daemon-browser-processes.test.js` (new)
-**Changes**: seven cases against the fake Playwright. Those that count
+**Changes**: nine cases against the fake Playwright. Those that count
 readings pass a `readProcesses` option that records its argument and returns
-an empty table.
+an empty table. The first two pass one that runs the real `ps` with a limit of
+`CONTENTION_ALLOWANCE_MS`, so that a busy runner cannot fail them.
 
 | Case | Asserts |
 |---|---|
 | The browser waits, its helper used 1500 ms of CPU time, and page setup never finishes; the bound is 12 s | both are listed by pid, each with a state; the helper shows at least 1 s, the browser less |
 | A launch that never returns and starts no process | `browser processes: none` |
+| The same launch, with the default `readProcesses` | `none`, or `could not be read` with `ETIMEDOUT` |
+| The daemon is killed during its launch, and the table lacks it or shows it as a zombie | `browser processes: could not be read (the daemon has gone)` |
 | `readProcesses` throws | `browser processes: could not be read (<why>)`; the class, the phase and the time of the failure are those it has today |
 | A cold start that finishes | no reading |
 | A command that fails after its cold start | no reading, and no such line |
-| A body that ends with a cold start still running | no reading, once the abandoned command has been rejected |
+| A body that ends with a cold start still running; it waits for `browser_launch_began_at_ms` first | the abandoned command is rejected in `cold-start`, and there was no reading |
 | A cold start that fails | after its daemon has exited, exactly one reading, with a limit of 500 ms |
 
 The first case is safe on a busy runner: the helper has about 11 s in which to
 get 1 s of CPU time.
 
 **File**: `PLAYWRIGHT/daemon-runtime.test.js`
-**Changes**: in Phase 1's test, before it kills the daemon, take the pid from
-`<launched> pid=<n>` and assert that it is among
-`descendantsOf(daemon.pid, readProcessTable())`. This holds the real
-Playwright to starting its browser as the daemon's child.
+**Changes**: in Phase 1's test, read the process table before killing the
+daemon. After the two assertions on the log, take the pid from the message's
+`<launched>` line and assert that it is among the daemon's descendants in that
+table. This holds the real Playwright to starting its browser as the daemon's
+child, and a missing log still fails with the supervisor's message.
+
+**File**: `PLAYWRIGHT/lib/daemon-test-declaration.test.js`
+**Changes**: the passing "a cold command" report holds no `browser processes`
+either.
 
 #### 4. The supervisor (green)
 
@@ -361,6 +399,7 @@ browserProcesses: phase === PHASES.COLD_START && !this.#closure ? this.#browserP
 #browserProcessesOf(daemon) {
   try {
     const table = this.#options.readProcesses({ timeoutMs: BROWSER_PROCESSES_READING_MS });
+    if (!isRunning(daemon.pid, table)) return { unreadable: 'the daemon has gone' };
     return { processes: descendantsOf(daemon.pid, table) };
   } catch (error) {
     return { unreadable: error.message };
@@ -382,6 +421,9 @@ function describeBrowserProcesses({ unreadable, processes }) {
 }
 ```
 
+A browser whose daemon has gone belongs to another parent, so an empty list
+would wrongly say that there was none.
+
 The failure is decided before the reading, so the reading cannot change its
 kind. The limit keeps the report inside the 1 s between a test's daemon
 deadline and its `node --test` timeout. `#killWithItsBrowser` keeps its own
@@ -391,7 +433,8 @@ reading, with no limit, and treats one that fails as an empty table, as today.
 
 **File**: `tasks/test/unit.py`
 **Changes**: raise `_EXPECTED_DESIGN_AUTOMATION_SUITES` from 23 to 25 and
-`_EXPECTED_DESIGN_AUTOMATION_CASES` from 261 to 271.
+`_EXPECTED_DESIGN_AUTOMATION_CASES` to the `# pass` count of an unfiltered run:
+at least 274, Phase 1's 262 plus twelve.
 
 #### 6. Documentation
 
@@ -402,11 +445,13 @@ slow or stuck" with how the browser's processes settle it:
 - a process that is running or ready to run (`R`), or waiting for a disk (`D`
   on Linux, `U` on macOS): slow; the browser would go on if it could;
 - all asleep (`S`): most likely stuck;
-- CPU time far above a healthy start, which takes about 0.2 s on macOS: the
-  browser is working or spinning. Little CPU time says nothing by itself;
-- `none`: there was no browser process, or the daemon itself had gone.
+- CPU time far above that of a healthy start on the same system: the browser is
+  working or spinning. A healthy start took about 0.2 s on macOS, and 2 s in an
+  emulated Linux container, so expect less on a native runner. Little CPU time
+  says nothing by itself;
+- `none`: the daemon had no browser process.
 
-Say also that it is one instant, that Linux shows the state of a process's
+Say also that only the state's first letter matters, that it is one instant, that Linux shows the state of a process's
 main thread and whole seconds only, and that a reading is given up after
 500 ms.
 
@@ -444,6 +489,10 @@ main thread and whole seconds only, and that a reading is given up after
 - no annotations file after a median of exactly 10 000 ms, after a filtered
   run with a median above it, after a run with no cold start, or after a slow
   warm-up followed by cold starts of the usual length;
+- an even count whose middle two are 9000 and 12 000 ms warns of a median of
+  10500ms;
+- an annotations file that cannot be written leaves the lane's result as it
+  was, and says so on stderr;
 - one 30 000 ms cold start among many of 3000 ms raises nothing;
 - the line `describeColdStart` renders is one the lane reads. Run `node
   --input-type=module` on a one-line import of
@@ -476,7 +525,7 @@ def slow_cold_starts_warning(tap: str) -> Annotation | None:
     return Annotation(
         Severity.WARNING,
         "Chromium cold starts are slow in the design-automation lane",
-        f"The median of {len(cold_starts)} cold starts was {median:.0f}ms, "
+        f"The median of {len(cold_starts)} cold starts was {median:g}ms, "
         f"above {SLOW_MEDIAN_COLD_START_MS}ms.",
     )
 ```
@@ -494,8 +543,13 @@ if not selection.is_filtered:
 def _warn_of_slow_cold_starts(tap: str) -> None:
     warning = slow_cold_starts_warning(tap)
     if warning is not None:
-        annotate(warning, annotations_file(os.environ))
+        annotate_or_report(warning, annotations_file(os.environ))
 ```
+
+**File**: `tasks/shared/workflow_annotations.py`
+**Changes**: `annotate_or_report` calls `annotate` and prints an `OSError` to
+stderr. It is the `try` block of `_annotate` in
+`tasks/shared/build_script_retry.py`, which then calls it too.
 
 #### 3. Documentation
 
