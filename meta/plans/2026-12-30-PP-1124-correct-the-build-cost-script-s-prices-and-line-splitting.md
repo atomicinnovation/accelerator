@@ -462,7 +462,10 @@ at their saved rounding:
 - Say that the rebuild's passes wrote to the dearer one-hour cache and 258-1's
   to the five-minute one. The rebuild is 35% cheaper per 1,000 lines as it ran,
   and would be 45% cheaper with the same cache. The target is missed either
-  way.
+  way. Say too that neither figure measures the briefs: 258-1's reading passes
+  ran on Fable 5.2, the rebuild's on Opus 5.5 and its tests passes on Sonnet
+  5.5. At one model's prices and with the same cache, the rebuild's tokens cost
+  11% (Opus 5.5) to 16% (Fable 5.2) more.
 - Say that fast mode, US-only inference and web searches are not counted.
 - Remove the statements that Fable is priced as Opus and that the totals round
   to the cost report's. Say instead that documents written before this date
@@ -512,8 +515,10 @@ expected build totals.
 
 Cost reports saved outside the repository have no price date, so
 `compare_passes.py` refuses them until they are produced again. Any spending
-limit stated "by `build_cost.py`" before this change means about a third of that
-amount after it.
+limit stated "by `build_cost.py`" before this change means less after it, by an
+amount that depends on the model. In the saved builds, Fable 5.2 costs came down
+by 2.8 to 3.0 times, Opus 5.5 costs by 3.8 to 5.6 times, and Sonnet 5.5 passes
+by about 1.5 times.
 
 ## References
 
