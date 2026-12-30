@@ -237,6 +237,7 @@ dependencies = [
  "kernel",
  "linear-client",
  "remote-projection",
+ "serde",
  "serde_json",
  "sha2",
  "shortcut-client",

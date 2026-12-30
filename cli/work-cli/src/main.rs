@@ -12,6 +12,7 @@ mod create_batch;
 mod criteria;
 mod criteria_request;
 mod diff;
+mod distinct_keys;
 mod exit_codes;
 mod finaliser;
 mod finished_run;

@@ -1347,3 +1347,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
   `fn parse(text: &str) -> Result<CriteriaRequest, String> {`
 - **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
+
+### D10: Refuse a request that repeats a key
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the last of the values, as `serde_json` does by itself
+- **Why**: two `tick` lists in one request would tick only the second, and the
+  command would still report success.
+- **Cost**: a small JSON reader of our own, and `serde` as a direct dependency
+  of `work-cli`.
+- **Enforced at**: `cli/work-cli/src/distinct_keys.rs` —
+  `if object.contains_key(&key) {`
+- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_repeated_key_is_refused_at_any_depth`

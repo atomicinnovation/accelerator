@@ -174,7 +174,8 @@
 //! nothing; where several apply, the first of these is given:
 //!
 //! - `2` — `E_CRITERIA_REQUEST`: the request file is missing, is not JSON,
-//!   names no criterion, or has an unknown key or a malformed entry.
+//!   names no criterion, or has an unknown key, a repeated one or a
+//!   malformed entry.
 //! - `1` — `E_CRITERIA_SECTION_MISSING`, `E_CRITERION_NOT_FOUND` (no such
 //!   number or text) and `E_CRITERION_AMBIGUOUS` (several texts hold the
 //!   part, listed beneath with their numbers).

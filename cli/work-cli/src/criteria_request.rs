@@ -10,6 +10,8 @@ use work::criteria::BoxState;
 use work::criteria::CriteriaRequest;
 use work::criteria::CriterionReference;
 
+use crate::distinct_keys;
+
 /// # Errors
 ///
 /// What is wrong with the request at `path`, naming the key or entry at
@@ -22,9 +24,7 @@ pub fn read(path: &Path) -> Result<CriteriaRequest, String> {
 }
 
 fn parse(text: &str) -> Result<CriteriaRequest, String> {
-    let value: Value = serde_json::from_str(text)
-        .map_err(|error| format!("not valid JSON: {error}"))?;
-    let Value::Object(operations) = value else {
+    let Value::Object(operations) = distinct_keys::parse(text)? else {
         return Err("not a JSON object".to_owned());
     };
     if let Some(unknown) = unknown_key(&operations, &["tick", "untick"]) {
@@ -205,6 +205,23 @@ mod tests {
         ] {
             let problem = problem(request);
             assert!(problem.contains(fault), "{request}: {problem}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_key_is_refused_at_any_depth() {
+        for (request, key) in [
+            (
+                r#"{"tick": [{"number": 1}], "tick": [{"number": 2}]}"#,
+                "tick",
+            ),
+            (r#"{"tick": [{"number": 1, "number": 2}]}"#, "number"),
+        ] {
+            let problem = problem(request);
+            assert!(
+                problem.starts_with(&format!("repeated key '{key}'")),
+                "{request}: {problem}"
+            );
         }
     }
 
