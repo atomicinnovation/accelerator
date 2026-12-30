@@ -16,6 +16,7 @@ from .job_token import (
     exports_a_token_off_main,
     withdraws_the_exported_job_token,
 )
+from .mac_vm_label import asks_for_a_mac_vm
 from .measured_setup import has_its_tools_installed_by_mise
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
@@ -85,6 +86,15 @@ class UnsupportedOsError(ChangeRequiredError):
         )
 
 
+class MacVmRefusedError(ChangeRequiredError):
+    def __init__(self, job_id: str, label: str) -> None:
+        super().__init__(
+            f"the job {job_id} asks for the runner {label}, a VM on "
+            "the maintainer's Mac, which serves pull requests and no "
+            "experiment"
+        )
+
+
 class CpuCountsNotReportedError(ChangeRequiredError):
     def __init__(self, job_id: str) -> None:
         super().__init__(
@@ -148,12 +158,23 @@ def oses_of(job: Job) -> tuple[str, ...]:
     return (str(job.definition.get("runs-on")),)
 
 
+def _runner_labels_of(job: Job) -> tuple[str, ...]:
+    runs_on = job.definition.get("runs-on")
+    labels = runs_on.get("labels") if isinstance(runs_on, Mapping) else runs_on
+    return tuple(map(str, labels if isinstance(labels, list) else [labels]))
+
+
+def _every_label_of(job: Job) -> tuple[str, ...]:
+    return tuple(dict.fromkeys((*_runner_labels_of(job), *oses_of(job))))
+
+
 def supported_job_ids(pipeline: Workflow) -> tuple[str, ...]:
     return tuple(
         job_id
         for job_id, job in pipeline.jobs.items()
         if publisher_reached_by(pipeline, job_id) is None
         and _why_it_cannot_repeat_alone(job) is None
+        and not asks_for_a_mac_vm(_every_label_of(job))
     )
 
 
@@ -182,6 +203,7 @@ def experiment_workflow(
 
 def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     job_id = design.job_id
+    _require_no_mac_vm(job_id, design.oses)
     publisher = publisher_reached_by(pipeline, job_id)
     if publisher is not None:
         raise PublishingJobRefusedError(job_id, publisher)
@@ -190,6 +212,7 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
         raise UnsupportedJobError(
             job_id, "is not defined in main.yml", supported_job_ids(pipeline)
         )
+    _require_no_mac_vm(job_id, _every_label_of(job))
     reason = _why_it_cannot_repeat_alone(job)
     if reason is not None:
         raise UnsupportedJobError(job_id, reason, supported_job_ids(pipeline))
@@ -212,6 +235,12 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     if install is not None:
         raise JobTokenNotWithdrawnError(job_id, install)
     _require_no_second_timeout(job, design.timeout_minutes)
+
+
+def _require_no_mac_vm(job_id: str, labels: Sequence[str]) -> None:
+    for label in labels:
+        if asks_for_a_mac_vm((label,)):
+            raise MacVmRefusedError(job_id, label)
 
 
 def sets_its_own_timeout(pipeline: Workflow, job_id: str) -> bool:
