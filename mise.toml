@@ -299,6 +299,64 @@ run = "invoke ci-experiment.quota"
 description = "List a CI experiment's attempts, runs and landed repetitions (networked; arguments after --)"
 run = "invoke ci-experiment.runs"
 
+[tasks."mac-vm:setup"]
+description = "Show the set-up steps of the Mac's virtual machines, their state and the next one"
+run = "invoke mac-vm.setup"
+
+[tasks."mac-vm:fetch"]
+description = "Download the pinned programs for the Mac's virtual machines and print the four sums (networked)"
+run = "invoke mac-vm.fetch"
+
+[tasks."mac-vm:u2"]
+description = "Mac VM step U2: accept the licences (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.u2"
+
+[tasks."mac-vm:u3"]
+description = "Mac VM step U3: make the VM account and its volume; asks for the password (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.u3"
+
+[tasks."mac-vm:u4"]
+description = "Mac VM step U4: install the pinned programs; asks for the password (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.u4"
+
+[tasks."mac-vm:u5"]
+description = "Mac VM step U5: make the base image; runs as /opt/ci-vm/u5 in the account ci-vm (--check, --print)"
+raw = true
+run = "invoke mac-vm.u5"
+
+[tasks."mac-vm:u6"]
+description = "Mac VM step U6: make the job image and start the keeper; runs as /opt/ci-vm/u6 in the account ci-vm (--check, --print)"
+raw = true
+run = "invoke mac-vm.u6"
+
+[tasks."mac-vm:u7"]
+description = "Mac VM step U7: run the wall tests; asks for the password (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.u7"
+
+[tasks."mac-vm:u8"]
+description = "Mac VM step U8: decide yes or no after the wall tests (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.u8"
+
+[tasks."mac-vm:upgrade"]
+description = "Change the Mac's virtual machines to new programs; asks for the password (--check, --print, --undo)"
+raw = true
+run = "invoke mac-vm.upgrade"
+
+[tasks."mac-vm:escape"]
+description = "A job may have got out: remove the VM account at once; asks for the password (--check, --print)"
+raw = true
+run = "invoke mac-vm.escape"
+
+[tasks."mac-vm:remove"]
+description = "Take the virtual machines and all they need off this Mac; asks for the password (--check, --print)"
+raw = true
+run = "invoke mac-vm.remove"
+
 [tasks."test:unit:visualiser"]
 description = "Run visualiser unit tests"
 depends = ["build:frontend"]

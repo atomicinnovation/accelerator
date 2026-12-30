@@ -185,8 +185,11 @@ once from a public service and never written down. If it cannot be read, no VM
 starts. IPv6 is dropped by Softnet, and the image switches it off as well.
 
 A VM starts only with these switches: `--no-graphics`, `--no-audio`,
-`--no-clipboard`, `--net-softnet` and one `--net-softnet-block` per line above.
-A test fails when any other `tart run` switch appears.
+`--no-clipboard`, `--net-softnet` and **one** `--net-softnet-block` with all the
+targets above, separated by commas. Tart keeps a single value for this switch, so
+one switch per target would lose all targets but one. A test fails when any other
+`tart run` switch appears. Only the base has a window, and only a test copy may
+have one opened target or one device.
 
 No VM starts while a VPN is up. The registrar and the keeper both look for an
 IPv4 route through a tunnel.
@@ -595,9 +598,17 @@ that everything but the last live run is tested without a VM.
 **File**: `tasks/mac_vm/setup_steps.py` (new). A table of steps. Each has the
 exact command, what it changes, and its undo command.
 
-- `mise run mac-vm:setup` **prints** the commands for the maintainer to read and
-  run. It never runs one that needs a password. A test fails when a step with
-  `sudo` could be run by the program.
+- **One script per step** (the user's request of 30 December 2026, see D8), in
+  `tasks/mac_vm/steps/`, with names in step order. The user runs one short
+  command per step and copies no value. The scripts are Python, so the
+  repository's list of shell files stays as it is.
+- Each script says what it changes, how long it takes, whether it asks for the
+  password, and its undo. Then it waits for a yes. It checks that the step
+  before is complete, stops at the first error, and checks its result.
+- Each takes `--check`, `--print` and `--undo`. `mise run mac-vm:setup` shows all
+  steps with their state and names the next one.
+- `sudo` runs only for single commands, never for a script or a shell. A script
+  starts only at a terminal, so an agent cannot start one. A test proves this.
 - A test fails when a step has no undo, or when the undo steps in reverse order
   leave a path, an account or a group behind.
 - `mise run mac-vm:fetch` downloads the pinned archives to a new folder and
@@ -727,11 +738,26 @@ report shows the fact behind each, and a test fails when the list grows.
 
 ## Stage 1: Prove the Walls, with No Link to GitHub
 
-An agent prepares each step and reads the results. The maintainer runs the
-commands. The commands below are those that `mise run mac-vm:setup` prints. If
-the printed ones differ from these, stop and ask.
+An agent prepares each step and reads the results. The maintainer runs **one
+command per step**, in an ordinary terminal. `mise run mac-vm:setup` shows the
+state of all steps and names the next one. Each command takes `--print`, which
+only shows the exact commands, `--check` and `--undo`.
 
-`<build>` is the new folder that `mise run mac-vm:fetch` made and named.
+| Step | Command | In the account |
+| --- | --- | --- |
+| U2 | `mise run mac-vm:u2` | the maintainer's |
+| U3 | `mise run mac-vm:u3` | the maintainer's |
+| U4 | `mise run mac-vm:u4` | the maintainer's |
+| U5 | `/opt/ci-vm/u5` | `ci-vm` |
+| U6 | `/opt/ci-vm/u6` | `ci-vm` |
+| U7 | `mise run mac-vm:u7`, twice, with a restart between | the maintainer's |
+| U8 | `mise run mac-vm:u8` | the maintainer's |
+| Upgrade | `mise run mac-vm:upgrade` | the maintainer's |
+| A job may have got out | `mise run mac-vm:escape` | the maintainer's |
+| Complete removal | `mise run mac-vm:remove` | the maintainer's |
+
+Phases D to F add U9 to U12 in the same way: one file in
+`tasks/mac_vm/steps/`, and one line in `setup_steps.py`.
 
 ### U1. Approve the plan and answer the questions (15 minutes)
 
@@ -751,94 +777,49 @@ It changes nothing on the Mac. The answers and the date go into PP-1129.
 
 ### U2. Accept the licences (10 minutes)
 
-Read Tart's and Softnet's licence, and section 2B(iii) of Apple's macOS licence.
-Confirm that this use fits. Nothing to undo.
+Run `mise run mac-vm:u2`. It names Tart's and Softnet's licence, and section
+2B(iii) of Apple's macOS licence. It asks whether this use fits, and notes the
+date of the yes.
 
 ### U3. Make the VM account and its volume (15 minutes, asks for the password)
 
-```bash
-sudo dseditgroup -o create -r "CI virtual machines" ci-vm
-ci_vm_group=$(dscl . -read /Groups/ci-vm PrimaryGroupID | awk '{print $2}')
-sudo sysadminctl -addUser ci-vm -fullName "CI virtual machines" \
-  -GID "$ci_vm_group" -password -
-id ci-vm
-sysadminctl -secureTokenStatus ci-vm
-```
+Run `mise run mac-vm:u3`. It makes the group, the account and the volume.
 
 | | |
 | --- | --- |
-| Changes | One new group, one new account with its home folder. It asks for a new password: use a long one from the password manager |
-| Check | `id` must show neither `staff` nor `admin`. The last command should say that the token is disabled, so the account cannot unlock the disk |
-| Undo | Sign the account out. `sudo sysadminctl -deleteUser ci-vm` also deletes its home folder. Then `sudo dseditgroup -o delete ci-vm`. Check that `/Users/ci-vm` is gone |
+| Changes | One new group, one new account with its home folder. macOS asks for a new password: use a long one from the password manager. One new volume that shares the free space of the disk and can never use more than 150 GB. Time Machine leaves it out. No existing account or volume is changed |
+| Check | `mise run mac-vm:u3 --check`: the account is in neither `staff` nor `admin`, it cannot unlock the disk, and only it may enter the volume |
+| Undo | `mise run mac-vm:u3 --undo`. **This deletes a whole volume at once**, then the account with its home folder and the group |
 
-If `id` shows `staff`, stop. The wall between the accounts would be weak. Run the
-undo once now, and then make the account again. So the removal is known to work
-while nothing is at stake.
-
-Then make the volume for the VMs. First, `ls /Volumes` must show no `ci-vm`.
-
-```bash
-disk=$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)
-sudo diskutil apfs addVolume "$disk" APFS ci-vm -quota 150g
-sudo diskutil enableOwnership /Volumes/ci-vm
-sudo chown ci-vm:ci-vm /Volumes/ci-vm
-sudo chmod 700 /Volumes/ci-vm
-sudo tmutil addexclusion -v /Volumes/ci-vm
-```
-
-| | |
-| --- | --- |
-| Changes | A new volume that shares the free space of the disk and can never use more than 150 GB. Time Machine leaves it out. No existing volume is changed |
-| Check | `ls -ld /Volumes/ci-vm` shows `drwx------ ci-vm ci-vm` |
-| Undo | `sudo tmutil removeexclusion -v /Volumes/ci-vm`, then `sudo diskutil apfs deleteVolume /Volumes/ci-vm`. **This deletes a whole volume at once.** Read the path twice |
+If the account is in `staff`, the script stops. The wall between the accounts
+would be weak. Run the undo once now, and then the step again. So the removal is
+known to work while nothing is at stake. A volume named `ci-vm` that the script
+did not make is never touched.
 
 ### U4. Install the pinned programs (15 minutes, asks for the password)
 
+Run `mise run mac-vm:u4`.
+
 The archives are checked **after** they are in a folder that only root can
 change. Otherwise a program in the maintainer's account could change them
-between the check and the installation.
-
-```bash
-mise run mac-vm:fetch
-sudo install -d -o root -g wheel -m 700 /opt/ci-vm-install
-sudo cp "<build>/tart.tar.gz" "<build>/softnet.tar.gz" \
-  "<build>/python.tar.gz" "<build>/program.tar.gz" /opt/ci-vm-install/
-sudo shasum -a 256 /opt/ci-vm-install/tart.tar.gz \
-  /opt/ci-vm-install/softnet.tar.gz /opt/ci-vm-install/python.tar.gz \
-  /opt/ci-vm-install/program.tar.gz
-```
-
-**Compare the four sums by eye** with the four in the reviewed pull request's
-description on GitHub. Not with a file in the workspace. If one differs, stop,
-and run `sudo rm -rf /opt/ci-vm-install`. Tart's and Softnet's must be:
+between the check and the installation. The script compares three sums with the
+pins, shows all four, and asks one question: does the description of the reviewed
+pull request on GitHub show the same four? With a no, nothing is installed. Tart's
+and Softnet's must be:
 
 ```text
 5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411  tart
 8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82  softnet
 ```
 
-GitHub's release service gave the same two sums on 30 December 2026. Then:
-
-```bash
-sudo install -d -o root -g wheel -m 755 /opt/ci-vm /opt/ci-vm/bin
-sudo tar -xzf /opt/ci-vm-install/tart.tar.gz -C /opt/ci-vm
-sudo tar -xzf /opt/ci-vm-install/python.tar.gz -C /opt/ci-vm
-sudo tar -xzf /opt/ci-vm-install/program.tar.gz -C /opt/ci-vm
-sudo tar -xzf /opt/ci-vm-install/softnet.tar.gz -C /opt/ci-vm/bin softnet
-sudo chown -R root:wheel /opt/ci-vm
-sudo chmod -R go-w /opt/ci-vm
-sudo chown root:ci-vm /opt/ci-vm/bin/softnet
-sudo chmod 4750 /opt/ci-vm/bin/softnet
-sudo install -d -o ci-vm -g ci-vm -m 755 /opt/ci-vm/run
-sudo rm -rf /opt/ci-vm-install
-ls -l /opt/ci-vm/bin
-```
+GitHub's release service gave the same two sums on 30 December 2026.
+`mise run mac-vm:fetch` prints the four sums and installs nothing.
 
 | | |
 | --- | --- |
-| Changes | One new folder. The first command needs no password and only downloads and checks. `chmod 4750` lets the VM account, and nobody else but root, start Softnet with root rights |
-| Check | `softnet` shows `-rwsr-x--- root ci-vm` |
-| Undo | `sudo rm -rf /opt/ci-vm /opt/ci-vm-install` |
+| Changes | One new folder, `/opt/ci-vm`. Softnet in it has the mode `4750`: the VM account, and nobody else but root, can start it with root rights |
+| Check | `mise run mac-vm:u4 --check`: only root can change the programs |
+| Undo | `mise run mac-vm:u4 --undo` deletes `/opt/ci-vm` |
 
 Before this step, an agent reads the archives' file lists. If the layout differs
 from these commands, the printed steps are corrected and reviewed again. The
@@ -849,14 +830,9 @@ again and must get the same sum.
 
 1. Switch to the account `ci-vm` with the user menu, and stay signed in. This
    opens its keychain, which Tart needs.
-2. In Terminal, in that account:
-
-   ```bash
-   /opt/ci-vm/program/ci-vm image base
-   ```
-
-   It downloads Apple's image (about 20 GB), checks it, makes the VM and opens
-   its window with the network walls already up.
+2. In Terminal, in that account, run `/opt/ci-vm/u5`. It shows the clicks below,
+   downloads Apple's image (about 20 GB), checks it, makes the VM and opens its
+   window with the network walls already up.
 3. In the VM: choose language and country, skip every sign-in and every sharing
    option, and make the user `builder` with any password.
 4. In the VM's Terminal, give the VM name servers of its own, because the walls
@@ -870,14 +846,17 @@ again and must get the same sum.
    If this fails, stop and tell the agent. **Never start the VM without the walls
    to get past it.**
 5. In the same Terminal: run `xcode-select --install` and click through. Then
-   type the two commands that the program shows. They fetch
-   `guest/bootstrap.py` at a fixed commit of this repository and run it.
-6. Shut the VM down.
+   type the commands that the script shows. They fetch `guest/bootstrap.py` at a
+   fixed commit of this repository, show its sum, and run it. That commit must be
+   on GitHub.
+6. Install the offered updates of the same major macOS version. The monthly image
+   cannot do this, because it needs a password. Then shut the VM down. The script
+   starts it once more and checks its guest agent.
 
 | | |
 | --- | --- |
 | Changes | About 50 GB on the new volume |
-| Undo | `/opt/ci-vm/program/ci-vm image delete --all`, in that account |
+| Undo | `/opt/ci-vm/u5 --undo`, in that account |
 
 **This is the first proof that Tart works in such an account.** If the VM does
 not start, stop here. The maintainer then decides again (open question 5 of the
@@ -885,52 +864,28 @@ item). The time lost is about an hour.
 
 ### U6. Make the job image and start the keeper (5 minutes in about 45)
 
-In the account `ci-vm`:
-
-```bash
-/opt/ci-vm/program/ci-vm image build
-/opt/ci-vm/program/ci-vm keeper install
-```
+In the account `ci-vm`, run `/opt/ci-vm/u6`.
 
 | | |
 | --- | --- |
 | Changes | A second image that shares most of its disk with the first. One start entry in that account only, which starts the keeper at its sign-in. The keeper does nothing until the maintainer's account asks |
-| Undo | `/opt/ci-vm/program/ci-vm keeper remove` |
+| Undo | `/opt/ci-vm/u6 --undo` stops the keeper and removes its start entry. It keeps the images |
 
 ### U7. Run the wall tests (20 minutes in about 45, asks for the password)
 
-In the maintainer's account:
-
-```bash
-mise run mac-vm:walls:prepare
-```
-
-It first checks that each address is free on the Mac's present networks. It
-prints one line like this for each range, for the maintainer to run, with its
-undo line beside it:
-
-```bash
-sudo ifconfig lo0 alias 10.213.77.1 netmask 255.255.255.255
-```
-
-Then, with the address of the router and of one other home device typed when it
-asks:
-
-```bash
-mise run mac-vm:walls
-```
-
-At the end it prints the undo lines again, `sudo ifconfig lo0 -alias …`. A restart
-also removes these addresses.
+In the maintainer's account, run `mise run mac-vm:u7`. It finds the router by
+itself and shows the other home devices to choose one from. It checks that each
+temporary address is free, adds them, runs the tests, and removes them again,
+also after an error. The report names no address.
 
 | | |
 | --- | --- |
 | Changes | Temporary extra addresses on the Mac itself, and test listeners while the test runs. The macOS firewall may ask once whether Python may accept connections |
-| Undo | The printed lines, or a restart. A firewall permission for Python is removed in System Settings, Network, Firewall |
+| Undo | `mise run mac-vm:u7 --undo`, or a restart. A firewall permission for Python is removed in System Settings, Network, Firewall |
 
-Then save all work, stop all agents, and restart the Mac once while a VM runs. After
-that, sign in to both accounts, and run
-`mise run mac-vm:walls -- --after-restart`.
+When the walls hold, the script starts one more VM and asks for a restart. Save all
+work first. After it, sign in to both accounts and run `mise run mac-vm:u7` again.
+It looks for a VM that the restart left.
 
 ### The end of stage 1
 
@@ -940,12 +895,12 @@ after several VMs in a row,
 and what a unit test run in a VM took. That run uses a copy of the public
 repository and no GitHub job.
 
-**U8 (5 minutes): yes or no.** Any wall that fails means no. Then the work stops
+**U8 (5 minutes): yes or no**, with `mise run mac-vm:u8`. Any wall that fails means no. Then the work stops
 and the removal steps are offered.
 
 #### Automated Verification:
 
-- [ ] `mise run mac-vm:walls` exits 0 only when every row is proved, is one of the
+- [ ] `mise run mac-vm:u7` ends with "Done" only when every row is proved, is one of the
       four special ranges with its rule present and its try failed, or is "not applicable" from the fixed list
 
 #### Manual Verification:
@@ -1164,70 +1119,52 @@ jobs move to GitHub's machines, and the image must be rebuilt.
 
 ### Upgrade (45 minutes, asks for the password)
 
-1. Maintainer's account: `mise run mac-vm:stop`.
-2. `ci-vm`: `/opt/ci-vm/program/ci-vm keeper remove`. Keep the old job image.
-3. Maintainer's account: `sudo mv /opt/ci-vm /opt/ci-vm-old`, then U4.
-4. `ci-vm`: U6, which makes a new job image beside the old one.
-5. Maintainer's account: U7.
-6. If it works: `sudo rm -rf /opt/ci-vm-old`, and delete the old image.
+Run `mise run mac-vm:stop` first, once phase D exists. Then:
 
-The way back: step 2 again, `sudo rm -rf /opt/ci-vm`,
-`sudo mv /opt/ci-vm-old /opt/ci-vm`, then `keeper install`. The registrar's
-settings keep the old image's sum until step 6, so the old image serves again.
-The registrar refuses a keeper or an image of another version.
+1. `mise run mac-vm:upgrade`. It waits until `/opt/ci-vm/u6 --undo` was run in
+   the account `ci-vm`, and puts the old program aside. The old images stay.
+2. `mise run mac-vm:u4`, `/opt/ci-vm/u5` (it finds the finished base and needs no
+   clicks), `/opt/ci-vm/u6`, `mise run mac-vm:u7`.
+3. `mise run mac-vm:upgrade` again. Only when the walls hold with the new program,
+   it deletes the old one.
+
+The way back, at any time before step 3: `mise run mac-vm:upgrade --undo`. The
+registrar's settings keep the old image's sum until step 3, so the old image
+serves again. The registrar refuses a keeper or an image of another version.
 
 ### If a job may have got out (15 minutes, asks for the password)
 
-This list asks nothing of the VM account, because that account may be lost.
+Run `mise run mac-vm:escape` in the maintainer's account. It asks nothing of the VM
+account, because that account may be lost. `--print` shows every command.
 
-1. Switch off the Mac's Wi-Fi and take out its network cable.
-2. In the maintainer's account:
-
-   ```bash
-   sudo launchctl bootout "gui/$(id -u ci-vm)"
-   sudo launchctl bootout "user/$(id -u ci-vm)"
-   sudo pkill -KILL -U ci-vm
-   sudo cp -R /Volumes/ci-vm/log /var/root/ci-vm-log
-   sudo crontab -u ci-vm -r
-   sudo diskutil apfs deleteVolume /Volumes/ci-vm
-   sudo rm -rf /opt/ci-vm
-   sudo find /Users/Shared /private/tmp /private/var/tmp -user ci-vm -print
-   sudo sysadminctl -deleteUser ci-vm
-   sudo dseditgroup -o delete ci-vm
-   ```
-
-   The `find` line only shows files. Delete by hand what it shows. A line that
-   says "no such process" or "no crontab" is fine.
-   The copied log is the only evidence that is kept. Only root can read it.
-   Treat it as untrusted text.
-3. Restart the Mac. **Stay without a network** until `id ci-vm` says "no such
-   user" and `/Users/ci-vm`, `/Volumes/ci-vm` and `/opt/ci-vm` do not exist. If
-   one is still there, do step 2 again. Then connect the network.
+1. It waits until the Wi-Fi is off and the network cable is out. It does not go on
+   while the Mac has a network.
+2. It ends the account's sessions and programs, copies the keeper's log to
+   `/var/root/ci-vm-log`, and deletes the volume, the programs, the account and the
+   group. It shows files that the account left elsewhere: delete those by hand.
+   The copied log is the only evidence that is kept. Only root can read it. Treat
+   it as untrusted text.
+3. Restart the Mac. **Stay without a network** until
+   `mise run mac-vm:escape --check` says that the step is done. If it does not, run
+   the step again. Then connect the network.
 4. From any device: delete the variable `ACCELERATOR_MAC_VM_UNTIL` on GitHub, and
    check that no runner is registered.
-5. Set up again only after the cause is known, and from Apple's image.
+5. Set up again only after the cause is known, and from Apple's image. There is no
+   undo.
 
 ### Complete removal (15 minutes, asks for the password)
 
-1. `mise run mac-vm:stop -- --now`
-2. `gh variable delete ACCELERATOR_MAC_VM_UNTIL`, and check that
-   `gh api repos/{owner}/{repo}/actions/runners` lists none.
-3. A pull request puts the workflow back to GitHub's labels only. The rule in
+1. `mise run mac-vm:stop -- --now`, once phase D exists.
+2. A pull request puts the workflow back to GitHub's labels only. The rule in
    the timing tools stays.
-4. In the account `ci-vm`: `/opt/ci-vm/program/ci-vm keeper remove`. Sign out.
-5. In the maintainer's account:
-
-   ```bash
-   sudo tmutil removeexclusion -v /Volumes/ci-vm
-   sudo diskutil apfs deleteVolume /Volumes/ci-vm
-   sudo rm -rf /opt/ci-vm
-   sudo sysadminctl -deleteUser ci-vm
-   sudo dseditgroup -o delete ci-vm
-   ```
-
-6. Remove the firewall permission for Python, if U7 made one, and the registrar's
-   settings: `rm -r ~/.config/accelerator-mac-vm`.
-7. `mise run mac-vm:removed` looks for each of these and reports what is left.
+3. `mise run mac-vm:remove` in the maintainer's account. It deletes the switch on
+   GitHub, asks GitHub whether a runner is left, waits until the keeper is removed
+   and `ci-vm` is signed out, and deletes the volume, the programs, the account and
+   the group. It also deletes the network setting that Softnet writes at each
+   start (a lease time for `bootpd`), if it is still as Softnet wrote it. Last, it
+   reminds of the firewall permission for Python and deletes its notes.
+4. `mise run mac-vm:remove --check` looks for each of these and reports what is
+   left.
 
 The strict fork approval stays.
 
@@ -1419,3 +1356,44 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none
 - **Enforced at**: `tasks/mac_vm/walls.py` — `if name.startswith("127."):`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_walls.py::test_a_special_range_needs_its_rule`
+
+### D8: Give the user one script per step, which runs the commands itself
+
+- **Decided in**: implementation, at the user's request of 30 December 2026
+- **Status**: active
+- **Alternatives**:
+  - print the commands and never run one that needs a password, as the plan said
+  - shell scripts, which the repository's list of two shell files excludes
+- **Why**: no value is copied by hand, each step checks itself, and each has an
+  undo. The guard that no agent runs such a command is kept in another form: a
+  step starts only at a terminal and only after a yes.
+- **Cost**: the steps before U5 run from the workspace, which an agent can change.
+  So the maintainer runs them from the reviewed commit and reads `--print` first.
+- **Enforced at**:
+  - `tasks/mac_vm/step_runner.py` — `if not context.console.is_a_person:`
+  - `tasks/mac_vm/setup_steps.py` — `STEPS: tuple[Step, ...] = (*_IN_ORDER, *_AT_ANY_TIME)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py`
+
+### D9: Delete Softnet's network setting at the removal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave it and mention it
+- **Why**: Softnet 0.26.0 writes a lease time for macOS's own address service at
+  each start (`main.rs`, `configure_bootpd`). The plan missed this change of the
+  system. Everything that this work changes must go again.
+- **Cost**: a value that another tool wrote in exactly the same form would go too.
+- **Enforced at**: `tasks/mac_vm/steps/facts.py` — `SOFTNETS_SETTING = {`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_removal_leaves_a_network_setting_that_is_not_softnets`
+
+### D10: Pin the newest macOS 26 image that Apple still serves
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: macOS 27, which `macos-latest` does not run
+- **Why**: the image must have the major version of `macos-latest`. Apple's
+  server gives the sum in a header beside the file.
+- **Cost**: Apple seems to have stopped signing this version, and an unsigned one
+  may not install in a new VM. U5 finds out.
+- **Enforced at**: `tasks/mac_vm/pins.toml` — `version = "26.6.2_25G83"`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_pins.py::test_a_pin_names_one_version_and_one_sum`

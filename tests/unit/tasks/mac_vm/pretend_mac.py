@@ -1,0 +1,334 @@
+"""A pretended Mac that carries out the commands of the set-up steps."""
+
+import dataclasses
+import json
+import plistlib
+import re
+
+SUDO = "/usr/bin/sudo"
+
+
+@dataclasses.dataclass
+class Entry:
+    owner: str = "tester:staff"
+    mode: int = 0o755
+    content: str = ""
+
+
+class PretendMac:
+    def __init__(self) -> None:
+        self.account = "tester"
+        self.home = "/Users/tester"
+        self.files: dict[str, Entry] = {
+            path: Entry("root:wheel")
+            for path in ("/opt", "/Volumes", "/Users", "/var/root")
+        }
+        self.groups: dict[str, int] = {"staff": 20, "admin": 80}
+        self.users: dict[str, set[str]] = {"tester": {"staff", "admin"}}
+        self.volumes: set[str] = set()
+        self.excluded: set[str] = set()
+        self.aliases: set[str] = set()
+        self.settings: dict[str, object] = {}
+        self.processes: set[str] = set()
+        self.variables: set[str] = set()
+        self.token = "DISABLED"
+        self.boot = "1"
+        self.online = True
+        self.new_users_join = set()
+        self.commands: list[tuple[str, ...]] = []
+        self.changes: list[tuple[str, ...]] = []
+        self.failing: str | None = None
+
+    def state(self) -> object:
+        return json.loads(
+            json.dumps(
+                [
+                    {k: dataclasses.asdict(v) for k, v in self.files.items()},
+                    self.groups,
+                    {k: sorted(v) for k, v in self.users.items()},
+                    sorted(self.volumes),
+                    sorted(self.excluded),
+                    sorted(self.aliases),
+                    self.settings,
+                    sorted(self.variables),
+                ],
+                sort_keys=True,
+            )
+        )
+
+    def exists(self, path: str) -> bool:
+        return path in self.files
+
+    def read(self, path: str) -> str | None:
+        found = self.files.get(path)
+        return found.content if found else None
+
+    def boot_time(self) -> str:
+        return self.boot
+
+    def run(self, words, given=None) -> bool:
+        return self._carry_out(tuple(words), given)[0]
+
+    def output(self, words) -> str:
+        return self._carry_out(tuple(words), None)[1]
+
+    def add(self, path: str, content="", owner="tester:staff", mode=0o755):
+        self.files[path] = Entry(owner, mode, content)
+
+    def _under(self, path: str) -> list[str]:
+        return [f for f in self.files if f == path or f.startswith(f"{path}/")]
+
+    def _carry_out(self, words, given):
+        self.commands.append(words)
+        plain = words[1:] if words[0] == SUDO else words
+        if plain[0] == "-u":
+            plain = plain[4:]
+        before = self.state()
+        if self.failing and self.failing in " ".join(plain):
+            return False, ""
+        tool = plain[0].rsplit("/", 1)[-1].strip("-")
+        result = getattr(self, f"_{tool}")(*plain[1:], given=given)
+        if self.state() != before:
+            assert words[0] == SUDO or tool in {"gh", "rm"}, words
+            self.changes.append(words)
+        if result is None:
+            return True, ""
+        return (result, "") if isinstance(result, bool) else (True, result)
+
+    def _k(self, given=None):
+        return True
+
+    def _dseditgroup(self, *words, given=None):
+        verb, name = words[1], words[-1]
+        if verb == "create":
+            assert name not in self.groups
+            self.groups[name] = 502
+        elif verb == "delete":
+            return self.groups.pop(name, None) is not None
+        return True
+
+    def _dscl(self, *words, given=None):
+        name = words[2].rsplit("/", 1)[-1]
+        if name not in self.groups:
+            return False
+        return f"PrimaryGroupID: {self.groups[name]}\n"
+
+    def _sysadminctl(self, *words, given=None):
+        match words:
+            case ["-addUser", name, *rest]:
+                assert name not in self.users
+                assert rest[-2:] == ["-password", "-"]
+                self.users[name] = {name, *self.new_users_join}
+                self.add(f"/Users/{name}", owner=f"{name}:{name}")
+            case ["-deleteUser", name]:
+                if name not in self.users:
+                    return False
+                del self.users[name]
+                for path in self._under(f"/Users/{name}"):
+                    del self.files[path]
+            case ["-secureTokenStatus", name]:
+                return f"Secure token is {self.token} for user {name}\n"
+        return None
+
+    def _id(self, *words, given=None):
+        if words == ("-un",):
+            return f"{self.account}\n"
+        name = words[-1] if len(words) > 1 else self.account
+        if name not in self.users:
+            return False
+        if words[0] == "-u":
+            return "501\n" if name == "tester" else "502\n"
+        return " ".join(sorted(self.users[name])) + "\n"
+
+    def _diskutil(self, *words, given=None):
+        match words:
+            case ["info", "-plist", "/"]:
+                return plistlib.dumps(
+                    {"APFSContainerReference": "disk3"}
+                ).decode()
+            case ["apfs", "addVolume", "disk3", "APFS", name, *rest]:
+                assert rest == ["-quota", "150g"]
+                assert name not in self.volumes
+                self.volumes.add(name)
+                self.add(f"/Volumes/{name}", owner="tester:staff")
+            case ["apfs", "deleteVolume", path]:
+                name = path.rsplit("/", 1)[-1]
+                if name not in self.volumes:
+                    return False
+                self.volumes.discard(name)
+                self.excluded.discard(path)
+                for found in self._under(path):
+                    del self.files[found]
+            case ["enableOwnership", _]:
+                pass
+            case _:
+                raise AssertionError(words)
+        return None
+
+    def _mount(self, *words, given=None):
+        return "".join(
+            f"/dev/disk3s9 on /Volumes/{name} (apfs, local)\n"
+            for name in self.volumes
+        )
+
+    def _tmutil(self, *words, given=None):
+        match words:
+            case ["addexclusion", "-v", path]:
+                self.excluded.add(path)
+            case ["removeexclusion", "-v", path]:
+                self.excluded.discard(path)
+            case ["isexcluded", path]:
+                word = "Excluded" if path in self.excluded else "Included"
+                return f"[{word}]  {path}\n"
+        return None
+
+    def _chown(self, *words, given=None):
+        *options, owner, path = words
+        for found in self._under(path) if "-R" in options else [path]:
+            self.files[found].owner = owner
+
+    def _chmod(self, *words, given=None):
+        *options, mode, path = words
+        for found in self._under(path) if "-R" in options else [path]:
+            entry = self.files[found]
+            entry.mode = entry.mode & ~0o022 if mode == "go-w" else int(mode, 8)
+
+    def _install(self, *words, given=None):
+        match words:
+            case ["-d", "-o", owner, "-g", group, "-m", mode, *paths]:
+                for path in paths:
+                    old = self.files.get(path)
+                    self.add(
+                        path,
+                        old.content if old else "",
+                        f"{owner}:{group}",
+                        int(mode, 8),
+                    )
+
+    def _cp(self, *words, given=None):
+        *sources, target = [w for w in words if not w.startswith("-")]
+        target = target.rstrip("/")
+        for source in sources:
+            if source not in self.files:
+                return False
+            name = source.rsplit("/", 1)[-1]
+            inside = self.files.get(target) and target.endswith("install")
+            path = f"{target}/{name}" if inside else target
+            self.add(path, self.files[source].content, "root:wheel", 0o644)
+        return True
+
+    def _shasum(self, *words, given=None):
+        return "".join(
+            f"{self.files[path].content}  {path}\n" for path in words[2:]
+        )
+
+    def _tar(self, *words, given=None):
+        archive, folder = words[1], words[3]
+        name = archive.rsplit("/", 1)[-1].removesuffix(".tar.gz")
+        made = {
+            "tart": ["tart.app/Contents/MacOS/tart"],
+            "python": ["python/bin/python3"],
+            "softnet": ["softnet"],
+            "program": ["program/COMMIT", "program/ci-vm", "u5", "u6"],
+        }[name]
+        for path in made:
+            content = "c" * 40 if path.endswith("COMMIT") else ""
+            self.add(f"{folder}/{path}", content, "runner:staff", 0o775)
+
+    def _tee(self, *words, given=None):
+        self.add(words[0], given, "root:wheel", 0o644)
+
+    def _rm(self, *words, given=None):
+        for path in words[1:]:
+            for found in self._under(path):
+                del self.files[found]
+
+    def _mv(self, source, target, given=None):
+        assert target not in self.files
+        for found in self._under(source):
+            self.files[target + found[len(source) :]] = self.files.pop(found)
+
+    def _stat(self, *words, given=None):
+        path = words[-1]
+        if path not in self.files:
+            return False
+        entry = self.files[path]
+        return f"{entry.owner}:{entry.mode:o}\n"
+
+    def _find(self, *words, given=None):
+        root = words[0]
+        if "-user" in words and "root" not in words:
+            return ""
+        return "".join(
+            f"{path}\n"
+            for path in self._under(root)
+            if not path.startswith(f"{root}/run")
+            and (
+                not self.files[path].owner.startswith("root:")
+                or self.files[path].mode & 0o022
+            )
+        )
+
+    def _pkill(self, *words, given=None):
+        killed, self.processes = bool(self.processes), set()
+        return killed
+
+    def _ps(self, *words, given=None):
+        return "".join(f"{p}\n" for p in sorted(self.processes))
+
+    def _launchctl(self, *words, given=None):
+        return bool(self.processes)
+
+    def _crontab(self, *words, given=None):
+        return False
+
+    def _ifconfig(self, *words, given=None):
+        match words:
+            case ["lo0", "alias", address, *_]:
+                self.aliases.add(address)
+            case ["lo0", "-alias", address]:
+                self.aliases.discard(address)
+            case ["lo0"]:
+                return "".join(f"\tinet {a} netmask\n" for a in self.aliases)
+            case ["-a"]:
+                return (
+                    "en0: flags=1<UP>\n\tinet 192.168.7.20 netmask 0xffffff00\n"
+                )
+        return None
+
+    def _route(self, *words, given=None):
+        return "gateway: 192.168.7.1\n" if self.online else False
+
+    def _defaults(self, *words, given=None):
+        match words:
+            case ["export", _, "-"]:
+                return plistlib.dumps(self.settings).decode()
+            case ["delete", _, name]:
+                self.settings.pop(name)
+        return None
+
+    def _gh(self, *words, given=None):
+        match words:
+            case ["variable", "list", *_]:
+                return "".join(f"{name}\n" for name in self.variables)
+            case ["variable", "delete", name]:
+                self.variables.discard(name)
+            case ["api", *_]:
+                return "0\n"
+        return None
+
+    def _arp(self, *words, given=None):
+        return "? (192.168.7.30) at 1:2:3:4:5:6 on en0 ifscope [ethernet]\n"
+
+    def _cat(self, *words, given=None):
+        return True
+
+
+def secrets_in(commands) -> list[str]:
+    return [
+        word
+        for words in commands
+        for word in words
+        if re.search(r"password|token|secret", word)
+        and not word.startswith("-")
+    ]

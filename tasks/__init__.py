@@ -26,6 +26,7 @@ from . import (
 from . import eval as eval_
 from . import format as format_  # `format` shadows a builtin; alias the import
 from .ci_experiment import commands as ci_experiment_commands
+from .mac_vm import commands as mac_vm_commands
 from .shared.streamed_output import WholeCharacterRunner
 from .vendor import commands as vendor_commands
 
@@ -82,6 +83,8 @@ ns.add_collection(Collection.from_module(eval_, name="eval"))
 ns.add_collection(
     Collection.from_module(ci_experiment_commands, name="ci-experiment")
 )
+
+ns.add_collection(Collection.from_module(mac_vm_commands, name="mac-vm"))
 
 ns_vendor = Collection("vendor")
 ns_vendor.add_task(vendor_commands.check_trust_anchors)
