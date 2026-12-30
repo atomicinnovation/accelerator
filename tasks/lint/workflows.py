@@ -13,15 +13,19 @@ from tasks.shared.paths import REPO_ROOT
 # false positive and let every other finding fail loud. Drop this once
 # actionlint's schema learns the `queue` key.
 _QUEUE_SCHEMA_LAG = 'unexpected key "queue" for "concurrency" section'
+# The schema lacks `cache-mode` too. The parser test of the jobs that need it
+# checks its value.
+_CACHE_MODE_SCHEMA_LAG = 'unexpected key "cache-mode" for "job" section'
 
 
 @task
 def actionlint(context: Context) -> None:
     """Lint GitHub Actions workflows with actionlint (fail-loud)."""
-    ignore = shlex.quote(_QUEUE_SCHEMA_LAG)
+    ignored = " ".join(
+        f"-ignore {shlex.quote(message)}"
+        for message in (_QUEUE_SCHEMA_LAG, _CACHE_MODE_SCHEMA_LAG)
+    )
     with context.cd(str(REPO_ROOT)):
-        result = context.run(
-            f"actionlint -ignore {ignore}", warn=True, pty=False
-        )
+        result = context.run(f"actionlint {ignored}", warn=True, pty=False)
     if result.exited != 0:
         raise Exit("actionlint reported findings — fix them", code=1)
