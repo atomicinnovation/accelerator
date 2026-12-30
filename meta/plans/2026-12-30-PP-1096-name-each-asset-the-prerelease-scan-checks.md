@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
 revision: "aeed79375b76f25dbe17f9ff0a6543466dcc6739"
 repository: "accelerator"
-last_updated: "2026-12-30T02:06:58+00:00"
+last_updated: "2026-12-30T07:30:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -35,7 +35,7 @@ attaches unarchived, and the 4 `accelerator-verify` shims.
 | 1 | The CLI cross-compile names each binary it scans | done |
 | 2 | The server cross-compile scans too; documents updated | done |
 | 3 | A unit test holds the scanned set to the attached set | done |
-| 4 | Full local gate, then the check after merge | after 1, 2 and 3 |
+| 4 | Full local gate, then the check after merge | gate done; check open until a prerelease publishes |
 
 ## Current State Analysis
 
@@ -720,7 +720,7 @@ The asset filter was checked on `v1.24.0-pre.146`: it selects 48 of 135.
 
 #### Automated Verification:
 
-- [ ] The bare `mise run` exits 0 on the finished change.
+- [x] The bare `mise run` exits 0 on the finished change.
 
 #### Manual Verification:
 
@@ -783,8 +783,8 @@ implementer's own entries start at D9.
   CLI list would ship the wrong build. A separate copy call is how the server
   came to be staged unscanned.
 - **Cost**: a future staging task must use the helper. Step 8 of the
-  registration checklist says so. Only Phase 3's test, if it is approved,
-  would catch an omission. The static-linking check now runs before the scan.
+  registration checklist says so. Only Phase 3's test would catch an
+  omission. The static-linking check now runs before the scan.
 - **For PP-1026**: what lasts is that every attached binary is scanned and
   named, on a flushed line, before anything is signed. Scanning before the
   copy, and tests that observe `copy2`, belong to today's single-job layout.
