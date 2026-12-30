@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1066", "work-item:PP-1067"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/390"
 pr_number: 390
 tags: ["ci", "security", "github-actions"]
-revision: "16046e402be5a09a2182cc3a0b15be76681925c9"
+revision: "41c5121d03152dedc792dba3083b04a7029b0256"
 repository: "accelerator"
-last_updated: "2026-12-30T12:43:30+00:00"
+last_updated: "2026-12-30T13:00:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -59,21 +59,29 @@ without them.
 
 - [x] The workflow tests pass: `mise run test:unit:tasks --filter
       'test_workflows'`
-- [x] `mise run fix && mise run check` exits 0 and changes nothing
-- [x] The bare `mise run` exits 0 with the final workflow and tests
-- [x] The parsed `main.yml` differs from `main`'s only by the five
+- [x] `mise run fix && mise run check` exits 0 and changes nothing, and the
+      bare `mise run` exits 0, on this PR with the whole stack below it. Only
+      the stack's PR descriptions changed after that run
+- [x] The parsed `main.yml` differs from #387's only by the five
       `permissions:` blocks
 - [x] The guard names the job, and no other, when `permissions:` is removed
       from any of the 20 jobs in `main.yml` that declare it
 - [x] The guard names a new job without permissions that uses
       `actions/setup-node`, a local composite action, a reusable workflow or
       `JDX/mise-action`
-- [x] In this pull request's CI run 52746986070, `check-build-system`,
+- [x] In this pull request's CI run 52746986070, made before it joined the
+      stack, `check-build-system`,
       `check-docs`, `check-supply-chain` and `check-visualiser-frontend`
       succeed, and each log lists only `Contents: read` and `Metadata: read`
 - [ ] The first push run on `main` after the merge, as described below
 
 ## Notes for Reviewers
+
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389,
+  #383, #387 and #390 are stacked in this order on #384. This PR sits on #387
+  and holds the commits below it until they merge. #390 is merged with a merge
+  commit, which brings all eight to `main`. The CI run of this PR therefore
+  covers the whole stack.
 
 **What this pull request's CI proves.** The narrower token is enough for
 `check-build-system`, `check-docs`, `check-supply-chain` and
