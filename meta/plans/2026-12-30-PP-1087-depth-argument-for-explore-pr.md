@@ -672,7 +672,9 @@ only have come from the argument.
 
 - [x] `uv run pytest .claude/skills/explore-pr/tests` and
   `uv run pytest .claude/skills/land-pr/tests` pass
-- [x] The bare `mise run` exits 0, after the last change to any file
+- [ ] The bare `mise run` exits 0, after the last change to any file. It passed
+  before the rebase onto `main` and the delivery rewording, and has not been
+  run since
 
 #### Manual Verification:
 
