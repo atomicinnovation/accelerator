@@ -937,20 +937,42 @@ If an answer is wrong or something was missing, improve the example (and the
 definition, if that is the cause), then repeat with a new subagent. Record the
 answers in the pull request's description.
 
+**As carried out.** The glossary's example adds four details to the text above:
+the support form, that the item goes first, what the help page is about, and
+that no code is written yet. Two subagents read it.
+
+- The first gave all six expected answers and chose option 1. It noted that the
+  text did not say how big the server change is, whether it touches the other
+  items, or how often replies are lost. All three belong to the context and the
+  options, not to the example. The protocol now asks for them (D25), and the
+  decision given to the second subagent stated them: about ten lost replies a week; one column and
+  one check inside this item; no change to DEMO-15 or DEMO-18.
+- The second gave all six expected answers, chose option 1 and lacked nothing:
+  - *What for*: the form keeps the typed text and resends the file, because a
+    failed upload reloads the page and loses what the user wrote.
+  - *Dependents and waits*: DEMO-15 and DEMO-18; it waits for nothing.
+  - *Step*: `W8`, the review of its plan; no code yet.
+  - *What led here*: the plan's review found that a lost reply makes the retry
+    store the file twice.
+  - *Artefact*: Phase 2 sends the same file again up to three times, with
+    nothing that lets the server recognise it.
+  - *Choice*: option 1, the only one that keeps the retry and prevents
+    duplicates, at a small cost inside the item.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] The document tests were seen to fail on the old text, as noted above,
+- [x] The document tests were seen to fail on the old text, as noted above,
       then pass
-- [ ] The three check commands pass, with `OW` below 20,000 bytes
+- [x] The three check commands pass, with `OW` below 20,000 bytes
 
 #### Manual Verification
 
-- [ ] The fresh subagent answers all six questions as expected
-- [ ] Reading the definition, `briefs` and `questions` side by side shows the
+- [x] The fresh subagent answers all six questions as expected
+- [x] Reading the definition, `briefs` and `questions` side by side shows the
       same five elements and the same parts of the target summary
-- [ ] No other passage restates an element
+- [x] No other passage restates an element
 
 ---
 
