@@ -383,7 +383,7 @@ and 26749 ms.
 
 Read the logs of at least 10 such jobs (`main`, CI experiments, or pull
 requests touching neither the lane nor the playwright harness) with `gh api
---allow-escape-sequences repos/atomicinnovation/accelerator/actions/jobs/<id>/logs`,
+repos/atomicinnovation/accelerator/actions/jobs/<id>/logs`,
 one request per job. Include jobs 162440347855, 162451738286 and
 162506408743. Record on the work item, under Findings: each job's run and
 job id, whether release-guard's macOS builds ran in it, its largest
@@ -399,11 +399,11 @@ work item.
 
 #### Automated Verification:
 
-- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`
+- [x] `accelerator corpus frontmatter validate --file meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`
 
 #### Manual Verification:
 
-- [ ] At least 10 jobs tabulated with run ids; the bound and its
+- [x] At least 10 jobs tabulated with run ids; the bound and its
       derivation recorded.
 
 ---
