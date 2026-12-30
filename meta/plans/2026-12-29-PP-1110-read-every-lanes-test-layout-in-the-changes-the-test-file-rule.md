@@ -842,7 +842,7 @@ implementation began:
   passes one more argument.
 - **Enforced at**:
   - `tasks/shared/baseline_coverage/named_commits.py` —
-    `self.test_layouts.lookup(named.reference), changed`
+    `self.test_layouts.lookup(named.reference, commit), changed`
   - `tasks/shared/baseline_coverage/wiring.py` —
     `def live_test_layouts() -> TestLayouts:`
   - `tasks/measure.py` — `baseline_coverage_wiring.live_test_layouts(),`

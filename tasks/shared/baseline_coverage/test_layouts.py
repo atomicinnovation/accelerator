@@ -3,15 +3,17 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import ClassVar, Final, Protocol
 
-from tasks.shared.ci_timing.baseline_inventory import TestReference
+from tasks.shared.ci_timing.baseline_inventory import CommitSha, TestReference
 from tasks.shared.ci_timing.runner_reports import PLAYWRIGHT_TITLE_SEPARATOR
 
 _FRONTEND: Final = "cli/visualiser/frontend/"
 
 
 @dataclass(frozen=True, slots=True)
-class CandidateTestFiles:
-    paths: tuple[str, ...]
+class TestFile:
+    __test__: ClassVar[bool] = False
+
+    path: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,14 +21,14 @@ class DoesNotFit:
     reason: str
 
 
-type LayoutAnswer = CandidateTestFiles | DoesNotFit
+type LayoutAnswer = TestFile | DoesNotFit
 
 
 class TestLayout(Protocol):
     @property
     def name(self) -> str: ...
 
-    def candidate_files(self, identity: str) -> LayoutAnswer: ...
+    def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +48,7 @@ class UnfitTestIdentity:
     reason: str
 
 
-type TestFileLookup = CandidateTestFiles | LaneWithoutLayout | UnfitTestIdentity
+type TestFileLookup = TestFile | LaneWithoutLayout | UnfitTestIdentity
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,11 +57,13 @@ class TestLayouts:
 
     by_lane: Mapping[str, TestLayout | NoKnownLayout]
 
-    def lookup(self, reference: TestReference) -> TestFileLookup:
+    def lookup(
+        self, reference: TestReference, commit: CommitSha
+    ) -> TestFileLookup:
         layout = self.by_lane.get(reference.leaf, NoKnownLayout())
         if isinstance(layout, NoKnownLayout):
             return LaneWithoutLayout(reference.leaf)
-        answer = layout.candidate_files(reference.test.name)
+        answer = layout.file_of(reference.test.name, commit)
         if isinstance(answer, DoesNotFit):
             return UnfitTestIdentity(layout.name, reference.leaf, answer.reason)
         return answer
@@ -71,11 +75,11 @@ class FileBeforeSeparator:
     root: str
     separator: str
 
-    def candidate_files(self, identity: str) -> LayoutAnswer:
+    def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer:
         file, separator, _ = identity.partition(self.separator)
         if not separator:
             return DoesNotFit(f"it holds no {self.separator.strip()!r}")
-        return CandidateTestFiles((f"{self.root}{file}",))
+        return TestFile(f"{self.root}{file}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,10 +87,10 @@ class PlaywrightSpecFile:
     root: str
     name: str = "Playwright"
 
-    def candidate_files(self, identity: str) -> LayoutAnswer:
+    def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer:
         match identity.split(PLAYWRIGHT_TITLE_SEPARATOR):
             case [_project, spec, _first_title, *_titles]:
-                return CandidateTestFiles((f"{self.root}{spec}",))
+                return TestFile(f"{self.root}{spec}")
             case _:
                 return DoesNotFit("it names no project, spec and title")
 

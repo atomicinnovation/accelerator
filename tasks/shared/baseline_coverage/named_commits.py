@@ -9,8 +9,8 @@ from tasks.shared.baseline_coverage.commit_history import CommitHistory
 from tasks.shared.baseline_coverage.errors import UnreadableNamedCommitError
 from tasks.shared.baseline_coverage.runs import RunStandings
 from tasks.shared.baseline_coverage.test_layouts import (
-    CandidateTestFiles,
     LaneWithoutLayout,
+    TestFile,
     TestFileLookup,
     TestLayouts,
     UnfitTestIdentity,
@@ -193,13 +193,13 @@ def _test_file_rule(
                 f"the reference's identity does not fit the {layout} "
                 f"layout of {lane}: {reason}; correct the record"
             )
-        case CandidateTestFiles(paths=(path,)) if path not in changed:
+        case TestFile(path=path) if path not in changed:
             return _not_changing_the_test_file(
                 f"the recorded commit does not change {path}, the "
                 f"reference's test file; record the commit that removed or "
                 f"renamed the test"
             )
-        case CandidateTestFiles():
+        case TestFile():
             return None
         case _:
             assert_never(lookup)
@@ -256,7 +256,7 @@ class _NamedCommitJudge:
         if not isinstance(named.origin, FromRecord):
             return None
         return _test_file_rule(
-            self.test_layouts.lookup(named.reference), changed
+            self.test_layouts.lookup(named.reference, commit), changed
         )
 
     def _rule_for_a_commit_not_held(self) -> NamedCommitRule:

@@ -1,9 +1,9 @@
 import pytest
 
 from tasks.shared.baseline_coverage.test_layouts import (
-    CandidateTestFiles,
     LaneWithoutLayout,
     NoKnownLayout,
+    TestFile,
     UnfitTestIdentity,
     repository_test_layouts,
 )
@@ -14,6 +14,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.lanes import LANE_RUNNERS
 from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
+from tests.unit.tasks.shared.baseline_coverage.histories import LATER
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
     playwright_identity,
     reference,
@@ -56,21 +57,21 @@ DECIDED_LAYOUTS = {
 
 def _lookup(leaf, identity):
     return repository_test_layouts().lookup(
-        reference(f"{leaf}|ubuntu|{escaped_field(identity)}")
+        reference(f"{leaf}|ubuntu|{escaped_field(identity)}"), LATER
     )
 
 
 @pytest.mark.parametrize("lane", PYTEST_LANES)
 def test_a_pytest_identity_names_its_file_from_the_repository_root(lane):
-    assert _lookup(lane, "tests/unit/test_a.py::test_a[a::b > c]") == (
-        CandidateTestFiles(("tests/unit/test_a.py",))
+    assert _lookup(lane, "tests/unit/test_a.py::test_a[a::b > c]") == TestFile(
+        "tests/unit/test_a.py"
     )
 
 
 def test_a_vitest_identity_names_its_file_under_the_frontend():
     assert _lookup(
         "test:unit:frontend", "src/a.test.ts > a suite > it::works"
-    ) == CandidateTestFiles(("cli/visualiser/frontend/src/a.test.ts",))
+    ) == TestFile("cli/visualiser/frontend/src/a.test.ts")
 
 
 @pytest.mark.parametrize(
@@ -98,7 +99,7 @@ def test_a_vitest_identity_names_its_file_under_the_frontend():
 def test_a_playwright_identity_names_its_spec_under_the_frontend(
     lane, identity, spec
 ):
-    assert _lookup(lane, identity) == CandidateTestFiles((spec,))
+    assert _lookup(lane, identity) == TestFile(spec)
 
 
 @pytest.mark.parametrize("lane", PLAYWRIGHT_LANES)
@@ -163,7 +164,8 @@ def test_every_inventory_identity_in_a_lane_with_a_layout_fits_it():
     layouts = repository_test_layouts()
 
     lookups = [
-        layouts.lookup(sourced.reference) for sourced in inventory.references()
+        layouts.lookup(sourced.reference, LATER)
+        for sourced in inventory.references()
     ]
 
     assert [
