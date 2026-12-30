@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1014"]
 tags: ["ci", "macos", "github-actions"]
-last_updated: "2026-12-30T16:14:13+00:00"
+last_updated: "2026-12-30T16:59:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -87,7 +87,7 @@ stage of PP-1129 also puts them back, on the maintainer's runner.
 
 ## Acceptance Criteria
 
-- [ ] Given a pull request, when CI starts, then `test-unit` is the only one
+- [x] Given a pull request, when CI starts, then `test-unit` is the only one
       of the three test jobs with a macOS job, and the check list holds no
       macOS entry for `test-integration` or `test-e2e`.
 - [ ] Given a pull request on which every job that exists succeeds, when
@@ -99,13 +99,13 @@ stage of PP-1129 also puts them back, on the maintainer's runner.
 - [ ] Given a push to `main` on which one of those six jobs fails, then
       `prerelease` does not run, because it still needs all three jobs. The
       workflow test is the evidence; no failure is caused on purpose.
-- [ ] A test in `tests/unit/tasks/test_workflows.py` holds the exact systems of
+- [x] A test in `tests/unit/tasks/test_workflows.py` holds the exact systems of
       each of the three jobs for a pull request and for a push to `main`, as in
       the table, and holds that `prerelease` needs all three.
-- [ ] Given a pull-request run without the two macOS jobs, when
+- [x] Given a pull-request run without the two macOS jobs, when
       `measure:check-coverage` reads it, then it reports no fallen macOS lane
       with the ledger entry, and reports those lanes as fallen without it.
-- [ ] `tasks/README.md` says which systems each of the three jobs runs on for a
+- [x] `tasks/README.md` says which systems each of the three jobs runs on for a
       pull request and for a push to `main`, and until when.
 
 ## Open Questions
