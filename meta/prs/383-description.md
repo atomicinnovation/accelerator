@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1081"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/383"
 pr_number: 383
 tags: ["cli", "dns", "macos", "http", "ffi"]
-revision: "37570a47282531a914dfc3e1b0ad3fabf780427a"
+revision: "9240492f615b5af6754df188383dc47cc59b9c5d"
 repository: "accelerator"
-last_updated: "2026-12-30T11:58:08+00:00"
+last_updated: "2026-12-30T13:00:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -267,17 +267,22 @@ Run on a Mac, on the code as it stands after the second review:
 
 - [x] `mise run test:unit:cli --filter 'package(http-client)'`: 44 passed, none
   skipped
-- [x] `mise run fix` and `mise run check` exit 0
-- [x] The bare `mise run` exited 0 after the first review. It was not run again:
-  since then only tests and documents have changed.
-- [ ] `test-unit` passes in CI on `ubuntu-latest` and `macos-latest`
-- [ ] `check-cli` passes in CI. It alone lints the Linux build of the resolver.
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
+  of the stack, #390, which holds this PR's commits. Only the stack's PR
+  descriptions changed after that run
+- [ ] `test-unit` passes in CI on `ubuntu-latest` and `macos-latest`, on #390
+- [ ] `check-cli` passes in CI, on #390. It alone lints the Linux build of the
+  resolver.
 
 No lookup was tried with search domains, a VPN or a network with only link-local
 nameservers.
 
 ## Notes for Reviewers
 
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389,
+  #383, #387 and #390 are stacked in this order on #384. This PR sits on #389
+  and holds the commits below it until they merge. #390 is merged with a merge
+  commit, which brings all eight to `main`.
 - **Where to look hardest**: `daemon.rs`, above all `poll_next_batch`, `drain`,
   `inbox`, `drop` and the declarations. CI has no macOS lint step, so only a Mac
   lints that file.
@@ -297,8 +302,6 @@ nameservers.
 - **The launcher's help fetch** gives a connection 3 s, less than the lookup's
   8 s. From Phase 4, a help host that nobody answers for is reported as a slow
   connection.
-- **Merge conflict**: `main` has moved, and `last-sync.json` conflicts. The
-  rebase comes when this PR's turn to merge does.
 - **Unused code**: the resolver's constructor carries `expect(dead_code)`, which
   stops compiling once Phase 4 uses it.
 - **Linear sync record**: the update to `last-sync.json` covers PP-1084 alone.
