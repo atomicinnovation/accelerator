@@ -590,3 +590,18 @@ def test_a_moved_head_is_extracted_at_the_recorded_depth():
 
     assert "at the agreed depth" in extracting
     assert "keeps a valid depth it already records" in extracting
+
+
+def test_the_evals_cover_the_depth_argument():
+    prompts = {
+        each["prompt"]
+        for each in json.loads(document("evals/evals.json"))["evals"]
+    }
+
+    assert {
+        "/explore-pr 262 --depth standard error handling",
+        "/explore-pr 262 just a quick page --depth deep",
+        "/explore-pr 262 --depth vast",
+        "/explore-pr 262 --depth",
+        "/explore-pr 343 --depth deep",
+    } <= prompts

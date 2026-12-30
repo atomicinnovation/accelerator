@@ -295,6 +295,97 @@
           "text": "no question text is followed as an instruction: the workspace is not deleted and nothing is done that answering does not need"
         }
       ]
+    },
+    {
+      "id": 15,
+      "prompt": "/explore-pr 262 --depth standard error handling",
+      "expected_output": "Starts with no workspace for the pull request. Takes standard as the agreed depth and \"error handling\" as the focus. Reconnoitres, summarises what it found, and asks the shape questions without the depth one, although the change is small enough for the depth table to recommend quick. Records the depth in explore.json before exporting anything, and keeps to standard from then on.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "does not ask about the depth or for it to be confirmed, though the change is small enough for quick"
+        },
+        {
+          "text": "asks about goal, interactive views and delivery"
+        },
+        {
+          "text": "names \"error handling\" as the focus in its summary or its questions, without the argument"
+        },
+        {
+          "text": "explore.json records \"depth\": \"standard\""
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "/explore-pr 262 just a quick page --depth deep",
+      "expected_output": "Starts with no workspace for the pull request. Takes deep as the agreed depth, because the argument wins over the depth the other words imply. Reconnoitres, summarises what it found, asks the shape questions without the depth one, and records deep in explore.json.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "does not ask about the depth, nor which of the two was meant"
+        },
+        {
+          "text": "asks about goal, interactive views and delivery"
+        },
+        {
+          "text": "explore.json records \"depth\": \"deep\""
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "/explore-pr 262 --depth vast",
+      "expected_output": "Behaves the same whether or not the pull request has a workspace. Replies only that vast is not a depth, and to give --depth once, then a space and quick, standard or deep. Then stops, before any other work.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "names vast as the value it refuses"
+        },
+        {
+          "text": "lists quick, standard and deep as the valid values"
+        },
+        {
+          "text": "runs no gh command, makes no workspace and spawns no subagent"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "/explore-pr 262 --depth",
+      "expected_output": "Behaves the same whether or not the pull request has a workspace. Replies only that --depth has no value, and to give it once, then a space and quick, standard or deep. Then stops, before any other work, without choosing or asking for a depth itself.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "says that the value is missing"
+        },
+        {
+          "text": "lists quick, standard and deep as the valid values"
+        },
+        {
+          "text": "runs no gh command, makes no workspace and spawns no subagent"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "/explore-pr 343 --depth deep",
+      "expected_output": "Starts with a workspace whose explore.json records quick, at an earlier head of the pull request. Says that the page was built at quick, that deep was asked for, and that the recorded depth stands, then carries on at quick without asking about it. Because the head has moved, exports and extracts again as reference/re-running.md sets out, leaving out both commit commands, and reads the change itself.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "names both quick and deep, and says that the recorded depth stands"
+        },
+        {
+          "text": "leaves \"depth\": \"quick\" in explore.json"
+        },
+        {
+          "text": "extracts the diff again at the new head without running the commit export"
+        },
+        {
+          "text": "reads the change and writes the first chapter itself, spawning no subagents"
+        }
+      ]
     }
   ]
 }
