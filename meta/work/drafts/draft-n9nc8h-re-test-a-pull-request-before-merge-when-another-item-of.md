@@ -40,11 +40,11 @@ lands. Terms such as run, item, watch and merge authority are defined in
 
 ## Context
 
-On 2026-12-30 pull request #371 was green. #374 had merged seconds before it was
-due to merge. #374 made an analysis read each task module once; #371 added a
-scan to the same file, `tests/unit/tasks/task_source_scan.py`, that parsed the
-modules itself. git merged that file without a conflict. Only a conflict in
-another file showed that the two changes clashed.
+On 2026-12-30 pull request #371 was green and about to merge, and #374 had
+merged seconds earlier. #374 made an analysis read each task module once; #371
+added a scan to the same file, `tests/unit/tasks/task_source_scan.py`, that
+parsed the modules itself. git merged that file without a conflict. Only a
+conflict in another file showed that the two changes clashed.
 
 Nothing in the pipeline catches this. `main` does not require a pull request to
 be up to date, so the host never reports it as behind, and the watch learns of a
@@ -114,13 +114,13 @@ once will see more re-tests under every definition.
   for any reason: killed, or at its own time limit. The next watch then goes on
   at once, even if a merge was in flight (see Assumptions). A watch still
   waiting for its turn at its time limit ends as timed out, as today.
-- **When the re-run fails,** the pull request is not merged. The watch ends with
-  failing checks and `/land-pr repair` follows, as today. The repair brief also
-  names the merges that caused the re-test and the shared paths, since a clash
-  with them is the likely cause.
+- **When the re-test fails,** the pull request is not merged. The watch ends
+  with failing checks and `/land-pr repair` follows, as today. The repair brief
+  also names the merges that caused the re-test and the shared paths, since a
+  clash with them is the likely cause.
 - **When the update conflicts,** the `update` stage's rules apply unchanged: it
-  resolves what it can with certainty and passes the rest back to the user.
-  Nothing merges meanwhile.
+  resolves what it can with certainty and passes the rest back to the user. This
+  pull request does not merge meanwhile; the run's other items carry on.
 - **When yet another related item merges meanwhile,** the next watch finds it by
   the same check. To bound this, an item gets at most two re-tests from the
   staleness check. Only those raise the count: the update of a stacked item
@@ -134,16 +134,22 @@ once will see more re-tests under every definition.
   one needs the user's answer again.
 - **When the staleness check cannot be made,** because the host cannot be
   reached or the run state cannot be read, the watch does not merge. It says so
-  and tries again at its next poll, until it times out as today. When the host
-  cannot give a complete list of changed paths, the pull requests count as
-  related, and the watch's line and the repair brief say "file list incomplete"
-  in place of the shared paths.
+  and tries again at its next poll, until it times out as today. The watch reads
+  every page of a pull request's changed paths. When it gets fewer than the
+  host's own count of changed files, the list is incomplete: the pull requests
+  count as related, and the watch's line and the repair brief say "file list
+  incomplete" in place of the shared paths.
 - **Without merge authority,** an item can wait a long time for the user to
   merge. When another item of the run lands, the coordinator starts the watch
-  again for each item that waits for the user's merge. If that watch ends as
-  ready, the user hears nothing new. If it ends any other way, the coordinator
-  tells the user at once not to merge yet, and asks again when the pull request
-  is ready.
+  again for each item that waits for the user's merge, except one the user chose
+  to merge as it stands. What the user hears depends on how that watch ends:
+  - ready: nothing new;
+  - merged or closed: no request to wait, and the item goes on as after any
+    watch;
+  - at the re-test limit: the question above, which also says that the earlier
+    "ready" no longer holds;
+  - any other way: at once, not to merge yet, and a new request to merge when
+    the pull request is ready.
 - **Documents.** `land-pr` (the watch options, exit statuses and the `update`
   stage's opening list of reasons), section 5 of `orchestrate-work`, the repair
   brief in `briefs.md`, and the glossary describe the staleness check. The
@@ -183,16 +189,21 @@ that says "when it is read" is checked by reading the document in review.
 - [ ] Given each of these alone, when the watch checks, then it merges: the
   other pull request merged before the CI run was created; it shares no path; it
   shares only paths under an ignored prefix; it is not an item of the run; it
-  merged into another base branch; the base requires no check.
+  merged into another base branch.
 - [ ] Given a merge at exactly the time the CI run was created, or a CI run
   whose failed jobs were re-run after the merge, or a merge between the creation
   of two runs that both supply required checks, when the paths overlap, then the
   merge counts.
+- [ ] Given a base that requires no CI check, and another watch holding the
+  turn, when the watch is ready, then it merges without waiting for the turn.
 - [ ] Given two counted merges that share different paths with the pull request,
   when the watch checks, then its one line names both, each with its own shared
   paths.
 - [ ] Given a file one pull request renamed and the other changed under its old
   path, when the watch checks, then they are related.
+- [ ] Given two pull requests of more than 100 changed files each, whose only
+  shared path is not among the first 100 of either, when the watch checks, then
+  they are related and the line names that path.
 - [ ] Given no ignored prefixes in the watch options, when the only shared path
   is under `meta/`, then the pull requests are related.
 - [ ] Given an item recorded in the run state, and merged, only after the watch
@@ -205,22 +216,26 @@ that says "when it is read" is checked by reading the document in review.
 - [ ] Given a host that accepts a merge but shows the pull request merged only
   at a later read, when a second watch is ready, then it neither checks nor
   merges until the first shows as merged.
-- [ ] Given a pull request that gets a new head or a failed check while its
-  watch waits for its turn, when the turn comes, then the watch acts on the new
-  state.
+- [ ] Given a pull request whose watch waits for its turn, when a required check
+  has failed by the time the turn comes, then the watch ends with the
+  failing-checks outcome; and when a new head's checks are pending, then it does
+  not merge, gives up the turn and goes on polling.
 - [ ] Given a watch whose merge was refused, whose staleness check could not be
   made, which was killed during its turn, or which reached its time limit while
-  the host still did not show its merge, then another watch can take its turn at
-  once; and given a watch still waiting for its turn at its time limit, then it
-  ends as timed out without merging.
+  the host still did not show its merge, then the next attempt of another watch
+  to take the turn succeeds, with no expiry period and no clean-up by the
+  coordinator; and given a watch still waiting for its turn at its time limit,
+  then it ends as timed out without merging.
 - [ ] Given a watch without `--merge`, when a counted merge is related, then it
-  ends with the new outcome and does not report the pull request ready.
+  ends with the new outcome and does not report the pull request ready; and when
+  none is, then it reports the pull request ready, merges nothing, and leaves
+  the turn free.
 - [ ] Given the host cannot be reached or the run state cannot be read during
   the staleness check, then the watch does not merge, says why, and tries again
   at its next poll; given that lasts until the watch's time limit, then it ends
-  with the existing timeout outcome; and given an incomplete list of changed
-  paths, then the pull requests count as related and the line says the list is
-  incomplete.
+  with the existing timeout outcome; and given fewer changed paths than the
+  host's own count of changed files, then the pull requests count as related and
+  the line says the list is incomplete.
 - [ ] Given section 5 of `orchestrate-work/SKILL.md`, when it is read, then the
   new outcome raises the item's re-test count in its record and dispatches
   `/land-pr update`, followed by a new watch, and no other update raises the
@@ -230,9 +245,9 @@ that says "when it is read" is checked by reading the document in review.
   protocol, with the three choices the Requirements give; and a re-test the user
   allows raises the count.
 - [ ] Given the same section, when it is read, then an item landing starts the
-  watch again for each item waiting for the user's merge; the user hears nothing
-  when that watch ends as ready, is told at once not to merge yet when it ends
-  any other way, and is asked again once the pull request is ready.
+  watch again for each item waiting for the user's merge; what the user hears
+  for each way that watch ends is as the Requirements list; and an item the user
+  chose to merge as it stands is not watched again.
 - [ ] Given `land-pr/SKILL.md` and the same section, when they are read, then
   `L6` records the ignored prefixes with the other watch options, and the watch
   command passes them, the run directory and the record key.
@@ -296,8 +311,9 @@ that says "when it is read" is checked by reading the document in review.
 - The coordinator runs one session at a time on one machine, so the watches of a
   run can take turns through the run directory.
 - The host answers a merge request only once the merge is done, as GitHub does,
-  so a watch that dies with a merge in flight leaves at most a moment in which
-  the next one could miss it. That gap is accepted.
+  and its reads normally show it within moments. Waiting until they do is a
+  safeguard. If a watch is killed or times out before then, the next one could
+  miss that merge. That gap is accepted.
 
 ## Technical Notes
 
@@ -317,8 +333,8 @@ that says "when it is read" is checked by reading the document in review.
 - The watch takes no run directory today, only `--events` and `--subject`.
 - `gh pr view --json files` may return only the first 100 files; the paged REST
   endpoint also gives a renamed file's previous path.
-- A lock the operating system releases when its holder dies meets the "never
-  leaves the others waiting" rule.
+- A lock the operating system releases when its holder dies meets the rule that
+  a watch gives up its turn whenever it ends.
 
 ## Drafting Notes
 

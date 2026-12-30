@@ -12,9 +12,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-30T06:51:38+00:00"
+last_updated: "2026-12-30T06:52:34+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -291,3 +291,26 @@ staleness check throughout, a watch gives up its turn whenever it ends, and the
 moment in which a merge in flight could be missed is recorded as an accepted
 gap. The story stays whole, with the check and the turns landing first. The two
 lenses with major findings are run again.
+
+## Re-Review (Pass 3) — 2026-12-30T06:52:34+00:00
+
+**Verdict:** REVISE
+
+Run through the clarity and testability lenses, which held the major findings.
+
+### Previously Identified Issues
+
+- 🟡 **Clarity, Testability**: The turn rule contradicts itself when a watch dies with a merge in flight — Resolved
+- 🟡 **Testability**: No outcome is defined when a turn never ends — Resolved
+- 🔵 **Clarity, Testability**: The minor findings of pass 2 — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Clarity**: "Ends any other way" tells the user not to merge in cases where that is wrong or contradictory
+- 🟡 **Testability**: No criterion covers long file lists or says how an incomplete list is recognised
+- 🔵 **Clarity**: Merge completion in the Assumptions; the scope of "nothing merges meanwhile"; "re-run" used for two things; a quoted rule that is not in the item; an ambiguous "it" in the incident
+- 🔵 **Testability**: Skipping the turn, the ready outcome without `--merge`, "acts on the new state", "at once", and the user's choice to merge a stale pull request
+
+### Assessment
+
+Every finding was then addressed in the item. Both lenses are run once more.
