@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-0ct2xa"
+id: "PP-1115"
+external_id: "PP-1115"
+aliases: ["draft-0ct2xa"]
 title: "Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits"
 date: "2026-12-30T06:29:35+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-30T06:29:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-0ct2xa: Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits
+# PP-1115: Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits
 
 **Kind**: Story
 **Status**: Ready
