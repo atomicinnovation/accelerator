@@ -925,6 +925,40 @@ state to the cargo guard" step from the affected job, which leaves the
 guard idle. Then find the dirty crate with `cargo build -v`, whose `Dirty`
 lines say why each unit rebuilt.
 
+### Locking the tools
+
+The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and
+`cosign`. After **any** `[tools]` edit, lock the edited tool alone, for all
+four platforms, and commit the result:
+
+```sh
+mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64 <tool>
+```
+
+Without a tool name the command also moves unrelated tools to other files.
+Read the diff before you commit it. When GitHub refuses its requests, `mise
+lock` writes an entry with no platforms and still exits 0, and the next locked
+install fails.
+
+`minisign` 0.12 was published without checksums, so `mise lock` writes none
+for it. If that is so again after an upgrade, add the four `checksum` lines by
+hand:
+
+1. Download the Linux archive, which serves both Linux platforms, and the
+   macOS archive, which serves both macOS ones, each with its `.minisig` file.
+2. Check both signatures with the `minisign` you already have and this key,
+   which signed 0.12:
+   `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`. If they need
+   another key, stop: do not take a new key from the release you are checking.
+3. Write each archive's SHA-256 as `checksum = "sha256:…"` for its two
+   platforms.
+
+At every upgrade of `minisign`, check that the Linux archive still holds the
+two folders that `bin_path` in `mise.toml` names. No job runs `minisign` on
+Linux on ARM, so nothing else would find a wrong one there.
+
+`test_workflows.py` fails if a `minisign` checksum is missing.
+
 ### The measure namespace
 
 `measure:*` and `test:integration:measure` drive two harnesses in
@@ -3061,13 +3095,10 @@ check` still exercises them.
 - **First run is slow.** Both tools are built from source (multi-minute each) —
   neither publishes a binary suited to an aqua/ubi pin. A presence probe skips
   each rebuild in steady state, so subsequent runs are fast.
-- **`mise.lock` refresh.** The committed `mise.lock` hash-pins the aqua-backed
-  tools. On **any** `[tools]` edit (or aqua pin bump), regenerate it — `mise
-  lock --platform linux-x64,macos-arm64,macos-x64` (all matrix platforms) — and
-  commit the result, so a lock authored on one arch does not force a fetch or
-  dirty the tree on another. It covers **neither** the rustup nightly nor either
-  tool built against it: three accepted unverified surfaces, all confined to
-  this lane.
+- **`mise.lock` does not cover this lane.** It holds neither the rustup
+  nightly nor either tool built against it: three accepted unverified
+  surfaces, all confined to this lane. For the tools it does hold, see
+  [Locking the tools](#locking-the-tools).
 
 ### File-descriptor limit on the cross-compiles
 
