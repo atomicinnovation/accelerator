@@ -2,8 +2,8 @@ import io
 import shutil
 import tarfile
 import time
-from collections.abc import Callable
-from contextlib import redirect_stdout
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -52,12 +52,18 @@ def ctx():
     return m
 
 
-def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
+@contextmanager
+def _piped_stdout() -> Iterator[io.BytesIO]:
     pipe = io.BytesIO()
     block_buffered = io.TextIOWrapper(
         pipe, encoding="utf-8", line_buffering=False, write_through=False
     )
     with redirect_stdout(block_buffered):
+        yield pipe
+
+
+def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
+    with _piped_stdout() as pipe:
         action()
         return pipe.getvalue().decode()
 
