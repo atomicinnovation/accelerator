@@ -280,12 +280,8 @@ the named tests.
 
 ## Open Questions
 
-- Does "any part of the work item" include the frontmatter fields, `status`
-  among them? The question is with the owner. It does not block research or
-  planning: unless the owner says otherwise, it does (see Assumptions). An
-  answer is needed before the stress-test half is implemented; a "no" removes
-  its field rules, its `accelerator work` permission and the field parts of its
-  criteria.
+None. Settled on 2026-12-30, from the owner's own words: "any part of the work
+item" includes the frontmatter fields, `status` among them, but never `id`.
 
 ## Dependencies
 
@@ -313,9 +309,7 @@ the named tests.
 ## Assumptions
 
 - "Any part of the work item" includes the frontmatter, `status` among it, and
-  not only the body sections. This is the plain reading of the owner's words. If
-  only body sections were meant, the field changes leave this item and
-  `/update-work-item` keeps them.
+  not only the body sections (settled 2026-12-30).
 - `id` stays unchangeable in both skills: it is the item's identity, and
   `accelerator work update` refuses it.
 - A moved criterion leaves no trace in the source. The preview and the VCS
