@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1111-dependency-pinning-conventi
 tags: ["build-system", "dependencies", "uv", "dependabot"]
 revision: "dc313b152ed27010d490289e89e93ec0a7851b7d"
 repository: "accelerator"
-last_updated: "2026-12-30T06:53:24+00:00"
+last_updated: "2026-12-30T09:55:13+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -591,14 +591,14 @@ rules rest on review.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "python_requirements or python_dependency_pins or vcs_pin_lockstep or cache_pins"`
-- [ ] `mise run test:integration:tasks --filter uv_lock_drift`
-- [ ] `mise run lint:uv-lock:check`
-- [ ] After step 0 and again after step 3, the lock comparison reports
+- [x] `mise run test:unit:tasks --filter "python_requirements or python_dependency_pins or vcs_pin_lockstep or cache_pins"`
+- [x] `mise run test:integration:tasks --filter uv_lock_drift`
+- [x] `mise run lint:uv-lock:check`
+- [x] After step 0 and again after step 3, the lock comparison reports
   `rich`, `markdown-it-py` and `mdurl` gone and only `accelerator` changed
-- [ ] `mise run test:unit:tasks --filter "host_cpu_counts or gate_closure"`
-- [ ] `mise run check`
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:tasks --filter "host_cpu_counts or gate_closure"`
+- [x] `mise run check`
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
