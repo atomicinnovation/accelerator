@@ -438,3 +438,135 @@ def test_a_wait_without_a_recorded_item_shows_the_name_it_holds(
     )
 
     assert lines[-1].startswith(f"  w1 ({shown}): ")
+
+
+def test_a_run_with_only_held_items_left_is_halted(render, run_state, tmp_path):
+    run = render.load_run(
+        make_run(
+            tmp_path,
+            {
+                "0042": item("ready", "W9.1", on_hold="deferral"),
+                "0043": item("ready", "W9.1", on_hold="unstacking"),
+            },
+        )
+    )
+
+    assert run_state.plan_tick(run.state, LATE) == [
+        "held 0042 deferral",
+        "held 0043 unstacking",
+    ]
+    assert render.summarise(run) == [
+        "run-1: halted (2 on hold: 0042, 0043)",
+        "0042: W9.1 ready; on hold: deferral",
+        "0043: W9.1 ready; on hold: unstacking",
+    ]
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        {"0042": item("running", "W5", on_hold="deferral")},
+        {
+            "0042": item("ready", "W5", on_hold="deferral"),
+            "0043": item("ready", "W5"),
+        },
+    ],
+    ids=["held-step-still-runs", "another-item-is-ready"],
+)
+def test_a_run_that_moves_beside_a_hold_is_slow(render, tmp_path, items):
+    lines = summary(render, tmp_path, items)
+
+    assert lines[0] == "run-1: slow (1 on hold: 0042)"
+
+
+@pytest.mark.parametrize(
+    ("status", "hold"), [("deferred", "take-back"), ("landed", "deferral")]
+)
+def test_a_closed_item_on_hold_keeps_the_run_open(
+    render, tmp_path, status, hold
+):
+    lines = summary(render, tmp_path, {"0042": item(status, on_hold=hold)})
+
+    assert lines[:2] == [
+        "run-1: halted (1 on hold: 0042)",
+        f"0042: - {status}; on hold: {hold}",
+    ]
+
+
+@pytest.mark.parametrize("status", ["running", "blocked", "deferred"])
+def test_a_decision_the_coordinator_asked_for_needs_the_user(
+    render, tmp_path, status
+):
+    items = {
+        "0042": item(status, "W5", open_decision="Wait or defer?"),
+        "0043": item("running", "W5"),
+    }
+
+    lines = summary(render, tmp_path, items)
+
+    assert lines[0].startswith("run-1: slow (1 needs you: 0042")
+    assert f"0042: W5 {status}; needs you: Wait or defer?" in lines
+
+
+def test_an_open_decision_about_the_run_is_shown(render, tmp_path):
+    run_dir = make_run(tmp_path, {"0042": item("running", "W5")})
+    state = json.loads((run_dir / "state.json").read_text())
+    state["open_decision"] = "Raise the budget?"
+
+    lines = render.summarise(render.Run(state, []))
+
+    assert lines[:2] == [
+        "run-1: slow (the run needs you)",
+        "run needs you: Raise the budget?",
+    ]
+
+
+def test_both_questions_about_an_item_are_shown(render, tmp_path):
+    items = {
+        "0042": item(
+            "needs-user", "W5", needs_user="Which?", open_decision="Defer it?"
+        )
+    }
+
+    lines = summary(render, tmp_path, items)
+
+    assert lines[1] == "0042: W5 needs-user; needs you: Which?; Defer it?"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        item("running", "W5", needs_user="Which?"),
+        item("needs-user", "W5", needs_user="Which?", on_hold="deferral"),
+        item("deferred", "W5", needs_user="Which?", on_hold="take-back"),
+    ],
+    ids=["answered", "answered-by-its-deferral", "deferred"],
+)
+def test_a_question_that_waits_for_no_answer_is_not_shown(
+    render, tmp_path, record
+):
+    page = render.board(render.load_run(make_run(tmp_path, {"0042": record})))
+
+    assert "Which?" not in page
+    assert "need you" not in page
+    assert "needs you" not in page
+
+
+@pytest.mark.parametrize("step", ["W1", "W1.1", "W2"])
+def test_a_question_the_deferral_needs_answered_is_shown(
+    render, tmp_path, step
+):
+    record = item("needs-user", step, needs_user="Which?", on_hold="deferral")
+
+    lines = summary(render, tmp_path, {"0042": record})
+
+    assert lines[0] == "run-1: halted (1 needs you: 0042; 1 on hold: 0042)"
+    assert "needs you: Which?" in lines[1]
+
+
+def test_a_question_on_a_failed_item_is_still_shown(render, tmp_path):
+    record = item("failed", "W5", needs_user="Answer it or defer it?")
+
+    lines = summary(render, tmp_path, {"0042": record})
+
+    assert lines[1] == "0042: W5 failed; needs you: Answer it or defer it?"

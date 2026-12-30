@@ -4,6 +4,8 @@ SETTLED = frozenset({"landed", "done"})
 DEFERRED = "deferred"
 WATCH_STEP = "L7"
 POST_LANDING_STEPS = frozenset({"W13", "W14"})
+DEFERRAL_HOLDS = frozenset({"deferral", "take-back"})
+STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 
 
 def is_settled(item: dict[str, object]) -> bool:
@@ -53,4 +55,19 @@ def is_waited_for(
         item_named(wait.get("item"), state["items"]) is item
         for name, wait in state.get("waits", {}).items()
         if name != released
+    )
+
+
+def is_overtaken_by_its_deferral(item: dict[str, object]) -> bool:
+    return (
+        item.get("on_hold") in DEFERRAL_HOLDS
+        and item.get("next") not in STEPS_A_DEFERRAL_NEEDS
+    )
+
+
+def waits_for_an_answer(item: dict[str, object]) -> bool:
+    return (
+        item["status"] in {"needs-user", "paused"}
+        and not item.get("paused_for")
+        and not is_overtaken_by_its_deferral(item)
     )

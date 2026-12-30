@@ -24,9 +24,15 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[2] / "orchestrate-work" / "scripts"),
 )
 
-from item_status import is_closed_for_this_run, is_deferred, is_settled
+from item_status import (
+    in_agreed_order,
+    is_closed_for_this_run,
+    is_deferred,
+    is_overtaken_by_its_deferral,
+    is_settled,
+    waits_for_an_answer,
+)
 
-IN_HAND = ("running", "ready")
 BOARD_COLUMNS = (
     "ready",
     "running",
@@ -61,10 +67,21 @@ class Run:
         return self.state.get("items", {})
 
     def ordered_items(self) -> list[tuple[str, dict]]:
-        return sorted(
-            self.items.items(),
-            key=lambda entry: (entry[1].get("order", 0), entry[0]),
-        )
+        return in_agreed_order(self.items)
+
+    @property
+    def open_items(self) -> dict[str, dict]:
+        return {
+            key: item
+            for key, item in self.ordered_items()
+            if not is_closed_for_this_run(item)
+            or item.get("on_hold")
+            or item.get("open_decision")
+        }
+
+    @property
+    def open_decision(self) -> str | None:
+        return self.state.get("open_decision")
 
 
 def load_run(run_dir: Path) -> Run:
@@ -82,48 +99,66 @@ def work_item_id(key: str, item: dict) -> str:
 
 
 def flow_state(run: Run) -> str:
-    open_items = {
-        item_id: item
-        for item_id, item in run.items.items()
-        if not is_closed_for_this_run(item)
-    }
-    if not open_items:
+    if not run.open_items and not run.open_decision:
         return "finished"
-    trouble = _trouble(open_items)
-    in_hand = any(item["status"] in IN_HAND for item in open_items.values())
-    if not in_hand:
+    trouble = _trouble(run)
+    if not any(_is_in_hand(item) for item in run.open_items.values()):
         return f"halted ({trouble})"
     if trouble:
         return f"slow ({trouble})"
     return "moving"
 
 
-def _trouble(items: dict[str, dict]) -> str:
-    groups = (
-        (("needs you", "need you"), ("needs-user", "paused")),
-        (("blocked", "blocked"), ("blocked",)),
-        (("failed", "failed"), ("failed",)),
+def _is_in_hand(item: dict) -> bool:
+    return item["status"] == "running" or (
+        item["status"] == "ready" and not item.get("on_hold")
     )
-    parts = []
-    for (singular, plural), statuses in groups:
+
+
+def _needs_the_user(item: dict) -> bool:
+    return bool(
+        item.get("open_decision")
+        or item.get("paused_for")
+        or waits_for_an_answer(item)
+    )
+
+
+def _trouble(run: Run) -> str:
+    groups = (
+        ("needs you", "need you", _needs_the_user),
+        ("blocked", "blocked", lambda item: item["status"] == "blocked"),
+        ("failed", "failed", lambda item: item["status"] == "failed"),
+        ("on hold", "on hold", lambda item: item.get("on_hold")),
+        ("with failing checks", "with failing checks", _has_failing_checks),
+    )
+    parts = ["the run needs you"] if run.open_decision else []
+    for singular, plural, belongs in groups:
         ids = sorted(
             work_item_id(key, item)
-            for key, item in items.items()
-            if item["status"] in statuses
+            for key, item in run.open_items.items()
+            if belongs(item)
         )
         if ids:
             label = singular if len(ids) == 1 else plural
             parts.append(f"{len(ids)} {label}: {', '.join(ids)}")
-    failing = sorted(
-        work_item_id(key, item)
-        for key, item in items.items()
-        if str(item.get("checks", "")).startswith("failing")
-    )
-    if failing:
-        parts.append(
-            f"{len(failing)} with failing checks: {', '.join(failing)}"
-        )
     return "; ".join(parts)
+
+
+def _has_failing_checks(item: dict) -> bool:
+    return str(item.get("checks", "")).startswith("failing")
+
+
+def _open_questions(item: dict) -> list[str]:
+    asked_by_a_step = (
+        item["status"] != "running"
+        and not is_closed_for_this_run(item)
+        and not is_overtaken_by_its_deferral(item)
+    )
+    questions = (
+        item.get("needs_user") if asked_by_a_step else None,
+        item.get("open_decision"),
+    )
+    return [question for question in questions if question]
 
 
 def item_line(key: str, item: dict) -> str:
@@ -133,8 +168,10 @@ def item_line(key: str, item: dict) -> str:
     line = f"{name}: {item.get('next') or '-'} {item['status']}"
     if item.get("pr"):
         line += f", PR #{item['pr']} checks {item.get('checks', 'unknown')}"
-    if item.get("needs_user"):
-        line += f"; needs you: {item['needs_user']}"
+    if item.get("on_hold"):
+        line += f"; on hold: {item['on_hold']}"
+    if questions := _open_questions(item):
+        line += f"; needs you: {'; '.join(questions)}"
     if item.get("blockers"):
         line += f"; blocked by: {'; '.join(item['blockers'])}"
     return line
@@ -143,9 +180,9 @@ def item_line(key: str, item: dict) -> str:
 def summarise(run: Run, since: str | None = None) -> list[str]:
     since = since or run.state.get("reporting", {}).get("last_report_at")
     lines = [f"{run.state['run_id']}: {flow_state(run)}"]
-    for item_id, item in run.ordered_items():
-        if is_closed_for_this_run(item):
-            continue
+    if run.open_decision:
+        lines.append(f"run needs you: {run.open_decision}")
+    for item_id, item in run.open_items.items():
         lines.append(item_line(item_id, item))
         finished = [
             event.text

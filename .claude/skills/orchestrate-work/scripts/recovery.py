@@ -10,11 +10,11 @@ from item_status import (
     POST_LANDING_STEPS,
     WATCH_STEP,
     in_agreed_order,
+    is_overtaken_by_its_deferral,
     is_waited_for,
+    waits_for_an_answer,
 )
 
-DEFERRAL_HOLDS = frozenset({"deferral", "take-back"})
-STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 STEPS_NO_WAIT_STOPS = frozenset({"W1", "W1.1"})
 
 
@@ -34,7 +34,7 @@ def recovery_of(
             lines.append(f"recheck {key}")
         if item.get("paused_for"):
             lines.append(f"live-session {key}")
-        if item.get("open_decision") or _waits_for_an_answer(item):
+        if item.get("open_decision") or waits_for_an_answer(item):
             lines.append(f"ask {key}")
         if item.get("split_off") and not _is_being_split(item):
             lines.append(f"split-off {key}")
@@ -55,7 +55,7 @@ def _correction(
         return "status", "landed"
     if step not in STEPS_NO_WAIT_STOPS and is_waited_for(item, state):
         return "status", "blocked"
-    if step == WATCH_STEP or _is_overtaken_by_its_deferral(item):
+    if step == WATCH_STEP or is_overtaken_by_its_deferral(item):
         return "status", "ready"
     return None
 
@@ -65,7 +65,7 @@ def _first_step_after_landing(item: dict[str, object]) -> str:
 
 
 def _needs_an_agent(item: dict[str, object]) -> bool:
-    if _is_overtaken_by_its_deferral(item):
+    if is_overtaken_by_its_deferral(item):
         return False
     return item["status"] == "running" or (
         item["status"] == "failed" and not item.get("open_decision")
@@ -76,22 +76,7 @@ def _lacks_its_wait(item: dict[str, object], state: dict[str, object]) -> bool:
     return (
         item["status"] == "blocked"
         and not is_waited_for(item, state)
-        and not _is_overtaken_by_its_deferral(item)
-    )
-
-
-def _waits_for_an_answer(item: dict[str, object]) -> bool:
-    return (
-        item["status"] in {"needs-user", "paused"}
-        and not item.get("paused_for")
-        and not _is_overtaken_by_its_deferral(item)
-    )
-
-
-def _is_overtaken_by_its_deferral(item: dict[str, object]) -> bool:
-    return (
-        item.get("on_hold") in DEFERRAL_HOLDS
-        and item.get("next") not in STEPS_A_DEFERRAL_NEEDS
+        and not is_overtaken_by_its_deferral(item)
     )
 
 
