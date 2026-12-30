@@ -30,7 +30,9 @@ from tasks.shared.ci_timing.speed_calibration import (
 from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
     SLUG,
+    STAND_IN_TASK,
     draw,
+    oppositely_ordered_draw,
     repetition_job,
     runs_holding,
 )
@@ -286,6 +288,14 @@ class TestEntryOf:
         assert entry.classes[0].class_span == Span(
             Fraction("0.9"), Fraction("1.1")
         )
+
+    def test_the_entry_names_the_chosen_grouping_task(self):
+        result = _result(oppositely_ordered_draw(), grouping_task=STAND_IN_TASK)
+
+        entry = entry_of(result, UBUNTU, SLUG)
+
+        assert entry is not None
+        assert entry.grouping_task == "build:stand-in"
 
     def test_one_group_observed_yields_an_entry_on_ubuntu(self):
         result = _result(draw({900.0: [1.0] * 20}))

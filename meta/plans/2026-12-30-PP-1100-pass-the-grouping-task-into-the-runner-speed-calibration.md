@@ -686,3 +686,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   `class GroupingFigureMissing:`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_the_reason_names_the_chosen_grouping_task`
+
+### D3: Carry the grouping task on the repetitions and the selection
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: pass the task again to `entry_of` and to
+  `calibration_report`
+- **Why**: a task given twice could differ from the one the groups were
+  made by, so the entry reads it from the result it records.
+- **Cost**: two more fields, one copied from the other.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_calibration.py` —
+    `grouping_task=repetitions.grouping_task,`
+  - `tasks/shared/ci_timing/speed_calibration.py` —
+    `grouping_task=result.selection.grouping_task,`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestEntryOf::test_the_entry_names_the_chosen_grouping_task`
