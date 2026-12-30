@@ -3370,15 +3370,20 @@ Notes:
   `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`;
   stratum ubuntu, classifying part single-core, guard band 0.0045 s,
   grouping task `test:integration:release-guard`
-- **Source experiments and runs**: no experiment was pushed. The figures
-  come from the `test-integration` jobs of 40 CI runs on `ubuntu-latest`,
-  created from 12:28 on 2026-12-28 to 23:33 on 2026-12-29 (UTC), after
-  PP-1022 merged. Every checkout includes its merge commit, `d66ee540`.
-  They are not every run of that window: cancelled runs, runs not yet
-  finished and some failed runs of other branches are left out. More jobs
-  could only narrow the gaps, so they could not make a failing candidate
-  qualify. Each run was read at its latest attempt and is given as run
-  ID/attempt, under the class the calibration in force places its job in:
+- **Source experiments and runs**: the calibration experiment is
+  `speed-calibration-ubuntu-2`, baseline run 51554964779 and candidate
+  run 51554964640. Release-guard still had its long compile there and
+  separated the classes: 720.22–970.35 s fast and 1087.29–1127.39 s
+  slow, a class gap of +12.1%. For this search no experiment was pushed.
+  Its figures come from the `test-integration` jobs of 40 CI runs on
+  `ubuntu-latest`, created from 12:28 on 2026-12-28 to 23:33 on
+  2026-12-29 (UTC), after PP-1022 merged. Every checkout includes its
+  merge commit, `d66ee540`. They are not every run of that window:
+  cancelled runs, runs not yet finished and some failed runs of other
+  branches are left out. More jobs could only narrow the gaps, so they
+  could not make a failing candidate qualify. Each run was read at its
+  latest attempt and is given as run ID/attempt, under the class the
+  calibration in force places its job in:
   - fast, 19 jobs, all warm: 52378081926/4, 52506185380/5,
     52395678104/2, 52608485948/1, 52367808740/1, 52524441079/1,
     52617357164/1, 52369219451/1, 52629585723/1, 52557103142/1,
@@ -3421,10 +3426,17 @@ Notes:
     in 7. A slow runner whose `build:cli:dev` wins the lock beats a fast
     one whose build loses it, and the 7 jobs are the two groups of 4 and 3
     that split off for `build:server:dev`. Taking the later of the two
-    builds removes the race, but its class gap is still only 3.3%
-  - the other three are short compiles beside other work, so contention moves
-    them by about as much as runner speed does. PP-1022 removed the long
-    compile in release-guard, and no long compile is left in the job
+    builds removes the race, but its class gap is still only 3.3%. The race
+    also accounts for most of `test:integration:visualiser`'s failure. The
+    3 slow jobs that split off are the 3 whose `build:cli:dev` won the lock,
+    and its highest fast figure, 105.0 s, is from another such job. Over
+    the 30 jobs whose server build won, its class gap is −2.8%, not −18.2%.
+    The classes still overlap there, so it fails without the race too
+  - `build:cli:fixture-size` and release-guard are short compiles beside
+    other work, so contention moves them by about as much as runner speed
+    does. The lock is not their cause: over those 30 jobs their class gaps
+    are the same as over all 37. PP-1022 removed the long compile in
+    release-guard, and no long compile is left in the job
 
   No other task of the job qualifies either. `test:integration:deny`,
   which builds nothing, orders the classes with a gap of 4.2%. A smaller
@@ -3444,7 +3456,13 @@ Notes:
   are a guide and not a probability. They also come from many commits,
   where an experiment uses one, which may narrow the spread a little. No
   script for the draws is kept. Until the follow-up lands, ubuntu has no
-  working way to recalibrate
+  working way to recalibrate. An ordinary comparison can already ask for
+  it: one that holds a job beyond the class spans, as 52584867065/1 is,
+  reports `recalibration_needed`. Until then, keep the committed classes
+  and do not push a calibration experiment for that report. The task does
+  not guard against one: on ubuntu, `--write` also writes a one group
+  observed result, release-guard's in 1,532 of the 2,000 draws, and that
+  would replace the two committed classes with one
 - **Reproduction**: each job's figures are in the "Appendix: the figures"
   of `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
   The script that recomputes the table above from them, and its expected
