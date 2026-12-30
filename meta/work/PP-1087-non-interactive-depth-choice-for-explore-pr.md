@@ -46,12 +46,17 @@ there is no defined way to pass the depth.
 
 ## Acceptance Criteria
 
-- [ ] Given `explore-pr <n> --depth quick`, when the skill runs, then no depth
-      question is asked and no subagents are spawned for reading passes.
-- [ ] Given `--depth deep`, when the skill runs, then it runs the deep plan of
-      passes and views described in its depth table.
-- [ ] Given an invalid depth value, when the skill starts, then it stops with a
-      message listing the valid depths.
+- [ ] Given `/explore-pr <n> --depth quick`, when the skill runs, then it asks
+      no depth question, spawns no subagent (no design, reading or
+      tests-and-records pass), and `explore.json` records `"depth": "quick"`.
+- [ ] Given `/explore-pr <n> --depth deep`, when the skill runs, then it asks
+      no depth question, spawns a design pass and three to five reading
+      passes, each followed by a tests-and-records pass, and `explore.json`
+      records `"depth": "deep"`.
+- [ ] Given a `--depth` whose value is missing or is not exactly `quick`,
+      `standard` or `deep`, when the skill starts, then it stops before any
+      `gh` command, workspace or subagent, with a message that names the
+      rejected value and lists the three valid ones.
 
 ## Open Questions
 
@@ -69,8 +74,25 @@ there is no defined way to pass the depth.
 
 ## Technical Notes
 
+**Size**: S — edits to the prose of two skill documents (`explore-pr` and `land-pr`), new evals and static document tests; no script changes
+
 - `explore-pr` is a repo-local skill under `.claude/skills/explore-pr/`, not a
   shipped plugin skill under `skills/`.
+- `SKILL.md` is at its line limit: `tests/test_documents.py:44` and `:356`
+  assert at most 363 lines, and it has 363. New wording has to replace old
+  wording or go into a file under `reference/`.
+- Where depth acts in `SKILL.md`: the question and its table (`:161-169`),
+  the views question (`:175`), the commit export (`:200-202`), chapters
+  (`:209-210`), passes (`:219-221`, `:228-237`) and custom views
+  (`:251-252`). Step 4 records it in `explore.json` (`:182-183`).
+- `scripts/build.py:2846-2862` already reports an unknown `depth` in
+  `explore.json`, but only at build time, after the reading is done.
+- The static checks of `SKILL.md` are in `tests/test_documents.py`; the
+  behavioural cases are in `evals/evals.json`, where case 4 already takes
+  "just a quick page" as the quick depth.
+- Nearest precedent for the form: `--crawler code|runtime|hybrid` in
+  `skills/design/inventory-design/SKILL.md:9`. `research-topic` has a
+  `--depth N` too, but it takes a number.
 
 ## Drafting Notes
 
