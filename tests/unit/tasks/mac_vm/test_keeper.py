@@ -1,5 +1,8 @@
+import contextlib
 import json
+import os
 import socket
+import subprocess
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -8,10 +11,10 @@ import pytest
 
 from tasks.mac_vm.channel import Answer, Channel, ChannelError, Reason, Word
 from tasks.mac_vm.image_record import ImageRecord, sum_of_vm
-from tasks.mac_vm.keeper import Keeper, KeeperLog, serve
+from tasks.mac_vm.keeper import Keeper, KeeperLog, account_facts, serve
 from tasks.mac_vm.network_rules import blocks_in
 from tasks.mac_vm.network_watch import Timing
-from tasks.mac_vm.tart import Tart
+from tasks.mac_vm.tart import Tart, TartError
 from tests.unit.tasks.mac_vm.stand_ins import (
     GIGABYTE,
     VPN_ROUTE,
@@ -144,7 +147,7 @@ def test_the_guest_learns_the_chosen_job_before_the_registration(
     channel = running.ask(JOB)
     channel.read_answer(20)
 
-    tasks = [t for t, _ in stand_in.given if t != "/usr/bin/true"]
+    tasks = [t for t, _ in stand_in.given if t not in {"/usr/bin/true", GITHUB}]
     assert tasks == ["rehearse-refusal", "choose"]
     channel.connection.close()
     running.finish()
@@ -168,24 +171,27 @@ def test_the_configuration_reaches_the_guest_and_nothing_else(
     assert secret not in "".join(capfd.readouterr())
 
 
-@pytest.mark.parametrize("failing", ["exec", "stop", "delete", "clone", "set"])
+@pytest.mark.parametrize("failing", ["exec", "stop", "delete", "list"])
 def test_no_failure_shows_the_configuration(
-    running, stand_in, failing, short_folder, capfd
+    running, stand_in, layout, failing, short_folder, capfd, monkeypatch
 ):
+    monkeypatch.setattr("tasks.mac_vm.tart._DELETE_TRIES", 2)
     channel = running.ask(JOB)
     channel.read_answer(20)
-    stand_in.save(fails=[failing] if failing == "exec" else [])
+    stand_in.save(fails=[failing])
+    before = len(stand_in.calls)
     channel.send_configuration(CONFIGURATION)
-    if failing != "exec":
-        stand_in.save(fails=[failing])
-        time.sleep(0.2)
-        stand_in.save(fails=[])
     stand_in.mark("job-ended")
     running.finish()
 
+    assert failing in [call[0] for call in stand_in.calls[before:]]
+    if failing in {"delete", "list"}:
+        assert Reason.VM_STAYED.value in layout.log.read_text()
     secret = CONFIGURATION.decode()
     assert secret not in text_under(short_folder)
     assert secret not in "".join(capfd.readouterr())
+    stand_in.save(fails=[])
+    running.keeper.clean_up()
 
 
 def test_a_job_that_the_other_end_cancels_leaves_nothing(running, stand_in):
@@ -478,3 +484,331 @@ def test_the_socket_appears_only_when_the_keeper_listens(
 
     assert seen == [False]
     assert not layout.socket.exists()
+
+
+@contextlib.contextmanager
+def _served(running, layout, maintainer=None):
+    stop = threading.Event()
+    server = threading.Thread(
+        target=serve,
+        args=(
+            running.keeper,
+            layout.socket,
+            os.getuid() if maintainer is None else maintainer,
+            stop,
+        ),
+    )
+    server.start()
+    while not layout.socket.exists():
+        time.sleep(0.01)
+    try:
+        yield server, stop
+    finally:
+        stop.set()
+        server.join(30)
+        assert not server.is_alive()
+
+
+def _connected(layout, request=JOB) -> Channel:
+    client = socket.socket(socket.AF_UNIX)
+    client.connect(str(layout.socket))
+    channel = Channel(client)
+    channel.send_line(json.dumps(request).encode())
+    return channel
+
+
+@only_on_a_mac
+def test_an_ordinary_stop_ends_the_vm_and_waits_for_it(
+    running, layout, stand_in
+):
+    with _served(running, layout) as (server, stop):
+        channel = _connected(layout)
+        channel.read_answer(20)
+        channel.send_configuration(CONFIGURATION)
+        channel.read_answer(20)
+        begun = time.monotonic()
+        stop.set()
+        server.join(20)
+
+        assert not server.is_alive()
+        assert time.monotonic() - begun < 15
+        assert stand_in.vms == ["image-1"]
+        assert not layout.socket.exists()
+        assert channel.read_answer(5) == Answer(
+            Word.ENDED, Reason.KEEPER_STOPPED
+        )
+
+
+@only_on_a_mac
+@pytest.mark.parametrize("task", ["/usr/bin/true", "rehearse-refusal"])
+def test_a_stop_ends_a_vm_that_is_not_ready_yet(
+    running, layout, stand_in, task
+):
+    stand_in.guest[task] = {"until": "never"}
+    stand_in.save()
+    with _served(running, layout) as (server, stop):
+        channel = _connected(layout)
+        while not stand_in.starts():
+            time.sleep(0.01)
+        stop.set()
+        server.join(20)
+
+        assert not server.is_alive()
+        assert stand_in.vms == ["image-1"]
+        assert channel.read_answer(5).reason == Reason.KEEPER_STOPPED
+
+
+def test_a_stopped_keeper_starts_no_vm(running, stand_in):
+    running.keeper.finish([])
+
+    assert _refused(running) == Reason.KEEPER_STOPPED
+    assert stand_in.starts() == []
+
+
+def test_a_new_keeper_ends_and_deletes_the_vm_of_a_killed_one(
+    running, layout, mac, stand_in
+):
+    stand_in.add("job-9")
+    left = subprocess.Popen(
+        [layout.tart, "run", "job-9"],
+        env={"TART_HOME": str(layout.tart_home)},
+        start_new_session=True,
+    )
+    while not stand_in.is_running("job-9"):
+        time.sleep(0.01)
+    stop = threading.Event()
+    stop.set()
+
+    serve(running.keeper, layout.socket, 1, stop)
+
+    assert stand_in.vms == ["image-1"]
+    assert left.wait(10) != 0
+
+
+@only_on_a_mac
+def test_a_second_keeper_does_not_touch_the_vms_of_the_first(
+    running, layout, mac, stand_in
+):
+    with _served(running, layout):
+        channel = _connected(layout)
+        channel.read_answer(20)
+
+        with pytest.raises(TartError, match="another keeper"):
+            serve(
+                Running(layout, mac, stand_in).keeper,
+                layout.socket,
+                1,
+                threading.Event(),
+            )
+
+        assert stand_in.is_running("job-1")
+        assert layout.socket.exists()
+        channel.connection.close()
+
+
+GITHUB = "https://github.com/"
+
+
+def test_a_vm_without_a_network_is_not_ready_and_leaves_its_place(
+    running, stand_in
+):
+    running.keeper.timing = Timing(0.05, 60, 30, 5, 10, network_limit=0.5)
+    stand_in.guest[GITHUB] = {"exit": 6}
+    stand_in.save()
+
+    channel = running.ask(JOB)
+
+    assert channel.read_answer(20) == Answer(
+        Word.ENDED, Reason.VM_HAS_NO_NETWORK
+    )
+    running.finish()
+    assert stand_in.vms == ["image-1"]
+    stand_in.guest[GITHUB] = {}
+    stand_in.save()
+    channel = running.ask(JOB)
+    assert channel.read_answer(20).word == Word.READY
+    channel.connection.close()
+    running.finish()
+
+
+def test_the_network_of_a_vm_may_come_a_moment_later(running, stand_in):
+    stand_in.guest[GITHUB] = {"exit": 6}
+    stand_in.save()
+
+    channel = running.ask(JOB)
+    while GITHUB not in [task for task, _ in stand_in.given + _plain(stand_in)]:
+        time.sleep(0.01)
+    stand_in.guest[GITHUB] = {}
+    stand_in.save()
+
+    assert channel.read_answer(20).word == Word.READY
+    channel.connection.close()
+    running.finish()
+
+
+def _plain(stand_in):
+    return [(call[-1], "") for call in stand_in.calls]
+
+
+def test_the_network_is_tried_over_https_from_inside_the_vm(running, stand_in):
+    channel = running.ask(JOB)
+    channel.read_answer(20)
+    channel.connection.close()
+    running.finish()
+
+    [tried] = [call for call in stand_in.calls if call[-1] == GITHUB]
+    assert tried[:2] == ["exec", "job-1"]
+    assert tried[2] == "/usr/bin/curl"
+    assert "--fail" in tried
+    assert "--insecure" not in tried
+
+
+def test_a_vm_that_cannot_be_deleted_keeps_its_place(
+    running, stand_in, monkeypatch, layout
+):
+    monkeypatch.setattr("tasks.mac_vm.tart._DELETE_TRIES", 2)
+    channel = _start(running)
+    stand_in.save(fails=["delete"])
+    stand_in.mark("job-ended")
+    assert channel.read_answer(20) == Answer(Word.ENDED)
+    running.finish()
+    assert "job-1" in stand_in.vms
+
+    assert _refused(running, {**JOB, "number": 2}) == Reason.LIMIT_REACHED
+
+    stand_in.save(fails=[])
+    channel = running.ask({**JOB, "number": 2})
+    assert channel.read_answer(20).word == Word.READY
+    assert "job-1" not in stand_in.vms
+    channel.connection.close()
+    running.finish()
+
+
+def test_a_disk_that_fills_up_ends_the_job(running, mac, stand_in):
+    channel = _start(running)
+
+    mac.free = 19 * GIGABYTE
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.DISK_RAN_LOW)
+    running.finish()
+    assert stand_in.vms == ["image-1"]
+
+
+def test_the_time_limit_goes_on_while_the_mac_sleeps(running):
+    asleep = [0.0]
+    running.keeper.clock = lambda: time.monotonic() + asleep[0]
+    channel = _start(running)
+
+    asleep[0] = 3600
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    running.finish()
+
+
+@only_on_a_mac
+def test_the_keepers_clock_is_the_one_that_counts_sleep(running):
+    now = time.clock_gettime(time.CLOCK_MONOTONIC)
+
+    assert 0 <= running.keeper.clock() - now < 5
+
+
+def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
+    layout.log.parent.write_text("no folder can be made here")
+    channel = _start(running)
+    stand_in.mark("job-ended")
+
+    assert channel.read_answer(20) == Answer(Word.ENDED)
+    running.finish()
+
+
+@pytest.mark.parametrize("sent", [b"", b"nonsense\n"])
+def test_a_client_without_a_configuration_gets_no_runner(
+    running, stand_in, sent
+):
+    running.keeper.timing = Timing(0.05, 60, 30, 0.3, 10)
+    channel = running.ask(JOB)
+    channel.read_answer(20)
+    channel.connection.sendall(sent)
+
+    assert channel.read_answer(20) == Answer(
+        Word.ENDED, Reason.NO_CONFIGURATION
+    )
+    running.finish()
+    assert "run" not in [task for task, _ in stand_in.given]
+    assert stand_in.vms == ["image-1"]
+
+
+@pytest.mark.parametrize("reading", ["network", "public_address"])
+def test_an_unexpected_error_in_the_watch_stops_the_vm(
+    running, mac, stand_in, reading
+):
+    channel = _start(running)
+
+    def broken():
+        raise RuntimeError("nobody expected this")
+
+    setattr(mac, reading, broken)
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.WATCH_FAILED)
+    running.finish()
+    assert stand_in.vms == ["image-1"]
+
+
+def test_an_unexpected_error_of_the_keeper_is_an_answer(running, mac):
+    def broken(path):
+        raise OSError("no disk")
+
+    mac.free_bytes = broken
+
+    assert running.ask(JOB).read_answer(20) == Answer(
+        Word.ENDED, Reason.KEEPER_FAILED
+    )
+    running.finish()
+
+
+class TestTheReadingsOfTheAccount:
+    @pytest.fixture
+    def readings(self, layout, stand_in, tmp_path, monkeypatch):
+        layout.commit.parent.mkdir()
+        self.planted = tmp_path / "planted"
+        self.planted.write_text("x")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        self.folders = (
+            layout.root,
+            layout.programs,
+            layout.commit.parent,
+            layout.volume,
+        )
+        yield lambda may_use_sudo=lambda: False: account_facts(
+            layout, str(self.planted), tmp_path, may_use_sudo
+        )
+        for folder in self.folders:
+            folder.chmod(0o755)
+        self.planted.chmod(0o644)
+
+    def test_a_closed_account_reads_as_closed(self, readings):
+        self.planted.chmod(0)
+        for folder in self.folders:
+            folder.chmod(0o555)
+
+        assert set(readings().values()) == {False}
+
+    def test_each_open_thing_is_seen(self, readings, tmp_path):
+        (tmp_path / ".tart").mkdir()
+
+        assert set(readings(lambda: True).values()) == {True}
+
+    @pytest.mark.parametrize("which", [0, 1, 2])
+    def test_one_folder_of_the_program_is_enough(self, readings, which):
+        for folder in self.folders:
+            folder.chmod(0o555)
+        self.folders[which].chmod(0o755)
+
+        assert readings()["changes the program"]
+
+
+def test_a_report_looks_at_the_account_only_when_it_is_asked(running):
+    answer = running.ask({"ask": "report"}).read_line(20)
+    running.finish()
+
+    assert json.loads(answer)["account"] is None

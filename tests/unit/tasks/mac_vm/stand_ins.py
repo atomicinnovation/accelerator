@@ -42,10 +42,16 @@ disks = pathlib.Path(os.environ["TART_HOME"]) / "vms"
 def add(vm, content):
     (vms / vm).mkdir(parents=True)
     (disks / vm).mkdir(parents=True)
+    for part in ("config.json", "nvram.bin"):
+        (disks / vm / part).write_text(part)
     (disks / vm / "disk.img").write_text(content)
 
 
-if verb == "list":
+if verb == "list" and behaviour.get("failing_lists", 0):
+    behaviour["failing_lists"] -= 1
+    (here / "behaviour.json").write_text(json.dumps(behaviour))
+    sys.exit("stand-in: busy")
+elif verb == "list":
     print(json.dumps([
         dict(Name=vm.name, Running=(vm / "pid").exists(), Source="local")
         for vm in sorted(vms.iterdir())
@@ -74,7 +80,7 @@ elif verb == "stop":
     pid.unlink()
 elif verb == "run":
     if behaviour.get("run_dies"):
-        sys.exit(1)
+        sys.exit(behaviour["run_dies"])
     pid = vms / name / "pid"
     pid.write_text(str(os.getpid()))
     deadline = time.monotonic() + 60
@@ -92,7 +98,7 @@ elif verb == "exec":
         sys.exit("not running")
     given = sys.stdin.buffer.read() if arguments[1] == "-i" else b""
     task = words[-1]
-    if words[0] == "/sbin/shutdown":
+    if words[0] == "/sbin/shutdown" and not behaviour.get("ignores_shutdown"):
         (vms / name / "off").touch()
     with (here / "given.jsonl").open("a") as log:
         log.write(json.dumps([task, hashlib.sha256(given).hexdigest()]) + "\\n")
@@ -100,6 +106,8 @@ elif verb == "exec":
     hold = answer.get("until")
     deadline = time.monotonic() + 60
     while hold and not (here / hold).exists() and time.monotonic() < deadline:
+        if not (vms / name / "pid").exists():
+            sys.exit("the VM is gone")
         time.sleep(0.01)
     sys.stdout.write(answer.get("says", ""))
     sys.exit(answer.get("exit", 0))
@@ -170,6 +178,8 @@ class StandInTart:
         (self.state / "vms" / name).mkdir()
         disk = self.layout.disk_of(name)
         disk.mkdir(parents=True)
+        for part in ("config.json", "nvram.bin"):
+            (disk / part).write_text(part)
         (disk / "disk.img").write_text(content)
 
     def mark(self, name: str) -> None:

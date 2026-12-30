@@ -7,6 +7,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -247,3 +248,26 @@ def test_the_runner_gets_its_configuration_in_one_variable_only(tmp_path):
     assert environ["ACTIONS_RUNNER_HOOK_JOB_STARTED"] == str(
         tmp_path / "hook.sh"
     )
+
+
+def test_the_runner_gives_root_up_before_it_starts(tmp_path, monkeypatch):
+    done = []
+    entry = SimpleNamespace(pw_uid=503, pw_gid=20, pw_dir="/Users/runner")
+    monkeypatch.setattr(job.pwd, "getpwnam", lambda name: entry)
+    for name in ("initgroups", "setgid", "setuid", "chdir", "execve"):
+        monkeypatch.setattr(
+            job.os, name, lambda *given, name=name: done.append((name, given))
+        )
+
+    job.run(tmp_path, "runner", b"a configuration")
+
+    assert [name for name, _ in done] == [
+        "initgroups",
+        "setgid",
+        "setuid",
+        "chdir",
+        "execve",
+    ]
+    assert dict(done)["initgroups"] == ("runner", 20)
+    assert dict(done)["setgid"] == (20,)
+    assert dict(done)["setuid"] == (503,)

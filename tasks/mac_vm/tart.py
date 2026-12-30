@@ -31,6 +31,10 @@ _DELETE_TRIES = 30
 _PAUSE_SECONDS = 1.0
 _SHORT_SECONDS = 120
 _LONG_SECONDS = 3 * 60 * 60
+_OPEN_A_PAGE = (
+    *("/usr/bin/curl", "--fail", "--silent", "--proto", "=https"),
+    *("--max-time", "15", "--output", "/dev/null", "https://github.com/"),
+)
 _NETWORK_SWITCHES = (
     "--net-softnet-block=",
     "--net-softnet-allow=",
@@ -38,6 +42,10 @@ _NETWORK_SWITCHES = (
 
 
 class TartError(Exception):
+    pass
+
+
+class NoNetworkError(TartError):
     pass
 
 
@@ -184,10 +192,13 @@ class Tart:
             raise TartError(f"tart {arguments[0]} failed") from None
 
     def vms(self) -> list[Vm]:
-        listed = json.loads(
-            self._run("list", "--source", "local", "--format", "json")
-        )
-        return [Vm(vm["Name"], bool(vm["Running"])) for vm in listed]
+        text = self._run("list", "--source", "local", "--format", "json")
+        try:
+            return [
+                Vm(vm["Name"], bool(vm["Running"])) for vm in json.loads(text)
+            ]
+        except (KeyError, TypeError, ValueError) as error:
+            raise TartError("tart list gave no list") from error
 
     def create(self, name: str, image: Path, disk_gigabytes: int) -> None:
         self._run(
@@ -265,25 +276,64 @@ class Tart:
             raise TartError("tart exec failed") from None
         return process
 
-    def wait_until_running(self, name: str, seconds: float = 180) -> None:
+    def _repeat(
+        self,
+        name: str,
+        words: Sequence[str],
+        seconds: float,
+        process: subprocess.Popen[bytes] | None,
+        failure: str,
+    ) -> None:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
+            if process and process.poll() is not None:
+                raise TartError("the VM ended")
             try:
-                self._run("exec", name, "/usr/bin/true", seconds=20)
+                self._run("exec", name, *words, seconds=20)
             except TartError:
                 time.sleep(min(_PAUSE_SECONDS, seconds / 20))
             else:
                 return
-        raise TartError("the VM does not answer")
+        raise TartError(failure)
 
-    def remove(self, name: str, tries: int = _DELETE_TRIES) -> None:
-        for _ in range(tries):
-            if name not in {vm.name for vm in self.vms()}:
+    def wait_until_running(
+        self,
+        name: str,
+        seconds: float = 180,
+        process: subprocess.Popen[bytes] | None = None,
+    ) -> None:
+        self._repeat(
+            name,
+            ["/usr/bin/true"],
+            seconds,
+            process,
+            "the VM does not answer",
+        )
+
+    def wait_until_online(
+        self, name: str, seconds: float, process: subprocess.Popen[bytes]
+    ) -> None:
+        try:
+            self._repeat(name, _OPEN_A_PAGE, seconds, process, "no page")
+        except TartError:
+            if process.poll() is not None:
+                raise
+            raise NoNetworkError("the VM has no network") from None
+
+    def _is_gone(self, name: str) -> bool:
+        try:
+            return name not in {vm.name for vm in self.vms()}
+        except TartError:
+            return False
+
+    def remove(self, name: str, tries: int | None = None) -> None:
+        for _ in range(tries or _DELETE_TRIES):
+            if self._is_gone(name):
                 return
             self.halt(name)
             try:
                 self._run("delete", name)
             except TartError:
                 time.sleep(_PAUSE_SECONDS / 10)
-        if name in {vm.name for vm in self.vms()}:
+        if not self._is_gone(name):
             raise TartError(f"{name} cannot be deleted")

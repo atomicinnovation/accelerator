@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 LONGEST_LINE = 4096
+_SEND_SECONDS = 30.0
 _LONGEST_CONFIGURATION = 256 * 1024
 _SOL_LOCAL = 0
 _LOCAL_PEERCRED = 1
@@ -41,6 +42,13 @@ class Reason(StrEnum):
     TOO_LONG = "the job ran longer than its limit"
     CLIENT_LEFT = "the other end left"
     NO_CONFIGURATION = "no configuration came"
+    VM_HAS_NO_NETWORK = "the VM has no network"
+    VM_STAYED = "the VM could not be deleted"
+    DISK_RAN_LOW = "the Mac's disk ran low while the VM ran"
+    WATCH_FAILED = "the watch of the Mac's network failed"
+    DEVICE_IS_IMPOSSIBLE = "Tart refuses the switch of this device"
+    KEEPER_STOPPED = "the keeper was stopped"
+    KEEPER_FAILED = "the keeper failed"
     BAD_REQUEST = "the request cannot be read"
 
 
@@ -82,12 +90,15 @@ class Channel:
             line += byte
         return bytes(line[:-1])
 
-    def send_line(self, line: bytes) -> None:
+    def _send(self, content: bytes) -> None:
         try:
-            self.connection.settimeout(None)
-            self.connection.sendall(line + b"\n")
+            self.connection.settimeout(_SEND_SECONDS)
+            self.connection.sendall(content)
         except OSError:
             raise ChannelError("the other end left") from None
+
+    def send_line(self, line: bytes) -> None:
+        self._send(line + b"\n")
 
     def answer(self, answer: Answer) -> None:
         fields = {"word": answer.word.value, "reason": answer.reason.value}
@@ -107,7 +118,7 @@ class Channel:
 
     def send_configuration(self, configuration: bytes) -> None:
         self.send_line(str(len(configuration)).encode())
-        self.connection.sendall(configuration)
+        self._send(configuration)
 
     def read_configuration(self, seconds: float) -> bytes:
         length = self.read_line(seconds)

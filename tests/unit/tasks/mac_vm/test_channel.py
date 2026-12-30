@@ -107,3 +107,12 @@ def test_a_closed_end_is_seen(ends):
     client.connection.close()
 
     assert keeper.is_closed()
+
+
+@pytest.mark.parametrize("send", ["send_line", "send_configuration"])
+def test_an_end_that_never_reads_is_noticed(ends, send, monkeypatch):
+    monkeypatch.setattr("tasks.mac_vm.channel._SEND_SECONDS", 0.05)
+    keeper, _ = ends
+
+    with pytest.raises(ChannelError):
+        getattr(keeper, send)(b"x" * 10_000_000)

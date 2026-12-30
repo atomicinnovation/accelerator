@@ -1,3 +1,4 @@
+import fcntl
 import json
 import os
 import pwd
@@ -5,8 +6,8 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,10 +36,14 @@ from .requests import (
     TestCopyRequest,
     request_in,
 )
-from .tart import JOB, TEST, Tart, TartError
+from .tart import JOB, TEST, NoNetworkError, Tart, TartError
 
 DISK = Path("/")
-LEAST_FREE_BYTES = 50 * 10**9
+GIGABYTE = 10**9
+LEAST_FREE_BYTES = 50 * GIGABYTE
+_LEAST_FREE_WHILE_A_VM_RUNS = 20 * GIGABYTE
+SECONDS_TO_STOP = 90
+TART_REFUSES_THE_SWITCH = 64
 MOST_VMS = 2
 _GETTING_OLD = timedelta(days=45)
 _TOO_OLD = timedelta(days=60)
@@ -79,6 +84,11 @@ def _stay_awake_while(process: int) -> None:
     )
 
 
+def _seconds_with_sleep() -> float:
+    # The usual monotonic clock of Python stands still while a Mac sleeps.
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
 @dataclass(frozen=True)
 class RunningVm:
     name: str
@@ -107,12 +117,36 @@ class Keeper:
         self._stay_awake = stay_awake
         self._places = threading.Lock()
         self._taken: set[str] = set()
+        self._stayed: set[str] = set()
+        self._stopping = threading.Event()
         self._processes: dict[str, int] = {}
+        self.clock = _seconds_with_sleep
 
     def clean_up(self) -> None:
-        for vm in self._tart.vms():
-            if vm.name.startswith((JOB, TEST)):
-                self._tart.remove(vm.name)
+        left = [
+            vm.name
+            for vm in self._tart.vms()
+            if vm.name.startswith((JOB, TEST)) and not self._is_deleted(vm.name)
+        ]
+        if left:
+            raise TartError(f"these cannot be deleted: {', '.join(left)}")
+
+    def finish(self, served: Sequence[threading.Thread]) -> None:
+        self._stopping.set()
+        deadline = self.clock() + SECONDS_TO_STOP
+        while self.clock() < deadline and any(t.is_alive() for t in served):
+            for vm in tuple(self._processes):
+                self._tart.halt(vm)
+            for thread in served:
+                thread.join(0.1)
+        self.clean_up()
+
+    def _is_deleted(self, vm: str, tries: int | None = None) -> bool:
+        try:
+            self._tart.remove(vm, tries)
+        except TartError:
+            return False
+        return True
 
     def answer_one(self, channel: Channel) -> None:
         with channel.connection:
@@ -129,8 +163,13 @@ class Keeper:
                 channel.send_line(json.dumps(self._report(request)).encode())
             case JobRequest() | TestCopyRequest() as request:
                 last = self._life_of(request, channel)
-                self._log.record(self._now(), request.vm, last)
                 self._try_to_answer(channel, last)
+                self._note(request.vm, last)
+
+    def _note(self, vm: str, answer: Answer) -> None:
+        # A full volume must not cost more than a line.
+        with suppress(OSError):
+            self._log.record(self._now(), vm, answer)
 
     @staticmethod
     def _try_to_answer(channel: Channel, answer: Answer) -> None:
@@ -153,10 +192,22 @@ class Keeper:
             return Answer(Word.REFUSED, Reason.VM_FAILED)
         except ChannelError:
             return Answer(Word.ENDED, Reason.CLIENT_LEFT)
+        except Exception:  # noqa: BLE001
+            return Answer(Word.ENDED, Reason.KEEPER_FAILED)
+
+    def _delete_what_stayed(self) -> None:
+        for vm in tuple(self._stayed):
+            if self._is_deleted(vm, tries=1):
+                with self._places:
+                    self._stayed.discard(vm)
+                    self._taken.discard(vm)
 
     @contextmanager
     def _place(self, vm: str) -> Iterator[None]:
+        self._delete_what_stayed()
         with self._places:
+            if self._stopping.is_set():
+                raise RefusedError(Reason.KEEPER_STOPPED)
             jobs = {name for name in self._taken if name.startswith(JOB)}
             no_job_place = vm.startswith(JOB) and len(jobs) >= MOST_JOB_VMS
             if vm in self._taken or no_job_place:
@@ -168,7 +219,8 @@ class Keeper:
             yield
         finally:
             with self._places:
-                self._taken.discard(vm)
+                if vm not in self._stayed:
+                    self._taken.discard(vm)
 
     def _usable_image(self) -> tuple[ImageRecord, Reason]:
         image = ImageRecord.read(self.layout.image_record)
@@ -212,13 +264,8 @@ class Keeper:
         try:
             self._tart.clone(image.name, request.vm)
             self._tart.give_a_jobs_size(request.vm)
-            device = getattr(request, "device", None)
             with (
-                self._tart.started(
-                    request.vm,
-                    self._network_for(request, network),
-                    device=device,
-                ) as process,
+                self._started(request, network) as process,
                 watch.watching(),
             ):
                 self._stay_awake(process.pid)
@@ -228,12 +275,37 @@ class Keeper:
         except (TartError, RefusedError) as error:
             if watch.reason:
                 return Answer(Word.ENDED, watch.reason)
+            if self._stopping.is_set():
+                return Answer(Word.ENDED, Reason.KEEPER_STOPPED)
             if isinstance(error, RefusedError):
                 raise
-            return Answer(Word.ENDED, Reason.VM_FAILED)
+            has_no_network = isinstance(error, NoNetworkError)
+            return Answer(
+                Word.ENDED,
+                Reason.VM_HAS_NO_NETWORK
+                if has_no_network
+                else Reason.VM_FAILED,
+            )
         finally:
             self._processes.pop(request.vm, None)
-            self._tart.remove(request.vm)
+            if not self._is_deleted(request.vm):
+                self._stayed.add(request.vm)
+                self._note(request.vm, Answer(Word.ENDED, Reason.VM_STAYED))
+
+    @contextmanager
+    def _started(
+        self, request: JobRequest | TestCopyRequest, network: ClosedNetwork
+    ) -> Iterator[subprocess.Popen[bytes]]:
+        device = getattr(request, "device", None)
+        with self._tart.started(
+            request.vm, self._network_for(request, network), device=device
+        ) as process:
+            try:
+                yield process
+            except TartError:
+                if device and process.poll() == TART_REFUSES_THE_SWITCH:
+                    raise RefusedError(Reason.DEVICE_IS_IMPOSSIBLE) from None
+                raise
 
     def _use(
         self,
@@ -242,7 +314,12 @@ class Keeper:
         warning: Reason,
         channel: Channel,
     ) -> Answer:
-        self._tart.wait_until_running(vm.name, self.timing.answer_limit)
+        self._tart.wait_until_running(
+            vm.name, self.timing.answer_limit, vm.process
+        )
+        self._tart.wait_until_online(
+            vm.name, self.timing.network_limit, vm.process
+        )
         if isinstance(request, TestCopyRequest):
             channel.answer(Answer(Word.READY, warning))
             return self._probe_until_the_client_leaves(
@@ -278,34 +355,43 @@ class Keeper:
         if self._in_guest(vm, "rehearse-refusal").strip() != b"refused":
             raise RefusedError(Reason.START_CHECK_IS_OPEN)
 
+    def _reason_to_end(self, vm: RunningVm) -> Reason | None:
+        if vm.watch.reason:
+            return vm.watch.reason
+        if self._stopping.is_set():
+            return Reason.KEEPER_STOPPED
+        if vm.process.poll() is not None:
+            return Reason.VM_FAILED
+        if self._host.free_bytes(DISK) < _LEAST_FREE_WHILE_A_VM_RUNS:
+            return Reason.DISK_RAN_LOW
+        return None
+
     def _watch_the_job(
         self, runner: subprocess.Popen[bytes], vm: RunningVm, channel: Channel
     ) -> Answer:
-        deadline = time.monotonic() + self.timing.job_limit
+        deadline = self.clock() + self.timing.job_limit
         while True:
-            if vm.watch.reason:
-                return Answer(Word.ENDED, vm.watch.reason)
-            if vm.process.poll() is not None:
-                return Answer(Word.ENDED, Reason.VM_FAILED)
+            if reason := self._reason_to_end(vm):
+                return Answer(Word.ENDED, reason)
             if runner.poll() is not None:
                 failed = runner.returncode != 0
                 reason = Reason.VM_FAILED if failed else Reason.NONE
                 return Answer(Word.ENDED, reason)
             if channel.is_closed():
                 return Answer(Word.ENDED, Reason.CLIENT_LEFT)
-            if time.monotonic() > deadline:
+            if self.clock() > deadline:
                 return Answer(Word.ENDED, Reason.TOO_LONG)
             time.sleep(min(1, self.timing.look_every))
 
     def _probe_until_the_client_leaves(
         self, vm: RunningVm, channel: Channel, limit: float
     ) -> Answer:
-        deadline = time.monotonic() + limit
+        deadline = self.clock() + limit
         while True:
-            if time.monotonic() > deadline:
+            if self.clock() > deadline:
                 return Answer(Word.ENDED, Reason.TOO_LONG)
-            if vm.watch.reason:
-                return Answer(Word.ENDED, vm.watch.reason)
+            if reason := self._reason_to_end(vm):
+                return Answer(Word.ENDED, reason)
             if channel.is_closed():
                 return Answer(Word.ENDED, Reason.CLIENT_LEFT)
             if not channel.has_input(min(1, self.timing.look_every)):
@@ -343,7 +429,9 @@ class Keeper:
                 }
                 for vm in self._tart.vms()
             ],
-            "account": account_facts(self.layout, request.planted),
+            "account": account_facts(self.layout, request.planted)
+            if request.planted
+            else None,
             "sums": self._sums(image) if request.with_sums and image else None,
         }
 
@@ -396,7 +484,7 @@ def _can_write_in(folder: Path) -> bool:
     return True
 
 
-def _may_use_sudo() -> bool:
+def may_use_sudo() -> bool:
     return (
         subprocess.run(
             ["/usr/bin/sudo", "-n", "/usr/bin/true"],
@@ -408,24 +496,58 @@ def _may_use_sudo() -> bool:
     )
 
 
-def account_facts(layout: Layout, planted: str | None) -> dict[str, object]:
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+def _own_home() -> Path:
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def account_facts(
+    layout: Layout,
+    planted: str,
+    home: Path | None = None,
+    uses_sudo: Callable[[], bool] = may_use_sudo,
+) -> dict[str, bool]:
     return {
-        "reads the planted file": _can_read(planted) if planted else None,
+        "reads the planted file": _can_read(planted),
         "changes the program": any(
             _can_write_in(folder)
             for folder in (layout.root, layout.programs, layout.commit.parent)
         ),
-        "uses sudo": _may_use_sudo(),
+        "uses sudo": uses_sudo(),
         "writes to its volume": _can_write_in(layout.volume),
-        "has VMs in its home": (home / ".tart").exists(),
+        "has VMs in its home": ((home or _own_home()) / ".tart").exists(),
     }
+
+
+@contextmanager
+def _only_one_keeper(path: Path) -> Iterator[None]:
+    with path.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise TartError("another keeper runs already") from None
+        yield
 
 
 def serve(
     keeper: Keeper, address: Path, maintainer: int, stop: threading.Event
 ) -> None:
-    keeper.clean_up()
+    with _only_one_keeper(address.with_name("keeper.lock")):
+        keeper.clean_up()
+        served: list[threading.Thread] = []
+        try:
+            _listen(keeper, address, maintainer, stop, served)
+        finally:
+            address.unlink(missing_ok=True)
+            keeper.finish(served)
+
+
+def _listen(
+    keeper: Keeper,
+    address: Path,
+    maintainer: int,
+    stop: threading.Event,
+    served: list[threading.Thread],
+) -> None:
     fresh = address.with_name("new.sock")
     fresh.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as listener:
@@ -443,9 +565,10 @@ def serve(
             if peer_of(connection) != maintainer:
                 connection.close()
                 continue
-            threading.Thread(
+            thread = threading.Thread(
                 target=keeper.answer_one,
                 args=(Channel(connection),),
                 daemon=True,
-            ).start()
-    address.unlink(missing_ok=True)
+            )
+            thread.start()
+            served[:] = [one for one in served if one.is_alive()] + [thread]

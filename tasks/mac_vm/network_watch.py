@@ -19,6 +19,7 @@ class Timing:
     job_limit: float = 60 * 60
     configuration_limit: float = 60
     answer_limit: float = 180
+    network_limit: float = 60
 
 
 class RefusedError(Exception):
@@ -62,18 +63,27 @@ class NetworkWatch:
         unchanged = address == self.public_address
         return None if unchanged else Reason.NETWORK_CHANGED
 
+    def _look(self, *, at_the_address: bool) -> Reason | None:
+        try:
+            finding = self._finding()
+            if finding is None and at_the_address:
+                finding = self._finding_on_the_address()
+        except Exception:  # noqa: BLE001
+            return Reason.WATCH_FAILED
+        return finding
+
     def _watch(self) -> None:
         next_address = time.monotonic() + self.timing.public_address_every
         while not self._done.wait(self.timing.look_every):
-            self.reason = self._finding()
-            if not self.reason and time.monotonic() >= next_address:
-                self.reason = self._finding_on_the_address()
-                next_address = (
-                    time.monotonic() + self.timing.public_address_every
-                )
+            is_time = time.monotonic() >= next_address
+            self.reason = self._look(at_the_address=is_time)
             if self.reason:
                 self.stop_vm()
                 return
+            if is_time:
+                next_address = (
+                    time.monotonic() + self.timing.public_address_every
+                )
 
     @contextmanager
     def watching(self) -> Iterator[None]:

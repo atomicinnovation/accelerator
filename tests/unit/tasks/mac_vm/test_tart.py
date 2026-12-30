@@ -1,4 +1,5 @@
 import re
+import time
 
 import pytest
 
@@ -201,3 +202,33 @@ def test_the_answer_of_a_guest_is_cut(tart, stand_in):
         tart.wait_until_running("job-1")
         with pytest.raises(TartError, match="too long"):
             tart.execute("job-1", ["loud"])
+
+
+def test_a_list_that_fails_once_does_not_give_the_deletion_up(tart, stand_in):
+    stand_in.add("job-1")
+    stand_in.save(failing_lists=2)
+
+    tart.remove("job-1")
+
+    assert stand_in.vms == []
+
+
+def test_a_list_that_never_answers_is_no_deletion(tart, stand_in):
+    stand_in.add("job-1")
+    stand_in.save(fails=["list"])
+
+    with pytest.raises(TartError, match="cannot be deleted"):
+        tart.remove("job-1", tries=3)
+
+
+def test_a_vm_that_ended_is_not_waited_for(tart, stand_in):
+    stand_in.add("job-1")
+    stand_in.save(run_dies=1)
+
+    begun = time.monotonic()
+    with (
+        tart.started("job-1", NETWORK) as process,
+        pytest.raises(TartError, match="ended"),
+    ):
+        tart.wait_until_running("job-1", 60, process)
+    assert time.monotonic() - begun < 10
