@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-2ahkmx"
+id: "PP-1121"
+external_id: "PP-1121"
+aliases: ["draft-2ahkmx"]
 title: "Make slow Chromium cold starts visible in the design-automation integration lane"
 date: "2026-12-30T07:03:43+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-30T07:03:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-2ahkmx: Make slow Chromium cold starts visible in the design-automation integration lane
+# PP-1121: Make slow Chromium cold starts visible in the design-automation integration lane
 
 **Kind**: Task
 **Status**: Ready
