@@ -5,21 +5,21 @@ title: "Re-Test a Pull Request Before Merge When Another Item of the Run Changed
 date: "2026-12-30T06:47:42+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1103"]
 blocked_by: ["work-item:PP-1109"]
 relates_to: ["work-item:PP-1014", "work-item:PP-1035", "work-item:PP-1106"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-30T06:47:42+00:00"
+last_updated: "2026-12-30T06:53:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-n9nc8h: Re-Test a Pull Request Before Merge When Another Item of the Run Changed the Same Files
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
