@@ -876,7 +876,9 @@ def test_a_nextest_record_at_a_commit_deleting_the_whole_crate_is_accepted(
         ("a_test_with_no_binary", "it names no binary and test"),
         (
             "no-such-crate a::b",
-            "no-such-crate names no crate of the parent tree's cli/ workspace",
+            "no-such-crate names no crate of the parent tree's cli/ workspace, "
+            "so the recorded commit may be later than the one that renamed or "
+            "removed the crate",
         ),
     ],
 )

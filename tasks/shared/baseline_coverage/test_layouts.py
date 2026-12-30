@@ -281,7 +281,8 @@ class NextestModulePath:
             case NotInTheWorkspace(package=package):
                 return DoesNotFit(
                     f"{package} names no crate of the parent tree's "
-                    f"cli/ workspace"
+                    f"cli/ workspace, so the recorded commit may be later than "
+                    f"the one that renamed or removed the crate"
                 )
             case CrateDirectory(path=crate):
                 return _file_holding(
