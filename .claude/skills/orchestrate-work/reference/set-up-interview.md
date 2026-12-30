@@ -1,10 +1,9 @@
 # The set-up interview
 
-Terms are defined in `glossary.md`. Talk, do not prompt: for each topic
-give a sentence of context, the options with their trade-offs, your
-recommendation, and invite discussion. Group related topics into one
-message where the user can answer them together. Never use a
-discrete-option prompt tool.
+Terms are defined in `glossary.md`. Talk, do not prompt: put each topic by the
+glossary's decision protocol, as a decision about the run. Group related topics
+into one message where the user can answer them together; what they share about
+the run need be said only once in it.
 
 Before the first message, read what the project already says, so you ask
 only what it leaves open:
@@ -93,7 +92,7 @@ only what it leaves open:
 - Write each setting with `run_state.py set <run dir> settings/<name>
   <value> --as coordinator`; the script refuses a setting without
   `--as coordinator` and copies each one to the settings copy:
-  `scope`, `involvement` (`{"run": n, "items": {"<id>": n}}`),
+  `scope`, `involvement` (`{"run": n, "items": {"<key>": n}}`, by record key),
   `pr_review` (`true` or `false`), `merge_authority` (`true` or `false`),
   `merge_method` (`"merge"`, `"squash"` or `"rebase"`), `reporting`
   (`{"cadence": "<every tick | on change | HH:MM,...>", "quiet_hours":

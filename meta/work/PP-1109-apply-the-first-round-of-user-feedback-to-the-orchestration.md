@@ -90,9 +90,12 @@ the skills' owner gave four pieces of feedback:
   - `W1` and "New work found on the way": `/create-work-item`;
   - `W2` splits and the follow-up item of "Long external waits":
     `/refine-work-item`;
-  - `W3`'s agreed stress-test changes, `W4`'s review fixes and its `ready`
-    work-item status, the follow-up's `blocked` and `ready` work-item status,
-    and `W11`'s criterion ticks and `done` work-item status:
+  - `W3`'s agreed stress-test changes, to any part of the item:
+    `/stress-test-work-item`;
+  - `W4`'s review fixes: `/review-work-item`;
+  - `W4`'s `ready` work-item status, the follow-up's `blocked` and `ready`
+    work-item status, the move of a criterion from a split item to its
+    follow-up at `W2`, and `W11`'s criterion ticks and `done` work-item status:
     `/update-work-item`; `W14`'s `done` is the run item status, set through
     `run_state.py`, and `steps.md` says so;
   - `W1.1` (below) and `W13`: `/sync-work-items`.
@@ -103,8 +106,8 @@ the skills' owner gave four pieces of feedback:
   `run_state.py`; where both change, as for the follow-up, the instruction names
   both. The rule is added to the coordinator's "Rules for the whole run"
   (section 7 of `orchestrate-work/SKILL.md`) and to the rules every brief in
-  `orchestrate-work/reference/briefs.md` carries. Skills that only read an item
-  (list, review, stress-test) are not affected.
+  `orchestrate-work/reference/briefs.md` carries. Skills that only read an item,
+  such as `/list-work-items`, are not affected.
 - **Tracker key before anything is named after the item.** The rule applies to
   an item whose ID starts `draft-`, whatever its `status` field says; such IDs
   exist only when `work.id_pattern` is `{tracker}` and a tracker integration is
@@ -244,7 +247,8 @@ the skills' owner gave four pieces of feedback:
 
 ### Out of scope
 
-- Changing the core work-item skills themselves.
+- Changing the core work-item skills themselves. PP-1115 adds the abilities that
+  the mapping needs.
 - Changing `create-decision-journal`'s template.
 - The result-block format (PP-1090) and the involvement setting for the core
   skills (PP-1092).
@@ -256,14 +260,15 @@ These criteria are checked by reading the skills' documents and running the
 scripts' tests; PP-1103 checks the same rules in a live run.
 
 - [ ] Given the five skills' documents, when the instructions for `W1`, `W1.1`,
-  `W2` splits, the changes `W3` and `W4` apply, the follow-up item of "Long
-  external waits", "New work found on the way", `W11`, `W13` and `W14` are read,
+  `W2` splits and the criterion `W2` moves to a follow-up item, the changes `W3`
+  and `W4` apply and the status `W4` sets, the follow-up item of "Long external
+  waits", "New work found on the way", `W11`, `W13` and `W14` are read,
   then each names the skill the Requirements map it to, and the follow-up's
   `blocked` and `ready` instructions name both `run_state.py` and
   `/update-work-item`; and section 7 of `orchestrate-work/SKILL.md` and the
   rules every brief in `briefs.md` carries state that a file in `meta/work/` is
   never edited by hand.
-- [ ] Given the pipeline table in `steps.md`, the step plan in `scheduling.md`
+- [x] Given the pipeline table in `steps.md`, the step plan in `scheduling.md`
   and the coordinator's dispatch list, when they are read, then `W1.1 Sync
   draft` is a targeted `/sync-work-items` push of one item with a draft ID,
   dispatched to `/advance-work-item`; it comes immediately after `W1` for an
@@ -295,10 +300,10 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   or meets a conflict it cannot resolve is passed back with `needs-user`, as at
   `W13`; and an unreachable tracker returns `blocked` with a wait triggered by
   the tracker being reachable.
-- [ ] Given `land-pr`'s `L1 Raise`, when it is read, then it instructs that for
+- [x] Given `land-pr`'s `L1 Raise`, when it is read, then it instructs that for
   an item whose ID starts `draft-` no pull request is raised and `needs-user` is
   returned naming the item and the targeted sync it needs.
-- [ ] Given the glossary's "Decision protocol" and `briefs.md`, when they are
+- [x] Given the glossary's "Decision protocol" and `briefs.md`, when they are
   read, then each lists the summary of the decision's target, the context, the
   problem, the options with their trade-offs and the recommendation or
   recommendations, and invites any other helpful information; each states that
@@ -312,13 +317,13 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   `set-up-interview.md`, `land-pr`'s "Decisions" section, `advance-work-item`'s
   "Live mode" and "The questions file", and the glossary's "Questions file"
   entry each refer to the glossary entry and restate none of its elements.
-- [ ] Given the glossary's worked example of a target summary, when it is given,
+- [x] Given the glossary's worked example of a target summary, when it is given,
   with the rest of its decision and a summary of the run, to a fresh subagent
   that has not read the item, then it can say what the item is for, what depends
   on it and what it waits for, its current step, what led to the decision, and
   what the artefact it touches says, and can answer the decision, without
   opening any file.
-- [ ] Given "Resolving the scope" and "New work found on the way" in
+- [x] Given "Resolving the scope" and "New work found on the way" in
   `scheduling.md`, when they are read, then an item the user agrees to add joins
   the run's scope and graph, and a declined proposal is not added; given `W2`,
   then an item split off joins the run's scope and graph; and given "Long
@@ -326,7 +331,7 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   run is put to the user as a decision between waiting and deferring the
   follow-up item, and is never carried over silently; the parent item that
   delivers the change is still settled in the run, whichever the user chooses.
-- [ ] Given the hand-over template and `recovery-and-hand-over.md`, then the
+- [x] Given the hand-over template and `recovery-and-hand-over.md`, then the
   hand-over lists the items added during the run, each with its state and any
   deferral, and states that the session that takes over the run must finish
   them.
@@ -384,7 +389,11 @@ None.
 
 ## Dependencies
 
-- Blocked by: none. PP-1102 (the skills as a first version) is merged.
+- Blocked by: PP-1115, for the last phase only: the skills that change an item's
+  text, and the full search after it. PP-1115 lets `/update-work-item` tick and
+  move acceptance criteria and `/stress-test-work-item` change any part of an
+  item. The earlier phases do not wait for it. PP-1102 (the skills as a first
+  version) is merged.
 - Blocks: PP-1103 (the end-to-end trial), which checks these rules in a live
   run.
 - Coordinates with: PP-1098 (skill-script gating hook, merged) also edited the
@@ -457,4 +466,5 @@ None.
   `.claude/skills/advance-work-item/`, `.claude/skills/land-pr/`,
   `.claude/skills/report-progress/`, `.claude/skills/create-decision-journal/`
 - Work-item skills: `/create-work-item`, `/update-work-item`,
-  `/refine-work-item`, `/sync-work-items`
+  `/refine-work-item`, `/stress-test-work-item`, `/review-work-item`,
+  `/sync-work-items`

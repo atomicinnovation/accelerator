@@ -1406,6 +1406,12 @@
   update Linear refuses for one of them, such as `--assignee-id ""`, exits 34
   where it used to succeed.
 
+- **Research calls that run at once no longer join lines in their logs.**
+  `accelerator research fetch` wrote each line of a service's `requests.log`
+  and `contention.log` in two parts, so two calls could leave two entries on
+  one line and an empty line after them. Each entry now goes out in one
+  write. The spacing of requests was never affected.
+
 ### Security
 
 - **A retirement record or pending-push marker is checked before it is

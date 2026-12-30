@@ -12,13 +12,13 @@ crate.
 Each component has a `<component>:check` roll-up that folds that component's
 format + lint (+ type-check where applicable):
 
-| Component      | Roll-up              | Folds                                                                                      |
-|----------------|----------------------|--------------------------------------------------------------------------------------------|
-| Frontend       | `frontend:check`     | format + lint + types (Biome, tsc)                                                         |
-| Rust server    | `server:check`       | format + lint (rustfmt, clippy)                                                            |
-| Rust cli       | `cli:check`          | format + lint (rustfmt, workspace-wide clippy)                                             |
-| Python tooling | `build-system:check` | format + lint + types (ruff, pyrefly), plus workflow lint and the dispatch-coherence guard |
-| Shell          | `scripts:check`      | format + lint (shfmt, ShellCheck + bashisms)                                               |
+| Component      | Roll-up              | Folds                                                                                                           |
+|----------------|----------------------|-----------------------------------------------------------------------------------------------------------------|
+| Frontend       | `frontend:check`     | format + lint + types (Biome, tsc)                                                                              |
+| Rust server    | `server:check`       | format + lint (rustfmt, clippy)                                                                                 |
+| Rust cli       | `cli:check`          | format + lint (rustfmt, workspace-wide clippy)                                                                  |
+| Python tooling | `build-system:check` | format + lint + types (ruff, pyrefly), plus workflow lint, the dispatch-coherence guard and the `uv.lock` check |
+| Shell          | `scripts:check`      | format + lint (shfmt, ShellCheck + bashisms)                                                                    |
 
 `build-system` is the repo-root Python automation toolchain (this `tasks/`
 package + its tests) — unrelated to the `build:*` artifact namespace. Its task
@@ -362,6 +362,150 @@ distributed closure also changes the shipped attribution notice, so regenerate
 it with `mise run notices:update` (its `accepted` list in `cli/about.toml`
 mirrors this `allow` plus the `uluru` MPL-2.0 exception).
 
+### Python build-dependency pins
+
+The build tooling's Python dependencies are declared in the `build` and `dev`
+groups of `pyproject.toml` and locked in `uv.lock`. Five rules govern them.
+"Tested" in these rules means that the suite has run green against that
+version.
+
+1. **Two layers, one job each.** `mise.toml` and `uv.lock` decide exactly what
+   is installed. `pyproject.toml` states only the versions the code is known to
+   work with: the floor is a tested version, and the ceiling is where
+   compatibility stops being assumed. Versions between them are expected to
+   work, not claimed as tested.
+2. **Tested floor, next-breaking ceiling.** A requirement is
+   `>=<locked version>,<<next breaking release>`. The next breaking release is
+   the next major (`>=3.0.3,<4`), or the next minor for a `0.x` package
+   (`>=0.13.3,<0.14`). The floor is always the full locked version, because a
+   floor below anything tested is a false claim.
+3. **Exact pins only by exception.** `==` is for a package whose exact
+   behaviour is tested, such as byte-for-byte golden output or an audited lint
+   rule set, or whose exact version a security review requires. The comment
+   above the pin reads `# Exact pin: <check>: <reason>`, where `<check>` is the
+   test path, or the `mise` task ending in `:check` or starting with `test:`,
+   that would notice the version moving. Where a security review requires the
+   pin, the reason says where to find the review. No pin rests on a review
+   alone yet, and the test below refuses one, so the first must extend it.
+4. **CI refuses drift** between `pyproject.toml` and `uv.lock`.
+5. **Updates are deliberate and regular.** Each update is one pull request, run
+   against the full suite, and raises the floor to the version it locks. Moving
+   a declared package in `uv.lock` alone is therefore not a valid update. An
+   update may merge on green CI if it changes only the `dev` group and stays
+   inside the range declared before it. Read its `uv.lock` diff even so: once
+   merged, it also runs on `main`, in jobs whose caches the release jobs
+   restore. Every other update needs a person to review it:
+   - any update to the `build` group, security updates included, because the
+     unattended `prerelease` job and the `release` job install that group, and
+     they hold the release signing key and the releaser token and may push and
+     attest;
+   - one that crosses a ceiling or moves an exact pin;
+   - one that moves only the lock, as an update to a transitive package does.
+
+**To add or update a dependency:**
+
+1. Edit its requirement in `pyproject.toml`, with the version you want as the
+   floor. A package goes in `build` if a task imports or runs it, and in `dev`
+   if only the tests and checks need it. Declare it in one group only.
+2. Run `uv lock --upgrade-package '<name>==<version>'` with that same version.
+   A plain `uv lock` picks the newest version in the range, which may be above
+   the floor.
+3. Run `mise run deps:install:python`, then `mise run`.
+4. Commit `pyproject.toml` and `uv.lock` together.
+
+After any other edit to a requirement, or to remove one, a plain `uv lock` is
+enough: it keeps every locked version that still satisfies its requirement.
+
+**Enforcement:** `lint:uv-lock:check` holds rule 4. It runs `uv lock --check`,
+which fails when `uv.lock` no longer matches `pyproject.toml`. It is part of
+`build-system:check`, which CI's `check-build-system` job runs on every pull
+request. Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the
+workflows passes `--frozen`, so no task or test can re-lock a drifted tree
+before the check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them,
+and the commands in the `.claude/` documents, to that. One typed by hand without
+`--frozen` is outside that guard and may rewrite `uv.lock`. `tests/integration/tasks/test_uv_lock_drift.py` proves the
+check against real `uv`. It resolves again, so it needs the package index
+unless `uv` has it cached.
+
+`tests/unit/tasks/test_python_dependency_pins.py` holds rules 2 and 3: every
+requirement has the locked version as its floor and the next breaking release
+as its ceiling, or is an exact pin whose comment names an existing check. The
+`# Exact pin:` comments in `pyproject.toml` list the current exact pins and
+their reasons. The same test refuses a package declared in both groups or
+outside them under `[project]`, a pre-release in `uv.lock` and a change to
+`[tool.uv]`.
+
+`tests/unit/tasks/test_dependabot_config.py` holds the settings that rule 5
+relies on in `.github/dependabot.yml`. Which updates may merge rests on review.
+
+**How updates arrive:** Dependabot looks for new versions every weekday and
+proposes one package at a time, raising its floor and relocking. It waits until
+a release is seven days old, so that a bad or malicious one has time to be
+found. The relock can also move transitive packages, which may be newer than
+that. Check the `upload-time` in `uv.lock` of every package that moved, and wait
+if one is less than seven days old, unless the update fixes a vulnerability.
+
+Only one version update is open at a time. Nothing further is proposed until a
+maintainer merges or closes it, and Dependabot reports the limit as an error
+meanwhile. Security updates are bound by neither the wait nor that limit.
+
+Expect a backlog at first. When Dependabot was set up, 14 of the 20 declared
+packages had an update waiting, and eight of those crossed a ceiling or moved an
+exact pin. Packages come in no fixed order, and at most one a weekday when each
+is merged the same day, so clearing the backlog takes about three weeks or more.
+To go faster, update a package by hand with the steps above.
+
+A person merges every update. Rule 5 lets an in-range `dev` update merge on
+green CI alone, but nothing does that yet.
+
+**Before merging an update** to a package below, or to one it depends on, run
+the check that pull-request CI leaves out:
+
+1. Read the `uv.lock` diff first. The next steps run the new release on your
+   machine, with your own credentials in reach.
+2. Check out the update's branch.
+3. Run `mise run deps:install:python`. The commands below do not install
+   Python packages, so without this step they test the old version and can pass.
+4. Run every command in the package's row.
+
+| Package                     | Commands                                                                  |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs`                                  |
+| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`, `mise run build:server:cross-compile` |
+
+**When an update fails its checks**, fix it on its branch and merge it by hand:
+
+- `lint:uv-lock:check` fails when the pinned `uv` would lock something
+  different. Dependabot relocks with its own, newer `uv`. Run `uv lock`. A
+  different `revision` at the top of `uv.lock` is not a failure: Dependabot
+  writes 5, the pinned `uv` writes 3, and the check accepts either.
+- `test_python_dependency_pins.py` fails when a security update moves a
+  declared package in `uv.lock` alone. Raise its floor in `pyproject.toml` to
+  the locked version, then run `uv lock`.
+- The same test fails when a `0.x` package reaches 1.x, because Dependabot keeps
+  the precision of the old ceiling and writes one such as `<1.1`. Change the
+  ceiling to `<2`, then run `uv lock`.
+
+**When nobody can fix a version update soon**, close it, because it holds the
+only slot. Dependabot then moves on to another package, and proposes this one
+again at its next release.
+
+**To back out an update**, revert it, and in the same pull request add an
+`ignore` entry to `.github/dependabot.yml` that names the package and the bad
+version. Without it, Dependabot may propose the same version again. Remove the
+entry once a fixed release exists.
+
+```yaml
+    ignore:
+      - dependency-name: <name>
+        versions: ["<bad version>"]
+```
+
+**Accepted risk:** two pull requests merged against the same `main`, such as an
+update and a person's change, or a version update and a security update, can
+land a combination that no CI run checked. If that leaves the lock drifted, run
+`uv lock` on the tip of `main` and raise a pull request with the result.
+
 ### Contract-suite filtering
 
 Any crate's `tests/contract.rs` is excluded from the default test run —
@@ -587,10 +731,29 @@ the drop is understood.
 
 ### The test-loopback release guard
 
-`build:cli:cross-compile` refuses to stage a binary carrying a
-`*_TEST_LOOPBACK_MARKER`. Each seamed binary takes that marker, and the
-`compile_error!` that refuses `test-loopback` in a release build, from
-`declare!` in `cli/test-loopback-seam`, not from its own `main.rs`.
+`build:cli:cross-compile` and `build:server:cross-compile` both refuse to
+stage a binary carrying a `*_TEST_LOOPBACK_MARKER`, and give its staged file
+name in the error. Each prints one flushed line for each binary that passes:
+
+```text
+test-loopback scan: accelerator-visualiser-darwin-arm64 (aarch64-apple-darwin) carries no marker
+```
+
+Each seamed binary takes that marker, and the `compile_error!` that refuses
+`test-loopback` in a release build, from `declare!` in
+`cli/test-loopback-seam`, not from its own `main.rs`.
+
+Together the two tasks scan every unarchived binary a release attaches, and
+the `accelerator-verify` shims they build. Those shims are not attached: the
+plugin ships the copies in `bin/`, which `build:vendor-verify-shims` refreshes
+from the staged ones on demand. The debug archives are not scanned separately,
+because each wraps a staged server that was. The third-party `driver` and
+`browser` archives are not scanned. They are pinned by digest.
+
+The server is scanned in its own task because the CLI workspace build compiles
+it again, into the same path, after the shipped copy is staged. It has no
+`test-loopback` feature, but the scan would catch a marker if it ever took the
+seam.
 
 `test:integration:release-guard` proves the scan on
 `cli/test-loopback-canary`, a never-shipped binary whose whole graph is the
@@ -1566,6 +1729,17 @@ a change to the runner image, and when a comparison reports it
 (`recalibration_needed`). Recalibrating is a deliberate commit of the
 file's entry with its ledger entry.
 
+`ubuntu` is the exception: it cannot be recalibrated until PP-1076 lands,
+because no task of the job now separates its runners well enough to group
+them. When a comparison reports `recalibration_needed` for `ubuntu`, keep
+the committed classes and push no calibration experiment. Its likely result
+is one group observed, which `--write` would save in place of the two
+committed classes. Avoid a change to its runner label or probe, which would
+leave it with no usable classes. The reason is recorded in
+`meta/measurements/PP-1014-experiment-ledger.md` under "Classifying measure
+searches", in its `ubuntu grouping tasks against speed-calibration-ubuntu-2`
+entry.
+
 ##### Baseline inventory
 
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
@@ -1793,7 +1967,7 @@ test. To refresh the fixture, rewrite the copies, then regenerate the
 expected files from them, in that order:
 
 ```bash
-uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
+uv run --frozen python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
 mise run measure:baseline-inventory -- \
   --copies tests/unit/tasks/fixtures/baseline-inventory/copies \
   --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json \
@@ -3225,13 +3399,22 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    `dist/release/<name>-<platform>`, which equals `subbinary_asset_path(token,
    platform)` **only** because of that prefix; a bare token stages
    `dist/release/<token>-<platform>` and signing then fails on a missing
-   `accelerator-<token>-<platform>`. It also gives you `_assert_magic_bytes`
-   and, for musl, `_assert_static_elf`, and `build:cli:cross-compile` is already
-   called from `prerelease_prepare` and `release_prepare` (`tasks/release.py`).
+   `accelerator-<token>-<platform>`. It also gives you `_assert_magic_bytes`,
+   for musl `_assert_static_elf`, and the test-loopback scan, through
+   `_stage_release_binary`. `build:cli:cross-compile` is already called from
+   `prerelease_prepare` and `release_prepare` (`tasks/release.py`).
    **No action when** you take that route — no new task and no `mise.toml` leaf
    are needed. A crate that cannot ride that loop needs its own staging task
-   wired into **both** prepare tasks *and* a `mise.toml` leaf, and owes
-   `_assert_static_elf` explicitly for musl. **[release]**
+   wired into **both** prepare tasks *and* a `mise.toml` leaf. That task must
+   stage through `_stage_release_binary`, which scans the binary, and owes
+   `_assert_static_elf` explicitly for musl. Run the task in
+   `test_every_attached_binary_is_scanned`
+   (`tests/unit/tasks/test_build.py`) too, or that test reports the binary as
+   unscanned on the pull request. The usual cause of that failure is an
+   `accelerator-<token>` missing from `_CLI_RELEASE_BINARIES`. The test does not
+   see the rest of a separate task's wiring: one left out of a prepare task
+   surfaces only in the release job, and nothing catches a missing
+   `_assert_static_elf`. **[PR]**
 9. **Update** all three `attest-build-provenance` blocks in
    `.github/workflows/main.yml`, identically, **only when** the release
    publishes an artefact that no existing `subject-path` glob matches — today, a
@@ -3277,9 +3460,10 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
     forbids. **[PR]**
 
 Points 1, 2, 3, 4, 7 and 8 must land in the **same change**. The release path
-resolves them together, and only the 1↔7 pair is caught before the release job —
-by the dispatch guard, which runs from `tasks/manifest.py` on every release
-*and* as `lint:dispatch-coherence:check` in `build-system:check`.
+resolves them together, and only two pairs are caught before the release job:
+1↔7 by the dispatch guard, which runs from `tasks/manifest.py` on every release
+*and* as `lint:dispatch-coherence:check` in `build-system:check`, and 1↔8 by
+`test_every_attached_binary_is_scanned`, in `test:unit:tasks`.
 
 The Cargo **package** is `accelerator-<token>`; where a domain crate already
 owns `cli/<token>/`, the binary crate lives elsewhere with a
@@ -3375,12 +3559,14 @@ owes seven things. `cli/tracker/` is the worked example.
 
   One class of diff is **not** a first-party change: a snapshot names the
   third-party types a crate exposes, so a dependency bump moves it on its own.
-  Two crates make this live. `document` renders `serde_core::ser::Serialize`,
+  Three crates make this live. `document` renders `serde_core::ser::Serialize`,
   serde's internal split crate, so a serde bump that renames that path reddens
   the pin with no first-party edit behind it. `adf` takes and returns
   `serde_json::Value` by design — it is a JSON codec, and `JiraClient` already
   holds the document as a `Value` — so a `serde_json` bump can move its pin the
-  same way.
+  same way. `http-client` hands out reqwest's own builders, because its callers
+  configure them; reqwest is pinned exactly, so only a deliberate bump moves
+  that pin.
   (`__H` in the `corpus` and `tracker` snapshots is *not* an instance: it comes
   from std's `Hash` derive, which no dependency bump touches.)
 
@@ -3439,6 +3625,7 @@ locally with the mapped command:
 
 | CI job (`.github/workflows/main.yml`) | Local command                                                                                                                                                                        |
 |---------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `check-build-system`                  | `mise run build-system:check` (+ `scripts:check`)                                                                                                                                    |
 | `check-cli`                           | `mise run cli:check`                                                                                                                                                                 |
 | `check-supply-chain`                  | `mise run deny:check`                                                                                                                                                                |
 | `check-architecture`                  | `mise run pup:check` (+ `test:integration:pup`, `public-api:check`)                                                                                                                  |

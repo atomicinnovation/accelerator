@@ -1,0 +1,161 @@
+---
+type: "plan-review"
+id: "2026-12-30-PP-1124-correct-the-build-cost-script-s-prices-and-line-splitting-review-1"
+title: "Plan Review: Build Cost Script Prices and Line Splitting Implementation Plan"
+date: "2026-12-30T08:08:02+00:00"
+author: "Toby Clemson"
+producer: "review-plan"
+status: "complete"
+target: "plan:2026-12-30-PP-1124-correct-the-build-cost-script-s-prices-and-line-splitting"
+reviewer: "Toby Clemson"
+verdict: "COMMENT"
+lenses: ["correctness", "test-coverage", "code-quality", "documentation"]
+review_number: 1
+review_pass: 2
+tags: []
+last_updated: "2026-12-30T08:08:49+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+## Plan Review: Build Cost Script Prices and Line Splitting Implementation Plan
+
+**Verdict:** REVISE
+
+The plan is proportionate and its logic is sound: the correctness lens
+recalculated every new figure in the step 5 tables and found them right. Three
+major findings reach the threshold for revision. Each is a small gap in a test
+or in the order of the work, not a fault in the approach.
+
+### Cross-Cutting Themes
+
+- **Recalculating after a price change** (flagged by: code quality,
+  documentation, test coverage) — the tests will demand it, but the plan
+  explained neither the method nor which derived fields to correct.
+- **Invisible separators in the test snippet** (flagged by: correctness, code
+  quality, test coverage) — two of the three were raw characters that look like
+  spaces.
+- **"Three to six times"** (flagged by: correctness, documentation) — true of
+  whole builds, not of Sonnet passes.
+
+### Findings
+
+#### Major
+
+- 🟡 **Test Coverage**: No test pins which transcript key feeds which cache
+  lifetime
+  **Location**: Phase 1, Section 2
+  Swapping the two keys in `turn_of` could pass the whole suite while mispricing
+  every cache write.
+- 🟡 **Code Quality**: The price check runs after decks are assembled and the
+  sample is written
+  **Location**: Phase 1, Section 4
+  A refused comparison could still overwrite sample files.
+- 🟡 **Code Quality, Documentation**: Every price change needs a recalculation
+  that the plan does not explain
+  **Location**: Phase 1, Sections 5 and 6
+  The script that does it is not committed, so the next person has only a failing
+  test.
+
+#### Minor
+
+- 🔵 **Test Coverage, Correctness**: Several derived figures have no agreement
+  test, and `passDollars.below` is missing from the table
+  **Location**: Phase 1, Section 5
+- 🔵 **Correctness, Code Quality, Test Coverage**: The test's separators are
+  invisible literal characters
+  **Location**: Phase 1, Section 1
+- 🔵 **Correctness, Documentation**: "Three to six times" is not true of Sonnet
+  figures
+  **Location**: Phase 1, Section 6
+- 🔵 **Documentation**: The check for unmarked old figures misses several of them
+  **Location**: Phase 1, Success Criteria
+- 🔵 **Code Quality**: Five unlabelled numbers per price are easy to transpose
+  **Location**: Phase 1, Section 2
+- 🔵 **Code Quality**: The cache lifetime error does not say which message is at
+  fault
+  **Location**: Phase 1, Section 2
+- 🔵 **Test Coverage**: The help-text test can depend on terminal width
+  **Location**: Phase 1, Section 3
+
+#### Suggestions
+
+- 🔵 **Test Coverage**: Use all of Claude Code's saved figures as an independent
+  check, not one
+  **Location**: Testing Strategy
+- 🔵 **Documentation**: The `compare_passes.py` docstring does not mention the new
+  refusal
+  **Location**: Phase 1, Section 4
+
+### Strengths
+
+- ✅ Exact IDs remove a silent mispricing path, and an unknown model fails with a
+  message that says where to add its price.
+- ✅ One check covers both a missing cache lifetime and lifetimes that do not add
+  up.
+- ✅ The long-prompt boundary for Haiku 5.5 is tested on both sides.
+- ✅ Estimates that cannot be recalculated are marked, not replaced by invented
+  figures.
+
+### Recommended Changes
+
+1. **Pin the transcript keys in a `turns_in` test** (addresses: the first major)
+2. **Check the price dates before any other work** (addresses: the second major)
+3. **Explain the recalculation in the README, and test every derived figure**
+   (addresses: the third major, and the first minor)
+4. **Apply the minor corrections and suggestions above**
+
+## Per-Lens Results
+
+### Correctness
+
+**Summary**: Logically sound. Every new figure in step 5, and the main README
+figures, agree with the saved token counts. Three minor findings, listed above.
+
+### Test Coverage
+
+**Summary**: Strong and proportionate, with one material gap: which transcript
+key feeds which lifetime. One major finding, two minor and two suggestions,
+listed above.
+
+### Code Quality
+
+**Summary**: A proportionate repair without new layers. Two major findings and
+three minor, listed above.
+
+### Documentation
+
+**Summary**: Every place in the skill that quotes an old figure is covered. Three
+minor findings and one suggestion, listed above.
+
+---
+*Review generated by /accelerator:review-plan*
+
+## Re-Review (Pass 2) — 2026-12-30T08:08:49+00:00
+
+**Verdict:** COMMENT
+
+This pass ran the two lenses that had major findings, test coverage and code
+quality.
+
+### Previously Identified Issues
+
+- ✅ **Test Coverage**: all five findings — Resolved
+- ✅ **Code Quality**: all five findings — Resolved
+- ✅ **Correctness, Documentation**: all findings applied in the plan; these two
+  lenses were not run again
+
+### New Issues Introduced
+
+- 🟡 **Code Quality**: The check against Claude Code's figures cannot survive a
+  price change — fixed after this pass. The README says that the first such
+  change retires the test, and the refused run's tokens are now saved, so its
+  cost can be recalculated.
+- 🔵 **Code Quality**: The README says the tests name sentences that they do not
+  check — fixed after this pass. It lists the four text fields to correct by
+  hand.
+
+### Assessment
+
+One major finding is below the threshold of three, and it is fixed. The plan is
+ready for implementation.

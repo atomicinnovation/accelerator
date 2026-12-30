@@ -7,7 +7,7 @@ Bash call under the allow rule `Bash(./probe *)`, in a scratch project whose
 matching. A row's payload `touch`es a marker, so the marker shows whether
 anything beyond the probe ran.
 
-    uv run python -m tasks.probe.claude_permissions \\
+    uv run --frozen python -m tasks.probe.claude_permissions \\
         --claude "$(command -v claude)" --config-dir ~/.claude-probe
 
 prints a diff against the fixture's column for that release, or the whole new

@@ -11,6 +11,7 @@ dependencies = [
  "config-adapters",
  "exacl",
  "flate2",
+ "http-client",
  "http-test-support",
  "kernel",
  "lease",
@@ -2516,6 +2517,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-client"
+version = "1.24.0-pre.154"
+dependencies = [
+ "http-test-support",
+ "libc",
+ "reqwest",
+ "rustls",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "webpki-root-certs",
+]
+
+[[package]]
 name = "http-range-header"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2978,6 +2993,7 @@ dependencies = [
  "adf",
  "config",
  "config-adapters",
+ "http-client",
  "http-test-support",
  "rand 0.9.5",
  "remote-projection",
@@ -3259,6 +3275,7 @@ dependencies = [
  "config",
  "config-adapters",
  "graphql-test-support",
+ "http-client",
  "http-test-support",
  "markdown",
  "remote-projection",
@@ -4224,6 +4241,7 @@ dependencies = [
  "corpus-adapters",
  "hickory-resolver",
  "html5gum",
+ "http-client",
  "http-test-support",
  "icu_normalizer",
  "icu_properties",
@@ -4677,6 +4695,7 @@ version = "1.24.0-pre.154"
 dependencies = [
  "config",
  "config-adapters",
+ "http-client",
  "http-test-support",
  "remote-projection",
  "reqwest",

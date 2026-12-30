@@ -47,8 +47,14 @@ test-group = "real-time"
 # A call into the system's DNS daemon can wait where nothing in the test's
 # process can interrupt it, so nextest ends a test that hangs there.
 [[profile.default.overrides]]
-filter = 'binary(=system_dns)'
+filter = 'binary(=system_dns) | binary(=http_client)'
 slow-timeout = { period = "30s", terminate-after = 2 }
+
+# http-client's own unit tests measure real waits for that daemon. None is
+# retried: a retry would let a lookup that sometimes hangs pass as flaky.
+[[profile.default.overrides]]
+filter = 'binary(=http_client)'
+test-group = "real-time"
 
 [test-groups.real-time]
 max-threads = 2

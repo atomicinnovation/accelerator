@@ -118,6 +118,7 @@ ns_lint.add_collection(Collection.from_module(lint.crate_dependencies))
 ns_lint.add_collection(Collection.from_module(lint.corpus_identity))
 ns_lint.add_collection(Collection.from_module(lint.git_tokens))
 ns_lint.add_collection(Collection.from_module(lint.skill_cli_refs))
+ns_lint.add_collection(Collection.from_module(lint.uv_lock))
 ns.add_collection(ns_lint)
 
 ns_types = Collection("types")

@@ -9,6 +9,10 @@
     "until": "2026-11-23T21:57:20Z"
    },
    "workspace": ".accelerator/tmp/explore-pr-258",
+   "prices": {
+    "readOn": "2026-12-30",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+   },
    "agents": [
     {
      "name": "main session",
@@ -21,8 +25,10 @@
      "input": 104,
      "cacheRead": 9588003,
      "cacheWrite": 447867,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 447867,
      "output": 86922,
-     "dollars": 29.30022075,
+     "dollars": 12.561184599999999,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -37,8 +43,10 @@
      "input": 78,
      "cacheRead": 5613970,
      "cacheWrite": 212465,
+     "cacheWriteFiveMinutes": 212465,
+     "cacheWriteOneHour": 0,
      "output": 52218,
-     "dollars": 16.32219375,
+     "dollars": 5.336788,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -53,10 +61,12 @@
      "input": 128,
      "cacheRead": 12673898,
      "cacheWrite": 645772,
+     "cacheWriteFiveMinutes": 645772,
+     "cacheWriteOneHour": 0,
      "output": 156407,
-     "dollars": 42.851517,
+     "dollars": 15.2498036,
      "changedLines": 4919,
-     "dollarsPerThousandLines": 8.711428542386665
+     "dollarsPerThousandLines": 3.1001836958731452
     },
     {
      "name": "Reading pass B: engine and DOI",
@@ -69,10 +79,12 @@
      "input": 110,
      "cacheRead": 11822032,
      "cacheWrite": 375899,
+     "cacheWriteFiveMinutes": 375899,
+     "cacheWriteOneHour": 0,
      "output": 123421,
-     "dollars": 34.03937925,
+     "dollars": 11.0611164,
      "changedLines": 6065,
-     "dollarsPerThousandLines": 5.612428565539983
+     "dollarsPerThousandLines": 1.8237619785655397
     },
     {
      "name": "Reading pass C: contact and profile",
@@ -85,10 +97,12 @@
      "input": 118,
      "cacheRead": 10165679,
      "cacheWrite": 297595,
+     "cacheWriteFiveMinutes": 297595,
+     "cacheWriteOneHour": 0,
      "output": 111772,
-     "dollars": 29.21309475,
+     "dollars": 9.480909800000001,
      "changedLines": 8019,
-     "dollarsPerThousandLines": 3.642984754956977
+     "dollarsPerThousandLines": 1.1823057488464896
     }
    ],
    "roles": {
@@ -101,8 +115,10 @@
      "input": 104,
      "cacheRead": 9588003,
      "cacheWrite": 447867,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 447867,
      "output": 86922,
-     "dollars": 29.30022075,
+     "dollars": 12.561184599999999,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -115,8 +131,10 @@
      "input": 78,
      "cacheRead": 5613970,
      "cacheWrite": 212465,
+     "cacheWriteFiveMinutes": 212465,
+     "cacheWriteOneHour": 0,
      "output": 52218,
-     "dollars": 16.32219375,
+     "dollars": 5.336788,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -129,10 +147,12 @@
      "input": 356,
      "cacheRead": 34661609,
      "cacheWrite": 1319266,
+     "cacheWriteFiveMinutes": 1319266,
+     "cacheWriteOneHour": 0,
      "output": 391600,
-     "dollars": 106.103991,
+     "dollars": 35.7918298,
      "changedLines": 19003,
-     "dollarsPerThousandLines": 5.583538967531442
+     "dollarsPerThousandLines": 1.883483123717308
     }
    },
    "total": {
@@ -144,10 +164,12 @@
     "input": 538,
     "cacheRead": 49863582,
     "cacheWrite": 1979598,
+    "cacheWriteFiveMinutes": 1531731,
+    "cacheWriteOneHour": 447867,
     "output": 530740,
-    "dollars": 151.7264055,
+    "dollars": 53.6898024,
     "changedLines": 19003,
-    "dollarsPerThousandLines": 7.98433960427301
+    "dollarsPerThousandLines": 2.825332968478661
    }
   },
   "250-1": {
@@ -159,6 +181,10 @@
     "until": "2026-11-20T00:44:24Z"
    },
    "workspace": ".accelerator/tmp/explore-pr-250",
+   "prices": {
+    "readOn": "2026-12-30",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+   },
    "agents": [
     {
      "name": "main session",
@@ -171,8 +197,10 @@
      "input": 110,
      "cacheRead": 28083148,
      "cacheWrite": 177088,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 177088,
      "output": 68389,
-     "dollars": 50.575947,
+     "dollars": 8.401553600000002,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -187,8 +215,10 @@
      "input": 112,
      "cacheRead": 7933696,
      "cacheWrite": 197540,
+     "cacheWriteFiveMinutes": 197540,
+     "cacheWriteOneHour": 0,
      "output": 62976,
-     "dollars": 20.329299,
+     "dollars": 3.8344072000000002,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -203,10 +233,12 @@
      "input": 150,
      "cacheRead": 14654204,
      "cacheWrite": 338800,
+     "cacheWriteFiveMinutes": 338800,
+     "cacheWriteOneHour": 0,
      "output": 131411,
-     "dollars": 38.191881,
+     "dollars": 7.2536608000000005,
      "changedLines": 2328,
-     "dollarsPerThousandLines": 16.405447164948455
+     "dollarsPerThousandLines": 3.1158336769759454
     },
     {
      "name": "Reading pass B: guard, templates, prompts",
@@ -219,10 +251,12 @@
      "input": 208,
      "cacheRead": 23420559,
      "cacheWrite": 383396,
+     "cacheWriteFiveMinutes": 383396,
+     "cacheWriteOneHour": 0,
      "output": 149803,
-     "dollars": 53.5578585,
+     "dollars": 9.597983800000002,
      "changedLines": 2100,
-     "dollarsPerThousandLines": 25.503742142857142
+     "dollarsPerThousandLines": 4.570468476190476
     }
    ],
    "roles": {
@@ -235,8 +269,10 @@
      "input": 110,
      "cacheRead": 28083148,
      "cacheWrite": 177088,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 177088,
      "output": 68389,
-     "dollars": 50.575947,
+     "dollars": 8.401553600000002,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -249,8 +285,10 @@
      "input": 112,
      "cacheRead": 7933696,
      "cacheWrite": 197540,
+     "cacheWriteFiveMinutes": 197540,
+     "cacheWriteOneHour": 0,
      "output": 62976,
-     "dollars": 20.329299,
+     "dollars": 3.8344072000000002,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -263,10 +301,12 @@
      "input": 358,
      "cacheRead": 38074763,
      "cacheWrite": 722196,
+     "cacheWriteFiveMinutes": 722196,
+     "cacheWriteOneHour": 0,
      "output": 281214,
-     "dollars": 91.7497395,
+     "dollars": 16.8516446,
      "changedLines": 4428,
-     "dollarsPerThousandLines": 20.720356707317073
+     "dollarsPerThousandLines": 3.8057011291779586
     }
    },
    "total": {
@@ -278,10 +318,12 @@
     "input": 580,
     "cacheRead": 74091607,
     "cacheWrite": 1096824,
+    "cacheWriteFiveMinutes": 919736,
+    "cacheWriteOneHour": 177088,
     "output": 412579,
-    "dollars": 162.6549855,
+    "dollars": 29.087605400000005,
     "changedLines": 8491,
-    "dollarsPerThousandLines": 19.156163643858203
+    "dollarsPerThousandLines": 3.4256984336356147
    }
   },
   "250-2": {
@@ -293,6 +335,10 @@
     "until": null
    },
    "workspace": ".accelerator/tmp/explore-pr-250",
+   "prices": {
+    "readOn": "2026-12-30",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+   },
    "agents": [
     {
      "name": "main session",
@@ -305,8 +351,10 @@
      "input": 138,
      "cacheRead": 14498537,
      "cacheWrite": 329073,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 329073,
      "output": 88651,
-     "dollars": 34.56881925,
+     "dollars": 11.7120194,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -321,8 +369,10 @@
      "input": 56,
      "cacheRead": 3993870,
      "cacheWrite": 214158,
+     "cacheWriteFiveMinutes": 214158,
+     "cacheWriteOneHour": 0,
      "output": 54886,
-     "dollars": 14.1235575,
+     "dollars": 5.136242,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -337,10 +387,12 @@
      "input": 96,
      "cacheRead": 9444289,
      "cacheWrite": 363417,
+     "cacheWriteFiveMinutes": 363417,
+     "cacheWriteOneHour": 0,
      "output": 133654,
-     "dollars": 31.00599225,
+     "dollars": 10.869955800000001,
      "changedLines": 2328,
-     "dollarsPerThousandLines": 13.318725193298969
+     "dollarsPerThousandLines": 4.669225000000001
     },
     {
      "name": "Reading pass B: guard and templates",
@@ -353,10 +405,12 @@
      "input": 108,
      "cacheRead": 11000195,
      "cacheWrite": 315199,
+     "cacheWriteFiveMinutes": 315199,
+     "cacheWriteOneHour": 0,
      "output": 103701,
-     "dollars": 30.18946875,
+     "dollars": 9.500933,
      "changedLines": 2100,
-     "dollarsPerThousandLines": 14.3759375
+     "dollarsPerThousandLines": 4.52425380952381
     },
     {
      "name": "Reading pass C: spawn contract and docs",
@@ -369,8 +423,10 @@
      "input": 136,
      "cacheRead": 14674875,
      "cacheWrite": 613077,
+     "cacheWriteFiveMinutes": 613077,
+     "cacheWriteOneHour": 0,
      "output": 141127,
-     "dollars": 44.09407125,
+     "dollars": 14.711913,
      "changedLines": null,
      "dollarsPerThousandLines": null
     }
@@ -385,8 +441,10 @@
      "input": 138,
      "cacheRead": 14498537,
      "cacheWrite": 329073,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 329073,
      "output": 88651,
-     "dollars": 34.56881925,
+     "dollars": 11.7120194,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -399,8 +457,10 @@
      "input": 56,
      "cacheRead": 3993870,
      "cacheWrite": 214158,
+     "cacheWriteFiveMinutes": 214158,
+     "cacheWriteOneHour": 0,
      "output": 54886,
-     "dollars": 14.1235575,
+     "dollars": 5.136242,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -413,10 +473,12 @@
      "input": 340,
      "cacheRead": 35119359,
      "cacheWrite": 1291693,
+     "cacheWriteFiveMinutes": 1291693,
+     "cacheWriteOneHour": 0,
      "output": 378482,
-     "dollars": 105.28953225,
+     "dollars": 35.0828018,
      "changedLines": 4428,
-     "dollarsPerThousandLines": 13.820113143631435
+     "dollarsPerThousandLines": 4.600471725383922
     }
    },
    "total": {
@@ -428,10 +490,12 @@
     "input": 534,
     "cacheRead": 53611766,
     "cacheWrite": 1834924,
+    "cacheWriteFiveMinutes": 1505851,
+    "cacheWriteOneHour": 329073,
     "output": 522019,
-    "dollars": 153.981909,
+    "dollars": 51.931063200000004,
     "changedLines": 8491,
-    "dollarsPerThousandLines": 18.134720174302203
+    "dollarsPerThousandLines": 6.116012625132494
    }
   },
   "264-2": {
@@ -443,6 +507,10 @@
     "until": null
    },
    "workspace": null,
+   "prices": {
+    "readOn": "2026-12-30",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+   },
    "agents": [
     {
      "name": "main session",
@@ -455,8 +523,10 @@
      "input": 118,
      "cacheRead": 10962195,
      "cacheWrite": 399816,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 399816,
      "output": 85144,
-     "dollars": 30.3274125,
+     "dollars": 11.996199,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -471,8 +541,10 @@
      "input": 62,
      "cacheRead": 3767279,
      "cacheWrite": 186864,
+     "cacheWriteFiveMinutes": 186864,
+     "cacheWriteOneHour": 0,
      "output": 44690,
-     "dollars": 12.507298500000001,
+     "dollars": 4.4101918,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -487,8 +559,10 @@
      "input": 106,
      "cacheRead": 9818835,
      "cacheWrite": 314144,
+     "cacheWriteFiveMinutes": 314144,
+     "cacheWriteOneHour": 0,
      "output": 118743,
-     "dollars": 29.5257675,
+     "dollars": 9.855775,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -503,8 +577,10 @@
      "input": 106,
      "cacheRead": 8791599,
      "cacheWrite": 285681,
+     "cacheWriteFiveMinutes": 285681,
+     "cacheWriteOneHour": 0,
      "output": 94675,
-     "dollars": 25.64613225,
+     "dollars": 8.4029778,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -519,8 +595,10 @@
      "input": 82,
      "cacheRead": 7113405,
      "cacheWrite": 290060,
+     "cacheWriteFiveMinutes": 290060,
+     "cacheWriteOneHour": 0,
      "output": 88405,
-     "dollars": 22.7403375,
+     "dollars": 7.860137,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -535,8 +613,10 @@
      "input": 126,
      "cacheRead": 13274856,
      "cacheWrite": 371475,
+     "cacheWriteFiveMinutes": 371475,
+     "cacheWriteOneHour": 0,
      "output": 108679,
-     "dollars": 35.03025525,
+     "dollars": 10.7178892,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -551,8 +631,10 @@
      "input": 130,
      "cacheRead": 11889018,
      "cacheWrite": 320237,
+     "cacheWriteFiveMinutes": 320237,
+     "cacheWriteOneHour": 0,
      "output": 104941,
-     "dollars": 31.71049575,
+     "dollars": 9.7788536,
      "changedLines": null,
      "dollarsPerThousandLines": null
     }
@@ -567,8 +649,10 @@
      "input": 118,
      "cacheRead": 10962195,
      "cacheWrite": 399816,
+     "cacheWriteFiveMinutes": 0,
+     "cacheWriteOneHour": 399816,
      "output": 85144,
-     "dollars": 30.3274125,
+     "dollars": 11.996199,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -581,8 +665,10 @@
      "input": 62,
      "cacheRead": 3767279,
      "cacheWrite": 186864,
+     "cacheWriteFiveMinutes": 186864,
+     "cacheWriteOneHour": 0,
      "output": 44690,
-     "dollars": 12.507298500000001,
+     "dollars": 4.4101918,
      "changedLines": null,
      "dollarsPerThousandLines": null
     },
@@ -595,8 +681,10 @@
      "input": 550,
      "cacheRead": 50887713,
      "cacheWrite": 1581597,
+     "cacheWriteFiveMinutes": 1581597,
+     "cacheWriteOneHour": 0,
      "output": 515443,
-     "dollars": 144.65298825,
+     "dollars": 46.6156326,
      "changedLines": null,
      "dollarsPerThousandLines": null
     }
@@ -610,8 +698,10 @@
     "input": 730,
     "cacheRead": 65617187,
     "cacheWrite": 2168277,
+    "cacheWriteFiveMinutes": 1768461,
+    "cacheWriteOneHour": 399816,
     "output": 645277,
-    "dollars": 187.48769925,
+    "dollars": 63.0220234,
     "changedLines": null,
     "dollarsPerThousandLines": null
    }

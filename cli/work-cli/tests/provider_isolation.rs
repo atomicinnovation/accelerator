@@ -29,6 +29,7 @@ const PERMITTED_HTTP_CRATES: &[&str] = &[
     "shortcut-client",
     "research-adapters",
     "launcher",
+    "http-client",
     "visualiser/server",
     "http-test-support",
 ];
@@ -100,6 +101,13 @@ fn is_code_line(line: &str) -> bool {
     !trimmed.starts_with("//")
 }
 
+fn named_http_client(line: &str) -> Option<&'static str> {
+    ["reqwest", "http_client"].into_iter().find(|client| {
+        line.contains(&format!("use {client}"))
+            || line.contains(&format!("{client}::"))
+    })
+}
+
 /// The enforcing scan: returns one message per structural violation.
 fn violations(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
@@ -133,10 +141,11 @@ fn violations(root: &Path) -> Vec<String> {
             let at = |rule: &str| {
                 format!("{key}: {} ({}:{})", rule, file.display(), number + 1)
             };
-            if !permitted
-                && (line.contains("use reqwest") || line.contains("reqwest::"))
+            if let Some(client) = named_http_client(line).filter(|_| !permitted)
             {
-                found.push(at("reqwest transport outside a provider crate"));
+                found.push(at(&format!(
+                    "{client} transport outside a provider crate"
+                )));
             }
             if line.contains("danger_accept_invalid_certs")
                 || line.contains("danger_accept_invalid_hostnames")
@@ -272,6 +281,33 @@ fn a_planted_reqwest_import_outside_a_provider_crate_is_caught(
             .iter()
             .any(|message| message.contains("reqwest transport")),
         "the planted reqwest import must be caught: {found:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_planted_http_client_import_outside_a_provider_crate_is_caught(
+) -> Result<(), TestError> {
+    let tree = tempfile::Builder::new()
+        .prefix("provider-isolation-http-client-")
+        .tempdir()?;
+    let crate_dir = tree.path().join("rogue-crate");
+    std::fs::create_dir_all(crate_dir.join("src"))?;
+    std::fs::write(crate_dir.join("Cargo.toml"), "[package]\nname = \"x\"\n")?;
+    std::fs::write(
+        crate_dir.join("src/lib.rs"),
+        "use http_client::blocking::Client;\n\
+         fn build() {\n    let _ = http_client::Client::builder();\n}\n",
+    )?;
+
+    let found = violations(tree.path());
+    assert_eq!(
+        found
+            .iter()
+            .filter(|message| message.contains("http_client transport"))
+            .count(),
+        2,
+        "the planted http_client uses must be caught: {found:?}"
     );
     Ok(())
 }

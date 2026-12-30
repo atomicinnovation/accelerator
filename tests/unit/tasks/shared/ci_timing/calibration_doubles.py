@@ -28,6 +28,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
 SLUG = "speed-calibration-ubuntu-1"
 UBUNTU_LABEL = "ubuntu-latest"
 PROBE_STEP = "Probe the runner's speed"
+STAND_IN_TASK = "build:stand-in"
 
 
 def rust_cache(*, warm: bool) -> RustCache:
@@ -60,6 +61,7 @@ def repetition_job(
     arm: str = "baseline",
     *,
     release_guard: float | None = 900.0,
+    stand_in: float | None = None,
     all_core: float = 1.0,
     spread: float = 0.0,
     speed: Reading[RunnerSpeed] | None = None,
@@ -80,9 +82,14 @@ def repetition_job(
         os=os,
         cpus=cpus,
         conclusion=conclusion,
-        tasks=()
-        if release_guard is None
-        else (task_record(SPEED_GROUPING_TASK, seconds=release_guard),),
+        tasks=[
+            task_record(name, seconds=seconds)
+            for name, seconds in (
+                (SPEED_GROUPING_TASK, release_guard),
+                (STAND_IN_TASK, stand_in),
+            )
+            if seconds is not None
+        ],
         steps=(
             StepRecord(
                 name=PROBE_STEP,
@@ -142,3 +149,31 @@ def draw(
             if len(jobs) % 2 == 0:
                 number += 1
     return jobs
+
+
+def oppositely_ordered_draw(
+    *, fast_all_core: float = 1.0, slow_all_core: float = 1.5
+) -> list[JobRecord]:
+    """Ten repetitions fast by the stand-in, then ten slow by it.
+
+    Release-guard's figures order the same repetitions the other way.
+    """
+    return [
+        repetition_job(
+            number,
+            release_guard=1000.0,
+            stand_in=100.0,
+            all_core=fast_all_core,
+            spread=0.1,
+        )
+        for number in range(1, 11)
+    ] + [
+        repetition_job(
+            number,
+            release_guard=800.0,
+            stand_in=200.0,
+            all_core=slow_all_core,
+            spread=0.1,
+        )
+        for number in range(11, 21)
+    ]

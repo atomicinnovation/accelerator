@@ -4,7 +4,7 @@ from enum import StrEnum, unique
 from fractions import Fraction
 from itertools import pairwise
 from math import ceil
-from typing import Final
+from typing import Final, override
 
 from tasks.shared.ci_log_contract import PINNED_CHECKSUM, ProbePart
 from tasks.shared.ci_timing.calibration_file import (
@@ -50,14 +50,14 @@ _MACOS = frozenset({OperatingSystem.MACOS, OperatingSystem.MACOS_INTEL})
 ONE_GROUP_CLASSIFYING_PART: Final = ProbePart.ALL_CORE
 
 
-@unique
-class GroupingFigureMissing(StrEnum):
-    NO_GROUPING_FIGURE = (
-        f"the job reports no Finished in figure for {SPEED_GROUPING_TASK}"
-    )
+@dataclass(frozen=True, slots=True)
+class GroupingFigureMissing:
+    grouping_task: str
 
+    @override
+    def __str__(self) -> str:
+        return f"the job reports no Finished in figure for {self.grouping_task}"
 
-NO_GROUPING_FIGURE: Final = GroupingFigureMissing.NO_GROUPING_FIGURE
 
 type UnusableReason = (
     NotReportedReason | ProbeDidNotMeasure | GroupingFigureMissing
@@ -134,6 +134,7 @@ type ConsideredRepetition = UsableRepetition | UnusableRepetition
 
 @dataclass(frozen=True, slots=True)
 class CalibrationRepetitions:
+    grouping_task: str
     considered: tuple[ConsideredRepetition, ...]
     did_not_run: tuple[RepetitionThatDidNotRun, ...]
     left_out: tuple[LeftOutRepetition, ...]
@@ -149,11 +150,11 @@ def _coldness(cache: Reading[RustCache]) -> Coldness | None:
     return None
 
 
-def _grouping_seconds(job: JobRecord) -> Fraction | None:
+def _grouping_seconds(job: JobRecord, grouping_task: str) -> Fraction | None:
     if not isinstance(job.tasks, Reported):
         return None
     for task in job.tasks.value:
-        if task.name == SPEED_GROUPING_TASK and isinstance(
+        if task.name == grouping_task and isinstance(
             task.finished_in_seconds, Reported
         ):
             return exactly(task.finished_in_seconds.value)
@@ -185,9 +186,9 @@ def _readings(speed: RunnerSpeed) -> tuple[PartReading, ...]:
 
 
 def _considered(
-    run: str, job: JobRecord, repetition: int, arm: Arm
+    run: str, job: JobRecord, repetition: int, arm: Arm, grouping_task: str
 ) -> ConsideredRepetition:
-    grouping = _grouping_seconds(job)
+    grouping = _grouping_seconds(job, grouping_task)
     if isinstance(job.runner_speed, Reported) and grouping is not None:
         return UsableRepetition(
             run=run,
@@ -209,7 +210,7 @@ def _considered(
         case Reported():
             pass
     if grouping is None:
-        reasons.append(NO_GROUPING_FIGURE)
+        reasons.append(GroupingFigureMissing(grouping_task))
     return UnusableRepetition(run, job.name, repetition, arm, tuple(reasons))
 
 
@@ -237,7 +238,7 @@ def _require_a_repetition_to_consider(
 
 
 def calibration_repetitions(
-    records: Sequence[CiRunRecord], stratum: Stratum
+    records: Sequence[CiRunRecord], stratum: Stratum, grouping_task: str
 ) -> CalibrationRepetitions:
     considered: list[ConsideredRepetition] = []
     did_not_run: list[RepetitionThatDidNotRun] = []
@@ -259,8 +260,11 @@ def calibration_repetitions(
                     LeftOutRepetition(run, job.name, number, arm, reason)
                 )
             else:
-                considered.append(_considered(run, job, number, arm))
+                considered.append(
+                    _considered(run, job, number, arm, grouping_task)
+                )
     repetitions = CalibrationRepetitions(
+        grouping_task=grouping_task,
         considered=tuple(
             sorted(
                 considered,
@@ -408,6 +412,7 @@ def _classes(
 
 @dataclass(frozen=True, slots=True)
 class CalibrationSelection:
+    grouping_task: str
     considered: tuple[ConsideredRepetition, ...]
     ignored: tuple[ConsideredRepetition, ...]
     did_not_run: tuple[RepetitionThatDidNotRun, ...]
@@ -499,6 +504,7 @@ type CalibrationResult = (
 
 def _selection(repetitions: CalibrationRepetitions) -> CalibrationSelection:
     selection = CalibrationSelection(
+        grouping_task=repetitions.grouping_task,
         considered=repetitions.considered[:MAXIMUM_CALIBRATION_REPETITIONS],
         ignored=repetitions.considered[MAXIMUM_CALIBRATION_REPETITIONS:],
         did_not_run=repetitions.did_not_run,
@@ -636,7 +642,7 @@ def entry_of(
         classifying_part=result.classifying_part,
         why_this_part=result.why,
         guard_band_seconds=result.guard_band,
-        grouping_task=SPEED_GROUPING_TASK,
+        grouping_task=result.selection.grouping_task,
         experiment=experiment,
         runs=_runs_of(result.selection),
         classes=tuple(

@@ -5,7 +5,7 @@ title: "Redesign Release-Guard as a Test-Loopback Canary Implementation Plan"
 date: "2026-12-26T19:30:21+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1022"
 parent: "work-item:PP-1022"
 derived_from: ["codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-29T15:00:00+00:00"
+last_updated: "2026-12-30T10:53:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2484,7 +2484,7 @@ first run.
         and build unit and integration tests pass; bare `mise run` exits
         0 (684 s; `test:unit:tasks` 13012 passed, 1 skipped); PP-1022
         pushed to Linear after its prediction figure was corrected.
-- [ ] Step 5: the follow-through after merge.
+- [x] Step 5: the follow-through after merge.
       - Prerelease 1 of 3 (2026-12-28): PR #358 merged as `d66ee540`;
         `main` run 52295065038, attempt 3, job 161770384775 "Create
         prerelease" succeeded, cutting `v1.24.0-pre.146`. Its log shows
@@ -2548,7 +2548,8 @@ first run.
         release's 48 attached binaries carries the marker. The scan is
         silent and covers the staged CLI binaries, not every attached
         asset, so the criterion waits on the user's acceptance of the
-        manual download search standing in for its log evidence.
+        manual download search standing in for its log evidence. The
+        user accepted it on 2026-12-28 (D42).
       - The named post-change run per OS (2026-12-28): the merge's
         `main` run 52295065038 passes the lane's 13 tests on ubuntu
         (job 161727773824) and macOS (job 161739139097); no experiment
@@ -2563,7 +2564,8 @@ first run.
         Corrected on 2026-12-29 (UTC), from PP-1095's research: 16
         CI-change commits dropped 304 of them, 3 ordinary commits
         dropped 7, and 1, a `test:unit:frontend` name, is a misread in
-        the CI log.
+        the CI log. Both are settled: the 8 renames by D40, and the 312
+        by PP-1095, with `Coverage: holds` on 2026-12-29 (below).
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
@@ -2580,10 +2582,16 @@ first run.
         own slowdown of the existing rust-cache rule tests, and the
         user declined its revert (D46). Recorded in
         `release-guard-canary-ubuntu`'s notes in the ledger.
-      - Open: `measure:check-coverage`, waiting on PP-1095; the
-        merge-to-prerelease comparison, which needs 8 qualifying `main`
-        runs after the merge that each cut a prerelease, and only 3
-        have so far.
+      - `measure:check-coverage` (2026-12-29, again 2026-12-30), over
+        the same three runs once PP-1095 landed: `Coverage: holds`.
+      - The merge-to-prerelease comparison (2026-12-30), over 8 `main`
+        runs each side, judged by working time (D50). Against the 6 runs
+        after PR #335 the median rose from 3383 s to 3538.5 s, 155.5 s,
+        over the 42 s limit: a shortfall. The "Create prerelease" job's
+        median fell by 88 s and the macOS unit job's rose by 154 s. How
+        much of the rise is unexplained is not quantified. The user
+        declined the revert (D51).
+        Recorded in `release-guard-canary-ubuntu`'s notes in the ledger.
       - The two readings that waited on the user (2026-12-29): four
         flagged macOS tasks the regression analysis does not cover are
         noise (D48), and #358's own 284 added tests fall under its
@@ -3250,4 +3258,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: #358's own 284 new tests, about 21 s per run in ubuntu's fast class and 30 s on macOS in `test:unit:tasks`, are a cost of this change, like the slower existing rust-cache rule tests (D46). Decision 2b covers both effects, and the revert stays declined because of the net saving.
 - **Cost**: the unit job keeps both effects until PP-1106, "Parse each task module once in the rust-cache rule analysis", speeds them up.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `the user decided that #358's own 284 added tests`
+- **Pinned by**: none: a ledger record
+
+### D50: Judge the merge-to-prerelease comparison by working time, like for like
+
+- **Decided in**: plan (the user's decision of 2026-12-30, option A)
+- **Status**: active
+- **Alternatives**: the elapsed time from the push, queue and re-runs included; the timing record's critical path, which on a re-run counts only that attempt's jobs; the full 8 runs before the merge
+- **Why**: PP-1046 and the epic's targets count execution time without queue or lock wait, and working time counts a re-run whole. `v1.24.0-pre.138` and `-pre.139` were built with the thin LTO that PR #335 removed, so only the 6 runs after it are like for like.
+- **Cost**: the before side has 6 runs, not 8. On all 8 the median falls by 390.5 s; on the 6 it rises by 155.5 s, over the 42 s limit.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Post-merge, the merge-to-prerelease comparison (2026-12-30, UTC)`
+- **Pinned by**: none: a ledger record
+
+### D51: Record the merge-to-prerelease rise as a shortfall and keep the change
+
+- **Decided in**: plan (the user's decision of 2026-12-30, option A)
+- **Status**: active
+- **Alternatives**: revert the change; extend the comparison
+- **Why**: a revert would lose a larger saving on every pull request. The "Create prerelease" job, where the change adds its work, fell by 88 s. The macOS unit job's median rose by 154 s. One known cost there, about 97 s, is put down to the shortfall of D46 and D49, whose revert was already declined; it comes from the pull-request comparison and was not measured again in these runs.
+- **Cost**: the 155.5 s rise stays, and how much of it is unexplained is not quantified. The user chose this on 2026-12-30 when told that about 57 s was not explained. The review of PR #386 then showed that this figure does not hold: it took the 97 s off a median over 8 runs, 2 of which already carry PP-1106's fix. Over the 6 runs without the fix the macOS unit job rose by 277.5 s; the 2 with it took 1335 s and 1255 s, against 1334.5 s before. Those samples are too small to put a figure on the rest.
+- **User confirmation**: 2026-12-30: the user kept option A on the corrected figures: PP-1022 closes with the corrected record, a shortfall, revert declined. The user had been told that the 57 s figure was wrong; that the unexplained part has no reliable number and can be larger; that working time over the 6 later runs without PP-1106's fix is 3706.5 s; and that the 2 with it took 3145 s and 3269 s, too few to prove anything.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `So the unexplained part of the rise is **not quantified**`
 - **Pinned by**: none: a ledger record

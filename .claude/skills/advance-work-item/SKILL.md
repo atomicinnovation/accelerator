@@ -1,13 +1,13 @@
 ---
 name: advance-work-item
 description: Run exactly one next step of the work-item pipeline for one item
-  in an orchestration run — create, refine, stress-test, review, research,
-  plan, implement one phase, validate, close criteria, sync or clean up —
-  deciding or passing back each question by the brief's delegation policy,
-  writing the full output to the run directory, updating the item's state,
-  and ending with the result block. Use when dispatched by orchestrate-work
-  as a fresh subagent with a step brief; not for interactive use.
-argument-hint: "[run directory] [item id] [step] | live [brief path]"
+  in an orchestration run — create, sync a draft, refine, stress-test, review,
+  research, plan, implement one phase, validate, close criteria, sync or clean
+  up — deciding or passing back each question by the brief's delegation policy,
+  writing the full output to the run directory, updating the item's state, and
+  ending with the result block. Use when dispatched by orchestrate-work as a
+  fresh subagent with a step brief; not for interactive use.
+argument-hint: "[run directory] [record key] [step] | live [brief path]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -48,8 +48,11 @@ accelerator:web-search-researcher.
 **Glossary**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/reference/glossary.md`
 
 **IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{now}`, `{run dir}`,
-`{item}` or `{step}` appears below, substitute the resolved value. Take
-every time from `{now}`; never guess it.
+`{item}`, `{work item}` or `{step}` appears below, substitute the resolved
+value. `{item}` is the item's record key, never its work-item ID: it names the
+record and the run directory's paths. `{work item}` is the item's current
+work-item ID: it names the item everywhere else. Take every time from `{now}`;
+never guess it.
 
 You run **one** step for **one** item, then stop. The coordinator that
 dispatched you holds no detail: everything you learn goes to files, and you
@@ -59,22 +62,25 @@ are defined in the glossary; read it if a term is unclear.
 
 ## Inputs
 
-Your brief gives: the run directory, the item, the step, the item
-workspace, the default branch, the authority block (involvement level,
+Your brief gives: the run directory, the item's record key and work-item ID,
+the step, the item workspace, the path of the item file when it is not on the
+default branch, the default branch, the authority block (involvement level,
 delegation policy, checkpoint, review-findings rule, hard limits, questions
 and answers file paths), the attribution rule and the local files to copy.
-If any is missing, return `outcome: failed` with `needs-user:` naming it.
+If one the step needs is missing, return `outcome: failed` with `needs-user:`
+naming it. An older brief has no work-item ID: use the record's `work_item`, or
+the record key when it has none.
 
-**Live mode.** Invoked as `/advance-work-item live <brief path>`, you run
-in a session the user talks to directly (a level-4 stress test or plan
-design). Read the brief from that file. Questions the delegation policy
-passes back go to the user in person, by the decision protocol (context,
-options with trade-offs, a recommendation, an invitation to discuss), one
-at a time where the skill asks one at a time; there is no questions file.
-Everything else is as below. Write the result block to the brief's result
-file as well as ending with it, and clear the item's `paused_for` with
-`{run-state} unset`. If the user stops before the step ends, write the step
-report as far as it got, leave the item `paused`, and say how to resume.
+**Live mode.** Invoked as `/advance-work-item live <brief path>`, you run in a
+session the user talks to directly (a level-4 stress test or plan design). Read
+the brief from that file. Questions the delegation policy passes back go to the
+user in person, by the glossary's decision protocol, one at a time where the
+skill asks one at a time; there is no questions file. Everything else is as
+below. Write the result block to the brief's result file as well as ending with
+it. Write that file before your last act ("Record the result"), and set the
+item's `paused_for` to `null` in the same write as `next` and `status`. If the
+user stops before the step ends, write the step report as far as it got, leave
+the item `paused`, and say how to resume.
 
 ## Process
 
@@ -96,18 +102,43 @@ workspace. If the brief says "create it":
 
 - Create an isolated workspace from the latest default branch — fetch
   first — using the session's detected VCS (a worktree, or a VCS
-  workspace), beside the main checkout, named for the item.
+  workspace), beside the main checkout, named after the record key as the
+  glossary's "Item workspace" says.
+- When the item has a draft ID or no ID yet, name no branch: use a detached
+  worktree, or an unnamed change.
 - Copy the local files the brief lists, keeping their permissions.
 - Record it: `{run-state} set {run dir} items/{item}/workspace '"<path>"'`.
 
+When the brief names an item file and the item has a confirmed ID, the item's
+first step copies that file, unchanged, to the work items directory in the item
+workspace, and commits it as the item's first commit. `W1.1` does this for a
+draft.
+
 Honour any workspace boundary the session reports: never commit or push
 against the parent repository.
+
+When the item's `stacked_on` names a merged base (read that item's record
+with `{run-state} get`), move the item off it before the step's own work,
+unless the item itself has merged (`W13`, `W14`):
+
+1. Rebase the item's branch, its own commits only, onto the latest default
+   branch. An item workspace just created from that branch needs no rebase.
+2. If the branch was pushed before, push it by name. If the item has a pull
+   request, retarget it to the default branch with the host's CLI.
+3. Only then unset `items/{item}/stacked_on` with `{run-state} unset`.
+
+Leave `next` as it is. Pass back a conflict you cannot resolve with
+certainty.
+
+When the record has `added: true`, the item's work-item status is `blocked` and
+the step is any but `W1` or `W1.1`, the item's long wait has ended: first set
+that status to `ready` with `/update-work-item`, and commit it.
 
 ### 3. Run the step
 
 Follow `{skill dir}/reference/steps.md` for what the step does, which
 skill it runs and when it is done. Invoke the skill through the Skill tool
-with the item and the documents it needs, and run it as written: it starts
+with `{work item}` and the documents it needs, and run it as written: it starts
 its own agents (reviewers, locators, analysers, researchers) from this
 subagent, with the agent names above. The skills are written for a
 user at the keyboard; there is none. Wherever a skill would ask the user —
@@ -156,28 +187,42 @@ At level 5 the policy is empty: every question passes back.
 ### 5. The questions file
 
 Path: from the brief (`{run dir}/items/{item}/questions/{step}.md`). Append
-a round from `{skill dir}/templates/questions.md`: for each question, its
-class, a few sentences of context with paths, the options with trade-offs,
-and your recommendation. Never ask what evidence answers. Set
+a round from `{skill dir}/templates/questions.md`. Each question follows the
+glossary's decision protocol, which the brief repeats, and fills in every field
+of the template. Never ask what evidence answers. Set
 `{run-state} set {run dir} items/{item}/needs_user '"<one sentence>"'` and
-`items/{item}/questions '"<path>"'`.
+`items/{item}/questions '"<path>"'`. When you return `needs-user`, set the
+item's `status` to `needs-user` after both.
 
 When resumed, read the answers file
 (`{run dir}/items/{item}/questions/{step}-answers.md`), then clear
 `items/{item}/needs_user` with `{run-state} unset`.
 
+**A checkpoint.** When the authority block calls for a checkpoint after this
+step and the step is done, write the go-ahead to the questions file as one more
+question, of class `checkpoint`, and set the same two fields. It is the user's
+under every delegation policy. The step's outcome stays `done`, and the result
+block's `needs-user:` line names the question.
+
 ### 6. Record the result
 
 1. Write the step report to `{run dir}/items/{item}/steps/{step}.md` from
    `{skill dir}/templates/step-report.md`. Every detail goes here.
-2. Update the item, one field at a time, with `{run-state} set`:
-   `next` (the following step from the item's `steps`, or `null`),
-   `status` (`ready`, `needs-user`, `blocked` or `failed`; `done` only at
-   `W14`), `blockers` (a list) when blocked, `pr` and `checks` when known.
+2. Validate any document you wrote with `accelerator corpus frontmatter
+   validate --file <path>`; fix what it reports.
 3. Append one narrative event: `{run-state} event {run dir} {item} "{step}
    <done|blocked|needs-user|failed>: <what, in under ten words>"`.
-4. Validate any document you wrote with `accelerator corpus frontmatter
-   validate --file <path>`; fix what it reports.
+4. As your last act, update the item with `{run-state} set`: the next step may
+   be dispatched from then on. Write `next` and `status` last and in one
+   write (`set {run dir} items/{item}/next <step> items/{item}/status
+   <status>`), so that an interruption never leaves the next step without its
+   checkpoint:
+   `next` (the step that follows in the item's `steps`, or `null`, unless
+   `steps.md` names another; leave it when this step must run again),
+   `status`, the run item status (`ready`, `needs-user`, `blocked` or `failed`;
+   `paused`, in place of `ready` or `blocked`, for a finished step with a
+   checkpoint; `done` only at `W14`), `blockers` (a list) when blocked, `pr`
+   and `checks` when known.
 
 ### 7. Return the result block
 
@@ -194,6 +239,10 @@ next: <the next step or none>
 ## Rules
 
 - One step. Never start the next step, even when it looks small.
+- Create, change, refine, split, sync or close a work item only through the
+  accelerator work-item skills. Never edit a work item's file by hand, except
+  where `{skill dir}/reference/steps.md` names an exception. To copy or move the
+  file of a split-off item unchanged is not an edit.
 - Never take an action on the hard-limits list; never push to the default
   branch; push only the item's own branch, by name; never force-push a
   shared branch.
@@ -202,6 +251,13 @@ next: <the next step or none>
 - Never write the decision journal: record decisions and assumptions in
   the step report; the coordinator journals them through the journal PR.
 - A problem outside the item goes in the step report under "Problems
-  outside this item", not into the item's changes.
+  outside this item", not into the item's changes. The coordinator never reads
+  that report. So when the problem needs an item of its own, also propose the
+  item (title, kind, purpose, dependencies) as a `scope` question in the
+  questions file, in live mode too. Name it in the result block's `needs-user:`
+  line, and record it with `{run-state} set {run dir}
+  items/{item}/proposals/{step} '"<questions file>"'`. Set this field only,
+  never `needs_user`, which a later step would overwrite. The step's outcome and
+  the item's status do not change.
 
 !`accelerator config instructions advance-work-item --fail-safe`

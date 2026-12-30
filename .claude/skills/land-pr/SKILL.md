@@ -7,7 +7,7 @@ description: Prepare one work item's pull request for merge in an
   review, and record the watch that merges it — or bring a raised pull
   request up to date with its base, or repair one whose checks or merge
   failed. Use when dispatched by orchestrate-work with a landing brief.
-argument-hint: "[prepare | update | repair] [run directory] [item id]"
+argument-hint: "[prepare | update | repair] [run directory] [record key]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -46,7 +46,8 @@ accelerator:web-search-researcher.
 
 **IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{now}`, `{run dir}`,
 `{item}` or `{prs directory}` appears below, substitute the resolved
-value. Take every time from `{now}`.
+value. `{item}` is the item's record key, never its work-item ID. Take every
+time from `{now}`.
 
 You run one landing stage for one item, in its item workspace, then end
 with the result block. The skills you run (`/explore-pr`, `/review-pr`,
@@ -91,27 +92,46 @@ Your brief carries the authority block. Wherever a skill you run would ask
 the user, apply its delegation policy: decide the classes it lets you
 decide and record each as an assumption in the step report; write the
 others to the questions file from
-`{skill dir}/../advance-work-item/templates/questions.md` and return
-`needs-user`. Never use a discrete-option prompt tool. Never approve a pull
-request, release or deploy.
+`{skill dir}/../advance-work-item/templates/questions.md`, by the glossary's
+decision protocol. Never use a discrete-option prompt tool. Never approve a
+pull request, release or deploy.
+
+Before you return `needs-user`, record the question with `{run-state} set`:
+`items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
+'"<path>"'`, and last `items/{item}/status` `needs-user`. Leave `next` as it
+is. When resumed, read the answers file, then clear `items/{item}/needs_user`
+with `{run-state} unset`. A draft refused at `L1` is no question for the user:
+change nothing on the record for it.
 
 ## Stage: prepare (L1–L5)
 
-1. **L1 Raise.** Invoke `/raise-pr` for the item, from the item workspace.
-   For a stacked item, the base is the branch it stacks on. Record the
-   number: `{run-state} set {run dir} items/{item}/pr <n>`.
+First, when the item's `stacked_on` names a merged base (read both records
+with `{run-state} get`), move the item off it as steps 1 to 4 of "Stage:
+update" say, leaving out what needs a pull request while there is none.
+`next` does not change.
+
+1. **L1 Raise.** Read the item's record with `{run-state} get {run dir}
+   items/{item}`. Its work-item ID is its `work_item`, or the record key when it
+   has none. If the ID starts `draft-`, raise no pull request. Return
+   `needs-user`, naming the item and the sync it needs: `/sync-work-items
+   --target <draft ID>`. Otherwise invoke `/raise-pr` with the work-item ID,
+   from the item workspace. For a stacked item, the base is the branch it
+   stacks on. Record the number:
+   `{run-state} set {run dir} items/{item}/pr <n>`.
 2. **L2 Describe.** `/raise-pr` describes the pull request through
    `/describe-pr`; confirm the description exists at
    `{prs directory}/<n>-description.md` and was posted.
 3. **L3 Review deck**, only when the brief says PR review was chosen.
-   Invoke `/explore-pr <n>` and answer its shape questions yourself:
+   Choose the depth from the change's size and risk, judged from its
+   description and the lines added per file: `quick` for a small, mechanical
+   change (renames, configuration, a narrow fix); `deep` for a large,
+   cross-cutting or risky change (security, data, concurrency, a new public
+   interface, many components); `standard` otherwise. Invoke
+   `/explore-pr <n> --depth <chosen depth>`. Say in the step report which you
+   chose and why, and the deck's depth when a recorded one stood instead.
+   Answer its other shape questions yourself:
    - **Goal**: a merge decision.
-   - **Depth**: choose from the depths the skill offers. The lightest for a
-     small, mechanical change (renames, configuration, a narrow fix); the
-     deepest for a large, cross-cutting or risky change (security, data,
-     concurrency, a new public interface, many components); the middle
-     depth otherwise. Say in the step report which you chose and why.
-   - **Views**: those the skill recommends for the chosen depth.
+   - **Views**: those the skill recommends for the deck's depth.
    - **Delivery**: a hosted page when the session can publish one,
      otherwise a standalone file.
    Record the link: `{run-state} set {run dir} items/{item}/deck '"<url
@@ -125,9 +145,8 @@ request, release or deploy.
    After each change, push the branch and run `/describe-pr <n>` again.
 6. **L6 Record the watch options** (below):
    `{run-state} set {run dir} items/{item}/watch '<options>'`. Set
-   `next` to `L7` and `status` to `ready` (or `paused` when the brief's
-   checkpoint calls for the user's approval before the watch). `L7`, the
-   watch itself, is the coordinator's.
+   `next` to `L7` and `status` as "The approval" says. `L7`, the watch itself,
+   is the coordinator's.
 
 ## Stage: update
 
@@ -135,17 +154,20 @@ The base moved: the pull request is behind it, conflicts with it, or the
 branch it stacks on has merged.
 
 1. Fetch, then rebase the item's branch onto the latest base (the default
-   branch once a stacked base has merged; retarget the pull request to it
-   with the host's CLI).
-2. Resolve conflicts. A machine-managed JSON state file that both sides
-   changed is merged with
+   branch once a stacked base has merged).
+2. Resolve conflicts. Before you resolve one in the item's own code or
+   documents, unset `items/{item}/approved` ("The approval"). A machine-managed
+   JSON state file that both sides changed is merged with
    `{skill dir}/scripts/merge_state_file.py <base> <ours> <theirs> --into
    <path>`, taking the three versions from the VCS. A conflict it names, and
    any conflict in code or documents you cannot resolve with certainty, is
    passed back.
-3. Run the project's checks as CLAUDE.md says; push the branch by name.
+3. Run the project's checks as CLAUDE.md says; push the branch by name. Off a
+   merged base, then retarget the pull request to the default branch with the
+   host's CLI, and only after that unset `items/{item}/stacked_on` with
+   `{run-state} unset`.
 4. Run `/describe-pr <n>` if the change alters what the description says.
-5. Set `next` to `L7` and `status` to `ready`.
+5. Set `next` to `L7` and `status` as "The approval" says.
 
 ## Stage: repair
 
@@ -157,14 +179,40 @@ changes. The brief carries the watch's last line and exit status.
 2. A failure the project documents as transient that the watch did not
    rerun: rerun it, and propose adding it to the skill's customisation in
    the step report.
-3. Otherwise fix it in the item workspace, following the project's rules
-   (a failing test first where the fix is code), run the checks, push the
-   branch, and run `/describe-pr <n>` again.
-4. Requested changes: invoke `/respond-to-pr <n>` as in L5.
+3. Otherwise unset `items/{item}/approved` ("The approval"). Only then fix it in
+   the item workspace, following the project's rules (a failing test first where
+   the fix is code), run the checks, push the branch, and run `/describe-pr <n>`
+   again.
+4. Requested changes: unset the approval the same way, then invoke
+   `/respond-to-pr <n>` as in L5.
 5. A refused merge stays a failure until its cause is understood and
    removed. If it cannot be removed within the policy, return
    `needs-user`.
-6. Set `next` to `L7` and `status` to `ready`.
+6. Set `next` to `L7` and `status` as "The approval" says.
+
+## The approval
+
+The user approves the pull request before the watch when the authority block
+calls for a checkpoint or the brief says PR review was chosen.
+
+**An approval covers only what the user has seen.** In any stage, unset
+`items/{item}/approved` before you change the item's own code or documents, not
+after it: an interruption must never leave an approval beside a change the user
+has not seen. When you go on from an interrupted attempt, do the same before you
+push a change it left. A rebase that needed no such change, or a new
+description, keeps the approval.
+
+`prepare`, `update` and `repair` each end with this, and write `next` and
+`status` last, in one write (`{run-state} set {run dir} items/{item}/next L7
+items/{item}/status <status>`):
+
+1. When the approval is needed and `items/{item}/approved` is not `true`, write
+   it to the questions file as a question of class `checkpoint`, as "Decisions"
+   says, with the links to the pull request and the review deck. Set
+   `items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
+   '"<path>"'` and `status` `paused`. The outcome stays `done`, and the result
+   block's `needs-user:` line names the question.
+2. Otherwise set `status` to `ready`.
 
 ## The watch options
 
@@ -193,7 +241,7 @@ prints one line
 per change of state and exits with: 0 merged (or ready, without
 `--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
 with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch
-itself failed.
+itself failed, 8 merge withheld because the item's record no longer allows it.
 
 ## Record and return
 
@@ -201,7 +249,10 @@ itself failed.
    stage>.md`, from `{skill dir}/../advance-work-item/templates/step-report.md`.
 2. Set `checks` from the host's current check status, and append one
    narrative event with `{run-state} event`.
-3. End with the result block and nothing else:
+3. When the outcome is `blocked` or `failed`, set `items/{item}/status` to it,
+   and leave `next` as it is. "Decisions" and "The approval" say how the other
+   outcomes are recorded. Only a draft refused at `L1` leaves the status alone.
+4. End with the result block and nothing else:
 
 ```
 item: {item}   step: <L-step>   outcome: done | blocked | needs-user | failed

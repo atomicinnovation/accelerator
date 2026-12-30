@@ -898,15 +898,18 @@ Notes:
   `test:unit:tasks`: the slower existing rust-cache rule tests, about
   +45 s, and its 284 added tests, about +21 s. The user declined its
   revert on 2026-12-29. The merge-to-prerelease
-  comparison stays open. It needs 8 qualifying `main` runs after the
-  merge that each cut a prerelease, and only 3 have so far. The 22 s
-  falsifier over those three does not fire
-- **Status**: open, on the merge-to-prerelease comparison. The user's
-  decisions of 2026-12-26, the user's
+  comparison is recorded (2026-12-30, notes below) and has a shortfall
+  too: against the 6 like-for-like runs before the merge, median working
+  time rose from 3383 s to 3538.5 s, 155.5 s, over the 42 s limit. How
+  much of it is unexplained is not quantified. The user declined its
+  revert on 2026-12-30. The 22 s falsifier over the first three
+  prereleases does not fire
+- **Status**: complete, with two shortfalls whose reverts the user
+  declined. The user's decisions of 2026-12-26, the user's
   final approval of 2026-12-27, the user's approval of PR #358 for merge
-  of 2026-12-28 and the user's decisions of 2026-12-29 on the
-  pull-request comparison are recorded in the design note below. The
-  experiment's verdict is recorded; the pull request is Phase 7 of the
+  of 2026-12-28 and the user's decisions of 2026-12-29 and 2026-12-30
+  on the post-merge comparisons are recorded in the design note below.
+  The experiment's verdict is recorded; the pull request is Phase 7 of the
   PP-1022 plan
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
@@ -1141,6 +1144,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   sibling item, `draft-pve89h` (promoted to PP-1100 on 2026-12-29), moves the
   grouping figure, and no new calibration is attempted until it lands
   (accepted by the user on 2026-12-26, decision 7 below).
+  On 2026-12-30 PP-1100 recorded that no figure in the job qualifies, and
+  the user decided to keep the committed classes and the grouping task.
+  PP-1076 takes over the search, and no new calibration is attempted until
+  it lands. See the entry `ubuntu grouping tasks against
+  speed-calibration-ubuntu-2` under "Classifying measure searches".
 - Checks left exactly as before: the five-crate release check (task
   `test:integration:release-guard`, fixture `guarded_release_check` and
   test `test_a_release_build_with_test_loopback_does_not_compile` for
@@ -1379,6 +1387,17 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   change entries as they are (option A), including the D26 judgement
   calls: `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
   re-parametrised cases recorded as removed.
+- 2026-12-30 (UTC): the user decided that the merge-to-prerelease
+  comparison is judged by working time, without queue and lock waits
+  (option A), and on the like-for-like figure, against the 6 runs after
+  PR #335. Its rise of 155.5 s, over the 42 s limit, is a shortfall. A
+  revert was proposed and the user declined it, because it would lose a
+  larger saving on every pull request, and decided that the item then
+  closes. The user chose this when told that about 57 s of the rise was
+  not explained. The review of PR #386 then showed that this figure does
+  not hold: the unexplained part is not quantified (the comparison's
+  item below gives the figures). Told this the same day, and that the
+  unexplained part can be larger, the user kept the decision (option A).
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on
@@ -1876,6 +1895,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   read 0)`, and none of the 312 is in the release-guard lane or was
   removed or renamed by PR #358 (none was on `main` just before the merge
   and missing just after it). The criterion stays open, waiting on PP-1095.
+  Settled on 2026-12-29 (UTC): `Coverage: holds`, in an item of its own
+  below.
 - Post-merge, the pull-request comparison (2026-12-29, UTC). It was run
   with `mise run measure:compare-ci -- --qualifying-only --os <os>
   --figure 'job:Run integration tests (<os>-latest)'` for each OS, read
@@ -2015,9 +2036,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     net effect is a large saving: about 80 s per run in ubuntu's fast
     class and 179 s on macOS. PP-1106, "Parse each task module once in
     the rust-cache rule analysis", is the follow-up that speeds up both.
-  - The merge-to-prerelease comparison stays open. It needs 8 qualifying
-    `main` runs after the merge that each cut a prerelease, and only 3
-    have so far (`v1.24.0-pre.146` to `-148`).
+  - The merge-to-prerelease comparison was still open then, with 3 of
+    its 8 runs. It is recorded in an item of its own below.
 - Post-merge, `measure:check-coverage` again (2026-12-29, UTC), over the
   same three runs with no `--removed` or `--renamed`, once PP-1095 landed:
   `Coverage: holds`, with no missing reference or check, no fallen lane
@@ -2059,6 +2079,132 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   - `a9691d30f6a8`: CI path; 2 and 2 (0 plus 2);
   - `cd9d0a6bf41b`: CI path; 6 and 6 (0 plus 6);
   - `7306b004f0d1`: CI path; 12 and 12 (0 plus 12).
+- Post-merge, `measure:check-coverage` once more (2026-12-30, UTC),
+  offline over the same three runs, on `main` at `2bd076d9`:
+  `Coverage: holds`, exit 0.
+- Post-merge, the merge-to-prerelease comparison (2026-12-30, UTC), over
+  8 qualifying `main` runs each side. It is judged by working time, on
+  the user's decision of 2026-12-30: the longest job the prerelease
+  needs, from whichever attempt ran it, plus the "Create prerelease"
+  job, without runner queue, release-lock wait or the runner speed
+  probe. PP-1046 counts time the same way, as execution time without
+  queue or lock wait, and so do the epic's targets; the item's words
+  "elapsed time" left this open. No task prints the figure: it was added
+  up from the `measure:ci-run` records. Seconds throughout; "tool path"
+  is the record's critical path, which on a re-run counts only that
+  attempt's jobs, and "from push" runs from the merge's push to the end
+  of the prerelease job, queue and re-runs included.
+  - Before, as prerelease: run/attempt, prerelease job, longest needed
+    job, working time, tool path, from push:
+    - `-pre.138`: 51498542558/4, 4329, 1846, 6175, 4672, 9916
+    - `-pre.139`: 51522550007/2, 5878, 1594, 7472, 5959, 8554
+    - `-pre.140`: 51679214501/7, 3144, 1235, 4379, 3144, 9855 (read by
+      hand; the tool built no record, see below)
+    - `-pre.141`: 51780245475/1, 1602, 1337, 2939, 2939, 3869
+    - `-pre.142`: 51994626129/6, 1607, 1524, 3131, 1607, 8501
+    - `-pre.143`: 52060325013/1, 2085, 1202, 3287, 3287, 3322
+    - `-pre.144`: 52227536253/1, 3799, 1332, 5131, 5131, 5161
+    - `-pre.145`: 52238986961/2, 2127, 1352, 3479, 2475, 14065
+  - After, the same columns:
+    - `-pre.146`: 52295065038/3, 2270, 1696, 3966, 3966, 7172
+    - `-pre.147`: 52413245303/1, 2388, 1629, 4017, 4017, 4650
+    - `-pre.148`: 52505697574/1, 2100, 1595, 3695, 3695, 4732
+    - `-pre.149`: 52631415021/1, 2022, 1696, 3718, 3718, 8516
+    - `-pre.150`: 52634316351/3, 1866, 1138, 3004, 2955, 20218
+    - `-pre.151`: 52650085123/2, 2000, 1382, 3382, 2357, 16053
+    - `-pre.152`: 52667541532/2, 1810, 1335, 3145, 3145, 10331
+    - `-pre.154`: 52694712179/3, 2014, 1255, 3269, 2661, 8371
+  - The longest needed job is the macOS unit tests in every run but
+    three: the macOS integration tests in `-pre.138` and `-pre.139`, and
+    the ubuntu unit tests in `-pre.150`.
+  - The regression limit is a rise of 42 s in the median: the predicted
+    change's upper bound, 40 s, plus 2 s.
+  - **Judged: working time against the 6 runs after PR #335**
+    (`-pre.140` to `-pre.145`), 3383 s to 3538.5 s, a rise of 155.5 s.
+    This is **over the 42 s limit: a regression, recorded as a
+    shortfall**. `-pre.138` and `-pre.139` were built with the thin LTO
+    that #335 removed, so they are not like for like.
+  - The other readings, recorded beside it and not judged:
+    - working time against all 8 runs before: 3929 s to 3538.5 s, a
+      fall of 390.5 s, which #335 flatters;
+    - from push: 8527.5 s to 8443.5 s, a fall of 84 s, mostly queue and
+      the wait between re-runs (against the 6 runs, 6831 s to 8443.5 s,
+      a rise of 1612.5 s);
+    - tool path: 3215.5 s to 3420 s, a rise of 204.5 s (against the 6
+      runs, 3041.5 s to 3420 s, 378.5 s);
+    - the record's wall time from the attempt's start: about 3791 s to
+      5564 s, a rise of about 1773 s, queue and lock wait included.
+  - By job, in medians against the 6 runs: the "Create prerelease" job
+    itself fell by 88 s (2106 s to 2018 s), and its
+    `prerelease:prepare` step, where this change adds its work, by
+    131.5 s (1241 s to 1109.5 s). The macOS unit job rose by 154 s
+    (1334.5 s to 1488.5 s).
+  - Behind those medians, per run, the `prerelease:prepare` step and the
+    macOS unit job:
+    - before: `-pre.140` 2380, 1235; `-pre.141` 821, 1337; `-pre.142`
+      850, 1524; `-pre.143` 1221, 1202; `-pre.144` 2925, 1332;
+      `-pre.145` 1261, 1352
+    - after: `-pre.146` 1121, 1696; `-pre.147` 1458, 1629; `-pre.148`
+      1193, 1595; `-pre.149` 1040, 1696; `-pre.150` 966, 1089;
+      `-pre.151` 1098, 1382; `-pre.152` 1060, 1335; `-pre.154` 1170,
+      1255
+  - Changes in medians do not add up. A fall of 88 s and a rise of 154 s
+    make 66 s, not the judged 155.5 s, so neither job's change is a part
+    of that figure.
+  - One known cost is in the after side: PR #358's own cost in macOS's
+    `test:unit:tasks`, about 97 s (about 67 s and 30 s), the shortfall
+    recorded on 2026-12-29 whose revert the user had already declined.
+    It comes from the pull-request comparison and was not measured again
+    in these runs. It cannot be taken off the 154 s. PP-1106, its
+    follow-up, merged in PR #374, so `-pre.152` and `-pre.154` already
+    carry the fix. Split by the fix, against the same 6 runs before:
+    - the 6 after runs without it: the macOS unit job's median is 1612 s,
+      a rise of 277.5 s, and working time's is 3706.5 s, a rise of
+      323.5 s;
+    - the 2 after runs with it: 1335 s and 1255 s in the macOS unit job,
+      against 1334.5 s before, and 3145 s and 3269 s of working time,
+      against 3383 s before.
+  - The samples are small: 6 runs, and 2. The macOS unit job ranges from
+    1202 s to 1524 s before and from 1089 s to 1696 s over the 6 runs
+    after, so these figures show why the split fails and measure nothing
+    more. They do not show that PP-1106 removed the rise.
+  - So the unexplained part of the rise is **not quantified**. No cause
+    was looked for and none is claimed. The analysis of 2026-12-29 above
+    names other contributors to macOS's `test:unit:tasks`, such as other
+    pull requests' added tests and `ci_experiment/test_vcs.py`. They are
+    possible here too, and were not measured in these runs.
+  - This item first said that about 57 s was not explained, 154 s less
+    97 s. The user was told that figure before deciding on 2026-12-30.
+    Corrected on 2026-12-30 (UTC), from the review of PR #386. The judged
+    figure and the verdict do not use it.
+  - A revert is proposed, as the rule requires. The user declined it on
+    2026-12-30, because it would lose a larger saving on every pull
+    request.
+  - `-pre.140` was read by hand. GitHub answered HTTP 502 to every
+    request for the second page of its every-attempt job listing, which
+    `measure:ci-run` needs, so the tool built no record. Its times come
+    from attempt 7's own job listing. It is counted as qualifying: every
+    job but the approval succeeded, and the logs of its macOS unit,
+    integration, E2E, arm64 smoke and prerelease jobs each report 3
+    CPUs.
+  - `-pre.154` was made by attempt 3, after long runner queues, and
+    counts. PP-1050 judges the attempt on its prerelease and every job
+    that needs; all succeeded, on 3-CPU macOS runners, and
+    `measure:ci-run` reports it as qualifying. Working time leaves the
+    queue out and counts the jobs carried over from earlier attempts.
+    `-pre.146`, counted since 2026-12-28, was an attempt 3 too.
+  - `-pre.153` (run 52667552706/2, PR #372) does not count: its
+    prerelease job, 163043618458, failed on a GitHub download error, and
+    the release was published by hand with the user's approval.
+  - In each of `-pre.149` to `-pre.152` and `-pre.154` the canary scan
+    saw the marker on all four triples and both build-stamp checks
+    passed. The same holds for the hand-published `-pre.153`: job
+    163043618458's log shows all of them passing before the job failed in
+    its "Finalise prerelease" step.
+  - `measure:compare-ci --figure critical-path` over the 5 before runs it
+    had copies of (`-pre.141` to `-pre.145`) and the 8 after prints
+    "rejected". It applies the experiment's rule, not the 42 s limit, to
+    the tool path, so it is a cross-check only.
 - Post-merge, the success lines of the canary scan and the two
   build-stamp checks print with `flush=True`, so their timestamps in
   prereleases 2 and 3 are exact rather than lagging to the next cargo
@@ -2113,10 +2259,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `d66ee540`
 - **Post-merge comparison**: none for this slug, which was ruled out;
   macOS's is recorded in `release-guard-canary-macos-3`
-- **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
-  Notes, approved by the user on 2026-12-27; the slug is ruled out by a
-  failed repetition, and the user decided on 2026-12-27 to start a new
-  slug (see the notes)
+- **Status**: complete, without a verdict: superseded by
+  `release-guard-canary-macos-3`. The design note is in
+  `release-guard-canary-ubuntu`'s Notes, approved by the user on
+  2026-12-27; the slug is ruled out by a failed repetition, and the user
+  decided on 2026-12-27 to start a new slug (see the notes)
 
 Notes:
 
@@ -2202,8 +2349,8 @@ Notes:
   `d66ee540`
 - **Post-merge comparison**: none for this slug, which was ruled out;
   macOS's is recorded in `release-guard-canary-macos-3`
-- **Status**: open; ruled out by a failed repetition; macOS stays
-  unjudged pending the user's decision
+- **Status**: complete, without a verdict: ruled out by a failed
+  repetition and superseded by `release-guard-canary-macos-3`
 
 Notes:
 
@@ -2287,11 +2434,13 @@ Notes:
   about 258–262 s, so the falsifier does not fire. It has one
   shortfall, PR #358's own cost in `test:unit:tasks`: the slower
   existing rust-cache rule tests, about +67 s, and its 284 added tests,
-  about +30 s. The user declined its revert on 2026-12-29. The merge-to-prerelease comparison stays open. It needs
-  8 qualifying `main` runs after the merge that each cut a prerelease,
-  and only 3 have so far
-- **Status**: open, on the merge-to-prerelease comparison. The
-  experiment's verdict is recorded, with the
+  about +30 s. The user declined its revert on 2026-12-29. The
+  merge-to-prerelease comparison is recorded (2026-12-30) in the same
+  notes and has a shortfall too: median working time rose by 155.5 s,
+  over the 42 s limit, and how much of it is unexplained is not
+  quantified. The user declined its revert on 2026-12-30
+- **Status**: complete, with two shortfalls whose reverts the user
+  declined. The experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions, and so is
   the pull-request comparison, with the user's decisions of 2026-12-29
   (notes below). The pull request is Phase 7 of the PP-1022 plan
@@ -3356,6 +3505,123 @@ Notes:
   logs. Reproduced exactly on 2026-12-26
 - **Follow-up**: PP-1076, Make the runner-speed probe separate
   multi-core speed differences of a few percent
+
+#### ubuntu grouping tasks against speed-calibration-ubuntu-2: no candidate qualifies
+
+- **Work item**: PP-1100, Group runner speed calibration on a
+  compile-heavy figure
+- **Calibration in force**: `runner_speed_calibration.toml` with sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`;
+  stratum ubuntu, classifying part single-core, guard band 0.0045 s,
+  grouping task `test:integration:release-guard`
+- **Source experiments and runs**: the calibration experiment is
+  `speed-calibration-ubuntu-2`, baseline run 51554964779 and candidate
+  run 51554964640. Release-guard still had its long compile there and
+  separated the classes: 720.22–970.35 s fast and 1087.29–1127.39 s
+  slow, a class gap of +12.1%. For this search no experiment was pushed.
+  Its figures come from the `test-integration` jobs of 40 CI runs on
+  `ubuntu-latest`, created from 12:28 on 2026-12-28 to 23:33 on
+  2026-12-29 (UTC), after PP-1022 merged. Every checkout includes its
+  merge commit, `d66ee540`. They are not every run of that window:
+  cancelled runs, runs not yet finished and some failed runs of other
+  branches are left out. More jobs could only narrow the gaps, so they
+  could not make a failing candidate qualify. Each run was read at its
+  latest attempt and is given as run ID/attempt, under the class the
+  calibration in force places its job in:
+  - fast, 19 jobs, all warm: 52378081926/4, 52506185380/5,
+    52395678104/2, 52608485948/1, 52367808740/1, 52524441079/1,
+    52617357164/1, 52369219451/1, 52629585723/1, 52557103142/1,
+    52582370841/3, 52628450609/1, 52607869967/1, 52616955738/2,
+    52533816980/1, 52405734124/2, 52594654357/1, 52594299397/1 and
+    52377726904/3
+  - slow, 18 jobs, all warm: 52500706311/1, 52604937610/2,
+    52541146360/1, 52624905378/1, 52631415021/1, 52395031255/1,
+    52505697574/1, 52413245303/1, 52575643413/2, 52578315468/1,
+    52402240065/1, 52601969402/1, 52352662113/1, 52357375576/4,
+    52539274800/1, 52637549539/1, 52525692518/1 and 52616139647/2
+  - left out, 3 jobs: 52295065038/3 (fast, but cold), 52356925128/2
+    (single-core 0.0862 s, between the classes) and 52584867065/1
+    (single-core 0.1091 s, beyond the slow class)
+- **Selection criteria**: the candidates are the job's five tasks that run
+  a cargo build. A candidate qualifies when its `Finished in` figures for
+  all 37 warm, placed jobs, sorted and split wherever the next figure is
+  more than 10% above the one before, give exactly the fast and the slow
+  jobs, every fast figure below every slow one. The user decided on
+  2026-12-30 that every such job must separate, not 4 fast and 4 slow ones
+  chosen from them. Every candidate could be judged
+- **Candidates**: only the grouping task varies. The placing figure is
+  single-core and the guard band 0.0045 s, the widest spread, for every
+  candidate, as in the calibration in force. Figures are in seconds. The
+  class gap is how far the lowest slow figure lies above the highest fast
+  one, and a negative one means the classes overlap. Groups are listed
+  fastest first, as fast + slow jobs:
+
+  | candidate | fast | slow | class gap | groups | fails |
+  | --- | --- | --- | --- | --- | --- |
+  | `build:cli:fixture-size` | 26.7–38.14 | 39.47–49.51 | +3.5% | 1 + 0, 18 + 18 | one group holds both classes |
+  | `test:integration:release-guard` (in force) | 27.44–37.64 | 37.08–46.08 | −1.5% | 19 + 18 | classes overlap; one group |
+  | `build:cli:dev` | 46.3–76.68 | 70.12–98.63 | −8.6% | 19 + 18 | classes overlap; one group |
+  | `test:integration:visualiser` | 73.3–105.0 | 85.92–128.16 | −18.2% | 19 + 15, 0 + 3 | classes overlap; a group holds both |
+  | `build:server:dev` | 31.74–76.87 | 44.99–106.97 | −41.5% | 15 + 15, 4 + 0, 0 + 3 | classes overlap; a group holds both |
+
+- **Outcome**: no candidate qualifies. The two causes found:
+  - `build:cli:dev` and `build:server:dev` share cargo's debug build lock,
+    and whichever starts first wins it: server in 30 of the 37 jobs, cli
+    in 7. A slow runner whose `build:cli:dev` wins the lock beats a fast
+    one whose build loses it, and the 7 jobs are the two groups of 4 and 3
+    that split off for `build:server:dev`. Taking the later of the two
+    builds removes the race, but its class gap is still only 3.3%. The race
+    also accounts for most of `test:integration:visualiser`'s failure. The
+    3 slow jobs that split off are the 3 whose `build:cli:dev` won the lock,
+    and its highest fast figure, 105.0 s, is from another such job. Over
+    the 30 jobs whose server build won, its class gap is −2.8%, not −18.2%.
+    The classes still overlap there, so it fails without the race too
+  - `build:cli:fixture-size` and release-guard are short compiles beside
+    other work, so contention moves them by about as much as runner speed
+    does. The lock is not their cause: over those 30 jobs their class gaps
+    are the same as over all 37. PP-1022 removed the long compile in
+    release-guard, and no long compile is left in the job
+
+  No other task of the job qualifies either. `test:integration:deny`,
+  which builds nothing, orders the classes with a gap of 4.2%. A smaller
+  percentage in the rule does not help: for `build:cli:fixture-size` and
+  `test:integration:deny`, the two figures that order the classes, the
+  widest gap inside a class (10.6% and 6.8%) exceeds the class gap.
+
+  The user decided on 2026-12-30 to close the search on this record: the
+  committed classes stay and release-guard stays the grouping task. They
+  still fit: every slow `build:cli:fixture-size` figure is above every
+  fast one. The user also decided that no calibration experiment runs,
+  because its result would almost certainly not hold, and a result that
+  does not hold is not written. In 2,000 random draws of 20 of the 39 warm
+  jobs for each candidate, run through the shipped `calibrate`,
+  `build:cli:fixture-size` and release-guard held 17 times each,
+  `build:cli:dev` once and the others never. The draws overlap, so they
+  are a guide and not a probability. They also come from many commits,
+  where an experiment uses one, which may narrow the spread a little. No
+  script for the draws is kept. Until the follow-up lands, ubuntu has no
+  working way to recalibrate. An ordinary comparison can already ask for
+  it: one that holds a job beyond the class spans, as 52584867065/1 is,
+  reports `recalibration_needed`. Until then, keep the committed classes
+  and do not push a calibration experiment for that report. The task does
+  not guard against one: on ubuntu, `--write` also writes a one group
+  observed result, release-guard's in 1,532 of the 2,000 draws, and that
+  would replace the two committed classes with one
+- **Reproduction**: each job's figures are in the "Appendix: the figures"
+  of `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
+  The script that recomputes the table above from them, and its expected
+  output, are the "Appendix: recomputing the five figures" of
+  `meta/plans/2026-12-30-PP-1100-pass-the-grouping-task-into-the-runner-speed-calibration.md`.
+  It uses only the standard library and no code of this repository, so it
+  runs at any revision that holds both documents. The research document
+  read has sha256
+  `0b2690a3d2f533fb5a585614b29665d88a74c2f82350241aceba126b23d2561c`.
+  From the repository root, with the script extracted to `<script.py>`:
+  `python3 <script.py> <research document>`. To read a run again, use `mise run measure:ci-run --
+  <run-id>/<attempt>`; GitHub keeps the logs until about 2027-03-28
+- **Follow-up**: PP-1076, Make the runner-speed probe separate
+  multi-core speed differences of a few percent, which takes over the
+  search for a grouping figure
 
 ## Runner speed probe checks
 

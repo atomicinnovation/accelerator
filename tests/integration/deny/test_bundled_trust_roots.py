@@ -24,7 +24,10 @@ from pathlib import Path
 from tests.support.tools import require
 
 _CLI = Path(__file__).resolve().parents[3] / "cli"
-_BUILDER = re.compile(r"\bClient::builder\(\)")
+# The shared crate hands out a builder without roots: naming the roots is left
+# to each caller, and the scan holds every caller to it.
+_SHARED_BUILDER = _CLI / "http-client/src"
+_BUILDER = re.compile(r"\b(Client::builder|ClientBuilder::new)\(\)")
 _TRUST = re.compile(r"\A\s*\.tls_certs_only\(")
 _OCTOCRAB_BUNDLED_ROOTS = 'octocrab feature "rustls-webpki-tokio"'
 
@@ -34,6 +37,7 @@ def _production_sources() -> list[Path]:
         path
         for path in _CLI.glob("*/src/**/*.rs")
         if "target" not in path.parts
+        and not path.is_relative_to(_SHARED_BUILDER)
     ]
 
 
@@ -60,16 +64,41 @@ def test_every_production_client_trusts_only_the_bundled_roots() -> None:
 
 
 def test_the_scan_finds_the_clients_it_guards() -> None:
-    builders = [
-        path
+    building = {
+        str(path.relative_to(_CLI))
         for path in _production_sources()
         if _BUILDER.search(path.read_text())
-    ]
-    assert len(builders) >= 6, f"has client construction moved? {builders}"
+    }
+
+    assert building == {
+        "jira-client/src/transport.rs",
+        "launcher/src/launch/outbound/resolve/fetcher.rs",
+        "linear-client/src/transport.rs",
+        "linear-client/src/upload.rs",
+        "research-adapters/src/page_transport.rs",
+        "research-adapters/src/transport.rs",
+        "shortcut-client/src/transport.rs",
+    }
+
+
+def test_the_scan_leaves_out_only_the_shared_builder() -> None:
+    left_out = {
+        path
+        for path in _CLI.glob("*/src/**/*.rs")
+        if "target" not in path.parts
+    } - set(_production_sources())
+
+    assert left_out == set((_CLI / "http-client/src").rglob("*.rs"))
 
 
 def test_the_scan_catches_a_client_without_the_bundled_roots() -> None:
     source = "let client = Client::builder()\n    .timeout(limit)\n"
+
+    assert _builders_without_bundled_roots(source) == [1]
+
+
+def test_the_scan_catches_a_client_builder_without_the_bundled_roots() -> None:
+    source = "let client = ClientBuilder::new()\n    .timeout(limit)\n"
 
     assert _builders_without_bundled_roots(source) == [1]
 

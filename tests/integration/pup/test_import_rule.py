@@ -991,7 +991,7 @@ def test_tracker_test_support_rule_permits_importing_tracker(
 _SHARED_CRATE_WORKSPACE = """\
 [workspace]
 resolver = "2"
-members = ["{crate}", "reqwest"]
+members = ["{crate}", "{dependency}"]
 """
 
 _SHARED_CRATE_MANIFEST = """\
@@ -1005,16 +1005,23 @@ license = "MIT"
 path = "src/lib.rs"
 
 [dependencies]
-reqwest = {{ path = "../reqwest" }}
+{dependency} = {{ path = "../{dependency}" }}
 """
+
+_SHARED_CRATE_STUB_LIB = "pub struct Client;\n"
 
 _SPAWN_VIOLATION = (
     "use std::process::Command;\n\n"
     'pub fn make() -> Command {\n    Command::new("jq")\n}\n'
 )
-_TRANSPORT_VIOLATION = (
-    "use reqwest::Client;\n\npub fn make() -> Client {\n    Client\n}\n"
-)
+
+
+def _client_from(module: str) -> str:
+    return (
+        f"use {module}::Client;\n\npub fn make() -> Client {{\n    Client\n}}\n"
+    )
+
+
 _PROJECTION_COMPLIANT = (
     "use std::collections::BTreeMap;\n\n"
     "pub fn make() -> BTreeMap<String, String> {\n"
@@ -1033,22 +1040,26 @@ _LEASE_COMPLIANT = (
 )
 
 
-def _write_shared_crate_probe(root: Path, crate: str, lib_body: str) -> None:
+def _write_shared_crate_probe(
+    root: Path, crate: str, lib_body: str, *, dependency: str = "reqwest"
+) -> None:
     (root / "Cargo.toml").write_text(
-        _SHARED_CRATE_WORKSPACE.format(crate=crate)
+        _SHARED_CRATE_WORKSPACE.format(crate=crate, dependency=dependency)
     )
 
     crate_src = root / crate / "src"
     crate_src.mkdir(parents=True, exist_ok=True)
     (root / crate / "Cargo.toml").write_text(
-        _SHARED_CRATE_MANIFEST.format(crate=crate)
+        _SHARED_CRATE_MANIFEST.format(crate=crate, dependency=dependency)
     )
     (crate_src / "lib.rs").write_text(lib_body)
 
-    stub_src = root / "reqwest/src"
+    stub_src = root / dependency / "src"
     stub_src.mkdir(parents=True, exist_ok=True)
-    (root / "reqwest/Cargo.toml").write_text(_REQWEST_STUB_MANIFEST)
-    (stub_src / "lib.rs").write_text(_REQWEST_STUB_LIB)
+    (root / dependency / "Cargo.toml").write_text(
+        _STUB_MANIFEST.format(crate=dependency)
+    )
+    (stub_src / "lib.rs").write_text(_SHARED_CRATE_STUB_LIB)
 
 
 def test_remote_projection_rule_rejects_spawning(tmp_path: Path) -> None:
@@ -1068,6 +1079,40 @@ def test_remote_projection_rule_permits_json_extraction(
     _write_shared_crate_probe(
         tmp_path, "remote-projection", _PROJECTION_COMPLIANT
     )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+def test_http_client_rule_rejects_spawning(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "http-client", _SPAWN_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "http_client_neither_spawns_nor_drives_hickory" in output, output
+
+
+def test_http_client_rule_rejects_driving_hickory_itself(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(
+        tmp_path,
+        "http-client",
+        _client_from("hickory_resolver"),
+        dependency="hickory-resolver",
+    )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "http_client_neither_spawns_nor_drives_hickory" in output, output
+
+
+def test_http_client_rule_permits_wrapping_reqwest(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "http-client", _client_from("reqwest"))
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
@@ -1526,12 +1571,46 @@ def test_design_cli_rule_permits_importing_design_adapters(
 
 def test_tracker_support_rule_rejects_a_transport(tmp_path: Path) -> None:
     _require_tools()
-    _write_shared_crate_probe(tmp_path, "tracker-support", _TRANSPORT_VIOLATION)
+    _write_shared_crate_probe(
+        tmp_path, "tracker-support", _client_from("reqwest")
+    )
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     output = _ANSI.sub("", result.stdout + result.stderr)
     assert result.returncode != 0, output
     assert "is denied" in output, output
     assert "tracker_support_carries_policy_not_transport" in output, output
+
+
+def test_tracker_support_rule_rejects_the_shared_http_client(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(
+        tmp_path,
+        "tracker-support",
+        _client_from("http_client"),
+        dependency="http-client",
+    )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "tracker_support_carries_policy_not_transport" in output, output
+
+
+def test_every_rule_denying_reqwest_denies_the_shared_http_client() -> None:
+    rules = re.findall(
+        r'name: "(\w+)",(.*?)(?=name: "|\Z)', CLI_PUP_RON.read_text(), re.DOTALL
+    )
+    denying_reqwest = {
+        name for name, body in rules if '"^reqwest(::|$)"' in body
+    }
+    denying_http_client = {
+        name for name, body in rules if '"^http_client(::|$)"' in body
+    }
+
+    assert denying_reqwest
+    assert denying_reqwest <= denying_http_client
 
 
 def test_tracker_support_rule_rejects_spawning(tmp_path: Path) -> None:

@@ -33,6 +33,7 @@ import yaml
 
 import tasks
 from tasks import measure
+from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.mise_task_graph import (
@@ -783,6 +784,89 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     )
 
 
+# --- Job token permissions ---------------------------------------------
+
+
+JOB_ALLOWED_THE_DEFAULT_TOKEN = "approve-release"
+
+
+def _installs_packages(job):
+    return any(step.action == MISE_ACTION for step in job.steps)
+
+
+def _may_hold_the_default_token(job):
+    return job.id == JOB_ALLOWED_THE_DEFAULT_TOKEN and not _installs_packages(
+        job
+    )
+
+
+def _jobs_wrongly_holding_the_default_token(workflow):
+    return [
+        job.id
+        for job in workflow.jobs.values()
+        if job.effective_permissions.is_repository_default
+        and not _may_hold_the_default_token(job)
+    ]
+
+
+def _main_workflow_without_permissions_on(job_name):
+    workflow = Workflow.load(WORKFLOW.read_text())
+    del workflow.document["jobs"][job_name]["permissions"]
+    return workflow
+
+
+@pytest.mark.parametrize("job_name", [DOCS_BUILD_JOB, DOCS_DEPLOY_JOB])
+def test_the_permissions_guard_names_a_job_that_declares_none(job_name):
+    workflow = _main_workflow_without_permissions_on(job_name)
+
+    assert _jobs_wrongly_holding_the_default_token(workflow) == [job_name]
+
+
+def test_the_permissions_guard_names_an_exempt_job_that_installs_packages():
+    workflow = Workflow.load(WORKFLOW.read_text())
+    workflow.document["jobs"][JOB_ALLOWED_THE_DEFAULT_TOKEN]["steps"].append(
+        {"uses": f"{MISE_ACTION}@v4"}
+    )
+
+    assert _jobs_wrongly_holding_the_default_token(workflow) == [
+        JOB_ALLOWED_THE_DEFAULT_TOKEN
+    ]
+
+
+def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
+    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+    workflow.document["permissions"] = {"contents": "read"}
+
+    assert _jobs_wrongly_holding_the_default_token(workflow) == []
+
+
+@pytest.mark.parametrize(
+    "workflow_path",
+    workflow_paths(REPO_ROOT / ".github/workflows"),
+    ids=lambda path: path.name,
+)
+def test_every_job_but_the_release_approval_declares_its_permissions(
+    workflow_path,
+):
+    workflow = Workflow.load(workflow_path.read_text())
+
+    assert _jobs_wrongly_holding_the_default_token(workflow) == []
+
+
+READ_ONLY_CHECKS = (
+    "check-build-system",
+    "check-docs",
+    "check-measure-harness",
+    "check-supply-chain",
+    "check-visualiser-frontend",
+)
+
+
+@pytest.mark.parametrize("job_name", READ_ONLY_CHECKS)
+def test_a_check_that_only_reads_the_code_holds_a_read_only_token(wf, job_name):
+    assert wf["jobs"][job_name].get("permissions") == {"contents": "read"}
+
+
 # --- Pull-request contention -------------------------------------------
 
 PUSH_ONLY = "github.event_name == 'push'"
@@ -989,7 +1073,11 @@ def test_the_ci_timing_fence_catches_an_alias_reached_through_a_dependent():
 def test_the_ci_timing_fence_catches_a_step_invoking_the_task_directly():
     reached, body_of = _synthetic_mise()
     workflow = {
-        "jobs": {"check": {"steps": [{"run": "uv run invoke measure.ci-run"}]}}
+        "jobs": {
+            "check": {
+                "steps": [{"run": "uv run --frozen invoke measure.ci-run"}]
+            }
+        }
     }
 
     assert _ci_timing_offences(workflow, reached, body_of) == [

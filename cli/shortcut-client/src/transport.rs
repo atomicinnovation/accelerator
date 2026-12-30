@@ -11,7 +11,7 @@ use std::io::Read as _;
 use std::time::Duration;
 use std::time::Instant;
 
-use reqwest::blocking::Client;
+use http_client::blocking::Client;
 use reqwest::header::HeaderValue;
 use reqwest::Method;
 use reqwest::Url;
@@ -134,6 +134,7 @@ impl Transport {
             // would carry the bearer token past the origin checks.
             .redirect(reqwest::redirect::Policy::none())
             .build()
+            .map(Client::from)
             .map_err(|error| ClientError::TlsUnavailable {
                 detail: error.to_string(),
             })?;

@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1084-macos-system-resolver"]
 tags: ["cli", "dns", "macos", "http", "reqwest", "clippy"]
 revision: "dcb34e72029ad2375aabfea02dd19611d5228846"
 repository: "accelerator"
-last_updated: "2026-12-30T03:56:51+00:00"
+last_updated: "2026-12-30T07:56:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -46,17 +46,18 @@ them; the table under "Acceptance criteria" names each one.
   shared host lookup abstraction. This is not reopened.
 - 2026-12-30 (UTC), the coordinator, on Q2: option A. CI gains no new macOS
   lint step. `mise run` on a Mac before merge lints the macOS-only code.
-
-### Pending the user's decision
-
-The plan follows the recommendation on each. **[PENDING Qn]** marks every place
-that depends on one.
-
-| Question | Planned on | If the user answers differently |
-|---|---|---|
-| Q1: does the page fetcher use the new resolver? | No; a follow-up item is raised in Phase 7 | "Add it to PP-1084": a new phase before Phase 7 exposes the lookup from `http-client` and changes `cli/research-adapters/src/host_resolver.rs`. AC14 and AC15, which forbid that change, are reworded first, and the address check gets its own review. "Leave it, no follow-up": Phase 7 raises no item. |
-| Q3: is a hung system DNS daemon an accepted risk? | Yes; starting a lookup, and reading the rest of a message that has begun, are synchronous calls on the runtime thread, which neither the lookup bound nor a drop can interrupt. Apple's library limits the first wait to 60 s (`dnssd_clientstub.c:143`) and the second not at all | `Daemon::ask` in Phase 3 runs on a detached thread that hands the query back over a channel, and the lookup bound covers the wait. One type gains a thread; nothing else moves. A test needs a seam for a start that hangs. A daemon that stops in the middle of a message would still block a read, so to cover that too the reads move to the thread as well. |
-| Q4: what happens when one address family stays silent? | Once a family has an address, wait 2 s for the other, then return what was found | "Return at the bound": delete the line in `gather` that shortens the wait, `Patience::grace` and `the_grace_period_never_outlasts_the_bound`; Phase 3's test 6 and Phase 4's test 3 expect the bound. "Fail": also make `gather` fail when it is incomplete at the bound; those two tests expect a failure. The work item's marked requirement and criteria (AC7, last case, and AC8) change to match. |
+- 2026-12-30 07:14 (UTC), the user decided Q4, what happens when one address
+  family stays silent: option A. Once one family has an address, wait 2 s for
+  the other, then return what was found.
+- 2026-12-30 07:15 (UTC), the user decided Q3, whether a hung system DNS daemon
+  is an accepted risk: option A, accept it, with no separate thread. Starting a
+  lookup, and reading the rest of a message that has begun, are synchronous
+  calls on the runtime thread, which neither the lookup bound nor a drop can
+  interrupt. Apple's library limits the first wait to 60 s
+  (`dnssd_clientstub.c:143`) and the second not at all.
+- 2026-12-30 07:17 (UTC), the user decided Q1, whether the page fetcher uses
+  the new resolver: option A. It stays out of PP-1084 and gets a follow-up item,
+  because its address check is a security boundary and needs its own review.
 
 ### Made in this plan
 
@@ -86,7 +87,7 @@ that depends on one.
    hickory's per-query timeout, but the daemon may retry and change nameserver
    inside one lookup, so a shorter bound risks failing a slow network that works
    today.
-5. **The grace period is 2 s. [PENDING Q4]** The daemon first repeats an
+5. **The grace period is 2 s.** The daemon first repeats an
    unanswered unicast query about 1 s after sending it (`uDNS.c:4801-4803`), so
    a 1 s grace would end just as the repeat is answered. One lost packet for
    the IPv4 query would then leave a Mac without IPv6 only addresses it cannot
@@ -183,8 +184,8 @@ that depends on one.
 | AC4 | a stalled lookup does not delay teardown | 4 (blocking), 5 (`HttpTransport`) |
 | AC5 | the lookup bound is a connection failure | 3 |
 | AC6 | absent names and families answer quickly | 3 |
-| AC7 | supplied answers; the last case is **[PENDING Q4]** | 3 |
-| AC8 | a one-family `.local` name is reached **[PENDING Q4]** | 4 |
+| AC7 | supplied answers; the last case is a silent family | 3 |
+| AC8 | a one-family `.local` name is reached | 4 |
 | AC9 | behaviour with the daemon denied | 5 |
 | AC10 | the lookup policy guard | 6 |
 | AC11 | the trust-roots guard keeps its clients | 2, then every phase |
@@ -198,8 +199,8 @@ that depends on one.
 
 ## What We're NOT Doing
 
-- Moving the page fetcher to the new resolver. **[PENDING Q1]**
-- Guarding against a hung daemon. **[PENDING Q3]**
+- Moving the page fetcher to the new resolver. A follow-up item covers it.
+- Guarding against a hung daemon.
 - Adding a macOS lint step to CI.
 - Handling zoned nameservers on Linux.
 - Moving or merging `install_crypto_provider` or `bundled_trust_roots`.
@@ -353,13 +354,13 @@ Phase 2 is unaffected and can proceed.
 
 - [x] `mise run test:unit:cli --filter 'package(http-test-support)'` passes on
   a Mac
-- [ ] The same tests pass in the `test-unit` job on `macos-latest`, on two runs
+- [x] The same tests pass in the `test-unit` job on `macos-latest`, on two runs
   of the job
 - [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] The outcome of each check on `macos-latest` is written in the pull
+- [x] The outcome of each check on `macos-latest` is written in the pull
   request description
 
 ---
@@ -401,25 +402,25 @@ installed crypto provider no client builds.
 
 Registration, all in this phase:
 
-- [ ] `cli/Cargo.toml` members, and `Cargo.lock` through `cargo metadata
+- [x] `cli/Cargo.toml` members, and `Cargo.lock` through `cargo metadata
   --manifest-path cli/Cargo.toml --format-version 1`
-- [ ] inherited manifest fields, `[lints] workspace = true`, and
+- [x] inherited manifest fields, `[lints] workspace = true`, and
   `role = "technical-library"`
-- [ ] a row in `_EXPECTED_DECLARATIONS`,
+- [x] a row in `_EXPECTED_DECLARATIONS`,
   `tests/unit/tasks/test_crate_dependencies.py`
-- [ ] a `cli/pup.ron` rule denying `^std::process` and `^hickory_resolver`, and
+- [x] a `cli/pup.ron` rule denying `^std::process` and `^hickory_resolver`, and
   `http_client` in the alternation at `cli/pup.ron:646`
-- [ ] `"^http_client(::|$)"` beside each of the nine `"^reqwest(::|$)"` denials
+- [x] `"^http_client(::|$)"` beside each of the nine `"^reqwest(::|$)"` denials
   in `cli/pup.ron`. Otherwise a crate forbidden a transport could name this one.
-- [ ] a violation and a compliant control in
+- [x] a violation and a compliant control in
   `tests/integration/pup/test_import_rule.py`, for the crate's own rule and for
   one of the nine
-- [ ] `_PINNED_CRATES` in `tasks/public_api.py`, with the snapshot made by
+- [x] `_PINNED_CRATES` in `tasks/public_api.py`, with the snapshot made by
   `mise run public-api:update` and read before it is committed. Add the crate
   to the passage in `tasks/README.md` that lists pinned crates exposing a
   dependency's types: handing out reqwest's builder is its purpose, and reqwest
   is pinned exactly.
-- [ ] `cli/work-cli/tests/provider_isolation.rs`: `http-client` joins
+- [x] `cli/work-cli/tests/provider_isolation.rs`: `http-client` joins
   `PERMITTED_HTTP_CRATES`, and the scan also treats `http_client` as naming a
   transport, with a test that an unlisted crate naming it is reported
 
@@ -463,12 +464,12 @@ the five crates gains `http-client = { path = "../http-client" }` and keeps
 
 **File**: `cli/http-client/tests/hickory_lookup.rs`
 
-`a_client_resolves_through_hickory` runs an async client on a `current_thread`
-runtime under a thread-local `tracing` subscriber and requests a `.test` name.
-It asserts an event with target `hickory_net::xfer::dns_handle` that contains
-the name. The request itself may fail. `localhost` and `.invalid` log nothing,
-and a blocking client works on a thread the subscriber does not see. Capture
-output as `cli/vcs-cli/src/report.rs:145-159` does.
+`a_client_resolves_through_hickory` and
+`a_blocking_client_resolves_through_hickory` each request a `.test` name of
+their own under a `tracing` subscriber for the whole process, because a blocking
+client works on a thread of its own. They assert an event with target
+`hickory_net::xfer::dns_handle` that contains the name. The request itself may
+fail. `localhost` and `.invalid` log nothing.
 
 **Red baseline**: `no_hickory_dns()` in the policy.
 
@@ -476,20 +477,20 @@ output as `cli/vcs-cli/src/report.rs:145-159` does.
 
 #### Automated Verification
 
-- [ ] The three clients' `tests/transport.rs`, and `http_transport.rs`,
+- [x] The three clients' `tests/transport.rs`, and `http_transport.rs`,
   `page_transport.rs` and `host_resolver.rs` in `cli/research-adapters/tests/`,
   pass with no edit
-- [ ] `mise run test:integration:deny` passes
-- [ ] `mise run test:integration:pup`, `mise run public-api:check` and
+- [x] `mise run test:integration:deny` passes
+- [x] `mise run test:integration:pup`, `mise run public-api:check` and
   `mise run deny:check` pass
-- [ ] `cli/Cargo.lock` gains one `[[package]]` entry, `http-client`
-- [ ] `mise run` exits 0
+- [x] `cli/Cargo.lock` gains one `[[package]]` entry, `http-client`
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] The diff shows six builders from the policy, no changed timeout, and no
+- [x] The diff shows six builders from the policy, no changed timeout, and no
   change to `host_resolver.rs` or `page_transport.rs`
-- [ ] The snapshot shows only the two client types
+- [x] The snapshot shows only the two client types
 
 ---
 
@@ -521,15 +522,19 @@ cli/http-client/src/
 `#![deny(clippy::undocumented_unsafe_blocks)]`. Only `mod daemon` has
 `#[allow(unsafe_code)]`, so the compiler enforces "one module".
 
-Nothing but tests uses the resolver yet, so the module is declared as:
+Nothing but tests uses the resolver yet, so its constructor is declared as:
 
 ```rust
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no client installs the resolver yet")
 )]
-mod system_resolver;
+pub const fn production() -> Self
 ```
+
+One expectation on the whole module does not work: on macOS rustc reports it as
+unfulfilled. On Linux nothing but tests constructs an `Answer`, so that enum has
+an expectation of its own on every target but macOS.
 
 Dependencies: workspace `tokio`, and `libc` under
 `[target.'cfg(target_os = "macos")'.dependencies]`, and `tracing`.
@@ -545,6 +550,7 @@ pub enum Answer {
     Address(SocketAddr),
     Withdrawn(SocketAddr),
     NoAddress(Family),
+    MorePromised(Family),
 }
 
 pub trait Answers {
@@ -557,24 +563,22 @@ pub async fn gather(
     mut answers: impl Answers + Send,
     patience: Patience,
 ) -> Result<Vec<SocketAddr>, LookupFailure> {
+    let started = Instant::now();
     let mut found = Found::default();
-    let mut give_up = Instant::now() + patience.bound;
-    while !found.complete() {
+    while !found.complete() || found.promised_at().is_some() {
+        let give_up = patience.runs_out_at(started, &found);
         match timeout_at(give_up, answers.next_batch()).await {
             Ok(Ok(batch)) => {
                 batch.into_iter().for_each(|answer| found.record(answer));
             }
-            Ok(Err(failure)) if found.is_empty() => return Err(failure),
+            Ok(Err(failure)) if !found.has_address() => return Err(failure),
             Ok(Err(_)) | Err(_) => break,
         }
-        if !found.is_empty() {
-            give_up = give_up.min(Instant::now() + patience.grace);
-        }
     }
-    match (found.is_empty(), found.complete()) {
-        (false, _) => Ok(found.into_addresses()),
-        (true, true) => Err(LookupFailure::NoAddress),
-        (true, false) => Err(LookupFailure::Unanswered),
+    match (found.has_address(), found.complete()) {
+        (true, _) => Ok(found.into_addresses()),
+        (false, true) => Err(LookupFailure::NoAddress),
+        (false, false) => Err(LookupFailure::Unanswered),
     }
 }
 ```
@@ -585,13 +589,17 @@ pub async fn gather(
   `connect_timeout` by the number of addresses, so `into_addresses` returns each
   once. `Found` keeps every report until then: a withdrawal removes one report,
   and the address stays while another interface still offers it.
-- A family whose last report is withdrawn counts as unanswered again. A
-  shortened wait stays shortened.
+- A family whose last report is withdrawn counts as unanswered again. When
+  neither family has an address left, the grace period no longer applies, and
+  it starts afresh with the next address.
 - A failure never discards an address already found: the lookup fails only when
   neither family has one. `Daemon` therefore hands over the answers it read
   before a failure first, and the failure on the next call.
-- The `if !found.is_empty()` block is the whole of the grace rule.
-  **[PENDING Q4]**
+- `Patience::runs_out_at` holds the whole of the grace rule. `Found` keeps the
+  time since which it has had an address.
+- An answer that came with `kDNSServiceFlagsMoreComing` is recorded at once and
+  followed by `MorePromised`. An open promise keeps an otherwise complete lookup
+  waiting for 100 ms at most, and the family's next answer closes it.
 - `LookupFailure` has three variants: `NoAddress`, `Unanswered` and
   `Unavailable`. The last carries the cause as text: the daemon's code, the
   operating system error behind a failed registration, or "unsupported target".
@@ -605,15 +613,16 @@ pub async fn gather(
   `io::Error`. reqwest's `is_timeout()` is true for any `io::Error` of kind
   `TimedOut` in the chain, and tokio's `Elapsed` converts to one. The tracker
   clients would then report a timed-out request.
-- Production patience is two named constants: `LOOKUP_BOUND`, 8 s, and
-  `SECOND_FAMILY_GRACE`, 2 s **[PENDING Q4]**.
+- Production patience is three named constants: `LOOKUP_BOUND`, 8 s,
+  `SECOND_FAMILY_GRACE`, 2 s, and `PROMISE_LIMIT`, 100 ms (D27).
 
 #### 3. The binding
 
-The planning probe compiled and ran this shape, except that its `next_batch`
-returned a read failure at once. Here `read_answers` leaves a failure in the
-inbox, behind the answers read before it, and `take_batch` is asked before each
-wait, because a failed socket may never wake the task again. Every `unsafe`
+The planning probe compiled and ran one query for both families. The binding
+now asks for each family with a query of its own (D28). `read_answers` leaves a
+failure in the inbox, behind the answers read before it, and `take_batch` is
+asked before each wait, because a failed socket may never wake the task again.
+Every `unsafe`
 block, and the `unsafe impl`, gains a `// SAFETY:` comment, in the style of
 `cli/launcher/src/launch/outbound/resolve/ownership/accounts.rs`.
 
@@ -634,30 +643,37 @@ impl Drop for Query {
     }
 }
 
-pub struct Daemon(AsyncFd<Query>);
+pub struct Daemon([AsyncFd<Query>; 2]);
 
 impl Daemon {
     pub fn ask(host: &CStr) -> Result<Self, LookupFailure> {
-        let query = Query::start(host)?;
-        unsafe { AsyncFd::register_with_interest(query, Interest::READABLE) }
-            .map(Self)
-            .map_err(|error| LookupFailure::unavailable(&error))
+        Ok(Self([
+            Self::ask_for(Family::Ipv6, host)?,
+            Self::ask_for(Family::Ipv4, host)?,
+        ]))
     }
-}
 
-impl Answers for Daemon {
-    async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
+    fn poll_next_batch(
+        &mut self,
+        context: &mut Context<'_>,
+    ) -> Poll<Result<Vec<Answer>, LookupFailure>> {
         loop {
-            if let Some(batch) = self.0.get_mut().take_batch() {
-                return batch;
+            if let Some(batch) = self.take_batch() {
+                return Poll::Ready(batch);
             }
-            let mut ready = self
-                .0
-                .readable_mut()
-                .await
-                .map_err(|error| LookupFailure::unavailable(&error))?;
-            ready.get_inner_mut().read_answers();
-            ready.clear_ready();
+            let mut asleep = true;
+            for query in &mut self.0 {
+                if let Poll::Ready(ready) = query.poll_read_ready_mut(context) {
+                    let mut ready = ready
+                        .map_err(|error| LookupFailure::unavailable(&error))?;
+                    ready.get_inner_mut().read_answers();
+                    ready.clear_ready();
+                    asleep = false;
+                }
+            }
+            if asleep {
+                return Poll::Pending;
+            }
         }
     }
 }
@@ -673,16 +689,18 @@ What each part must get right:
 | A daemon that goes away reports `POLLHUP`, perhaps without `POLLIN`, on every `poll`, while the wake-up for it comes once | Any reported event means "read", so the lookup fails at once and not at the bound. |
 | The drain must end, or it spins the runtime thread where neither the bound nor a drop can stop it | `read_answers` stops when `poll` reports no event, when `poll` fails, or at the first error from `DNSServiceProcessResult`. It records either error in the inbox and never reads that service again: Apple's library sleeps 1 s per call after 1,000 such reads. |
 | A failed start leaves no service to deallocate | `Query::start` builds a `Query` only on success, and frees the inbox itself on failure. |
-| Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. |
-| The future must be `Send` | `readable_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
+| Readiness is edge-triggered | `read_answers` drains the socket before `clear_ready`. Without `clear_ready` the loop never waits again. |
+| The header leaves every other parameter undefined beside an error | "No such record" is an error too, so the callback reads only the code. The query's own family says which one is absent. |
+| The future must be `Send` | `poll_read_ready_mut`, not `readable`. `Query` is sound to send because its callback runs only inside `DNSServiceProcessResult`, which needs `&mut Query`. |
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
 | No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
-| Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
-| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `take_batch` returns answers once the last one came with the flag clear, or as soon as a failure is recorded, so a family's later addresses are not cut off. `gather` decides completeness by family. An answer still held at the bound is lost, which needs a daemon that stops between two writes. |
-| The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
+| Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and each query names its family. |
+| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | The callback passes the flag on as `MorePromised`, and `gather` waits for what was promised, so a family's later addresses are not cut off. It waits for 100 ms at most: the library drops CNAME steps, so what the flag promised may never arrive. `gather` decides completeness by family. |
+| The callback's address can be null | A null address, one of another family, or any error but "no such record", is a failure. The callback stores which, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
-Starting a lookup is synchronous, 1 ms to 4 ms in probes. **[PENDING Q3]**
+Starting a query is synchronous, 1 ms to 4 ms in probes, and a lookup starts
+two.
 
 #### 4. Tests, in the order to write them
 
@@ -694,15 +712,21 @@ and paused time:
 3. `a_family_without_addresses_completes_the_lookup_at_once`
 4. `two_families_without_addresses_fail_before_the_bound`
 5. `a_silent_daemon_fails_the_lookup_at_the_bound`
-6. `a_silent_second_family_is_given_up_on_after_the_grace_period`
-   **[PENDING Q4]**
-7. `the_grace_period_never_outlasts_the_bound` **[PENDING Q4]**
+6. `a_silent_second_family_is_given_up_on_after_the_grace_period`, and
+   `a_later_address_does_not_extend_the_grace_period`
+7. `the_grace_period_never_outlasts_the_bound`
 8. `a_link_local_address_keeps_its_scope_id`
-9. `a_withdrawn_address_is_not_returned`, and its family is waited for again
+9. `a_withdrawn_address_is_not_returned`, and its family is waited for again;
+   `the_grace_period_starts_afresh_once_the_only_address_is_withdrawn`
 10. `an_address_withdrawn_on_one_interface_is_kept_for_another`
 11. `an_address_reported_twice_is_returned_once`
 12. `a_daemon_error_fails_the_lookup`
 13. `a_daemon_error_keeps_an_address_already_found`
+
+Four more cover a promise of more: `a_promised_address_is_waited_for`,
+`a_promise_that_is_not_kept_is_soon_given_up_on`,
+`an_old_promise_does_not_delay_a_late_second_family` and
+`an_address_that_promised_more_is_kept_at_the_bound`.
 
 The resolver, in `system_resolver.rs`, on every target:
 
@@ -710,27 +734,35 @@ The resolver, in `system_resolver.rs`, on every target:
     `localhost`, `LOCALHOST`, `localhost.` and `foo.localhost`, but not
     `notlocalhost` or `localhost.example`
 15. `a_name_the_daemon_cannot_carry_is_refused`: an interior NUL
-16. `the_lookup_bound_is_clearly_below_ten_seconds`
+16. `the_lookup_bound_is_clearly_below_the_launchers_connect_timeout` and
+    `the_grace_period_outlasts_a_repeat_but_not_a_connection_for_help`
 17. `the_failure_is_not_an_io_timeout`: walks the error's source chain
 18. `a_failed_lookup_is_logged_with_its_cause`: a thread-local subscriber
 
 The binding, in `daemon.rs`, macOS only. Tests 19 to 21 measure from another
-thread, so that a hang fails the test:
+thread, so that a hang fails the test. They allow 5 s. That tolerates a busy
+runner, and stays clearly below 8 s, when a lookup gives up anyway: noticing a
+lost daemon only then would be no use.
 
 19. `a_false_wake_up_does_not_block`: start a query for an unregistered `.local`
     name and call `read_answers` directly, with nothing to read. It returns
-    within 1 s. Red without the `poll`.
+    within 5 s. Red without the `poll`.
 20. `a_daemon_that_goes_away_fails_the_lookup_at_once`: call `libc::shutdown` on
-    a waiting query's descriptor. `gather` fails within 1 s, with a bound far
+    a waiting query's descriptor. `gather` fails within 5 s, with a bound far
     longer. Red without the stop at the first read error.
-21. `an_answer_read_before_a_failure_is_delivered_first`, by putting both in the
-    inbox. The failure follows without another wake-up. An answer that came with
-    `kDNSServiceFlagsMoreComing` is held until the next one, or until a failure.
+21. `answers_read_before_a_failure_are_delivered_first`, by putting both in the
+    inbox. The failure follows without another wake-up.
 22. `the_callback_translates_each_kind_of_answer`: call it directly with an
     inbox and a constructed `sockaddr`. The cases are an IPv4 address, a
     link-local IPv6 address with a scope id, an address without the add flag,
-    "no such record" for each family, a null address, and an unexpected error
-    code.
+    and a promise of more. Two more cover errors:
+    `an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`, which
+    passes an unreadable address, and `the_callback_records_what_went_wrong`.
+
+Three more pin what the binding must not lose:
+`a_lookup_waits_again_once_it_has_read_everything`, red without `clear_ready`;
+`dropping_a_query_closes_its_socket`, red without `DNSServiceRefDeallocate`; and
+`a_name_the_daemon_refuses_fails_at_the_start`.
 
 The resolver against the real daemon, inside the crate because it is private,
 macOS only:
@@ -750,18 +782,18 @@ macOS only:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(http-client)'` passes on a Mac,
-  and in CI on both runners
+- [x] `mise run test:unit:cli --filter 'package(http-client)'` passes on a Mac
+- [ ] The same tests pass in CI on both runners
 - [ ] `check-cli` passes on Ubuntu, which alone lints the Linux build
-- [ ] `mise run public-api:check` passes with the snapshot unchanged
-- [ ] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
+- [x] `mise run public-api:check` passes with the snapshot unchanged
+- [x] `grep -rn 'unsafe' cli/http-client/src` finds code in `daemon.rs` only,
   and the lint attributes in `lib.rs` and `system_resolver.rs`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] Each red baseline's failing output is attached to the pull request
-- [ ] Every `// SAFETY:` comment is read against tokio's contract and Apple's
+- [x] Every `// SAFETY:` comment is read against tokio's contract and Apple's
   `dns_sd.h`
 
 ---
@@ -796,7 +828,7 @@ impl HostLookup {
     fn installed_on(self, builder: ClientBuilder) -> ClientBuilder {
         match self {
             Self::SystemResolver => {
-                builder.dns_resolver(Arc::new(SystemResolver::default()))
+                builder.dns_resolver(Arc::new(SystemResolver::production()))
             }
             Self::HickoryDns => builder,
         }
@@ -814,10 +846,9 @@ HostLookup::for_this_target().installed_on(reqwest::ClientBuilder::new())
 The macOS resolver is not public. With a wrong predicate on Linux every lookup
 fails loudly through `unsupported.rs`; it does not fall back to hickory.
 
-The module's `expect(dead_code)` now fails to compile and is removed. On Linux
-nothing but tests constructs an `Answer`, so the lint still fires there. Give
-that enum `#[cfg_attr(not(any(test, target_os = "macos")), expect(dead_code,
-reason = "…"))]` and check the `check-cli` job.
+The `expect(dead_code)` on `SystemResolver::production` now fails to compile and
+is removed. The one on `Answer` stays, for the targets where nothing constructs
+one. Check the `check-cli` job.
 
 #### 2. Tests, in the order to write them
 
@@ -834,14 +865,14 @@ In `cli/http-client/tests/`, through real clients:
    policy.
 3. `an_ipv4_only_local_name_is_reached_after_the_grace_period` (AC8), macOS: the
    request arrives no earlier than 2 s and at most 3 s after it is sent. The
-   constant is private, so the test states the 2 s itself. **[PENDING Q4]**
+   constant is private, so the test states the 2 s itself.
 4. `dropping_a_blocking_client_abandons_its_lookup` (AC4, first half), macOS:
    a 500 ms deadline, an unregistered `.local` name, a timeout no earlier than
    500 ms, and a drop within 1 s. **Red baseline**: `no_hickory_dns()` in
    place of the resolver, where the drop takes about 5 s.
 
-Phase 2's hickory test becomes `#[cfg(not(target_os = "macos"))]`. Repeat its
-red baseline there.
+Phase 2's two hickory tests become `#[cfg(not(target_os = "macos"))]`. Repeat
+their red baseline there.
 
 #### 3. Documentation
 
@@ -1123,8 +1154,8 @@ hand.
 ### Steps for the agent
 
 1. Read the finished diff against AC12, AC14 and AC15.
-2. **[PENDING Q1]** Raise the follow-up item for the page fetcher through
-   `/accelerator:create-work-item`.
+2. Confirm that the follow-up item for the page fetcher exists. It is raised
+   apart from this plan.
 3. Run the bare `mise run` on a Mac and attach its closing output (AC18) to the
    pull request for Phase 6.
 
@@ -1232,8 +1263,7 @@ user owns it.
 
 - [ ] The user's run of steps 1 to 5 is attached to the pull request
 - [ ] AC12, AC14 and AC15 are confirmed against the diff
-- [ ] Q1, Q3 and Q4 are answered, and every **[PENDING Qn]** place matches the
-  answer
+- [ ] The follow-up item for the page fetcher exists
 
 ---
 
@@ -1245,7 +1275,7 @@ user owns it.
   loopback listeners only. A wildcard listener can raise the macOS firewall
   prompt.
 - **The real absence of the daemon**: a process under `sandbox-exec`. A hung
-  daemon cannot be simulated. **[PENDING Q3]**
+  daemon cannot be simulated.
 - **The guards**: real clippy and real reqwest against fixtures.
 
 If a macOS test hangs, look first for a missing address family in a registered
@@ -1253,10 +1283,9 @@ name, then for a read without the `poll`.
 
 ## Performance Considerations
 
-- A lookup starts with a 1 ms to 4 ms exchange with the daemon, which has its
-  own cache.
+- A lookup starts with two exchanges of 1 ms to 4 ms with the daemon, which has
+  its own cache.
 - A host with one silent address family costs 2 s per new connection.
-  **[PENDING Q4]**
 - The guard re-checks the workspace's own crates once more in `check-cli` and
   in a local `mise run check`. Alternating between the two calls repeats that
   each time.
@@ -1367,3 +1396,312 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a daemon that always refuses is reported only after 10 s.
 - **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `thread::sleep(wait.saturating_sub(started.elapsed()));`
 - **Pinned by**: `cli/http-test-support/src/system_dns.rs::a_refused_lookup_is_not_repeated_until_its_wait_has_passed`
+
+### D8: Wrap reqwest's client in a type of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a type alias, with a source check for `default()`
+- **Why**: reqwest's `Default` would skip the shared builder, and neither
+  clippy nor a source check sees an inferred `Default::default()` on an alias.
+- **Cost**: each caller converts what it built with `.map(Client::from)`, which
+  accepts a client that did not come from the shared builder.
+- **Enforced at**: `cli/http-client/src/lib.rs` — `pub struct Client(reqwest::Client);`
+- **Pinned by**: `cli/http-client/tests/fixtures/public-api.txt`, which lists no
+  `Default`
+
+### D9: Report only hickory's query lines when its lookup is not seen
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: print the whole captured log
+- **Why**: hickory also logs the nameservers it uses, and a failure's output
+  ends up in CI logs and pull requests.
+- **Cost**: a failure says that no query was made, but not why.
+- **Enforced at**: `cli/http-client/tests/hickory_lookup.rs` — `.filter(|line| line.contains("hickory_net::xfer::dns_handle"))`
+- **Pinned by**: none
+
+### D10: A crate denied reqwest is denied http-client too
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: deny reqwest alone, and rely on the crate dependency lint
+- **Why**: a crate could otherwise obtain a transport by naming this one, which
+  the dependency lint allows an adapter or a technical library to do.
+- **Cost**: each such rule names two crates.
+- **Enforced at**:
+  - `tests/integration/pup/test_import_rule.py` — `assert denying_reqwest <= denying_http_client`
+  - `cli/work-cli/tests/provider_isolation.rs` — `["reqwest", "http_client"].into_iter().find(|client| {`
+- **Pinned by**:
+  - `tests/integration/pup/test_import_rule.py::test_every_rule_denying_reqwest_denies_the_shared_http_client`
+  - `cli/work-cli/tests/provider_isolation.rs::a_planted_http_client_import_outside_a_provider_crate_is_caught`
+
+### D11: The trust-roots scan leaves out http-client's own source
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: have the shared builder set the roots, which would move
+  each crate's trust setup
+- **Why**: the crate hands out a builder without roots, and the scan holds each
+  caller to naming them.
+- **Cost**: a client built inside `http-client` itself is not checked.
+- **Enforced at**: `tests/integration/deny/test_bundled_trust_roots.py` — `and not path.is_relative_to(_SHARED_BUILDER)`
+- **Pinned by**: `tests/integration/deny/test_bundled_trust_roots.py::test_the_scan_leaves_out_only_the_shared_builder`
+
+### D12: Pin at the policy that clients keep honouring proxy variables
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the clients' own tests, none of which sets a proxy
+- **Why**: every client now starts from one builder, so one `no_proxy()` there
+  would cut all six off from a user's proxy with every other test green.
+- **Cost**: one more test binary, since the variable is process-wide.
+- **Enforced at**: `cli/http-client/src/lib.rs` — `ClientBuilder::new()`
+- **Pinned by**: `cli/http-client/tests/environment_proxy.rs::both_kinds_of_client_go_through_the_proxy_the_environment_names`
+
+### D13: Keep the rules for a lookup's answers apart from the FFI
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: decide in the `dns_sd` callback when a lookup is complete
+- **Why**: CI lints on Linux only, so waiting, ordering and scope ids are
+  linted and tested there, with a scripted daemon and paused time.
+- **Cost**: a trait with one real implementation on each target.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `pub trait Answers {`
+- **Pinned by**: none; `check-cli` compiles the file on Linux
+
+### D14: Stop waiting for a silent family 2 s after the other has an address
+
+- **Decided in**: plan; confirmed by the user on 2026-12-30 (UTC)
+- **Status**: superseded by D26
+- **Alternatives**: return what was found at the lookup's bound; fail the lookup
+- **Why**: the daemon can leave a family unanswered for ever, although the
+  host's address is known.
+- **Cost**: a host with a silent family costs the grace period for each
+  connection, and an answer later than that is lost.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `give_up = give_up.min(Instant::now() + patience.grace);`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_silent_second_family_is_given_up_on_after_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_never_outlasts_the_bound`
+
+### D15: Use an address already found when the daemon then fails
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fail the lookup
+- **Why**: the address is good, and failing would refuse a host that can be
+  reached.
+- **Cost**: the failure is not reported, and the other family's addresses are
+  missing from that connection.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `Ok(Err(failure)) if !found.has_address() => return Err(failure),`
+- **Pinned by**: `cli/http-client/src/system_resolver/answers.rs::a_daemon_error_keeps_an_address_already_found`
+
+### D16: Give a host lookup 8 s in all
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: 5 s, hickory's limit for one query; 10 s, the most allowed
+- **Why**: it stays clearly below the launcher's 10 s connect limit, so a lookup
+  that ran out of time is not reported as a slow connection, and leaves the
+  daemon time to retry.
+- **Cost**: a host nobody answers for holds each attempt for 8 s.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `const LOOKUP_BOUND: Duration = Duration::from_secs(8);`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_lookup_bound_is_clearly_below_the_launchers_connect_timeout`
+
+### D17: Answer `localhost` and names under it without the daemon
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask the daemon, which also answers them; cover `localhost`
+  alone
+- **Why**: hickory answers all of them itself today, and a sandboxed program
+  that is denied the daemon may still need a local proxy.
+- **Cost**: a hosts-file entry that points one of these names elsewhere is
+  ignored.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `if names_this_machine(host) {`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::localhost_and_names_under_it_are_loopback_without_the_daemon`
+
+### D18: Carry a lookup's cause as text, never as an I/O error
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wrap the `io::Error`, or tokio's `Elapsed`, as the source
+- **Why**: reqwest calls any failure with a timed-out I/O error in its chain a
+  request timeout, and the tracker clients would then say so.
+- **Cost**: a caller cannot match on the cause, only print it.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `impl Error for LookupFailure {}`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_failure_is_not_an_io_timeout`
+
+### D19: Log each failed lookup at debug level
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on the error handed to reqwest
+- **Why**: none of the clients prints the cause inside a reqwest error, so a
+  denied daemon and an absent name would look alike.
+- **Cost**: a debug log names the hosts that could not be found.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `tracing::debug!(host, %failure, "host lookup failed");`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::a_failed_lookup_is_logged_with_its_cause`
+
+### D20: Fail every lookup on a target without `dns_sd`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compile the resolver on macOS alone; fall back to hickory
+- **Why**: the code around the FFI is then linted on Linux, and installing the
+  resolver on the wrong target is noticed at once.
+- **Cost**: a stand-in module that no shipped client reaches.
+- **Enforced at**: `cli/http-client/src/system_resolver/unsupported.rs` — `LookupFailure::unavailable(&"this target has no dns_sd")`
+- **Pinned by**: `cli/http-client/src/system_resolver/unsupported.rs::asking_fails_and_says_why`
+
+### D21: Declare `dns_sd` by hand, in one module
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a third-party binding; `getaddrinfo` on a thread, which can
+  hold a client's teardown for seconds
+- **Why**: four functions are needed, and the compiler refuses `unsafe`
+  everywhere else in the crate.
+- **Cost**: the declarations are checked against Apple's header by eye.
+- **Enforced at**:
+  - `cli/http-client/src/lib.rs` — `#![deny(unsafe_code)]`
+  - `cli/http-client/src/system_resolver.rs` — `#[allow(unsafe_code)]`
+- **Pinned by**: none; the compiler enforces it
+
+### D22: Keep the daemon's socket blocking, and poll it before each read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: make the socket non-blocking
+- **Why**: Apple's library takes a message whose rest is late on a non-blocking
+  socket for a daemon that has gone.
+- **Cost**: a daemon that stops partway through a message blocks the runtime
+  thread, a risk the user accepted on 2026-12-30 (UTC).
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `while self.has_something_to_read()? {`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::a_false_wake_up_does_not_block`
+
+### D23: Never read from a service that has failed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read until `poll` reports nothing
+- **Why**: `poll` goes on reporting the socket of a daemon that has gone, so
+  the loop would hold the runtime thread where no time limit could end it.
+- **Cost**: none known; a failed service never recovers.
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `return Err(Fault::Daemon(code));`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::a_daemon_that_goes_away_fails_the_lookup_at_once`
+
+### D24: Hold an answer that promises more for 100 ms at most
+
+- **Decided in**: implementation
+- **Status**: superseded by D27
+- **Alternatives**: hold it until the next answer or a failure, as the plan had
+  it; never hold one, which can cut off a family's later addresses
+- **Why**: in Apple's published source an address that a CNAME step follows
+  carries the flag, and the library then drops that step. If the other family
+  stays silent, the address would be held until the lookup's bound and lost,
+  although the host can be reached.
+- **Cost**: such an answer comes 100 ms late, and a daemon that pauses for
+  longer between two answers has them delivered apart.
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `const PROMISE_LIMIT: Duration = Duration::from_millis(100);`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::an_answer_is_delivered_although_the_promised_next_never_comes`
+
+### D25: Expect the dead code on the resolver's constructor, not its module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's one expectation on the whole module, which rustc
+  reports as unfulfilled on macOS; `allow(dead_code)`, which nothing would
+  remove once a client installs the resolver
+- **Why**: an unused constructor is the one item nothing else reaches, so the
+  expectation holds now and stops compiling when it is first called.
+- **Cost**: `Answer` needs an expectation of its own on targets other than
+  macOS, where nothing constructs one.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `expect(dead_code, reason = "no client installs the resolver yet")`
+- **Pinned by**: none; the compiler enforces it
+
+### D26: Count the 2 s wait only while an address is held
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Supersedes**: D14, whose 2 s wait the user confirmed on 2026-12-30 (UTC) and
+  which stays as it was
+- **Alternatives**: keep a shortened wait short once its only address has been
+  withdrawn, as the plan had it; let the first wait resume when a replacement
+  arrives
+- **Why**: the wait is for a second family once the first has an address. With
+  none left there is no first family, and the lookup failed up to 6 s before
+  its bound.
+- **Cost**: as in D14. Each new first address starts another 2 s, within the
+  lookup's bound.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `.then(|| self.has_address_since.unwrap_or_else(Instant::now));`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_silent_second_family_is_given_up_on_after_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::a_later_address_does_not_extend_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_starts_afresh_once_the_only_address_is_withdrawn`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_never_outlasts_the_bound`
+
+### D27: Record an answer at once, and wait 100 ms at most for what it promised
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Supersedes**: D24
+- **Alternatives**: hold the answer back in the binding, as D24 did; ask the
+  binding for what it still holds when time runs out
+- **Why**: an answer held back was lost when the lookup's bound, or the 2 s
+  wait, ended first. Recorded at once it cannot be lost, and the rule is tested
+  on paused time and linted on Linux.
+- **Cost**: a lookup whose last promise is not kept takes 100 ms longer. The
+  100 ms starts again with each promise, within the lookup's bound. Addresses
+  that come more than 100 ms after a promise are missed.
+- **Enforced at**:
+  - `cli/http-client/src/system_resolver/answers.rs` — `while !found.complete() || found.promised_at().is_some() {`
+  - `cli/http-client/src/system_resolver.rs` — `const PROMISE_LIMIT: Duration = Duration::from_millis(100);`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_promised_address_is_waited_for`
+  - `cli/http-client/src/system_resolver/answers.rs::a_promise_that_is_not_kept_is_soon_given_up_on`
+  - `cli/http-client/src/system_resolver/answers.rs::an_old_promise_does_not_delay_a_late_second_family`
+  - `cli/http-client/src/system_resolver/answers.rs::an_address_that_promised_more_is_kept_at_the_bound`
+
+### D28: Ask for each address family with a query of its own
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Alternatives**: one query for both families, reading the address beside "no
+  such record" to learn which is absent, as the plan had it. Apple's
+  library passes one, but `dns_sd.h` calls the parameters "undefined if errorCode
+  is nonzero", so the read has no documented basis.
+- **Why**: a query for one family says by itself which family is absent. The
+  daemon already runs a request for both as two separate queries, each with its
+  own search domains (`ClientRequests.c`, `GetAddrInfoClientRequestStart`), so
+  the answers are the same, but for the flag described under the cost.
+- **Cost**: a lookup holds two sockets and starts with two exchanges of a few
+  milliseconds. A daemon that is slow to take a query can now hold the thread
+  in each of two starts, which is within the risk the user accepted on
+  2026-12-30 (UTC): one that hangs fails the first start, and no second
+  follows. The callback still relies on its `context` beside an
+  error: the same sentence covers it, but no other way to the inbox exists, and
+  the header describes it as the pointer that was passed. The "more coming" flag
+  beside an error is now ignored, because the header leaves it undefined there
+  too. An address that followed such an answer within 100 ms was returned
+  before, and is missed now if the other family has already answered. No probe
+  of the real daemon showed that flag beside "no such record".
+- **Enforced at**:
+  - `cli/http-client/src/system_resolver/daemon.rs` — `pub struct Daemon([AsyncFd<Query>; 2]);`
+  - `cli/http-client/src/system_resolver/daemon.rs` — `inbox.answers.push(Answer::NoAddress(inbox.family));`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/daemon.rs::an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`
+  - `cli/http-client/src/system_resolver.rs::an_absent_family_is_reported_within_one_second`
+
+### D29: Let a lookup for the launcher's help outlast its connect timeout
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Alternatives**: a bound below the 3 s that the help fetch gives a
+  connection; a bound of its own for that client
+- **Why**: a bound that short would fail slow networks for every client (D16),
+  and help is a convenience that the launcher gives up on quickly.
+- **Cost**: from Phase 4, a help fetch whose host nobody answers for is reported
+  as a slow connection after 3 s, not as a failed lookup.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `const LOOKUP_BOUND: Duration = Duration::from_secs(8);`
+- **Pinned by**: none

@@ -372,8 +372,7 @@ def _assert_no_test_loopback(src: Path) -> None:
     for the launcher. Under it each binary reads a ``*_TEST_LOOPBACK_MARKER``
     string at start-up, so the bytes survive stripping and LTO and their
     presence proves the feature leaked into a release. Without the feature
-    this is a no-op, so a seamed binary is covered once it joins
-    ``_CLI_RELEASE_BINARIES``.
+    this is a no-op.
     """
     if _carries_test_loopback_marker(src):
         raise RuntimeError(
@@ -381,6 +380,18 @@ def _assert_no_test_loopback(src: Path) -> None:
             f"{TEST_LOOPBACK_MARKER_SUFFIX.decode()} — the "
             "test-loopback feature must never be built into a release binary"
         )
+
+
+def _stage_release_binary(built: Path, asset: Path, triple: str) -> None:
+    try:
+        _assert_no_test_loopback(built)
+    except RuntimeError as refusal:
+        raise RuntimeError(f"{asset.name}: {refusal}") from None
+    print(
+        f"test-loopback scan: {asset.name} ({triple}) carries no marker",
+        flush=True,
+    )
+    shutil.copy2(built, asset)
 
 
 def _carries_test_loopback_marker(binary: Path) -> bool:
@@ -449,7 +460,9 @@ def server_cross_compile(context: Context) -> None:
     Produces stripped default (embed-dist) binaries staged to
     dist/release/accelerator-visualiser-{platform} (the single published binary
     the manifest flow signs and the launcher fetches), after asserting the
-    artifact carries no dev-frontend insecure-bypass symbol.
+    artifact carries neither the dev-frontend insecure-bypass symbol nor a
+    test-loopback marker. Prints one line naming each server the test-loopback
+    scan passes.
     """
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
@@ -458,7 +471,8 @@ def server_cross_compile(context: Context) -> None:
         src = CLI_TARGET_DIR / triple / "release" / "accelerator-visualiser"
         _assert_magic_bytes(src, triple)
         _assert_no_e2e_insecure(src)
-        shutil.copy2(src, subbinary_asset_path("visualiser", platform))
+        asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
+        _stage_release_binary(src, asset, triple)
 
 
 @task
@@ -504,10 +518,11 @@ def cli_fixture_size_check(context: Context) -> None:
 
 @task
 def cli_cross_compile(context: Context) -> None:
-    """Cross-compile the cli launcher + verify shim for all four targets.
+    """Cross-compile the cli release binaries for all four targets.
 
-    Stages each `accelerator-{platform}` and `accelerator-verify-{platform}`
-    into dist/release/ after magic-byte and (musl) static-linking assertions.
+    Stages each `_CLI_RELEASE_BINARIES` name into dist/release/ after
+    magic-byte, (musl) static-linking and test-loopback assertions, and
+    prints one line naming each binary the test-loopback scan passes.
     On each triple it also proves the test-loopback scan sees the marker in
     a canary cross-compiled with test-loopback, staging nothing from it.
     """
@@ -518,10 +533,10 @@ def cli_cross_compile(context: Context) -> None:
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name
             _assert_magic_bytes(src, triple)
-            _assert_no_test_loopback(src)
             if "musl" in triple:
                 _assert_static_elf(src)
-            shutil.copy2(src, cli_binary_path(name, platform))
+            asset = cli_binary_path(name, platform, RELEASE_STAGING)
+            _stage_release_binary(src, asset, triple)
 
         # Asserted in place under cli/target/, never copied into dist/release/:
         # these are diagnostics, not product.

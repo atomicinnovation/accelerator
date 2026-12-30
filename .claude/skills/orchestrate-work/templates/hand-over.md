@@ -10,13 +10,21 @@ Ticks so far: {n}
 
 ## In flight
 
-{One line per subagent or watch still running: item, step, agent id or
-watch command, when it started. "None" if nothing is in flight.}
+{One line per item whose subagent or watch was stopped for this hand-over: item,
+step, how far it got. "None" if every one had ended by itself.}
 
 ## Waiting on the user
 
 {One line per open question, checkpoint or approval: item, what is asked,
 the questions file.}
+
+## Items added during the run
+
+{One line per item: work-item ID, record key, status, and any deferral with its
+reason. "None" if the run added none.}
+
+The session that takes over this run must finish every added item that is not
+settled or deferred.
 
 ## Agreed but not yet recorded in state
 

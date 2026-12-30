@@ -8,7 +8,7 @@ written; do not coin a synonym.
 ## The run
 
 - **Run** — one orchestration of a set of work items, from the set-up
-  interview to the last item landed. It has a **run id**:
+  interview until it is **finished** (see flow state). It has a **run id**:
   `<filename stamp>-<slug>`, for example `2026-03-04_05-06-07-sign-in`.
 - **Coordinator** — the main session running `orchestrate-work`. The only
   long-lived context in a run. It schedules, dispatches, asks the user and
@@ -28,8 +28,8 @@ written; do not coin a synonym.
   settings as the coordinator last wrote them, kept outside the state
   file. A tick whose settings differ from the copy halts the run.
 - **Events log** — `events.log` in the run directory: one line per change,
-  `<UTC time> TAB <subject> TAB <text>`, where the subject is an item id or
-  `run`. Scripts and agents append; nothing rewrites it.
+  `<UTC time> TAB <subject> TAB <text>`, where the subject is a record key
+  or `run`. Scripts and agents append; nothing rewrites it.
 - **Decision journal** — a document of type `journal` and kind `decision`
   in `meta/journals/`, one per run, holding every decision with its
   options, who decided and why. Distinct from an ADR.
@@ -53,12 +53,15 @@ written; do not coin a synonym.
   each long discussion or decision round with the user.
 - **Hand-over** — a file the coordinator writes to the run directory before
   a fresh coordinator session takes over, so the run continues without the
-  old conversation. Deliberate hand-overs happen only at quiet moments; a
+  old conversation. It passes on the obligation to finish every added item,
+  and does not end it. Deliberate hand-overs happen only at quiet moments; a
   compaction is an automatic hand-over to the same session.
 
 ## Settings agreed with the user
 
-- **Scope** — the work items a run covers, resolved to a concrete list.
+- **Scope** — the work items a run covers, resolved to a concrete list. The
+  list grows with each added item: the records under `items/` are the current
+  list, and `settings/scope` keeps what the user first agreed.
 - **Involvement level** — how much the user decides, from 1 (hands-off) to
   5 (paired). Set for the run and overridable per item. Defined in
   `involvement-levels.md`.
@@ -76,29 +79,103 @@ written; do not coin a synonym.
 
 ## Work
 
-- **Item** — one work item in the scope. Its record in the state file has a
-  **status** and a **next step**.
-- **Step** — one row of the work-item pipeline (`W1` to `W14`, with
-  `W9.<phase>` for each implementation phase) or of landing (`L1` to
-  `L7`: raise, describe, review deck, review, respond, record the watch
-  options, and the watch). Exactly one step runs per subagent; `L7` runs
-  in the coordinator.
+- **Item** — one work item in the scope, there from the start or added. Its
+  record in the state file is kept under its record key, and has a **run item
+  status** and a **next step**.
+- **Added item** — an item the run added with the user's agreement: created
+  when the scope was resolved, split off at `W2`, or found on the way. Its
+  record holds `added: true`.
+- **Work-item skills** — the accelerator skills that create or change a work
+  item, such as `/create-work-item`, `/refine-work-item`, `/update-work-item`
+  and `/sync-work-items`. Every change to a work item in a run goes through one
+  of them, wherever its file is. To copy or move the file unchanged is not an
+  edit.
+- **Draft ID** — a work-item ID that starts `draft-`, provisional until the
+  tracker confirms the item. It exists only when `work.id_pattern` is
+  `{tracker}` and a tracker integration is configured. The item's `status`
+  field says nothing about it.
+- **Record key** — the name of an item's record in the state file, written
+  `<key>` in paths. It never changes and is never a draft ID. An existing item
+  that joins with a confirmed ID uses that ID. An item with a draft ID, and
+  every item the run creates or splits off, gets the next free **run-local
+  key**: `new-1`, `new-2` and so on. Dependencies, `stacked_on`, waits, events,
+  the result block's `item:` and the run directory's paths all use the record
+  key.
+- **`work_item`** — the attribute `items/<key>/work_item`: the item's current
+  work-item ID. Briefs, branches, pull request titles, documents and reports
+  name the item by it. A record without one is an item that is not created yet.
+- **`after_sync`** — the attribute `items/<key>/after_sync`: the step that
+  follows a `W1.1` run out of its place in the step plan. The coordinator sets
+  it before it sends the item back, and `W1.1` unsets it once `next` holds that
+  step.
+- **Draft sync** — `W1.1`: a targeted `/sync-work-items` push of one item with
+  a draft ID, so that it takes its tracker key.
+- **Step** — one row of the work-item pipeline (`W1` to `W14`, with `W1.1` for
+  a draft sync and `W9.<phase>` for each implementation phase) or of landing
+  (`L1` to `L7`: raise, describe, review deck, review, respond, record the
+  watch options, and the watch). Exactly one step runs per subagent; `L7` runs
+  in the coordinator. An item's **next step** can also be a **landing stage**,
+  `update` or `repair`, which brings a raised pull request back to `L7`. While
+  one runs or is due, `next` names it, so that nothing watches the pull request.
 - **Step plan** — the steps an item will run, decided at scheduling: which
   optional steps (refine, stress tests) it takes and why.
-- **Item status** — one of:
+- **Run item status** — where an item stands in the run, kept in its record
+  in the state file and changed only through `run_state.py`. The **work-item
+  status**, the `status` field in the work item's frontmatter, is a separate
+  record. The run item status is one of:
   - `ready` — its next step may be dispatched;
-  - `running` — a subagent is on its next step;
-  - `needs-user` — a questions file waits for the user;
+  - `running` — a subagent is on its next step, or its watch runs;
+  - `needs-user` — a question of its step waits for the user;
   - `paused` — a checkpoint waits for the user's go-ahead;
   - `blocked` — something outside the run holds it (see waits register);
   - `failed` — its last step failed and needs diagnosis;
   - `landed` — its pull request merged;
-  - `done` — landed, synced and cleaned up.
-- **Settled** — an item that is `landed` or `done`.
+  - `done` — landed, synced and cleaned up;
+  - `deferred` — the user left it to a future run: it is not dispatched,
+    releases no dependents and is closed for this run.
+- **Settled** — an item that is `landed` or `done`. A settled item releases
+  the items that depend on it.
+- **Closed for this run** — an item that is settled or deferred.
+- **Deferral** — the user's explicit decision, recorded in the decision
+  journal, to leave an item to a future run. Never the coordinator's own. The
+  item's file is on the default branch before the item is `deferred`. See
+  "Deferring an item" in `scheduling.md`. The user can **take the item back**
+  while the run is open.
+- **Deferral PR** — the pull request that brings a deferred item's file to the
+  default branch, and nothing else. Its number is held as
+  `items/<key>/deferral_pr`, never as `pr`, which is the item's own pull
+  request.
+- **On hold** — an item whose record holds a reason in `items/<key>/on_hold`:
+  `deferral` while the coordinator defers it, `take-back` while it gives a
+  deferred item back to the run, or `unstacking` while an item it is stacked on
+  is deferred. The tick neither dispatches nor watches a held item, whatever its
+  status, so a step that returns meanwhile cannot set it going again. It prints
+  `held <key> <reason>` instead. No agent is started on a held item except by
+  the deferral itself, or to finish a step that an interruption stopped. An
+  answer to one of its questions is written to the answers file, and acted on
+  when the hold ends, or at once when a step the deferral needs
+  (`scheduling.md`) waits for it.
+- **Open decision** — a question of the coordinator's own that waits for the
+  user: about an item in `items/<key>/open_decision`, about the run in the state
+  file's own `open_decision`. It holds one sentence, and the path of the
+  question's file when there is one. The coordinator sets it before it asks, and
+  unsets it only when the answer is in the journal and acted on. While an item
+  has one, its pull request is not merged. The request to merge a pull request
+  is no open decision: the wait for that merge records it, and ends with it. A
+  second question is added to the text, never put in its place. A question that
+  a step raised, or that ends a checkpoint, is held in `needs_user` and
+  `questions` instead, and no step writes an open decision.
+- **Open obligation** — something the user agreed or was asked that is not
+  finished yet, and keeps the run open. Four fields hold one: `split_off` (items
+  split off an item that have no record yet), `proposals` (proposed items the
+  user has not decided on), `on_hold` and `open_decision`. A run whose items are
+  all closed is not closed itself while one is open.
 - **Item workspace** — the isolated working copy (worktree or VCS
-  workspace) an item works in, made from the latest default branch.
+  workspace) an item works in, made from the latest default branch. It is
+  named after the record key, with the run id in front when the key is
+  run-local (`<run-id>-new-1`), because `new-1` exists in every run.
 - **Step report** — the full output of one step, at `<run directory>/
-  items/<id>/steps/<step>.md`. Everything that does not fit in the result
+  items/<key>/steps/<step>.md`. Everything that does not fit in the result
   block goes here.
 - **Dependency graph** — which items must land before which, from each
   item's `blocked_by`, `blocks` and links.
@@ -106,6 +183,10 @@ written; do not coin a synonym.
   parallel within the parallelism budget.
 - **Stacked item** — an item whose branch builds on another item's branch
   before that one merges; its pull request targets the lower branch.
+- **Merged base** — the item that a stacked item's `stacked_on` names, once it
+  has merged: when it is settled, or when its next step is `W13` or `W14`,
+  whatever its status. The tick prints `dispatch <key> update` for a stacked
+  item at `L7` whose base has merged.
 
 ## Delegation
 
@@ -134,24 +215,80 @@ written; do not coin a synonym.
 - **Assumption** — a delegated question the subagent answered itself,
   recorded with its evidence in the step report and, where the skill keeps
   one, in the document's own log.
-- **Questions file** — `<run directory>/items/<id>/questions/<step>.md`:
-  the questions a subagent passes back, each with context, options with
-  trade-offs and a recommendation.
-- **Answers file** — `<run directory>/items/<id>/questions/<step>-answers.md`:
+- **Questions file** — `<run directory>/items/<key>/questions/<step>.md`:
+  the questions a subagent passes back, and a checkpoint's go-ahead. Each
+  follows the decision protocol, from `advance-work-item`'s
+  `templates/questions.md`. A decision that no step raised has a file of its
+  own beside them, named after the decision.
+- **Answers file** — `<run directory>/items/<key>/questions/<step>-answers.md`:
   the user's answers, written by the coordinator, read by the subagent when
   it resumes.
 - **Live session** — a session the user talks to directly, started at
   level 4 for a stress test or `/create-plan`'s design decisions. It runs
   one step from a live-session brief, writes its outputs to the item's
   files and its result block to the step's **result file**
-  (`<run directory>/items/<id>/steps/<step>-result.md`). The item is
+  (`<run directory>/items/<key>/steps/<step>-result.md`). The item is
   `paused` with the reason `live session` while it runs.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
-- **Decision protocol** — how anyone in a run asks the user for a
-  decision: a few sentences of context, the options with their trade-offs,
-  a recommendation, and an invitation to discuss. Never a discrete-option
-  prompt tool.
+  See "Checkpoints" in `involvement-levels.md`.
+- **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for a
+  pull request is its **approval**, held as `items/<key>/approved: true`. It
+  covers only what the user has seen: "The approval" in `/land-pr` says which
+  changes end it. The tick prints `approval <key>` in place of `watch <key>`
+  while it is missing and the level (3 or above) or the choice of PR review
+  calls for it.
+
+## Decision protocol
+
+How anyone in a run puts a decision to the user: in conversation, in a live
+session or in a questions file. Never through a discrete-option prompt tool.
+Give at least:
+
+1. **Target summary** — what the decision is about (below).
+2. **Context** — what was being done and what was found, and how often or how
+   badly it matters.
+3. **Problem** — what must be decided, and why it cannot stay as it is.
+4. **Options**, each with its trade-offs, how big it is, and whether it reaches
+   beyond this item.
+5. **Recommendation**, or recommendations, with the reason.
+
+Add anything else that helps the user decide, and invite them to discuss. The
+record says that the question is open before the user is asked: a step's
+question in `needs_user`, the coordinator's own as an open decision.
+
+**The target summary** lets a user who runs several items in parallel, and has
+not looked at this one for hours, switch back to it and answer without opening
+any file. A work item key, a pull request number or a title alone is not a
+summary. For an item, give:
+
+- **What it is for**: its work-item ID (never the record key), its title, and
+  in a sentence or two the problem it solves, in plain words.
+- **Where it sits in the run**: which items depend on it, what it waits for,
+  and its current step, each in words and not only by its key or number.
+- **What led here**: what happened on it recently that raised the decision.
+- **What the decision touches**: the pull request, plan section or criterion,
+  with enough of its content quoted or paraphrased.
+
+When the decision is about the run, give the same for the run: what it is for,
+its items, where it stands, what led to the question, and what the decision
+touches.
+
+**Example of a target summary**
+
+- **What it is for.** DEMO-12, "Keep the form when an upload fails". Today,
+  when a file attached to the support form fails to upload, the page reloads
+  and the user loses everything they typed. The item keeps the text and sends
+  the file again by itself.
+- **Where it sits in the run.** It goes first. DEMO-15 (upload progress bar)
+  and DEMO-18 (help page on attachments) depend on it. It waits for nothing. It
+  is at `W8`, the review of its plan, so no code is written yet.
+- **What led here.** The plan was written this morning. Its review found that
+  when a file arrives but the server's reply is lost, the retry stores the file
+  twice.
+- **What the decision touches.** Phase 2 of the plan, which says: "On a failed
+  or timed-out upload, send the same file again, up to three times." Nothing in
+  the plan lets the server recognise a file it already has.
 
 ## Coordination
 
@@ -163,7 +300,7 @@ written; do not coin a synonym.
   with, and nothing else:
 
   ```
-  item: <id>   step: <step>   outcome: done | blocked | needs-user | failed
+  item: <key>   step: <step>   outcome: done | blocked | needs-user | failed
   wrote: <paths>
   pr: <n or none>   checks: <passing | failing: names | pending | none>
   needs-user: <one sentence or none>
@@ -185,15 +322,22 @@ written; do not coin a synonym.
   what the user can do now, when it is expected, and its **trigger
   condition**: a time (`at`) or a condition a subagent checks.
 - **Follow-up item** — the part of a split item that verifies a result
-  after a long external wait; it starts when its trigger condition holds.
+  after a long external wait; it starts when its trigger condition holds. It is
+  an added item, finished in the run unless the user defers it.
 - **Flow state** — the run's state in one word, with its reason:
   - **moving** — work is in hand and nothing is in trouble;
-  - **slow** — work is in hand, but items need the user, are blocked,
-    failed, or have failing checks;
+  - **slow** — work is in hand, but items need the user, are stuck, blocked,
+    failed or on hold, or have failing checks;
   - **halted** — nothing can move until someone acts;
-  - **finished** — every item is settled.
+  - **finished** — every item is settled or deferred, no `W13` or `W14` is due,
+    and no obligation is open.
+- **Stuck** — an item that no step, wait, question or hold can move. The tick
+  prints `stuck <key>` for it, and the report names it. See "An item that
+  nothing moves" in `scheduling.md`.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
-  printing one line per change of state.
+  printing one line per change of state. The watch of an item's own pull request
+  ends once the item's record no longer allows the merge: another next step, a
+  hold, an open decision, or an approval that is due and not given.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,

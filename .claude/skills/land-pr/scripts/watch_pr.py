@@ -4,7 +4,7 @@
 Usage: watch_pr.py PR [--repo OWNER/NAME] [--merge] [--method METHOD]
        [--transient REGEX]... [--transient-log REGEX]... [--max-reruns N]
        [--hold-while-busy] [--interval SECONDS] [--timeout SECONDS]
-       [--events PATH] [--subject ID]
+       [--events PATH] [--subject ID] [--run RUN_DIR]
 
 Prints one line per change of state and nothing else. A failed check is
 rerun when it failed on infrastructure, when its name matches a
@@ -18,9 +18,13 @@ block. When the base requires no check at all, nothing waits for any
 check. When the required set cannot be read, every check is treated as
 required.
 
+With --run, the watch reads the record of the item named by --subject at
+each poll and again just before it merges, and ends once that record no
+longer allows the merge.
+
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
-7 the watch itself failed.
+7 the watch itself failed, 8 merge withheld by the item's record.
 """
 
 import argparse
@@ -35,6 +39,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[2] / "orchestrate-work" / "scripts"),
+)
+
+from item_status import what_ends_the_watch
+
 MERGED = 0
 READY = 0
 CHECKS_FAILED = 1
@@ -44,6 +55,7 @@ CLOSED = 4
 TIMED_OUT = 5
 CHANGES_REQUESTED = 6
 WATCH_ERROR = 7
+WITHHELD = 8
 WATCH_FAULTS = (
     OSError,
     subprocess.SubprocessError,
@@ -255,6 +267,16 @@ class Reporter:
                 log.write(f"{self.stamp()}\t{self.subject}\t{entry}\n")
 
 
+def what_withholds_the_merge(
+    run_dir: Path, key: str, merging: bool
+) -> str | None:
+    state = json.loads((run_dir / "state.json").read_text())
+    settings = state["settings"]
+    if merging and settings.get("merge_authority") is not True:
+        return "the run has no merge authority"
+    return what_ends_the_watch(key, state["items"][key], settings)
+
+
 class Watch:
     def __init__(
         self,
@@ -295,6 +317,8 @@ class Watch:
         if pr["state"] == "CLOSED":
             self.reporter.say("closed without merging")
             return CLOSED
+        if self.is_withheld():
+            return WITHHELD
         required = self.required_checks(pr["baseRefName"])
         checks = [Check.from_rollup(e) for e in pr["statusCheckRollup"]]
         blocking = [c for c in checks if required is None or c.name in required]
@@ -308,6 +332,16 @@ class Watch:
             (required or set()) - {check.name for check in checks}
         )
         return self.handle_mergeability(pr, blocking, unreported)
+
+    def is_withheld(self) -> bool:
+        if self.merge_requested or not self.args.run:
+            return False
+        reason = what_withholds_the_merge(
+            self.args.run, self.args.subject, merging=self.args.merge
+        )
+        if reason:
+            self.reporter.say(f"merge withheld: {reason}")
+        return reason is not None
 
     def required_checks(self, base: str) -> set[str] | None:
         if base not in self.required_by_base:
@@ -403,6 +437,8 @@ class Watch:
         if self.args.hold_while_busy and self.github.base_busy(base):
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
+        if self.is_withheld():
+            return WITHHELD
         merged, message = self.github.merge(
             self.args.pr, self.args.method, pr["headRefOid"]
         )
@@ -443,6 +479,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=6 * 60 * 60)
     parser.add_argument("--events", type=Path)
     parser.add_argument("--subject", default="run")
+    parser.add_argument("--run", type=Path)
     return parser.parse_args(argv)
 
 

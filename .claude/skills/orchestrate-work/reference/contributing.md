@@ -16,18 +16,52 @@
   request number, an `OWNER/NAME`) so they cannot be read as its options.
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
+- **One definition of what a record means.** `scripts/item_status.py` says what
+  an item's record means for the run: settled, deferred, closed, waited for, or
+  overtaken by its deferral. `run_state.py`, `recovery.py` and
+  `report-progress`'s `render_progress.py` all import it, the last from its own
+  location. Never keep a second set of statuses.
+- **A rule about the record belongs in a script.** `run_state.py tick`,
+  `continue` and `recover` decide what a record allows, in one write each, and
+  their tests cover every status. The documents say when to run them.
+- **What must hold for every record is tested over every record.**
+  `tests/test_record_invariants.py` builds each combination of status, step,
+  hold, question, wait, approval and base. Add a new field or status there
+  first. These always hold:
+  1. After a restart, a step that was running gets an agent, unless the deferral
+     of its item overtakes it. No item gets two.
+  2. Every open item has something that moves it: an agent or a watch, a line
+     from `tick` or `recover`, a wait, a question, or a dependency that can
+     still land.
+  3. No watch starts or goes on while the item is on hold, a decision about it
+     is open, an approval is due, or its next step is another one.
+  4. A wait or a question ends with its cause: each is recorded in one place,
+     and what ends it removes that record.
+  5. The report says `moving` only when something moves, and `finished` only
+     when nothing is left to do.
+
+  The first, second, third and fifth are tested there. The fourth depends on
+  what the user did, which no record shows: the documents state it. The file
+  leaves out `split_off` and `proposals`, which have tests of their own, and
+  items that depend on each other in a circle, which the agreed graph rules out.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang
   (`#!/usr/bin/env python3`) and call it directly, so the direct-call
   `allowed-tools` rule matches.
-- **Run the script tests by hand before every commit that touches a
-  script.** No repository test lane covers skills under `.claude/skills/`;
-  CI runs only ruff over them. From the repository root:
+- **Run the tests by hand before every commit that touches a script or a
+  document of these skills.** Some tests check the documents. No repository
+  test lane covers skills under `.claude/skills/`; CI runs only ruff over
+  them. From the repository root:
 
   ```
-  uv run pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
+  uv run --frozen pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
+  uv run --frozen pytest .claude/skills/report-progress/tests
   ```
+
+  The second command is needed too: only on its own does it show that
+  `render_progress.py` finds the shared module by itself. In the first, the
+  other suites have already put its folder on the path.
 
   The gap closes when these skills move into the plugin, whose test lanes
   should then cover them.

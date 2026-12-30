@@ -21,6 +21,7 @@ _PINNED_CRATES = (
     "corpus",
     "design",
     "document",
+    "http-client",
     "kernel",
     "markdown",
     "migrate",

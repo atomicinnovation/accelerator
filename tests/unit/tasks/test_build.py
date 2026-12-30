@@ -1,9 +1,11 @@
 import io
+import re
 import shutil
 import tarfile
 import time
-from collections.abc import Callable
-from contextlib import redirect_stdout
+import traceback
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -34,6 +36,7 @@ from tasks.shared.paths import (
     CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_WORKSPACE_CARGO_TOML,
+    TREE_ARTEFACTS,
 )
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
@@ -52,12 +55,18 @@ def ctx():
     return m
 
 
-def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
+@contextmanager
+def _piped_stdout() -> Iterator[io.BytesIO]:
     pipe = io.BytesIO()
     block_buffered = io.TextIOWrapper(
         pipe, encoding="utf-8", line_buffering=False, write_through=False
     )
     with redirect_stdout(block_buffered):
+        yield pipe
+
+
+def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
+    with _piped_stdout() as pipe:
         action()
         return pipe.getvalue().decode()
 
@@ -1015,6 +1024,261 @@ class TestCompilingBuilds:
         assert not any(
             CANARY_CROSS_TARGET_DIR in Path(source).parents for source in staged
         )
+
+
+def _last_line_delivered_before_each_staging(
+    monkeypatch, cross_compile: Callable[[], object]
+) -> list[tuple[Path, str, str]]:
+    delivered = []
+    with _piped_stdout() as pipe:
+
+        def record(source: Path, asset: Path) -> None:
+            lines = pipe.getvalue().decode().splitlines()
+            delivered.append((source, asset.name, lines[-1] if lines else ""))
+
+        monkeypatch.setattr(tb.shutil, "copy2", record)
+        cross_compile()
+    return delivered
+
+
+def _pass_line(asset: str, triple: str) -> str:
+    return f"test-loopback scan: {asset} ({triple}) carries no marker"
+
+
+_MARKER = b"\0ACCELERATOR_ANY_TEST_LOOPBACK_MARKER\0"
+
+
+def _write_release_binary(
+    target: Path, triple: str, name: str, *, contents: bytes = b""
+) -> None:
+    magic = b"\xcf\xfa\xed\xfe" if "darwin" in triple else b"\x7fELF"
+    binary = target / triple / "release" / name
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(magic + contents)
+
+
+def _write_linux_binary_for_macos(
+    target: Path, macos_triple: str, name: str
+) -> None:
+    binary = target / macos_triple / "release" / name
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(b"\x7fELF")
+
+
+def _write_clean_servers_but_one(
+    target: Path, tainted_triple: str, contents: bytes
+) -> None:
+    for triple, _ in TARGETS:
+        _write_release_binary(
+            target,
+            triple,
+            "accelerator-visualiser",
+            contents=contents if triple == tainted_triple else b"",
+        )
+
+
+@pytest.fixture
+def staging(monkeypatch, tmp_path) -> Path:
+    directory = tmp_path / "staging"
+    monkeypatch.setattr(tb, "raise_descriptor_limit", lambda: None)
+    monkeypatch.setattr(tb, "RELEASE_STAGING", directory)
+    return directory
+
+
+class TestScanningReleaseBinaries:
+    def test_the_cli_cross_compile_names_each_binary_before_staging_it(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        delivered = _last_line_delivered_before_each_staging(
+            monkeypatch, lambda: tb.cli_cross_compile(cargo)
+        )
+
+        assert delivered == [
+            (
+                tb.CLI_DIR / "target" / triple / "release" / name,
+                f"{name}-{platform}",
+                _pass_line(f"{name}-{platform}", triple),
+            )
+            for triple, platform in TARGETS
+            for name in tb._CLI_RELEASE_BINARIES
+        ]
+
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_dynamic_binary(
+        self, cargo, staging_nothing, monkeypatch, capsys
+    ):
+        def refuse(binary: Path) -> None:
+            raise RuntimeError(f"{binary}: dynamically linked")
+
+        staged = []
+        monkeypatch.setattr(tb, "_assert_static_elf", refuse)
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        with pytest.raises(RuntimeError, match="dynamically linked"):
+            tb.cli_cross_compile(cargo)
+
+        assert not any("linux" in asset for asset in staged)
+        assert "linux" not in capsys.readouterr().out
+
+    def test_the_cli_cross_compile_refuses_a_marked_binary_by_its_staged_name(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        target = tmp_path / "target"
+        monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+        for name in tb._CLI_RELEASE_BINARIES:
+            _write_release_binary(target, triple, name)
+        _write_release_binary(
+            target, triple, "accelerator-linear", contents=_MARKER
+        )
+        refused = f"accelerator-linear-{platform}"
+
+        with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
+            tb.cli_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_foreign_binary(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        target = tmp_path / "target"
+        monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+        for name in tb._CLI_RELEASE_BINARIES:
+            _write_release_binary(target, triple, name)
+        _write_linux_binary_for_macos(target, triple, "accelerator-linear")
+        refused = f"accelerator-linear-{platform}"
+
+        with pytest.raises(RuntimeError, match="unexpected magic bytes"):
+            tb.cli_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_the_server_cross_compile_neither_stages_nor_names_a_foreign_server(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_linux_binary_for_macos(
+            tmp_path, triple, "accelerator-visualiser"
+        )
+        refused = f"accelerator-visualiser-{platform}"
+
+        with pytest.raises(RuntimeError, match="unexpected magic bytes"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_a_marker_refusal_shows_only_the_message_with_the_staged_name(
+        self, cargo, staging, monkeypatch, tmp_path
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(tmp_path, triple, _MARKER)
+
+        with pytest.raises(RuntimeError) as refusal:
+            tb.server_cross_compile(cargo)
+
+        shown = "".join(traceback.format_exception(refusal.value))
+        assert re.findall(r"^RuntimeError: (\S+)", shown, re.MULTILINE) == [
+            f"accelerator-visualiser-{platform}:"
+        ]
+
+    def test_the_server_cross_compile_refuses_a_server_with_the_e2e_bypass(
+        self, cargo, staging, monkeypatch, tmp_path
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(
+            tmp_path, triple, b"\0ACCELERATOR_VISUALISER_E2E_INSECURE\0"
+        )
+
+        with pytest.raises(RuntimeError, match="E2E_INSECURE"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / f"accelerator-visualiser-{platform}").exists()
+
+    def test_the_cross_compiles_stage_no_binary_twice(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        staged = []
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        assert sorted(staged) == sorted(set(staged))
+
+    def test_the_server_cross_compile_names_each_server_before_staging_it(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        delivered = _last_line_delivered_before_each_staging(
+            monkeypatch, lambda: tb.server_cross_compile(cargo)
+        )
+
+        assert delivered == [
+            (
+                tb.CLI_TARGET_DIR
+                / triple
+                / "release"
+                / "accelerator-visualiser",
+                f"accelerator-visualiser-{platform}",
+                _pass_line(f"accelerator-visualiser-{platform}", triple),
+            )
+            for triple, platform in TARGETS
+        ]
+
+    @pytest.mark.parametrize(("marked_triple", "platform"), TARGETS)
+    def test_the_server_cross_compile_refuses_a_marked_server(
+        self,
+        cargo,
+        staging,
+        monkeypatch,
+        tmp_path,
+        capsys,
+        marked_triple,
+        platform,
+    ):
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(tmp_path, marked_triple, _MARKER)
+        refused = f"accelerator-visualiser-{platform}"
+
+        with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_every_attached_binary_is_scanned(
+        self, cargo, staging_nothing, capsys
+    ):
+        from tasks.github import _release_uploads
+
+        accompanying = {".gz", ".json", ".minisig", ".sealed", ".sig", ".txt"}
+        attached = {
+            upload.name
+            for upload in _release_uploads(tree_tokens=TREE_ARTEFACTS)
+            if upload.suffix not in accompanying
+        }
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        scanned = set(
+            re.findall(
+                r"^test-loopback scan: (\S+) \(\S+\) carries no marker$",
+                capsys.readouterr().out,
+                re.MULTILINE,
+            )
+        )
+        assert attached
+        assert attached - scanned == set()
 
 
 _CANARY_TRIPLE = "aarch64-apple-darwin"

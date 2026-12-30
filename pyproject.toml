@@ -7,57 +7,38 @@ requires-python = ">=3.14"
 authors = [{ name = "Toby Clemson", email = "toby@go-atomic.io" }]
 license = "MIT"
 
+# Pinning convention: tasks/README.md#python-build-dependency-pins
 [dependency-groups]
 build = [
     "invoke>=3.0.3,<4",
-    "pathspec>=0.12",
-    "circus>=0.19.0",
-    "psutil>=6",
-    "keepachangelog>=2.0.0",
-    "rich>=14.2.0",
+    "pathspec>=1.1.1,<2",
+    "circus>=0.19.0,<0.20",
+    "psutil>=7.2.2,<8",
+    "keepachangelog>=2.0.0,<3",
     "semver>=3.1.3,<4",
-    "tomlkit>=0.13,<0.14",
-    "ziglang>=0.16.0",
-    "cargo-zigbuild>=0.22.3",
-    # Parses SKILL.md frontmatter for docs-page generation (tasks/shared/
-    # skill_pages.py). Exact pin: the generator's output feeds the strict docs
-    # build, so a relock must not silently move the parser under it.
-    "pyyaml==6.0.3",
-    # The only HTTP client in tasks/: the vendored-runtime assembly fetches npm,
-    # nodejs.org and the Chromium CDN over it. Exact pin (matching pyyaml/ruff):
-    # a relock must not silently move the fetcher a trust check depends on.
-    "httpx==0.28.1",
-    # ECDSA P-256 verification of the npm registry signature over
-    # <name>@<version>:<integrity> (tasks/shared/vendor/npm.py) — a primitive the
-    # stdlib lacks. Exact pin for the same trust-anchor reason.
-    "cryptography==50.0.0",
-    # Parses and validates build-measurement records (tasks/shared/
-    # build_measurement/). Exact pin: committed records are read back through
-    # it, so a relock must not silently move the validator under them.
+    "tomlkit>=0.13.3,<0.14",
+    "ziglang>=0.16.0,<0.17",
+    "cargo-zigbuild>=0.22.3,<0.23",
+    "pyyaml>=6.0.3,<7",
+    "httpx>=0.28.1,<0.29",
+    "cryptography>=50.0.0,<51",
+    # Exact pin: tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py:
+    # committed examples compare model_dump_json output byte for byte.
     "pydantic==2.14.2",
 ]
 dev = [
-    "pytest>=8",
-    "pytest-mock>=3.14",
-    "pytest-xdist>=3",
-    # Parses .github/workflows/main.yml for the concurrency-topology regression
-    # guard (tests/unit/tasks/test_workflows.py). Stable safe_load API, so a
-    # `>=` floor suffices (unlike ruff/pyrefly, whose rule sets are pinned
-    # exactly below); the build group's exact pin wins at resolution. PyYAML
-    # is untyped — types-PyYAML below provides the stubs pyrefly's strict
-    # preset needs for the tasks/ import.
-    "pyyaml>=6",
-    "types-pyyaml>=6",
-    # Validates emitted manifest.json against the frozen manifest.schema.json in
-    # test_manifest.py — a shape check complementing the real serde parser.
-    # Test-only (tests/ is pyrefly-excluded), so a `>=` floor suffices; the
-    # Draft 2020-12 validator API it uses is stable.
-    "jsonschema>=4",
-    # Exact pins (not `>=`): ruff's `select = ["ALL"]` and pyrefly's strict
-    # preset are version-sensitive — a patch bump can add or alter rules — so a
-    # relock must not silently move them off the audited rule sets. uv.lock +
-    # --frozen pins the resolved build; these guard `uv lock --upgrade`.
+    "pytest>=9.0.3,<10",
+    "pytest-mock>=3.15.1,<4",
+    "pytest-xdist>=3.8.0,<4",
+    # Stubs pyrefly's strict preset needs for the tasks/ yaml imports.
+    "types-pyyaml>=6.0.12.20260518,<7",
+    "jsonschema>=4.26.0,<5",
+    # Exact pin: lint:build-system:check: a version that changes the rules
+    # under select = ["ALL"] reports new findings, and one that changes the
+    # formatter fails format:build-system:check.
     "ruff==0.15.16",
+    # Exact pin: types:build-system:check: a version that changes the strict
+    # preset reports new type errors.
     "pyrefly==1.0.0",
 ]
 

@@ -39,6 +39,7 @@ config = { path = "../config" }
 config-adapters = { path = "../config-adapters" }
 vcs-adapters = { path = "../vcs-adapters" }
 lease = { path = "../lease" }
+http-client = { path = "../http-client" }
 process = { path = "../process" }
 clap = { workspace = true }
 tracing = { workspace = true }

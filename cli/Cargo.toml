@@ -30,6 +30,7 @@ members = [
     "migrate-cli",
     "tracker",
     "tracker-test-support",
+    "http-client",
     "http-test-support",
     "graphql-test-support",
     "tracker-support",
@@ -165,8 +166,9 @@ serde-saphyr = "=0.0.29"
 # so the exact-pin discipline is not warranted here.
 tempfile = "3"
 rand = "0.9"
-# Two consumers: the process crate's sysconf/sysctl start-time reads, and the
-# visualiser server, which delegated its own copy of that read to it.
+# System calls std does not offer, such as the process crate's sysconf and
+# sysctl start-time reads, the launcher's account lookups, and the poll and
+# socket addresses of http-client's `dns_sd` binding.
 libc = "0.2"
 # macOS keeps ACLs out of a directory's mode bits, so the cache root's safety
 # walk reads them through this. Linux reads its ACL xattrs through rustix, since
@@ -272,10 +274,11 @@ octocrab = { version = "=0.54.1", default-features = false, features = [
     "default-client",
     "jwt-aws-lc-rs",
 ] }
-# Minimal runtime for the two consumers that drive async code from blocking
-# callers: collaboration-cli's octocrab client and research-adapters' bounded
-# DNS lookups and web page fetches.
-tokio = { version = "1", default-features = false, features = [
+# Minimal runtime for the crates that drive async code from blocking callers,
+# among them collaboration-cli's octocrab client and research-adapters' bounded
+# DNS lookups and web page fetches, and for http-client's own host lookup.
+# 1.53.3 is the first 1.53 release with `AsyncFd::register_with_interest`.
+tokio = { version = "1.53.3", default-features = false, features = [
     "rt",
     "net",
     "time",

@@ -92,7 +92,9 @@ stays valid.
 ## What it costs
 
 - The design pass's two runs and the three to five extra publishes add
-  about $12–30 (7–18%) to a build's median of $167.
+  about $12–30 (7–18%) to a build's median of $167, as `build_cost.py`
+  counted it until December 2026, when it put whole builds at about three
+  to six times their cost at the list prices of 2026-12-30.
 - The first cut comes about 20 minutes after the start: 5–8 to reconnoitre
   and agree the shape, 12–15 for the design pass. A build published whole
   takes a median of 46.

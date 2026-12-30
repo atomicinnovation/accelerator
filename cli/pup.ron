@@ -250,6 +250,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -267,6 +268,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -285,6 +287,7 @@
                         "^std::process(::|$)",
                         "^std::fs(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                     ]),
@@ -304,6 +307,7 @@
                         "^std::process(::|$)",
                         "^std::fs(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -323,6 +327,7 @@
                         "^std::fs(::|$)",
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -342,6 +347,7 @@
                         "^std::fs(::|$)",
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                     ]),
                     severity: Error,
@@ -361,6 +367,7 @@
                     denied: Some([
                         "^std::process(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                         "^jira_client(::|$)",
@@ -495,8 +502,25 @@
                     allowed_only: None,
                     denied: Some([
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
+                    ]),
+                    severity: Error,
+                ),
+            ],
+        )),
+        // http-client decides how a client looks up a host; it neither spawns a
+        // lookup tool nor drives hickory itself, which reqwest configures.
+        Module((
+            name: "http_client_neither_spawns_nor_drives_hickory",
+            matches: Module("^http_client($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: None,
+                    denied: Some([
+                        "^std::process(::|$)",
+                        "^hickory_resolver(::|$)",
                     ]),
                     severity: Error,
                 ),
@@ -514,6 +538,7 @@
                     denied: Some([
                         "^std::net(::|$)",
                         "^reqwest(::|$)",
+                        "^http_client(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
                     ]),
@@ -643,7 +668,7 @@
         Module((
             name: "only_the_consent_policy_names_the_command_runner",
             matches: Module(
-                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|process|lease|test_loopback_seam|test_loopback_canary|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters)($|::)"
+                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_client|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|process|lease|test_loopback_seam|test_loopback_canary|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters)($|::)"
             ),
             rules: [
                 RestrictImports(

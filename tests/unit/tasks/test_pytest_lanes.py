@@ -12,47 +12,47 @@ from tests.unit.tasks.mise_task_graph import invoke_body
 _LANES = {
     "test:integration:dev": (
         integration.dev,
-        "uv run pytest tests/integration/dev -n auto -v",
+        "uv run --frozen pytest tests/integration/dev -n auto -v",
     ),
     "test:integration:entrypoint": (
         integration.entrypoint,
-        "uv run pytest tests/integration/entrypoint -v",
+        "uv run --frozen pytest tests/integration/entrypoint -v",
     ),
     "test:integration:evals": (
         integration.evals,
-        "uv run pytest tests/integration/evals -v",
+        "uv run --frozen pytest tests/integration/evals -v",
     ),
     "test:integration:pup": (
         integration.pup,
-        "uv run pytest tests/integration/pup -v",
+        "uv run --frozen pytest tests/integration/pup -v",
     ),
     "test:integration:hooks": (
         integration.hooks,
-        "uv run pytest tests/integration/hooks -v",
+        "uv run --frozen pytest tests/integration/hooks -v",
     ),
     "test:integration:research": (
         integration.research,
-        "uv run pytest tests/integration/research -v",
+        "uv run --frozen pytest tests/integration/research -v",
     ),
     "test:integration:research-exhaustive": (
         integration.research_exhaustive,
-        "uv run pytest tests/integration/research -v",
+        "uv run --frozen pytest tests/integration/research -v",
     ),
     "test:integration:tasks": (
         integration.build_system,
-        "uv run pytest tests/integration/tasks -v",
+        "uv run --frozen pytest tests/integration/tasks -v",
     ),
     "test:unit:tasks": (
         unit.build_system,
-        "uv run pytest tests/unit/tasks -v",
+        "uv run --frozen pytest tests/unit/tasks -v",
     ),
     "test:unit:frontend-licenses": (
         unit.frontend_licenses,
-        "uv run pytest tests/unit/frontend -v",
+        "uv run --frozen pytest tests/unit/frontend -v",
     ),
     "test:unit:vcs": (
         unit.vcs,
-        "uv run pytest tests/unit/vcs -v",
+        "uv run --frozen pytest tests/unit/vcs -v",
     ),
 }
 
@@ -98,7 +98,7 @@ def test_a_lane_read_as_verbose_pytest_runs_pytest_verbosely(
     invoke_body(mise_task)(context)
 
     words = shlex.split(_command_run(context))
-    assert words[:3] == ["uv", "run", "pytest"]
+    assert words[:4] == ["uv", "run", "--frozen", "pytest"]
     assert "-v" in words
 
 

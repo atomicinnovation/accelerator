@@ -23,6 +23,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 config = { path = "../config" }
+http-client = { path = "../http-client" }
 remote-projection = { path = "../remote-projection" }
 store = { path = "../store" }
 tracker = { path = "../tracker" }

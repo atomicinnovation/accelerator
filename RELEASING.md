@@ -47,13 +47,15 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 2. Bumps the pre-release counter (`1.2.3-pre.N` → `1.2.3-pre.N+1`)
 3. Writes the new version to `Cargo.toml` and `plugin.json`
 4. Updates `.claude-plugin/marketplace-prerelease.json` to the new version tag
-5. Cross-compiles the visualiser + cli launcher via `cargo zigbuild`, proving
-   on each triple that the test-loopback scan sees the marker in a canary
-   cross-compiled with test-loopback; asserts each staged launcher embeds the
-   release version and the HEAD commit; asserts each staged launcher embeds,
-   and the host launcher's `version` report carries, a build timestamp
-   between HEAD's commit time and the check, each bound widened by five
-   minutes for clock skew; then archives debug symbols
+5. Cross-compiles the visualiser server and the cli release binaries via
+   `cargo zigbuild`; scans each for the test-loopback marker before staging
+   it, printing the staged name of each one that passes; proves on each triple
+   that the scan sees the marker in a canary cross-compiled with
+   test-loopback; asserts each staged launcher embeds the release version and
+   the HEAD commit; asserts each staged launcher embeds, and the host
+   launcher's `version` report carries, a build timestamp between HEAD's
+   commit time and the check, each bound widened by five minutes for clock
+   skew; then archives debug symbols
 
 `prerelease_sign` (the only step holding the secret):
 6. Signs the launcher (and every dispatched sub-binary) into detached `.minisig`
@@ -92,13 +94,31 @@ After the stable release publishes, the job reuses `prerelease_prepare` /
 
 Three prepare-time checks first run on a release job, not on a pull
 request: the cross-compiled canary scan, the host launcher's build stamp
-and the staged launchers' build stamps. Each fails closed. A refusal of the
-main-push `prerelease:prepare` blocks every prerelease and, through `needs`,
-every stable release, until a change merges.
+and the staged launchers' build stamps. The marker scan of each release
+binary first runs there too, and a refusal from it is handled differently.
+Each fails closed. A refusal of the main-push `prerelease:prepare` blocks
+every prerelease and, through `needs`, every stable release, until a change
+merges.
 
-Re-run the refusing job once, unless it was the post-stable prerelease
-(below): a transient fault, such as a runner clock that has drifted more
-than five minutes, clears. If the refusal recurs, merge a
+A refusal that begins with a staged file name and says the artifact contains
+a `TEST_LOOPBACK_MARKER` is different: do not re-run the job, and never remove
+the scan. The binary holds the marker's bytes. What to look for depends on
+whether the binary's own `Cargo.toml` declares the `test-loopback` feature:
+
+- If it does, the release build most likely enabled the feature. Look for what
+  enabled `test-loopback` and for what turned `debug-assertions` on in that
+  build. It takes both: with the feature alone, the build stops with a
+  `compile_error!`.
+- If it does not, as for the visualiser server, the marker's text has reached
+  the binary another way. Search its sources and dependencies for
+  `TEST_LOOPBACK_MARKER`.
+
+To unblock releases while you look, revert the merge that brought the marker
+in.
+
+For any of the three checks, re-run the refusing job once, unless it was the
+post-stable prerelease (below): a transient fault, such as a runner clock that
+has drifted more than five minutes, clears. If the refusal recurs, merge a
 change that removes only the refusing check, then push to `main`:
 
 - "the test-loopback scan does not see the marker": remove the
@@ -114,20 +134,21 @@ change that removes only the refusing check, then push to `main`:
 
 Leave `build.assert_staged_launchers_built_from`, the version and commit
 check both prepare tasks call before `_verify_launcher_build_stamps`, and
-`_assert_no_test_loopback`, the scan of every shipped artefact. Removing a
-build-stamp check leaves that stamp unchecked anywhere, since no
-pull-request lane builds a release-profile launcher. Removing the canary
-scan leaves the shipped artefacts scanned, but the scan is then proven only
-on the host link path, by `test:integration:release-guard`. Restore the
-check once its cause is fixed.
+`_assert_no_test_loopback`, the scan of every unarchived binary a release
+attaches, the visualiser servers included. Removing a build-stamp check
+leaves that stamp unchecked anywhere, since no pull-request lane builds a
+release-profile launcher. Removing the canary scan leaves those binaries
+scanned, but the scan is then proven only on the host link path, by
+`test:integration:release-guard`. Restore the check once its cause is fixed.
 
 If the post-stable `prerelease:prepare` refuses, the stable release stands.
 Do not re-run the release job: it would restart at `release:prepare` against
-a final version whose tag exists. If the refusal was transient, the next push
-to `main` cuts the same prerelease. If it recurs, remove the refusing check
-as above before any prerelease can be cut. `build-docs` and the Pages deploy
-need the release job, so they were skipped: build and deploy the stable
-release's documentation by hand.
+a final version whose tag exists. If one of the three checks refused and the
+refusal was transient, the next push to `main` cuts the same prerelease. If it
+recurs, remove the refusing check as above before any prerelease can be cut.
+If the marker scan refused, keep the scan and follow its paragraph above.
+`build-docs` and the Pages deploy need the release job, so they were skipped:
+build and deploy the stable release's documentation by hand.
 
 ## Release signing key lifecycle
 

@@ -16,7 +16,7 @@ use std::io::Read as _;
 use std::time::Duration;
 use std::time::Instant;
 
-use reqwest::blocking::Client;
+use http_client::blocking::Client;
 // Re-exported so a composition root (the `*-cli` seam) can name the endpoint
 // type without importing reqwest itself — the provider-isolation tripwire keeps
 // reqwest inside the client crates.
@@ -113,6 +113,7 @@ impl Transport {
             // must surface rather than move an authenticated request.
             .redirect(reqwest::redirect::Policy::none())
             .build()
+            .map(Client::from)
             .map_err(|error| ClientError::TlsUnavailable {
                 detail: error.to_string(),
             })?;

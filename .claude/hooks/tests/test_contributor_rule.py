@@ -13,7 +13,7 @@ CONTRIBUTOR_RULE = (
     " taken from its arguments, or into any skill's `scripts/`, `bin/` or"
     " `tools/` folder"
 )
-HAND_RUN_COMMAND = "`uv run pytest -rs .claude/hooks/tests`"
+HAND_RUN_COMMAND = "`uv run --frozen pytest -rs .claude/hooks/tests`"
 
 
 def conventions_and_gotchas() -> str:

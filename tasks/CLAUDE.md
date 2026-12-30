@@ -1,7 +1,8 @@
 # Build system
 
-- pyrefly and ruff are version-pinned **exactly** in `pyproject.toml` because
-  their rule sets are version-sensitive. Shared helpers live in `tasks/shared/`.
+- Python build dependencies follow
+  `tasks/README.md#python-build-dependency-pins`. Shared helpers live in
+  `tasks/shared/`.
 - Release/version logic enforces **version coherence**: `plugin.json`, the
   `cli/` workspace `Cargo.toml`, and any version-pinned member manifest must
   agree. `cli/Cargo.lock` counts too — it carries a copy of the version per

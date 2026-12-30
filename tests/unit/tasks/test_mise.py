@@ -53,6 +53,7 @@ _BUILD_SYSTEM_CHECK_GATES = [
     "lint:bare-invocation:check",
     "lint:git-tokens:check",
     "lint:skill-cli-refs:check",
+    "lint:uv-lock:check",
 ]
 
 _DEV_BUILD_LEAF = "build:cli:dev"
@@ -617,6 +618,7 @@ def test_a_pytest_lane_s_filter_example_selects_a_test_in_it(mise_task, mocker):
         [
             "uv",
             "run",
+            "--frozen",
             "pytest",
             _pytest_lane_test_path(invoke_task, mocker),
             "--collect-only",

@@ -48,6 +48,7 @@ ALL_PINS = (
     CARGO_ZIGBUILD,
     ZIGLANG,
 )
+UNRELATED_LOCKED_PACKAGE = PinLocation("circus", UvLockPackage("circus"))
 
 WORKSPACE_MANIFEST = """\
 [workspace]
@@ -265,12 +266,6 @@ def test_a_fragment_names_each_pinned_tool_and_version_in_order(tmp_path):
             'LAUNCHER_CRATE = "renamed"',
             id="rust",
         ),
-        pytest.param(
-            "uv_lock",
-            'name = "circus"\nversion = "0.19.0"',
-            'name = "circus"\nversion = "0.20.0"',
-            id="uv-lock",
-        ),
     ],
 )
 def test_an_unrelated_change_leaves_every_fragment_unchanged(
@@ -280,6 +275,15 @@ def test_an_unrelated_change_leaves_every_fragment_unchanged(
     before = _fragments(sources)
 
     _rewrite(getattr(sources, source), old, new)
+
+    assert _fragments(sources) == before
+
+
+def test_an_unrelated_locked_package_leaves_every_fragment_unchanged(tmp_path):
+    sources = _copied_sources(tmp_path)
+    before = _fragments(sources)
+
+    _set_pin(sources, UNRELATED_LOCKED_PACKAGE, "99.0.0")
 
     assert _fragments(sources) == before
 

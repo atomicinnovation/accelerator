@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 HEAD = "abc123"
@@ -570,3 +572,145 @@ def test_an_owner_and_name_repository_is_accepted(watch_pr):
     assert watch_pr.parse_arguments(["17", "--repo", "o-1/r.x_2"]).repo == (
         "o-1/r.x_2"
     )
+
+
+SETTINGS = {"involvement": {"run": 2}, "merge_authority": True}
+
+
+@pytest.fixture
+def record(tmp_path):
+    def write(settings=None, **fields):
+        item = {"status": "running", "next": "L7", "pr": 17, **fields}
+        state = {"settings": SETTINGS | (settings or {}), "items": {"a": item}}
+        (tmp_path / "state.json").write_text(json.dumps(state))
+        return tmp_path
+
+    return write
+
+
+def watch_of_an_item(run_dir):
+    return ("--merge", "--run", str(run_dir), "--subject", "a")
+
+
+def test_a_merge_its_record_allows_goes_ahead(watch, watch_pr, record):
+    github = FakeGitHub([view([check("build")]), view(state="MERGED")])
+
+    status, _ = watch(github, *watch_of_an_item(record()))
+
+    assert status == watch_pr.MERGED
+    assert len(github.merges) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"open_decision": "Defer it?"}, "a decision about the item is open"),
+        ({"on_hold": "deferral"}, "the item is on hold (deferral)"),
+        ({"level": 3}, "the user has not approved it"),
+        ({"settings": {"pr_review": True}}, "the user has not approved it"),
+        ({"next": "repair"}, "the item's next step is repair"),
+        ({"status": "ready"}, "the item is ready"),
+        (
+            {"settings": {"merge_authority": False}},
+            "the run has no merge authority",
+        ),
+    ],
+    ids=[
+        "decision",
+        "hold",
+        "level",
+        "review",
+        "repair",
+        "stopped",
+        "authority",
+    ],
+)
+def test_a_change_of_the_record_ends_a_running_watch_at_its_next_poll(
+    watch, watch_pr, record, change, reason
+):
+    class UserWhoDecidesDuringTheWatch(FakeGitHub):
+        def view(self, pr):
+            pull_request = super().view(pr)
+            if len(self.views) == 1:
+                record(**change)
+            return pull_request
+
+    pending = view([check("build", status="QUEUED")], merge_state="BLOCKED")
+    github = UserWhoDecidesDuringTheWatch(
+        [pending, pending, view([check("build", "FAILURE")])]
+    )
+
+    status, lines = watch(github, *watch_of_an_item(record()))
+
+    assert status == watch_pr.WITHHELD
+    assert lines == ["checks pending: build", f"merge withheld: {reason}"]
+    assert github.merges == []
+
+
+def test_a_decision_made_while_the_base_is_busy_withholds_the_merge(
+    watch, watch_pr, record
+):
+    class UserWhoDecidesLast(FakeGitHub):
+        def base_busy(self, base):
+            record(open_decision="Defer it?")
+            return False
+
+    github = UserWhoDecidesLast([view([check("build")])])
+
+    status, _ = watch(github, *watch_of_an_item(record()), "--hold-while-busy")
+
+    assert status == watch_pr.WITHHELD
+    assert github.merges == []
+
+
+def test_a_merge_that_already_happened_is_reported_whatever_the_record_says(
+    watch, watch_pr, record
+):
+    run_dir = record(on_hold="deferral")
+
+    status, _ = watch(
+        FakeGitHub([view(state="MERGED")]), *watch_of_an_item(run_dir)
+    )
+
+    assert status == watch_pr.MERGED
+
+
+def test_a_watch_that_does_not_merge_needs_no_merge_authority(
+    watch, watch_pr, record
+):
+    run_dir = record(settings={"merge_authority": False})
+
+    status, lines = watch(
+        FakeGitHub([view([check("build")])]),
+        "--run",
+        str(run_dir),
+        "--subject",
+        "a",
+    )
+
+    assert (status, lines) == (watch_pr.READY, ["ready to merge"])
+
+
+def test_a_record_that_cannot_be_read_never_merges(watch, watch_pr, tmp_path):
+    github = FakeGitHub([view([check("build")])])
+
+    status, _ = watch(github, *watch_of_an_item(tmp_path))
+
+    assert status == watch_pr.WATCH_ERROR
+    assert github.merges == []
+
+
+def test_a_merge_already_requested_is_watched_to_its_end(
+    watch, watch_pr, record
+):
+    class UserWhoDecidesTooLate(FakeGitHub):
+        def merge(self, pr, method, head):
+            record(open_decision="Defer it?")
+            return super().merge(pr, method, head)
+
+    ready = view([check("build")])
+    github = UserWhoDecidesTooLate([ready, ready, view(state="MERGED")])
+
+    status, _ = watch(github, *watch_of_an_item(record()))
+
+    assert status == watch_pr.MERGED

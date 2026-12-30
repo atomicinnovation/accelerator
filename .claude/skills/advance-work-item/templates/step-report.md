@@ -1,4 +1,4 @@
-# {item id} {step}: {step name}
+# {work-item ID} {step}: {step name}
 
 Run: {run id}
 Started: {UTC time from now.py}

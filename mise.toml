@@ -243,7 +243,7 @@ depends = ["deps:install:rust-targets", "build:frontend"]
 run = "invoke build.server-cross-compile"
 
 [tasks."build:cli:cross-compile"]
-description = "Cross-compile the cli launcher + verify shim for all four release targets (stages into dist/release/)"
+description = "Cross-compile the cli release binaries for all four release targets (stages into dist/release/)"
 depends = ["deps:install:rust-targets"]
 run = "invoke build.cli-cross-compile"
 
@@ -764,9 +764,14 @@ description = "Bind every accelerator vcs <sub> skill reference to a real subcom
 depends = ["deps:install:python"]
 run = "invoke lint.skill-cli-refs.check"
 
+[tasks."lint:uv-lock:check"]
+description = "Fail when uv.lock no longer matches pyproject.toml (uv lock --check)"
+depends = ["deps:install:python"]
+run = "invoke lint.uv-lock.check"
+
 [tasks."build-system:check"]
-description = "Run all Python format, lint, and type checks plus workflow lint and the dispatch-coherence guard (ruff + pyrefly + actionlint)"
-depends = ["format:build-system:check", "lint:build-system:check", "types:build-system:check", "lint:workflows:check", "lint:dispatch-coherence:check", "lint:integration-skills:check", "lint:bare-invocation:check", "lint:git-tokens:check", "lint:skill-cli-refs:check"]
+description = "Run all Python format, lint, and type checks plus workflow lint, the dispatch-coherence guard and the uv.lock check (ruff + pyrefly + actionlint + uv)"
+depends = ["format:build-system:check", "lint:build-system:check", "types:build-system:check", "lint:workflows:check", "lint:dispatch-coherence:check", "lint:integration-skills:check", "lint:bare-invocation:check", "lint:git-tokens:check", "lint:skill-cli-refs:check", "lint:uv-lock:check"]
 
 [tasks."format:server:check"]
 description = "Check Rust formatting with rustfmt (cargo fmt --check)"
@@ -920,7 +925,7 @@ depends = ["format:frontend:check", "lint:frontend:check", "types:frontend:check
 
 [tasks."lint:check"]
 description = "Run all lint checks"
-depends = ["lint:frontend:check", "lint:server:check", "lint:cli:check", "lint:build-system:check", "lint:scripts:check", "lint:skill-permissions:check", "lint:vendor-shims:check", "lint:store-duplication:check", "lint:claude-coupling:check", "lint:dispatch-coherence:check", "lint:integration-skills:check", "lint:bare-invocation:check", "lint:vcs-settings:check", "lint:git-tokens:check", "lint:skill-cli-refs:check", "lint:config-test-support:check", "lint:crate-dependencies:check", "lint:corpus-identity:check"]
+depends = ["lint:frontend:check", "lint:server:check", "lint:cli:check", "lint:build-system:check", "lint:scripts:check", "lint:skill-permissions:check", "lint:vendor-shims:check", "lint:store-duplication:check", "lint:claude-coupling:check", "lint:dispatch-coherence:check", "lint:integration-skills:check", "lint:bare-invocation:check", "lint:vcs-settings:check", "lint:git-tokens:check", "lint:skill-cli-refs:check", "lint:uv-lock:check", "lint:config-test-support:check", "lint:crate-dependencies:check", "lint:corpus-identity:check"]
 
 [tasks."lint:fix"]
 description = "Apply all safe lint fixes (shell has no autofixer — run `mise run scripts:check` for remaining shell findings)"

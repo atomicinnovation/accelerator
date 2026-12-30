@@ -8,8 +8,10 @@ TREATMENT and CONTROL are snapshots of one deck whose tests passes ran on
 different models over the same production parts. `--sample` writes a blind
 sample, `sample.md`, and its key, `key.json`, to DIR. `--scores` reads the
 reviewer's scores of that sample, with `key.json` beside them. `--cost`
-reads `build_cost.py --json` for each side. The verdict holds only when
-every criterion is measured and holds.
+reads `build_cost.py --json` for each side; both reports must have the
+same price date, and TREATMENT's must have every tests pass that
+CONTROL's has. The verdict holds only when every criterion is measured
+and holds.
 """
 
 import argparse
@@ -379,13 +381,54 @@ def tests_dollars(cost: dict, passes: set[str]) -> float:
     )
 
 
+class IncomparablePricesError(ValueError):
+    def __init__(self, dates: dict[str, str | None]) -> None:
+        described = "; ".join(
+            f"the {side}'s prices were read on {date}"
+            if date
+            else f"the {side}'s report has no price date"
+            for side, date in dates.items()
+        )
+        super().__init__(
+            f"cannot compare costs at different prices: {described}. "
+            "Run build_cost.py again for the older report"
+        )
+
+
+def price_date(cost: dict) -> str | None:
+    return cost.get("prices", {}).get("readOn")
+
+
+def require_the_same_prices(treatment: dict, control: dict) -> None:
+    dates = {TREATMENT: price_date(treatment), CONTROL: price_date(control)}
+    if None in dates.values() or len(set(dates.values())) > 1:
+        raise IncomparablePricesError(dates)
+
+
+class MissingPassesError(ValueError):
+    def __init__(self, passes: set[str]) -> None:
+        super().__init__(
+            "cannot compare the cost of different passes: the treatment's "
+            f"report has no tests pass {', '.join(sorted(map(str, passes)))}"
+        )
+
+
+def tests_passes(cost: dict) -> set[str]:
+    return {
+        agent["pass"] for agent in cost["agents"] if agent["role"] == TESTS_ROLE
+    }
+
+
+def require_the_controls_passes(treatment: dict, control: dict) -> None:
+    missing = tests_passes(control) - tests_passes(treatment)
+    if missing:
+        raise MissingPassesError(missing)
+
+
 def pass_dollars(treatment: dict, control: dict) -> dict:
     """Compare the tests passes the control ran with the treatment's."""
-    passes = {
-        agent["pass"]
-        for agent in control["agents"]
-        if agent["role"] == TESTS_ROLE
-    }
+    require_the_controls_passes(treatment, control)
+    passes = tests_passes(control)
     ours, theirs = (
         tests_dollars(treatment, passes),
         tests_dollars(control, passes),
@@ -428,6 +471,10 @@ def chapters_named(given: list[str]) -> list[str]:
 
 
 def measured(arguments: argparse.Namespace) -> dict:
+    costs = [read_json(path) for path in arguments.cost or ()]
+    if costs:
+        require_the_same_prices(*costs)
+        require_the_controls_passes(*costs)
     chapters = chapters_named(arguments.chapters)
     treatment = Deck.of(arguments.treatment)
     control = Deck.of(arguments.control)
@@ -457,8 +504,8 @@ def measured(arguments: argparse.Namespace) -> dict:
         counted = inaccurate_notes(key, read_json(arguments.scores))
         measures["notes"] = counted
         measures[MORE_INACCURATE] = more_inaccurate_in_ten(counted)
-    if arguments.cost:
-        dollars = pass_dollars(*map(read_json, arguments.cost))
+    if costs:
+        dollars = pass_dollars(*costs)
         measures["passDollars"] = dollars
         measures[DOLLARS_BELOW] = dollars["below"]
     return measures
@@ -477,7 +524,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--scores", type=Path)
     parser.add_argument("--cost", type=Path, nargs=2)
     arguments = parser.parse_args(argv)
-    measures = measured(arguments)
+    try:
+        measures = measured(arguments)
+    except (IncomparablePricesError, MissingPassesError) as error:
+        print(f"compare_passes.py: {error}", file=sys.stderr)
+        return 2
     print(
         json.dumps(
             {"measures": measures, "verdict": verdict(measures)}, indent=1

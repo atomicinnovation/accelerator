@@ -4,23 +4,38 @@
 Usage:
   run_state.py init RUN_DIR [--at ISO]
   run_state.py get RUN_DIR [PATH]
-  run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
-  run_state.py unset RUN_DIR PATH [--as coordinator] [--at ISO]
+  run_state.py set RUN_DIR PATH VALUE [PATH VALUE]... [--as coordinator]
+                   [--at ISO]
+  run_state.py unset RUN_DIR PATH... [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
+  run_state.py continue RUN_DIR KEY --as coordinator [--released WAIT]
+                        [--at ISO]
   run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
                     [--at ISO]
+  run_state.py recover RUN_DIR --as coordinator [--live KEY]... [--at ISO]
   run_state.py claim RUN_DIR --as coordinator [--session ID] [--at ISO]
   run_state.py runs ORCHESTRATION_DIR
 
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
 or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
+Several changes given to one set or unset are made in one write.
 
 A step changes only items/; everything else in the state file belongs to
 the coordinator, which names itself with --as coordinator. Each change the
 coordinator makes under settings/ is copied to settings.lock.json. A tick
 whose settings differ from that copy halts the run and names the settings
 that changed.
+
+continue lets an item go on once its question, its checkpoint or its wait has
+ended, in one write: it removes the question, and sets the item blocked while
+a wait names it, done when it has no next step, and ready otherwise. A wait
+given as --released does not count, and none holds an item at W1 or W1.1.
+
+recover puts right the records of a run whose agents and watches were lost,
+except those of the items given as --live, and prints one line for each thing
+left to do: resume KEY STEP, ask KEY (or run), recheck KEY, live-session KEY,
+split-off KEY or proposals KEY.
 """
 
 import argparse
@@ -33,24 +48,44 @@ import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from itertools import batched
 from pathlib import Path
 
+from item_status import (
+    STEPS_NO_WAIT_STOPS,
+    WATCH_STEP,
+    awaits_approval,
+    has_a_post_landing_step,
+    has_a_standing_wait,
+    has_merged,
+    in_agreed_order,
+    is_closed_for_this_run,
+    is_deferred,
+    is_released,
+    is_settled,
+    is_stuck,
+    item_named,
+    waits_for_a_decision_before_its_watch,
+)
 from now import utc_now
+from recovery import recovery_of
 
 STATE = "state.json"
 SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
-SETTLED = {"landed", "done"}
-DISPATCHABLE = {"ready", "landed"}
-PREPARATION_STEPS = 4
-WATCH_STEP = "L7"
+UPDATE_STAGE = "update"
+ENDED_BY_CONTINUING = ("needs_user", "paused_for")
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
 HANDOVER_TICKS = 40
 DISCUSSION_WEIGHT = 5
+
+
+class UnknownItemError(LookupError):
+    pass
 
 
 def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
@@ -90,48 +125,116 @@ def update(
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_unless_coordinator(path, by)
-    with _locked(run_dir, patience):
-        state = _load(run_dir)
-        *parents, last = _keys(path)
-        container = state
-        for key in parents:
-            container = container.setdefault(key, {})
-        unchanged = container.get(last, MISSING) == value
-        container[last] = value
-        if _is_setting(path):
-            _record_settings_copy(run_dir, state["settings"])
-        if unchanged:
-            return False
-        _write(run_dir, state)
-        subject, field = _subject_of(path)
-        _append(run_dir, at, subject, f"set {field} = {_compact(value)}")
-        return True
+    return update_all(run_dir, {path: value}, at, patience, by)
 
 
-def remove(
+def update_all(
     run_dir: Path,
-    path: str,
+    values: dict[str, object],
     at: str,
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_unless_coordinator(path, by)
+    for path in values:
+        _refuse_unless_coordinator(path, by)
+    with _locked(run_dir, patience):
+        return _change(run_dir, _load(run_dir), values, at)
+
+
+def _change(
+    run_dir: Path, state: dict[str, object], values: dict[str, object], at: str
+) -> bool:
+    changed = [
+        path for path, value in values.items() if _put(state, path, value)
+    ]
+    if any(_is_setting(path) for path in values):
+        _record_settings_copy(run_dir, state["settings"])
+    if not changed:
+        return False
+    _write(run_dir, state)
+    for path in changed:
+        subject, field = _subject_of(path)
+        value = _compact(values[path])
+        _append(run_dir, at, subject, f"set {field} = {value}")
+    return True
+
+
+def _put(state: dict[str, object], path: str, value: object) -> bool:
+    *parents, last = _keys(path)
+    container = state
+    for key in parents:
+        container = container.setdefault(key, {})
+    unchanged = container.get(last, MISSING) == value
+    container[last] = value
+    return not unchanged
+
+
+def remove(
+    run_dir: Path,
+    paths: str | Sequence[str],
+    at: str,
+    patience: float = 10,
+    by: str | None = None,
+) -> bool:
+    paths = [paths] if isinstance(paths, str) else paths
+    for path in paths:
+        _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
-        *parents, last = _keys(path)
-        container = state
-        for key in parents:
-            container = container.get(key, {})
-        present = last in container
-        container.pop(last, None)
-        if _is_setting(path):
+        removed = [path for path in paths if _drop(state, path)]
+        if any(_is_setting(path) for path in paths):
             _record_settings_copy(run_dir, state["settings"])
-        if not present:
+        if not removed:
             return False
         _write(run_dir, state)
-        _append(run_dir, at, "run", f"removed {path}")
+        for path in removed:
+            _append(run_dir, at, "run", f"removed {path}")
         return True
+
+
+def _drop(state: dict[str, object], path: str) -> bool:
+    *parents, last = _keys(path)
+    container = state
+    for key in parents:
+        container = container.get(key, {})
+    return container.pop(last, MISSING) is not MISSING
+
+
+def continue_item(
+    run_dir: Path,
+    key: str,
+    at: str,
+    released: str | None = None,
+    patience: float = 10,
+) -> None:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        _refuse_unknown_items([key], state)
+        item = state["items"][key]
+        if item["status"] == "running" or is_settled(item):
+            raise PermissionError(
+                f"{key} is {item['status']}: it cannot continue"
+            )
+        item["status"] = _status_when_continued(item, state, released)
+        answered = [
+            field
+            for field in ENDED_BY_CONTINUING
+            if item.pop(field, MISSING) != MISSING
+        ]
+        _write(run_dir, state)
+        _append(run_dir, at, key, f"set status = {_compact(item['status'])}")
+        for field in answered:
+            _append(run_dir, at, "run", f"removed items/{key}/{field}")
+
+
+def _status_when_continued(
+    item: dict[str, object], state: dict[str, object], released: str | None
+) -> str:
+    if not item.get("next"):
+        return "done"
+    if item["next"] in STEPS_NO_WAIT_STOPS:
+        return "ready"
+    return "blocked" if has_a_standing_wait(item, state, released) else "ready"
 
 
 def changed_settings(
@@ -158,18 +261,28 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
     items = state.get("items", {})
     budget = state.get("settings", {}).get("parallelism", {}).get("items", 1)
     running = sum(1 for item in items.values() if item["status"] == "running")
+    ordered = in_agreed_order(items)
     lines = []
-    for item_id in sorted(items, key=lambda i: (items[i].get("order", 0), i)):
-        if running >= budget:
-            break
-        item = items[item_id]
-        if _dispatchable(item, items):
-            if item["next"] == WATCH_STEP:
-                lines.append(f"watch {item_id}")
-            else:
-                lines.append(f"dispatch {item_id} {item['next']}")
+    for item_id, item in ordered:
+        if not _dispatchable(item, items):
+            continue
+        action = _next_action(item_id, item, state)
+        if action.startswith("approval"):
+            lines.append(action)
+        elif running < budget:
+            lines.append(action)
             running += 1
+    lines.extend(
+        f"stuck {item_id}" for item_id, item in ordered if is_stuck(item, state)
+    )
+    lines.extend(
+        f"held {item_id} {item['on_hold']}"
+        for item_id, item in ordered
+        if item.get("on_hold")
+    )
     for wait_id, wait in sorted(state.get("waits", {}).items()):
+        if _waits_on_a_deferred_item(wait, items):
+            continue
         trigger = wait.get("trigger", {})
         if "at" in trigger:
             if trigger["at"] <= now:
@@ -223,6 +336,25 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     return [*lines, f"tick {count}"]
 
 
+def recover(
+    run_dir: Path, now: str, live: Sequence[str] = (), patience: float = 10
+) -> list[str]:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        _refuse_unknown_items(live, state)
+        changes, lines = recovery_of(state, live)
+        _change(run_dir, state, dict(changes), now)
+    return lines
+
+
+def _refuse_unknown_items(
+    keys: Sequence[str], state: dict[str, object]
+) -> None:
+    unknown = [key for key in keys if key not in state["items"]]
+    if unknown:
+        raise UnknownItemError(f"no item has the key {', '.join(unknown)}")
+
+
 def claim(run_dir: Path, session_id: str, now: str) -> None:
     update(run_dir, "coordinator_session_id", session_id, now, by=COORDINATOR)
     update(run_dir, "handover_weight", 0, now, by=COORDINATOR)
@@ -238,33 +370,45 @@ def runs(root: Path) -> list[tuple[str, str]]:
 
 def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
     return (
-        item["status"] in DISPATCHABLE
-        and bool(item.get("next"))
-        and _released(item, items)
+        bool(item.get("next"))
+        and _may_advance(item)
+        and not waits_for_a_decision_before_its_watch(item)
+        and is_released(item, items)
     )
 
 
-def _released(item: dict[str, object], items: dict[str, object]) -> bool:
-    if _is_preparation_step(item["next"]):
-        return True
-    for dependency in item.get("depends_on", []):
-        if dependency not in items:
-            continue
-        if items[dependency]["status"] in SETTLED:
-            continue
-        if (
-            item.get("stacked_on") == dependency
-            and items[dependency].get("pr")
-            and item["next"] != WATCH_STEP
-        ):
-            continue
+def _next_action(
+    item_id: str, item: dict[str, object], state: dict[str, object]
+) -> str:
+    if item["next"] != WATCH_STEP:
+        return f"dispatch {item_id} {item['next']}"
+    if _stacked_on_a_merged_base(item, state["items"]):
+        return f"dispatch {item_id} {UPDATE_STAGE}"
+    if awaits_approval(item_id, item, state.get("settings", {})):
+        return f"approval {item_id}"
+    return f"watch {item_id}"
+
+
+def _stacked_on_a_merged_base(
+    item: dict[str, object], items: dict[str, object]
+) -> bool:
+    base = item_named(item.get("stacked_on"), items)
+    return base is not None and has_merged(base)
+
+
+def _may_advance(item: dict[str, object]) -> bool:
+    if item.get("on_hold"):
         return False
-    return True
+    if is_closed_for_this_run(item):
+        return has_a_post_landing_step(item)
+    return item["status"] == "ready"
 
 
-def _is_preparation_step(step: str) -> bool:
-    match = re.fullmatch(r"W(\d+)(?:\.\d+)?", step)
-    return bool(match) and int(match.group(1)) <= PREPARATION_STEPS
+def _waits_on_a_deferred_item(
+    wait: dict[str, object], items: dict[str, object]
+) -> bool:
+    item = item_named(wait.get("item"), items)
+    return item is not None and is_deferred(item)
 
 
 def _is_setting(path: str) -> bool:
@@ -363,17 +507,36 @@ def _parse_value(text: str) -> object:
         return text
 
 
+def _parse_changes(arguments: Sequence[str]) -> dict[str, object]:
+    return {
+        path: _parse_value(value)
+        for path, value in batched(arguments, 2, strict=True)
+    }
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Orchestration run state.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "set", "unset", "event", "tick", "claim"):
+    for name in (
+        "init",
+        "set",
+        "unset",
+        "event",
+        "continue",
+        "tick",
+        "recover",
+        "claim",
+    ):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("--at")
-    commands.choices["set"].add_argument("path")
-    commands.choices["set"].add_argument("value")
-    commands.choices["unset"].add_argument("path")
-    for name in ("set", "unset", "tick", "claim"):
+    commands.choices["set"].add_argument(
+        "changes", nargs="+", metavar="PATH VALUE"
+    )
+    commands.choices["unset"].add_argument("paths", nargs="+")
+    commands.choices["continue"].add_argument("key")
+    commands.choices["continue"].add_argument("--released")
+    for name in ("set", "unset", "continue", "tick", "recover", "claim"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
         )
@@ -381,6 +544,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["event"].add_argument("text")
     commands.choices["tick"].add_argument(
         "--discussion-rounds", type=int, default=0
+    )
+    commands.choices["recover"].add_argument(
+        "--live", action="append", default=[]
     )
     commands.choices["claim"].add_argument(
         "--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -390,6 +556,11 @@ def _parser() -> argparse.ArgumentParser:
     get.add_argument("path", nargs="?", default="")
     commands.add_parser("runs").add_argument("root", type=Path)
     return parser
+
+
+def _print_lines(lines: Sequence[str]) -> None:
+    for line in lines:
+        print(line)
 
 
 def _print_runs(root: Path) -> None:
@@ -402,34 +573,36 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "claim" and not args.session:
         parser.error("no session id: pass --session")
+    if args.command == "set" and len(args.changes) % 2:
+        parser.error(f"no value for {args.changes[-1]}")
     at = getattr(args, "at", None) or (
         utc_now() if args.command not in {"get", "runs"} else ""
     )
     commands = {
         "init": lambda: initialise(args.run_dir, args.run_dir.name, at),
         "get": lambda: print(_compact(read(args.run_dir, args.path))),
-        "set": lambda: update(
-            args.run_dir,
-            args.path,
-            _parse_value(args.value),
-            at,
-            by=args.writer,
+        "set": lambda: update_all(
+            args.run_dir, _parse_changes(args.changes), at, by=args.writer
         ),
-        "unset": lambda: remove(args.run_dir, args.path, at, by=args.writer),
+        "unset": lambda: remove(args.run_dir, args.paths, at, by=args.writer),
         "event": lambda: record_event(
             args.run_dir, args.subject, args.text, at
+        ),
+        "continue": lambda: continue_item(
+            args.run_dir, args.key, at, args.released
         ),
         "tick": lambda: print(
             "\n".join(tick(args.run_dir, at, args.discussion_rounds))
         ),
+        "recover": lambda: _print_lines(recover(args.run_dir, at, args.live)),
         "claim": lambda: claim(args.run_dir, args.session, at),
         "runs": lambda: _print_runs(args.root),
     }
     try:
-        if args.command in {"tick", "claim"}:
+        if args.command in {"continue", "tick", "recover", "claim"}:
             _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
-    except PermissionError as refusal:
+    except (PermissionError, UnknownItemError) as refusal:
         parser.error(str(refusal))
     return 0
 
