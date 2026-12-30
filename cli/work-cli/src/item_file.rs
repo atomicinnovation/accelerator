@@ -47,6 +47,15 @@ pub fn is_one_file(one: &Path, other: &Path) -> std::io::Result<bool> {
     Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))
 }
 
+/// The file that `path` leads to when `path` itself is a symbolic link. A
+/// link to a directory on the way there does not count: a write goes through
+/// it, but would replace a link to the file.
+pub fn target_of_link(path: &Path) -> Option<PathBuf> {
+    path.is_symlink()
+        .then(|| path.canonicalize().ok())
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

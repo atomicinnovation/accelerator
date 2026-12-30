@@ -11,6 +11,7 @@ use std::process::ExitCode;
 
 use ::config::ConfigAccess;
 use corpus::lock::ExclusiveLock as _;
+use corpus::lock::HeldLock;
 use corpus::lock::LockName;
 use corpus::AtomicWrite;
 use corpus::StoreError;
@@ -56,12 +57,14 @@ use crate::criteria::follow_up_is_source;
 use crate::criteria::follow_up_not_a_file;
 use crate::criteria::follow_up_not_an_item;
 use crate::criteria::follow_up_unreadable;
+use crate::criteria::item_is_link;
 use crate::criteria::move_failure;
 use crate::criteria::request_refusal;
 use crate::criteria_request;
 use crate::criteria_request::RequestedChange;
 use crate::exit_codes;
 use crate::item_file::is_one_file;
+use crate::item_file::target_of_link;
 use crate::item_file::with_directory;
 use crate::item_file::work_dir_of;
 use crate::item_file::BesideEachFile;
@@ -83,7 +86,8 @@ pub enum RunOutcome {
     PushTerminal(String),
     PushRejected(String),
     /// The identity run an `update --push` needs could not begin, or the
-    /// criteria could not be changed as asked; nothing was written.
+    /// criteria could not be changed as asked. Nothing was changed, but for
+    /// what the refusal of a move that could not be undone names.
     Refused(Refusal),
 }
 
@@ -499,9 +503,10 @@ fn try_run(
             Ok(Vec::new())
         }
         Some(RequestedChange::InPlace(request)) => {
-            update_item(start, config, args, registry, Some(&request))
+            change_in_place(args, &request)?;
+            Ok(Vec::new())
         }
-        None => update_item(start, config, args, registry, None),
+        None => update_fields(start, config, args, registry),
     }
 }
 
@@ -519,6 +524,8 @@ fn move_to_follow_up(
     {
         return Err(follow_up_is_source(source, follow_up).into());
     }
+    refuse_link(source)?;
+    refuse_link(follow_up)?;
     let _guards =
         lock_both(source, follow_up, &LockdirLock::new(work_dir_of(source)))
             .map_err(|error| not_locked(&error))?;
@@ -552,6 +559,11 @@ fn move_to_follow_up(
     .map_err(|failure| move_failure(&failure, source, follow_up).into())
 }
 
+fn refuse_link(item: &Path) -> Result<(), Refusal> {
+    target_of_link(item)
+        .map_or(Ok(()), |target| Err(item_is_link(item, &target)))
+}
+
 fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
     let refused =
         |problem: &str| follow_up_unreadable(source, follow_up, problem);
@@ -573,17 +585,33 @@ fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
     Ok(content)
 }
 
-fn update_item(
+fn change_in_place(
+    args: &UpdateArgs,
+    request: &CriteriaRequest,
+) -> Result<(), TryRunError> {
+    let path = &args.path;
+    refuse_link(path)?;
+    let _guard = lock(path)?;
+
+    let content = read(path)?;
+    let fields = EditedFields::of(&content, args)?;
+    let edited = change_criteria(&content, request, &MarkdownCriteria)
+        .map_err(|refusal| criteria_refusal(&refusal, path, None))?;
+    let changed = fields.over(edited)?;
+    if changed != content {
+        write(path, &changed)?;
+    }
+    Ok(())
+}
+
+fn update_fields(
     start: &Path,
     config: &dyn ConfigAccess,
     args: &UpdateArgs,
     registry: &dyn TrackerRegistry,
-    request: Option<&CriteriaRequest>,
 ) -> Result<Vec<String>, TryRunError> {
     let path = &args.path;
-    let _guard = LockdirLock::new(work_dir_of(path))
-        .acquire(&LockName::ForFile(path.clone()))
-        .map_err(|error| not_locked(&error))?;
+    let _guard = lock(path)?;
 
     let content = read(path)?;
     let mut fields = EditedFields::of(&content, args)?;
@@ -594,23 +622,18 @@ fn update_item(
         title: scalar_string(mapping, "title"),
     });
 
-    let Some(request) = request else {
-        let rendered = rendered(&content, &fields.frontmatter)?;
-        if let Some(fields) = pushed_fields {
-            return push_update(
-                start, config, registry, fields, &rendered, path,
-            );
-        }
-        write(path, &rendered)?;
-        return Ok(Vec::new());
-    };
-    let edited = change_criteria(&content, request, &MarkdownCriteria)
-        .map_err(|refusal| criteria_refusal(&refusal, path, None))?;
-    let changed = fields.over(edited)?;
-    if changed != content {
-        write(path, &changed)?;
+    let rendered = rendered(&content, &fields.frontmatter)?;
+    if let Some(fields) = pushed_fields {
+        return push_update(start, config, registry, fields, &rendered, path);
     }
+    write(path, &rendered)?;
     Ok(Vec::new())
+}
+
+fn lock(path: &Path) -> Result<HeldLock, String> {
+    LockdirLock::new(work_dir_of(path))
+        .acquire(&LockName::ForFile(path.to_owned()))
+        .map_err(|error| not_locked(&error))
 }
 
 fn read(path: &Path) -> Result<String, String> {

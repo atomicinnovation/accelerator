@@ -596,8 +596,7 @@ fn a_move_that_would_not_read_back_names_the_criterion_out_of_place() {
 
 #[test]
 fn a_criterion_that_stays_is_not_nested_by_the_removal_of_another() {
-    let refusal =
-        moved(&item("- a\n - b\n  - c\n"), &item("- z\n"), &[2], &[]);
+    let refusal = moved(&item("- a\n - b\n  - c\n"), &item("- z\n"), &[2], &[]);
 
     let Err(CriteriaRefusal::Misplaced {
         item: ItemRole::Source,

@@ -239,6 +239,15 @@ fn described(criterion: &NumberedCriterion) -> String {
     format!("{}. {tick_box}{}", criterion.number, criterion.text)
 }
 
+pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
+    failed(&format!(
+        "E_ITEM_IS_LINK: {} is a symbolic link, so a change of its criteria \
+         would replace the link and not reach the file. Name {} instead.",
+        item.display(),
+        target.display()
+    ))
+}
+
 pub fn follow_up_not_a_file(source: &Path, follow_up: &Path) -> Refusal {
     failed(&format!(
         "E_FOLLOW_UP_NOT_FOUND: cannot move criteria of {}: {} is not an \

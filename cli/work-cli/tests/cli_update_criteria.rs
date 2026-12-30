@@ -1,6 +1,7 @@
 //! CLI-boundary tests for `work update --criteria`.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Child;
@@ -198,10 +199,8 @@ fn every_criterion_is_ticked_together_with_a_status_change(
 ) -> Result<(), TestError> {
     let item = Item::holding(&ITEM.replace("- Is fast\n", ""))?;
 
-    let output = item.update(
-        &json!({"tick": item.listed()?}),
-        &["--set", "status=done"],
-    )?;
+    let output = item
+        .update(&json!({"tick": item.listed()?}), &["--set", "status=done"])?;
 
     assert!(output.status.success(), "{output:?}");
     let boxes: Vec<_> = item
@@ -904,28 +903,82 @@ fn a_source_that_cannot_be_read_is_reported_as_for_any_update(
 }
 
 #[test]
+fn a_symbolic_link_to_an_item_is_refused_and_its_file_named(
+) -> Result<(), TestError> {
+    let second = json!([{"number": 2}]);
+    let work = |dir: &Path, name: &str| dir.join("work").join(name);
+    for (file, link, request) in [
+        (
+            "0001-search.md",
+            "0001-real.md",
+            json!({"tick": [{"number": 1}]}),
+        ),
+        ("0001-search.md", "0001-real.md", move_to(SIBLING, &second)),
+        ("0002-later.md", "0002-real.md", move_to(SIBLING, &second)),
+    ] {
+        let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+        let dir = pair.item.dir.path();
+        let (named, real) = (work(dir, file), work(dir, link));
+        fs::rename(&named, &real)?;
+        std::os::unix::fs::symlink(link, &named)?;
+
+        let output = pair.item.update(&request, &["--set", "status=done"])?;
+
+        let real = real.canonicalize()?;
+        assert_reported(
+            &output,
+            1,
+            &[
+                &format!("E_ITEM_IS_LINK: work/{file} is a symbolic link"),
+                &format!("Name {} instead", real.display()),
+            ],
+        )?;
+        pair.assert_hold(ITEM, LATER)?;
+        assert!(named.is_symlink(), "the link was replaced");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_item_in_a_linked_directory_is_ticked() -> Result<(), TestError> {
+    let item = Item::holding(ITEM)?;
+    let dir = item.dir.path();
+    std::os::unix::fs::symlink(dir.join("work"), dir.join("linked"))?;
+    fs::write(
+        dir.join("request.json"),
+        json!({"tick": [{"number": 1}]}).to_string(),
+    )?;
+
+    let output = item.work(&[
+        "update",
+        "linked/0001-search.md",
+        "--criteria",
+        "request.json",
+    ])?;
+
+    item.assert_applied(&output, &first_ticked())
+}
+
+#[test]
 fn a_source_that_cannot_be_written_leaves_both_items_as_they_were(
 ) -> Result<(), TestError> {
-    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
-    let outside = pair.item.dir.path().join("outside.md");
-    fs::rename(pair.item.path(), &outside)?;
-    std::os::unix::fs::symlink(&outside, pair.item.path())?;
+    let pair = Pair::holding(ITEM, DRAFT, LATER)?;
+    let source_dir = pair.item.dir.path().join("work");
+    let writable = |mode| {
+        fs::set_permissions(&source_dir, fs::Permissions::from_mode(mode))
+    };
 
-    let output = pair
-        .item
-        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+    let output = moved_after(&pair, DRAFT, || writable(0o555));
+    writable(0o755)?;
 
     assert_reported(
-        &output,
+        &output?,
         1,
-        &[
-            "E_MOVE_UNDONE",
-            "0001-search.md",
-            "0002-later.md",
-            "unsafe path",
-        ],
+        &["E_MOVE_UNDONE", "0001-search.md", DRAFT, "ermission denied"],
     )?;
-    pair.assert_hold(ITEM, LATER)
+    assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
+    assert_eq!(fs::read_to_string(&pair.follow_up)?, LATER);
+    Ok(())
 }
 
 #[test]
@@ -976,6 +1029,7 @@ fn start_move(
 /// whose wait for that lock `meddle` changed the follow-up.
 fn moved_after(
     pair: &Pair,
+    follow_up: &str,
     meddle: impl FnOnce() -> std::io::Result<()>,
 ) -> Result<Output, TestError> {
     const PATIENCE: Duration = Duration::from_secs(60);
@@ -984,7 +1038,7 @@ fn moved_after(
     let held = LockdirLock::new(dir.join("work"))
         .acquire(&LockName::ForFile(pair.follow_up.clone()))?;
     let mut child =
-        start_move(dir, "work/0001-search.md", SIBLING, "request.json")?;
+        start_move(dir, "work/0001-search.md", follow_up, "request.json")?;
     let source_lock = dir.join("work/0001-search.md.lockdir");
     let started = Instant::now();
     while !source_lock.exists() {
@@ -1009,7 +1063,8 @@ fn an_edit_of_the_follow_up_before_its_lock_is_free_is_kept(
     let pair = Pair::holding(ITEM, SIBLING, LATER)?;
     let edited = LATER.replace("None.", "Edited meanwhile.");
 
-    let output = moved_after(&pair, || fs::write(&pair.follow_up, &edited))?;
+    let output =
+        moved_after(&pair, SIBLING, || fs::write(&pair.follow_up, &edited))?;
 
     pair.assert_moved(
         &output,
@@ -1026,7 +1081,8 @@ fn a_follow_up_deleted_before_its_lock_is_free_is_not_found(
 ) -> Result<(), TestError> {
     let pair = Pair::holding(ITEM, SIBLING, LATER)?;
 
-    let output = moved_after(&pair, || fs::remove_file(&pair.follow_up))?;
+    let output =
+        moved_after(&pair, SIBLING, || fs::remove_file(&pair.follow_up))?;
 
     assert_reported(&output, 1, &["E_FOLLOW_UP_NOT_FOUND", SIBLING])?;
     assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
