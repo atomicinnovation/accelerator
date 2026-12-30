@@ -103,9 +103,9 @@ unknown-layout remedy keeps this plan's wording.
 
 - No layout for the TAP lanes or the single checks; they have no known
   layout.
-- No reading of file contents at the record's commit beyond the `cli/`
-  workspace's manifests in its parent: the Rust layouts read only the
-  parent tree's paths to find the test's one file.
+- No reading of file contents at the record's commit beyond its parent's
+  `cli/` workspace manifests and, since D16, the one file found there, which
+  is searched for the test's name but not parsed as Rust.
 - No following of `[[bin]]`/`[[test]]` `path` settings or `#[path = …]`
   modules; a test whose file only those reach is rejected naming the
   default layout's file.
@@ -806,6 +806,20 @@ One more was raised during Phase 3 and settled before Phase 4:
   of the target's own root file are searched, so that a module file of
   another target cannot be taken for the test's.
 
+Three more were raised by the first review of PR #377:
+
+- 2026-12-30: the coordinator decided that the file the lookup finds in the
+  parent tree must also hold the test function's name, and that a record
+  whose file does not is refused as one that cannot be located, so that a
+  commit made after the test's file was deleted is not accepted (D16).
+- 2026-12-30: the coordinator decided that an inline module taken for
+  another target's file of the same name stays a documented limit unless
+  D16 refuses it. D16 refuses such a record unless that file holds the
+  test's name too; the test's correct record is refused with it.
+- 2026-12-30: the coordinator decided that a crate missing from the parent
+  tree still does not fit the nextest layout, as Q4 says, and that the
+  reason adds that the recorded commit may be too late.
+
 ### D1: Decide a test layout for every lane in the lane runner table
 
 - **Decided in**: plan
@@ -947,13 +961,16 @@ One more was raised during Phase 3 and settled before Phase 4:
 - **Alternatives**: accept a commit that changes any file on the test's
   module path, which needs no tree
 - **Why**: a commit touching only an ancestor module's file says nothing of
-  the test; the deepest file the parent tree holds is the one that held it,
-  so a nextest record is held as strictly as a pytest one.
+  the test; while the test's file is still there, the deepest file the
+  parent tree holds is the one that held it. Paths alone do not hold a
+  nextest record as strictly as a pytest one, as this entry first claimed:
+  once the file is deleted the search finds an ancestor's, which D16
+  refuses.
 - **Cost**: the check reads the paths of each recorded commit's parent, and
   a test reached only by a `#[path]` module or a target's own `path` is
   looked for in the default layout.
 - **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
-  `def _deepest_held(files: Sequence[str], tree: CommitTree) -> LayoutAnswer:`
+  `def _deepest_held(files: Sequence[str], tree: CommitTree) -> str | None:`
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_library_tests_file_is_the_deepest_module_file_the_tree_holds`
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_whose_commit_changes_another_file_is_rejected`
@@ -1056,3 +1073,31 @@ One more was raised during Phase 3 and settled before Phase 4:
 - **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
   `workspaces = ParentWorkspaces(history)`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_commits_tree_is_read_once_for_all_its_rust_lanes`
+
+### D16: Hold the file a Rust search finds to the test function's name
+
+- **Decided in**: review of PR #377, as the coordinator decided on
+  2026-12-30
+- **Status**: active
+- **Alternatives**:
+  - record the gap and leave it open
+  - look the test up in the baseline commit's tree too, and refuse a record
+    whose parent no longer holds that file, which also refuses a test whose
+    module moved after the baseline
+  - look for the function's definition, which a test made by a macro may not
+    have
+- **Why**: a commit made after the test's file was deleted leaves only an
+  ancestor module's file to find, and changing that says nothing of the
+  test. Every one of the baseline's 19,467 nextest and libtest references
+  names a file that holds its name, so no baseline reference is refused.
+- **Cost**: one more history read for each file found. The name is matched
+  as a whole word, so an ancestor's file that holds the word for another
+  reason is still accepted. A test in an inline module that shares its name
+  with another target's file cannot be recorded, and nor can one whose name
+  a macro builds.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `if not test_path.is_named_in(tree.text_of(file) or ""):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_test_whose_module_file_was_already_deleted_cannot_be_located`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_an_inline_module_is_not_taken_for_a_neighbouring_targets_file`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_after_its_tests_file_was_deleted_is_rejected`
