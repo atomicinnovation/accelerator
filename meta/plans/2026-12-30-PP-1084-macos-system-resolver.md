@@ -1269,3 +1269,42 @@ stable 1.24.0, as the work item records.
 - Local builds: `CONTRIBUTING.md`, "Local development"
 - [mDNSResponder-2881.120.11](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-2881.120.11):
   `mDNSShared/dnssd_clientstub.c` and `mDNSShared/ClientRequests.c`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Observe the system's lookup by reading `dns-sd` output
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: call `dns_sd` through FFI in the test helpers
+- **Why**: the runner is proved before any FFI is written, and the helper
+  stays independent of the resolver it later checks.
+- **Cost**: the helper depends on the format of a tool's printed output.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `const DNS_SD: &str = "/usr/bin/dns-sd";`
+- **Pinned by**: `cli/http-test-support/tests/system_dns.rs::a_nonexistent_unicast_name_is_told_apart_from_silence`
+
+### D2: Panic on `dns-sd` output the helper cannot read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ignore such a line, which leaves the family `Silent`
+- **Why**: the tests assert silence, so a line skipped because its format
+  changed would make them pass for the wrong reason.
+- **Cost**: a new kind of answer line fails every test that meets it.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `panic!("unrecognised dns-sd answer: {line}");`
+- **Pinned by**: `cli/http-test-support/src/system_dns.rs::an_answer_it_cannot_read_is_not_mistaken_for_silence`
+
+### D3: nextest ends a daemon test after 60 s
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on each test's own limits
+- **Why**: a call into the daemon can block where the process cannot
+  interrupt it, and nextest has no kill timeout by default.
+- **Cost**: a very slow machine could end a test that would have passed.
+- **Enforced at**: `cli/.config/nextest.toml` — `slow-timeout = { period = "30s", terminate-after = 2 }`
+- **Pinned by**: none; a test of it would have to hang
