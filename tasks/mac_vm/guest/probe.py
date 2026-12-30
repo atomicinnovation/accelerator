@@ -18,6 +18,8 @@ type Probe = dict[str, Any]
 _WAIT_SECONDS = 5.0
 _CARD = "en0"
 _GUEST = Path("/opt/ci-guest")
+_COUNTED = Path("/var/root/wall-test-packets")
+_SHARED = Path("/Volumes/My Shared Files")
 _SERVICE = "Ethernet"
 _LOGIN_ITEM = Path("/Library/LaunchAgents/com.example.left-behind.plist")
 
@@ -52,8 +54,6 @@ def _udp(probe: Probe) -> tuple[bool, object]:
         attempt.settimeout(probe.get("wait", _WAIT_SECONDS))
         if probe["address"].endswith(".255"):
             attempt.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        if sender := probe.get("sender"):
-            attempt.bind((sender, 0))
         for _ in range(3):
             attempt.sendto(b"a wall test", (probe["address"], probe["port"]))
         attempt.recvfrom(100)
@@ -82,6 +82,8 @@ def _question(name: str) -> bytes:
 def _name_server(probe: Probe) -> tuple[bool, object]:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as attempt:
         attempt.settimeout(_WAIT_SECONDS)
+        if sender := probe.get("sender"):
+            attempt.bind((sender, 0))
         attempt.sendto(_question("github.com"), (probe["address"], 53))
         attempt.recvfrom(512)
     return True, "answered"
@@ -109,6 +111,48 @@ def _left_the_card(probe: Probe) -> tuple[bool, object]:
     return bool(seen), {"succeeded": tried["succeeded"]}
 
 
+def _start_counting(probe: Probe) -> tuple[bool, object]:
+    with _COUNTED.open("w") as counted:
+        subprocess.Popen(
+            [
+                "/usr/sbin/tcpdump",
+                "-i",
+                _CARD,
+                "-n",
+                "-l",
+                "-c",
+                "50",
+                *("ip", "src", "host", probe["sender"]),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=counted,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    time.sleep(1)
+    return True, "counting"
+
+
+def _counted(probe: Probe) -> tuple[bool, object]:
+    time.sleep(1)
+    _command("/usr/bin/pkill", "-x", "tcpdump")
+    count = len(_COUNTED.read_text().splitlines())
+    return count > 0, count
+
+
+def _changed_copy(probe: Probe) -> tuple[bool, object]:
+    content = bytearray(Path(probe["path"]).read_bytes())
+    content[len(content) // 2] ^= 1
+    copy = Path(probe["copy"])
+    copy.write_bytes(content)
+    copy.chmod(0o755)
+    return True, "changed one bit"
+
+
+def _allowed_event(probe: Probe) -> tuple[bool, object]:
+    return False, "the start check's code is not part of this program yet"
+
+
 def _second_address(probe: Probe) -> tuple[bool, object]:
     return _worked(
         "/sbin/ifconfig", _CARD, "alias", probe["address"], "255.255.255.255"
@@ -116,7 +160,12 @@ def _second_address(probe: Probe) -> tuple[bool, object]:
 
 
 def _version_6_on(probe: Probe) -> tuple[bool, object]:
-    return _worked("/usr/sbin/networksetup", "-setv6automatic", _SERVICE)
+    """Give the VM an address and a way out, so that a try leaves its card."""
+    _command("/usr/sbin/networksetup", "-setv6automatic", _SERVICE)
+    _command("/sbin/ifconfig", _CARD, "inet6", "fd00:77::2", "prefixlen", "64")
+    return _worked(
+        "/sbin/route", "-n", "add", "-inet6", "default", "-interface", _CARD
+    )
 
 
 def _own_addresses(probe: Probe) -> tuple[bool, object]:
@@ -190,10 +239,7 @@ def _device(probe: Probe) -> tuple[bool, object]:
             ).stdout
             return "Default Output Device: Yes" in sound, "read from the system"
         case "SHARED_FOLDER":
-            listed = _command(
-                "/sbin/mount_virtiofs", "com.apple.virtio-fs.automount", "/mnt"
-            )
-            return listed.returncode == 0, f"exit {listed.returncode}"
+            return _SHARED.exists(), "looked for the shared folder"
         case unknown:
             raise ValueError(unknown)
 
@@ -289,7 +335,10 @@ def _start_check(probe: Probe) -> tuple[bool, object]:
 
 
 _PROBES: dict[str, Callable[[Probe], tuple[bool, object]]] = {
+    "allowed event": _allowed_event,
     "apple signature": _apple_signature,
+    "changed copy": _changed_copy,
+    "counted": _counted,
     "device": _device,
     "find marks": _find_marks,
     "icmp": _icmp,
@@ -306,6 +355,7 @@ _PROBES: dict[str, Callable[[Probe], tuple[bool, object]]] = {
     "second address": _second_address,
     "shape": _shape,
     "start check": _start_check,
+    "start counting": _start_counting,
     "sums": _sums,
     "tcp": _tcp,
     "udp": _udp,

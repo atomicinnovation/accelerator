@@ -1407,3 +1407,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the maintainer installs a new minor version in the base by hand.
 - **Enforced at**: `tasks/mac_vm/guest/prepare.py` — `"--recommended",`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_guest_set_up.py::test_the_vm_neither_listens_nor_sleeps_nor_updates`
+
+### D7: Show the rule for `127.0.0.0/8` without a packet
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count a failed try from the VM, as for the other three
+  special ranges
+- **Why**: a VM keeps such a packet to itself. A try would prove nothing, so
+  the row says so.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/walls.py` — `if name.startswith("127."):`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_walls.py::test_a_special_range_needs_its_rule`

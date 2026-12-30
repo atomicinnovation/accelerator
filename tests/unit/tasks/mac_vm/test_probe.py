@@ -128,3 +128,35 @@ def test_each_listed_file_has_its_sum(tmp_path):
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         )
     }
+
+
+def test_a_changed_copy_differs_in_one_bit(tmp_path):
+    original, copy = tmp_path / "tool", tmp_path / "copy"
+    original.write_bytes(b"abc")
+
+    _answer({"kind": "changed copy", "path": str(original), "copy": str(copy)})
+
+    assert copy.read_bytes() != b"abc"
+    assert len(copy.read_bytes()) == 3
+
+
+def test_without_the_start_checks_code_no_event_is_allowed():
+    assert not _answer({"kind": "allowed event"})["succeeded"]
+
+
+def test_every_probe_of_the_walls_is_known(monkeypatch):
+    from tasks.mac_vm.guest import probe
+    from tasks.mac_vm.walls import all_rows
+    from tests.unit.tasks.mac_vm import pretend_site
+
+    asked = set()
+    original = pretend_site.PretendVm.probe
+
+    def noting(self, kind, **given):
+        asked.add(kind)
+        return original(self, kind, **given)
+
+    monkeypatch.setattr(pretend_site.PretendVm, "probe", noting)
+    all_rows(pretend_site.PretendSite())
+
+    assert asked <= set(probe._PROBES)
