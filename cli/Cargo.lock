@@ -4237,6 +4237,7 @@ dependencies = [
  "corpus-adapters",
  "hickory-resolver",
  "html5gum",
+ "http-client",
  "http-test-support",
  "icu_normalizer",
  "icu_properties",

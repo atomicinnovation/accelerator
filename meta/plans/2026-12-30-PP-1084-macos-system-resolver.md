@@ -1406,3 +1406,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/integration/pup/test_import_rule.py::test_every_rule_denying_reqwest_denies_the_shared_http_client`
   - `cli/work-cli/tests/provider_isolation.rs::a_planted_http_client_import_outside_a_provider_crate_is_caught`
+
+### D11: The trust-roots scan leaves out http-client's own source
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: have the shared builder set the roots, which would move
+  each crate's trust setup
+- **Why**: the crate hands out a builder without roots, and the scan holds each
+  caller to naming them.
+- **Cost**: a client built inside `http-client` itself is not checked.
+- **Enforced at**: `tests/integration/deny/test_bundled_trust_roots.py` — `and not path.is_relative_to(_SHARED_BUILDER)`
+- **Pinned by**: `tests/integration/deny/test_bundled_trust_roots.py::test_the_scan_leaves_out_only_the_shared_builder`

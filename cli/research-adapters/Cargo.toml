@@ -18,6 +18,7 @@ research = { path = "../research" }
 network = { path = "../network" }
 corpus = { path = "../corpus" }
 kernel = { path = "../kernel" }
+http-client = { path = "../http-client" }
 # rustls-no-provider installs no crypto provider, so the transport installs
 # ring itself and names the roots it trusts.
 reqwest = { workspace = true }

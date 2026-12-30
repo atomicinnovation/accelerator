@@ -9,9 +9,9 @@
 use std::fmt;
 use std::time::Duration;
 
+use http_client::Client;
 use reqwest::header::HeaderMap;
 use reqwest::redirect;
-use reqwest::Client;
 use reqwest::Url;
 use research::sources::classify::AdvertisedLimit;
 use research::sources::classify::OversizedBody;
@@ -68,6 +68,7 @@ impl HttpTransport {
             .pool_max_idle_per_host(0)
             .redirect(redirect::Policy::custom(follow_within_origin))
             .build()
+            .map(Client::from)
             .map_err(|_| TransportUnavailable)?;
         let runtime =
             current_thread_runtime().map_err(|_| TransportUnavailable)?;
