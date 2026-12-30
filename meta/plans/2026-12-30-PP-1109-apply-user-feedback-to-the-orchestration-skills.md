@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T04:12:50+00:00"
+last_updated: "2026-12-30T04:16:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1292,14 +1292,14 @@ doubt. The three passages that Q1 touches wait for Phase 7.
 
 #### Automated Verification
 
-- [ ] The document test was seen to fail on the old text, then passes
-- [ ] The three check commands pass, with `OW` below 20,000 bytes
+- [x] The document test was seen to fail on the old text, then passes
+- [x] The three check commands pass, with `OW` below 20,000 bytes
 
 #### Manual Verification
 
-- [ ] Every passage in the research's R1 table is done, except the text changes
+- [x] Every passage in the research's R1 table is done, except the text changes
       of `W3`, `W4` and `W11`
-- [ ] Every "status" in `steps` says which of the two statuses it means
+- [x] Every "status" in `steps` says which of the two statuses it means
 
 ---
 
@@ -1694,7 +1694,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the item is `ready` while its wait stands, so releasing a wait has
   to look at the item's step and status first.
 - **Enforced at**:
-  - `.claude/skills/advance-work-item/reference/steps.md` — `this item, set `status` `blocked` instead of `ready`.`
+  - `.claude/skills/advance-work-item/reference/steps.md` — `this item, set the run item status `blocked` instead of `ready`. A`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `1. If its item is still at `W1.1` and the wait is not for the tracker, leave it`
 
 ### D16: Remove a released wait last
@@ -1760,7 +1760,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the coordinator still needs a safeguard, for a subagent that forgot
   and for a step dispatched before this change.
 - **Enforced at**:
-  - `.claude/skills/advance-work-item/SKILL.md` — `of `ready` or `blocked`, for a finished step with a checkpoint; `done` only`
+  - `.claude/skills/advance-work-item/SKILL.md` — ``paused`, in place of `ready` or `blocked`, for a finished step with a`
   - `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `- **When a checkpoint is due and the subagent did not pause the item**, the`
 
 ### D21: Ask for a pull request's approval once
