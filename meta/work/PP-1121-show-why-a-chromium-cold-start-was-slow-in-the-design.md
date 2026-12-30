@@ -29,8 +29,9 @@ schema_version: 1
 
 When a daemon test in `test:integration:design-automation` fails during its
 Chromium cold start, its evidence should include Playwright's own browser
-launch log, which shows how far the launch got. When a run's cold starts are
-far slower than usual, the CI job should carry a warning annotation that
+launch log, which shows how far the launch got, and the state and CPU time of
+the browser's processes, which tell a slow launch from a stuck one. When a
+run's cold starts are far slower than usual, the CI job should carry a warning annotation that
 fails nothing. PP-1114 made the lane tolerate slow cold starts; this item keeps
 them visible.
 
@@ -71,7 +72,10 @@ nobody would be told.
 
 The log meets the first aim only in part: it separates a Chromium that never
 started, exited or complained from one that is running, but not a slow one
-from a stuck one. See "What it cannot show" below.
+from a stuck one. See "What it cannot show" below. So on 2026-12-30 the
+coordinator decided that the evidence also shows how much CPU time the browser
+has used. A probe then found that CPU time needs the process state beside it;
+see "The browser's processes" below.
 
 ## Requirements
 
@@ -83,7 +87,15 @@ from a stuck one. See "What it cannot show" below.
 2. Only daemons started by the supervisor write that log. The shipped daemon
    does not turn it on, because the log repeats what pages print to their
    console.
-3. When the lane runs without `--filter` and the median of its suites'
+3. When a wait on a supervised daemon fails while its cold start is running,
+   the evidence also lists the browser and its helper processes, each with its
+   process id, state, CPU time so far and name, on macOS and on Linux. This
+   covers the warm-up too. If there are none, or they cannot be read, the
+   evidence says so. They are read once, after the failure has been decided.
+   The reading is given up after 500 ms, within the 1 s that a daemon test
+   keeps for its diagnosis, and never changes which failure is reported. A
+   test that passes reads nothing.
+4. When the lane runs without `--filter` and the median of its suites'
    finished cold starts (the mean of the middle two for an even count) is
    above 10 000 ms, it raises one warning annotation
    through `tasks/shared/workflow_annotations.py`. The warm-up does not count.
@@ -91,8 +103,9 @@ from a stuck one. See "What it cannot show" below.
    threshold. It never changes whether the lane passes, and it is raised
    whether or not tests failed. Each CI job's lane judges its own median.
    Outside CI that module prints the annotation to stderr.
-4. `tasks/README.md`'s design-automation runtime lane section says what the
-   launch log shows, what it cannot show, and when the annotation appears.
+5. `tasks/README.md`'s design-automation runtime lane section says what the
+   launch log shows, what it cannot show, how to read the browser's processes
+   beside it, and when the annotation appears.
 
 Out of scope:
 
@@ -114,6 +127,23 @@ Out of scope:
       `<launching>` line in its daemon stderr. A fake Playwright that writes
       the line may stand in for the real one here, and the same holds for the
       warm-up.
+- [ ] Given a cold start that never finishes, with a browser process that waits
+      and a helper process that has used more than 1 s of CPU time, when the
+      wait on the daemon fails, then the failure lists both by process id,
+      each with a state, and shows at least 1 s of CPU time for the helper and
+      less than 1 s for the browser. The test passes on macOS and on Linux. A
+      fake Playwright may start the processes; a test against the real one
+      finds the `<launched>` process id among the daemon's processes.
+- [ ] Given a cold start that fails before a browser process exists, or whose
+      processes cannot be read, when the failure is reported, then it says
+      which of the two it was, and its kind and phase are those it has
+      without the reading.
+- [ ] Given a cold start that fails, when its supervision has ended, then the
+      processes were read exactly once, with a limit of 500 ms. A reading that
+      outlasts its limit is given up.
+- [ ] Given a cold start that finishes, a command that fails after its cold
+      start, or a test body that ends while a cold start still runs, when the
+      supervision has ended, then the processes were never read.
 - [ ] Given a daemon test that passes, when it ends, then no `pw:browser`
       line appears in the lane's output.
 - [ ] The setting that turns the log on names `pw:browser` alone and is made
@@ -132,17 +162,16 @@ Out of scope:
       and the pattern the lane reads it with stop matching.
 - [ ] `tasks/README.md`'s section on the lane says what no `<launching>`
       line, `<launching>` alone, and `<launched>` followed by silence each
-      mean, and that the annotation needs an unfiltered run. It states the
+      mean; that, after silence, a process that is running or waiting for the
+      CPU or a disk means slow, and processes that all sleep mean stuck; and
+      that the annotation needs an unfiltered run. It states the
       threshold, and a test holds that to the code's.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
 
-- Should the evidence also show how much CPU time the browser has used? The
-  launch log cannot tell a slow launch from a stuck one once Chromium has
-  started and printed nothing (see Technical Notes). The question is with the
-  user. It is out of scope unless they say yes, and then this item is amended
-  first. It does not block the work above.
+None. The one question, whether the evidence should also show how much CPU time
+the browser has used, was answered yes on 2026-12-30 (see Context).
 
 ## Dependencies
 
@@ -199,6 +228,40 @@ macOS:
   `<launched>` followed by silence means that Chromium started and had not
   answered, which is either slow or stuck.
 
+### The browser's processes
+
+Tried on 2026-12-30 with Playwright 1.59.1 and its headless Chromium, on macOS
+and in an emulated x86-64 Linux container, listing the browser's process tree
+with `ps`:
+
+| Launch | CPU time so far | States |
+|---|---|---|
+| Healthy, once ready | about 0.2 s on macOS, 2 s on Linux | asleep |
+| Stuck: a real Chromium that cannot hear Playwright | 0.15 to 0.27 s on macOS, 0.9 to 1.7 s on Linux; then no growth | all asleep once it settled |
+| Stuck: a stand-in that never answers | 0 | asleep |
+| Slow: a real Chromium starved of CPU | 0.01 to 0.28 s, growing slowly | one or more ready to run, in every reading |
+| Busy: a stand-in and its helper that spin | about 2 s for each second passed | both running |
+
+- **CPU time alone does not settle it.** A stuck Chromium has done its start-up
+  work, so it shows as much CPU time as a healthy one. A starved launch shows
+  no more. Only CPU time far above a healthy start is telling: the browser is
+  working, or spinning.
+- **The state does.** `R`, or a wait for the disk (`D` on Linux, `U` on
+  macOS), means that the browser would go on if it could: slow. All asleep
+  (`S`) means that it waits for something that has not come: most likely
+  stuck.
+- **One reading, not two.** In a stuck launch the CPU time did not grow. But the
+  slowest starved launch gained only 0.06 s in 19 s, so a second reading a
+  moment later could show no growth either, and waiting for it would delay the
+  failure.
+- **Limits.** It is one instant, so a slow browser may be caught asleep. Linux
+  reports the state of a process's main thread only, and `ps` rounds CPU time
+  down to whole seconds there; macOS gives hundredths. If the daemon has
+  itself gone, its browser is no longer among its processes and the list is
+  empty.
+- **Cost.** One `ps` took 20 to 260 ms on a machine with a load of 20 to 50 on
+  16 cores.
+
 ### The threshold
 
 The 32 macOS jobs that PP-1114 records (1053 finished cold starts), read
@@ -229,12 +292,15 @@ that finished. A run in which most of them do not finish fails anyway.
   says little about the runner. CI runs the lane unfiltered.
 - "Never changes whether the lane passes" is about the median. An error while
   writing the annotations file is not caught, as for the file's other writers.
+- "Never delay the failure" is read as: the failure is decided first, and the
+  reading can hold back its report by at most 500 ms. Evidence printed with a
+  failure cannot take no time at all.
 - Kind is task and priority medium: nothing fails today for want of it.
 
 ## References
 
-- Decision: the coordinator's D14, option A (2026-12-30), kept outside this
-  repository
+- Decisions: the coordinator's D14, option A, and its answer on CPU time (both
+  2026-12-30), kept outside this repository
 - Related: `meta/work/PP-1114-stop-mid-lane-chromium-cold-starts-failing-the-design.md`,
   whose Findings hold the 32 jobs
 - Related: `meta/plans/2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline.md`
