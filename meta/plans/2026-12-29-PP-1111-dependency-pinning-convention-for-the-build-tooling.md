@@ -958,8 +958,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a test ran an unfrozen `uv run` from an argument list in the
   repository root and re-locked a drifted tree. The install just before the
   drift check is a `uv sync`, and nothing held its `--frozen` in place. The
-  scan now reads `tasks/`, `tests/`, `mise.toml` and the workflows, and sees
-  argument lists.
+  scan now reads `tasks/`, `tests/`, `mise.toml`, the workflows and the
+  documents under `.claude/`, and sees argument lists.
 - **Cost**: after editing `pyproject.toml`, a contributor still runs `uv lock`
   by hand. The scan matches text, so docstrings follow the rule too, and a
   command put together from variables escapes it.

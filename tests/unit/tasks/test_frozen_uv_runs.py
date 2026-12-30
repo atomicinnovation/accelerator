@@ -22,10 +22,11 @@ def _unfrozen_uv_commands(text: str) -> list[int]:
     ]
 
 
-def _sources_that_run_uv(root: Path) -> list[Path]:
+def _files_that_give_uv_commands(root: Path) -> list[Path]:
     return sorted(
         {
             root / "mise.toml",
+            *(root / ".claude").rglob("*.md"),
             *(root / ".github/workflows").glob("*.yml"),
             *(root / "tasks").rglob("*.py"),
             *(root / "tests").rglob("*.py"),
@@ -74,7 +75,7 @@ def test_nothing_runs_uv_without_freezing_the_lock():
     root = repo_root()
     unfrozen = [
         f"{path.relative_to(root)}:{line}"
-        for path in _sources_that_run_uv(root)
+        for path in _files_that_give_uv_commands(root)
         for line in _unfrozen_uv_commands(path.read_text())
     ]
     assert unfrozen == [], (

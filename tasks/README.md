@@ -421,9 +421,9 @@ which fails when `uv.lock` no longer matches `pyproject.toml`. It is part of
 `build-system:check`, which CI's `check-build-system` job runs on every pull
 request. Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the
 workflows passes `--frozen`, so no task or test can re-lock a drifted tree
-before the check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them
-to that. One typed by hand without `--frozen` is outside that guard and may
-rewrite `uv.lock`. `tests/integration/tasks/test_uv_lock_drift.py` proves the
+before the check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them,
+and the commands in the `.claude/` documents, to that. One typed by hand without
+`--frozen` is outside that guard and may rewrite `uv.lock`. `tests/integration/tasks/test_uv_lock_drift.py` proves the
 check against real `uv`. It resolves again, so it needs the package index
 unless `uv` has it cached.
 
