@@ -133,7 +133,7 @@ is missing from the scan? The recommendation is yes. Phase 3 is that test and
 nothing else depends on it.
 
 - **If yes:** the matching acceptance criterion is added to the item through
-  `/update-work-item`, and Phase 3 is implemented.
+  `/accelerator:refine-work-item`, and Phase 3 is implemented.
 - **If no:** Phase 3 is dropped. Phases 1, 2 and 4 do not change. Only the
   check after merge would then compare the two sets, once.
 
@@ -561,7 +561,7 @@ production code changes.
 #### Manual Verification:
 
 - [ ] The item carries the matching criterion, added through
-      `/update-work-item`.
+      `/accelerator:refine-work-item`.
 
 ---
 
