@@ -5,14 +5,14 @@ title: "Make Slow Chromium Cold Starts Visible Implementation Plan"
 date: "2026-12-30T07:08:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1121"
 parent: "work-item:PP-1121"
 blocked_by: ["plan:2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline"]
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
 revision: "a579a5588422484c17276c533ff3601db1ad7ced"
 repository: "accelerator"
-last_updated: "2026-12-30T07:08:14+00:00"
+last_updated: "2026-12-30T07:42:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -169,7 +169,9 @@ assert.match(failure.message, /daemon stderr:\n {2}\S+Z pw:browser <launching> /
 **File**: `PLAYWRIGHT/lib/supervised-daemon.test.js`
 **Changes**: one new case, in the manner of "a daemon starts in its own state
 directory whatever the environment names": with `pw:protocol` as the test
-process's own `DEBUG`, a daemon's stderr still holds the launch line.
+process's own `DEBUG`, send `WARM_UP`, then wait with `eventually` for the
+launch line in the daemon's stderr. The answer can arrive before the line does,
+because they travel by different routes.
 
 **File**: `PLAYWRIGHT/lib/daemon-test-declaration.test.js`
 **Changes**: assert that the report of the passing "a cold command" holds no
@@ -549,7 +551,12 @@ def _warn_of_slow_cold_starts(tap: str) -> None:
 **File**: `tasks/shared/workflow_annotations.py`
 **Changes**: `annotate_or_report` calls `annotate` and prints an `OSError` to
 stderr. It is the `try` block of `_annotate` in
-`tasks/shared/build_script_retry.py`, which then calls it too.
+`tasks/shared/build_script_retry.py`, which then calls it too, and it keeps the
+message `could not write the annotation "<title>": <error>`.
+
+**File**: `tests/unit/tasks/shared/test_build_script_retry.py`
+**Changes**: "an annotation that cannot be written still gives exactly one
+retry" patches `annotate` on `workflow_annotations`, where it is now called.
 
 #### 3. Documentation
 
