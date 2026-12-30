@@ -57,8 +57,8 @@ HANDED_KEY_INPUTS = {
     "shared-key": "ACCELERATOR_RUST_CACHE_SHARED_KEY",
 }
 CACHE_PINS_COMMAND = (
-    "uv run --frozen --only-group build python -m tasks.shared.cache_pins "
-    '"$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
+    "mise exec -- uv run --frozen --only-group build "
+    'python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
 )
 JOB_ANNOTATIONS = f'"$RUNNER_TEMP/{ANNOTATIONS_FILE_NAME}"'
 RAISE_JOB_ANNOTATIONS_COMMAND = (

@@ -1003,6 +1003,29 @@ do not re-run it: see "If a prepare-time check refuses" in
 To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
 entries on `main` by hand. The next build is then cold.
 
+### The job's identity
+
+`prerelease`, `release` and `deploy-docs` hold the permission
+`id-token: write`. With it a job can ask GitHub for a token that proves which
+job it is. Only the attestation and Pages actions need that.
+
+`[env]` in `mise.toml` removes the two variables that a program needs to ask.
+So every `mise run` and `mise exec` starts without them, whatever tool it runs:
+cargo, npm, rustup, uv or Python. That table is the one place that names them.
+A step's `env:` cannot do this, because GitHub sets both after it reads that
+block.
+
+In a job with the permission, every command of a `run` step must therefore be
+`mise run <task>`, `mise exec -- <command>` or one of a few plain shell
+commands. `test_job_identity.py` fails on anything else, and also runs the real
+mise to see that the variables are gone. Do not add a program to
+`PLAIN_SHELL_COMMANDS` in `job_identity_rules.py` if it can start another one.
+
+This limits what our tasks are handed. It does not cover actions, which GitHub
+hands the variables directly, or what an action starts. It also does not
+replace a separate job for the build, because GitHub gives the permission to
+the whole job.
+
 ### Locking the tools
 
 The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and

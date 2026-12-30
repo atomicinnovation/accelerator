@@ -83,7 +83,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -286,7 +286,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -397,7 +397,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -473,7 +473,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -606,7 +606,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -695,7 +695,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -830,7 +830,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -935,7 +935,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -1383,7 +1383,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -1596,7 +1596,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
