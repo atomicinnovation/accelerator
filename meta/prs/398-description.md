@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/398"
 pr_number: 398
 tags: ["ci", "macos", "security", "github-actions"]
-revision: "9c42ca2877b8531dd0826fc4786ec40f39748243"
+revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T18:49:23+00:00"
+last_updated: "2026-12-30T21:58:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,6 +33,12 @@ one)**, #399. It is based on #397.
 
 The switch, the repository variable `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No
 runner is registered. No workflow changes here.
+
+**The three merge together, through #399.** #397 and #398 must not merge alone.
+The fixes for all three reviews are commits at the top of #399, and the tests of
+#398 without them stop the GitHub machine that runs them. So every pull request
+and `main` would lose their unit test jobs. To merge: change the base of #399 to
+`main` and merge #399 alone. It holds the commits of the other two.
 
 ## Changes
 
@@ -54,6 +60,11 @@ All of it is in `tasks/mac_vm/`, in Python with the standard library only.
   `upgrade`, `escape` and `remove`. Each takes `--print` and `--check`. A step
   starts only at a terminal and after a yes, so an agent cannot start one.
 
+The review's fixes are in #399. Among them: the undo of a step deletes only what
+that step made, the keeper ends its VMs when it stops, a VM counts as ready only
+when it has a network, and a wall is "proved" only by a control that could have
+failed.
+
 ## The pinned SHA-256 sums
 
 `tasks/mac_vm/pins.toml` holds these. Step U4 asks whether this page shows the
@@ -68,15 +79,9 @@ same sums.
 | GitHub's runner | 2.339.1 | `7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962` |
 | Apple's macOS image | 26.6.2_25G83 | `885503b7f4b06609e9a512f2befd40f59730640a3f1233e3892d60affdd51c95` |
 
-**The sum of our own program**, packed from commit `5dd185dd`:
-
-```text
-da438decf7282aa0a0195c5e9f146e75f840d27da9ebcd3a393f521986d1ce6e  program
-```
-
-This sum changes with any rebase, because the archive names its commit. #399
-changes the program too, so it has a sum of its own. Use the sum in the
-description of the pull request that you install from.
+**The sum of our own program is in the description of #399.** #399 changes the
+program, so install only from there. The sum changes with any rebase, because the
+archive names its commit.
 
 ## Context
 
@@ -99,8 +104,7 @@ with this code. These are open:
 
 - that the walls hold on a real Mac
 - that Tart works in an account that is not an administrator
-- that the pinned macOS image installs. The Mac may need a macOS update first,
-  which the maintainer is deciding
+- that the pinned macOS image installs. The Mac gets macOS 26.7.5 first
 - that a VM is gone after a crash or a restart, and how long a start takes
 
 ## Notes for Reviewers

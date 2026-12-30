@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/397"
 pr_number: 397
 tags: ["ci", "macos", "security", "github-actions"]
-revision: "946b15a39ce2027ee173a8373bc6897bc46fb6c7"
+revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T18:49:23+00:00"
+last_updated: "2026-12-30T21:58:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,6 +38,12 @@ documents.
 `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No runner is registered. No workflow
 changes here.
 
+**The three merge together, through #399.** #397 and #398 must not merge alone.
+The fixes for all three reviews are commits at the top of #399, and the tests of
+#398 without them stop the GitHub machine that runs them. So every pull request
+and `main` would lose their unit test jobs. To merge: change the base of #399 to
+`main` and merge #399 alone. It holds the commits of the other two.
+
 ## Changes
 
 - `tasks/ci_experiment/mac_vm_label.py`: one module names the beginning of the
@@ -49,8 +55,12 @@ changes here.
   reported".
 - `tasks/shared/baseline_inventory/` and `baseline_coverage/`: the tools can read
   a workflow that holds such a job, and the job cannot hide a lane or a check.
-- `tasks/ci_experiment/`: an experiment that asks for the label is refused. Such
-  a job does not count towards the limits on GitHub's machines.
+- `tasks/ci_experiment/`: an experiment that asks for the label is refused. Such a
+  job does not count towards the limits on GitHub's machines. Its run still counts
+  as a run in progress, also when it waits for that job alone.
+- Fixed in #399 after the review: a comparison gives the result of each job that
+  it leaves out, the label is known in a matrix, beside a group and in any case,
+  and a line of the baseline index that could never appear is gone.
 - `meta/`: the work item, the research, the plan and both reviews.
 
 ## Context
@@ -65,8 +75,8 @@ changes here.
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0. They ran at
       the top of the three pull requests, not at this one alone.
 - [x] The reports over these 14 stored CI runs were byte-identical before and
-      after the change. They were compared before the last rebase. The rebase did
-      not change this code. The number after the slash is the run's attempt.
+      after the change. They were compared before the review's fixes and the
+      rebases. The number after the slash is the run's attempt.
 
   | | | |
   | --- | --- | --- |
@@ -88,17 +98,17 @@ repositories. The plan lowers that risk and does not remove it.
 
 **Eight commits fail one test on their own.** In each of them,
 `test_every_refusal_class_is_exercised_by_the_exit_code_test` fails, because the
-new refusal is not in its list yet. Commit `7211d495` adds it. This matters only for a
-bisect:
+new refusal is not in its list yet. Commit `772c26f2` adds it. This matters only
+for a bisect:
 
-- `793e70a8` Refuse experiments that ask for a Mac VM
-- `2191f38f` Disqualify a run in which a job ran in a Mac VM
-- `598c653e` Report no critical path for a run with a Mac VM job
-- `89b21c58` Leave Mac VM jobs out of comparisons and count them
-- `4bf88102` Leave Mac VM repetitions out of the speed calibration
-- `12e3f1d2` List Mac VM jobs once per pipeline in the baseline index
-- `945a9c9d` Read baseline workflows that hold a Mac VM job
-- `f68aaad3` Keep Mac VM jobs from hiding a lane or a check
+- `c4853396` Refuse experiments that ask for a Mac VM
+- `ad9cc1d2` Disqualify a run in which a job ran in a Mac VM
+- `7076640b` Report no critical path for a run with a Mac VM job
+- `b3a38977` Leave Mac VM jobs out of comparisons and count them
+- `6e52fb7e` Leave Mac VM repetitions out of the speed calibration
+- `2e3c162e` List Mac VM jobs once per pipeline in the baseline index
+- `6077a4b8` Read baseline workflows that hold a Mac VM job
+- `230a5af0` Keep Mac VM jobs from hiding a lane or a check
 
 **How to undo it.** Revert this pull request, after the two above it. No setting
 and no machine needs a change.

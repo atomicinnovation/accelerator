@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/399"
 pr_number: 399
 tags: ["ci", "macos", "security", "github-actions"]
-revision: "567d05ed83891d32c4a4f0dac4d4a9a7085eabe9"
+revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T18:49:23+00:00"
+last_updated: "2026-12-30T21:58:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,18 +34,24 @@ This is the last of three stacked pull requests for PP-1129: #397, #398, **#399
 The switch, the repository variable `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No
 runner is registered, and nothing is installed on the Mac.
 
+**The three merge together, through #399.** #397 and #398 must not merge alone.
+The fixes for all three reviews are commits at the top of #399, and the tests of
+#398 without them stop the GitHub machine that runs them. So every pull request
+and `main` would lose their unit test jobs. To merge: change the base of #399 to
+`main` and merge #399 alone. It holds the commits of the other two.
+
 ## Changes
 
 - `.github/workflows/main.yml`:
   - `choose-mac` runs on a GitHub-hosted Linux machine. Without the switch it only
     reports its CPU count. With it, it checks out `main`, so it never runs a pull
     request's own code.
-  - `test-unit-mac-vm` has the steps of the macOS `test-unit` job, without the
-    cargo cache. `CI passed` and `prerelease` do not need it, and the normal macOS
-    job still runs.
+  - `test-unit-mac-vm` has the steps of the macOS `test-unit` job, without any
+    cache: it restores none and saves none (`cache-mode: none`). `CI passed` and
+    `prerelease` do not need it, and the normal macOS job still runs.
 - `tasks/mac_vm/rules.py`, `readers.py`, `pushers.py`: who gets in. Only pull
-  requests of the maintainer, from a branch of this repository, on the first
-  attempt.
+  requests of the maintainer, from a branch of this repository into its `main`, on
+  the first attempt.
 - `tasks/mac_vm/switch.py`: the switch holds an end time, at most 12 hours ahead.
   Missing, unreadable, past or later than that means off.
 - `tasks/mac_vm/start_check.py`: a check inside the VM that ends the runner unless
@@ -57,17 +63,23 @@ runner is registered, and nothing is installed on the Mac.
 - The plan: decision D10 now says what is known about the pinned macOS image, and
   phase D gains two notes.
 
-## The program's SHA-256 sum
+- The fixes for the reviews of #397, #398 and #399. The plan's Decision Log has
+  the choices, D22 to D40. The most important one: the tests of the start hook no
+  longer stop the GitHub machine that runs them.
 
-This pull request changes the program from #398. The sum here, packed from commit
-`b887e106`, is:
+## The SHA-256 sums
 
-```text
-a62df3a5b3ded73e66f95c23275214eb8b943bf95cd35ccb550e837243652791  program
-```
+Step U4 asks whether this page shows the same four sums. The other pinned sums
+are in #398.
 
-It changes with any rebase. The pinned sums of the other programs are the same as
-in #398.
+| What | SHA-256 |
+| --- | --- |
+| Tart 2.43.0 | `5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411` |
+| Softnet 0.26.0 | `8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82` |
+| Python 3.14.11+20261215 | `1484d8e95022ead98930a7adb668a33f318c23e99ac148b416d8b9c31f37fcd9` |
+| Our own program, packed from commit `ffeb641c` | `cbb7e44934b5b4ce93d64ebebfb7afc7a2b3fe655822f353d94bbbdecc1f28c7` |
+
+The last one changes with any rebase, because the archive names its commit.
 
 ## Context
 
@@ -78,9 +90,10 @@ in #398.
 
 ## Testing
 
-- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top of
-      this pull request.
-- [x] Unit tests refuse a fork, a person who is not on the list, Dependabot, a
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
+      of this pull request.
+- [x] Unit tests refuse a fork, a base other than `main` of this repository, a
+      person who is not on the list, Dependabot, a
       push, a reopened or edited pull request, another workflow, a second attempt
       and an unknown job, each with its reason. The allowed case passes.
 - [x] Broken copies of the workflow fail the workflow test, which names the job.
@@ -91,7 +104,7 @@ in #398.
 
 - that GitHub's runner obeys the start check, also when a changed workflow tries
   to switch it off
-- that the job's token can only read, and that the job can save no cache
+- that the job's token can only read, and that the job can use no cache
 - that the unit tests give the same results in the VM as on GitHub's machines
 - how long the job takes there
 
@@ -106,6 +119,12 @@ in #398.
 - Whoever holds the maintainer's GitHub account passes the check.
 - The program that registers runners is not written yet (phase D). Until then, no
   job can start on the Mac, even with the switch set.
+- **Do not set the switch before that program serves.** A trial job that no runner
+  takes waits for up to 24 hours. `CI passed` does not wait for it, but GitHub
+  offers "re-run failed jobs" only once the run has ended. Cancel such a run by
+  hand.
+- Runs that choose at the same moment can all be sent to the Mac, although it has
+  one place. The others then wait. The plan records this as a cost of the trial.
 
 **How to undo it.** Now, revert this pull request. Later, deleting the variable
 `ACCELERATOR_MAC_VM_UNTIL` on GitHub's website stops new jobs at once.
