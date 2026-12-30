@@ -10,9 +10,9 @@ relates_to: ["work-item:PP-1104", "work-item:PP-1118", "work-item:PP-1123"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/388"
 pr_number: 388
 tags: ["records"]
-revision: "38a9aa786edc6ab4e798515ea468798bd5a818a1"
+revision: "fd43ce4e32b6569fa3c05ee900f7c2668ba3ea92"
 repository: "accelerator"
-last_updated: "2026-12-30T10:48:25+00:00"
+last_updated: "2026-12-30T10:53:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -21,9 +21,10 @@ schema_version: 1
 
 ## Summary
 
-This PR holds records only: work items, one review and the Linear sync record.
-It changes no code, tests, skills or configuration. It closes PP-1104, whose
-fix merged in PR #371, and brings two deferred work items to `main`.
+This PR holds records only: work items, their reviews, this PR's own review
+and the Linear sync record. It changes no code, tests, skills or configuration.
+It closes PP-1104, whose fix merged in PR #371, and brings two deferred work
+items to `main`.
 
 ## Changes
 
@@ -33,7 +34,9 @@ fix merged in PR #371, and brings two deferred work items to `main`.
   `.hljs-diff-deleted → var(--tk-ddel)` line keeps its arrow. Neither log
   holds a replacement character or invalid UTF-8.
 - **PP-1118 is added, with its review.** It would store the sync record so that
-  branches syncing different items no longer conflict.
+  branches syncing different items no longer conflict. The item says that
+  the user deferred it and that conflicts in the sync record are accepted until
+  it is built.
 - **PP-1123 is added.** It would move the web page fetcher to the macOS system
   resolver without weakening its address check. It has no review yet.
 - **The Linear sync record** changes for these three items only.
