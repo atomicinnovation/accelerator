@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 from tasks.shared.baseline_coverage.gate_changes import (
     GateChangeLedger,
-    LaneRemovalExtent,
 )
 from tasks.shared.baseline_coverage.named_commits import (
     NamedCommitJudgement,
@@ -111,8 +110,9 @@ class _LaneCountJudge:
         fallen: list[FallenLane] = []
         for pipeline_lane in self.inventory.pipeline(pipeline).lanes:
             lane = pipeline_lane.lane
-            if lane not in compared.answers_for or self._removed_from_every_run(
-                lane, pipeline
+            if (
+                lane not in compared.answers_for
+                or self.ledger.removes_from_every_run(lane, pipeline)
             ):
                 continue
             count = self._count_to_compare(compared, pipeline_lane, pipeline)
@@ -150,14 +150,6 @@ class _LaneCountJudge:
         if self.ledger.lane_removals_of(lane, pipeline):
             return None
         return Reported(value=0)
-
-    def _removed_from_every_run(
-        self, lane: LaneKey, pipeline: Pipeline
-    ) -> bool:
-        return any(
-            removal.extent is LaneRemovalExtent.EVERY_RUN
-            for removal in self.ledger.lane_removals_of(lane, pipeline)
-        )
 
 
 def fallen_lanes(

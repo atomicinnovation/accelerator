@@ -35,6 +35,7 @@ import tasks
 from tasks import measure
 from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
+from tasks.shared.ci_timing.workflow import job_instances
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.mise_task_graph import (
     invoke_body,
@@ -962,6 +963,54 @@ def _run_gate(wf, results):
 )
 def test_the_gate_passes_only_when_every_check_succeeded(wf, results, passes):
     assert (_run_gate(wf, results) == 0) is passes
+
+
+LINUX = "ubuntu-latest"
+MACOS = "macos-latest"
+BOTH_SYSTEMS = {LINUX, MACOS}
+MACOS_LEFT_OUT_OF_PULL_REQUESTS = (
+    "${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}"
+)
+_SYSTEMS_EXCLUDED = {
+    "pull_request": {MACOS_LEFT_OUT_OF_PULL_REQUESTS: MACOS},
+    "push": {MACOS_LEFT_OUT_OF_PULL_REQUESTS: "none"},
+}
+
+
+def _systems_tested(job, event):
+    resolved = copy.deepcopy(job)
+    for excluded in resolved["strategy"]["matrix"].get("exclude", []):
+        excluded["os"] = _SYSTEMS_EXCLUDED[event][excluded["os"]]
+    return {
+        instance.combination["os"] for instance in job_instances("", resolved)
+    }
+
+
+@pytest.mark.parametrize(
+    ("job_name", "event", "systems"),
+    [
+        ("test-unit", "pull_request", BOTH_SYSTEMS),
+        ("test-integration", "pull_request", {LINUX}),
+        ("test-e2e", "pull_request", {LINUX}),
+        ("test-unit", "push", BOTH_SYSTEMS),
+        ("test-integration", "push", BOTH_SYSTEMS),
+        ("test-e2e", "push", BOTH_SYSTEMS),
+    ],
+)
+def test_each_event_runs_the_tests_on_its_systems(wf, job_name, event, systems):
+    assert _systems_tested(wf["jobs"][job_name], event) == systems
+
+
+@pytest.mark.parametrize(
+    "job_name", ["test-unit", "test-integration", "test-e2e"]
+)
+def test_the_prerelease_and_the_gate_wait_on_every_test_job(wf, job_name):
+    jobs = wf["jobs"]
+
+    assert job_name in _needs(jobs["prerelease"])
+    assert job_name in _needs(jobs[GATE_JOB])
+    assert "if" not in jobs[job_name]
+    assert "continue-on-error" not in jobs[job_name]
 
 
 def test_the_architecture_job_caches_cargo_pups_build_directory(wf):

@@ -32,6 +32,7 @@ RUN_A_TASK_PAST_A_FAILED_TASK = f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} "
 PROBE_TIMEOUT_MINUTES = 2
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
+MATRIX_EXCLUSIONS = "exclude"
 DEFAULT_TIMEOUT_MINUTES = 60
 TIMEOUT_KEY = "timeout-minutes"
 EXCUSES_TO_SKIP_OR_FAIL = ("if", "continue-on-error")
@@ -266,7 +267,7 @@ def _why_it_cannot_repeat_alone(job: Job) -> str | None:
         return f"needs {', '.join(job.needs)}"
     if any(ARTIFACT in (step.action or "") for step in job.steps):
         return f"hands off {ARTIFACT}s"
-    if set(_matrix_of(job)) - {OS_AXIS}:
+    if set(_matrix_of(job)) - {OS_AXIS, MATRIX_EXCLUSIONS}:
         return "varies its matrix over more than the os"
     return None
 

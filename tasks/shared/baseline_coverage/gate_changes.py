@@ -146,6 +146,12 @@ class GateChangeLedger:
             if removal.lane == lane and pipeline in removal.pipelines
         )
 
+    def removes_from_every_run(self, lane: LaneKey, pipeline: Pipeline) -> bool:
+        return any(
+            removal.extent is LaneRemovalExtent.EVERY_RUN
+            for removal in self.lane_removals_of(lane, pipeline)
+        )
+
     def check_removals_of(self, check: CheckKey) -> tuple[CheckRemoval, ...]:
         return tuple(
             removal

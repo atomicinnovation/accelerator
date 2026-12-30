@@ -1376,6 +1376,13 @@ every other job, such as the release approval the run waits on, do not
 count, so a `main` run's record is final for qualification while the run
 still awaits approval.
 
+A pull-request run has no macOS `test-integration` or `test-e2e` job (see
+[Test jobs and their systems](#test-jobs-and-their-systems)), and qualifies
+without them. So a qualifying pull-request run is no proof that the full suite
+ran, and its time to `CI passed` is not comparable with that of an earlier
+pull-request run that had them. `measure:check-coverage` accounts for the
+missing lanes through the ledger's gate change.
+
 **Failures.** A failed job's record names where it failed and why: the
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
@@ -2047,7 +2054,8 @@ source runs alone only judges the baseline against itself.
 ledger's "Gate change" template, which states each list field's item syntax
 and gives an example item. An entry with a field missing or an item that
 does not parse is listed as malformed, and its well-formed items still
-apply.
+apply. A replacement test is not expected in a pipeline that an entry removes
+its lane from on every run.
 
 **Ordinary removals and renames.** A test removed or renamed by an ordinary
 commit, rather than a gate change, is recorded in the ledger's
@@ -3617,6 +3625,27 @@ Rust and Python halves agree through the files under
    `tests/unit/tasks/test_fixture_builds.py`.
 9. Name it in "Shared VCS fixtures" above and in the
    `ACCELERATOR_SHARED_FIXTURES_FAIL` row.
+
+## Test jobs and their systems
+
+The three test jobs of `.github/workflows/main.yml` run on these systems:
+
+| Job                | Pull request    | Push to `main`  |
+|--------------------|-----------------|-----------------|
+| `test-unit`        | Linux and macOS | Linux and macOS |
+| `test-integration` | Linux           | Linux and macOS |
+| `test-e2e`         | Linux           | Linux and macOS |
+
+GitHub-hosted macOS machines are too scarce for every pull request to wait for
+three of them. This lasts until the maintainer's own macOS runner can take the
+two jobs. Until then, a fault that only their macOS tests show turns `main` red
+after the merge, and no prerelease comes out until it is corrected. When a
+change could behave differently on macOS, run `mise run test:integration` and
+`mise run test:e2e` on a Mac before the merge.
+
+The matrix leaves the macOS jobs out, so they do not exist on a pull request
+and `CI passed` does not wait for them. An `if:` would skip a whole job
+instead, and `CI passed` refuses a skipped job.
 
 ## CI job → local command
 
