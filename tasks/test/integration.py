@@ -1,5 +1,3 @@
-import os
-import shlex
 from pathlib import Path
 
 from invoke import Context, Exit, task
@@ -19,6 +17,7 @@ from tasks.test.filters import (
     NEXTEST_CONTRACT_FILTER_HELP,
     NODE_TEST_RUNTIME_FILTER_HELP,
     LibtestPass,
+    Selection,
     command_line,
     pytest_filter_help,
     run_libtest_lane,
@@ -36,6 +35,7 @@ from .design_automation import (
     tap_counts,
 )
 from .helpers import accelerator_env, repo_root
+from .runtime_trees import RuntimeTrees, available_runtime_trees
 
 
 @task(help={"filter_": LIBTEST_INTEGRATION_FILTER_HELP})
@@ -312,16 +312,6 @@ _DESIGN_AUTOMATION_RUNTIME_SUITES = (
 )
 
 
-# The vendored trees the runtime suites launch: the driver tree's
-# playwright-core, and the bundled browser. The launcher exports each as
-# ACCELERATOR_TREE_<ARTIFACT> on a tree-consuming dispatch; the lane reuses
-# them when present rather than paying a second materialisation.
-_RUNTIME_TREES = ("driver", "browser")
-
-# The launcher's default cache root is the plugin's own bin/, which the
-# entrypoint suite running beside this lane asserts nothing writes into.
-_RUNTIME_TREE_CACHE = CLI_TARGET_DIR / "design-automation-cache"
-
 # Today's executed total across the two runtime suites. An at-least floor,
 # mirroring the unit lane: `node --test` reports a vanished suite or an
 # early-returning test body as passing, so this floor and the bare-return guard
@@ -329,91 +319,14 @@ _RUNTIME_TREE_CACHE = CLI_TARGET_DIR / "design-automation-cache"
 _EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 38
 
 
-def _tree_variable(artifact: str) -> str:
-    return f"ACCELERATOR_TREE_{artifact.upper()}"
-
-
-def _resolve_runtime_trees(context: Context) -> dict[str, str]:
-    """Resolve the materialised runtime trees, or refuse the lane.
-
-    Prefers the launcher-exported tree paths; failing that, materialises them
-    through the `build:cli:dev` launcher's `cache ensure`. An unresolvable
-    runtime is a visible refusal rather than a silent pass.
-    """
-    trees = _exported_runtime_trees() or _ensured_runtime_trees(context)
-    return {_tree_variable(artifact): path for artifact, path in trees.items()}
-
-
-def _exported_runtime_trees() -> dict[str, str] | None:
-    exported = {
-        artifact: os.environ.get(_tree_variable(artifact), "")
-        for artifact in _RUNTIME_TREES
-    }
-    if all(path and Path(path).is_dir() for path in exported.values()):
-        return exported
-    return None
-
-
-def _ensured_runtime_trees(context: Context) -> dict[str, str]:
-    """Materialise the trees, reading each path from its success line."""
-    launcher_env = {
-        **accelerator_env(),
-        "ACCELERATOR_CACHE_DIR": str(_RUNTIME_TREE_CACHE),
-    }
-    ensured = context.run(
-        f"{shlex.quote(launcher_env['ACCELERATOR_BIN'])} cache ensure "
-        + " ".join(_RUNTIME_TREES),
-        warn=True,
-        hide=True,
-        env=launcher_env,
-    )
-    if ensured is None or ensured.exited != 0:
-        raise _runtime_tree_unavailable(
-            _RUNTIME_TREES[0], None if ensured is None else ensured.stderr
-        )
-    reported = {}
-    for line in ensured.stdout.splitlines():
-        fields = line.split("\t")
-        if len(fields) >= 2 and fields[0] in _RUNTIME_TREES:
-            reported[fields[0]] = fields[1]
-    for artifact in _RUNTIME_TREES:
-        tree = reported.get(artifact)
-        if tree is None or not Path(tree).is_dir():
-            raise _runtime_tree_unavailable(artifact)
-    return reported
-
-
-def _runtime_tree_unavailable(
-    artifact: str, launcher_stderr: str | None = None
-) -> Exit:
-    launcher_said = (
-        [f"The launcher said:\n  {launcher_stderr.strip()}"]
-        if launcher_stderr
-        else []
-    )
-    return Exit(
-        "\n".join(
-            [
-                f"the vendored Playwright {artifact} tree is not available.",
-                *launcher_said,
-                "Fix the cause, then re-run "
-                "`mise run test:integration:design-automation`. This lane "
-                "fails rather than skipping: a skipped runtime suite is "
-                "indistinguishable from a passing one.",
-            ]
-        ),
-        code=1,
-    )
-
-
 _BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"
 _BROWSER_WARM_UP_CUT_OFF_S = 150
 _LANE_COMPILE_CACHE = CLI_TARGET_DIR / "design-automation-compile-cache"
 
 
-def _lane_environment(runtime_trees: dict[str, str]) -> dict[str, str]:
+def _lane_environment(trees: RuntimeTrees) -> dict[str, str]:
     return {
-        **runtime_trees,
+        **trees.environment(),
         "ACCELERATOR_PINNED_NODE": pins.node_version(),
         "NODE_COMPILE_CACHE": str(_LANE_COMPILE_CACHE),
     }
@@ -452,9 +365,14 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
     precedent in `tasks/test/e2e.py`.
     """
     selection = selection_from(filter_)
-    root = repo_root()
-    lane_environment = _lane_environment(_resolve_runtime_trees(context))
+    with available_runtime_trees(context) as trees:
+        _run_runtime_suites(context, selection, _lane_environment(trees))
 
+
+def _run_runtime_suites(
+    context: Context, selection: Selection, lane_environment: dict[str, str]
+) -> None:
+    root = repo_root()
     suites = [
         root / PLAYWRIGHT_DIR / name
         for name in _DESIGN_AUTOMATION_RUNTIME_SUITES

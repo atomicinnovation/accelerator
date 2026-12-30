@@ -126,7 +126,7 @@ def test_a_tree_the_ensure_step_does_not_report_refuses_the_lane(
         stdout=f"driver\t{driver}\t{driver}.lease\n", exited=0
     )
 
-    with pytest.raises(Exit, match="browser tree is not available"):
+    with pytest.raises(Exit, match="reported no browser tree"):
         integration.design_automation(context)
 
 
