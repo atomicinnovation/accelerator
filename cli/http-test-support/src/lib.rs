@@ -13,6 +13,9 @@
 //! condition a caller can recover from.
 #![allow(clippy::expect_used, clippy::missing_panics_doc)]
 
+#[cfg(target_os = "macos")]
+pub mod system_dns;
+
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};

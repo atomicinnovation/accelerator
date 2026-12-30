@@ -44,5 +44,11 @@ filter = '''binary(=fetch_doi) & (
 )'''
 test-group = "real-time"
 
+# A call into the system's DNS daemon can wait where nothing in the test's
+# process can interrupt it, so nextest ends a test that hangs there.
+[[profile.default.overrides]]
+filter = 'binary(=system_dns)'
+slow-timeout = { period = "30s", terminate-after = 2 }
+
 [test-groups.real-time]
 max-threads = 2
