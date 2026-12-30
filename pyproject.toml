@@ -33,10 +33,12 @@ dev = [
     # Stubs pyrefly's strict preset needs for the tasks/ yaml imports.
     "types-pyyaml>=6.0.12.20260518,<7",
     "jsonschema>=4.26.0,<5",
-    # Exact pin: lint:build-system:check: runs ruff's select = ["ALL"] rule
-    # set, and format:build-system:check its formatter, over every file.
+    # Exact pin: lint:build-system:check: a version that changes the rules
+    # under select = ["ALL"] reports new findings, and one that changes the
+    # formatter fails format:build-system:check.
     "ruff==0.15.16",
-    # Exact pin: types:build-system:check: runs pyrefly's strict preset.
+    # Exact pin: types:build-system:check: a version that changes the strict
+    # preset reports new type errors.
     "pyrefly==1.0.0",
 ]
 
