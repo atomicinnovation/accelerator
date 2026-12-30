@@ -38,11 +38,11 @@ output.
 - **2026-12-30, the user decided (Q2): yes.** Up to US$25 for all 19 evals. Stop
   and ask before passing it.
 
-- **2026-12-30, open (Q5), not blocking.** When a field changes, `work update`
-  rewrites the whole frontmatter in canonical form. The plan accepts that in the
-  stress test and warns when comments would be lost.
-- **2026-12-30, open (Q6), not blocking.** Whether criterion 9 names the case in
-  which a failed write cannot be undone. The plan handles it either way.
+- **2026-12-30, coordinator (Q5): accept it.** When a field changes,
+  `work update` rewrites the whole frontmatter in canonical form. The stress
+  test accepts that and warns when comments would be lost.
+- **2026-12-30, coordinator (Q6): yes.** Criterion 9 names its condition, that
+  the writes can be undone. The Requirements name the case in which they cannot.
 
 The questions are in
 `~/.local/share/accelerator/coordinator/skill-design/work-item-edits-questions.md`.
@@ -78,8 +78,9 @@ Checked for this plan with pulldown-cmark 0.13.6 and the installed CLI:
   the store at `.` does not cure it: `store::ensure_contained` also takes the
   parent of the path itself, which is empty.
 - A store that writes to a symlinked file inside its root replaces the link with
-  a regular file, today and after this change. An undo puts the content back,
-  not the link.
+  a regular file. An undo would put the content back, not the link, so a
+  criteria request refuses such a link (D20). A field change alone still
+  replaces it, as before.
 - `- [ ]` with nothing after it is a criterion with a box and an empty text.
 - `  - b` straight after `- a` is read as nested in `a`. A line `- b` inside an
   HTML comment is not an item.
@@ -209,7 +210,7 @@ resolved against the working directory, as the command's `<path>` is.
 ### Refusals
 
 All print `Error: E_…: …` on stderr, name the item and the cause, and write
-nothing, except where the last row says otherwise. When several apply, the first
+nothing, except where the last two rows say otherwise. When several apply, the first
 in this table is reported. Each message ends with its remedy, as those of
 `work rekey` do.
 
@@ -218,15 +219,17 @@ in this table is reported. Each message ends with its remedy, as those of
 | `E_CRITERIA_REQUEST` | 2 | The file is missing, not JSON, empty of operations, or has an unknown key or a malformed entry | The key or entry at fault, and `work update --help` |
 | `E_FOLLOW_UP_NOT_FOUND` | 1 | `to` is not an existing file, or has no frontmatter | No such file: create the item first, or correct the path. No frontmatter: it is not a work item, so name another |
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
+| `E_ITEM_IS_LINK` | 1 | An item is named by a symbolic link to its file | Name the file it leads to |
 | `E_CRITERIA_SECTION_MISSING` | 1 | The item, or the follow-up, has no `## Acceptance Criteria` | Add the section to the item named |
 | `E_CRITERION_NOT_FOUND` | 1 | No criterion has the number or contains the text | Run `work criteria` |
 | `E_CRITERION_AMBIGUOUS` | 1 | Several contain the text; they are listed beneath, indented by four spaces, with their numbers | Use a number |
-| `E_CRITERION_CHANGED` | 4 | The previewed text is gone, or its box differs | Shows what the number holds now; list and preview again |
-| `E_CRITERION_CONFLICT` | 1 | One criterion is both moved and ticked or unticked, or both ticked and unticked | Drop one of the two, or make two requests |
-| `E_CRITERION_NO_BOX` | 1 | A criterion to tick or untick has no box | Leave it out |
+| `E_CRITERION_CHANGED` | 4 | The previewed text is gone, its box differs, or several criteria have it and none its number | Shows what the number holds now, or lists the several; list and preview again |
+| `E_CRITERION_CONFLICT` | 1 | One criterion is both moved and ticked or unticked, or both ticked and unticked | Ticked and unticked: drop one of the two. Moved and ticked: tick first, list again, then move |
+| `E_CRITERION_NO_BOX` | 1 | A criterion to tick or untick has no box | Leave it out, or give it a box |
 | `E_CRITERION_DUPLICATE` | 4 | The follow-up already holds the text, or two moved criteria have the same one | See "Order of writes" in phase 2 |
-| `E_CRITERION_MISPLACED` | 1 | The changed text would not read back as the expected criteria | Names the criterion, and its indentation or an unclosed fence as the likely cause |
+| `E_CRITERION_MISPLACED` | 1 | The changed text would not read back as the expected criteria | Names the criterion as the unchanged file holds it, and its indentation, an unclosed fence or a missing blank line as the likely cause |
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back | Correct the cause named, and run it again |
+| `E_FOLLOW_UP_CHANGED` | 4 | Another program changed or removed the follow-up between the two writes; the source is as it was | Delete any copy from the follow-up, then run it again |
 | `E_MOVE_RESTORE_INCOMPLETE` | 4 | A write failed and a file could not be put back | See "Undo" in phase 2 |
 
 Exit 4 is the code of `exit_codes.rs` for a run that waits for a person, which
@@ -593,7 +596,7 @@ source, each with its own lines and line endings.
 
 "Content" is the heading, or the heading and its prose. When the line before the
 insertion has no line ending, or the moved block has none, one is added in the
-style of the follow-up's first line.
+style of the follow-up's section heading.
 
 **Reading back.** Both results are read again. The source must hold its old
 criteria without the moved ones, and the follow-up its old ones and then the
@@ -779,7 +782,7 @@ for a sibling and for a draft; every remaining refusal, with both files
 unchanged; a valid move with one bad tick; the follow-up named through a
 symlinked directory and through `./`; a missing `drafts/` directory is not
 created; a request that is not a move touches no other file. A source that is a
-symlink to a file outside its directory makes the second write fail, and both
+directory that stops being writable makes the second write fail, and both
 files are as they were. Two opposite moves run at the same time and both finish.
 A follow-up that already holds the criterion, as an interrupted move leaves it,
 is refused with the way out in the message, and following it makes the move
@@ -1389,7 +1392,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   source text, and one check serves ticks and moves.
 - **Cost**: every edit has to keep the expected places in step with the text.
 - **Enforced at**: `cli/work/src/criteria.rs` —
-  `*later = later.starting_at(later.span.start - removed);`
+  `*now = now.starting_at(now.span.start - removed);`
 - **Pinned by**:
   - `cli/work/src/criteria.rs::a_criterion_that_does_not_read_back_as_expected_is_misplaced`
   - `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
@@ -1403,7 +1406,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   above is in order, and its indentation is not what the user has to correct.
 - **Cost**: none known.
 - **Enforced at**: `cli/work/src/criteria.rs` —
-  `let is_absorbed = |criterion: &Criterion| {`
+  `let is_absorbed = |criterion: &EditedCriterion| {`
 - **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
 
 ### D14: Write the follow-up before the source
@@ -1485,3 +1488,115 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
   `if moves.is_empty() {`
 - **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_request_of_the_wrong_shape_names_the_key_at_fault`
+
+### D20: Refuse to change criteria through a symbolic link to an item
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - resolve both paths before the locks, and lock and write the resolved files
+  - leave it, as a field change does
+- **Why**: a write replaces the link and never reaches the file. A move then
+  reported success while the real follow-up lacked the criterion, and a tick
+  while the real item stayed unticked. Resolving would also change every path
+  in the messages, and write files outside the directory the user named.
+- **Cost**: the user names the file itself. A link to a directory still works.
+  A field change without a criteria request still replaces a link.
+- **Enforced at**: `cli/work-cli/src/item_file.rs` —
+  `pub fn target_of_link(path: &Path) -> Option<PathBuf> {`
+- **Pinned by**:
+  - `cli/work-cli/tests/cli_update_criteria.rs::a_symbolic_link_to_an_item_is_refused_and_its_file_named`
+  - `cli/work-cli/tests/cli_update_criteria.rs::an_item_in_a_linked_directory_is_ticked`
+
+### D21: Read the follow-up again before the source is written
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: trust the locks, which hold back only `accelerator` commands
+- **Why**: an editor or the visualiser takes no lock. If it replaces the
+  follow-up between the two writes, the source would lose a criterion that the
+  follow-up no longer holds.
+- **Cost**: one more read, and one more refusal. The gap between that read and
+  the write of the source stays.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `return Err(MoveFailure::FollowUpChanged);`
+- **Pinned by**: `cli/work-adapters/tests/item_changes.rs::a_follow_up_changed_since_its_write_keeps_the_source_as_it_was`
+
+### D22: Name a misplaced criterion as the unchanged files hold it
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: the number and the item it would have had after the change
+- **Why**: nothing was written, so a number from the changed text belongs to
+  another criterion, or to none. A moved criterion's lines are in the source,
+  where its indentation has to be corrected. D13 still decides which one it is.
+- **Cost**: the message names two files when a moved criterion is misplaced.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `return Err(misplaced(Some(self.criteria[index].before.clone())));`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it`
+
+### D23: Give the order of the steps wherever a remedy uses numbers
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: one remedy beside each criterion, in no order
+- **Why**: a move and a deletion renumber what follows. A tick sent after its
+  move, or a second deletion by its old number, would hit another criterion. So
+  the tick goes first, and copies are deleted from the highest number down.
+- **Cost**: longer messages.
+- **Enforced at**: `cli/work-cli/src/criteria.rs` —
+  `identical.sort_unstable_by(|one, other| other.cmp(one));`
+- **Pinned by**:
+  - `cli/work-cli/src/criteria.rs::several_identical_copies_are_deleted_from_the_highest_number_down`
+  - `cli/work-cli/tests/cli_update_criteria.rs::a_refused_move_changes_neither_item`
+
+### D24: List the criteria that share a previewed text, and guess none
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: report it as a changed criterion, with what its number holds
+- **Why**: the text is still there, so "changed" sent the user looking for an
+  edit that nobody had made. The code stays `E_CRITERION_CHANGED`, as the
+  remedy is the same: list and preview again.
+- **Cost**: one code with two messages.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `return Err(CriteriaRefusal::NotAtItsNumber {`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_listed_text_now_at_several_other_numbers_is_not_guessed`
+
+### D25: End an added line as the section's heading ends
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: follow the first line of the file, as the plan first said
+- **Why**: a field change writes the frontmatter with line feeds and leaves the
+  body as it was, so the first line can differ from the section.
+- **Cost**: none known.
+- **Enforced at**: `cli/work/src/criteria.rs` —
+  `let heading = self.text[self.span.start..].split_inclusive('\n');`
+- **Pinned by**: `cli/work-adapters/tests/criteria.rs::added_lines_take_the_ending_of_the_section_not_of_the_frontmatter`
+
+### D26: Keep the checks of the two paths of a move in the command
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: a use case in `work-adapters` that checks, locks, reads and
+  writes both items
+- **Why**: the checks are about files and paths, and `work update` is the only
+  caller. `write_move` now takes both locks as an argument, so a second caller
+  cannot forget them.
+- **Cost**: a second caller would have to repeat the checks, or move them then.
+- **Enforced at**: `cli/work-cli/src/update.rs` — `fn move_to_follow_up(`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+
+### D27: Name the parts of a change by what they do
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: keep the names in the code blocks of phases 1 and 2
+- **Why**: `CriteriaRequest` held only ticks and unticks, so it is now
+  `BoxChanges`. `MovedTwice` read as one criterion named twice, which is
+  allowed, so it is `MovedWithSameText`. `Conflict` is two refusals,
+  `TickedAndUnticked` and `MovedAndMarked`, as their remedies differ.
+- **Cost**: the code blocks above show the first names.
+- **Enforced at**: `cli/work/src/criteria.rs` — `pub struct BoxChanges {`
+- **Pinned by**: `cli/work/tests/fixtures/public-api.txt`
