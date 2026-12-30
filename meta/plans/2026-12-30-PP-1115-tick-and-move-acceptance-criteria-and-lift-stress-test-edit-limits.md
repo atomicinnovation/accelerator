@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1115-work-item-criteria-and-stre
 tags: ["work-cli", "work-items", "skills", "evals"]
 revision: "e5047fc899609488d0b8e8a5bd59c6aa770df24e"
 repository: "accelerator"
-last_updated: "2026-12-30T15:32:46+00:00"
+last_updated: "2026-12-30T19:51:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -209,8 +209,8 @@ Strategy".
 |---|---|---|---|
 | 1. List, tick and untick in the CLI (built) | nothing | no | #391 |
 | 2. Move in the CLI (built) | 1 | no | #391 |
-| 2a. Read sections, list checklists | 2 | no | #391 |
-| 2b. Tick, untick and move by section | 2a | no | #391, then it merges |
+| 2a. Read sections, list checklists (built) | 2 | no | #391 |
+| 2b. Tick, untick and move by section (built) | 2a | no | #391, then it merges |
 | 3. `/update-work-item` | 2b, and 4 for one sentence | 8 evals | its own, with its runs |
 | 4. `/stress-test-work-item` | nothing | 11 evals | its own, with its runs |
 
@@ -1527,29 +1527,34 @@ that adds the target section, and those of the reader in phase 2a.
 
 #### Automated Verification
 
-- [ ] The rules pass: `mise run test:unit:cli --filter 'package(=work) and test(checklists)'`
-- [ ] Moves pass on real Markdown: `mise run test:unit:cli --filter 'package(=work-adapters) and binary(=checklists)'`
-- [ ] The undo and lock tests pass with their code unchanged:
+- [x] The rules pass: `mise run test:unit:cli --filter 'package(=work) and test(checklists)'`
+- [x] Moves pass on real Markdown: `mise run test:unit:cli --filter 'package(=work-adapters) and binary(=checklists)'`
+- [x] The undo and lock tests pass with their code unchanged:
       `mise run test:unit:cli --filter 'binary(=item_changes)'`
-- [ ] The command passes: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
-- [ ] Crate rules hold: `mise run cli:check` and `mise run pup:check`
-- [ ] The public API matches its snapshots: `mise run public-api:check`
-- [ ] The full run exits 0: `mise run`
+- [x] The command passes: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
+- [x] Crate rules hold: `mise run cli:check` and `mise run pup:check`
+- [x] The public API matches its snapshots: `mise run public-api:check`
+- [x] The full run exits 0: `mise run`
 
 #### Manual Verification
 
-- [ ] The sweep of #391 again, on scratch copies of all of `meta/work/`: tick
+- [x] The sweep of #391 again, on scratch copies of all of `meta/work/`: tick
   each open box and untick it, and compare bytes; then empty each checklist, one
   item at a time, into the section of the same reference in a follow-up made
   from the same headings. No line is lost, no other section changes, and each
-  refusal is explained.
-- [ ] The six faults that the first review put in, and these four, each fail a
+  refusal is explained. Done on 2026-12-30 over 521 work items: 4,451 boxes
+  and 19,567 moves, of the items of every section, not of checklists only. 23
+  boxes written `[X]` come back as `[x]`. 48 moves were refused: 46 because
+  the next item of a numbered list under prose would become prose, and 2
+  because the follow-up held the text. None of the 48 has a box.
+- [x] The six faults that the first review put in, and these four, each fail a
       test: a later section not moved after an edit; the next section grown in
       place of the target; the headings left out of the read-back; a duplicate
-      looked for in the whole follow-up.
-- [ ] Each new message says what to do without reading the source.
-- [ ] A move interrupted by a kill at random moments never leaves an item in
-      neither file (200 runs).
+      looked for in the whole follow-up. All ten do, and so do eleven more.
+- [x] Each new message says what to do without reading the source.
+- [x] A move interrupted by a kill at random moments never leaves an item in
+      neither file (200 runs). 305 were killed: 163 of 400 runs left the item in
+      both files, 101 in the source only, and none in neither.
 
 ---
 
