@@ -14,7 +14,7 @@ pr_number: 401
 tags: ["ci", "security", "release", "github-actions"]
 revision: "85a3e76a2b71fecd9ffa03d9bab3e81d4fafc61a"
 repository: "accelerator"
-last_updated: "2026-12-30T22:13:03+00:00"
+last_updated: "2026-12-30T23:15:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -49,9 +49,11 @@ happened.
 - **The four `accelerator-verify-<platform>` programs** are no longer attested.
   They ship inside the plugin and are not release files. The check knows them
   by exact name.
-- **Tests**: rules for `main.yml` that list what each of these steps may have,
-  and tests that keep the signing lists and the staged binaries in step with
-  the published list.
+- **Tests**: rules for `main.yml` that list what each of these steps may have
+  and hold the exact sign and finalise commands. A rule for every workflow file
+  allows attesting only in the two release jobs. More tests keep the signing
+  lists, the staged binaries and the assembled runtimes in step with the
+  published list.
 - **Documents**: `RELEASING.md` says what to do after a refusal. The checklist
   for a new sub-binary now points to the list.
 - **`meta/` and the Linear sync record**: the work item, plan, reviews and
@@ -90,14 +92,14 @@ tags, pushes or creates a release, so the refused cut leaves nothing behind.
 
 | Refused cut | What users have | What to do |
 | --- | --- | --- |
-| Prerelease | The previous prerelease. This run's stable release cannot start | Correct the cause and merge. That push cuts the same version |
+| Prerelease | The previous prerelease. This run's stable release cannot start | Correct the cause and merge. That push cuts the same version. Approve no waiting run until the cause is known: older runs do not depend on this job |
 | Stable release | The previous stable release. The post-stable prerelease and the docs deployment are skipped | Correct the cause, merge, wait for that push's prerelease, and approve that newer run |
-| Prerelease after a stable release | The new stable release, complete | Do not re-run the job. Correct the cause and merge. That push cuts the prerelease. Deploy the docs by hand |
+| Prerelease after a stable release | The new stable release, complete | Do not re-run the job. Correct the cause and merge. That push cuts the prerelease. Approve no waiting run before it has succeeded. The docs site waits for the next stable release |
 
 One refusal is harmless: a change to the published files that merges after a
 run started and before its job pulls `main`. A newer run succeeds.
 
-**Runs that already wait for approval.** On 2026-12-30, 36 `main` runs were
+**Runs that already wait for approval.** On 2026-12-30, 37 `main` runs were
 waiting for a stable release. Each keeps its old workflow, so it still
 downloads by pattern and attests by wildcard. To release with the check,
 approve a run that started after the merge.
