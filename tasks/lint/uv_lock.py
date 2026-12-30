@@ -14,7 +14,7 @@ def check(context: Context) -> None:
         )
     if result.exited != 0:
         raise Exit(
-            "uv.lock does not match pyproject.toml — run `uv lock` and "
-            "commit the result",
+            "`uv lock --check` failed — if it says that uv.lock needs to be "
+            "updated, run `uv lock` and commit the result",
             code=1,
         )

@@ -20,6 +20,12 @@ def test_a_lock_that_no_longer_matches_the_manifest_fails_the_check():
     assert "run `uv lock`" in raised.value.message
 
 
+def test_a_check_that_fails_for_another_reason_is_not_called_drift():
+    with pytest.raises(Exit) as raised:
+        uv_lock.check(_context_exiting(2))
+    assert "`uv lock --check` failed" in raised.value.message
+
+
 def test_a_matching_lock_passes_the_check():
     uv_lock.check(_context_exiting(0))
 
