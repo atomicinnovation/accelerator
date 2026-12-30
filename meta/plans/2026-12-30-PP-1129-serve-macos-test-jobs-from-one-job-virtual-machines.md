@@ -567,15 +567,15 @@ command in only one of them fails. The jobs of phase F get the same test.
 
 #### Automated Verification:
 
-- [ ] Both readers refuse a fork, an author or a sender not on the list,
+- [x] Both readers refuse a fork, an author or a sender not on the list,
       Dependabot, a push, a reopened or edited pull request, another workflow, a
       second attempt and an unknown job, each with its reason, and pass the
       allowed case
-- [ ] The registrar's reader refuses a branch that somebody else created, pushed
+- [x] The registrar's reader refuses a branch that somebody else created, pushed
       to, forced or merged into, also with the maintainer's own push on top. It
       refuses an unknown kind of change and a list that is not complete
-- [ ] The broken workflow copies fail and name the job
-- [ ] `mise run` exits 0
+- [x] The broken workflow copies fail and name the job
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
