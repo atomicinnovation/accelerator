@@ -1,7 +1,7 @@
 ---
 type: "pr-description"
 id: "391"
-title: "[PP-1115] List, tick and move checklist items from the CLI"
+title: "[PP-1115] List, tick and move checklist items by section from the CLI"
 date: "2026-12-30T13:25:30+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
@@ -12,22 +12,22 @@ relates_to: ["work-item:PP-1109"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/391"
 pr_number: 391
 tags: ["work-cli", "work-items"]
-revision: "43261315338029523b626db3dda43a74c163a823"
+revision: "0b542767c1f00c14ade57fbfdf65cc9312c46ed7"
 repository: "accelerator"
-last_updated: "2026-12-30T19:51:24+00:00"
+last_updated: "2026-12-30T19:54:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# [PP-1115] List, tick and move checklist items from the CLI
+# [PP-1115] List, tick and move checklist items by section from the CLI
+
+**Do not merge this yet: Toby reviews it personally first.**
 
 ## Summary
 
 `accelerator work` can now list the checklists of a work item, and tick, untick and move their items, so these changes no longer need a hand edit. A checklist is any section with check boxes, named in kebab case after its heading; no section of a particular name is needed. A request applies as a whole or is refused with the file unchanged; a move that fails has its own table below. These are phases 1, 2, 2a and 2b of PP-1115. No skill uses the commands yet: `/update-work-item` and `/stress-test-work-item` change in phases 3 and 4, in later pull requests, and PP-1115 stays open until then.
 
 **The history holds two designs.** The first commits built the commands for one section, `## Acceptance Criteria`. The user then asked for any section with check boxes. The later commits turn the code to that, and `work criteria` and `--criteria` are gone. Read the final state first.
-
-**Stacked on #390.** This branch sits on the head of #390, the top of a stack of eleven pull requests. The base is `main`, so this page also shows the commits and files of the lower pull requests until they merge. To read this change alone, compare with `7d033d77`.
 
 ## Changes
 
@@ -50,11 +50,11 @@ schema_version: 1
 
 ## Testing
 
-Run on this branch after the last code change:
+The gates ran on the final commit. The sweep, the faults and the killed moves ran before the branch moved onto `main`, which changed none of its code:
 
 - [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3150 passed)
 - [x] `mise run cli:check`, `mise run pup:check` and `mise run public-api:check`
-- [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file. Only the plan and this description were committed after that run
+- [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file. Run again on the final commit, after the move onto `main`
 - [x] The six faults that no test caught in the first review, and fifteen more, put into the code one at a time: each fails a test
 - [x] A sweep over scratch copies of all 521 work items in `meta/work`. All 4,451 items with a box, in 524 checklists, were ticked and unticked. Each first change was one byte, and the second restored the file, but for 23 boxes written `[X]`, which come back as `[x]`. Then the items of every section, with a box or without, were moved into a follow-up one at a time: 19,567 moves. No line was lost, and nothing changed outside the section
 - [x] 48 moves of that sweep were refused, and changed nothing. In 46 of them the list stands directly under prose and starts with `1.`, so that without its first item the next one would become prose. In 2 the follow-up already held the same text. None of the 48 has a box
@@ -96,5 +96,3 @@ If another program changes or deletes a file before the undo reaches it, the und
 - A work item that starts with a byte order mark is read as having no frontmatter. This predates the change, and a move refuses such a follow-up.
 - A copy that an interrupted move left is noticed only when the move is repeated into the same section. Nothing is lost, but the item then stands twice in the follow-up.
 - A box in a nested list belongs to the item around it. It has no entry in the listing and cannot be ticked by itself.
-
-**Merging.** Merge this after #390. A push to `main` then brings only this branch's own commits.
