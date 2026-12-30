@@ -934,3 +934,124 @@ def test_a_claim_or_a_tick_names_the_coordinator(
     state = state_of(run_dir)
     assert state["ticks"] == 0
     assert "coordinator_session_id" not in state
+
+
+def record_items(run_state, run_dir, items, waits=None):
+    run_state.update(run_dir, "items", items, AT)
+    run_state.update(run_dir, "waits", waits or {}, AT, by="coordinator")
+
+
+def continue_item(run_state, run_dir, key, *options):
+    run_state.main(
+        ["continue", str(run_dir), key, "--as", "coordinator", *options]
+    )
+
+
+def test_an_answered_item_continues_in_one_write(
+    run_dir, run_state, monkeypatch
+):
+    record = item("paused", needs_user="Go on?", paused_for="live session")
+    record_items(run_state, run_dir, {"a": record})
+    writes = []
+    monkeypatch.setattr(
+        run_state,
+        "_write",
+        lambda _, state: writes.append(json.loads(json.dumps(state))),
+    )
+
+    continue_item(run_state, run_dir, "a")
+
+    assert [state["items"]["a"] for state in writes] == [item("ready")]
+
+
+def test_a_continued_item_records_each_change(run_dir, run_state):
+    record_items(run_state, run_dir, {"a": item("paused", needs_user="Go on?")})
+
+    continue_item(run_state, run_dir, "a", "--at", LATER)
+
+    assert events_of(run_dir)[-2:] == [
+        f'{LATER}\ta\tset status = "ready"',
+        f"{LATER}\trun\tremoved items/a/needs_user",
+    ]
+
+
+@pytest.mark.parametrize("named", ["new-1", "PP-1200"])
+def test_an_item_with_a_standing_wait_continues_blocked(
+    run_dir, run_state, named
+):
+    items = {"new-1": item("paused", work_item="PP-1200")}
+    record_items(run_state, run_dir, items, {"w1": {"item": named}})
+
+    continue_item(run_state, run_dir, "new-1")
+
+    assert state_of(run_dir)["items"]["new-1"]["status"] == "blocked"
+
+
+@pytest.mark.parametrize(
+    ("waits", "status"),
+    [
+        ({"w1": {"item": "a"}}, "ready"),
+        ({"w1": {"item": "a"}, "w2": {"item": "a"}}, "blocked"),
+        ({"w1": {"item": "a"}, "w2": {"item": "b"}}, "ready"),
+    ],
+    ids=["only-wait", "another-wait", "another-items-wait"],
+)
+def test_a_released_wait_no_longer_holds_its_item(
+    run_dir, run_state, waits, status
+):
+    record_items(run_state, run_dir, {"a": item("blocked")}, waits)
+
+    continue_item(run_state, run_dir, "a", "--released", "w1")
+
+    assert state_of(run_dir)["items"]["a"]["status"] == status
+    assert state_of(run_dir)["waits"] == waits
+
+
+def test_a_draft_is_synced_before_its_waits_hold_it(run_dir, run_state):
+    items = {"new-1": item("paused", "W1.1")}
+    record_items(run_state, run_dir, items, {"w1": {"item": "new-1"}})
+
+    continue_item(run_state, run_dir, "new-1")
+
+    assert state_of(run_dir)["items"]["new-1"]["status"] == "ready"
+
+
+def test_an_item_with_no_next_step_continues_to_done(run_dir, run_state):
+    record_items(run_state, run_dir, {"a": item("paused", None)})
+
+    continue_item(run_state, run_dir, "a")
+
+    assert state_of(run_dir)["items"]["a"]["status"] == "done"
+
+
+def test_a_deferred_item_continues_when_the_user_takes_it_back(
+    run_dir, run_state
+):
+    record_items(run_state, run_dir, {"a": item("deferred")})
+
+    continue_item(run_state, run_dir, "a")
+
+    assert state_of(run_dir)["items"]["a"]["status"] == "ready"
+
+
+@pytest.mark.parametrize("status", ["running", "landed", "done"])
+def test_an_item_that_runs_or_has_landed_is_not_continued(
+    run_dir, run_state, capsys, status
+):
+    record_items(run_state, run_dir, {"a": item(status)})
+
+    with pytest.raises(SystemExit):
+        continue_item(run_state, run_dir, "a")
+
+    assert f"a is {status}" in capsys.readouterr().err
+    assert state_of(run_dir)["items"]["a"] == item(status)
+
+
+def test_only_the_coordinator_continues_an_item(run_dir, run_state, capsys):
+    record_items(run_state, run_dir, {"a": item("paused")})
+
+    with pytest.raises(SystemExit):
+        run_state.main(["continue", str(run_dir), "a"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert state_of(run_dir)["items"]["a"] == item("paused")

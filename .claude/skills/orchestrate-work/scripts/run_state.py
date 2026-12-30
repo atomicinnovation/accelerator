@@ -7,6 +7,8 @@ Usage:
   run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
   run_state.py unset RUN_DIR PATH... [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
+  run_state.py continue RUN_DIR KEY --as coordinator [--released WAIT]
+                        [--at ISO]
   run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
                     [--at ISO]
   run_state.py claim RUN_DIR --as coordinator [--session ID] [--at ISO]
@@ -22,6 +24,11 @@ the coordinator, which names itself with --as coordinator. Each change the
 coordinator makes under settings/ is copied to settings.lock.json. A tick
 whose settings differ from that copy halts the run and names the settings
 that changed.
+
+continue lets an item go on once its question, its checkpoint or its wait has
+ended, in one write: it removes the question, and sets the item blocked while
+a wait names it, done when it has no next step, and ready otherwise. A wait
+given as --released does not count, and none holds an item at W1.1.
 """
 
 import argparse
@@ -36,7 +43,12 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from item_status import is_closed_for_this_run, is_deferred, is_settled
+from item_status import (
+    is_closed_for_this_run,
+    is_deferred,
+    is_settled,
+    item_named,
+)
 from now import utc_now
 
 STATE = "state.json"
@@ -45,11 +57,13 @@ COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
 PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
+DRAFT_SYNC_STEP = "W1.1"
 WATCH_STEP = "L7"
 UPDATE_STAGE = "update"
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
 POST_LANDING_STEPS = frozenset({"W13", "W14"})
+ANSWERED = ("needs_user", "paused_for")
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
@@ -142,6 +156,49 @@ def _drop(state: dict[str, object], path: str) -> bool:
     for key in parents:
         container = container.get(key, {})
     return container.pop(last, MISSING) is not MISSING
+
+
+def continue_item(
+    run_dir: Path,
+    key: str,
+    at: str,
+    released: str | None = None,
+    patience: float = 10,
+) -> None:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        item = state["items"][key]
+        if item["status"] == "running" or is_settled(item):
+            raise PermissionError(
+                f"{key} is {item['status']}: it cannot continue"
+            )
+        item["status"] = _status_when_continued(item, state, released)
+        answered = [
+            field for field in ANSWERED if item.pop(field, MISSING) != MISSING
+        ]
+        _write(run_dir, state)
+        _append(run_dir, at, key, f"set status = {_compact(item['status'])}")
+        for field in answered:
+            _append(run_dir, at, "run", f"removed items/{key}/{field}")
+
+
+def _status_when_continued(
+    item: dict[str, object], state: dict[str, object], released: str | None
+) -> str:
+    if not item.get("next"):
+        return "done"
+    if item["next"] == DRAFT_SYNC_STEP:
+        return "ready"
+    standing = [
+        wait
+        for name, wait in state.get("waits", {}).items()
+        if name != released
+    ]
+    waits = any(
+        item_named(wait.get("item"), state["items"]) is item
+        for wait in standing
+    )
+    return "blocked" if waits else "ready"
 
 
 def changed_settings(
@@ -275,7 +332,7 @@ def _next_action(
 def _stacked_on_a_merged_base(
     item: dict[str, object], items: dict[str, object]
 ) -> bool:
-    base = _item_named(item.get("stacked_on"), items)
+    base = item_named(item.get("stacked_on"), items)
     return base is not None and (
         is_settled(base) or base.get("next") in POST_LANDING_STEPS
     )
@@ -308,16 +365,16 @@ def _has_a_post_landing_step(item: dict[str, object]) -> bool:
 def _waits_on_a_deferred_item(
     wait: dict[str, object], items: dict[str, object]
 ) -> bool:
-    item = _item_named(wait.get("item"), items)
+    item = item_named(wait.get("item"), items)
     return item is not None and is_deferred(item)
 
 
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
     if item["next"] in PREPARATION_STEPS:
         return True
-    base = _item_named(item.get("stacked_on"), items)
+    base = item_named(item.get("stacked_on"), items)
     for name in item.get("depends_on", []):
-        dependency = _item_named(name, items)
+        dependency = item_named(name, items)
         if dependency is None or is_settled(dependency):
             continue
         if (
@@ -329,24 +386,6 @@ def _released(item: dict[str, object], items: dict[str, object]) -> bool:
             continue
         return False
     return True
-
-
-def _item_named(
-    name: object, items: dict[str, object]
-) -> dict[str, object] | None:
-    if name is None:
-        return None
-    key_or_work_item = str(name)
-    if key_or_work_item in items:
-        return items[key_or_work_item]
-    return next(
-        (
-            item
-            for item in items.values()
-            if str(item.get("work_item")) == key_or_work_item
-        ),
-        None,
-    )
 
 
 def _is_setting(path: str) -> bool:
@@ -448,14 +487,16 @@ def _parse_value(text: str) -> object:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Orchestration run state.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "set", "unset", "event", "tick", "claim"):
+    for name in ("init", "set", "unset", "event", "continue", "tick", "claim"):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("--at")
     commands.choices["set"].add_argument("path")
     commands.choices["set"].add_argument("value")
     commands.choices["unset"].add_argument("paths", nargs="+")
-    for name in ("set", "unset", "tick", "claim"):
+    commands.choices["continue"].add_argument("key")
+    commands.choices["continue"].add_argument("--released")
+    for name in ("set", "unset", "continue", "tick", "claim"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
         )
@@ -501,6 +542,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "event": lambda: record_event(
             args.run_dir, args.subject, args.text, at
         ),
+        "continue": lambda: continue_item(
+            args.run_dir, args.key, at, args.released
+        ),
         "tick": lambda: print(
             "\n".join(tick(args.run_dir, at, args.discussion_rounds))
         ),
@@ -508,7 +552,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "runs": lambda: _print_runs(args.root),
     }
     try:
-        if args.command in {"tick", "claim"}:
+        if args.command in {"continue", "tick", "claim"}:
             _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
     except PermissionError as refusal:
