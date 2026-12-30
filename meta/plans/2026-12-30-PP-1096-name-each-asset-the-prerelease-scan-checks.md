@@ -5,7 +5,7 @@ title: "Name Each Asset the Prerelease Scan Checks and Cover the Visualiser Serv
 date: "2026-12-30T00:12:23+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1096"
 parent: "work-item:PP-1096"
 derived_from: ["codebase-research:2026-12-29-PP-1096-naming-each-asset-the-prerelease-scan-checks"]
