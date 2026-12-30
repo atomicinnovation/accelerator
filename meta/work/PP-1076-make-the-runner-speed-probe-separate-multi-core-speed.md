@@ -125,7 +125,16 @@ new runs.
    - a larger calibration experiment, whose figures may show gaps where
      today's do not;
    - finer classes, with the runs per arm each needs to meet the
-     5-runs-per-class threshold.
+     5-runs-per-class threshold;
+   - a figure or rule that groups the calibration's repetitions into speed
+     groups. No task of today's `test-integration` job separates the
+     committed `ubuntu` classes under the 10% grouping rule, so no other
+     direction can be recalibrated without this one. Settle it before any
+     calibration experiment is pushed. More repetitions do not settle it:
+     the rule compares neighbouring figures, so a figure that falls between
+     two groups joins them. The search is recorded in the ledger entry
+     "ubuntu grouping tasks against speed-calibration-ubuntu-2: no
+     candidate qualifies".
 
    Under today's record the E1 arms' runner difference, 0.0519 s between
    the fast-class all-core medians 0.7328 and 0.7847 s, is just under
@@ -275,7 +284,11 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
   search for the calibration's grouping figure from PP-1100. No figure in
   today's `test-integration` job separates the committed `ubuntu` classes
   under the 10% grouping rule, so `ubuntu` cannot be recalibrated until
-  this item finds one. The figures and the options are in
+  this item finds one. Requirement 1 holds the direction. The decisions
+  are in the ledger entry "ubuntu grouping tasks against
+  speed-calibration-ubuntu-2: no candidate qualifies" in
+  `meta/measurements/PP-1014-experiment-ledger.md`. The figures and the
+  options are in the research,
   `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
 
 ## Assumptions
