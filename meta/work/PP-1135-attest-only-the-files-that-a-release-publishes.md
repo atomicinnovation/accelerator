@@ -14,6 +14,7 @@ tags: ["ci", "security", "release", "github-actions"]
 last_updated: "2026-12-30T19:41:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
+blocked_by: ["work-item:PP-1126"]
 ---
 # PP-1135: Attest only the files that a release publishes
 
