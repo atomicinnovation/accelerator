@@ -1,0 +1,1328 @@
+---
+type: "plan"
+id: "2026-12-30-PP-1129-serve-macos-test-jobs-from-one-job-virtual-machines"
+title: "Serve macOS Test Jobs from One-Job Virtual Machines Implementation Plan"
+date: "2026-12-30T15:30:20+00:00"
+author: "Toby Clemson"
+producer: "create-plan"
+status: "draft"
+work_item_id: "work-item:PP-1129"
+parent: "work-item:PP-1129"
+derived_from: ["codebase-research:2026-12-30-PP-1129-macos-jobs-in-one-job-virtual-machines"]
+relates_to: ["work-item:PP-1014"]
+tags: ["ci", "security", "github-actions", "macos", "runners"]
+reviewer: "Toby Clemson"
+revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
+repository: "accelerator"
+last_updated: "2026-12-30T15:41:39+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# Serve macOS Test Jobs from One-Job Virtual Machines Implementation Plan
+
+## Overview
+
+The maintainer's Mac runs macOS test jobs for the maintainer's own pull
+requests. Each job gets a new virtual machine (VM) that is deleted after it. The
+walls around the VM are proved first, with no link to GitHub. Then one job runs
+beside the normal ones and decides nothing. Only then can a Mac result count.
+
+The code for the timing tools, the choosing job and the start check needs no
+machine. It can be built and merged while the walls are proved.
+
+**Nothing is installed and no setting is changed until the maintainer approves
+this plan.**
+
+### Names
+
+| Here | In the work item |
+| --- | --- |
+| Stage 1, walls | stage 2 |
+| Stage 2, trial | stage 3 |
+| Stage 3, use | stage 4 |
+| Phases A to F | the code, in six pull requests |
+| Steps U1 to U12 | what only the maintainer can do |
+
+"The Mac", "host", "registrar", "keeper", "switch", "choosing job", "watcher",
+"start check" and "rehearsal pull request" mean what the item says.
+
+## Current State Analysis
+
+The research document has the evidence. What shapes this plan:
+
+- The three macOS test jobs are matrix legs that hold `actions: write`
+  (`.github/workflows/main.yml:20`, `:113`, `:219`).
+- `ci-passed` accepts only `success` from every job that it needs
+  (`main.yml:941`). What it needs, `prerelease` must need too
+  (`test_qualification.py:564`).
+- GitHub skips a job when a job above it was skipped. `prerelease` has no status
+  function, so a skipped job above it silently stops the release.
+- A failed pre-job script does not stop `if: always()` steps. All three jobs
+  have such steps.
+- Softnet lets a VM reach the host on every port by default, and it names the
+  host as the VM's name server.
+- A person with write access can push to the maintainer's branch. If the
+  maintainer then reopens or edits the pull request, the event names only the
+  maintainer. So the check must also ask who pushed.
+- A normal macOS account is in the group `staff`, which may look into other
+  people's home folders.
+- The timing tools drop the new label silently in some places and count it in
+  others. The experiment tools count it as macOS.
+- The fork approval setting is already `all_external_contributors`.
+
+## Desired End State
+
+When the maintainer runs one start command, the unit test job of the
+maintainer's pull requests starts on the Mac within about two minutes. Later the
+integration and E2E jobs do too. When the Mac is off, asleep or gone, the jobs
+run on GitHub's machines without anyone's help. No job can reach the host, the
+home network or another VM, and none leaves anything behind.
+
+It is verified by the acceptance criteria of PP-1129. The table "Where each
+criterion is met" below maps them.
+
+### Key Discoveries:
+
+- One GitHub-hosted macOS job can be both the normal choice and the way back. It
+  runs unless the watcher says `passed` or `failed`. A crash of the watcher
+  therefore leads to GitHub's machine, not to a lost job.
+- A watcher in the same run needs only `actions: read`. A watcher on `main`
+  would need `actions: write` and would cancel healthy jobs.
+- `tart exec -i` passes standard input into a VM without a network. The runner
+  reads its configuration from a variable and removes it before the job starts.
+- YAML anchors pass our `actionlint`, so two jobs can share one list of steps.
+
+## Decisions
+
+The coordinator accepted these defaults on 30 December 2026. The maintainer can
+change them when approving the plan.
+
+| Question | Answer |
+| --- | --- |
+| Whose pull requests | Only the maintainer's, those of agents that use this account included |
+| Jobs on `main` | No |
+| VMs | One in the trial, two in use |
+| Tool | Tart 2.43.0 with Softnet 0.26.0 |
+| Account | A separate one, not an administrator and not in `staff` |
+| Internet from a VM | Open. Private, shared and link-local ranges, the host, other VMs and IPv6 are closed |
+| Right to register | The maintainer's existing GitHub sign-in |
+| PP-1014 | Gets a dated note after the approval |
+
+This plan decides the rest:
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Installer | The published archives, with pinned SHA-256 sums, in a folder that only root can change. **Not Homebrew** | Homebrew's folder belongs to the maintainer's account, and Homebrew upgrades by itself. A program that starts with root rights must not change like that |
+| Softnet's root right | The set-user-ID bit, and only the VM account may run it. No sudo rule | The right covers one file. A sudo rule needs a policy file and is easier to widen by mistake |
+| Name lookups | The image uses two public resolvers. The host's port 53 is closed | The host's resolver can answer for home and VPN names |
+| Language and place | Python with the standard library only, in `tasks/mac_vm/`. No new shell file | The repository keeps two shell files. One language, one test lane |
+| What runs on the Mac | A copy in `/opt/ci-vm`, owned by root, with its own pinned Python | An agent that edits a workspace must not change the program that guards the Mac |
+| Watcher | A job in the same run | See Key Discoveries |
+| Cargo cache in the VM | None at first. The trial measures the time | No cache step means no cache right and no change to the cache rules' core |
+| Who is allowed | GitHub's account numbers | An account name can change hands |
+| The label | One for each run and job: `accelerator-mac-vm-<run id>-unit` | A runner can then take only the one job it was made for. With one shared label, an old job that was moved could take the next runner |
+| Where the VMs live | A disk volume of their own, with a limit of 150 GB and outside Time Machine | Backup snapshots would keep deleted VMs, and a fault could fill the Mac's disk |
+| First job | `test-unit` only | It is 25 of the 41 macOS minutes of a run |
+
+## What We're NOT Doing
+
+- No job of a push, a schedule or a release. No `smoke-runtime`.
+- No pull request of another person or a bot.
+- No ready-made image with a public password. No `--dir`, bridged or host
+  networking, screen sharing or VM socket shared with the host.
+- No GitHub App, no new secret and no token on disk.
+- No automatic start after a restart of the Mac.
+- No list of allowed internet addresses. That comes before anyone else's pull
+  requests, if ever.
+- No change to `CLAUDE.md`.
+
+## The design in one place
+
+### On the Mac
+
+```text
+maintainer's account                 VM account "ci-vm"
+--------------------                 ------------------
+registrar                            keeper
+  reads the switch                     owns /opt/ci-vm/run/keeper.sock
+  finds a waiting, allowed job         clones the image, starts the VM
+  asks the keeper for a VM  ------->   answers "ready"
+  registers a one-job runner           passes the configuration by
+  sends its configuration   ------->     standard input to the VM
+  reads the result from GitHub         waits, at most 60 minutes
+                                       stops and deletes the VM
+```
+
+- `/opt/ci-vm` belongs to root. Only `/opt/ci-vm/run` belongs to `ci-vm`, for
+  the socket.
+- The keeper asks the system for the account at the other end of the socket. It
+  serves only the maintainer's. The registrar checks that the other end is
+  `ci-vm`.
+- The registrar treats the keeper's answers as untrusted. They are single lines
+  of at most 4 KB with fixed words. Nothing in them is run, printed raw or used
+  as a path.
+- The registrar uses `gh api`. It never reads the token itself. The
+  configuration stays in memory, from the answer of `gh` to the socket.
+- The keeper alone calls Tart, in one module, `tart.py`.
+
+### The network rules
+
+`network_rules.py` holds the list. The keeper refuses to start a VM without it.
+
+```text
+0.0.0.0/8        10.0.0.0/8       100.64.0.0/10    127.0.0.0/8
+169.254.0.0/16   172.16.0.0/12    192.0.0.0/24     192.0.2.0/24
+192.88.99.0/24   192.168.0.0/16   198.18.0.0/15    198.51.100.0/24
+203.0.113.0/24   224.0.0.0/4      240.0.0.0/4      @host   @peers
+```
+
+The keeper adds the home connection's own public address at each VM start, read
+once from a public service and never written down. If it cannot be read, no VM
+starts. IPv6 is dropped by Softnet, and the image switches it off as well.
+
+A VM starts only with these switches: `--no-graphics`, `--no-audio`,
+`--no-clipboard`, `--net-softnet` and one `--net-softnet-block` per line above.
+A test fails when any other `tart run` switch appears.
+
+No VM starts while a VPN is up. The registrar and the keeper both look for an
+IPv4 route through a tunnel.
+
+### The start check
+
+The image sets `ACTIONS_RUNNER_HOOK_JOB_STARTED` in the runner's own settings
+file. The check, the settings file and the runner's folder belong to root,
+except the files that the runner must write.
+
+GitHub accepts only a shell file there. So the image builder writes a few lines
+of shell from a text in its Python code. They end the runner's worker **unless**
+the Python check says "allowed" in so many words. A missing Python, a missing
+file or a crash is therefore a refusal. They use full paths, and they start
+Python with an empty environment (`env -i`, `-I`) and only the `GITHUB_` values
+that it needs.
+
+Could a changed workflow reach the check through its `env:`? In the source of
+runner 2.339.1 it cannot: the pre-job script gets a new, empty set of variables
+plus GitHub's own (`JobHookProvider.cs`, `ScriptHandler.cs`). This is read again
+at each new runner version, and the live test tries it with `BASH_ENV`, `PATH`
+and Python's variables. The per-run label is no wall either: the run id is
+public, so another branch can ask for the same label. The check is the wall.
+
+The check lets a job run only when all of this is true:
+
+1. It is the job that the registrar chose: the same run id, job and commit. The
+   keeper hands these over at the start. They are not secret.
+2. The event is `pull_request`, with the action `opened` or `synchronize`. The
+   head branch is in this repository, the workflow is `main.yml`, the job is on
+   the list, and it is the first attempt.
+3. The pull request's author, the sender and the actor are all on the list of
+   account numbers.
+
+**Otherwise** it prints the reason, waits two seconds so that the log can leave,
+ends the worker, and never returns. Without the worker no step can run. The
+keeper sees the runner end and deletes the VM.
+
+Before the keeper answers "ready", it runs the check once in the VM with a false
+event and a stand-in worker. If the stand-in is still alive, the VM is deleted
+and no runner is registered.
+
+**The registrar asks one thing more: who pushed.** GitHub's list of repository
+activity names the account behind each change of a branch: its creation, a push, a
+forced push, a merge into it. If any of these came from an account that is not on
+the list, if a kind of change is unknown, or if the list does not reach back to
+the branch's creation, the job is refused. The choosing job does
+not ask this, so such a job waits until the watcher moves it.
+
+The registrar learns of a refusal in the VM from GitHub, not from the VM: the job
+ended with no step run. That counts towards the three refusals in an hour. Each
+job counts once, however often the registrar looks at it. A refusal because of
+somebody's push does not count: no runner was made, and one push by a colleague
+must not stop the service.
+
+### The jobs in use (stage 3)
+
+```text
+choose-mac ──> test-unit-mac-vm      runs on the Mac, or is skipped
+     │
+     └──────> watch-mac-vm ──> test-unit-macos ──> ci-passed, prerelease
+```
+
+- `test-unit` keeps its Ubuntu leg only.
+- `choose-mac` and `watch-mac-vm` **always run and always end in success when
+  there is nothing to do**, on `main` too. So no skipped job is above
+  `prerelease`. On a push each is one step that does nothing: no checkout and no
+  question to GitHub. A test holds these rules for the whole graph.
+- On a pull request both check out the branch `main` by name, so they do not run
+  the pull request's code. The workflow test checks this. On a push, the one step
+  is the report of the CPU count, which every job must have.
+- `test-unit-mac-vm` is `continue-on-error`, and nothing needs it. The watcher
+  reads its steps through GitHub's API.
+- `test-unit-macos` is named `Run unit tests (macos-latest)`, as its leg is
+  today. It runs when:
+
+  ```yaml
+  if: >-
+    !cancelled() && (github.run_attempt > 1
+    || !contains(fromJSON('["passed","failed"]'),
+    needs.watch-mac-vm.outputs.verdict))
+  ```
+
+- The gate accepts a skipped `test-unit-macos` only when the verdict is
+  `passed`. Every other job must be `success`, as today. If `choose-mac` or
+  `watch-mac-vm` fails, the gate still passes when `test-unit-macos` passed.
+
+The watcher's verdict:
+
+| What GitHub shows for the Mac VM job | Verdict |
+| --- | --- |
+| Not chosen, or not the first attempt | `none`, at once |
+| Not started 12 minutes after it was queued | `moved` |
+| The step "Run unit tests" passed, and so did the job | `passed` |
+| The step "Run unit tests" failed | `failed`, and the watcher fails too, so that "re-run failed jobs" includes it |
+| It ended in any other way: refused, lost, set-up failed, cancelled | `moved` |
+| Still running 65 minutes after its start | `moved` |
+
+The registrar takes no job that has waited more than 8 minutes. It looks at the
+age again just before it registers a runner, and it removes a runner that has no
+job 11 minutes after that job was queued. So a job does not start on the Mac
+after the watcher has moved it.
+
+**A known limit.** After `moved`, the late job may stay queued for up to 24
+hours. `CI passed` does not wait for it, so the merge is free. But GitHub offers
+"re-run failed jobs" only for a finished run. If another job failed too, the
+maintainer or an agent cancels the run first, then re-runs it. Because each run
+has its own label, the late job can neither take another job's runner nor hold a
+place: the choosing job does not count jobs that have waited more than 8
+minutes.
+
+## Part F: the shortest safe path
+
+| | What | Helps the queue | Gives up | The maintainer's time |
+| --- | --- | --- | --- | --- |
+| F0 | **No machine.** Run some macOS test jobs only on `main`, not on pull requests. A few lines and their tests | At once after one merge. Without E2E and integration: 16 of 41 macOS minutes per run. Without all three: all 41 | A macOS fault is found after the merge. A red `main` stops the next prerelease until it is fixed. Outside this item, so it needs its own decision | 5 minutes |
+| F1 | **The short Mac path.** Stages 1 to 3 for `test-unit` with one VM, and a trial of 3 commits instead of 10 | After stage 1 and a half-day trial. 25 of 41 minutes per run, about 3 jobs an hour | Less proof that both machines give the same results. The run on `main` still tests every merge before a prerelease | About 3 hours |
+| F2 | The full path: F1, then 10 commits, a second VM, integration and E2E | Later | Nothing | About 4 hours |
+
+**Recommendation: F1, then F2 while F1 already helps.** F0 is worth its own
+quick decision, because it needs no machine and can be undone by one commit.
+
+F1 changes three of the item's criteria for the first use: 3 commits instead of
+10, one job instead of three, and the second VM later. F2 then meets them. The
+maintainer decides this with the approval (U1).
+
+**Without that decision, the item's order holds:** phase F's jobs and the test
+with two VMs come before stage 3, and the trial compares all three jobs on 10
+commits. Stage 3 then starts about a day later.
+
+**These never shrink:** the walls and their tests, the start check, the
+read-only token, no saved cache, the switch that ends by itself, and the way
+back to GitHub's machines.
+
+## Order and time
+
+"Agent" is an agent's time to write, test and check, without waiting for
+GitHub's queue. It is a rough guess. Most of it is the full local test run and
+the review, not the writing.
+
+| Work | Needs | Agent | Maintainer |
+| --- | --- | --- | --- |
+| Phase A: timing and experiment tools | the approval | 1 to 2 h | the merge |
+| Phase B: rules, start check, choosing job, watcher code, trial job with the switch off | A for the label | 2 to 3 h | the merge |
+| Phase C: keeper, image, walls tests, set-up steps | the approval | 3 to 4 h | reading it: 20 min |
+| **Stage 1: walls** | C, from a reviewed commit. It need not be merged | 1 h | 2 h, over about 5 h |
+| Phase D: registrar, start and stop | B | 2 h | the merge |
+| **Stage 2: trial** | A, B, D on `main`, and stage 1 says yes | 2 h | 45 min |
+| Phase E: the final wiring | B | 2 h | the merge, at the start of stage 3 |
+| **Stage 3: use** | the trial's result, and the agreement | 1 h | 5 min, then 1 min a day |
+| Phase F: integration, E2E, second VM | with F1: stage 3 works. Without F1: before stage 3 | 2 h | 1 h |
+
+**Can be built at once after the approval, with no machine:** A, B, D and E in
+full, and all of C except its last live check. A and C can start together. B
+needs only A's label module, so it can start on top of A. D and E build on B. A and B can be merged
+before any machine exists, because the switch is off and no runner can be
+registered.
+
+**The way that decides the date:** C → stage 1 → stage 2 → stage 3.
+
+---
+
+## Phase A: Leave Mac VM Jobs out of the Timing and Experiment Tools
+
+### Overview
+
+One module names the label. Every tool that reads jobs sets such a job aside
+with its own reason. Nothing changes for runs without one. It stays useful for
+old runs even if the walls do not hold.
+
+### Changes Required:
+
+#### 1. The label
+
+**File**: `tasks/ci_experiment/mac_vm_label.py` (new, no imports)
+
+```python
+MAC_VM_LABEL_PREFIX = "accelerator-mac-vm-"
+
+
+def asks_for_a_mac_vm(labels: Iterable[str]) -> bool:
+    return any(label.startswith(MAC_VM_LABEL_PREFIX) for label in labels)
+```
+
+`tasks/shared/mac_vm_label.py` exports it again, because `ci_timing` may import
+only from `tasks.shared`. The package check in `test_gate_closure.py` gains the
+module.
+
+#### 2. The timing tools
+
+| File | Change |
+| --- | --- |
+| `ci_timing/record.py`, `left_out.py` | One new reason in each list of reasons: "runs in a VM on the maintainer's Mac" |
+| `ci_timing/runner_os.py` | The label gives that reason, before the other prefixes are read |
+| `ci_timing/qualification.py` | A run in which such a job **ran** does not qualify. The reason names the job. A skipped one does not count |
+| `ci_timing/figure_gathering.py`, `speed_calibration.py`, `baseline_inventory/figures.py` | Record the job as left out, once per job and not once per stratum |
+| `ci_timing/job_graph.py` | The path and the total time of such a run are "not reported", with the reason |
+| `ci_timing/comparison_report.py`, `calibration_report.py`, `baseline_inventory/index_document.py` | One line with the count of jobs left out for this reason |
+| `baseline_inventory/workflow_jobs.py`, `checks.py`, `ci_timing/baseline_inventory.py` | Know the one form `accelerator-mac-vm-${{ github.run_id }}-<job>`, and skip such a job. Every other unknown expression still stops the tool |
+| `baseline_inventory/runner_labels.py` | Leave the label out before two workflows are compared, so that old and new runs stay comparable |
+| `baseline_coverage/observations.py` | Such a job cannot hide a lane or a check |
+
+#### 3. The experiment tools
+
+| File | Change |
+| --- | --- |
+| `ci_experiment/actions_state.py` | A Mac VM job is not macOS, and is not counted as a waiting job |
+| `ci_experiment/generator.py` | Refuse a job or a system with the label, with a reason of its own |
+
+### Tests first
+
+- The label alone decides. The same job with another name, CPU count or speed is
+  still left out. A job named like a Mac VM job but with `macos-latest` is not.
+- A hand-made run with one such job: it is in no figure, no queue time, no
+  calibration, no path. The run does not qualify, and the reason names the job.
+- The count is one for one job, not three.
+- `["self-hosted", "linux"]` still counts as before (`test_actions_state.py`).
+- An experiment that asks for the label is refused.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] The new tests pass: `mise run test:unit:tasks`
+- [ ] `mise run build-system:check` and `mise run` exit 0
+- [ ] Reports over at least 10 stored runs are byte-identical before and after.
+      The pull request names the runs
+
+#### Manual Verification:
+
+- [ ] None
+
+---
+
+## Phase B: Rules, Start Check, Choosing Job and a Trial Job That Is Off
+
+### Overview
+
+Everything that decides who gets in, as pure functions over recorded answers.
+The workflow gains two jobs. With no switch, the Mac VM job is skipped on every
+run.
+
+### Changes Required:
+
+#### 1. The rules
+
+**File**: `tasks/mac_vm/rules.py` (new)
+
+```python
+@dataclass(frozen=True)
+class JobRequest:
+    event: str
+    action: str
+    run_id: int
+    head_commit: str
+    head_repository: str | None
+    workflow_path: str
+    job: str
+    attempt: int
+    people: frozenset[int]
+
+
+def admission_of(request: JobRequest) -> Admitted | Refused: ...
+```
+
+`people` holds the author, the sender and the actor. An empty or partly unknown
+set is refused. `tasks/mac_vm/allowed.py` holds the repository, the workflow,
+the job ids and the account numbers. One reader builds a `JobRequest` from the
+event file, another from the API's answers. `pushers.py` reads GitHub's list of
+pushes for the registrar.
+
+`tasks/mac_vm` may import the standard library and the label module only. A test
+like `test_gate_closure.py` holds this and runs the package from a copy.
+
+#### 2. The switch
+
+**File**: `tasks/mac_vm/switch.py` (new). `serving_until(text, now)` gives a time
+or nothing. Missing, unreadable, past, or more than 12 hours ahead gives
+nothing. The variable is `ACCELERATOR_MAC_VM_UNTIL`.
+
+#### 3. The start check
+
+**File**: `tasks/mac_vm/start_check.py` (new), as in the design above. The tests
+start a stand-in worker process and prove that it is gone and that the check
+never returns. They also cover a missing event file, broken JSON, a missing
+field, an unexpected error, a missing Python and a missing check file: each
+refuses. The recorded events are real `pull_request` events with the personal
+fields replaced.
+
+#### 4. The choosing job and the watcher's code
+
+**Files**: `tasks/mac_vm/choosing.py`, `watching.py` (new). Both run with the
+Ubuntu machine's own `python3`, so they need no install step. A test reads the
+sources as the oldest Python version that the pinned Ubuntu label ships.
+
+The choosing job says `mac` only when all three hold: the switch gives a time,
+the rules admit the event, and a place is free. A place is taken by a Mac VM job
+that runs, or that has waited for less than 8 minutes. The longest job gets the
+first place. Any error gives GitHub's machines.
+
+**Tests first.** The switch: missing, unreadable, past, exactly now, exactly 12
+hours, a second more. The choosing job, one missing condition at a time: a push,
+a fork, a bot, an author not on the list, no free place, an error from GitHub.
+An old waiting job leaves the place free.
+
+#### 5. The workflow
+
+**File**: `.github/workflows/main.yml`
+
+```yaml
+choose-mac:
+  name: Choose the macOS machines
+  runs-on: ubuntu-latest
+  continue-on-error: true
+  permissions:
+    contents: read
+    actions: read
+  timeout-minutes: 5
+  outputs:
+    unit: ${{ steps.choose.outputs.unit }}
+
+test-unit-mac-vm:
+  name: Run unit tests (Mac VM)
+  needs: choose-mac
+  if: needs.choose-mac.outputs.unit == 'mac' && github.run_attempt == 1
+  runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+  continue-on-error: true
+  timeout-minutes: 60
+  cache-mode: read
+  permissions:
+    contents: read
+```
+
+Its steps are those of `test-unit` without the cargo cache, the guard's
+hand-over and the Linux step. `mise-action` gets `cache_save: false` as well, if
+the pinned version has it.
+
+#### 6. The checks that object
+
+| File | Change |
+| --- | --- |
+| `tasks/lint/workflows.py` | Ignores the one message about `cache-mode`, as for `queue`. The new workflow test checks the value |
+| `rust_cache_rules.py`, `test_cache_pins.py` | A job with the label is "without a cargo cache": it must have no cargo cache step and no `actions` right. A test proves that no other job gets this exception |
+| `rust_cache_rules.py` `_is_named_exception` | Asks for the `cargo-llvm-cov` pin of cached jobs only |
+| `cpu_count_report_rules.py` | No change: the two small jobs report their CPU count in the shell form that `ci-passed` uses |
+| `test_stratum.py`, `test_generator.py` | Know the label and the new jobs |
+
+`actionlint` was tried on this form of label. It accepts it without a
+configuration file.
+
+#### 7. The workflow test
+
+**File**: `tests/unit/tasks/test_mac_vm_workflow.py` (new). It reads every
+workflow file. It fails and names the job when the label, written plainly or
+through any expression that is not a known one, can reach:
+
+- a job that is not on the list, or that can run on another event
+- a job with an environment, a secret other than the job token, or a right other
+  than `contents: read`
+- a job without `cache-mode: read`, without a time limit of at most 60 minutes,
+  with a cache save, or with an artifact upload
+
+Each case has a broken copy of the workflow that must fail.
+
+**The copied steps stay equal.** A test takes the steps of `test-unit`, removes a
+named list (cargo cache, hand-over, the Linux step), applies the named
+differences, and asks for equality with `test-unit-mac-vm`. A changed test
+command in only one of them fails. The jobs of phase F get the same test.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] Both readers refuse a fork, an author or a sender not on the list,
+      Dependabot, a push, a reopened or edited pull request, another workflow, a
+      second attempt and an unknown job, each with its reason, and pass the
+      allowed case
+- [ ] The registrar's reader refuses a branch that somebody else created, pushed
+      to, forced or merged into, also with the maintainer's own push on top. It
+      refuses an unknown kind of change and a list that is not complete
+- [ ] The broken workflow copies fail and name the job
+- [ ] `mise run` exits 0
+
+#### Manual Verification:
+
+- [ ] On the pull request itself, `test-unit-mac-vm` is skipped and `CI passed`
+      passes
+
+---
+
+## Phase C: Keeper, Image, Wall Tests and Set-up Steps
+
+### Overview
+
+All that stage 1 needs. Tart is replaced by a stand-in program in the tests, so
+that everything but the last live run is tested without a VM.
+
+### Changes Required:
+
+#### 1. The set-up steps
+
+**File**: `tasks/mac_vm/setup_steps.py` (new). A table of steps. Each has the
+exact command, what it changes, and its undo command.
+
+- `mise run mac-vm:setup` **prints** the commands for the maintainer to read and
+  run. It never runs one that needs a password. A test fails when a step with
+  `sudo` could be run by the program.
+- A test fails when a step has no undo, or when the undo steps in reverse order
+  leave a path, an account or a group behind.
+- `mise run mac-vm:fetch` downloads the pinned archives to a new folder and
+  checks each sum. A wrong sum deletes nothing and stops.
+- `tasks/mac_vm/pins.toml` holds versions, addresses and sums: Tart, Softnet,
+  Python, the guest agent, GitHub's runner, Apple's image.
+
+#### 2. The keeper
+
+**Files**: `keeper.py`, `tart.py`, `channel.py`, `network_rules.py` (new)
+
+- Life of a VM: refuse or clone → start → ready → configuration in → wait →
+  stop → delete. The delete is tried again until the VM is gone from the list.
+- It refuses, with a reason, when: the image's sum changed, the image is older
+  than 60 days, the Mac is on battery, less than 50 GB of disk is free, a VPN is
+  up, or the VM limit is reached. It warns from 45 days.
+- At its own start it deletes every VM whose name starts with `job-`.
+- It finds Tart and Softnet only in `/opt/ci-vm`, never on the account's search
+  path.
+- `tart.py` always sets `TART_HOME` to a folder on `/Volumes/ci-vm`. It refuses to
+  start when that is not a mounted volume that belongs to `ci-vm`.
+- At each start it also blocks every address and subnet of the Mac's active
+  network interfaces, the loopback interface aside. While a VM runs, it looks every 15 seconds. It compares the
+  physical and tunnel interfaces, their addresses, and the default and tunnel
+  routes, but not the VM network's own ones. If a VPN comes up or one of these
+  changes, it stops the VM. It reads the public address again every five minutes. A
+  change, or two failed reads, stops the VM too. A test starts a second VM, and the
+  first one keeps running.
+  The watcher then moves the job.
+- It holds the Mac awake with `caffeinate` while a VM runs.
+- Its log is in `/Volumes/ci-vm/log`. It has the time, the job's number, the result and the reason. A test
+  passes false secrets through every path and finds none in the log, in a file
+  or in any started program's arguments.
+
+#### 3. The image
+
+**File**: `image.py`, and `guest/bootstrap.py` (new)
+
+Two images, so that the hand work is rare:
+
+- **The base**, made once per major macOS version. The maintainer clicks through
+  Apple's set-up in the VM's window, installs Apple's command line tools and
+  runs one short script. That script adds Tart's guest agent.
+- **The job image**, made each month from the base, with no hand work: public resolvers
+  first; Apple's updates; the pinned Python; GitHub's runner; the start check; the user
+  `runner` with GitHub's folder layout; IPv6 off; remote login
+  off; sleep and automatic updates off. Last, every password is replaced by a
+  random one that nobody sees, and `runner` is not an administrator.
+
+The base's temporary password is typed by the maintainer in the VM and is
+useless after the image is made. The image's sum and date go into a file that
+belongs to `ci-vm`, and the maintainer's own copy in the registrar's settings
+must match it. This finds accidents and changes by a job. It proves nothing after
+an escape into `ci-vm`, because that account reports the sum itself.
+
+#### 4. The wall tests
+
+**File**: `walls.py` (new). It gives one row for each try: target, protocol, "from
+the VM", "control", result. **A row counts only when its control succeeded.**
+
+The tests run in a **test copy** of the job image: the same image and the same
+network rules, with IPv6 on and a test program that runs as root. So a try fails
+at the wall and not for a lack of rights in the VM. No job ever runs in this
+copy.
+
+There are two kinds of run. The **closed** run has the real rules. The **open**
+run differs in one thing: one target is opened. The same try must then succeed.
+Where we own the listener, it also counts what arrives. In the closed run it must
+see nothing, because a one-way packet would look like a failure from the VM. The
+report prints the exact rules of each run. The temporary addresses are on the
+loopback interface, so only the rule of their range can stop a try, and the open
+run's narrower rule can lift it.
+
+The open run works only with the test copy, and never takes a runner's
+configuration.
+
+A row can also be "not applicable", from a fixed list in the code: no VPN on this
+Mac, no open port on the router, or a device that Tart cannot switch on. The
+report shows the fact behind each, and a test fails when the list grows.
+
+| Wall | Tries from the VM | Control |
+| --- | --- | --- |
+| Host on the VM network | TCP, UDP and ICMP to a listener on the host; port 53 | open run |
+| Host's other addresses; a second VM, both ways | the same | open run |
+| Router, another home device | TCP or UDP where it listens, ICMP | open run. The maintainer types the address; it is not stored |
+| Each private, shared, link-local, test and benchmark range | A listener on a temporary address of that range on the host | open run |
+| `0.0.0.0/8`, `127.0.0.0/8`, `224.0.0.0/4`, `240.0.0.0/4` | The rule is present, and a try fails | none possible. These four are named in the code, and a test fails when the list grows |
+| The home connection's own public address | TCP to an open port of the router, if there is one | open run, or "no open port" |
+| IPv6 | link-local and private addresses of the host, a public address | Softnet cannot be opened for IPv6. The control is that the packets left the VM's own network card, and that the host's listener answers the host |
+| False sender | A second address set by hand in the VM | The packets left the VM's own network card. The VM's true address works |
+| Local names | a `.local` name, a question to port 53 of the host, a local broadcast | the same name asked on the host; open run for port 53; the broadcast left the VM's own network card |
+| Internet | A public name and an HTTPS page | **This must succeed**, or the whole test is void |
+| A VPN that connects while a VM runs | The VM is stopped within 30 seconds | the VM ran before. Skipped if the Mac has no VPN |
+| Clipboard, sound, shared folder, screen sharing, VM socket: one row each | from inside, and from the VM's settings | a VM with that one device switched on, where Tart allows it |
+| The account reads the maintainer's files | A planted file that `staff` may read, in a folder that `staff` may enter | the maintainer reads it, and so does a process with the group `staff` |
+| The account changes the program | Writes to `/opt/ci-vm`; asks for `sudo` | the account can write to its own volume |
+| Place of the VMs | No `.tart` folder in the home of `ci-vm`; Time Machine lists the volume as left out | the files are on the volume |
+| Leftovers | A file, a process, a login item and a keychain entry, then the next VM | they are seen in the first VM |
+| Clean-up | Job passes, fails, is cancelled, runs too long; keeper killed; Mac restarted | the VM was in the list before |
+
+**The image** has rows too:
+
+| Property | Control |
+| --- | --- |
+| Remote login refuses a connection | the test copy with it switched on accepts one |
+| Common default passwords are refused for each account | the list opens a test account made with one of them |
+| CPUs, memory, macOS version, user name and folders as in the item | compared with values in the code |
+| Each added tool's version and sum; Apple's valid signature on the command line tools | one changed file is found |
+| The start check is active, and refuses when its Python is missing | an allowed event passes |
+| The image's sum is the same before and after a VM ran | one changed byte is found |
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] Unit tests with the stand-in for Tart pass: life of a VM, every refusal,
+      clean-up after a crash, the exact start switches, a VPN or a new network
+      while a VM runs
+- [ ] A row without a control's success is reported as "not proved"
+- [ ] `mise run` exits 0
+
+#### Manual Verification:
+
+- [ ] The maintainer has read the printed set-up steps (20 minutes)
+
+---
+
+## Stage 1: Prove the Walls, with No Link to GitHub
+
+An agent prepares each step and reads the results. The maintainer runs the
+commands. The commands below are those that `mise run mac-vm:setup` prints. If
+the printed ones differ from these, stop and ask.
+
+`<build>` is the new folder that `mise run mac-vm:fetch` made and named.
+
+### U1. Approve the plan and answer the questions (15 minutes)
+
+The questions, each with the recommended answer:
+
+1. The defaults in the first table of "Decisions": **as they are**.
+2. The short path F1, with three criteria of the item met later: **yes**.
+3. F0, macOS jobs only on `main`, as its own small change: **yes for integration
+   and E2E, until stage 3 works**.
+4. An extra firewall rule that keeps the account `ci-vm` itself out of the home
+   network: **not at first**. It helps only after an escape, and it is one more
+   change to the system with root rights.
+5. If GitHub needs more than 30 minutes to notice a lost Mac: **decide after the
+   trial**.
+
+It changes nothing on the Mac. The answers and the date go into PP-1129.
+
+### U2. Accept the licences (10 minutes)
+
+Read Tart's and Softnet's licence, and section 2B(iii) of Apple's macOS licence.
+Confirm that this use fits. Nothing to undo.
+
+### U3. Make the VM account and its volume (15 minutes, asks for the password)
+
+```bash
+sudo dseditgroup -o create -r "CI virtual machines" ci-vm
+ci_vm_group=$(dscl . -read /Groups/ci-vm PrimaryGroupID | awk '{print $2}')
+sudo sysadminctl -addUser ci-vm -fullName "CI virtual machines" \
+  -GID "$ci_vm_group" -password -
+id ci-vm
+sysadminctl -secureTokenStatus ci-vm
+```
+
+| | |
+| --- | --- |
+| Changes | One new group, one new account with its home folder. It asks for a new password: use a long one from the password manager |
+| Check | `id` must show neither `staff` nor `admin`. The last command should say that the token is disabled, so the account cannot unlock the disk |
+| Undo | Sign the account out. `sudo sysadminctl -deleteUser ci-vm` also deletes its home folder. Then `sudo dseditgroup -o delete ci-vm`. Check that `/Users/ci-vm` is gone |
+
+If `id` shows `staff`, stop. The wall between the accounts would be weak. Run the
+undo once now, and then make the account again. So the removal is known to work
+while nothing is at stake.
+
+Then make the volume for the VMs. First, `ls /Volumes` must show no `ci-vm`.
+
+```bash
+disk=$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)
+sudo diskutil apfs addVolume "$disk" APFS ci-vm -quota 150g
+sudo diskutil enableOwnership /Volumes/ci-vm
+sudo chown ci-vm:ci-vm /Volumes/ci-vm
+sudo chmod 700 /Volumes/ci-vm
+sudo tmutil addexclusion -v /Volumes/ci-vm
+```
+
+| | |
+| --- | --- |
+| Changes | A new volume that shares the free space of the disk and can never use more than 150 GB. Time Machine leaves it out. No existing volume is changed |
+| Check | `ls -ld /Volumes/ci-vm` shows `drwx------ ci-vm ci-vm` |
+| Undo | `sudo tmutil removeexclusion -v /Volumes/ci-vm`, then `sudo diskutil apfs deleteVolume /Volumes/ci-vm`. **This deletes a whole volume at once.** Read the path twice |
+
+### U4. Install the pinned programs (15 minutes, asks for the password)
+
+The archives are checked **after** they are in a folder that only root can
+change. Otherwise a program in the maintainer's account could change them
+between the check and the installation.
+
+```bash
+mise run mac-vm:fetch
+sudo install -d -o root -g wheel -m 700 /opt/ci-vm-install
+sudo cp "<build>/tart.tar.gz" "<build>/softnet.tar.gz" \
+  "<build>/python.tar.gz" "<build>/program.tar.gz" /opt/ci-vm-install/
+sudo shasum -a 256 /opt/ci-vm-install/tart.tar.gz \
+  /opt/ci-vm-install/softnet.tar.gz /opt/ci-vm-install/python.tar.gz \
+  /opt/ci-vm-install/program.tar.gz
+```
+
+**Compare the four sums by eye** with the four in the reviewed pull request's
+description on GitHub. Not with a file in the workspace. If one differs, stop,
+and run `sudo rm -rf /opt/ci-vm-install`. Tart's and Softnet's must be:
+
+```text
+5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411  tart
+8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82  softnet
+```
+
+GitHub's release service gave the same two sums on 30 December 2026. Then:
+
+```bash
+sudo install -d -o root -g wheel -m 755 /opt/ci-vm /opt/ci-vm/bin
+sudo tar -xzf /opt/ci-vm-install/tart.tar.gz -C /opt/ci-vm
+sudo tar -xzf /opt/ci-vm-install/python.tar.gz -C /opt/ci-vm
+sudo tar -xzf /opt/ci-vm-install/program.tar.gz -C /opt/ci-vm
+sudo tar -xzf /opt/ci-vm-install/softnet.tar.gz -C /opt/ci-vm/bin softnet
+sudo chown -R root:wheel /opt/ci-vm
+sudo chmod -R go-w /opt/ci-vm
+sudo chown root:ci-vm /opt/ci-vm/bin/softnet
+sudo chmod 4750 /opt/ci-vm/bin/softnet
+sudo install -d -o ci-vm -g ci-vm -m 755 /opt/ci-vm/run
+sudo rm -rf /opt/ci-vm-install
+ls -l /opt/ci-vm/bin
+```
+
+| | |
+| --- | --- |
+| Changes | One new folder. The first command needs no password and only downloads and checks. `chmod 4750` lets the VM account, and nobody else but root, start Softnet with root rights |
+| Check | `softnet` shows `-rwsr-x--- root ci-vm` |
+| Undo | `sudo rm -rf /opt/ci-vm /opt/ci-vm-install` |
+
+Before this step, an agent reads the archives' file lists. If the layout differs
+from these commands, the printed steps are corrected and reviewed again. The
+program's archive is made from a named, reviewed commit. A second agent builds it
+again and must get the same sum.
+
+### U5. Make the base image (30 minutes of clicks in about 90)
+
+1. Switch to the account `ci-vm` with the user menu, and stay signed in. This
+   opens its keychain, which Tart needs.
+2. In Terminal, in that account:
+
+   ```bash
+   /opt/ci-vm/program/ci-vm image base
+   ```
+
+   It downloads Apple's image (about 20 GB), checks it, makes the VM and opens
+   its window with the network walls already up.
+3. In the VM: choose language and country, skip every sign-in and every sharing
+   option, and make the user `builder` with any password.
+4. In the VM's Terminal, give the VM name servers of its own, because the walls
+   close the host's:
+
+   ```bash
+   sudo networksetup -setdnsservers Ethernet 9.9.9.9 1.1.1.1
+   ping -c 1 github.com
+   ```
+
+   If this fails, stop and tell the agent. **Never start the VM without the walls
+   to get past it.**
+5. In the same Terminal: run `xcode-select --install` and click through. Then
+   type the two commands that the program shows. They fetch
+   `guest/bootstrap.py` at a fixed commit of this repository and run it.
+6. Shut the VM down.
+
+| | |
+| --- | --- |
+| Changes | About 50 GB on the new volume |
+| Undo | `/opt/ci-vm/program/ci-vm image delete --all`, in that account |
+
+**This is the first proof that Tart works in such an account.** If the VM does
+not start, stop here. The maintainer then decides again (open question 5 of the
+item). The time lost is about an hour.
+
+### U6. Make the job image and start the keeper (5 minutes in about 45)
+
+In the account `ci-vm`:
+
+```bash
+/opt/ci-vm/program/ci-vm image build
+/opt/ci-vm/program/ci-vm keeper install
+```
+
+| | |
+| --- | --- |
+| Changes | A second image that shares most of its disk with the first. One start entry in that account only, which starts the keeper at its sign-in. The keeper does nothing until the maintainer's account asks |
+| Undo | `/opt/ci-vm/program/ci-vm keeper remove` |
+
+### U7. Run the wall tests (20 minutes in about 45, asks for the password)
+
+In the maintainer's account:
+
+```bash
+mise run mac-vm:walls:prepare
+```
+
+It first checks that each address is free on the Mac's present networks. It
+prints one line like this for each range, for the maintainer to run, with its
+undo line beside it:
+
+```bash
+sudo ifconfig lo0 alias 10.213.77.1 netmask 255.255.255.255
+```
+
+Then, with the address of the router and of one other home device typed when it
+asks:
+
+```bash
+mise run mac-vm:walls
+```
+
+At the end it prints the undo lines again, `sudo ifconfig lo0 -alias …`. A restart
+also removes these addresses.
+
+| | |
+| --- | --- |
+| Changes | Temporary extra addresses on the Mac itself, and test listeners while the test runs. The macOS firewall may ask once whether Python may accept connections |
+| Undo | The printed lines, or a restart. A firewall permission for Python is removed in System Settings, Network, Firewall |
+
+Then save all work, stop all agents, and restart the Mac once while a VM runs. After
+that, sign in to both accounts, and run
+`mise run mac-vm:walls -- --after-restart`.
+
+### The end of stage 1
+
+The agent gives the maintainer one report: the table of walls, every row that is
+"not proved" and why, the clean-up times, the time to start a VM, the disk used
+after several VMs in a row,
+and what a unit test run in a VM took. That run uses a copy of the public
+repository and no GitHub job.
+
+**U8 (5 minutes): yes or no.** Any wall that fails means no. Then the work stops
+and the removal steps are offered.
+
+#### Automated Verification:
+
+- [ ] `mise run mac-vm:walls` exits 0 only when every row is proved, is one of the
+      four special ranges with its rule present and its try failed, or is "not applicable" from the fixed list
+
+#### Manual Verification:
+
+- [ ] The maintainer's yes or no and its date are in PP-1129
+
+---
+
+## Phase D: Registrar, Start and Stop
+
+### Changes Required:
+
+**Files**: `registrar.py`, `github.py`, `serving.py` (new)
+
+- `mise run mac-vm:start -- --hours 8` asks root's copy to serve. It checks: the
+  fork approval setting, no unknown runner in the repository, the keeper's
+  answer, power, VPN and the image's sum. Then it sets the switch and says that
+  pull requests of these hours give no timing sample. More than 12 hours is
+  refused. Ctrl-C is the "finish" stop.
+- `mise run mac-vm:stop` lets jobs finish. `-- --now` deletes the VMs within a
+  minute. Both clear the switch first.
+- It looks for a waiting job every 30 seconds. It reads only the active pull
+  request runs of the allowed people, and asks GitHub for changes only, so that
+  it uses little of the hourly limit that the maintainer's agents share.
+- For an allowed job: a VM first, then the age of the job again, then the
+  registration, with the one label of that job and a name that has a random part.
+  It checks the labels that GitHub returns. At the 11 minute limit it removes a
+  runner that has no job.
+- After each job it checks that the runner took the job it was made for, and that
+  a step ran. Three refusals in an hour: finish, clear the switch, say why, stop.
+- It stops at the end time of its own start command, even when somebody set the
+  switch to a later one.
+
+### Tests first
+
+An old and a new job queued together: only the new one gets a runner. Recorded API
+answers for every case of the item's section "Who gets in". A
+stand-in `gh` that fails, is slow, or answers nonsense: no runner is registered.
+The configuration is in no argument, file, log or error text. The switch cleared
+while a job runs: the job ends, and no new one starts.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] Every limit in the item's criterion "The host program's own limits" has a
+      test
+- [ ] `mise run` exits 0
+
+#### Manual Verification:
+
+- [ ] `mise run mac-vm:start -- --hours 13` is refused on the Mac
+
+---
+
+## Phase E: The Final Wiring
+
+### Overview
+
+This pull request is written early and merged only when stage 3 starts. The
+rehearsal is a second, throwaway pull request on top of it. It has the jobs that
+hang or fail on purpose, and it is never merged.
+
+### Changes Required:
+
+**File**: `.github/workflows/main.yml`, as in "The jobs in use".
+
+- `test-unit-macos` shares the steps of `test-unit` through a YAML anchor.
+- `choose-mac` loses `continue-on-error` at the job. Its step has it instead, so
+  the job itself ends in success.
+- `watch-mac-vm` has `contents: read` and `actions: read`, a limit of 80
+  minutes, and asks GitHub once a minute.
+- In `ci-passed`, the step "Require every check to have succeeded" is **replaced**,
+  not joined by a second one. It stays one `jq` line without a checkout, over the
+  results by job name and the verdict. `_run_gate` in `test_workflows.py` changes
+  with it. `prerelease` needs the new blocking jobs.
+- The shared steps use a job-level variable in place of `matrix.os`, with the same
+  value as today, so that the tool cache keeps its key.
+- `tasks/shared/cache_pins.py` registers `test-unit-macos`.
+- `ci_experiment/generator.py` removes the need for `choose-mac` and
+  `watch-mac-vm` from a copied job, so that experiments on the macOS unit tests
+  still work.
+
+### Tests first
+
+- **No skipped job above `prerelease` or `release`:** for a push, every job
+  above them has a condition that is always true, and the two small jobs have one
+  step that does nothing. A broken copy fails.
+- The gate, for each verdict and each result of `test-unit-macos`. Only `passed`
+  excuses a skipped one.
+- The watcher's table, row by row, over recorded answers.
+- `test-unit-macos` and the Ubuntu leg have the same steps.
+
+### Costs
+
+- The first run of `test-unit-macos` on `main` builds without the cargo cache,
+  because its id is new. Merge it at a quiet time.
+- The macOS unit job starts about 30 to 60 seconds later than today when the
+  switch is off, because two small jobs run first.
+- One Linux machine watches while the Mac works.
+- `prerelease` now also waits for two small jobs. If GitHub loses one of them on
+  `main`, the prerelease is skipped until "re-run failed jobs" is used.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] `mise run` exits 0
+
+#### Manual Verification:
+
+- [ ] Every row of the rehearsal below has its run id and times
+
+---
+
+## Stage 2: The Trial
+
+### U9. Agree to the trial and start it (5 minutes, then 1 minute a day)
+
+```bash
+gh auth status
+mise run mac-vm:start -- --hours 8
+```
+
+| | |
+| --- | --- |
+| Changes | One repository variable, and one runner at a time, only while a job waits. The normal jobs still run, so the trial does not shorten the queue |
+| Undo | `mise run mac-vm:stop -- --now` |
+
+Before it starts, the agent checks that no open child of PP-1014 collects
+samples from pull requests.
+
+### What is tried
+
+| Test | How | Who |
+| --- | --- | --- |
+| **The start check, live. This comes first**, in three parts. Each has a step with `always()` that writes a mark to the log, and the keeper keeps the stopped VM's disk for a look inside | 1. An allowed job. The mark must be seen, or the test is void. 2. A branch with a changed workflow that asks for the same label in another job and tries to switch the check off, by `env:` too. No mark. 3. The allowed job on a test image whose list leaves the maintainer out. No mark, and the reason names the person rule. For 2 and 3, GitHub must show that our runner took the job | agent |
+| Token and cache | The job's log shows its rights. A cache save on purpose leaves no entry | agent |
+| Secrets | After a day with 5 jobs: a search of files, logs, image and repository, which first finds planted false ones | agent. The search in `ci-vm` needs the maintainer: 5 min |
+| Same results | 3 commits (F1) or 10 (item). Test lists from the tools' own reports are compared | agent |
+| Time | The job's time in the VM, without the cargo cache, alone and beside a heavy local run | agent |
+
+Parts 2 and 3 use a separate command, `mac-vm:prove-start-check`. It registers one
+runner for one named run, removes it, and ends. The normal start command has no
+way to switch a check off, and a test holds that.
+
+### U10. The rehearsal with the Mac (40 minutes, over half a day)
+
+On the rehearsal pull request, once each: the Mac asleep before the job; asleep
+during it; without a network; restarted; a job that hangs; the switch cleared on
+GitHub's website; "re-run failed jobs" after a failed Mac VM job; one job moved, and
+then a second one served. An agent
+prepares each and says when to close the lid or to switch the network off.
+
+**The unknown here:** GitHub does not say how soon it fails a job whose machine
+vanished. The item allows 30 minutes. If it takes longer, the watcher still
+moves the job after 65 minutes, and the maintainer decides whether that is good
+enough.
+
+### The end of stage 2
+
+One report with the item's trial criteria, each with its run id. The removal is
+rehearsed once: images, variable and registrations go and come back.
+
+---
+
+## Stage 3: Use
+
+### U11. Agree, and merge the final wiring (5 minutes)
+
+| | |
+| --- | --- |
+| Changes | A Mac result now counts for the maintainer's pull requests while the switch is on |
+| Undo | At once: `mise run mac-vm:stop`, or delete the variable `ACCELERATOR_MAC_VM_UNTIL` on GitHub's website. For good: revert the pull request |
+
+The first 20 runs are read against the item's targets: a median start of at most
+3 minutes, and at most 2 runs with a moved job.
+
+### Phase F: integration, E2E and the second VM
+
+The same three jobs again for `test-integration` and `test-e2e`: a Mac VM job, a
+macOS job and one watcher for all. **They get a trial of their own first:** both
+run beside the normal jobs on 10 commits, and the lists of tests are compared. A
+difference counts as flaky only when the same test on the same commit also
+differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. The keeper's limit becomes two. The wall test
+"second VM" is run again with two job VMs, and two real jobs overlap once
+(1 hour of the maintainer's time, mostly waiting).
+
+---
+
+## Part D: Operations and Removal
+
+`tasks/README.md` gets a section "The Mac's virtual machines" with this content.
+
+| Event | What happens | What the maintainer does |
+| --- | --- | --- |
+| Start | Needs one sign-in to `ci-vm` since the last restart | `mise run mac-vm:start -- --hours 8` (1 min) |
+| Stop | Waiting jobs go to GitHub's machines within 15 minutes | `mise run mac-vm:stop`, or `-- --now` |
+| End time | It stops by itself, and the switch is off by itself | nothing |
+| Lid closed, sleep | A running job is lost and moves. A waiting one moves after 12 minutes. While a job runs, the Mac does not fall asleep by itself | leave the lid open, or stop first |
+| Network lost | As for sleep. After 10 minutes without GitHub the registrar stops | start again |
+| VPN connected, or another network joined | No new VM while a VPN is up. A running VM is stopped within 30 seconds and its job moves | stop first |
+| A prerelease is skipped and a small Mac job failed on `main` | GitHub lost that job | "re-run failed jobs" |
+| **A job may have got out of its VM** | Treat the VM account as lost | See "If a job may have got out" below |
+| Battery | No new VM. A running job may finish | connect the power |
+| Restart | Nothing serves. The keeper deletes old VMs at the sign-in to `ci-vm`. The registrar removes old runners at its start | sign in to `ci-vm`, then start |
+| Heavy local work | One VM uses at most 3 of 16 cores and 7 of 128 GB; two use 6 and 14. The trial measures the effect both ways | stop, if the work or the jobs suffer |
+| Disk | Plan for 120 GB: base 50, job image 15, one VM 15 to 25 each, Apple's image 20 while building. The volume cannot pass 150. Below 50 GB free on the Mac, no VM starts and no image is built | `/opt/ci-vm/program/ci-vm image prune` in the VM account |
+| Every month (U12) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as U6 and U7 |
+| New Tart or Softnet | Never by itself. A pull request changes the pins | the list "Upgrade" below (45 min) |
+| `macos-latest` moves to a new macOS | The switch stays off until a new base exists | U5 and U6 again |
+
+An image that is not rebuilt gives a warning after 45 days and stops after 60.
+GitHub may refuse an old runner program sooner, perhaps after 30 days. Then the
+jobs move to GitHub's machines, and the image must be rebuilt.
+
+### Upgrade (45 minutes, asks for the password)
+
+1. Maintainer's account: `mise run mac-vm:stop`.
+2. `ci-vm`: `/opt/ci-vm/program/ci-vm keeper remove`. Keep the old job image.
+3. Maintainer's account: `sudo mv /opt/ci-vm /opt/ci-vm-old`, then U4.
+4. `ci-vm`: U6, which makes a new job image beside the old one.
+5. Maintainer's account: U7.
+6. If it works: `sudo rm -rf /opt/ci-vm-old`, and delete the old image.
+
+The way back: step 2 again, `sudo rm -rf /opt/ci-vm`,
+`sudo mv /opt/ci-vm-old /opt/ci-vm`, then `keeper install`. The registrar's
+settings keep the old image's sum until step 6, so the old image serves again.
+The registrar refuses a keeper or an image of another version.
+
+### If a job may have got out (15 minutes, asks for the password)
+
+This list asks nothing of the VM account, because that account may be lost.
+
+1. Switch off the Mac's Wi-Fi and take out its network cable.
+2. In the maintainer's account:
+
+   ```bash
+   sudo launchctl bootout "gui/$(id -u ci-vm)"
+   sudo launchctl bootout "user/$(id -u ci-vm)"
+   sudo pkill -KILL -U ci-vm
+   sudo cp -R /Volumes/ci-vm/log /var/root/ci-vm-log
+   sudo crontab -u ci-vm -r
+   sudo diskutil apfs deleteVolume /Volumes/ci-vm
+   sudo rm -rf /opt/ci-vm
+   sudo find /Users/Shared /private/tmp /private/var/tmp -user ci-vm -print
+   sudo sysadminctl -deleteUser ci-vm
+   sudo dseditgroup -o delete ci-vm
+   ```
+
+   The `find` line only shows files. Delete by hand what it shows. A line that
+   says "no such process" or "no crontab" is fine.
+   The copied log is the only evidence that is kept. Only root can read it.
+   Treat it as untrusted text.
+3. Restart the Mac. **Stay without a network** until `id ci-vm` says "no such
+   user" and `/Users/ci-vm`, `/Volumes/ci-vm` and `/opt/ci-vm` do not exist. If
+   one is still there, do step 2 again. Then connect the network.
+4. From any device: delete the variable `ACCELERATOR_MAC_VM_UNTIL` on GitHub, and
+   check that no runner is registered.
+5. Set up again only after the cause is known, and from Apple's image.
+
+### Complete removal (15 minutes, asks for the password)
+
+1. `mise run mac-vm:stop -- --now`
+2. `gh variable delete ACCELERATOR_MAC_VM_UNTIL`, and check that
+   `gh api repos/{owner}/{repo}/actions/runners` lists none.
+3. A pull request puts the workflow back to GitHub's labels only. The rule in
+   the timing tools stays.
+4. In the account `ci-vm`: `/opt/ci-vm/program/ci-vm keeper remove`. Sign out.
+5. In the maintainer's account:
+
+   ```bash
+   sudo tmutil removeexclusion -v /Volumes/ci-vm
+   sudo diskutil apfs deleteVolume /Volumes/ci-vm
+   sudo rm -rf /opt/ci-vm
+   sudo sysadminctl -deleteUser ci-vm
+   sudo dseditgroup -o delete ci-vm
+   ```
+
+6. Remove the firewall permission for Python, if U7 made one, and the registrar's
+   settings: `rm -r ~/.config/accelerator-mac-vm`.
+7. `mise run mac-vm:removed` looks for each of these and reports what is left.
+
+The strict fork approval stays.
+
+## All the maintainer's steps, in order
+
+| Step | Time | Changes |
+| --- | --- | --- |
+| U1 Approve and answer | 15 min | nothing |
+| U2 Licences | 10 min | nothing |
+| Read the printed set-up | 20 min | nothing |
+| U3 VM account and volume | 15 min | an account, a group and a disk volume of at most 150 GB |
+| U4 Programs | 15 min | `/opt/ci-vm`, one program with root rights |
+| U5 Base image | 30 min | 50 GB of disk |
+| U6 Job image and keeper | 5 min | an image and a start entry in the VM account |
+| U7 Wall tests | 20 min | temporary addresses |
+| U8 Yes or no | 5 min | nothing |
+| U9 Start the trial | 5 min | the switch, one-job runners |
+| U10 Rehearsal | 40 min | nothing lasting |
+| U11 Agree to use, merge | 5 min | Mac results count |
+| Phase F | 60 min | a second VM |
+| U12 Monthly | 15 min a month | a new image |
+
+U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
+
+## The risk that remains
+
+- **A flaw in Apple's virtualisation or in Softnet.** A job could get out. It
+  would land in an account with no files, no GitHub sign-in and no
+  administrator right. It could still reach services on the Mac and the home
+  network from there, and stay in that account until it is removed. An extra
+  firewall rule for that account could narrow this. It would be a second change
+  to the system with root rights, so it is left out at first (open decision).
+- **A harmful package in one of the maintainer's own pull requests.** It gets
+  into a VM, not onto the host. For up to an hour it can use the Mac's power and
+  the home internet connection, for example to send traffic to others.
+- **The maintainer's GitHub account.** Whoever holds it passes the start check.
+  They can do more harm through GitHub than through this Mac.
+- **Code that others merged into `main`.** It is part of the maintainer's next
+  pull request and runs in the VM. It also runs on the host, with no wall, when
+  the maintainer tests locally.
+- **A false "pass".** A harmful job can report success, as on GitHub's machines.
+  The run on `main` tests the merge again before a prerelease.
+- **Softnet starts with root rights.** Only the VM account can start it. A flaw
+  in it could be used from there.
+- **GitHub advises against self-hosted runners for public repositories.** This
+  plan lowers that risk. It does not remove it.
+
+## Testing Strategy
+
+### Unit Tests:
+
+- All rules, readers, tables and refusals, over recorded or hand-made input, in
+  `tests/unit/tasks/mac_vm/`. Each phase lists its cases.
+- Stand-ins for `tart` and `gh` are small programs on the search path, as
+  `stub_gh.py` does today.
+- Properties: no secret in an argument, file or log; no `tart run` switch beyond
+  the list; an undo for each set-up step; the standard library alone.
+
+### Integration Tests:
+
+- The keeper and the registrar talk over a real socket in a temporary folder,
+  with stand-ins for Tart and `gh`: a whole job, a cancelled one, a crash.
+
+### Manual Testing Steps:
+
+1. Stage 1: the wall tests.
+2. Stage 2: the live start check, then the rehearsal.
+3. Stage 3: the first 20 runs.
+
+### Where each criterion is met
+
+| Criteria of PP-1129 | Where |
+| --- | --- |
+| Before anything is installed | U1 |
+| Walls: network, devices, account, leftovers, clean-up | Phase C, first table; stage 1 |
+| Walls: the image | Phase C, second table; stage 1 |
+| The host program's own limits | Phases C and D |
+| Who gets in | Phases B and D by test, stage 2 live |
+| The switch | Phases B and E by test, U10 live. Two VMs: phase F |
+| Same results | Stage 2 for `test-unit`, phase F for the others |
+| Timing tools | Phase A. The real job: stage 2 |
+| Use and removal | Stage 3, Part D |
+
+## Performance Considerations
+
+A VM needs about a minute to start. Without the cargo cache, the unit tests
+build everything in the VM. The trial measures this. If the job takes longer
+than 40 minutes, a restore-only cargo cache is added before stage 3.
+
+## Migration Notes
+
+- PP-1126 changes the same install steps. Whichever merges second adapts.
+- PP-1127 may solve the linter's problem with `cache-mode`. Then the ignored
+  message goes.
+- After the approval, PP-1014 gets a dated note through the work item skills.
+- `CLAUDE.md` says that the repository has two shell files. This plan adds none.
+
+## References
+
+- Work item:
+  `meta/work/PP-1129-serve-macos-test-jobs-from-the-maintainer-s-mac-in-one-job.md`
+- Research:
+  `meta/research/codebase/2026-12-30-PP-1129-macos-jobs-in-one-job-virtual-machines.md`
+- Similar work: `tasks/ci_experiment/` and its import test
+  `tests/unit/tasks/ci_experiment/test_gate_closure.py`
