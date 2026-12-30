@@ -73,8 +73,8 @@ end-to-end trial of the skills (PP-1103).
 The work has two parts. The **guard** is built first and is safe without the
 carry-over: the user is then asked again after every new commit. The
 **carry-over** removes the questions that are not needed. Both parts belong to
-this item. If the plan review finds it too large, it is split before the
-implementation starts, not during it.
+this item and land in one pull request, never the guard alone: every rebase that
+the run makes would then cost the user a question.
 
 ### The guard
 
@@ -87,8 +87,12 @@ implementation starts, not during it.
   fingerprint of the pull request's diff. The coordinator writes it with a
   script when the user approves. Any other value, such as `true`, is no
   approval.
-  - The approval question names the commit it is about. The recorded commit is
-    that one, not the head at the moment of the answer.
+  - The approval question names the commit it is about, in a `Commit:` line of
+    the questions file. The script takes the commit from that line. The recorded
+    commit is that one, not the head at the moment of the answer.
+  - The parts of the fingerprint are in a file in the run's folder. The record
+    holds one digest of them. If the file is lost or does not fit the digest,
+    the diffs cannot be compared.
   - If the forge does not give the diff, the approval is recorded without a
     fingerprint.
 - **The watch merges no other commit.** When an approval is required, a watch
@@ -159,6 +163,9 @@ implementation starts, not during it.
     request's head and the diff is the same as the approved one. The record
     still holds the commit that the user saw, the time of their answer and the
     fingerprint.
+  - The forge can show the old head for a moment after a push. The command then
+    reads the head again, a few times within a minute. If the forge still shows
+    the old one, the command changes nothing and says so.
   - Otherwise it records a lapse with the same fields as after status 9. The
     head is the one that the forge names. The reason is one of these: the commit
     is not the head; the diff differs, with the files; or the diffs cannot be
@@ -177,7 +184,8 @@ implementation starts, not during it.
   part for each changed file. It covers the path, the mode, the added and
   removed lines and the unchanged lines shown around them. White space counts.
   - Only what a rebase alone changes is left out: line numbers, the heading text
-    after them, and the object IDs of the files.
+    after them, the object IDs of the files, and the `similarity index` of a
+    rename, which git calculates.
   - The active tracker's sync record,
     `.accelerator/state/integrations/<tracker>/last-sync.json`, is left out when
     one or both of the diffs add it or change its content. Its deletion, rename
@@ -199,8 +207,9 @@ implementation starts, not during it.
   machine-managed state file that `merge_state_file.py` merges does not unset
   it. The command then decides, and leaves only the sync record out of the
   comparison.
-- **No new description after a kept approval.** After a rebase that kept the
-  approval, the run does not describe the pull request again.
+- **No new description while an approval stands.** After a rebase or a sync
+  commit that kept the approval, the run does not describe the pull request
+  again. This also holds for a landing sync that is repeated later.
 
 ### The texts
 
@@ -209,11 +218,18 @@ These documents say the same as the scripts:
 - the glossary: the approval, the lapse and `lapsed_approval`;
 - `/land-pr`: the commit in the question, the carry-over command in the update
   stage, the rule for descriptions and sync commits, and exit status 9;
-- the coordinator's landing section: how an approval is recorded, and what
-  follows status 9;
+- the coordinator's landing section, whose detail moves to
+  `reference/landing.md`: how an approval is recorded, and what follows status
+  9;
 - `involvement-levels.md`: what the coordinator records on the go-ahead;
 - `briefs.md`: what the question after a lapse gives;
-- `recovery-and-hand-over.md`: records with `approved: true`.
+- `recovery-and-hand-over.md`: records with `approved: true`, and a watch that
+  an earlier version started;
+- `contributing.md`: what always holds for the approved commit and for
+  `lapsed_approval`;
+- `advance-work-item`: the `Commit:` line in the questions template, and the
+  carry-over when a step moves an item with a pull request off a merged base;
+- the usage text of `watch_pr.py`: exit status 9.
 
 ### Out of scope
 
@@ -274,9 +290,10 @@ The guard:
 The carry-over:
 
 - [ ] Given A approved and B pushed by the run, when the command runs for B and
-  the diffs differ only in line numbers, heading text or object IDs, then
-  `approved` covers B and still names A as the commit that the user saw, with
-  the time of their answer. The watch merges B without a question.
+  the diffs differ only in line numbers, heading text, object IDs or a rename's
+  `similarity index`, then `approved` covers B and still names A as the commit
+  that the user saw, with the time of their answer. The watch merges B without a
+  question.
 - [ ] Given A approved and B pushed by the run, when only the content of the
   active tracker's sync record differs, then `approved` covers B in the same
   way: when both diffs hold the file, and when only one of them does. Without a
@@ -295,8 +312,10 @@ The carry-over:
   no fingerprint for any cause, when the command runs, then it records a lapse
   whose reason is that the diffs cannot be compared, even if nothing changed.
   Before that, the watch merges A as for any approval.
-- [ ] Given A approved, when the command names a commit that is not the head,
-  then it records a lapse with that reason. Given no approval, when the command
+- [ ] Given A approved, when the command names B and the head is a third commit,
+  then it records a lapse with the reason that the commit is not the head. When
+  the head is still A after a few reads within a minute, then the command fails,
+  says so, and the record is as it was. Given no approval, when the command
   runs, then `approved` and any `lapsed_approval` are as they were.
 - [ ] Given no connection to the forge, a rate limit or a server error, when the
   command runs, then it fails, and the record is as it was.
@@ -311,7 +330,8 @@ The texts:
     question when the command records a lapse;
   - the approval is unset before a conflict in the item's own code or documents
     is resolved, but not before `merge_state_file.py` merges a state file;
-  - a description is not written again after a rebase that kept the approval;
+  - a description is not written again after a rebase or a sync commit that kept
+    the approval;
   - the command runs after the push of a sync commit that the run makes, only
     the sync record may change in that commit, and any other changed file ends
     the approval.
@@ -331,7 +351,8 @@ The texts:
 
 None is open.
 
-Settled on 2026-12-30 by the coordinator, both as this item recommended:
+Settled on 2026-12-30 by the coordinator, the first two as this item
+recommended, the others as its research recommended:
 
 - **A commit that changes only the description file ends the approval**, like
   any other new commit. The user decided that any other new commit needs a new
@@ -345,6 +366,16 @@ Settled on 2026-12-30 by the coordinator, both as this item recommended:
   (PP-1103) shows whether the gap matters. The rejected option was a watch
   option that names the approved commit, for these two callers: a small change
   to the script, but it adds rules to two more procedures.
+- **The parts of a fingerprint are in a file, not in the record.** For a large
+  pull request they are about 40 KB, which agents would read with the record.
+- **The `similarity index` of a rename does not count**, since git calculates
+  it.
+- **A repeated landing sync writes no new description** while an approval
+  stands. The description's commit would end the approval that the carry-over
+  has just kept.
+- **A head that the forge shows late ends no approval.** The command reads it
+  again, and otherwise changes nothing. The watch still merges no other commit.
+- **The guard and the carry-over land together.**
 
 ## Dependencies
 
@@ -400,8 +431,11 @@ Settled on 2026-12-30 by the coordinator, both as this item recommended:
   - a binary file: the line `Binary files … differ`, without content;
   - an unknown commit: `Not Found (HTTP 404)`;
   - a very large diff (124 MB, 7,875 files): given in full. No refusal for size
-    was seen, so the plan checks GitHub's documentation for a limit. A diff
-    with fewer files than the pull request has is cut short.
+    was seen. GitHub documents limits for the diff on its pages, and this
+    answer went past all of them. A diff that does not hold every changed file
+    is cut short. The pull request's own counts can be out of date after its
+    base has moved, so a difference from them alone does not show that. The list
+    of files in the same endpoint's JSON answer does, up to 300 files.
 - The tracker comes from `accelerator config work integration`.
 - The carry-over command writes only under `items/`, which a landing stage may
   write. It never creates an approval.
