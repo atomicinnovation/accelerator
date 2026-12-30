@@ -272,16 +272,16 @@ are updated in the same step.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "uv_lock or gate_wired"`
-- [ ] `mise run test:integration:tasks --filter uv_lock_drift`
-- [ ] `mise run lint:uv-lock:check` passes on the committed tree, and with
+- [x] `mise run test:unit:tasks --filter "uv_lock or gate_wired"`
+- [x] `mise run test:integration:tasks --filter uv_lock_drift`
+- [x] `mise run lint:uv-lock:check` passes on the committed tree, and with
   `UV_FROZEN=1` exported
-- [ ] `mise run build-system:check`
-- [ ] `mise run check`
+- [x] `mise run build-system:check`
+- [x] `mise run check`
 
 #### Manual Verification:
 
-- [ ] On a drifted tree, `mise run build-system:check` fails and `uv.lock` is
+- [x] On a drifted tree, `mise run build-system:check` fails and `uv.lock` is
   left unchanged afterwards (no lane re-locked it).
 - [ ] A throwaway branch carrying a drifted `pyproject.toml` fails CI's
   `check-build-system` job and therefore "CI passed".
