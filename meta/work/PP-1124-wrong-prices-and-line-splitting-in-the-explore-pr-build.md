@@ -145,7 +145,8 @@ https://platform.claude.com/docs/en/about-claude/pricing:
       none, when `compare_passes.py --cost` reads them, then it stops with a
       non-zero exit code. Its message gives each report's date, or says that it
       has none, and says to run `build_cost.py` again for the older one.
-      Reports with the same date still compare.
+      Reports with the same date still compare, unless the treatment's lacks a
+      tests pass that the control's has: then it stops and names the pass.
 - [x] `baseline.json` and `pr-258-rebuild.json` hold costs at the current prices
       and give their price date. A test recalculates every saved agent's cost
       from its saved tokens and fails if it differs from the saved cost, so a
@@ -158,8 +159,14 @@ https://platform.claude.com/docs/en/about-claude/pricing:
       and 264-2, and 29.39 USD for the #258 rebuild without its control.
 - [x] The README of the build-cost baselines gives the recalculated figures and
       targets, and says which builds' cache lifetimes are inferred. The dollar
-      target keeps its rule, half of 258-1's cost per 1,000 changed lines, so it
-      becomes 0.94 USD against 1.88 USD. No old
+      target is at most half of 258-1's cost per 1,000 changed lines. Both
+      builds' tokens are priced at one model's prices, the model of the judged
+      build's reading passes, with every cache write at the five-minute rate. At
+      Opus 5.5 prices that is 0.56 USD against 1.12 USD, and the #258 rebuild
+      misses it at 1.25 USD. The cost as the builds ran, 1.23 USD against 1.88
+      USD, stands beside it and is not judged. The README says that another
+      model would use a different number of tokens, and that a new baseline is a
+      paid run that needs the user's approval. No old
       dollar figure remains in it, `streaming.md` or `asking.md` unless it is
       marked as being at the old prices.
 - [x] The script's help text and the baselines' README say that fast mode,

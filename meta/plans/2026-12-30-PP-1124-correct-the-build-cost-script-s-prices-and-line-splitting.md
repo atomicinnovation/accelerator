@@ -397,8 +397,8 @@ Then correct what `pr-258-rebuild.json` derives from those dollars:
 
 | Field | Before | After |
 | --- | --- | --- |
-| `goals…DollarsPerThousandLines` `baseline`, `rebuild`, `target` | 5.58, 4.24, 2.79 | 1.88, 1.23, 0.94 |
-| the same goal's `reduction` | 0.24 | 0.35 |
+| `goals…DollarsPerThousandLines` `baseline`, `rebuild`, `target` | 5.58, 4.24, 2.79, as run | 1.12, 1.25, 0.56, at Opus 5.5's prices |
+| the same goal's `asRun` `baseline`, `rebuild`, `reduction` | 5.58, 4.24, 0.24 | 1.88, 1.23, 0.35 |
 | `goals.followUp` | $28 of $73 | $7.58 of $18.43 |
 | `readingPassesAgainstBaseline` pass a dollars | 42.85, 20.63 | 15.25, 5.28 |
 | pass b dollars | 34.04, 32.30 | 11.06, 7.98 |
@@ -428,7 +428,7 @@ at their saved rounding:
 - `passDollars`, and the two other copies of `below`, with what
   `compare_passes.pass_dollars` returns for the saved treatment and control, and
   `holds` with the criterion's own answer;
-- the goal's `baseline`, `rebuild`, `target` and `reduction`, and the dollars in
+- the goal's judged and as-run figures, and the dollars in
   `readingPassesAgainstBaseline`, with 258-1 and the treatment;
 - `buildTotal.dollars` with the treatment's total, and `withControl` with that
   plus the control's total and `controlRefused.dollars`, which is what a `Turn`
@@ -443,7 +443,14 @@ at their saved rounding:
 
 - Totals become 53.69, 29.09, 51.93 and 63.02 USD. Reading costs per 1,000 lines
   become 1.88, 3.81 and 4.60 (A and B only) USD, and unknown for 264-2.
-- The target is at most 0.94 USD against 1.88 USD, still 50% less.
+- The target is still 50% less than 258-1. The user decided on 2026-12-30 to
+  judge it on both builds' tokens at one model's prices, the model of the judged
+  build's reading passes, with every cache write at the five-minute rate. At
+  Opus 5.5 prices that is at most 0.56 USD against 1.12 USD, and the rebuild
+  misses it at 1.25 USD. What the builds cost as they ran, 1.23 USD against
+  1.88 USD, is reported and not judged. A new baseline is a paid run: it is
+  considered only when a change comes close to the target, and needs the user's
+  approval.
 - Say that costs are at the list prices read on 2026-12-30, that a test keeps
   them in step with the script, and that a price change means recalculating
   both files in the same commit. Explain how: price each agent's saved tokens
