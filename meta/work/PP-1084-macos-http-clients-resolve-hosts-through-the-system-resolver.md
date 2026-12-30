@@ -132,7 +132,8 @@ platforms and the custom macOS resolver on macOS.
   builder, async or blocking, that carries that lookup. What the policy does
   to a builder is driven only by that named value (one `match` on it), so a
   test of the value is also a test of the behaviour. The policy also exports
-  the name each client uses for its client type.
+  the client types the clients use, async and blocking: types of its own that
+  wrap reqwest's and have no `Default`.
 - The policy hands out the builder, and each of the six clients gets its
   builder from it. A caller never makes a builder for the policy to change,
   so the guard can ban making one at all.
@@ -153,18 +154,23 @@ platforms and the custom macOS resolver on macOS.
 - It looks names up with `DNSServiceGetAddrInfo` through an in-house binding
   to the system library, with no new third-party dependency.
 - It asks for IPv4 and IPv6 addresses together and is complete when both
-  families have been answered, whether with addresses or with none. It
-  returns the IPv6 addresses first, the order hickory gives today, and keeps
-  the scope id of a link-local address. It fails when neither family has an
-  address.
+  families have been answered, whether with addresses or with none. Some
+  names never get an answer for one family (a `.local` name with only an IPv4
+  address does not), so once one family has an address the lookup waits a
+  short fixed grace period for the other, never past the lookup bound, and
+  then succeeds with what it found (pending the user's decision, see Open
+  Questions). It returns the IPv6 addresses first, the order hickory gives
+  today, and keeps the scope id of a link-local address. It fails when neither
+  family has an address.
 - **No lookup waiting for an answer can delay teardown.** Dropping a client
   or transport cancels its outstanding lookups and returns promptly.
 - It has its own time bound, because the system gives no answer at all for
   some names. Reaching the bound fails the lookup, which the client reports
   as a connection failure. That is accurate: no request has been sent, so
   the tracker clients rightly treat a first attempt as not applied.
-- It answers `localhost` with the loopback addresses itself, without the
-  system daemon, as hickory and `getaddrinfo` do. A sandbox that blocks the
+- It answers `localhost` and every name under it (`foo.localhost`) with the
+  loopback addresses itself, whatever their case and with or without a
+  trailing dot, without the system daemon, as hickory does. A sandbox that blocks the
   daemon's socket may still hand commands an HTTP proxy at `localhost`, and
   every client would fail there if `localhost` needed the daemon.
 - When the daemon is absent or its socket is denied, any other lookup fails
@@ -196,14 +202,25 @@ platforms and the custom macOS resolver on macOS.
   clippy lints concerned, with its reason), not a rule keyed on the file
   name.
 - The mechanism is clippy's `disallowed-methods` and `disallowed-types` in
-  `cli/clippy.toml`, run by the existing `cli:check` lint lane. Clippy
-  matches resolved paths, so renamed imports and local bindings need no
-  extra work. A fixture check against reqwest 0.13.5 showed the method bans
+  `cli/clippy.toml`, run by the existing `cli:check` lint lane. That lane's
+  present clippy call covers `--all-targets`, so it would also flag test code,
+  and neither lint can exempt tests. The two lints are therefore enforced by a
+  clippy call of their own over libraries and binaries alone, and switched off
+  in the calls that cover test targets. Clippy matches resolved paths, so
+  renamed imports and local bindings need no extra work. A fixture check against reqwest 0.13.5 showed the method bans
   flagging every form but the two `default()` ones, which are trait methods,
   and bans on the `Client` and `ClientBuilder` types flagging those. The
-  clients therefore name their client type through the policy. Planning
-  settles how `default()` on that name is also rejected (see Open
-  Questions).
+  clients therefore name their client type through the policy, whose types have
+  no `Default`: `default()` on them, named or inferred, does not compile.
+
+**Bundled trust roots guard**
+
+- `tests/integration/deny/test_bundled_trust_roots.py` already fails when a
+  production client in `cli/` is built without the bundled trust roots. It
+  finds clients by the text `Client::builder()`, so moving their construction
+  could leave them unchecked. It must go on checking each of the six clients
+  and the page fetcher, and the change to it, if any, lands in the same step
+  as the first client that moves.
 
 **Documentation**
 
@@ -237,10 +254,11 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
 
 - [ ] Given a client built through the host lookup policy on CI's
   `macos-latest` runner, when it requests a host name that the macOS system
-  resolver answers and hickory-dns cannot (the runner's own `<hostname>.local`,
-  or a name the test registers through `dns_sd` if the runner does not answer
-  that), then the request reaches a listener bound to the wildcard address,
-  from both a blocking and an async client. The test is red before the change.
+  resolver answers and hickory-dns cannot (a `.local` name the test registers
+  with the system daemon, on that machine only, with an IPv4 and an IPv6
+  loopback address), then the request reaches a listener bound to a loopback
+  address the name is registered with, from both a blocking and an async
+  client. The test is red before the change.
 - [ ] Given CI's `ubuntu-latest` runner, when the policy is asked which
   lookup it uses, then it names hickory-dns; on `macos-latest` it names the
   macOS resolver. The expectation is taken from the CI leg (`RUNNER_OS`),
@@ -284,13 +302,21 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
   - when IPv4 addresses arrive before IPv6 ones, it returns the IPv6
     addresses first;
   - when an answer is a link-local IPv6 address, it returns the address
-    with its scope id.
+    with its scope id;
+  - when one family has addresses and the other is never answered, it returns
+    those addresses once the grace period has passed, before the lookup bound
+    (pending the user's decision, see Open Questions).
+- [ ] Given `macos-latest`, the real system DNS daemon and a `.local` name the
+  test registers with an IPv4 address alone, when a client built through the
+  policy requests it, then the request reaches a loopback listener no earlier
+  than the grace period and at most 1 s after it (pending the user's decision,
+  see Open Questions).
 - [ ] Given an automated test on `macos-latest` that runs a process under a
   `sandbox-exec` profile denying only the system DNS daemon's socket, and
   that shows a direct `dns_sd` lookup failing there with
   `kDNSServiceErr_ServiceNotRunning`, when a client built through the policy
-  requests `localhost`, then the request reaches a loopback listener within
-  1 s; and when it requests `example.com`, which a hickory lookup in the
+  requests `localhost`, or a name under it such as `foo.localhost`, then the
+  request reaches a loopback listener within 1 s; and when it requests `example.com`, which a hickory lookup in the
   same process still resolves, then it fails with a connection failure
   within 1 s and does not panic.
 - [ ] Given the lookup policy guard:
@@ -307,13 +333,17 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
   - run on the pre-change source, it reports each of the six builders in
     the Context table, by file, not merely a failure overall;
   - run on the post-change source, it passes, and putting
-    `Client::builder()` back in any one of the six files makes it fail
-    naming that file;
+    reqwest's own `Client::builder()` back in any one of the six files makes
+    it fail naming that file;
   - outside the policy's own crate, the page fetcher's file is the only
     production file that suppresses the guard's lints, and it does so with
     `#[expect]`, which fails if it stops matching;
   - the output of the pre-change run, of the six reversions and of the
     search for suppressions is attached to the pull request.
+- [ ] Given the bundled trust roots guard, when it runs after the six clients
+  have moved, then it names each of the six files and `page_transport.rs` as a
+  client it checked, and it fails when any one of them stops setting the
+  bundled roots. It holds at every step of the change, not only at the end.
 - [ ] Given the pull request's diff, when it is reviewed, then each of the
   six files in the Context table obtains its builder from the policy.
 - [ ] Given a macOS machine whose only system nameserver is a zoned link-local
@@ -353,21 +383,29 @@ resolver" is the `dns_sd` resolver the policy installs on macOS.
 
 ## Open Questions
 
-None blocks planning. The first three are the user's, and the default stated
-applies unless the user says otherwise. The last is for planning.
+None blocks planning. They are the user's, and the default stated applies
+unless the user says otherwise.
 
 - Should the web page fetcher's `DnsHostResolver` also use the macOS
   resolver? Default: no, as a follow-up item, because it vets addresses
   before connecting and that security check deserves its own review.
-- Should CI lint the macOS-only code? `cli:check` runs on Linux alone, so
-  clippy sees neither the macOS resolver nor a client built only on macOS.
-  Default: no new CI job; `mise run` on a macOS machine before merge covers
-  it.
 - Is a hung system DNS daemon an accepted risk (see Assumptions)? Default:
   yes.
-- How does the guard reject `default()` on the client type name the policy
-  exports, which clippy's bans do not see? Default: a small source check
-  under `tasks/lint/` for that one form.
+- What should a lookup do when one address family has answered and the other
+  stays silent? Default: wait a short fixed grace period for the other, then
+  return what was found. The alternatives are to return it only at the lookup
+  bound, or to fail there.
+
+Settled:
+
+- 2026-12-30 (UTC), by the coordinator: CI gains no lint step for the
+  macOS-only code. `cli:check` runs on Linux alone, so clippy sees neither the
+  macOS resolver nor a client built only on macOS; `mise run` on a macOS
+  machine before merge covers it.
+- 2026-12-30 (UTC), in planning: the policy exports client types of its own
+  with no `Default`, so `default()` on them fails to compile and needs no
+  source check. A source check on the name would have missed a
+  `Default::default()` whose type is inferred.
 
 ## Dependencies
 
@@ -399,13 +437,13 @@ applies unless the user says otherwise. The last is for planning.
 - CI: the `macos-latest` and `ubuntu-latest` legs of
   `.github/workflows/main.yml`, which already run the `cli/` unit tests on
   both runners. The first criterion also relies on the `macos-latest`
-  image answering its own `.local` name through mDNSResponder; if an image
-  update stops that, the test fails rather than passing vacuously.
-- Before implementation starts, planning confirms that the `macos-latest` image
-  answers that name, that `sandbox-exec` with the deny profile works there, and
-  that hickory logs an event the Linux criterion can observe. It also runs the
-  `dscacheutil` check in the Assumptions as soon as a zoned-only network is
-  available; whether one is available today is not recorded, and this item
+  image answering a `.local` name the test registers through mDNSResponder; if
+  an image update stops that, the test fails rather than passing vacuously.
+- The first step of the implementation confirms, by ordinary tests in the pull
+  request's own CI, that the `macos-latest` image answers that name and that
+  `sandbox-exec` with the deny profile works there. hickory does log an event
+  the Linux criterion can observe. The `dscacheutil` check in the Assumptions
+  runs as soon as a zoned-only network is available; whether one is available today is not recorded, and this item
   cannot close without it.
 - Affected users: on macOS, anyone whose Jira site or release mirror is
   configured with a partial host name (see Assumptions).
@@ -428,8 +466,8 @@ applies unless the user says otherwise. The last is for planning.
   the connection and then hangs. The lookup bound and prompt teardown do not
   cover that case. It is accepted because such a machine has no working name
   resolution for any program. An absent daemon is accepted for the same
-  reason: starting a lookup then fails after a few 1 s retries inside
-  Apple's library. A denied socket fails at once.
+  reason. Apple's published source then fails the start of a lookup at once,
+  as it does for a denied socket; its 1 s retries are for Windows only.
 - Following per-interface, VPN and split DNS is mDNSResponder's own
   behaviour. Beyond the zoned-only and `.local` criteria it is relied on and
   not separately verified.
@@ -442,11 +480,12 @@ applies unless the user says otherwise. The last is for planning.
   keeping its scope, where hickory 0.26.4 cannot. The zoned-only criterion
   verifies this; planning can check it early on the affected network with
   `dscacheutil -q host -a name <host>`, which asks the system resolver.
-- The `macos-latest` runner answers its own `<hostname>.local` through
-  mDNSResponder, as a developer machine did in a probe. Planning confirms it
-  before implementation starts, without changing the runner's configuration.
-  If it does not, the first criterion's test registers a name of its own
-  through `dns_sd` for the test's duration.
+- The `macos-latest` runner answers a `.local` name that a test registers with
+  the system's `dns-sd` tool on that machine only, as a developer machine did
+  in a probe. The runner's own `<hostname>.local` is not relied on: public
+  reports show runners failing to resolve it. The first step of the
+  implementation confirms the registered name on the runner, without changing
+  the runner's configuration.
 - A name of several labels that does not resolve as given no longer has the
   machine's search domains tried after it on macOS, as hickory does. That is
   macOS's own behaviour. Only a Jira site or a release mirror configured
@@ -456,8 +495,9 @@ applies unless the user says otherwise. The last is for planning.
 
 **Size**: L — a new crate holding the policy and the repository's first hand-declared FFI, six client call sites across five crates, a guard with fixtures, and the library crate registration
 
-Suggested order, each step reviewable alone: the policy crate with the macOS
-resolver, the six clients, then the guard.
+Suggested order, each step reviewable alone: the checks of what the CI runner
+allows, the policy crate with the six clients on it (hickory-dns still in
+place everywhere), the macOS resolver, then the guard.
 
 How `dns_sd` behaves, from the macOS SDK's `dns_sd.h`, Apple's published
 mDNSResponder source and throwaway probes on macOS 26. The probes were a
@@ -475,6 +515,9 @@ nonexistent and `.local` names, with and without each flag, and under
   to look up and the resolver cannot tell what to wait for.
 - A nonexistent `.local` name gets no answer even with that flag, so the
   resolver needs its own bound.
+- A `.local` name registered with an IPv4 address alone gets its IPv4 answer
+  within milliseconds and no IPv6 answer or negative at all, even with that
+  flag. `broadcasthost` does get its negative, so it does not show this case.
 - `/etc/hosts` is answered (`broadcasthost`, in every macOS hosts file, is).
   A trailing dot is accepted. The daemon applies search domains to a
   single-label name only, where hickory also tries them for a longer name
@@ -485,8 +528,7 @@ nonexistent and `.local` names, with and without each flag, and under
   with `kDNSServiceErr_ServiceNotRunning`.
 - Starting a lookup is a short synchronous exchange over a Unix socket,
   about 1 ms to 4 ms in the probes. Apple's client library waits up to 60 s
-  in that exchange for a hung daemon, and retries with a sleep of 1 s when
-  the daemon is absent (see Assumptions).
+  in that exchange for a hung daemon (see Assumptions).
 
 Points the FFI must respect:
 
@@ -494,6 +536,12 @@ Points the FFI must respect:
   reactor, and must be dropped before `DNSServiceRefDeallocate`, which
   closes the socket.
 - No panic may unwind through the callback.
+- tokio 1.53.3 deprecates every safe `AsyncFd` constructor, so the binding
+  registers through the `unsafe` one.
+- `DNSServiceProcessResult` reads with a blocking `recv`, so it must be called
+  only once the socket is known to be readable.
+- The resolver's own failure must not be an `io::Error` of kind `TimedOut`,
+  which reqwest reports as a request timeout.
 - hyper-util tries the family of the first address returned first and starts
   the other after 300 ms, so the order the resolver returns matters.
 
@@ -518,6 +566,11 @@ Existing code the change meets:
 
 ## Drafting Notes
 
+- 2026-12-30 (UTC): corrected where the codebase research contradicted the
+  item: the runner's own `.local` name, a silent address family, the guard's
+  treatment of test code, `default()` on the exported client type, the absent
+  daemon and the names under `localhost`. The bundled trust roots guard, which
+  the item had not mentioned, was added.
 - 2026-12-29: the user decided on a `dns_sd` resolver on macOS behind a shared
   host-lookup abstraction wired by platform, hickory elsewhere. It settles how
   a stalled lookup is kept from delaying teardown. Not chosen: `getaddrinfo` on
@@ -552,6 +605,8 @@ Existing code the change meets:
 
 ## References
 
+- Codebase research:
+  `meta/research/codebase/2026-12-30-PP-1084-macos-system-resolver.md`
 - Related: PP-1081 (Host Lookups Fail When a System Nameserver Is a Zoned
   Link-Local IPv6 Address), PR #355
 - Parent: PP-860
