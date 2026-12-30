@@ -4,6 +4,8 @@
 //! A caller still names the roots its client trusts and sets its own deadlines
 //! and redirect policy.
 
+pub mod blocking;
+
 use std::ops::Deref;
 
 use reqwest::ClientBuilder;

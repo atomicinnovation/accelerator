@@ -11,8 +11,12 @@ pub fn bundled_trust_roots() -> impl Iterator<Item = Certificate> {
         .filter_map(|root| Certificate::from_der(root).ok())
 }
 
-pub fn direct_client(per_request: Duration) -> http_client::Client {
+pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+pub fn direct_client(per_request: Duration) -> http_client::Client {
+    install_crypto_provider();
     http_client::Client::builder()
         .tls_certs_only(bundled_trust_roots())
         .no_proxy()

@@ -1418,3 +1418,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a client built inside `http-client` itself is not checked.
 - **Enforced at**: `tests/integration/deny/test_bundled_trust_roots.py` — `and not path.is_relative_to(_SHARED_BUILDER)`
 - **Pinned by**: `tests/integration/deny/test_bundled_trust_roots.py::test_the_scan_leaves_out_only_the_shared_builder`
+
+### D12: Pin at the policy that clients keep honouring proxy variables
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the clients' own tests, none of which sets a proxy
+- **Why**: every client now starts from one builder, so one `no_proxy()` there
+  would cut all six off from a user's proxy with every other test green.
+- **Cost**: one more test binary, since the variable is process-wide.
+- **Enforced at**: `cli/http-client/src/lib.rs` — `ClientBuilder::new()`
+- **Pinned by**: `cli/http-client/tests/environment_proxy.rs::both_kinds_of_client_go_through_the_proxy_the_environment_names`

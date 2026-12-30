@@ -1,4 +1,17 @@
 pub mod http_client
+pub mod http_client::blocking
+pub struct http_client::blocking::Client(_)
+impl http_client::blocking::Client
+pub fn http_client::blocking::Client::builder() -> reqwest::blocking::client::ClientBuilder
+impl core::clone::Clone for http_client::blocking::Client
+pub fn http_client::blocking::Client::clone(&self) -> http_client::blocking::Client
+impl core::convert::From<reqwest::blocking::client::Client> for http_client::blocking::Client
+pub fn http_client::blocking::Client::from(client: reqwest::blocking::client::Client) -> Self
+impl core::fmt::Debug for http_client::blocking::Client
+pub fn http_client::blocking::Client::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::deref::Deref for http_client::blocking::Client
+pub type http_client::blocking::Client::Target = reqwest::blocking::client::Client
+pub fn http_client::blocking::Client::deref(&self) -> &Self::Target
 pub struct http_client::Client(_)
 impl http_client::Client
 pub fn http_client::Client::builder() -> reqwest::async_impl::client::ClientBuilder
