@@ -3255,7 +3255,11 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    `_assert_static_elf` explicitly for musl. Run the task in
    `test_every_attached_binary_is_scanned`
    (`tests/unit/tasks/test_build.py`) too, or that test reports the binary as
-   unscanned on the pull request. **[release]**
+   unscanned on the pull request. The usual cause of that failure is an
+   `accelerator-<token>` missing from `_CLI_RELEASE_BINARIES`. The test does not
+   see the rest of a separate task's wiring: one left out of a prepare task
+   surfaces only in the release job, and nothing catches a missing
+   `_assert_static_elf`. **[PR]**
 9. **Update** all three `attest-build-provenance` blocks in
    `.github/workflows/main.yml`, identically, **only when** the release
    publishes an artefact that no existing `subject-path` glob matches — today, a
@@ -3301,9 +3305,10 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
     forbids. **[PR]**
 
 Points 1, 2, 3, 4, 7 and 8 must land in the **same change**. The release path
-resolves them together, and only the 1↔7 pair is caught before the release job —
-by the dispatch guard, which runs from `tasks/manifest.py` on every release
-*and* as `lint:dispatch-coherence:check` in `build-system:check`.
+resolves them together, and only two pairs are caught before the release job:
+1↔7 by the dispatch guard, which runs from `tasks/manifest.py` on every release
+*and* as `lint:dispatch-coherence:check` in `build-system:check`, and 1↔8 by
+`test_every_attached_binary_is_scanned`, in `test:unit:tasks`.
 
 The Cargo **package** is `accelerator-<token>`; where a domain crate already
 owns `cli/<token>/`, the binary crate lives elsewhere with a
