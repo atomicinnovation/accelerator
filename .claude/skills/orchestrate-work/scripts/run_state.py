@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from item_status import is_settled
+from item_status import is_closed_for_this_run, is_deferred, is_settled
 from now import utc_now
 
 STATE = "state.json"
@@ -43,9 +43,9 @@ SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
-DISPATCHABLE = {"ready", "landed"}
 PREPARATION_STEPS = 4
 WATCH_STEP = "L7"
+POST_LANDING_STEPS = frozenset({"W13", "W14"})
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
@@ -158,8 +158,9 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
     items = state.get("items", {})
     budget = state.get("settings", {}).get("parallelism", {}).get("items", 1)
     running = sum(1 for item in items.values() if item["status"] == "running")
+    in_agreed_order = sorted(items, key=lambda i: (items[i].get("order", 0), i))
     lines = []
-    for item_id in sorted(items, key=lambda i: (items[i].get("order", 0), i)):
+    for item_id in in_agreed_order:
         if running >= budget:
             break
         item = items[item_id]
@@ -169,7 +170,14 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
             else:
                 lines.append(f"dispatch {item_id} {item['next']}")
             running += 1
+    lines.extend(
+        f"held {item_id} {items[item_id]['on_hold']}"
+        for item_id in in_agreed_order
+        if items[item_id].get("on_hold")
+    )
     for wait_id, wait in sorted(state.get("waits", {}).items()):
+        if _waits_on_a_deferred_item(wait, items):
+            continue
         trigger = wait.get("trigger", {})
         if "at" in trigger:
             if trigger["at"] <= now:
@@ -238,10 +246,27 @@ def runs(root: Path) -> list[tuple[str, str]]:
 
 def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
     return (
-        item["status"] in DISPATCHABLE
-        and bool(item.get("next"))
-        and _released(item, items)
+        bool(item.get("next")) and _may_advance(item) and _released(item, items)
     )
+
+
+def _may_advance(item: dict[str, object]) -> bool:
+    if item.get("on_hold"):
+        return False
+    if is_closed_for_this_run(item):
+        return _has_a_post_landing_step(item)
+    return item["status"] == "ready"
+
+
+def _has_a_post_landing_step(item: dict[str, object]) -> bool:
+    return item["status"] == "landed" and item["next"] in POST_LANDING_STEPS
+
+
+def _waits_on_a_deferred_item(
+    wait: dict[str, object], items: dict[str, object]
+) -> bool:
+    item = items.get(wait.get("item"))
+    return item is not None and is_deferred(item)
 
 
 def _released(item: dict[str, object], items: dict[str, object]) -> bool:
@@ -254,6 +279,7 @@ def _released(item: dict[str, object], items: dict[str, object]) -> bool:
             continue
         if (
             item.get("stacked_on") == dependency
+            and not is_deferred(items[dependency])
             and items[dependency].get("pr")
             and item["next"] != WATCH_STEP
         ):

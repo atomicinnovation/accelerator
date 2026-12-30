@@ -97,6 +97,11 @@ request, release or deploy.
 
 ## Stage: prepare (L1–L5)
 
+First, when the item's `stacked_on` names a merged base (read both records
+with `{run-state} get`), move the item off it as steps 1 to 4 of "Stage:
+update" say, leaving out what needs a pull request while there is none.
+`next` does not change.
+
 1. **L1 Raise.** Invoke `/raise-pr` for the item, from the item workspace.
    For a stacked item, the base is the branch it stacks on. Record the
    number: `{run-state} set {run dir} items/{item}/pr <n>`.
@@ -146,6 +151,9 @@ branch it stacks on has merged.
    any conflict in code or documents you cannot resolve with certainty, is
    passed back.
 3. Run the project's checks as CLAUDE.md says; push the branch by name.
+   Once the branch is rebased off a merged base and pushed, and its pull
+   request retargeted, unset `items/{item}/stacked_on` with `{run-state}
+   unset`, never before.
 4. Run `/describe-pr <n>` if the change alters what the description says.
 5. Set `next` to `L7` and `status` to `ready`.
 

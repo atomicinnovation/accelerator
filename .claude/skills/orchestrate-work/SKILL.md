@@ -234,7 +234,8 @@ review (`W8`) and the step before the watch are checkpoints.
 `/land-pr prepare` raises the pull request, describes it, builds the
 review deck if the user chose PR review, reviews and responds, and records
 the watch options for the item in `items/<id>/watch`. On the item's
-`watch` line:
+`watch` line, when its `stacked_on` names a merged base, dispatch
+`/land-pr update` instead of the watch. Otherwise:
 
 1. **Approval**, if PR review was chosen or the level is 3 or above: set
    the item `paused`, give the user the PR link and the review deck link,
@@ -257,7 +258,7 @@ the watch options for the item in `items/<id>/watch`. On the item's
 
    | Status | Meaning | What you do |
    |---|---|---|
-   | 0, with `--merge` | merged | Set the item `landed`, `next` `W13` (or `W14`). Dispatch `/land-pr update` for every item stacked on it. |
+   | 0, with `--merge` | merged | Set the item's `next` to `W13` (or `W14`) first, and its status to `landed` second: the tick dispatches nothing else for a landed item. |
    | 0, without `--merge` | ready | Ask the user to merge, and add a wait with the user as unblocker. |
    | 1, 2, 6 | checks failing, merge refused, changes requested | Set `failed`; dispatch `/land-pr repair`; watch again after it. A refused merge is never a success. |
    | 3 | behind or in conflict with its base | Dispatch `/land-pr update`; watch again after it. |

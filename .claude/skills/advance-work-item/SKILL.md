@@ -103,6 +103,19 @@ workspace. If the brief says "create it":
 Honour any workspace boundary the session reports: never commit or push
 against the parent repository.
 
+When the item's `stacked_on` names a merged base (read that item's record
+with `{run-state} get`), move the item off it before the step's own work,
+unless the item itself has merged (`W13`, `W14`):
+
+1. Rebase the item's branch, its own commits only, onto the latest default
+   branch. An item workspace just created from that branch needs no rebase.
+2. If the branch was pushed before, push it by name. If the item has a pull
+   request, retarget it to the default branch with the host's CLI.
+3. Only then unset `items/{item}/stacked_on` with `{run-state} unset`.
+
+Leave `next` as it is. Pass back a conflict you cannot resolve with
+certainty.
+
 ### 3. Run the step
 
 Follow `{skill dir}/reference/steps.md` for what the step does, which

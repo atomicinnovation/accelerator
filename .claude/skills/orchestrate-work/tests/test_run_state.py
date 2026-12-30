@@ -362,6 +362,126 @@ def test_items_that_are_not_ready_are_not_dispatched(run_state):
     assert tick(run_state, items) == []
 
 
+def test_a_deferred_item_does_not_release_its_dependants(run_state):
+    items = {"a": item(status="deferred"), "b": item(depends_on=["a"])}
+
+    assert tick(run_state, items) == []
+
+
+def test_a_dependant_of_a_deferred_item_may_still_be_prepared(run_state):
+    items = {
+        "a": item(status="deferred"),
+        "b": item(step="W4", depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == ["dispatch b W4"]
+
+
+@pytest.mark.parametrize("step", ["W5", "L7"])
+def test_a_deferred_item_is_neither_dispatched_nor_watched(run_state, step):
+    assert tick(run_state, {"a": item(status="deferred", step=step)}) == []
+
+
+def test_a_done_item_runs_nothing(run_state):
+    assert tick(run_state, {"a": item(status="done", step="W14")}) == []
+
+
+@pytest.mark.parametrize("step", ["W13", "W14"])
+def test_a_landed_item_is_dispatched_at_each_post_landing_step(run_state, step):
+    assert tick(run_state, {"a": item(status="landed", step=step)}) == [
+        f"dispatch a {step}"
+    ]
+
+
+def test_an_added_item_is_dispatched_once_its_dependencies_settle(run_state):
+    added = item(added=True, depends_on=["a"])
+
+    assert tick(run_state, {"a": item(status="running"), "b": added}) == []
+    assert tick(run_state, {"a": item(status="done"), "b": added}) == [
+        "dispatch b W5"
+    ]
+
+
+def test_an_item_is_recorded_as_added_and_then_deferred(run_dir, run_state):
+    record = json.dumps(item(added=True))
+
+    run_state.main(["set", str(run_dir), "items/new-1", record, "--at", AT])
+    run_state.main(
+        ["set", str(run_dir), "items/new-1/status", "deferred", "--at", AT]
+    )
+
+    assert state_of(run_dir)["items"]["new-1"] == item(
+        status="deferred", added=True
+    )
+
+
+WAIT_TRIGGERS = [{"at": AT}, {"condition": "the release is published"}]
+
+
+@pytest.mark.parametrize(
+    ("trigger", "line"), zip(WAIT_TRIGGERS, ["due w1", "check w1"], strict=True)
+)
+@pytest.mark.parametrize(
+    "waiting",
+    [{"item": "a"}, {"item": "elsewhere"}, {}],
+    ids=["landed-item", "item-without-a-record", "no-item"],
+)
+def test_a_wait_on_an_item_that_is_not_deferred_is_reported(
+    run_state, waiting, trigger, line
+):
+    items = {"a": item(status="landed", step=None)}
+    waits = {"w1": {**waiting, "trigger": trigger}}
+
+    assert tick(run_state, items, waits=waits) == [line]
+
+
+def test_an_item_stacked_on_a_deferred_base_is_held(run_state):
+    items = {
+        "a": item(status="deferred", step="L7", pr=12),
+        "b": item(depends_on=["a"], stacked_on="a"),
+    }
+
+    assert tick(run_state, items) == []
+
+
+@pytest.mark.parametrize("trigger", WAIT_TRIGGERS)
+def test_a_wait_on_a_deferred_item_is_silent(run_state, trigger):
+    items = {"a": item(status="deferred")}
+    waits = {"w1": {"item": "a", "trigger": trigger}}
+
+    assert tick(run_state, items, waits=waits) == []
+
+
+@pytest.mark.parametrize("step", ["W5", "W12", "L7"])
+def test_a_landed_item_runs_nothing_but_its_post_landing_steps(run_state, step):
+    assert tick(run_state, {"a": item(status="landed", step=step)}) == []
+
+
+@pytest.mark.parametrize("step", ["W5", "L7"])
+def test_an_item_on_hold_is_neither_dispatched_nor_watched(run_state, step):
+    lines = tick(run_state, {"a": item(step=step, on_hold="deferral")})
+
+    assert not [
+        line for line in lines if line.startswith(("dispatch", "watch"))
+    ]
+
+
+def test_each_item_on_hold_is_reported_even_without_budget(run_state):
+    items = {
+        "a": item(status="running", order=1),
+        "b": item(order=3, on_hold="unstacking"),
+        "c": item(status="running", order=2, on_hold="deferral"),
+    }
+
+    assert tick(run_state, items) == ["held c deferral", "held b unstacking"]
+
+
+def test_items_on_hold_are_reported_after_the_dispatches(run_state):
+    items = {"a": item(order=1, on_hold="deferral"), "b": item(order=2)}
+
+    assert tick(run_state, items) == ["dispatch b W5", "held a deferral"]
+
+
 def test_a_wait_whose_date_has_passed_is_due(run_state):
     waits = {"w1": {"trigger": {"at": AT}}}
 

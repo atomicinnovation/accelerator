@@ -1476,3 +1476,96 @@ merge.
 - Draft promotion and its refusals: `skills/work/sync-work-items/SKILL.md:749-783`
 - Related items: PP-1087 (`L3`), PP-1093 (sync-record merge helper), PP-1098
   (skill script gate), PP-1102 (first version), PP-1103 (the trial)
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Keep "settled" and "closed for this run" as two definitions
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: add `deferred` to the settled statuses
+- **Why**: a settled item releases its dependents, and a deferred one must
+  not, though both close the item for the run.
+- **Cost**: a caller has to choose the right one of two similar names.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_closed_for_this_run(`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if is_settled(items[dependency]):`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_deferred_item_does_not_release_its_dependants`
+
+### D2: A dependent of a deferred item may still be prepared
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold every step of a dependent of a deferred item
+- **Why**: preparation never waits for dependencies, and a prepared item is
+  useful to the future run that takes the deferred one.
+- **Cost**: preparation may be spent on an item that this run cannot finish.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if _is_preparation_step(item["next"]):`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependant_of_a_deferred_item_may_still_be_prepared`
+
+### D3: A landed item runs only its post-landing steps
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: dispatch whatever `next` names, as before
+- **Why**: after an interruption a landed item could be sent back to a step
+  before its merge.
+- **Cost**: a landed item whose `next` was not advanced waits until recovery
+  repairs it, so `next` must be set before the status.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `item["status"] == "landed" and item["next"] in POST_LANDING_STEPS`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_landed_item_runs_nothing_but_its_post_landing_steps`
+
+### D4: Hold an item by a field beside its status
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a `held` run item status
+- **Why**: a step that returns while the item is held sets its status, which
+  would end a hold kept there.
+- **Cost**: the coordinator must unset the field, or the item never moves;
+  the `held` line at every tick is the reminder.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if item.get("on_hold"):`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `f"held {item_id} {items[item_id]['on_hold']}"`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_on_hold_is_neither_dispatched_nor_watched`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_each_item_on_hold_is_reported_even_without_budget`
+
+### D5: Silence a deferred item's wait and keep it in the register
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: remove the wait when the item is deferred
+- **Why**: the wait says what the item was left waiting for.
+- **Cost**: the register of a finished run may still hold waits.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if _waits_on_a_deferred_item(wait, items):`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_wait_on_a_deferred_item_is_silent`
+
+### D6: Each step moves a stacked item off a merged base itself
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: update every stacked item when its base merges
+- **Why**: that update ends with the item `ready` at `L7`, which would revive
+  a deferred item and send one still being implemented to its watch.
+- **Cost**: the rule stands in three documents, and no test can check it.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — `when its `stacked_on` names a merged base, dispatch`
+  - `.claude/skills/advance-work-item/SKILL.md` — `When the item's `stacked_on` names a merged base (read that item's record`
+  - `.claude/skills/land-pr/SKILL.md` — `First, when the item's `stacked_on` names a merged base (read both records`
+
+### D7: Never rebase an item that has itself merged
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: apply the stacking rule before `W13` and `W14` too, as the
+  plan's wording would
+- **Why**: a run from before this change never unset `stacked_on`, so a merged
+  item could still name its merged base, and its branch would be rebased and
+  pushed after its merge.
+- **Cost**: such a record keeps a `stacked_on` that no longer means anything.
+- **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `unless the item itself has merged (`W13`, `W14`):`
