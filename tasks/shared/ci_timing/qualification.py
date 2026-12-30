@@ -129,6 +129,10 @@ def _reasons(
             and (cpu_reason := macos_cpu_reason(job)) is not None
         ):
             yield cpu_reason
+        if job.ran_in_a_mac_vm:
+            yield NonQualifyingReason(
+                kind=NonQualifyingKind.JOB_RAN_IN_A_MAC_VM, job=job.name
+            )
     if required is None:
         yield NonQualifyingReason(
             kind=NonQualifyingKind.NO_REQUIRED_CHECKS_GATE, job=None

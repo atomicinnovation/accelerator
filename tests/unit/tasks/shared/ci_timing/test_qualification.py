@@ -37,6 +37,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     FixtureRun,
     api_job,
     checkout_log,
+    mac_vm_job_record,
 )
 
 NOT_RUN = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
@@ -929,3 +930,42 @@ class TestTheMacosCpuReason:
     )
     def test_it_judges_any_job_it_is_given(self, job, reason):
         assert macos_cpu_reason(job) == reason
+
+
+class TestARunWithAMacVmJob:
+    MAC_VM = "Run unit tests (Mac VM)"
+    GREEN = WholeRun(Reported(value=JobConclusion.SUCCESS))
+
+    @pytest.mark.parametrize(
+        "judgement", [GREEN, MergeTarget(frozenset({UNIT}))]
+    )
+    def test_it_does_not_qualify_naming_the_job(self, judgement):
+        jobs = [*_green_run(), mac_vm_job_record(self.MAC_VM)]
+
+        assert _reasons(qualify(jobs, REQUIRED, judgement=judgement)) == (
+            _reason(NonQualifyingKind.JOB_RAN_IN_A_MAC_VM, self.MAC_VM),
+        )
+
+    @pytest.mark.parametrize("cpus", [None, 3, 4])
+    def test_the_label_decides_whatever_the_cpu_count(self, cpus):
+        jobs = [*_green_run(), mac_vm_job_record(self.MAC_VM, cpus=cpus)]
+
+        assert _reasons(qualify(jobs, REQUIRED, judgement=self.GREEN)) == (
+            _reason(NonQualifyingKind.JOB_RAN_IN_A_MAC_VM, self.MAC_VM),
+        )
+
+    def test_a_skipped_one_does_not_count(self):
+        skipped = mac_vm_job_record(
+            self.MAC_VM, conclusion=JobConclusion.SKIPPED
+        )
+
+        assert qualify(
+            [*_green_run(), skipped], REQUIRED, judgement=self.GREEN
+        ).qualifying
+
+    def test_a_job_only_named_like_one_does_not_count(self):
+        assert qualify(
+            [*_green_run(), _macos(self.MAC_VM)],
+            REQUIRED,
+            judgement=self.GREEN,
+        ).qualifying

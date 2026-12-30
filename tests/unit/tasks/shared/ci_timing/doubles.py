@@ -53,6 +53,7 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
 from tasks.shared.ci_timing.run_reference import RunAddress
+from tasks.shared.ci_timing.runner_os import operating_system_of
 from tasks.shared.ci_timing.transport import MediaType
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.paths import REPO_ROOT
@@ -573,6 +574,16 @@ def job_record(
         lanes=Reported(value=tuple(lanes)) if unread is None else unread,
         rust_cache=rust_cache,
         failure=failure,
+    )
+
+
+MAC_VM_LABEL = "accelerator-mac-vm-51554964779-unit"
+
+
+def mac_vm_job_record(name: str, **detail) -> JobRecord:
+    """A job's record as `job_record` gives it, but run in a Mac VM."""
+    return job_record(name, labels=[MAC_VM_LABEL], **detail).model_copy(
+        update={"os": operating_system_of([MAC_VM_LABEL])}
     )
 
 
