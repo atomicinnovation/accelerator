@@ -1410,8 +1410,8 @@ fn a_target_that_the_follow_up_does_not_have_is_not_created(
         1,
         &[
             "E_SECTION_NOT_FOUND: work/0002-later.md has no section \
-             'acceptance-criteria' to move to, and a move creates none",
-            "\n    later\n    parity\n    notes\n",
+             'acceptance-criteria'. Use one of",
+            "\n    later\n    parity\n    notes\nA move creates no section",
         ],
     )?;
     pair.assert_hold(ITEM, &follow_up)?;

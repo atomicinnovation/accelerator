@@ -115,6 +115,15 @@ impl SectionReference {
         longer.0.ends_with(&self.0)
     }
 
+    /// What it is when its parts are the texts of headings. `None` when one of
+    /// them has no name.
+    #[must_use]
+    pub fn in_kebab_case(&self) -> Option<Self> {
+        let names: Option<_> =
+            self.0.iter().map(|heading| name_of(heading)).collect();
+        names.map(Self)
+    }
+
     fn ends(&self) -> impl Iterator<Item = Self> + '_ {
         (0..self.0.len())
             .rev()
@@ -565,6 +574,25 @@ mod tests {
             assert_eq!(
                 read.map(|reference| reference.to_string()),
                 Ok(text.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn a_reference_written_as_its_headings_has_a_kebab_case_form() {
+        for (text, form) in [
+            ("Acceptance Criteria", Some("acceptance-criteria")),
+            ("Release/Before we ship", Some("release/before-we-ship")),
+            ("parity", Some("parity")),
+            ("Release/???", None),
+        ] {
+            let reference = text.parse::<SectionReference>();
+
+            assert_eq!(
+                reference.map(|reference| reference
+                    .in_kebab_case()
+                    .map(|form| form.to_string())),
+                Ok(form.map(str::to_owned))
             );
         }
     }

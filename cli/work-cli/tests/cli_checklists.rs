@@ -194,7 +194,7 @@ fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError
 #[test]
 fn a_section_that_is_not_there_is_met_with_the_references_that_are(
 ) -> Result<(), TestError> {
-    for reference in ["Release", "filters", "", "release/", "null"] {
+    for reference in ["filters", "Filter", "", "release/", "null"] {
         assert_eq!(
             refused(TWO_FILTERS, &["--section", reference])?,
             format!(
@@ -209,12 +209,24 @@ fn a_section_that_is_not_there_is_met_with_the_references_that_are(
 }
 
 #[test]
+fn a_section_given_by_its_heading_is_met_with_its_reference(
+) -> Result<(), TestError> {
+    assert_eq!(
+        refused(TWO_FILTERS, &["--section", "Release/Filter"])?,
+        "Error: E_SECTION_NOT_FOUND: 0001.md has no section \
+         'Release/Filter'. Use 'release/filter', which is how a reference to \
+         that heading is written.\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_document_that_names_no_section_says_that_a_heading_is_missing(
 ) -> Result<(), TestError> {
     assert_eq!(
         refused("- [ ] one\n", &["--section", "release"])?,
         "Error: E_SECTION_NOT_FOUND: 0001.md has no section 'release', and \
-         no heading that names one. Add a heading above the list.\n"
+         no heading that names one. Add a heading with that name.\n"
     );
     Ok(())
 }

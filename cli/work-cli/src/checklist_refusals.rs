@@ -54,11 +54,9 @@ pub fn checklist_refusal(
             work_item: WorkItemRole::FollowUp,
             reference,
             known,
-        } => target_not_found(
-            &reference.to_string(),
-            in_role(&WorkItemRole::FollowUp),
-            &indented(known),
-        ),
+        } => {
+            target_not_found(reference, in_role(&WorkItemRole::FollowUp), known)
+        }
         ChecklistRefusal::SectionAmbiguous {
             work_item,
             reference,
@@ -187,20 +185,24 @@ fn list_again(work_item: &Path) -> String {
     )
 }
 
-fn target_not_found(reference: &str, follow_up: &Path, known: &str) -> Refusal {
-    let follow_up = follow_up.display();
-    let remedy = if known.is_empty() {
-        format!("Add its heading to {follow_up}.")
-    } else {
-        format!(
-            "Add its heading to {follow_up}, or use one of the references \
-             it has:{known}"
-        )
-    };
-    failed(&format!(
-        "E_SECTION_NOT_FOUND: {follow_up} has no section '{reference}' to \
-         move to, and a move creates none. {remedy}"
-    ))
+fn target_not_found(
+    reference: &SectionReference,
+    follow_up: &Path,
+    known: &[SectionReference],
+) -> Refusal {
+    let refusal = section_not_found(&reference.to_string(), follow_up, known);
+    if known.is_empty() {
+        return refusal;
+    }
+    Refusal {
+        message: format!(
+            "{}\nA move creates no section: add a heading to {} only if no \
+             section there is the one meant.",
+            refusal.message,
+            follow_up.display()
+        ),
+        ..refusal
+    }
 }
 
 fn no_items(section: &SectionReference, work_item: &Path) -> Refusal {
@@ -817,17 +819,41 @@ mod tests {
             &missing(WorkItemRole::FollowUp, &["parity", "two/notes"]),
             exit_codes::ERROR,
             "Error: E_SECTION_NOT_FOUND: drafts/later.md has no section \
-             'speed' to move to, and a move creates none. Add its heading to \
-             drafts/later.md, or use one of the references it has:\
-             \n    parity\n    two/notes",
+             'speed'. Use one of the references it has:\
+             \n    parity\n    two/notes\n\
+             A move creates no section: add a heading to drafts/later.md \
+             only if no section there is the one meant.",
         );
         assert_refusal(
             &missing(WorkItemRole::FollowUp, &[]),
             exit_codes::ERROR,
             "Error: E_SECTION_NOT_FOUND: drafts/later.md has no section \
-             'speed' to move to, and a move creates none. Add its heading to \
-             drafts/later.md.",
+             'speed', and no heading that names one. Add a heading with \
+             that name.",
         );
+        for (work_item, path, rest) in [
+            (WorkItemRole::Source, SOURCE, ""),
+            (
+                WorkItemRole::FollowUp,
+                FOLLOW_UP,
+                "\nA move creates no section: add a heading to \
+                 drafts/later.md only if no section there is the one meant.",
+            ),
+        ] {
+            assert_refusal(
+                &ChecklistRefusal::SectionNotFound {
+                    work_item,
+                    reference: reference("Two/Notes"),
+                    known: vec![reference("parity"), reference("two/notes")],
+                },
+                exit_codes::ERROR,
+                &format!(
+                    "Error: E_SECTION_NOT_FOUND: {path} has no section \
+                     'Two/Notes'. Use 'two/notes', which is how a reference \
+                     to that heading is written.{rest}"
+                ),
+            );
+        }
     }
 
     #[test]

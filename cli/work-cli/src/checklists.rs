@@ -106,17 +106,25 @@ pub fn section_not_found(
     item: &Path,
     known: &[SectionReference],
 ) -> Refusal {
-    let item = item.display();
-    if known.is_empty() {
-        return failed(&format!(
-            "E_SECTION_NOT_FOUND: {item} has no section '{reference}', and \
-             no heading that names one. Add a heading above the list."
-        ));
-    }
+    let meant = reference
+        .parse::<SectionReference>()
+        .ok()
+        .and_then(|reference| reference.in_kebab_case())
+        .filter(|reference| known.contains(reference));
+    let remedy = if known.is_empty() {
+        ", and no heading that names one. Add a heading with that name."
+            .to_owned()
+    } else if let Some(meant) = meant {
+        format!(
+            ". Use '{meant}', which is how a reference to that heading is \
+             written."
+        )
+    } else {
+        format!(". Use one of the references it has:{}", indented(known))
+    };
     failed(&format!(
-        "E_SECTION_NOT_FOUND: {item} has no section '{reference}'. Use one \
-         of the references it has:{}",
-        indented(known)
+        "E_SECTION_NOT_FOUND: {} has no section '{reference}'{remedy}",
+        item.display()
     ))
 }
 
