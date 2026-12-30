@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1046", "work-item:PP-1050", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/386"
 pr_number: 386
 tags: ["build-system", "ci", "release-guard", "measurement"]
-revision: "4478f571c2d0a999aa9fca7ee8563c2165049aa0"
+revision: "69e7df3e9903e14e497f26ee1e842cac9c33ec21"
 repository: "accelerator"
-last_updated: "2026-12-30T10:50:43+00:00"
+last_updated: "2026-12-30T10:53:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -57,7 +57,7 @@ These figures show why, against the same 6 runs before:
 
 The samples are small, and the job's time varies widely from run to run. No cause is claimed, and the figures do not show that the fix removed the rise.
 
-**The user's decision.** On 2026-12-30 the user chose option A: record the shortfall, decline the revert and close the item. The user had been told that about 57 s of the rise was not explained. The review of this PR then showed that this figure does not hold. D51 in the plan keeps a line for the user's word on the corrected figures.
+**The user's decision.** On 2026-12-30 the user chose option A: record the shortfall, decline the revert and close the item. The user had been told that about 57 s of the rise was not explained. The review of this PR then showed that this figure does not hold. Told this the same day, and that the unexplained part has no reliable number and can be larger, the user kept the decision.
 
 ## Context
 
