@@ -195,6 +195,10 @@ class Keeper:
         except Exception:  # noqa: BLE001
             return Answer(Word.ENDED, Reason.KEEPER_FAILED)
 
+    def _refuse_after_a_stop(self) -> None:
+        if self._stopping.is_set():
+            raise RefusedError(Reason.KEEPER_STOPPED)
+
     def _delete_what_stayed(self) -> None:
         for vm in tuple(self._stayed):
             if self._is_deleted(vm, tries=1):
@@ -206,8 +210,7 @@ class Keeper:
     def _place(self, vm: str) -> Iterator[None]:
         self._delete_what_stayed()
         with self._places:
-            if self._stopping.is_set():
-                raise RefusedError(Reason.KEEPER_STOPPED)
+            self._refuse_after_a_stop()
             jobs = {name for name in self._taken if name.startswith(JOB)}
             no_job_place = vm.startswith(JOB) and len(jobs) >= MOST_JOB_VMS
             if vm in self._taken or no_job_place:
@@ -258,6 +261,7 @@ class Keeper:
         warning: Reason,
         channel: Channel,
     ) -> Answer:
+        self._refuse_after_a_stop()
         network, watch = watched_network(
             self._host, self.timing, lambda: self._tart.halt(request.vm)
         )

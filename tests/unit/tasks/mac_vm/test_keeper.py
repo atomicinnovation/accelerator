@@ -565,6 +565,19 @@ def test_a_stopped_keeper_starts_no_vm(running, stand_in):
     assert stand_in.starts() == []
 
 
+def test_a_stop_while_the_image_is_read_starts_no_vm(
+    running, stand_in, monkeypatch
+):
+    def stopped_meanwhile(folder):
+        running.keeper.finish([])
+        return sum_of_vm(folder)
+
+    monkeypatch.setattr("tasks.mac_vm.keeper.sum_of_vm", stopped_meanwhile)
+
+    assert _refused(running) == Reason.KEEPER_STOPPED
+    assert stand_in.starts() == []
+
+
 def test_a_new_keeper_ends_and_deletes_the_vm_of_a_killed_one(
     running, layout, mac, stand_in
 ):
