@@ -29,7 +29,7 @@ def test_a_job_vm_starts_with_exactly_these_switches(tart, stand_in):
     stand_in.add("job-1")
 
     with tart.started("job-1", NETWORK):
-        pass
+        tart.wait_until_running("job-1")
 
     [start] = stand_in.starts()
     assert _switch_names(start) == {
