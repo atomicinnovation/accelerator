@@ -17,9 +17,10 @@ from tasks.shared.baseline_coverage.workspace import (
 )
 from tasks.shared.ci_timing.baseline_inventory import CommitSha, TestReference
 from tasks.shared.ci_timing.runner_reports import PLAYWRIGHT_TITLE_SEPARATOR
+from tasks.shared.paths import FRONTEND, REPO_ROOT, SERVER
 
-_FRONTEND: Final = "cli/visualiser/frontend/"
-_VISUALISER_SERVER: Final = "cli/visualiser/server"
+_FRONTEND: Final = f"{FRONTEND.relative_to(REPO_ROOT).as_posix()}/"
+_VISUALISER_SERVER: Final = SERVER.relative_to(REPO_ROOT).as_posix()
 
 
 @dataclass(frozen=True, slots=True)
