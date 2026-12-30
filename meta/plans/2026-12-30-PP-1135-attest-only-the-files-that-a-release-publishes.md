@@ -735,3 +735,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_release_attestation_rules.py::test_a_cut_without_an_attest_step_is_found`
   - `tests/unit/tasks/test_release_attestation_rules.py::test_a_step_of_a_cut_that_ignores_a_refusal_is_found`
+
+### D10: Hold the finalise commands, and attesting itself, to the release jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: hold only the steps between sign and finalise
+- **Why**: a finalise step that does more, runs twice or runs after a refusal
+  could publish what the check did not see. An attest step in another job, or
+  in another workflow, could bring the wildcard back unnoticed.
+- **Cost**: a job that needs to attest something else must first change the
+  rules. So must any step of a release job whose command contains "finalise".
+- **Enforced at**:
+  - `tests/unit/tasks/release_attestation_rules.py` — `FINALISE_COMMANDS = {`
+  - `tests/unit/tasks/release_attestation_rules.py` —
+    `def attesting_elsewhere_findings(`
+- **Pinned by**:
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_a_second_finalise_step_under_another_name_is_found`
+  - `tests/unit/tasks/test_release_attestation_rules.py::test_attesting_in_another_job_is_found`

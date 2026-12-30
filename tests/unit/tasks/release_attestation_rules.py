@@ -6,10 +6,13 @@ from typing import Any
 from tasks.attestation import SUBJECT_CHECKSUMS_OUTPUT
 from tasks.ci_experiment.workflow import Job, Step, Workflow
 from tasks.shared.ci_timing.workflow import PRERELEASE_JOB_KEY, RELEASE_JOB_KEY
+from tasks.shared.release_fidelity import RELEASE_BUILDING_JOB_KEYS
 from tasks.shared.targets import ALIASES
 from tests.unit.tasks.workflow_model import uses_action
 
+RELEASE_WORKFLOW = "main.yml"
 ATTEST_ACTION = "actions/attest-build-provenance"
+ATTEST_ACTIONS = re.compile(r"actions/attest(-|$)", re.IGNORECASE)
 DOWNLOAD_ACTION = "actions/download-artifact"
 UPLOAD_ACTION = "actions/upload-artifact"
 TOKEN_ACTION = "actions/create-github-app-token"
@@ -30,18 +33,26 @@ SIGN_COMMANDS = {
     PRERELEASE_JOB_KEY: ["mise run prerelease:sign"],
     RELEASE_JOB_KEY: ["mise run release:sign", "mise run prerelease:sign"],
 }
+FINALISE_COMMANDS = {
+    PRERELEASE_JOB_KEY: ["mise run prerelease:finalise"],
+    RELEASE_JOB_KEY: [
+        "mise run release:finalise",
+        "mise run prerelease:finalise",
+    ],
+}
 _SIGN = re.compile(r"\bmise run (?:pre)?release:sign\b")
-_FINALISE = re.compile(r"\bmise run (?:pre)?release:finalise\b")
+_FINALISE = re.compile("finalise")
 
 
 def release_attestation_findings(workflow: Workflow) -> list[str]:
-    release_jobs = {
-        job_id: _release_job_findings(workflow.jobs[job_id], sign_commands)
-        for job_id, sign_commands in SIGN_COMMANDS.items()
-    }
     findings = {
-        "main.yml": _defaults_findings(workflow.document),
-        **release_jobs,
+        RELEASE_WORKFLOW: _refused_key_findings(
+            workflow.document, ("defaults",)
+        ),
+        **{
+            job_id: _release_job_findings(workflow.jobs[job_id])
+            for job_id in RELEASE_BUILDING_JOB_KEYS
+        },
         ASSEMBLE_JOB_KEY: _upload_findings(workflow.jobs[ASSEMBLE_JOB_KEY]),
     }
     return [
@@ -51,17 +62,44 @@ def release_attestation_findings(workflow: Workflow) -> list[str]:
     ]
 
 
-def _defaults_findings(definition: Mapping[str, Any]) -> Iterator[str]:
-    if "defaults" in definition:
-        yield "has the key defaults"
+def attesting_elsewhere_findings(
+    workflows: Mapping[str, Workflow],
+) -> list[str]:
+    return [
+        f"{file_name} {job.id}: {finding}"
+        for file_name, workflow in workflows.items()
+        for job in workflow.jobs.values()
+        if file_name != RELEASE_WORKFLOW
+        or job.id not in RELEASE_BUILDING_JOB_KEYS
+        for finding in _attesting_findings(job)
+    ]
 
 
-def _release_job_findings(
-    job: Job, sign_commands: Sequence[str]
+def _attesting_findings(job: Job) -> Iterator[str]:
+    if job.effective_permissions.writes("attestations"):
+        yield "may write attestations"
+    for step in job.steps:
+        if ATTEST_ACTIONS.match(step.action or ""):
+            yield f"{step.name}: attests outside the release jobs"
+
+
+def _refused_key_findings(
+    definition: Mapping[str, Any], refused: Collection[str]
 ) -> Iterator[str]:
-    yield from _defaults_findings(job.definition)
+    for key in refused:
+        if key in definition:
+            yield f"has the key {key}"
+
+
+def _release_job_findings(job: Job) -> Iterator[str]:
+    yield from _refused_key_findings(
+        job.definition, ("defaults", "continue-on-error")
+    )
     yield from _download_findings(job)
-    yield from _sign_findings(job, sign_commands)
+    yield from _command_findings(job, "sign", _SIGN, SIGN_COMMANDS[job.id])
+    yield from _command_findings(
+        job, "finalise", _FINALISE, FINALISE_COMMANDS[job.id]
+    )
     for cut in _cuts_of(job):
         yield from _cut_findings(cut)
     for before, step in pairwise(job.steps):
@@ -106,11 +144,15 @@ def _runtime_findings(steps: Sequence[Step], verb: str) -> Iterator[str]:
         yield f"no step {verb} {artifact}"
 
 
-def _sign_findings(job: Job, commands: Sequence[str]) -> Iterator[str]:
-    signs = [step for step in job.steps if _SIGN.search(step.run_text)]
-    if [sign.run_text for sign in signs] != commands:
-        found = ", ".join(f"{sign.name} ({sign.run_text})" for sign in signs)
-        yield f"the sign steps are {found or 'none'}, not {', '.join(commands)}"
+def _command_findings(
+    job: Job, role: str, pattern: re.Pattern[str], commands: Sequence[str]
+) -> Iterator[str]:
+    steps = [step for step in job.steps if pattern.search(step.run_text)]
+    if [step.run_text for step in steps] != commands:
+        found = ", ".join(f"{step.name} ({step.run_text})" for step in steps)
+        yield (
+            f"the {role} steps are {found or 'none'}, not {', '.join(commands)}"
+        )
 
 
 def _cuts_of(job: Job) -> Iterator[Sequence[Step]]:
@@ -147,9 +189,10 @@ def _cut_findings(cut: Sequence[Step]) -> Iterator[str]:
         )
         return
     for step in (sign, *attested, finalise):
-        for key in KEYS_THAT_IGNORE_A_REFUSAL:
-            if key in step.definition:
-                yield f"{step.name}: has the key {key}"
+        for finding in _refused_key_findings(
+            step.definition, KEYS_THAT_IGNORE_A_REFUSAL
+        ):
+            yield f"{step.name}: {finding}"
 
 
 def _attest_findings(attest: Step, before: Step) -> Iterator[str]:

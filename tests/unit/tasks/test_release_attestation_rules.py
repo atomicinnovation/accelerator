@@ -5,9 +5,14 @@ import pytest
 
 from tasks.ci_experiment.workflow import Workflow
 from tests.unit.tasks.release_attestation_rules import (
+    attesting_elsewhere_findings,
     release_attestation_findings,
 )
-from tests.unit.tasks.workflow_copies import repository_workflows
+from tests.unit.tasks.workflow_copies import (
+    Workflows,
+    job_in,
+    repository_workflows,
+)
 
 CHECK_COMMAND = "mise run attestation:check-published-files"
 
@@ -58,9 +63,21 @@ each_cut = pytest.mark.parametrize(
 )
 
 
+another_job = pytest.mark.parametrize(
+    ("file_name", "job_id"),
+    [("main.yml", "build-docs"), ("runtime-pin-guard.yml", "guard-pins")],
+    ids=["same-workflow", "another-workflow"],
+)
+
+
 @pytest.fixture
-def main() -> Workflow:
-    return repository_workflows()["main.yml"]
+def workflows() -> Workflows:
+    return repository_workflows()
+
+
+@pytest.fixture
+def main(workflows: Workflows) -> Workflow:
+    return workflows["main.yml"]
 
 
 def _steps(main: Workflow, job_id: str) -> list[dict[str, Any]]:
@@ -318,9 +335,60 @@ def test_a_second_attest_step_in_a_cut_is_found(main, cut):
 def test_a_cut_without_a_finalise_step_is_found(main, cut):
     _remove(main, cut.job_id, cut.finalise)
 
-    assert release_attestation_findings(main) == [
+    findings = release_attestation_findings(main)
+
+    assert len(findings) == 2
+    assert findings[0].startswith(f"{cut.job_id}: the finalise steps are ")
+    assert findings[1] == (
         f"{cut.job_id}: {cut.sign}: no finalise step follows it"
+    )
+
+
+@each_cut
+def test_a_finalise_step_that_runs_another_command_first_is_found(main, cut):
+    finalise = _step(main, cut.job_id, cut.finalise)
+    finalise["run"] = f"touch dist/release/manifest.json\n{finalise['run']}"
+
+    findings = release_attestation_findings(main)
+
+    assert len(findings) == 1
+    assert findings[0].startswith(f"{cut.job_id}: the finalise steps are ")
+    assert f"{cut.finalise} (touch dist/release/manifest.json" in findings[0]
+
+
+def test_swapped_finalise_commands_are_found(main):
+    stable = _step(main, "release", STABLE.finalise)
+    post_stable = _step(main, "release", POST_STABLE.finalise)
+    stable["run"], post_stable["run"] = post_stable["run"], stable["run"]
+
+    assert release_attestation_findings(main) == [
+        "release: the finalise steps are Finalise stable release (mise run "
+        "prerelease:finalise), Finalise post-stable prerelease (mise run "
+        "release:finalise), not mise run release:finalise, mise run "
+        "prerelease:finalise"
     ]
+
+
+@each_cut
+@pytest.mark.parametrize(
+    "command",
+    [
+        "mise run prerelease:finalise",
+        "mise r prerelease:finalise",
+        "invoke prerelease.finalise",
+    ],
+    ids=["mise-run", "mise-r", "invoke"],
+)
+def test_a_second_finalise_step_under_another_name_is_found(main, cut, command):
+    _steps(main, cut.job_id).append(
+        {"name": "Try again", "if": "failure()", "run": command}
+    )
+
+    findings = release_attestation_findings(main)
+
+    assert len(findings) == 1
+    assert findings[0].startswith(f"{cut.job_id}: the finalise steps are ")
+    assert f"Try again ({command})" in findings[0]
 
 
 @each_cut
@@ -420,6 +488,15 @@ def test_defaults_on_a_release_job_are_found(main, job_id):
 
     assert release_attestation_findings(main) == [
         f"{job_id}: has the key defaults"
+    ]
+
+
+@each_release_job
+def test_a_release_job_that_may_fail_unnoticed_is_found(main, job_id):
+    main.document["jobs"][job_id]["continue-on-error"] = True
+
+    assert release_attestation_findings(main) == [
+        f"{job_id}: has the key continue-on-error"
     ]
 
 
@@ -531,3 +608,69 @@ def test_another_upload_beside_the_runtimes_gives_no_finding(main):
     )
 
     assert release_attestation_findings(main) == []
+
+
+@another_job
+@pytest.mark.parametrize(
+    "action",
+    [
+        "actions/attest",
+        "actions/attest-build-provenance",
+        "Actions/Attest-SBOM",
+    ],
+)
+def test_attesting_in_another_job_is_found(
+    workflows, file_name, job_id, action
+):
+    job_in(workflows, file_name, job_id)["steps"].append(
+        {
+            "name": "Attest the site",
+            "uses": f"{action}@{'0' * 40}",
+            "with": {"subject-path": "dist/*"},
+        }
+    )
+
+    assert attesting_elsewhere_findings(workflows) == [
+        f"{file_name} {job_id}: Attest the site: attests outside the release "
+        "jobs"
+    ]
+
+
+@another_job
+@pytest.mark.parametrize(
+    "permissions",
+    [{"attestations": "write", "id-token": "write"}, "write-all"],
+    ids=["attestations", "write-all"],
+)
+def test_permission_to_attest_in_another_job_is_found(
+    workflows, file_name, job_id, permissions
+):
+    job_in(workflows, file_name, job_id)["permissions"] = permissions
+
+    assert attesting_elsewhere_findings(workflows) == [
+        f"{file_name} {job_id}: may write attestations"
+    ]
+
+
+def test_permission_to_attest_for_a_whole_workflow_is_found(workflows):
+    guard = workflows["runtime-pin-guard.yml"].document
+    guard["permissions"] = {"attestations": "write"}
+    for job in guard["jobs"].values():
+        job.pop("permissions", None)
+
+    assert attesting_elsewhere_findings(workflows) == [
+        f"runtime-pin-guard.yml {job_id}: may write attestations"
+        for job_id in guard["jobs"]
+    ]
+
+
+def test_a_release_job_id_in_another_workflow_may_not_attest(workflows):
+    workflows["runtime-pin-guard.yml"].document["jobs"]["release"] = {
+        "runs-on": "ubuntu-latest",
+        "permissions": {"attestations": "write"},
+        "steps": [],
+    }
+
+    assert attesting_elsewhere_findings(workflows) == [
+        "runtime-pin-guard.yml release: may write attestations"
+    ]

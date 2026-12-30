@@ -47,6 +47,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_run_by,
 )
 from tests.unit.tasks.release_attestation_rules import (
+    attesting_elsewhere_findings,
     release_attestation_findings,
 )
 from tests.unit.tasks.release_cache_rules import release_cache_findings
@@ -254,6 +255,10 @@ def test_the_release_jobs_attest_only_what_the_check_hands_over():
     main = repository_workflows()["main.yml"]
 
     assert release_attestation_findings(main) == []
+
+
+def test_only_the_release_jobs_can_attest():
+    assert attesting_elsewhere_findings(repository_workflows()) == []
 
 
 def test_workflow_topology_invariants_hold(wf):
