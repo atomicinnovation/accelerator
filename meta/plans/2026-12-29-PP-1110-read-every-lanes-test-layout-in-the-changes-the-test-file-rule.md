@@ -919,3 +919,17 @@ implementation began:
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_playwright_identity_names_its_spec_under_the_frontend`
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_inventory_identity_in_a_lane_with_a_layout_fits_it`
+
+### D8: Refuse the whole workspace when any of its manifests cannot be read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: skip a member whose manifest is missing or names no
+  package, and look the package up among the rest
+- **Why**: the skipped member may be the package looked up, and the lookup
+  would then say that a correct record names no crate of the workspace.
+- **Cost**: one broken member manifest in a commit's parent tree leaves
+  every crate of that tree unfound.
+- **Enforced at**: `tasks/shared/baseline_coverage/workspace.py` —
+  `except _UnreadableManifestError as error:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_workspace.py::test_an_unreadable_workspace_says_why`

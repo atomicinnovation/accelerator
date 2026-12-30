@@ -25,6 +25,18 @@ class FakeTree:
         return self.files.get(path)
 
 
+def workspace_files(crates: Mapping[str, str]) -> dict[str, str]:
+    """The cli/ workspace's manifests, given each package's member path."""
+    members = ", ".join(f'"{member}"' for member in crates.values())
+    return {
+        "cli/Cargo.toml": f"[workspace]\nmembers = [{members}]\n",
+        **{
+            f"cli/{member}/Cargo.toml": f'[package]\nname = "{package}"\n'
+            for package, member in crates.items()
+        },
+    }
+
+
 @dataclass
 class FakeHistory:
     """A commit graph by each commit's parents, recording what it is asked."""
