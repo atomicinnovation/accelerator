@@ -79,7 +79,7 @@ fn a_client_resolves_through_hickory() {
     let queries = hickory_queries_made_by(|| {
         let client = direct_client(LONG_ENOUGH_TO_ASK);
         let _ = current_thread_runtime().block_on(async {
-            client.get("http://async-lookup.test/").send().await
+            client.get("https://async-lookup.test/").send().await
         });
     });
 
@@ -90,7 +90,7 @@ fn a_client_resolves_through_hickory() {
 fn a_blocking_client_resolves_through_hickory() {
     let queries = hickory_queries_made_by(|| {
         let client = direct_blocking_client(LONG_ENOUGH_TO_ASK);
-        let _ = client.get("http://blocking-lookup.test/").send();
+        let _ = client.get("https://blocking-lookup.test/").send();
     });
 
     assert_asks_about("blocking-lookup.test", &queries);
