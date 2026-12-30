@@ -866,7 +866,7 @@ Questions passed back while planning:
 ### D14: Take PP-1107's raised limits, and leave this plan's own cases as they are
 
 - **Decided in**: the rebase onto `main` once PP-1107 had merged (its D25)
-- **Status**: active
+- **Status**: superseded by D15
 - **Supersedes**: D13. Its first alternative is now moot: PP-1107 itself
   raised `withDaemon`'s start-up wait to 6000 ms and the timeouts of
   `daemon.test.js` to 11300 ms, and the launch-timeout case that failed under
@@ -890,4 +890,42 @@ Questions passed back while planning:
   suites make the burst bigger still. PP-1107's fallback,
   `--test-concurrency=4` on macOS, applies if one of them fails.
 - **Enforced at**: none: no limit changes
+- **Pinned by**: none: a limit that is too short fails only under contention
+
+### D15: Give this plan's own cases the allowance PP-1107's rule asks for
+
+- **Decided in**: the rebase onto `main` once PP-1107 had merged
+- **Status**: active
+- **Supersedes**: D14, whose account of PP-1107's own limits stands. The five
+  cases it left as they were are raised here.
+- **Alternatives**: wait for one of them to fail, as D14 did
+- **Why**: it is the rule the user chose for PP-1107's limits, 1000 ms for a
+  start-up and 5000 ms for contention, and D14 found about 0.2 s of room.
+
+  | Case | Deadline before | Deadline after | Raised with it |
+  |---|---|---|---|
+  | "a finished cold start keeps extending the deadline through its own command" | 7000 | 8000 | launch 7000 to 8000, bound 12000 to 13000 |
+  | the same "through the next command" | 10500 | 11500 | launch 6500 to 7500, bound 11500 to 12500 |
+  | "a cold start that fails keeps extending the deadline once it is answered" | 6000 | 7000 | acquisition budget 7000 to 8000, bound 12000 to 13000 |
+  | "a cold start that never finishes is found behind another daemon's later command", two start-ups | 13000 | 15000 | none |
+  | the declared suite's "a cold start slower than its deadline" | 5000 (timeout 6000) | 6000 (timeout 7000) | launch 6000 to 7000 |
+
+  With every start-up 5300 ms late, all five failed before and pass after.
+- **What the cases still catch**: the wait each case puts past its deadline
+  grew with the deadline, so each still fails when what it checks is broken:
+
+  | Fault put in | Case that fails |
+  |---|---|
+  | a finished cold start stops counting while its own command runs | "through its own command" |
+  | an answered cold start is forgotten | "through the next command", "a cold start that fails" |
+  | only a cold start that succeeded is remembered | "a cold start that fails" |
+  | only the latest wait is read | "found behind another daemon's later command" |
+  | `COLD_START_BOUND_MS` is `0` | "a cold start slower than its deadline" |
+- **Cost**: four of the five cases take 1 s longer.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + commandMs;`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs,`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs;`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `const deadlineMs = coldStartBoundMs + 2 * DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/daemon-test-declaration/slow-cold-starts.js` — `const SLOW_LAUNCH_MS = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + 1000;`
 - **Pinned by**: none: a limit that is too short fails only under contention

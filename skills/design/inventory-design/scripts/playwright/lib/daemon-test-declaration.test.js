@@ -82,7 +82,7 @@ describe('a declared daemon test', { concurrency: true }, () => {
       const slow = reportOf(tap, 'a cold start slower than its deadline');
       assert.match(slow.verdict, /^ok/, tap);
       const launchMs = Number(/^# cold start .*, launch (\d+)ms,/m.exec(slow.report)?.[1]);
-      assert.ok(launchMs >= 6000 - TIMER_GRANULARITY_MS, tap);
+      assert.ok(launchMs >= DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + 1000 - TIMER_GRANULARITY_MS, tap);
 
       const endless = reportOf(tap, 'a cold start that never finishes');
       assert.match(endless.verdict, /^not ok/, tap);

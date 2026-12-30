@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 
 import { ColdStartOutlastedItsBound, DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
-import { CONTENTION_ALLOWANCE_MS, TIMER_GRANULARITY_MS } from './__fixtures__/test-timing.js';
+import {
+  CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
+  TIMER_GRANULARITY_MS,
+} from './__fixtures__/test-timing.js';
 import { killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
@@ -61,10 +65,10 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
 
   test('a finished cold start keeps extending the deadline through its own command', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const commandMs = 2000;
-    const deadlineMs = commandMs + CONTENTION_ALLOWANCE_MS;
+    const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + commandMs;
 
     const answer = await superviseDaemons(
-      supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: BOUND_MS }),
+      supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: deadlineMs + CONTENTION_ALLOWANCE_MS }),
       async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(deadlineMs) });
         return daemon.send(evaluationLasting(commandMs));
@@ -75,13 +79,13 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   });
 
   test('a finished cold start keeps extending the deadline through the next command', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
-    const launchMs = 6500;
+    const launchMs = 7500;
     const longestWaitForACheckMs = CONTENTION_ALLOWANCE_MS;
     const nextCommandMs = longestWaitForACheckMs + 500;
 
     const answer = await superviseDaemons(
       supervisionAgainstTheFakeBrowser({
-        deadlineMs: nextCommandMs + CONTENTION_ALLOWANCE_MS,
+        deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs,
         coldStartBoundMs: launchMs + longestWaitForACheckMs,
       }),
       async daemons => {
@@ -95,14 +99,21 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   });
 
   test('a cold start that fails keeps extending the deadline once it is answered', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
-    const answers = await superviseDaemons(supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }), async daemons => {
-      const daemon = await daemons.startDaemon({
-        FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: '1',
-        ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(SLOWER_THAN_THE_DEADLINE_MS),
-      });
-      const failed = await daemon.send(WARM_UP);
-      return { failed, next: await daemon.send(evaluationLasting(1000)) };
-    });
+    const nextCommandMs = 1000;
+    const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs;
+    const acquisitionMs = deadlineMs + 1000;
+
+    const answers = await superviseDaemons(
+      supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: acquisitionMs + CONTENTION_ALLOWANCE_MS }),
+      async daemons => {
+        const daemon = await daemons.startDaemon({
+          FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: '1',
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(acquisitionMs),
+        });
+        const failed = await daemon.send(WARM_UP);
+        return { failed, next: await daemon.send(evaluationLasting(nextCommandMs)) };
+      }
+    );
 
     assert.equal(answers.failed.error, 'browser-acquisition-timeout', JSON.stringify(answers));
     assert.deepEqual(answers.next, { protocol: 1, result: 'settled' });
@@ -202,7 +213,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   test("a cold start that never finishes is found behind another daemon's later command", { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     const coldStartBoundMs = 3000;
-    const deadlineMs = coldStartBoundMs + 2 * CONTENTION_ALLOWANCE_MS;
+    const deadlineMs = coldStartBoundMs + 2 * DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;
     try {
       const { failure, afterMs } = await supervisedRejection(
         supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs }),
