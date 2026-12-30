@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1111-dependency-pinning-conventi
 tags: ["build-system", "dependencies", "uv", "dependabot"]
 revision: "dc313b152ed27010d490289e89e93ec0a7851b7d"
 repository: "accelerator"
-last_updated: "2026-12-30T09:55:13+00:00"
+last_updated: "2026-12-30T10:25:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -681,9 +681,9 @@ the same version again.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter dependabot_config`
-- [ ] `mise run check`
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:tasks --filter dependabot_config`
+- [x] `mise run check`
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
@@ -781,6 +781,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   plan. Automatic merging of in-range `dev` updates moves to PP-1116, which the
   user deferred until some weeks of updates show how much work merging by hand
   is. Until then a person merges every update.
+- 2026-12-30 (UTC): the coordinator settled Q13 with option (b): the
+  conformance test stays as built, so an exact pin must name an existing check.
+  The first pin that rests on a security review alone changes the test.
 
 ### D1: Turn frozen mode off for the drift check alone
 
