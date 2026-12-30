@@ -336,13 +336,13 @@ and the `build-system:check` description in `mise.toml`
 
 #### Automated Verification:
 
-- [ ] `mise run check`
-- [ ] The heading the pointers name exists:
+- [x] `mise run check`
+- [x] The heading the pointers name exists:
   `grep -n "^### Python build-dependency pins" tasks/README.md`
 
 #### Manual Verification:
 
-- [ ] A reader can answer "how do I declare a new build dependency?" from the
+- [x] A reader can answer "how do I declare a new build dependency?" from the
   section alone.
 
 ---
