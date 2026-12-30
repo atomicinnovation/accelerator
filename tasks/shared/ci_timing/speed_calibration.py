@@ -4,7 +4,7 @@ from enum import StrEnum, unique
 from fractions import Fraction
 from itertools import pairwise
 from math import ceil
-from typing import Final
+from typing import Final, override
 
 from tasks.shared.ci_log_contract import PINNED_CHECKSUM, ProbePart
 from tasks.shared.ci_timing.calibration_file import (
@@ -50,14 +50,14 @@ _MACOS = frozenset({OperatingSystem.MACOS, OperatingSystem.MACOS_INTEL})
 ONE_GROUP_CLASSIFYING_PART: Final = ProbePart.ALL_CORE
 
 
-@unique
-class GroupingFigureMissing(StrEnum):
-    NO_GROUPING_FIGURE = (
-        f"the job reports no Finished in figure for {SPEED_GROUPING_TASK}"
-    )
+@dataclass(frozen=True, slots=True)
+class GroupingFigureMissing:
+    grouping_task: str
 
+    @override
+    def __str__(self) -> str:
+        return f"the job reports no Finished in figure for {self.grouping_task}"
 
-NO_GROUPING_FIGURE: Final = GroupingFigureMissing.NO_GROUPING_FIGURE
 
 type UnusableReason = (
     NotReportedReason | ProbeDidNotMeasure | GroupingFigureMissing
@@ -209,7 +209,7 @@ def _considered(
         case Reported():
             pass
     if grouping is None:
-        reasons.append(NO_GROUPING_FIGURE)
+        reasons.append(GroupingFigureMissing(grouping_task))
     return UnusableRepetition(run, job.name, repetition, arm, tuple(reasons))
 
 

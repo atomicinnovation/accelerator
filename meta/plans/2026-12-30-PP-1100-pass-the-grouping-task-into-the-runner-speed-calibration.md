@@ -672,3 +672,17 @@ append-only; a changed decision is a new entry that supersedes the old.
     `calibration_repetitions(records, stratum, SPEED_GROUPING_TASK),`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTheGroupingTask::test_the_groups_follow_the_chosen_tasks_figures`
+
+### D2: Make the missing-figure reason a value that holds its task
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep an enum member and add the task's name when the
+  report is printed
+- **Why**: the reason is then complete wherever it is read, and takes the
+  shape `ProbeDidNotMeasure` already has among the unusable reasons.
+- **Cost**: the reasons are compared as values, not by enum identity.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` —
+  `class GroupingFigureMissing:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_the_reason_names_the_chosen_grouping_task`

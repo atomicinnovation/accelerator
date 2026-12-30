@@ -20,10 +20,10 @@ from tasks.shared.ci_timing.record import (
     RustCache,
 )
 from tasks.shared.ci_timing.speed_calibration import (
-    NO_GROUPING_FIGURE,
     SPEED_GROUPING_TASK,
     Coldness,
     Fails,
+    GroupingFigureMissing,
     Holds,
     Interleaved,
     OneGroupObserved,
@@ -235,7 +235,17 @@ class TestCalibrationRepetitions:
         ).considered
 
         assert isinstance(unusable, UnusableRepetition)
-        assert unusable.reasons == (NO_GROUPING_FIGURE,)
+        assert unusable.reasons == (GroupingFigureMissing(SPEED_GROUPING_TASK),)
+
+    def test_the_reason_names_the_chosen_grouping_task(self):
+        [unusable] = _repetitions(
+            [repetition_job(1)], grouping_task=STAND_IN_TASK
+        ).considered
+
+        assert isinstance(unusable, UnusableRepetition)
+        assert [str(reason) for reason in unusable.reasons] == [
+            "the job reports no Finished in figure for build:stand-in"
+        ]
 
     def test_an_unusable_repetition_lists_every_reason(self):
         [unusable] = _repetitions(
@@ -244,7 +254,7 @@ class TestCalibrationRepetitions:
 
         assert unusable.reasons == (
             NotReportedReason.NO_RUNNER_SPEED_LINE,
-            NO_GROUPING_FIGURE,
+            GroupingFigureMissing(SPEED_GROUPING_TASK),
         )
 
     def test_a_usable_repetition_holds_its_figures_exactly(self):
