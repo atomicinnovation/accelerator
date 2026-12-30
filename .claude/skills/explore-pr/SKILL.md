@@ -89,8 +89,9 @@ quick, standard or deep". Then stop: no `gh` command, workspace or subagent.
 
 A valid value is the agreed depth for the whole run, unless the workspace
 already records a valid one ("Re-running"). It wins over any depth other words
-imply or you would recommend, and its numbers hold whatever the change's size.
-Do not ask about it or to confirm it. The rest is the pull request and focus.
+imply or you would recommend. Its passes, chapters and views apply whatever the
+change's size. Do not ask for a depth, or for this one to be confirmed. The rest
+is the pull request and focus.
 
 ## Initial response
 
@@ -127,9 +128,8 @@ Do this yourself; it is cheap and shapes everything after it.
   production code, tests, records and docs, and build and generated files,
   and note how much of the production code is inline tests.
 - **Prior reviews**: the newest `{pr reviews directory}/{number}-review-*.md`.
-  If none exists, offer to run review-pr first: the findings view re-checks
-  an independent review and is stronger for one. Proceed without it if the
-  user prefers.
+  If none exists, offer to run review-pr first: the findings view re-checks an
+  independent review. Proceed without it if the user prefers.
 - **Context**: the work item, plan, research and ADRs the description or
   branch name points to (`{work directory}`, `{plans directory}`). A plan's
   accepted risks, criterion map and `## Decision Log` feed the overview,
@@ -155,8 +155,8 @@ Do this yourself; it is cheap and shapes everything after it.
   overview's figure and each brief's.
 
 Tell the user what you found, briefly: the design of the change in two
-sentences, scale by layer, CI state, whether a prior review exists,
-anything that already looks merge-relevant, and the depth, given or recommended.
+sentences, scale by layer, CI state, any prior review, anything merge-relevant,
+any agreed depth, and the one you recommend unless it is the same.
 
 ### 3. Agree the shape with the user
 
@@ -338,26 +338,26 @@ you to answer their questions, follow `{skill dir}/reference/asking.md`.
 ## Re-running
 
 Never delete or replace an existing workspace: it lets verdicts survive a
-moved head. A filled-in deck can always be updated after a fix pass: if the
-head moved, follow `{skill dir}/reference/re-running.md`, which ends by
-re-checking what the reviewer raised. Otherwise do only what is asked.
+moved head. If the head moved, follow `{skill dir}/reference/re-running.md`,
+which also re-checks what the reviewer raised. Otherwise do only what is asked.
 
-When `--depth` is given, a depth of quick, standard or deep already in the
-workspace's `explore.json` stands and is the agreed depth. If it differs, name
-both and say the recorded one stands before going on. With none of the three
-recorded, use the given depth and record it.
+A depth of quick, standard or deep already in the workspace's `explore.json`
+stands and is the agreed depth: changing it would put the reviewer's verdicts at
+risk. If the arguments give another, by `--depth` or in words, name both before
+going on, and say why the recorded one stands and that no re-run changes it.
+With none of the three recorded, use a given depth and record it; if the page
+already has chapters, say they may not have been read at it.
 
 ## Report
 
-- Where the page is (link, file or both) and its figures and interactive views.
+- Where the page is (link, file or both), its depth, the one asked for if a
+  recorded one stood instead, and its figures and interactive views.
 - The design in two sentences and its assessment: any questionable or unsound
   decision, and any architectural principle the change strains or breaks.
 - The recommendation, and what else to know before opening it: what blocks,
   what should be fixed in the PR, which prior findings were disputed or
   re-raise accepted risks.
-- What was verified and how: build warnings, the smoke check, model tests,
-  your spot-checks.
-- What was not: any view not rendered, any pass that could not verify a
-  claim, any data source that was missing.
+- What was verified and how: build warnings, smoke, model tests, spot-checks.
+- What was not: views not rendered, claims no pass could verify, missing data.
 
 !`accelerator config instructions explore-pr --fail-safe`

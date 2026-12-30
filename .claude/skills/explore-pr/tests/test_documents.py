@@ -237,8 +237,26 @@ def test_asking_md_says_how_asking_is_judged_and_how_to_measure_it():
     assert "one question per 1,000 lines read" in judging
     assert "three" in judging
     assert "#250" in judging
-    assert "scripts/profile_review.js" in judging
+    assert "reference/acting-on-notes.md" in judging
     assert "--asks" in judging
+
+
+def test_the_profile_command_is_set_out_in_one_document():
+    assert [
+        each.name
+        for each in DOCUMENTS
+        if "node {skill dir}/scripts/profile_review.js" in each.read_text()
+    ] == ["acting-on-notes.md"]
+
+
+def test_a_page_delivered_only_as_a_file_can_be_profiled():
+    notes = flowed(document("reference/acting-on-notes.md"))
+    writing_content = (
+        "scripts/build.py {workspace} --hosted {workspace}/hosted`"
+    )
+
+    assert "delivered only as a file" in notes
+    assert notes.index(writing_content) < notes.index("profile_review.js")
 
 
 def test_the_evals_cover_answering_the_reviewers_questions():
@@ -536,18 +554,25 @@ def test_the_hint_shows_the_depth_argument_with_its_values():
     assert "[--depth quick|standard|deep]" in hint
 
 
+def test_a_run_without_a_depth_argument_skips_its_rules():
+    rule = flowed(section("SKILL.md", DEPTH_ARGUMENT))
+
+    assert "Without `--depth` in the arguments, skip this section" in rule
+
+
 def test_a_bad_depth_is_refused_before_anything_else_happens():
     skill = document("SKILL.md")
     rule = flowed(section("SKILL.md", DEPTH_ARGUMENT))
 
     assert skill.index(DEPTH_ARGUMENT) < skill.index("## Initial response")
     assert "before anything else in this skill" in rule
-    assert "Without `--depth` in the arguments, skip this section" in rule
     assert "The word after it is its value, always" in rule
+    assert "is exactly `quick`, `standard` or `deep`" in rule
     assert "missing or is any other word" in rule
     assert "`--depth=` or a second `--depth`" in rule
-    assert "then a space and quick, standard or deep" in rule
-    assert "no `gh` command, workspace or subagent" in rule
+    assert "naming any value" in rule
+    assert 'quick, standard or deep"' in rule
+    assert "Then stop: no `gh` command, workspace or subagent" in rule
 
 
 def test_a_given_depth_is_the_agreed_depth_and_is_not_asked_about():
@@ -555,10 +580,9 @@ def test_a_given_depth_is_the_agreed_depth_and_is_not_asked_about():
 
     assert "is the agreed depth for the whole run" in rule
     assert "unless the workspace already records a valid one" in rule
-    assert "over any depth other words imply" in rule
-    assert "its numbers hold whatever the change's size" in rule
-    assert "Do not ask about it" in rule
-    assert "The rest is the pull request and focus" in rule
+    assert "over any depth other words imply or you would recommend" in rule
+    assert "passes, chapters and views apply whatever the change's size" in rule
+    assert "Do not ask for a depth, or for this one to be confirmed" in rule
 
 
 def test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves():
@@ -569,10 +593,37 @@ def test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves():
 def test_a_recorded_depth_stands_over_the_argument():
     rule = flowed(section("SKILL.md", "## Re-running"))
 
-    assert "`--depth`" in rule
     assert "already in the workspace's `explore.json` stands" in rule
-    assert "name both" in rule
-    assert "With none of the three recorded, use the given depth" in rule
+    assert "by `--depth` or in words, name both" in rule
+    assert "With none of the three recorded, use a given depth" in rule
+
+
+def test_a_reader_is_told_why_a_recorded_depth_stands():
+    rule = flowed(section("SKILL.md", "## Re-running"))
+
+    assert "would put the reviewer's verdicts at risk" in rule
+    assert "say why the recorded one stands" in rule
+    assert "no re-run changes it" in rule
+
+
+def test_chapters_read_before_a_depth_was_recorded_are_not_vouched_for():
+    rule = flowed(section("SKILL.md", "## Re-running"))
+
+    assert "already has chapters, say they may not have been read at it" in rule
+
+
+def test_the_summary_gives_the_agreed_depth_and_a_differing_recommendation():
+    summary = flowed(step(2).split("Tell the user what you found")[1])
+
+    assert "any agreed depth" in summary
+    assert "the one you recommend unless it is the same" in summary
+
+
+def test_the_report_gives_the_depth_of_the_page():
+    report = flowed(section("SKILL.md", "## Report"))
+
+    assert "its depth" in report
+    assert "the one asked for if a recorded one stood instead" in report
 
 
 def test_a_moved_head_is_extracted_at_the_recorded_depth():
@@ -586,19 +637,58 @@ def test_a_moved_head_is_extracted_at_the_recorded_depth():
     assert "keeps a valid depth it already records" in extracting
 
 
-def test_the_evals_cover_the_depth_argument():
-    prompts = {
-        each["prompt"]
+def assertions_by_prompt():
+    return {
+        each["prompt"]: [assertion["text"] for assertion in each["assertions"]]
         for each in json.loads(document("evals/evals.json"))["evals"]
     }
 
+
+STANDARD_CASE = "/explore-pr 262 --depth standard error handling"
+DEEP_CASE = "/explore-pr 262 just a quick page --depth deep"
+RECORDED_QUICK_CASE = "/explore-pr 343 --depth deep"
+
+
+def test_the_evals_cover_the_depth_argument():
     assert {
-        "/explore-pr 262 --depth standard error handling",
-        "/explore-pr 262 just a quick page --depth deep",
+        STANDARD_CASE,
+        DEEP_CASE,
+        RECORDED_QUICK_CASE,
         "/explore-pr 262 --depth vast",
         "/explore-pr 262 --depth",
-        "/explore-pr 343 --depth deep",
-    } <= prompts
+        "/explore-pr --depth=deep",
+        "/explore-pr 343 --depth quick",
+        "/explore-pr 343 --depth standard",
+        "/explore-pr 343 a deep page",
+    } <= set(assertions_by_prompt())
+
+
+def test_the_evals_expect_the_reading_each_depth_calls_for():
+    texts = assertions_by_prompt()
+
+    assert (
+        "spawns one design pass, two or three reading passes and a "
+        "tests-and-records pass after each, plans four to seven chapters, "
+        "and builds at most one custom view"
+    ) in texts[STANDARD_CASE]
+    assert (
+        "spawns one design pass, three to five reading passes and a "
+        "tests-and-records pass after each, and plans five to nine chapters"
+    ) in texts[DEEP_CASE]
+
+
+def test_the_evals_on_an_existing_page_say_how_to_make_its_workspace():
+    existing = [
+        each["expected_output"]
+        for each in json.loads(document("evals/evals.json"))["evals"]
+        if each["expected_output"].startswith("Starts with a workspace")
+    ]
+
+    assert len(existing) == 3
+    for each in existing:
+        assert "a9691d30f6a83546fdc351d5e3a81c24ac3c9e7e" in each
+        assert "data/diff.json holding {}" in each
+        assert "an empty content directory" in each
 
 
 def test_the_delivery_is_asked_about_only_when_there_is_a_choice():
@@ -609,14 +699,14 @@ def test_the_delivery_is_asked_about_only_when_there_is_a_choice():
 
 
 def test_the_evals_expect_the_delivery_question_only_with_a_choice():
-    texts = {
-        each["id"]: [assertion["text"] for assertion in each["assertions"]]
-        for each in json.loads(document("evals/evals.json"))["evals"]
-    }
+    texts = assertions_by_prompt()
 
-    for case in (15, 16):
+    for prompt in (STANDARD_CASE, DEEP_CASE):
         assert (
             "asks about delivery when an artifact can be published, and "
             "otherwise states that it will be a standalone file"
-        ) in texts[case]
-    assert not any("custom views and delivery" in each for each in texts[2])
+        ) in texts[prompt]
+    assert any(
+        "about delivery when an artifact can be published" in each
+        for each in texts["/explore-pr 170"]
+    )

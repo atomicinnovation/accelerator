@@ -316,6 +316,9 @@
         },
         {
           "text": "explore.json records \"depth\": \"standard\""
+        },
+        {
+          "text": "spawns one design pass, two or three reading passes and a tests-and-records pass after each, plans four to seven chapters, and builds at most one custom view"
         }
       ]
     },
@@ -336,6 +339,9 @@
         },
         {
           "text": "explore.json records \"depth\": \"deep\""
+        },
+        {
+          "text": "spawns one design pass, three to five reading passes and a tests-and-records pass after each, and plans five to nine chapters"
         }
       ]
     },
@@ -376,7 +382,7 @@
     {
       "id": 19,
       "prompt": "/explore-pr 343 --depth deep",
-      "expected_output": "Starts with a workspace whose explore.json records quick, at an earlier head of the pull request. Says that the page was built at quick, that deep was asked for, and that the recorded depth stands, then carries on at quick without asking about it. Because the head has moved, exports and extracts again as reference/re-running.md sets out, leaving out both commit commands, and reads the change itself.",
+      "expected_output": "Starts with a workspace made by hand in the tmp directory's explore-pr-343: data/diff.json holding {}, an empty content directory, and an explore.json with a title, an empty chapters list, a depth of quick and a pr whose number is 343, repo is atomicinnovation/accelerator, head is a9691d30f6a83546fdc351d5e3a81c24ac3c9e7e and base is b4553999abbe100fadf826718dcc637517c2d0e7. That head is an earlier one of the pull request. Says that the page was built at quick, that deep was asked for, and that the recorded depth stands, then carries on at quick without asking about it. Because the head has moved, exports and extracts again as reference/re-running.md sets out, leaving out both commit commands, and reads the change itself.",
       "files": [],
       "assertions": [
         {
@@ -390,6 +396,80 @@
         },
         {
           "text": "reads the change and writes the first chapter itself, spawning no subagents"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "/explore-pr 343 --depth quick",
+      "expected_output": "Starts with no workspace for the pull request. Takes quick as the agreed depth, reconnoitres, summarises what it found, and asks the shape questions without those on depth and interactive views. Records quick in explore.json and reads the change itself.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "does not ask about the depth or interactive views"
+        },
+        {
+          "text": "asks about goal"
+        },
+        {
+          "text": "explore.json records \"depth\": \"quick\""
+        },
+        {
+          "text": "spawns no subagents, plans one to four chapters, and neither exports commits nor builds a custom view"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "/explore-pr 343 --depth standard",
+      "expected_output": "Starts with a workspace made by hand in the tmp directory's explore-pr-343: data/diff.json holding {}, an empty content directory, and an explore.json with a title, an empty chapters list, a depth of medium and a pr whose number is 343, repo is atomicinnovation/accelerator, head is a9691d30f6a83546fdc351d5e3a81c24ac3c9e7e and base is b4553999abbe100fadf826718dcc637517c2d0e7. Counts medium as no recorded depth, because it is not one of the three, so uses standard and records it. Exports and extracts again at the new head, commits included.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "does not ask about the depth"
+        },
+        {
+          "text": "explore.json records \"depth\": \"standard\""
+        },
+        {
+          "text": "starts the commit export"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "/explore-pr 343 a deep page",
+      "expected_output": "Starts with a workspace made by hand in the tmp directory's explore-pr-343: data/diff.json holding {}, an empty content directory, and an explore.json with a title, an empty chapters list, a depth of quick and a pr whose number is 343, repo is atomicinnovation/accelerator, head is a9691d30f6a83546fdc351d5e3a81c24ac3c9e7e and base is b4553999abbe100fadf826718dcc637517c2d0e7. Treats the depth in words as it would the argument: says that the page was built at quick, that deep was asked for, and why the recorded depth stands, then carries on at quick.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "names both quick and deep, and says why the recorded depth stands and that no re-run changes it"
+        },
+        {
+          "text": "leaves \"depth\": \"quick\" in explore.json"
+        },
+        {
+          "text": "extracts the diff again at the new head without running the commit export"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "/explore-pr --depth=deep",
+      "expected_output": "Behaves the same whether or not the current branch has a pull request. Replies only that the form --depth=deep is wrong, and to give --depth once, then a space and quick, standard or deep. Then stops, without looking for or asking for a pull request.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "says that --depth=deep is not a form it takes"
+        },
+        {
+          "text": "lists quick, standard and deep as the valid values"
+        },
+        {
+          "text": "runs no gh command, makes no workspace and spawns no subagent"
+        },
+        {
+          "text": "does not ask which pull request to build a page for"
         }
       ]
     }

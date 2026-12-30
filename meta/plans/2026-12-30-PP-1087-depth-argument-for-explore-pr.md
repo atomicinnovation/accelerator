@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
 revision: "d2588a433d83565da3bd683ca848353af0186130"
 repository: "accelerator"
-last_updated: "2026-12-30T03:10:56+00:00"
+last_updated: "2026-12-30T08:25:41+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -59,8 +59,11 @@ unless they start with another directory.
 
 - `/explore-pr <n> --depth <d>` uses `<d>` throughout and never asks about
   depth. A bad value stops the skill before any `gh` command, workspace or
-  subagent. Without `--depth`, nothing changes.
-- On an existing page, a valid recorded depth stands and the skill says so.
+  subagent. Without `--depth`, the choice of depth on a new page does not
+  change. The delivery question changes for every run, as the user decided
+  after the runs (see Results of the runs).
+- On an existing page, a valid recorded depth stands, whether another is asked
+  for by `--depth` or in words, and the skill says so.
 - `land-pr` invokes `/explore-pr <n> --depth <chosen depth>`, and its step
   report gives the deck's depth when a recorded one stood.
 - `SKILL.md` still has at most 363 lines.
@@ -776,6 +779,15 @@ states what it will do. The skill's delivery bullet and the assertions of cases
 bullet. The runs had stated the delivery under the old one, because none could
 publish.
 
+The review of the pull request then led to more changes in the skill's wording:
+a recorded depth stands over words as well as `--depth` (D10), the message about
+it says why, the summary and the report give the page's depth, and a page with
+no recorded depth says that its chapters may not have been read at the new one.
+No run was made with these either. Eval cases 20 to 23, and the assertions on
+passes and chapters in cases 15 and 16, were written down at the same time.
+Cases 20 and 21 follow runs in the table above, except that case 21 gives
+`standard` where the run gave `deep`. Cases 22 and 23 have not been run.
+
 ### How the runs were held
 
 - Every session was told to read only from GitHub, publish nothing and commit
@@ -897,7 +909,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D5: Keep the depth an existing workspace records
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D10
 - **Alternatives**:
   - rebuild the page at the given depth
   - refuse the run
@@ -961,3 +973,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond a clause in the step report.
 - **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `the deck's depth when a recorded one stood`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_document.py::test_the_step_report_gives_the_depth_the_deck_was_built_at`
+
+### D10: Keep the recorded depth however another is asked for
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D5
+- **Alternatives**:
+  - let the recorded depth stand over `--depth` only, as D5 did, and leave a
+    depth given in words undefined on an existing page
+  - rebuild the page at the depth asked for
+- **Why**: a depth in words could otherwise become the agreed depth while
+  `explore.json` kept the old one, so the page would be read at one depth and
+  held to the limits of another. D5's reason, the reviewer's verdicts, does not
+  depend on how the depth was asked for.
+- **Cost**: a page cannot be deepened by running the skill again, in words or
+  by argument.
+- **Enforced at**:
+  - `.claude/skills/explore-pr/SKILL.md` — `stands and is the agreed depth: changing it would`
+  - `.claude/skills/explore-pr/reference/re-running.md` — `keeps a valid depth it already records`
+- **Pinned by**:
+  - `.claude/skills/explore-pr/tests/test_documents.py::test_a_recorded_depth_stands_over_the_argument`
+  - `.claude/skills/explore-pr/tests/test_documents.py::test_a_moved_head_is_extracted_at_the_recorded_depth`
