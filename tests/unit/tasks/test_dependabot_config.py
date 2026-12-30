@@ -2,6 +2,10 @@ import pytest
 import yaml
 
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.python_requirements import (
+    PackageVersion,
+    UnsupportedPackageVersionError,
+)
 
 
 @pytest.fixture(scope="module")
@@ -20,7 +24,18 @@ def _names_one_package_and_its_versions(ignored) -> bool:
         ignored.keys() == {"dependency-name", "versions"}
         and "*" not in ignored["dependency-name"]
         and bool(ignored["versions"])
+        and all(_is_one_version(version) for version in ignored["versions"])
     )
+
+
+def _is_one_version(version) -> bool:
+    if not isinstance(version, str):
+        return False
+    try:
+        PackageVersion.parse(version)
+    except UnsupportedPackageVersionError:
+        return False
+    return True
 
 
 def test_the_configuration_uses_the_current_format(configuration):
@@ -52,6 +67,17 @@ def test_each_pull_request_updates_one_package(uv_updates):
     assert "groups" not in uv_updates
 
 
+def test_no_other_setting_narrows_or_redirects_the_updates(uv_updates):
+    assert uv_updates.keys() - {"ignore"} == {
+        "package-ecosystem",
+        "directory",
+        "schedule",
+        "versioning-strategy",
+        "open-pull-requests-limit",
+        "cooldown",
+    }
+
+
 def test_only_named_versions_of_one_package_are_kept_out(uv_updates):
     assert [
         ignored
@@ -72,6 +98,16 @@ def test_an_ignored_bad_release_is_accepted():
         pytest.param({"dependency-name": "semver"}, id="every-version"),
         pytest.param(
             {"dependency-name": "semver", "versions": []}, id="no-version"
+        ),
+        pytest.param(
+            {"dependency-name": "semver", "versions": [">=0"]}, id="a-range"
+        ),
+        pytest.param(
+            {"dependency-name": "semver", "versions": ["3.1.4", "3.*"]},
+            id="a-wildcard-among-versions",
+        ),
+        pytest.param(
+            {"dependency-name": "semver", "versions": [3.1]}, id="a-number"
         ),
         pytest.param(
             {"dependency-name": "*", "versions": ["3.1.4"]}, id="every-package"
