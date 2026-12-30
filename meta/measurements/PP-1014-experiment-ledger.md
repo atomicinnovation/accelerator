@@ -900,16 +900,16 @@ Notes:
   revert on 2026-12-29. The merge-to-prerelease
   comparison is recorded (2026-12-30, notes below) and has a shortfall
   too: against the 6 like-for-like runs before the merge, median working
-  time rose from 3383 s to 3538.5 s, 155.5 s, over the 42 s limit. About
-  57 s of it is not explained. The user declined its revert on
-  2026-12-30. The 22 s falsifier over the first three prereleases does
-  not fire
+  time rose from 3383 s to 3538.5 s, 155.5 s, over the 42 s limit. How
+  much of it is unexplained is not quantified. The user declined its
+  revert on 2026-12-30. The 22 s falsifier over the first three
+  prereleases does not fire
 - **Status**: complete, with two shortfalls whose reverts the user
   declined. The user's decisions of 2026-12-26, the user's
   final approval of 2026-12-27, the user's approval of PR #358 for merge
   of 2026-12-28 and the user's decisions of 2026-12-29 and 2026-12-30
-  on the post-merge comparisons are recorded in the design note below. The
-  experiment's verdict is recorded; the pull request is Phase 7 of the
+  on the post-merge comparisons are recorded in the design note below.
+  The experiment's verdict is recorded; the pull request is Phase 7 of the
   PP-1022 plan
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
@@ -1383,17 +1383,20 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   rust-cache rule tests and the new tests. PP-1106, "Parse each task
   module once in the rust-cache rule analysis", is the follow-up that
   speeds up both.
+- 2026-12-29 (UTC): the user approved PP-1095's 16 retrospective gate
+  change entries as they are (option A), including the D26 judgement
+  calls: `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
+  re-parametrised cases recorded as removed.
 - 2026-12-30 (UTC): the user decided that the merge-to-prerelease
   comparison is judged by working time, without queue and lock waits
   (option A), and on the like-for-like figure, against the 6 runs after
   PR #335. Its rise of 155.5 s, over the 42 s limit, is a shortfall. A
   revert was proposed and the user declined it, because it would lose a
-  larger saving on every pull request. The user accepted knowingly that
-  about 57 s of the rise is not explained, and that the item then closes.
-- 2026-12-29 (UTC): the user approved PP-1095's 16 retrospective gate
-  change entries as they are (option A), including the D26 judgement
-  calls: `1a9b6e5a68dc`'s queued in-flight case and `8b0b6d6ddd99`'s 4
-  re-parametrised cases recorded as removed.
+  larger saving on every pull request, and decided that the item then
+  closes. The user chose this when told that about 57 s of the rise was
+  not explained. The review of PR #386 then showed that this figure does
+  not hold: the unexplained part is not quantified (the comparison's
+  item below gives the figures).
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on
@@ -1891,6 +1894,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   read 0)`, and none of the 312 is in the release-guard lane or was
   removed or renamed by PR #358 (none was on `main` just before the merge
   and missing just after it). The criterion stays open, waiting on PP-1095.
+  Settled on 2026-12-29 (UTC): `Coverage: holds`, in an item of its own
+  below.
 - Post-merge, the pull-request comparison (2026-12-29, UTC). It was run
   with `mise run measure:compare-ci -- --qualifying-only --os <os>
   --figure 'job:Run integration tests (<os>-latest)'` for each OS, read
@@ -2092,7 +2097,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     job, working time, tool path, from push:
     - `-pre.138`: 51498542558/4, 4329, 1846, 6175, 4672, 9916
     - `-pre.139`: 51522550007/2, 5878, 1594, 7472, 5959, 8554
-    - `-pre.140`: 51679214501/7, 3144, 1235, 4379, 3144, 9855
+    - `-pre.140`: 51679214501/7, 3144, 1235, 4379, 3144, 9855 (read by
+      hand; the tool built no record, see below)
     - `-pre.141`: 51780245475/1, 1602, 1337, 2939, 2939, 3869
     - `-pre.142`: 51994626129/6, 1607, 1524, 3131, 1607, 8501
     - `-pre.143`: 52060325013/1, 2085, 1202, 3287, 3287, 3322
@@ -2127,19 +2133,49 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
       runs, 3041.5 s to 3420 s, 378.5 s);
     - the record's wall time from the attempt's start: about 3791 s to
       5564 s, a rise of about 1773 s, queue and lock wait included.
-  - Where the rise is, against the 6 runs: the "Create prerelease" job
+  - By job, in medians against the 6 runs: the "Create prerelease" job
     itself fell by 88 s (2106 s to 2018 s), and its
     `prerelease:prepare` step, where this change adds its work, by
     131.5 s (1241 s to 1109.5 s). The macOS unit job rose by 154 s
     (1334.5 s to 1488.5 s).
-  - About 97 s of that rise is put down to the shortfall already recorded
-    on 2026-12-29, PR #358's own cost in macOS's `test:unit:tasks` (about
-    67 s and 30 s), whose revert the user had already declined. The 97 s
-    comes from the pull-request comparison and was not measured again in
-    these runs. PP-1106, its follow-up, merged in PR #374, so of the
-    after runs `-pre.152` and `-pre.154` already carry it.
-  - The other roughly 57 s is **not explained**. No cause was looked for
-    and none is claimed. The user accepted this knowingly.
+  - Behind those medians, per run, the `prerelease:prepare` step and the
+    macOS unit job:
+    - before: `-pre.140` 2380, 1235; `-pre.141` 821, 1337; `-pre.142`
+      850, 1524; `-pre.143` 1221, 1202; `-pre.144` 2925, 1332;
+      `-pre.145` 1261, 1352
+    - after: `-pre.146` 1121, 1696; `-pre.147` 1458, 1629; `-pre.148`
+      1193, 1595; `-pre.149` 1040, 1696; `-pre.150` 966, 1089;
+      `-pre.151` 1098, 1382; `-pre.152` 1060, 1335; `-pre.154` 1170,
+      1255
+  - Changes in medians do not add up. A fall of 88 s and a rise of 154 s
+    make 66 s, not the judged 155.5 s, so neither job's change is a part
+    of that figure.
+  - One known cost is in the after side: PR #358's own cost in macOS's
+    `test:unit:tasks`, about 97 s (about 67 s and 30 s), the shortfall
+    recorded on 2026-12-29 whose revert the user had already declined.
+    It comes from the pull-request comparison and was not measured again
+    in these runs. It cannot be taken off the 154 s. PP-1106, its
+    follow-up, merged in PR #374, so `-pre.152` and `-pre.154` already
+    carry the fix. Split by the fix, against the same 6 runs before:
+    - the 6 after runs without it: the macOS unit job's median is 1612 s,
+      a rise of 277.5 s, and working time's is 3706.5 s, a rise of
+      323.5 s;
+    - the 2 after runs with it: 1335 s and 1255 s in the macOS unit job,
+      against 1334.5 s before, and 3145 s and 3269 s of working time,
+      against 3383 s before.
+  - The samples are small: 6 runs, and 2. The macOS unit job ranges from
+    1202 s to 1524 s before and from 1089 s to 1696 s over the 6 runs
+    after, so these figures show why the split fails and measure nothing
+    more. They do not show that PP-1106 removed the rise.
+  - So the unexplained part of the rise is **not quantified**. No cause
+    was looked for and none is claimed. The analysis of 2026-12-29 above
+    names other contributors to macOS's `test:unit:tasks`, such as other
+    pull requests' added tests and `ci_experiment/test_vcs.py`. They are
+    possible here too, and were not measured in these runs.
+  - This item first said that about 57 s was not explained, 154 s less
+    97 s. The user was told that figure before deciding on 2026-12-30.
+    Corrected on 2026-12-30 (UTC), from the review of PR #386. The judged
+    figure and the verdict do not use it.
   - A revert is proposed, as the rule requires. The user declined it on
     2026-12-30, because it would lose a larger saving on every pull
     request.
@@ -2161,7 +2197,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     the release was published by hand with the user's approval.
   - In each of `-pre.149` to `-pre.152` and `-pre.154` the canary scan
     saw the marker on all four triples and both build-stamp checks
-    passed.
+    passed. The same holds for the hand-published `-pre.153`: job
+    163043618458's log shows all of them passing before the job failed in
+    its "Finalise prerelease" step.
   - `measure:compare-ci --figure critical-path` over the 5 before runs it
     had copies of (`-pre.141` to `-pre.145`) and the 8 after prints
     "rejected". It applies the experiment's rule, not the 42 s limit, to
@@ -2222,9 +2260,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   macOS's is recorded in `release-guard-canary-macos-3`
 - **Status**: complete, without a verdict: superseded by
   `release-guard-canary-macos-3`. The design note is in
-  `release-guard-canary-ubuntu`'s Notes, approved by the user on 2026-12-27; the slug is ruled out by a
-  failed repetition, and the user decided on 2026-12-27 to start a new
-  slug (see the notes)
+  `release-guard-canary-ubuntu`'s Notes, approved by the user on
+  2026-12-27; the slug is ruled out by a failed repetition, and the user
+  decided on 2026-12-27 to start a new slug (see the notes)
 
 Notes:
 
@@ -2398,8 +2436,8 @@ Notes:
   about +30 s. The user declined its revert on 2026-12-29. The
   merge-to-prerelease comparison is recorded (2026-12-30) in the same
   notes and has a shortfall too: median working time rose by 155.5 s,
-  over the 42 s limit, about 57 s of it not explained. The user declined
-  its revert on 2026-12-30
+  over the 42 s limit, and how much of it is unexplained is not
+  quantified. The user declined its revert on 2026-12-30
 - **Status**: complete, with two shortfalls whose reverts the user
   declined. The experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions, and so is

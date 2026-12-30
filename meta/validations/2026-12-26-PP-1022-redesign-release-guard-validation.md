@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-26-PP-1022-redesign-release-guard"
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
-last_updated: "2026-12-30T10:07:15+00:00"
+last_updated: "2026-12-30T10:27:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -50,7 +50,6 @@ one line of its file, after D25's and D30's anchors were repointed
 PP-1014
 ✓ `cargo metadata --locked` accepts the lockfile after the canary's entry
 moved to `1.24.0-pre.145`
-
 ✓ `measure:check-coverage`, offline on 2026-12-30 over runs
 52288254054/1, 52295065038/3 and 52339719958/1: `Coverage: holds`
 ✓ On 2026-12-30, on `main` at `5d8825a9` with only `meta/` changed:
@@ -79,25 +78,35 @@ filtered to the ledger, coverage and inventory tests passes (1876). Bare
   revision in four `tasks/ci_experiment/` import lines (D27)
 - The two OSes were measured on different `main` bases (D29)
 - Step 4 of Phase 6 was done by hand, not by `measure:check-coverage`
-
 - The pull-request comparison's before side is the 12-run fresh
   baseline, not the 8 runs before the merge (D44)
-- The merge-to-prerelease comparison is judged against 6 like-for-like
-  runs before the merge, not 8 (D50)
+- The merge-to-prerelease comparison is judged by working time, without
+  queue and lock waits, on the user's decision, where Requirement 5 says
+  elapsed time; and against 6 like-for-like runs before the merge, not 8
+  (D50)
 
 #### Potential Issues:
 
 - Merge to prerelease got slower: against the 6 like-for-like runs,
   median working time rose from 3383 s to 3538.5 s, 155.5 s, over the
-  42 s limit. The "Create prerelease" job fell by 88 s; the macOS unit
-  job rose by about 154 s. About 97 s of that is PR #358's known cost in
-  `test:unit:tasks`. The other roughly 57 s is not explained, which the
-  user accepted knowingly when declining the revert (D51)
+  42 s limit. The "Create prerelease" job's median fell by 88 s and the
+  macOS unit job's rose by 154 s. About 97 s is put down to PR #358's
+  known cost in `test:unit:tasks`, from the pull-request comparison; it
+  was not measured again in these runs and cannot be taken off the 154 s,
+  because 2 of the 8 later runs already carry its fix. How much of the
+  rise is unexplained is not quantified. The user declined the revert on
+  2026-12-30 when told that about 57 s was not explained, a figure the
+  review of PR #386 then showed does not hold (D51)
 - The canary and seam's unit time inside the shipped cross-compiles was
   21.2 s locally, above its 0–15 s share of the release-path prediction;
   the 22 s falsifier on the separately timed work judges the first three
   post-merge prereleases
 - The ubuntu slow class is untested
+- The new release-path checks are shown working only on prereleases. The
+  `release` job calls the same functions, but has not run since the
+  merge, and no open item names these checks for the first stable
+  release. PP-1044 already reads that release's log for its cache fix, so
+  it is the natural place to add them
 
 ### Manual Testing Required:
 
@@ -121,5 +130,8 @@ filtered to the ledger, coverage and inventory tests passes (1876). Bare
 
 ### Recommendations:
 
-- Close the plan and PP-1022: every criterion is met or decided by the
-  user, with the two shortfalls on record
+- Close the plan and PP-1022, with the two shortfalls on record: every
+  PP-1022 criterion is met or decided by the user. Two of the plan's
+  Phase 6 boxes stay unticked on purpose, step 4 and its success
+  criterion, `measure:check-coverage` over the experiment's own runs. The
+  tool counts no experiment run, so the mapping was checked by hand

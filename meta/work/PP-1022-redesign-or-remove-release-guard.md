@@ -670,7 +670,8 @@ arms complete.
       release-path checks passed in prerelease 1, job 161770384775, on
       the macOS runner. The `release` job runs the same checks through
       `release:prepare` on the same runner, and has not run since the
-      merge.
+      merge. No open item checks them in the first stable release's log
+      yet; PP-1044 already reads that log for its cache fix.
 - [x] `measure:check-coverage` (PP-1049) over named post-change
       pull-request and `main` runs reports no baseline reference or
       check lost that the gate change entry does not account for. If
@@ -742,15 +743,24 @@ arms complete.
         median rose from 3383 s to 3538.5 s: 155.5 s, over the 42 s
         limit. This is the figure judged. Against all 8 runs before, two
         of them built with thin LTO, it fell from 3929 s by 390.5 s.
-      - The "Create prerelease" job itself fell by 88 s. The rise is in
-        the macOS unit job, about 154 s. About 97 s of it is the
-        shortfall of 2026-12-29 below, whose revert was already
-        declined; PP-1106, its follow-up, merged in PR #374. The other
-        roughly 57 s is not explained, which the user accepted
-        knowingly.
+      - The "Create prerelease" job's median fell by 88 s, and the macOS
+        unit job's rose by 154 s. Changes in medians do not add up, so
+        neither is a part of the 155.5 s.
+      - How much of the rise is unexplained is not quantified. About
+        97 s is put down to the shortfall of 2026-12-29 below, whose
+        revert was already declined. It comes from the pull-request
+        comparison, was not measured again in these runs, and cannot be
+        taken off the 154 s: PP-1106, its follow-up, merged in PR #374,
+        so `-pre.152` and `-pre.154` already carry the fix. Over the 6
+        after runs without it the macOS unit job rose by 277.5 s, to
+        1612 s, and working time by 323.5 s, to 3706.5 s. The 2 with it
+        took 1335 s and 1255 s in that job, against a median of 1334.5 s
+        before. These samples are small, and no cause is claimed.
       - A revert was proposed. The user declined it on 2026-12-30,
         because it would lose a larger saving on every pull request, and
-        decided that the item closes.
+        decided that the item closes. The user chose this when told that
+        about 57 s of the rise was not explained. The review of PR #386
+        then showed that this figure does not hold.
 
       The first three post-merge prereleases,
       each judged against the 22 s falsifier on the separately timed
