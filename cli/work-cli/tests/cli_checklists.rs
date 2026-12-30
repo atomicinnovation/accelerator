@@ -234,35 +234,31 @@ fn a_document_that_names_no_section_says_that_a_heading_is_missing(
 #[test]
 fn a_reference_that_fits_several_sections_is_refused_with_each_in_full(
 ) -> Result<(), TestError> {
-    for (content, reference, rest) in [
+    for (content, reference, listed) in [
         (
             TWO_FILTERS,
             "filter",
             "\n    search/requirements/filter (line 5)\
-             \n    search/release/filter (line 11)\
-             \nUse one of these references.\n",
+             \n    search/release/filter (line 11)",
         ),
         (
             "---\nid: 1\n---\n# Same\n\n- [ ] a\n\n# Same\n\n- [ ] b\n",
             "same",
-            "\n    same (line 4)\n    same (line 8)\
-             \nNone of these references fits one section only. Rename one of \
-             the headings, or one above it.\n",
+            "\n    same (line 4)\n    same (line 8)",
         ),
         (
             "## Parity\n\n- [ ] a\n\n# Release\n\n## Parity\n\n- [ ] b\n",
             "parity",
-            "\n    parity (line 1)\n    release/parity (line 7)\
-             \nUse one that stands here once and is not the end of another. \
-             To name a section by any of the rest, first rename its \
-             heading.\n",
+            "\n    parity (line 1)\n    release/parity (line 7)",
         ),
     ] {
         assert_eq!(
             refused(content, &["--section", reference])?,
             format!(
                 "Error: E_SECTION_AMBIGUOUS: '{reference}' fits several \
-                 sections of 0001.md:{rest}"
+                 sections of 0001.md:{listed}\nUse one that stands \
+                 here once and is not the end of another. To name a section \
+                 by any of the rest, first rename its heading.\n"
             )
         );
     }

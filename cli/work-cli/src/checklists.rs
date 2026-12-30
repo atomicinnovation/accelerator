@@ -137,10 +137,11 @@ pub fn section_ambiguous(
         format!("{} (line {})", candidate.reference, candidate.line)
     });
     failed(&format!(
-        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n{}",
+        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n\
+         Use one that stands here once and is not the end of another. To name \
+         a section by any of the rest, first rename its heading.",
         item.display(),
-        indented(lines),
-        remedy_for(candidates)
+        indented(lines)
     ))
 }
 
@@ -151,26 +152,6 @@ pub fn indented<Line: ToString>(
         .into_iter()
         .flat_map(|line| ["\n    ".to_owned(), line.to_string()])
         .collect()
-}
-
-fn remedy_for(candidates: &[SectionCandidate]) -> &'static str {
-    let fits_alone = |candidate: &&SectionCandidate| {
-        let fitted = candidates
-            .iter()
-            .filter(|other| candidate.reference.is_end_of(&other.reference));
-        fitted.count() == 1
-    };
-    match candidates.iter().filter(fits_alone).count() {
-        0 => {
-            "None of these references fits one section only. Rename one of \
-             the headings, or one above it."
-        }
-        usable if usable == candidates.len() => "Use one of these references.",
-        _ => {
-            "Use one that stands here once and is not the end of another. To \
-             name a section by any of the rest, first rename its heading."
-        }
-    }
 }
 
 fn as_json(

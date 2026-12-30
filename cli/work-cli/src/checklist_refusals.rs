@@ -881,7 +881,9 @@ mod tests {
                 &format!(
                     "Error: E_SECTION_AMBIGUOUS: 'speed' fits several \
                      sections of {path}:\n    one/speed (line 1)\
-                     \n    two/speed (line 3)\nUse one of these references."
+                     \n    two/speed (line 3)\nUse one that stands here \
+                     once and is not the end of another. To name a section by \
+                     any of the rest, first rename its heading."
                 ),
             );
         }

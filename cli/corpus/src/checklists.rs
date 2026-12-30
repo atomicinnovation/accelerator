@@ -109,12 +109,6 @@ fn stays_in_a_name(character: char) -> bool {
 pub struct SectionReference(Vec<String>);
 
 impl SectionReference {
-    /// Whether every section that `longer` fits, this one fits too.
-    #[must_use]
-    pub fn is_end_of(&self, longer: &Self) -> bool {
-        longer.0.ends_with(&self.0)
-    }
-
     /// What it is when its parts are the texts of headings. `None` when one of
     /// them has no name.
     #[must_use]
@@ -240,7 +234,7 @@ impl Sections {
             .enumerate()
             .filter_map(|(index, section)| {
                 let full = section.full_reference()?;
-                reference.is_end_of(&full).then(|| {
+                full.0.ends_with(&reference.0).then(|| {
                     let candidate = SectionCandidate {
                         reference: full,
                         line: section.line,
