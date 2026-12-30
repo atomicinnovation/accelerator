@@ -569,7 +569,12 @@ def test_a_lane_absent_from_the_table_has_an_unknown_test_layout():
 def test_every_lane_runner_has_a_layout_decision():
     decided = repository_test_layouts(_history_before_later({})).by_lane
 
-    assert sorted(set(LANE_RUNNERS) - set(decided)) == []
+    undecided = sorted(set(LANE_RUNNERS) - set(decided))
+    assert not undecided, (
+        f"lanes with no test layout decision: {undecided}; give each a "
+        f"layout, or NoKnownLayout, in "
+        f"tasks/shared/baseline_coverage/test_layouts.py"
+    )
 
 
 def test_every_layout_decision_is_for_a_lane_runner():
