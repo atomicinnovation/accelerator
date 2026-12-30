@@ -16,7 +16,6 @@ tags: ["skills", "orchestration"]
 last_updated: "2026-12-29T22:17:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
-blocked_by: ["work-item:PP-1115"]
 ---
 # PP-1109: Apply the First Round of User Feedback to the Orchestration Skills
 
