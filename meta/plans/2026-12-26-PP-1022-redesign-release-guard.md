@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-30T10:27:57+00:00"
+last_updated: "2026-12-30T10:53:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -3277,6 +3277,6 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: revert the change; extend the comparison
 - **Why**: a revert would lose a larger saving on every pull request. The "Create prerelease" job, where the change adds its work, fell by 88 s. The macOS unit job's median rose by 154 s. One known cost there, about 97 s, is put down to the shortfall of D46 and D49, whose revert was already declined; it comes from the pull-request comparison and was not measured again in these runs.
 - **Cost**: the 155.5 s rise stays, and how much of it is unexplained is not quantified. The user chose this on 2026-12-30 when told that about 57 s was not explained. The review of PR #386 then showed that this figure does not hold: it took the 97 s off a median over 8 runs, 2 of which already carry PP-1106's fix. Over the 6 runs without the fix the macOS unit job rose by 277.5 s; the 2 with it took 1335 s and 1255 s, against 1334.5 s before. Those samples are too small to put a figure on the rest.
-- **User confirmation**: none recorded yet. A dated line goes here if the user confirms or changes the decision on the corrected figures.
+- **User confirmation**: 2026-12-30: the user kept option A on the corrected figures: PP-1022 closes with the corrected record, a shortfall, revert declined. The user had been told that the 57 s figure was wrong; that the unexplained part has no reliable number and can be larger; that working time over the 6 later runs without PP-1106's fix is 3706.5 s; and that the 2 with it took 3145 s and 3269 s, too few to prove anything.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `So the unexplained part of the rise is **not quantified**`
 - **Pinned by**: none: a ledger record

@@ -760,7 +760,9 @@ arms complete.
         because it would lose a larger saving on every pull request, and
         decided that the item closes. The user chose this when told that
         about 57 s of the rise was not explained. The review of PR #386
-        then showed that this figure does not hold.
+        then showed that this figure does not hold. Told this the same
+        day, and that the unexplained part has no reliable number and can
+        be larger, the user kept the decision (option A).
 
       The first three post-merge prereleases,
       each judged against the 22 s falsifier on the separately timed

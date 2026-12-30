@@ -1396,7 +1396,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   closes. The user chose this when told that about 57 s of the rise was
   not explained. The review of PR #386 then showed that this figure does
   not hold: the unexplained part is not quantified (the comparison's
-  item below gives the figures).
+  item below gives the figures). Told this the same day, and that the
+  unexplained part can be larger, the user kept the decision (option A).
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h` (promoted to PP-1100 on

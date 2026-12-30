@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-26-PP-1022-redesign-release-guard"
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
-last_updated: "2026-12-30T10:27:57+00:00"
+last_updated: "2026-12-30T10:53:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -96,7 +96,8 @@ filtered to the ledger, coverage and inventory tests passes (1876). Bare
   because 2 of the 8 later runs already carry its fix. How much of the
   rise is unexplained is not quantified. The user declined the revert on
   2026-12-30 when told that about 57 s was not explained, a figure the
-  review of PR #386 then showed does not hold (D51)
+  review of PR #386 then showed does not hold. The user confirmed the
+  decision the same day on the corrected figures (D51)
 - The canary and seam's unit time inside the shipped cross-compiles was
   21.2 s locally, above its 0–15 s share of the release-path prediction;
   the 22 s falsifier on the separately timed work judges the first three
