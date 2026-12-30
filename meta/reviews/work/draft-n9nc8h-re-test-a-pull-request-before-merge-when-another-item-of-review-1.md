@@ -9,12 +9,12 @@ status: "complete"
 target: "work-item:draft-n9nc8h"
 work_item_id: "draft-n9nc8h"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 3
+review_pass: 4
 tags: []
-last_updated: "2026-12-30T06:52:34+00:00"
+last_updated: "2026-12-30T06:53:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -314,3 +314,27 @@ Run through the clarity and testability lenses, which held the major findings.
 ### Assessment
 
 Every finding was then addressed in the item. Both lenses are run once more.
+
+## Re-Review (Pass 4) — 2026-12-30T06:53:45+00:00
+
+**Verdict:** COMMENT
+
+Run through the clarity and testability lenses.
+
+### Previously Identified Issues
+
+- 🟡 **Clarity**: "Ends any other way" tells the user not to merge in cases where that is wrong or contradictory — Resolved
+- 🟡 **Testability**: No criterion covers long file lists or says how an incomplete list is recognised — Resolved
+- 🔵 **Clarity, Testability**: The minor findings of pass 3 — Resolved
+
+### New Issues Introduced
+
+- 🔵 **Clarity**: Releasing a paused item; what "land first" means; the turn rule and its exemption; the new outcome has no name; the list of what the user hears; "the next watch" for two watches; "record key" not defined; owners of the follow-up edits
+- 🔵 **Testability**: Skipping the staleness check; a required check with no CI run; the run state lagging behind a merge; added, deleted and renamed files; the repair brief's wording for an incomplete list; criteria that bundle several scenarios
+
+### Assessment
+
+No critical or major finding remains, so the item is ready for planning. The
+minor findings were addressed after this pass, apart from splitting the bundled
+criteria: their scenarios are listed one by one, and the plan can give each its
+own test.

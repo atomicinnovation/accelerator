@@ -88,11 +88,15 @@ once will see more re-tests under every definition.
   - it merged at or after the time the host created the CI run that supplies the
     pull request's required checks, or the earliest such run if there are
     several. A re-run of failed jobs keeps the original run's time, since it
-    tests the same merged code again.
+    tests the same merged code again. For a required check with no CI run behind
+    it, such as an external status, the time is when the host recorded that
+    check;
+  - the host's answer, not the run state, says whether and when it merged.
 - **What the watch reads.** The coordinator gives the watch the run directory
-  and the item's record key when it builds the watch command. The watch reads
-  the run state at the time of the check, so an item that was raised or landed
-  after the watch started is included.
+  and the item's record key (the key of its record in the run state, which
+  PP-1109 defines) when it builds the watch command. The watch reads the run
+  state at the time of the check, so an item that was raised or landed after the
+  watch started is included.
 - **When the staleness check runs.** The watch makes it once everything else
   allows the merge, immediately before it merges or, without `--merge`, before
   it reports the pull request ready. When the base requires no CI check there is
@@ -100,20 +104,22 @@ once will see more re-tests under every definition.
   without taking a turn (below).
 - **What a counted, related merge does.** The watch does not merge. It prints
   one line that names every such pull request, each with its own shared paths,
-  and ends with an outcome of its own, distinct from "behind or in conflict with
-  its base". The coordinator then dispatches `/land-pr update`, which rebases
-  the branch onto the latest base, runs the project's checks and pushes, so CI
-  runs again. The watch then starts again. No new `land-pr` stage is added.
-- **Merges happen one at a time within a run.** A watch takes its turn for the
-  staleness check and the merge, and keeps it until the host shows the pull
-  request merged or refuses the merge. Until then no other watch of the run
-  makes the staleness check or merges. A watch waiting for its turn reads the
-  pull request again when the turn comes. A watch gives up its turn when its
+  and ends with a new outcome, *stale*, distinct from "behind or in conflict
+  with its base". The coordinator then dispatches `/land-pr update`, which
+  rebases the branch onto the latest base, runs the project's checks and pushes,
+  so CI runs again. The watch then starts again. No new `land-pr` stage is
+  added.
+- **Stale-checked merges happen one at a time within a run.** Apart from the
+  exemption above for a base that requires no CI check, a watch takes its turn
+  for the staleness check and the merge, and keeps it until the host shows the
+  pull request merged or refuses the merge. Until then no other watch that needs
+  a turn makes the staleness check or merges. A watch waiting for its turn reads
+  the pull request again when the turn comes. A watch gives up its turn when its
   staleness check ends without a merge attempt, so it never holds the turn
   between polls of an unanswered check. It also gives it up whenever it ends,
-  for any reason: killed, or at its own time limit. The next watch then goes on
-  at once, even if a merge was in flight (see Assumptions). A watch still
-  waiting for its turn at its time limit ends as timed out, as today.
+  for any reason: killed, or at its own time limit. A watch waiting for the turn
+  then goes on at once, even if a merge was in flight (see Assumptions). A watch
+  still waiting for its turn at its time limit ends as timed out, as today.
 - **When the re-test fails,** the pull request is not merged. The watch ends
   with failing checks and `/land-pr repair` follows, as today. The repair brief
   also names the merges that caused the re-test and the shared paths, since a
@@ -121,17 +127,19 @@ once will see more re-tests under every definition.
 - **When the update conflicts,** the `update` stage's rules apply unchanged: it
   resolves what it can with certainty and passes the rest back to the user. This
   pull request does not merge meanwhile; the run's other items carry on.
-- **When yet another related item merges meanwhile,** the next watch finds it by
-  the same check. To bound this, an item gets at most two re-tests from the
-  staleness check. Only those raise the count: the update of a stacked item
-  after its base merged, or of a pull request behind or in conflict with its
-  base, does not. The count is kept in the item's record, so it survives a
-  compaction and a hand-over. When the staleness check would cause a third, the
-  coordinator does not dispatch the update. It asks the user, by the decision
-  protocol, whether to re-test once more, to merge the pull request themselves
-  as it stands, or to pause the item (run item status `paused`) until the user
-  releases it. A re-test the user allows raises the count too, and every later
-  one needs the user's answer again.
+- **When yet another related item merges meanwhile,** this pull request's
+  restarted watch finds it by the same check. To bound this, an item gets at
+  most two re-tests from the staleness check. Only those raise the count: the
+  update of a stacked item after its base merged, or of a pull request behind or
+  in conflict with its base, does not. The count is kept in the item's record,
+  so it survives a compaction and a hand-over. When the staleness check would
+  cause a third, the coordinator does not dispatch the update. It asks the user,
+  by the decision protocol, whether to re-test once more, to merge the pull
+  request themselves as it stands, or to pause the item (run item status
+  `paused`) until the user releases it. A release starts the watch again, and
+  the same question follows if the pull request is still stale. A re-test the
+  user allows raises the count too, and every later one needs the user's answer
+  again.
 - **When the staleness check cannot be made,** because the host cannot be
   reached or the run state cannot be read, the watch does not merge. It says so
   and tries again at its next poll, until it times out as today. The watch reads
@@ -143,21 +151,21 @@ once will see more re-tests under every definition.
   merge. When another item of the run lands, the coordinator starts the watch
   again for each item that waits for the user's merge, except one the user chose
   to merge as it stands. What the user hears depends on how that watch ends:
-  - ready: nothing new;
-  - merged or closed: no request to wait, and the item goes on as after any
-    watch;
+  - ready: no message;
+  - merged or closed: no "do not merge yet" message, and the item goes on as
+    after any watch;
   - at the re-test limit: the question above, which also says that the earlier
     "ready" no longer holds;
-  - any other way: at once, not to merge yet, and a new request to merge when
-    the pull request is ready.
+  - any other way: a "do not merge yet" message at once, and a new request to
+    merge when the pull request is ready.
 - **Documents.** `land-pr` (the watch options, exit statuses and the `update`
   stage's opening list of reasons), section 5 of `orchestrate-work`, the repair
   brief in `briefs.md`, and the glossary describe the staleness check. The
   glossary defines it and "related" for pull requests once, and the others refer
   to it.
-- **Order.** The scripts' behaviour is written test-first. The staleness check
-  and the turns land first and together. The re-test limit and the watches
-  started again for the user's merges follow.
+- **Order.** The scripts' behaviour is written test-first. All of it ships in
+  one pull request, in this order: the staleness check with the turns, the
+  re-test limit, then the watches started again for the user's merges.
 
 ### Out of scope
 
@@ -180,11 +188,11 @@ that says "when it is read" is checked by reading the document in review.
 - [ ] Given a pull request whose required checks passed, when another item's
   pull request merged into the same base after that CI run was created and
   changed one of the same paths, then the watch does not merge, prints a line
-  naming that pull request and the shared path, and ends with the new outcome.
+  naming that pull request and the shared path, and ends with the stale outcome.
 - [ ] Given the changed paths of #371 at commit `a9d6826d9e` and of #374, both
   recorded as items of one run with base `main`, with #371's CI run created at
   2026-12-30T01:08:57Z and #374 merged at 2026-12-30T03:01:36Z, when the watch
-  checks #371, then it ends with the new outcome and names #374 and
+  checks #371, then it ends with the stale outcome and names #374 and
   `tests/unit/tasks/task_source_scan.py`.
 - [ ] Given each of these alone, when the watch checks, then it merges: the
   other pull request merged before the CI run was created; it shares no path; it
@@ -195,24 +203,31 @@ that says "when it is read" is checked by reading the document in review.
   of two runs that both supply required checks, when the paths overlap, then the
   merge counts.
 - [ ] Given a base that requires no CI check, and another watch holding the
-  turn, when the watch is ready, then it merges without waiting for the turn.
+  turn, when the watch is ready, and a related item of the run has merged since,
+  then it merges without waiting for the turn.
 - [ ] Given two counted merges that share different paths with the pull request,
   when the watch checks, then its one line names both, each with its own shared
   paths.
-- [ ] Given a file one pull request renamed and the other changed under its old
-  path, when the watch checks, then they are related.
+- [ ] Given each of these, when the watch checks, then the pull requests are
+  related: one renamed a file and the other changed its old path; one renamed a
+  file to a path the other changed; one deleted a file the other changed; both
+  added the same path.
+- [ ] Given a required check that is an external status with no CI run, when a
+  related item merged after the host recorded that status, then the merge
+  counts.
 - [ ] Given two pull requests of more than 100 changed files each, whose only
   shared path is not among the first 100 of either, when the watch checks, then
   they are related and the line names that path.
 - [ ] Given no ignored prefixes in the watch options, when the only shared path
   is under `meta/`, then the pull requests are related.
 - [ ] Given an item recorded in the run state, and merged, only after the watch
-  started, when the watch checks, then that merge is considered.
+  started, when the watch checks, then that merge counts, even when the run
+  state does not yet show the item as landed.
 - [ ] Given two watches of one run, both with `--merge`, whose related pull
   requests target the same base, are both ready, and had their CI runs created
   before either merged, when the second becomes ready while the first is between
   its staleness check and its merge, then exactly one merges and the other ends
-  with the new outcome.
+  with the stale outcome.
 - [ ] Given a host that accepts a merge but shows the pull request merged only
   at a later read, when a second watch is ready, then it neither checks nor
   merges until the first shows as merged.
@@ -227,9 +242,9 @@ that says "when it is read" is checked by reading the document in review.
   coordinator; and given a watch still waiting for its turn at its time limit,
   then it ends as timed out without merging.
 - [ ] Given a watch without `--merge`, when a counted merge is related, then it
-  ends with the new outcome and does not report the pull request ready; and when
-  none is, then it reports the pull request ready, merges nothing, and leaves
-  the turn free.
+  ends with the stale outcome and does not report the pull request ready; and
+  when none is, then it reports the pull request ready, merges nothing, and
+  leaves the turn free.
 - [ ] Given the host cannot be reached or the run state cannot be read during
   the staleness check, then the watch does not merge, says why, and tries again
   at its next poll; given that lasts until the watch's time limit, then it ends
@@ -237,7 +252,7 @@ that says "when it is read" is checked by reading the document in review.
   host's own count of changed files, then the pull requests count as related and
   the line says the list is incomplete.
 - [ ] Given section 5 of `orchestrate-work/SKILL.md`, when it is read, then the
-  new outcome raises the item's re-test count in its record and dispatches
+  stale outcome raises the item's re-test count in its record and dispatches
   `/land-pr update`, followed by a new watch, and no other update raises the
   count.
 - [ ] Given the same section, when it is read, then at a count of two or more
@@ -255,10 +270,10 @@ that says "when it is read" is checked by reading the document in review.
   is read again, then the count is the same, and an item without one counts as
   zero.
 - [ ] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they
-  are read, then `update` lists the new outcome among its reasons and its
+  are read, then `update` lists the stale outcome among its reasons and its
   conflict rules are unchanged; the repair brief carries the merges and shared
-  paths that caused a re-test; and the watch options and exit statuses include
-  the new ones.
+  paths that caused a re-test, or "file list incomplete" when the watch said so;
+  and the watch options and exit statuses include the new ones.
 - [ ] Given the glossary, when it is read, then it defines the staleness check
   and related pull requests as the Requirements do, and `land-pr` and
   `orchestrate-work` refer to it without defining either again.
@@ -281,12 +296,12 @@ that says "when it is read" is checked by reading the document in review.
 - Blocked by: PP-1109 (first round of user feedback), not yet merged. It changes
   the same parts of `land-pr`, `orchestrate-work` section 5, the glossary, the
   briefs and `run_state.py`. This item also relies on three things in its plan
-  that its own criteria do not state; confirm them in the merged change first:
-  `update` keeps the user's approval when a rebase changes none of the item's
-  own work, a stacked item whose base merged goes to `update` before its watch,
-  and a deferred item's separate pull request is not stored in `items/<key>/pr`.
-  If one is missing, add it here when it is wording only, and ask the user
-  otherwise.
+  that its own criteria do not state; this item's planner confirms them in the
+  merged change first: `update` keeps the user's approval when a rebase changes
+  none of the item's own work, a stacked item whose base merged goes to `update`
+  before its watch, and a deferred item's separate pull request is not stored in
+  `items/<key>/pr`. If one is missing, add it here when it is wording only, and
+  ask the user otherwise.
 - Blocks: PP-1103 (the end-to-end trial), so that the trial runs with this
   check. PP-1103 does not name this item yet. Whoever syncs PP-1103 next adds it
   to its `blocked_by`, its Summary and its preconditions, before the trial is
