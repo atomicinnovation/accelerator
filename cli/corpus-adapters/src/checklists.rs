@@ -267,7 +267,7 @@ impl TopLevelItem {
             text: body[text_start..text_end].to_owned(),
             tick_box: self.tick_box.as_ref().map(|(state, range)| TickBox {
                 state: *state,
-                state_offset: range.start + 1,
+                state_offset: range.end - 2,
             }),
             span,
         }

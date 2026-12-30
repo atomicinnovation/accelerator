@@ -155,7 +155,10 @@ fn every_form_of_box_is_read() -> Result<(), TestError> {
 #[test]
 fn the_state_offset_is_the_byte_between_the_brackets() -> Result<(), TestError>
 {
-    let document = item("- [ ] é\n  1. [ ] nested\n- [x] two\n  * three\n");
+    let document = item(
+        "- [ ] é\n  1. [ ] nested\n- [x] two\n  * three\n-\t\t[ ] tabs\n\
+         -   \t[X] spaces and a tab\n",
+    );
 
     let states: Vec<_> = section_of(&document)?
         .items
@@ -167,7 +170,7 @@ fn the_state_offset_is_the_byte_between_the_brackets() -> Result<(), TestError>
         })
         .collect();
 
-    assert_eq!(states, ["[ ]", "[x]"]);
+    assert_eq!(states, ["[ ]", "[x]", "[ ]", "[X]"]);
     Ok(())
 }
 
