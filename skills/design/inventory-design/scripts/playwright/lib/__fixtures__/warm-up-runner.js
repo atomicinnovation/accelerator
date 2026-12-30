@@ -3,10 +3,14 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { superviseDaemons } from '../../supervised-daemon.js';
-import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, TIMER_GRANULARITY_MS } from './test-timing.js';
+import {
+  BROWSER_THAT_EVALUATES_IN_NODE,
+  CONTENTION_ALLOWANCE_MS,
+  DAEMON_START_UP_MS,
+  TIMER_GRANULARITY_MS,
+} from './test-timing.js';
 
 export const PER_PROCESS_LOAD_MS = 1000;
-const DAEMON_START_UP_MS = 1000;
 export const FOLLOWING_TEST_DEADLINE_MS = PER_PROCESS_LOAD_MS + DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS;
 export const SLOW_FIRST_LAUNCH_MS = FOLLOWING_TEST_DEADLINE_MS + CONTENTION_ALLOWANCE_MS;
 export const WARM_UP_DEADLINE_MS = PER_PROCESS_LOAD_MS + SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS;

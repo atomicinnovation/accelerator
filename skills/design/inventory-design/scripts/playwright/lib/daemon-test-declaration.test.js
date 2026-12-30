@@ -10,6 +10,7 @@ import { DaemonDeadlinePassed } from '../supervised-daemon.js';
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
@@ -62,7 +63,7 @@ describe('a declared daemon test', { concurrency: true }, () => {
       assert.match(hung.verdict, /^not ok/, tap);
       assert.match(hung.report, /waiting on command/, tap);
       assert.doesNotMatch(hung.report, /timed out after/, tap);
-      assert.ok(hung.durationMs >= 3000 - TIMER_GRANULARITY_MS, tap);
+      assert.ok(hung.durationMs >= DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS - TIMER_GRANULARITY_MS, tap);
 
       const cold = reportOf(tap, 'a cold command');
       assert.match(cold.verdict, /^ok/, tap);

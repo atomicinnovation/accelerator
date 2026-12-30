@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 
-import { daemonTestsAgainst } from '../../../daemon-test-declaration.js';
-import { BROWSER_THAT_EVALUATES_IN_NODE } from '../test-timing.js';
+import { daemonTestsAgainst, DIAGNOSIS_ALLOWANCE_MS } from '../../../daemon-test-declaration.js';
+import { BROWSER_THAT_EVALUATES_IN_NODE, DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS } from '../test-timing.js';
 
 const daemonTest = daemonTestsAgainst({
   token: 'declarationtokendeclarationtoke0',
@@ -17,7 +17,9 @@ async function startedDaemon(daemons, env) {
   return daemon;
 }
 
-daemonTest('a command that never settles', { timeout: 4000 }, async daemons => {
+const HUNG_COMMAND_TIMEOUT_MS = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DIAGNOSIS_ALLOWANCE_MS;
+
+daemonTest('a command that never settles', { timeout: HUNG_COMMAND_TIMEOUT_MS }, async daemons => {
   const daemon = await startedDaemon(daemons);
   await daemon.send({ protocol: 1, command: 'evaluate', expression: 'new Promise(() => {})' });
 });

@@ -3,6 +3,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export const TIMER_GRANULARITY_MS = 50;
 export const CONTENTION_ALLOWANCE_MS = 5000;
+export const DAEMON_START_UP_MS = 1000;
+export const DAEMON_FORCED_EXIT_MS = 3000;
+export const DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS = DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS;
 export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = 2000;
 
 export const BROWSER_THAT_EVALUATES_IN_NODE = resolve(

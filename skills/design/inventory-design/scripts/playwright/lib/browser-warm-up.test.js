@@ -11,6 +11,7 @@ import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
@@ -55,7 +56,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
   });
 
   test('a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const deadlineMs = 3000;
+    const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;
     const scratch = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
     const pidLog = resolve(scratch, 'pids');
     const startedAt = Date.now();

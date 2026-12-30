@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
 import {
   CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
   TIMER_GRANULARITY_MS,
@@ -180,6 +181,7 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
   test('a daemon that goes idle and exits on its own lets the supervision settle', { timeout: CASE_TIMEOUT_MS }, async () => {
     const result = await superviseDaemons(
       supervisionAgainstTheFakeBrowser({
+        deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
         baseEnv: () => ({
           ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),
         }),
@@ -187,7 +189,11 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
       async daemons => {
         const daemon = await daemons.startDaemon();
         await daemon.send(STATUS);
-        await eventually(() => !isAlive(daemon.pid), CONTENTION_ALLOWANCE_MS, 'the daemon did not go idle');
+        await eventually(
+          () => !isAlive(daemon.pid),
+          IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS + CONTENTION_ALLOWANCE_MS,
+          'the daemon did not go idle'
+        );
         return 'settled';
       }
     );

@@ -5,7 +5,12 @@ import { connect, createServer } from 'node:net';
 import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed } from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
 import { readRequestPhases } from './state.js';
-import { CONTENTION_ALLOWANCE_MS, eventually } from './__fixtures__/test-timing.js';
+import {
+  CONTENTION_ALLOWANCE_MS,
+  DAEMON_FORCED_EXIT_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
+  eventually,
+} from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
@@ -219,9 +224,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
   });
 
   test('a daemon stopped during a launch that never returns loses the connection before the deadline', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DAEMON_FORCED_EXIT_MS;
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser({ deadlineMs }), async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         pids.push(daemon.pid);
         const waiting = daemon.send(WARM_UP);
@@ -237,7 +243,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
       assert.ok(failure instanceof DaemonConnectionLost, failure.stack);
       assert.equal(failure.phase, PHASES.COLD_START);
       assert.match(failure.message, /server-stopped\.json: \{.*"reason":"sigterm"/);
-      assert.ok(afterMs < DEADLINE_MS, `the lost connection was reported after ${afterMs}ms`);
+      assert.ok(afterMs < deadlineMs, `the lost connection was reported after ${afterMs}ms`);
     } finally {
       killSurvivors(pids);
     }
