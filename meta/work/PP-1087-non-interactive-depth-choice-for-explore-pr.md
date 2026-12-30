@@ -7,11 +7,11 @@ title: "Non-Interactive Depth Choice for explore-pr"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "medium"
 tags: []
-last_updated: "2026-12-28T18:09:17+00:00"
+last_updated: "2026-12-30T02:37:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 relates_to: ["work-item:PP-1092", "work-item:PP-1098", "work-item:PP-1102", "work-item:PP-1103"]
@@ -19,7 +19,7 @@ relates_to: ["work-item:PP-1092", "work-item:PP-1098", "work-item:PP-1102", "wor
 # PP-1087: Non-Interactive Depth Choice for explore-pr
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
