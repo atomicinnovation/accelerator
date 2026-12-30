@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1127"]
 tags: ["ci", "security", "github-actions", "mise", "minisign"]
 revision: "7d033d77"
 repository: "accelerator"
-last_updated: "2026-12-30T14:08:00+00:00"
+last_updated: "2026-12-30T14:22:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -74,11 +74,13 @@ epic's work for the user.
 
 What was tried for this plan ran on scratch copies on 2026-12-30.
 
-- **The rules and tests below have run.** The whole `tasks` unit suite passed
-  over the finished change. The tests around the changed files passed for each
-  phase alone, and for each revert below. ruff, pyrefly and actionlint reported
-  nothing. With rules that find nothing, 65 of the 67 new cases failed. The
-  other two are the settings that row e allows.
+- **The rules and tests below have run.** The whole `tasks` unit suite ran
+  over the finished change: 13,725 passed and one failed. That one called `jj`
+  through a mise shim that the trial shell had not set up, and it passed with the
+  real `jj`. The tests around the changed files passed for each
+  phase alone, and for the first two reverts below. ruff, pyrefly and actionlint
+  reported nothing. With rules that find nothing, 65 of the 67 new cases failed.
+  The other two are the settings that row e allows.
 - **A locked install of `minisign` makes no call to GitHub's API.** It installed
   for macOS on ARM and for both Linux platforms while the API limit was used up.
   So this change adds no new way to hit that limit.
@@ -128,12 +130,13 @@ What was tried for this plan ran on scratch copies on 2026-12-30.
 Work test first. Each breakage case starts from files that must already pass, so
 the order inside commits 2, 5 and 6 is:
 
-1. Write the assertion over the real files. See it fail for the reason that the
-   phase gives.
-2. Change the files, with a rule function that returns no findings. The
-   assertion passes, and nothing guards it yet.
-3. Write the breakage cases. See each one fail because nothing is found.
-4. Add the rule one branch at a time, until every case passes.
+1. Write the assertion over the real files, and the one branch of the rule that
+   today's files break. See it fail with the findings that the phase gives under
+   "Red".
+2. Change the files. The assertion passes.
+3. Write the breakage cases. See each case of an unwritten branch fail because
+   nothing is found.
+4. Add those branches one at a time, until every case passes.
 
 Each commit passes `mise run check` and the unit tests, so the failing states
 are seen but not committed.
@@ -376,8 +379,10 @@ wrong after the change:
 >    another key, stop: do not take a new key from the release you are checking.
 > 3. Write each archive's SHA-256 as `checksum = "sha256:…"` for its two
 >    platforms.
-> 4. Check that the Linux archive still holds the two folders that `bin_path` in
->    `mise.toml` names. No job runs `minisign` on Linux on ARM.
+>
+> At every upgrade of `minisign`, check that the Linux archive still holds the
+> two folders that `bin_path` in `mise.toml` names. No job runs `minisign` on
+> Linux on ARM, so nothing else would find a wrong one there.
 >
 > `test_workflows.py` fails if a `minisign` checksum is missing.
 
@@ -1045,7 +1050,7 @@ The others follow from the test cases and from what the install does.
 | `minisign` | The version or the source in `mise.toml`, or the version and URLs in `mise.lock` | `test_the_lock_holds_a_checksum_of_minisign_for_every_platform` |
 | `minisign` | The four checksums, when `mise lock` wrote the entry | The same test |
 | `minisign` | A checksum of the old version | No test. The install fails with a mismatch, in the pull request for two platforms, and in `smoke-runtime` for the other two. Both Linux platforms share one archive, and so do both macOS ones |
-| `minisign` | `bin_path`, if the archive's folders change | On Linux on x64, `test_signing.py` fails. On Linux on ARM nothing runs `minisign`, so the README asks for a look |
+| `minisign` | `bin_path`, if the archive's folders change | On Linux on x64, `test_signing.py` fails. On Linux on ARM nothing runs `minisign`, so the README asks for a look at every upgrade |
 
 A mise upgrade past 2026.11.14 is blocked until `cosign` leaves the `ubi`
 source. The README says so.
@@ -1115,26 +1120,33 @@ prerelease.
 ### Two rules that come first
 
 1. **A checksum mismatch is never a reason to revert**, for any tool. A revert
-   would take the warning away and let the next release run the program. Compare
-   our value with the one recorded in the pull request and in the research:
+   would take the warning away and let the next release run the program. This
+   rule comes before every row below. Compare our value with the record:
+   - For mise and `minisign`, the record is in the pull request and in the
+     research. For any other tool, it is the tool's entry in `mise.lock` before
+     this change, which does not touch it.
    - Ours differs from the record: it is a copying mistake. Correct it.
    - Ours equals the record: the file on the server has changed, or the download
      was. Leave prereleases stopped and tell the user at once. Do not take a new
      value from the release page, not even if its own list of checksums agrees
      with the download. Whoever can change the file can change the list.
-2. **Look at the run's own commit.** If it does not contain the change, the
-   failure is of the old state. Wait for the next run, and revert nothing.
+2. **Look at the state that the job used.** Before its prepare step, a job uses
+   its run's own commit. If that commit does not contain the change, the failure
+   is of the old state: wait for the next run, and revert nothing. From "Prepare
+   prerelease" or "Prepare stable release" on, a release job uses `main` as it
+   was when the step pulled it. Its failure is then of the new state, even in a
+   run from before the merge.
 
 ### If an install step fails, in `smoke-runtime` or elsewhere
 
 | What the log says | What to do at once |
 | --- | --- |
-| A download failed: a time-out, a 5xx or a rate limit | Tell the user. The next push to `main` tries again, and a maintainer may re-run the job. If it fails twice in the same way for `minisign`, use the row on `minisign` below |
+| A download failed: a time-out, a 5xx or a rate limit | Tell the user. The next push to `main` tries again, and a maintainer may re-run the job. Do not revert: the old source takes `minisign` from the same server |
 | `SHA256 mismatch: expected no-checksum-is-pinned-for-this-runner` | GitHub gives this runner a name that the map does not hold. The log of the runner shows it. Correct the key in both maps and in `RUNNER_OS_AND_ARCH` |
 | Any other mismatch, for mise, `minisign` or another tool | The first rule above |
 | The expression itself is refused | Revert commit 5 |
-| `minisign` cannot be installed, without a mismatch | First download the archive from the URL in `mise.lock` and compare its checksum. If it is right, the `github` source does not work on that platform: revert commits 3 and 2. If it is wrong or cannot be read, treat it as a mismatch |
-| The cause is not clear after one reading | Check the archives of mise and `minisign` in the same way. If they are right, revert the whole pull request. Look for the cause afterwards |
+| `minisign` cannot be unpacked or found, or the file is missing on the server | First download the archive from the URL in `mise.lock` and compare its checksum. If it is right, the `github` source does not work on that platform: revert commits 3 and 2. If it is wrong or cannot be read, use the first rule |
+| The cause is not clear after one reading | Check both downloads. For `minisign`, as in the row above. For mise, unpack the release archive for that platform and compare the program, `mise/bin/mise`, with `PINNED_MISE_SHA256`. If both are right, revert the whole pull request, and look for the cause afterwards |
 
 A correction or a revert is a small pull request of its own. Raise it at once
 and ask the user to merge it. A re-run of the failed job does not pick it up,
@@ -1144,11 +1156,15 @@ because a re-run uses the files of its own commit. The next run on `main` does.
 
 | Where it fails | What to do |
 | --- | --- |
-| At the install step | The table above. If the only fault is that a fresh install does not work, and there is no mismatch, revert commits 7 and 6 |
-| Between the install step and "Sign prerelease", "Prepare prerelease" included | Nothing is published. Compare the log with the last good prerelease. If a mise tool is missing or behaves differently, revert commits 7 and 6. Otherwise it is not this change |
-| At "Sign prerelease", with an error from `minisign` | Nothing is published. If it is not a mismatch, revert commits 3 and 2 |
+| At the install step, and a row of the table above fits | That row |
+| At the install step, and no row fits | If the same install passed in the `smoke-runtime` job on `macos-latest`, and a second run fails in the same way, revert commits 7 and 6. Otherwise use the row for an unclear cause |
+| Between the install step and "Sign prerelease", because a mise tool is missing | Nothing is published. Revert commits 7 and 6 |
+| Between the same steps, because a mise tool behaves differently from the last good prerelease | Nothing is published. **Do not revert.** The fresh tool matched `mise.lock`, and the one before came from a cache that nothing checks. A changed cache would look like this. Tell the user, and compare the two first |
+| Between the same steps, for another reason | Nothing is published. It is not this change |
+| At "Sign prerelease", because `minisign` is not found, not installed or does not start | Nothing is published. Revert commits 3 and 2 |
+| At "Sign prerelease", with an error about the key or a file | Nothing is published. It is not this change. Tell the user |
 | At "Attest binary provenance" | Nothing is published. It is unlikely to be this change |
-| At "Finalise prerelease" | A commit and a tag may be out already. Follow "Recovery procedures" in `RELEASING.md` before anything else |
+| At "Finalise prerelease" | A commit and a tag may be out already. Follow "Recovering a release finalise left unfinished" in `tasks/README.md` before anything else |
 
 ### If the first stable release fails
 
@@ -1158,7 +1174,8 @@ signs twice, and the stable release is public before the second time.
 | Where it fails | What to do |
 | --- | --- |
 | Before "Finalise stable release" | Nothing stable is published. For a failed download, a maintainer re-runs the job. Otherwise merge the correction, and the user approves the new run |
-| At "Finalise stable release" or later | Do not re-run the job. Follow "Recovery procedures" in `RELEASING.md` |
+| At "Finalise stable release" | Follow "Recovering a release finalise left unfinished" in `tasks/README.md`. It says when a re-run is safe |
+| At a later step | **The stable release is public and good. Delete nothing, and do not re-run the job.** The next push to `main` makes the prerelease that is missing, after a correction if one is needed. A maintainer publishes the documentation by hand, as the end of "If a prepare-time check refuses" in `RELEASING.md` says. If "Finalise post-stable prerelease" itself failed, use the section in `tasks/README.md` for the prerelease's tag only |
 
 ### The reverts
 
@@ -1169,8 +1186,8 @@ around them passed.
 | --- | --- | --- |
 | Commits 3 and 2, `minisign` | **The release jobs download an unchecked `minisign` on every run.** Say so to the user in the pull request | In `test_workflows.py`, the reverted test may conflict with its neighbours: delete it and the `minisign_lock_findings` import. In the README's section on the release jobs' caches, "13 of the 15 tools" becomes 12, `minisign` joins `rust` and `cosign`, and its upgrade text goes |
 | Commit 5, mise's checksum | mise unchecked in every job | The same small conflict: delete the test and the `mise_checksum_findings` import. **Keep the `repository_workflows` import**, which commit 6 uses. In the README, remove the paragraph on the check, and `PINNED_MISE_SHA256` from the upgrade list. Keep the table there, because the gate job's test uses it |
-| Commits 7 and 6, the fresh install | Both checksums, and the shared tools cache | Nothing |
-| The whole pull request | The state before | Nothing |
+| Commits 7 and 6, the fresh install | Both checksums. **The release jobs again run tools from the shared cache, `minisign` included, and nothing checks those.** Say so to the user in the pull request | In the README, keep the paragraphs on the check of mise and on upgrades. They still apply |
+| The whole pull request | The state before, with neither checksum and the shared cache. Say so to the user | Nothing |
 
 The first and the last bring back the old `mise.toml` and `mise.lock`, and so
 the old cache key. Its entries are still there if a job used them within the
