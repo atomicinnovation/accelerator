@@ -282,8 +282,8 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
   `/began (launching Chromium|loading playwright-core) \d+ms ago/`, and
   `/server-stopped\.json: none/`; arriving after at least `3000 -
   TIMER_GRANULARITY_MS` and before that deadline less
-  `TIMER_GRANULARITY_MS`, which a first check at the deadline, or a failure at the deadline plus
-  the bound, would miss.
+  `TIMER_GRANULARITY_MS`, which a first check at the deadline, or a failure
+  at the deadline plus the bound, would miss.
 - **A cold start longer than the deadline that never finishes fails at
   the bound, not the deadline.** Bound 12000, `LAUNCH_THAT_NEVER_RETURNS`:
   arrives after at least `BOUND_MS - TIMER_GRANULARITY_MS` and before
@@ -352,16 +352,16 @@ there from `supervised-daemon-phases.test.js`.
 
 #### Automated Verification:
 
-- [ ] The new cases fail before the change and pass after:
+- [x] The new cases fail before the change and pass after:
       `mise run test:unit:design-automation --filter "cold start extends the deadline|daemon deadline"`
-- [ ] The unit lane passes with raised floors:
+- [x] The unit lane passes with raised floors:
       `mise run test:unit:design-automation`
-- [ ] `mise run test:integration:design-automation`
-- [ ] `mise run check`
+- [x] `mise run test:integration:design-automation`
+- [x] `mise run check`
 
 #### Manual Verification:
 
-- [ ] The existing cases in `lib/supervised-daemon.test.js`,
+- [x] The existing cases in `lib/supervised-daemon.test.js`,
       `lib/supervised-daemon-phases.test.js`, `lib/browser-warm-up.test.js`
       and `lib/browser-warm-up-slow-first-launch.test.js` pass with their
       assertions unchanged.
