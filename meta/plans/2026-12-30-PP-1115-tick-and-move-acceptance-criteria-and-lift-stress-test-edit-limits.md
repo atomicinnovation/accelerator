@@ -1977,7 +1977,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D11: Refuse to move a criterion whose text the follow-up already holds
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D48
 - **Alternatives**:
   - leave the follow-up's copy and only take the criterion out of the source
   - add a second copy
@@ -2387,3 +2387,35 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work/src/checklists.rs` —
   `|| SectionName::Unreferenced {`
 - **Pinned by**: `cli/work/src/checklists.rs::an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line`
+
+### D48: Look for a copy of a moved item in the target section only
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D11
+- **Alternatives**:
+  - look in the whole follow-up, as D11 did when it had one section
+  - leave the follow-up's copy and only take the item out of the source
+- **Why**: under a general template, "Tests pass" can stand in two checklists.
+  In the target section the copy can come from an interrupted move or from a
+  person, and only a person can say which.
+- **Cost**: when an interrupted move is repeated into another section, the first
+  copy goes unnoticed. Nothing is lost.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `for held_place in follow_up.places_in(target) {`
+- **Pinned by**:
+  - `cli/work-adapters/tests/checklists.rs::a_text_in_another_section_of_the_follow_up_is_no_copy`
+  - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
+
+### D49: Name the target section of a move, without a default
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the section of the source's reference, when `section` is
+  left out
+- **Why**: a default hides a guess. The skill proposes a section and shows it.
+- **Cost**: a request by hand is one key longer.
+- **Enforced at**: `cli/work/src/checklists.rs` — `pub target: SectionReference,`
+- **Pinned by**:
+  - `cli/work-adapters/tests/checklists.rs::items_of_two_sections_move_into_one_of_another_name`
+  - `cli/work-adapters/tests/checklists.rs::a_target_that_no_reference_names_alone_is_refused`

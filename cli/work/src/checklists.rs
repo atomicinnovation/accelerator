@@ -265,7 +265,9 @@ pub fn move_items(
     refusals.extend(moved_with_same_text(&source, &moves));
     let target = follow_up.find(&request.target);
     match &target {
-        Ok(_) => refusals.extend(already_held(&source, &moves, &follow_up)),
+        Ok(target) => {
+            refusals.extend(already_held(&source, &moves, &follow_up, *target));
+        }
         Err(refusal) => refusals.push(refusal.clone()),
     }
     refuse_first(refusals)?;
@@ -365,11 +367,12 @@ fn already_held(
     source: &EditedDocument,
     moves: &BTreeSet<ItemPlace>,
     follow_up: &EditedDocument,
+    target: usize,
 ) -> Option<ChecklistRefusal> {
     let mut items = Vec::new();
     for &place in moves {
         let to_move = source.item_at(place);
-        for held_place in follow_up.places() {
+        for held_place in follow_up.places_in(target) {
             let held = follow_up.item_at(held_place);
             if held.text == to_move.text {
                 items.push(HeldItem {
@@ -589,13 +592,12 @@ impl EditedDocument {
     }
 
     fn places(&self) -> impl Iterator<Item = ItemPlace> + '_ {
-        self.sections
-            .iter()
-            .enumerate()
-            .flat_map(|(section, held)| {
-                (0..held.items.len())
-                    .map(move |item| ItemPlace { section, item })
-            })
+        (0..self.sections.len()).flat_map(|section| self.places_in(section))
+    }
+
+    fn places_in(&self, section: usize) -> impl Iterator<Item = ItemPlace> {
+        (0..self.sections[section].items.len())
+            .map(move |item| ItemPlace { section, item })
     }
 
     /// The item as it was before any edit.
