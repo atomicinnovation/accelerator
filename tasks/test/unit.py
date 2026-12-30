@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from pathlib import Path
+
 from invoke import Context, Exit, task
 
 from tasks.shared.cargo_command import CargoCommand
@@ -121,11 +124,15 @@ def vcs(context: Context, filter_: str | None = None) -> None:
 # gated itself on an absent runtime looked identical to a passing one. Both
 # floors are asserted, and the executed count comes from the runner's own TAP
 # summary rather than from anything this task counts itself.
-_EXPECTED_DESIGN_AUTOMATION_SUITES = 17
+_EXPECTED_DESIGN_AUTOMATION_SUITES = 21
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
 _EXPECTED_DESIGN_AUTOMATION_CASES = 231
+
+
+def _starting_every_suite_at_once(suites: Sequence[Path]) -> str:
+    return f"--test-concurrency={len(suites)}"
 
 
 @task(help={"filter_": NODE_TEST_UNIT_FILTER_HELP})
@@ -148,7 +155,10 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
     discovered = " ".join(str(path) for path in suites)
     result = context.run(
         command_line(
-            "node --test --test-reporter=tap", selection.node_test(), discovered
+            "node --test --test-reporter=tap",
+            _starting_every_suite_at_once(suites),
+            selection.node_test(),
+            discovered,
         ),
         warn=True,
         pty=False,

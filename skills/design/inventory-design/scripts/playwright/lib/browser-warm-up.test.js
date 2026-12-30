@@ -11,127 +11,29 @@ import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import {
+  atLeast,
+  CASE_TIMEOUT_MS,
+  fakeBrowserRuntime,
+  followingTest,
+  onARunnerThatPaysOnlyItsLoad,
+  onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne,
+  PER_PROCESS_LOAD_MS,
+  SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS,
+  WARM_UP_DEADLINE_MS,
+} from './__fixtures__/warm-up-runner.js';
 
-const PER_PROCESS_LOAD_MS = 1000;
-const DAEMON_START_UP_MS = 1000;
-const FOLLOWING_TEST_DEADLINE_MS = PER_PROCESS_LOAD_MS + DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS;
-const SLOW_FIRST_LAUNCH_MS = FOLLOWING_TEST_DEADLINE_MS + CONTENTION_ALLOWANCE_MS;
-const WARM_UP_DEADLINE_MS = PER_PROCESS_LOAD_MS + SLOW_FIRST_LAUNCH_MS + CONTENTION_ALLOWANCE_MS;
-const CASE_TIMEOUT_MS = WARM_UP_DEADLINE_MS + FOLLOWING_TEST_DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;
-const ENTRY_POINT_FIRST_LAUNCH_MS = 2000;
-const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
 const TEST_TOKEN = 'warmuptestwarmuptestwarmuptest00';
 const BLANK_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
+const ENTRY_POINT_FIRST_LAUNCH_MS = 1000;
+const WARM_UP_ENTRY_POINT = resolve(import.meta.dirname, '../run-browser-warm-up.js');
 const REPORTED_COLD_START =
   /^design-automation: Chromium warm-up: cold start (\d+)ms \(playwright-core load (\d+)ms, launch (\d+)ms, page setup (\d+)ms\)$/m;
-
-function againstTheFakeBrowser(env) {
-  return () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE, ...env });
-}
-
-async function onARunnerWhoseFirstLaunchIsSlow(exercise) {
-  const markerDir = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
-  try {
-    return await exercise(
-      againstTheFakeBrowser({
-        FAKE_PLAYWRIGHT_MARKER_DIR: markerDir,
-        FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS: String(SLOW_FIRST_LAUNCH_MS),
-        FAKE_PLAYWRIGHT_IMPORT_MS: String(PER_PROCESS_LOAD_MS),
-      })
-    );
-  } finally {
-    rmSync(markerDir, { recursive: true, force: true });
-  }
-}
-
-async function followingTest(resolveRuntime) {
-  let coldStart = null;
-  const answer = await superviseDaemons(
-    {
-      deadlineMs: FOLLOWING_TEST_DEADLINE_MS,
-      token: TEST_TOKEN,
-      tmpPrefix: 'browser-warm-up-',
-      resolveRuntime,
-      onColdStart: paid => {
-        coldStart = paid;
-      },
-    },
-    async daemons => {
-      const daemon = await daemons.startDaemon();
-      return daemon.send({ protocol: 1, command: 'evaluate', expression: '1 + 1' });
-    }
-  );
-  return { answer, coldStart };
-}
-
-function atLeast(actualMs, expectedMs) {
-  return actualMs >= expectedMs - TIMER_GRANULARITY_MS;
-}
-
-describe('a runner whose first Chromium launch is slow', { concurrency: true }, () => {
-  test('without a warm-up, the slow first launch fails the following test in its cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
-    await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      await assert.rejects(followingTest(resolveRuntime), failure => {
-        assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
-        assert.equal(failure.phase, PHASES.COLD_START);
-        return true;
-      });
-    });
-  });
-
-  test('a warm-up pays the slow first launch itself and reports it, so the following test is answered in time', { timeout: CASE_TIMEOUT_MS }, async () => {
-    await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
-      const following = await followingTest(resolveRuntime);
-
-      assert.equal(following.answer.result, 2, JSON.stringify(following.answer));
-      assert.ok(atLeast(warmUp.launchMs, SLOW_FIRST_LAUNCH_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
-      assert.ok(
-        following.coldStart.launchMs < SLOW_FIRST_LAUNCH_MS - CONTENTION_ALLOWANCE_MS,
-        `the following test reported ${JSON.stringify(following.coldStart)}`
-      );
-    });
-  });
-
-  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
-    await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
-      const following = await followingTest(resolveRuntime);
-
-      assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
-      assert.ok(
-        atLeast(following.coldStart.loadMs, PER_PROCESS_LOAD_MS),
-        `the following test reported ${JSON.stringify(following.coldStart)}`
-      );
-    });
-  });
-
-  test('the fake runner pays its slow first launch once, even when two daemons launch together', { timeout: CASE_TIMEOUT_MS }, async () => {
-    await onARunnerWhoseFirstLaunchIsSlow(async resolveRuntime => {
-      const coldStarts = [];
-      await superviseDaemons(
-        {
-          deadlineMs: WARM_UP_DEADLINE_MS,
-          token: TEST_TOKEN,
-          tmpPrefix: 'browser-warm-up-',
-          resolveRuntime,
-          onColdStart: coldStart => coldStarts.push(coldStart),
-        },
-        async daemons => {
-          const pair = await Promise.all([daemons.startDaemon(), daemons.startDaemon()]);
-          await Promise.all(pair.map(daemon => daemon.send(BLANK_PAGE)));
-        }
-      );
-
-      const slowLaunches = coldStarts.filter(({ launchMs }) => atLeast(launchMs, SLOW_FIRST_LAUNCH_MS));
-      assert.equal(slowLaunches.length, 1, JSON.stringify(coldStarts));
-    });
-  });
-});
 
 describe('a warm-up that does not complete', { concurrency: true }, () => {
   test('a warm-up whose browser cannot be acquired rejects with the daemon\'s answer', { timeout: CASE_TIMEOUT_MS }, async () => {
@@ -154,14 +56,14 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
   });
 
   test('a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const deadlineMs = 3000;
+    const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;
     const scratch = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
     const pidLog = resolve(scratch, 'pids');
     const startedAt = Date.now();
     try {
       await assert.rejects(
         warmUpBrowser({
-          resolveRuntime: againstTheFakeBrowser({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
+          resolveRuntime: fakeBrowserRuntime({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
           deadlineMs,
         }),
         failure => {
@@ -186,6 +88,45 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
       killSurvivors(daemonsThatLoadedTheFake(pidLog));
       rmSync(scratch, { recursive: true, force: true });
     }
+  });
+});
+
+describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {
+  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
+    await onARunnerThatPaysOnlyItsLoad(async resolveRuntime => {
+      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
+      const following = await followingTest(resolveRuntime);
+
+      assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
+      assert.ok(
+        atLeast(following.coldStart.loadMs, PER_PROCESS_LOAD_MS),
+        `the following test reported ${JSON.stringify(following.coldStart)}`
+      );
+    });
+  });
+});
+
+describe('a runner whose first launch only just outlasts a contended fast one', { concurrency: true }, () => {
+  test('the fake runner pays its slow first launch once, even when two daemons launch together', { timeout: CASE_TIMEOUT_MS }, async () => {
+    await onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne(async resolveRuntime => {
+      const coldStarts = [];
+      await superviseDaemons(
+        {
+          deadlineMs: WARM_UP_DEADLINE_MS,
+          token: TEST_TOKEN,
+          tmpPrefix: 'browser-warm-up-',
+          resolveRuntime,
+          onColdStart: coldStart => coldStarts.push(coldStart),
+        },
+        async daemons => {
+          const pair = await Promise.all([daemons.startDaemon(), daemons.startDaemon()]);
+          await Promise.all(pair.map(daemon => daemon.send(BLANK_PAGE)));
+        }
+      );
+
+      const slowLaunches = coldStarts.filter(({ launchMs }) => atLeast(launchMs, SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS));
+      assert.equal(slowLaunches.length, 1, JSON.stringify(coldStarts));
+    });
   });
 });
 
@@ -249,6 +190,7 @@ describe('the lane\'s warm-up entry point', { concurrency: true }, () => {
         env: {
           FAKE_PLAYWRIGHT_MARKER_DIR: markerDir,
           FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS: String(ENTRY_POINT_FIRST_LAUNCH_MS),
+          FAKE_PLAYWRIGHT_IMPORT_MS: '0',
         },
       });
       daemons = run.daemons;

@@ -1,0 +1,1514 @@
+TAP version 13
+# Subtest: the corpus is found and carries reach and policy cases
+ok 1 - the corpus is found and carries reach and policy cases
+  ---
+  duration_ms: 0.411083
+  type: 'test'
+  ...
+# Subtest: every reach and error case classifies as the corpus says
+ok 2 - every reach and error case classifies as the corpus says
+  ---
+  duration_ms: 1.094625
+  type: 'test'
+  ...
+# Subtest: every policy case judges as the corpus says
+ok 3 - every policy case judges as the corpus says
+  ---
+  duration_ms: 0.517834
+  type: 'test'
+  ...
+# Subtest: a missing allowances argument fails closed to deny
+ok 4 - a missing allowances argument fails closed to deny
+  ---
+  duration_ms: 0.097375
+  type: 'test'
+  ...
+# Subtest: an unjudgeable input is refused as malformed, never accepted
+ok 5 - an unjudgeable input is refused as malformed, never accepted
+  ---
+  duration_ms: 0.061709
+  type: 'test'
+  ...
+# Subtest: every wire classification token is reachable through classifyUrl
+ok 6 - every wire classification token is reachable through classifyUrl
+  ---
+  duration_ms: 1.791083
+  type: 'test'
+  ...
+# Subtest: classifyNavigationRequest aborts a refused navigation with its class
+ok 7 - classifyNavigationRequest aborts a refused navigation with its class
+  ---
+  duration_ms: 0.2855
+  type: 'test'
+  ...
+# Subtest: classifyLocation folds a links destination to a boolean
+ok 8 - classifyLocation folds a links destination to a boolean
+  ---
+  duration_ms: 0.1185
+  type: 'test'
+  ...
+# Subtest: classifyNavigationRequest continues every non-navigation request
+ok 9 - classifyNavigationRequest continues every non-navigation request
+  ---
+  duration_ms: 0.22475
+  type: 'test'
+  ...
+# Subtest: parseAuthHeader returns null for an unset value
+ok 10 - parseAuthHeader returns null for an unset value
+  ---
+  duration_ms: 0.497084
+  type: 'test'
+  ...
+# Subtest: parseAuthHeader returns null for a value with no colon
+ok 11 - parseAuthHeader returns null for a value with no colon
+  ---
+  duration_ms: 0.103333
+  type: 'test'
+  ...
+# Subtest: parseAuthHeader returns null for an empty trimmed name
+ok 12 - parseAuthHeader returns null for an empty trimmed name
+  ---
+  duration_ms: 0.044167
+  type: 'test'
+  ...
+# Subtest: parseAuthHeader returns null for an empty trimmed value
+ok 13 - parseAuthHeader returns null for an empty trimmed value
+  ---
+  duration_ms: 0.043042
+  type: 'test'
+  ...
+# Subtest: parseAuthHeader returns a trimmed name/value pair for a valid header
+ok 14 - parseAuthHeader returns a trimmed name/value pair for a valid header
+  ---
+  duration_ms: 0.315541
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader is false for a null or undefined origin (fail-closed)
+ok 15 - shouldAttachHeader is false for a null or undefined origin (fail-closed)
+  ---
+  duration_ms: 0.063958
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader is true for an exact origin match
+ok 16 - shouldAttachHeader is true for an exact origin match
+  ---
+  duration_ms: 0.051916
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader is false for a differing origin
+ok 17 - shouldAttachHeader is false for a differing origin
+  ---
+  duration_ms: 0.043334
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader is false for an unparseable request URL
+ok 18 - shouldAttachHeader is false for an unparseable request URL
+  ---
+  duration_ms: 0.232167
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader normalises the request-side default port
+ok 19 - shouldAttachHeader normalises the request-side default port
+  ---
+  duration_ms: 0.240375
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader compares the request host case-insensitively
+ok 20 - shouldAttachHeader compares the request host case-insensitively
+  ---
+  duration_ms: 0.076958
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader rejects a subdomain-confusion host
+ok 21 - shouldAttachHeader rejects a subdomain-confusion host
+  ---
+  duration_ms: 0.033917
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader rejects an IDN homograph host
+ok 22 - shouldAttachHeader rejects an IDN homograph host
+  ---
+  duration_ms: 0.034
+  type: 'test'
+  ...
+# Subtest: shouldAttachHeader rejects an opaque data: origin
+ok 23 - shouldAttachHeader rejects an opaque data: origin
+  ---
+  duration_ms: 0.023958
+  type: 'test'
+  ...
+# Subtest: applyHeader adds the pair under the lowercased name when attaching
+ok 24 - applyHeader adds the pair under the lowercased name when attaching
+  ---
+  duration_ms: 0.039708
+  type: 'test'
+  ...
+# Subtest: applyHeader deletes the header by its lowercased name when not attaching
+ok 25 - applyHeader deletes the header by its lowercased name when not attaching
+  ---
+  duration_ms: 0.032334
+  type: 'test'
+  ...
+# Subtest: applyHeader leaves the map untouched when no header is configured
+ok 26 - applyHeader leaves the map untouched when no header is configured
+  ---
+  duration_ms: 0.039209
+  type: 'test'
+  ...
+# Subtest: the module reads neither retired auth env var
+ok 27 - the module reads neither retired auth env var
+  ---
+  duration_ms: 0.135667
+  type: 'test'
+  ...
+# Subtest: a runner whose first Chromium launch is slow
+    # Subtest: without a warm-up, the slow first launch fails the following test in its cold start
+    ok 1 - without a warm-up, the slow first launch fails the following test in its cold start
+      ---
+      duration_ms: 7002.798792
+      type: 'test'
+      ...
+    # Subtest: a warm-up pays the slow first launch itself and reports it, so the following test is answered in time
+    ok 2 - a warm-up pays the slow first launch itself and reports it, so the following test is answered in time
+      ---
+      duration_ms: 14166.046334
+      type: 'test'
+      ...
+    # Subtest: a warm-up does not spare the following test its own daemon's load of playwright-core
+    ok 3 - a warm-up does not spare the following test its own daemon's load of playwright-core
+      ---
+      duration_ms: 14190.80575
+      type: 'test'
+      ...
+    # Subtest: the fake runner pays its slow first launch once, even when two daemons launch together
+    ok 4 - the fake runner pays its slow first launch once, even when two daemons launch together
+      ---
+      duration_ms: 13155.883458
+      type: 'test'
+      ...
+    1..4
+ok 28 - a runner whose first Chromium launch is slow
+  ---
+  duration_ms: 14191.588166
+  type: 'suite'
+  ...
+# Subtest: a warm-up that does not complete
+    # Subtest: a warm-up whose browser cannot be acquired rejects with the daemon's answer
+    ok 1 - a warm-up whose browser cannot be acquired rejects with the daemon's answer
+      ---
+      duration_ms: 59.000958
+      type: 'test'
+      ...
+    # Subtest: a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon
+    ok 2 - a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon
+      ---
+      duration_ms: 3030.320334
+      type: 'test'
+      ...
+    1..2
+ok 29 - a warm-up that does not complete
+  ---
+  duration_ms: 3030.646834
+  type: 'suite'
+  ...
+# Subtest: the warm-up report
+    # Subtest: a completed warm-up reports its cold start and exits 0
+    ok 1 - a completed warm-up reports its cold start and exits 0
+      ---
+      duration_ms: 0.394125
+      type: 'test'
+      ...
+    # Subtest: a failed warm-up reports its failure and exits 1
+    ok 2 - a failed warm-up reports its failure and exits 1
+      ---
+      duration_ms: 0.092834
+      type: 'test'
+      ...
+    1..2
+ok 30 - the warm-up report
+  ---
+  duration_ms: 0.683375
+  type: 'suite'
+  ...
+# Subtest: the lane's warm-up entry point
+    # Subtest: warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon
+    ok 1 - warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon
+      ---
+      duration_ms: 2104.667958
+      type: 'test'
+      ...
+    # Subtest: without a browser in the runtime trees, prints why the warm-up failed, exits 1 and loads no playwright-core
+    ok 2 - without a browser in the runtime trees, prints why the warm-up failed, exits 1 and loads no playwright-core
+      ---
+      duration_ms: 35.330833
+      type: 'test'
+      ...
+    1..2
+ok 31 - the lane's warm-up entry point
+  ---
+  duration_ms: 2104.741041
+  type: 'suite'
+  ...
+# Subtest: server-info.json present and reachable → client returns response
+ok 32 - server-info.json present and reachable → client returns response
+  ---
+  duration_ms: 17.607417
+  type: 'test'
+  ...
+# Subtest: server-info.json missing → client returns no-daemon error
+ok 33 - server-info.json missing → client returns no-daemon error
+  ---
+  duration_ms: 0.352625
+  type: 'test'
+  ...
+# {"protocol":1,"error":"non-loopback-daemon","message":"server-info.json names a non-loopback daemon URL; refusing to send the request token to it.","category":"usage","retryable":false}
+# {"protocol":1,"error":"non-loopback-daemon","message":"server-info.json names a non-loopback daemon URL; refusing to send the request token to it.","category":"usage","retryable":false}
+# {"protocol":1,"error":"non-loopback-daemon","message":"server-info.json names a non-loopback daemon URL; refusing to send the request token to it.","category":"usage","retryable":false}
+# {"protocol":1,"error":"non-loopback-daemon","message":"server-info.json names a non-loopback daemon URL; refusing to send the request token to it.","category":"usage","retryable":false}
+# Subtest: server-info.json present but TCP connect fails → returns connection-failed
+ok 34 - server-info.json present but TCP connect fails → returns connection-failed
+  ---
+  duration_ms: 105.371916
+  type: 'test'
+  ...
+# Subtest: a non-loopback daemon URL is refused before the token is sent
+ok 35 - a non-loopback daemon URL is refused before the token is sent
+  ---
+  duration_ms: 2.979667
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: both loopback literals are accepted
+ok 36 - both loopback literals are accepted
+  ---
+  duration_ms: 3.627625
+  type: 'test'
+  ...
+# {"ok":true}
+# {"protocol":1,"error":"payload-rejected","message":"The command payload must not carry its own `command` or `protocol` key.","category":"usage","retryable":false}
+# {"protocol":1,"error":"payload-rejected","message":"The command payload must not carry its own `command` or `protocol` key.","category":"usage","retryable":false}
+# Subtest: the token travels as a header, never as a query parameter
+ok 37 - the token travels as a header, never as a query parameter
+  ---
+  duration_ms: 2.421834
+  type: 'test'
+  ...
+# Subtest: a payload naming its own command or protocol is refused
+ok 38 - a payload naming its own command or protocol is refused
+  ---
+  duration_ms: 0.859042
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: the validated command wins over anything the payload carries
+ok 39 - the validated command wins over anything the payload carries
+  ---
+  duration_ms: 1.833125
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: the client injects location_url and auth_header from its environment
+ok 40 - the client injects location_url and auth_header from its environment
+  ---
+  duration_ms: 2.01975
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: the client rides both fields on a command that carries no auth-shaped args
+ok 41 - the client rides both fields on a command that carries no auth-shaped args
+  ---
+  duration_ms: 2.401667
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: each field is omitted when its environment variable is unset or empty
+ok 42 - each field is omitted when its environment variable is unset or empty
+  ---
+  duration_ms: 1.917167
+  type: 'test'
+  ...
+# Subtest: a payload pre-setting location_url or auth_header is refused
+ok 43 - a payload pre-setting location_url or auth_header is refused
+  ---
+  duration_ms: 1.058833
+  type: 'test'
+  ...
+# {"ok":true}
+# Subtest: neither auth value rides the arguments the caller passes
+ok 44 - neither auth value rides the arguments the caller passes
+  ---
+  duration_ms: 1.920292
+  type: 'test'
+  ...
+# Subtest: the daemon's lifetime
+    # Subtest: a signal stop records the request it interrupted
+    ok 1 - a signal stop records the request it interrupted
+      ---
+      duration_ms: 3160.879708
+      type: 'test'
+      ...
+    # Subtest: a daemon that stops with no traffic records start-up as its last activity
+    ok 2 - a daemon that stops with no traffic records start-up as its last activity
+      ---
+      duration_ms: 2083.845166
+      type: 'test'
+      ...
+    # Subtest: an answered command is the daemon's last activity
+    ok 3 - an answered command is the daemon's last activity
+      ---
+      duration_ms: 3184.775
+      type: 'test'
+      ...
+    # Subtest: an invalid request still lets the daemon go idle
+    ok 4 - an invalid request still lets the daemon go idle
+      ---
+      duration_ms: 2131.11375
+      type: 'test'
+      ...
+    # Subtest: a refused request neither counts as in flight nor restarts the idle period
+    ok 5 - a refused request neither counts as in flight nor restarts the idle period
+      ---
+      duration_ms: 2632.172333
+      type: 'test'
+      ...
+    # Subtest: a client that abandons a running command still lets the daemon go idle
+    ok 6 - a client that abandons a running command still lets the daemon go idle
+      ---
+      duration_ms: 2181.336625
+      type: 'test'
+      ...
+    # Subtest: pipelined requests on a dropped connection still let the daemon go idle
+    ok 7 - pipelined requests on a dropped connection still let the daemon go idle
+      ---
+      duration_ms: 2177.313459
+      type: 'test'
+      ...
+    # Subtest: an idle budget beyond the longest timer delay is kept without overflowing it
+    ok 8 - an idle budget beyond the longest timer delay is kept without overflowing it
+      ---
+      duration_ms: 631.732333
+      type: 'test'
+      ...
+    # Subtest: a cold start that outlasts the idle budget is answered
+    ok 9 - a cold start that outlasts the idle budget is answered
+      ---
+      duration_ms: 8133.925375
+      type: 'test'
+      ...
+    # Subtest: a command that outlasts the idle budget is answered
+    ok 10 - a command that outlasts the idle budget is answered
+      ---
+      duration_ms: 8156.39325
+      type: 'test'
+      ...
+    # Subtest: idle time counts from the last response
+    ok 11 - idle time counts from the last response
+      ---
+      duration_ms: 6141.553125
+      type: 'test'
+      ...
+    # Subtest: a late request is served and restarts the idle period
+    ok 12 - a late request is served and restarts the idle period
+      ---
+      duration_ms: 9630.342208
+      type: 'test'
+      ...
+    # Subtest: an overlapping request does not end the idle period early, and both ending lets the daemon go idle
+    ok 13 - an overlapping request does not end the idle period early, and both ending lets the daemon go idle
+      ---
+      duration_ms: 7130.220417
+      type: 'test'
+      ...
+    # Subtest: a command that ignores its timeout still stops the daemon at its own backstop when another overlaps it
+    ok 14 - a command that ignores its timeout still stops the daemon at its own backstop when another overlaps it
+      ---
+      duration_ms: 3129.975875
+      type: 'test'
+      ...
+    # Subtest: a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires
+    ok 15 - a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires
+      ---
+      duration_ms: 4131.768958
+      type: 'test'
+      ...
+    1..15
+ok 45 - the daemon's lifetime
+  ---
+  duration_ms: 9659.328667
+  type: 'suite'
+  ...
+# Subtest: a daemon whose parent is gone
+    # Subtest: a daemon forked over IPC stops when its parent dies
+    ok 1 - a daemon forked over IPC stops when its parent dies
+      ---
+      duration_ms: 108.67275
+      type: 'test'
+      ...
+    1..1
+ok 46 - a daemon whose parent is gone
+  ---
+  duration_ms: 108.767291
+  type: 'suite'
+  ...
+# Subtest: the record of the latest request
+    # Subtest: a cold command's phases are recorded in order before its answer arrives
+    ok 1 - a cold command's phases are recorded in order before its answer arrives
+      ---
+      duration_ms: 564.940708
+      type: 'test'
+      ...
+    # Subtest: a slow load of playwright-core is recorded inside the cold start, before the launch began
+    ok 2 - a slow load of playwright-core is recorded inside the cold start, before the launch began
+      ---
+      duration_ms: 564.522167
+      type: 'test'
+      ...
+    # Subtest: a request's id is recorded only when it is 1 to 64 of the permitted characters
+    ok 3 - a request's id is recorded only when it is 1 to 64 of the permitted characters
+      ---
+      duration_ms: 64.25775
+      type: 'test'
+      ...
+    # Subtest: a warm command's record has no browser phases
+    ok 4 - a warm command's record has no browser phases
+      ---
+      duration_ms: 66.588167
+      type: 'test'
+      ...
+    # Subtest: a command that never settles is recorded as received and not answered
+    ok 5 - a command that never settles is recorded as received and not answered
+      ---
+      duration_ms: 90.913042
+      type: 'test'
+      ...
+    # Subtest: the backstop's answer is the one recorded, and an operation that settles after it changes nothing
+    ok 6 - the backstop's answer is the one recorded, and an operation that settles after it changes nothing
+      ---
+      duration_ms: 5568.685542
+      type: 'test'
+      ...
+    # Subtest: an invalid-JSON body is answered and its answer recorded
+    ok 7 - an invalid-JSON body is answered and its answer recorded
+      ---
+      duration_ms: 57.823542
+      type: 'test'
+      ...
+    # Subtest: a record that cannot be written fails no command and warns once
+    ok 8 - a record that cannot be written fails no command and warns once
+      ---
+      duration_ms: 64.198917
+      type: 'test'
+      ...
+    # Subtest: a predecessor's record is gone before the daemon listens
+    ok 9 - a predecessor's record is gone before the daemon listens
+      ---
+      duration_ms: 54.938625
+      type: 'test'
+      ...
+    # Subtest: a predecessor's record that cannot be removed still lets the daemon start and answer
+    ok 10 - a predecessor's record that cannot be removed still lets the daemon start and answer
+      ---
+      duration_ms: 62.223833
+      type: 'test'
+      ...
+    1..10
+ok 47 - the record of the latest request
+  ---
+  duration_ms: 5572.28375
+  type: 'suite'
+  ...
+# Subtest: a bounded browser acquisition
+    # Subtest: a wedged page setup is answered as timed out in page setup, its browser closed, and the next command launches afresh
+    ok 1 - a wedged page setup is answered as timed out in page setup, its browser closed, and the next command launches afresh
+      ---
+      duration_ms: 1067.699042
+      type: 'test'
+      ...
+    # Subtest: a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command
+    ok 2 - a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command
+      ---
+      duration_ms: 1569.325209
+      type: 'test'
+      ...
+    # Subtest: a daemon stopped during a slow launch closes the browser when it arrives, and exits
+    ok 3 - a daemon stopped during a slow launch closes the browser when it arrives, and exits
+      ---
+      duration_ms: 3086.299125
+      type: 'test'
+      ...
+    # Subtest: an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record
+    ok 4 - an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record
+      ---
+      duration_ms: 3089.068
+      type: 'test'
+      ...
+    # Subtest: a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh
+    ok 5 - a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh
+      ---
+      duration_ms: 3108.677417
+      type: 'test'
+      ...
+    # Subtest: a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium
+    ok 6 - a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium
+      ---
+      duration_ms: 2586.496458
+      type: 'test'
+      ...
+    # Subtest: a daemon stopped while playwright-core loads launches no Chromium once the load ends
+    ok 7 - a daemon stopped while playwright-core loads launches no Chromium once the load ends
+      ---
+      duration_ms: 3084.74225
+      type: 'test'
+      ...
+    # Subtest: a cold command that ignores its timeout is stopped by a backstop started once its page is ready
+    ok 8 - a cold command that ignores its timeout is stopped by a backstop started once its page is ready
+      ---
+      duration_ms: 4587.509583
+      type: 'test'
+      ...
+    1..8
+ok 48 - a bounded browser acquisition
+  ---
+  duration_ms: 4591.283
+  type: 'suite'
+  ...
+# Subtest: a declared daemon test
+    # Subtest: runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon
+    ok 1 - runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon
+      ---
+      duration_ms: 8500.692834
+      type: 'test'
+      ...
+    # Subtest: stops its daemon when the test's signal aborts
+    ok 2 - stops its daemon when the test's signal aborts
+      ---
+      duration_ms: 171.885667
+      type: 'test'
+      ...
+    # Subtest: refuses, naming the test, to be declared without a timeout that leaves room to diagnose
+    ok 3 - refuses, naming the test, to be declared without a timeout that leaves room to diagnose
+      ---
+      duration_ms: 3.689167
+      type: 'test'
+      ...
+    1..3
+ok 49 - a declared daemon test
+  ---
+  duration_ms: 8501.068334
+  type: 'suite'
+  ...
+# Subtest: protocol mismatch returns protocol-mismatch error
+ok 50 - protocol mismatch returns protocol-mismatch error
+  ---
+  duration_ms: 422.84525
+  type: 'test'
+  ...
+# Subtest: daemon-status returns state: running
+ok 51 - daemon-status returns state: running
+  ---
+  duration_ms: 359.52125
+  type: 'test'
+  ...
+# Subtest: daemon-stop writes server-stopped.json and removes state files
+ok 52 - daemon-stop writes server-stopped.json and removes state files
+  ---
+  duration_ms: 2358.163375
+  type: 'test'
+  ...
+# Subtest: daemon module declares IDLE_MS default of 10 minutes
+ok 53 - daemon module declares IDLE_MS default of 10 minutes
+  ---
+  duration_ms: 0.300458
+  type: 'test'
+  ...
+# Subtest: idle timer shuts down daemon and writes server-stopped.json
+ok 54 - idle timer shuts down daemon and writes server-stopped.json
+  ---
+  duration_ms: 1857.952333
+  type: 'test'
+  ...
+# Subtest: a request without the token is refused from the first connection
+ok 55 - a request without the token is refused from the first connection
+  ---
+  duration_ms: 357.372625
+  type: 'test'
+  ...
+# Subtest: a request with the wrong token is refused
+ok 56 - a request with the wrong token is refused
+  ---
+  duration_ms: 358.62775
+  type: 'test'
+  ...
+# Subtest: a request carrying an Origin header is refused whatever its token
+ok 57 - a request carrying an Origin header is refused whatever its token
+  ---
+  duration_ms: 358.732542
+  type: 'test'
+  ...
+# Subtest: a valid token presented as a query parameter is still refused
+ok 58 - a valid token presented as a query parameter is still refused
+  ---
+  duration_ms: 358.659709
+  type: 'test'
+  ...
+# Subtest: the published record carries the launcher-supplied identity
+ok 59 - the published record carries the launcher-supplied identity
+  ---
+  duration_ms: 356.168791
+  type: 'test'
+  ...
+# Subtest: a daemon whose handoff never arrives exits without publishing
+ok 60 - a daemon whose handoff never arrives exits without publishing
+  ---
+  duration_ms: 339.945792
+  type: 'test'
+  ...
+# Subtest: the payload-rejection deny-list marker is absent from executor source
+ok 61 - the payload-rejection deny-list marker is absent from executor source
+  ---
+  duration_ms: 1.654458
+  type: 'test'
+  ...
+# Subtest: no Playwright routing shares the page with the Fetch interceptor
+ok 62 - no Playwright routing shares the page with the Fetch interceptor
+  ---
+  duration_ms: 0.882083
+  type: 'test'
+  ...
+# Subtest: no MCP-prefixed browser-tool reference survives in executor source
+ok 63 - no MCP-prefixed browser-tool reference survives in executor source
+  ---
+  duration_ms: 0.919875
+  type: 'test'
+  ...
+# Subtest: no owner-PID watcher identifier survives under the playwright tree
+ok 64 - no owner-PID watcher identifier survives under the playwright tree
+  ---
+  duration_ms: 2.909375
+  type: 'test'
+  ...
+# Subtest: PROTOCOL.md documents every command the daemon dispatches
+ok 65 - PROTOCOL.md documents every command the daemon dispatches
+  ---
+  duration_ms: 0.412542
+  type: 'test'
+  ...
+# Subtest: the launcher forwards exactly the commands the daemon dispatches
+ok 66 - the launcher forwards exactly the commands the daemon dispatches
+  ---
+  duration_ms: 0.364666
+  type: 'test'
+  ...
+# Subtest: originOf returns the origin of a valid URL
+ok 67 - originOf returns the origin of a valid URL
+  ---
+  duration_ms: 0.055
+  type: 'test'
+  ...
+# Subtest: originOf normalises the default port
+ok 68 - originOf normalises the default port
+  ---
+  duration_ms: 0.028375
+  type: 'test'
+  ...
+# Subtest: originOf case-folds the host
+ok 69 - originOf case-folds the host
+  ---
+  duration_ms: 0.023791
+  type: 'test'
+  ...
+# Subtest: originOf returns null for an absent value without warning
+ok 70 - originOf returns null for an absent value without warning
+  ---
+  duration_ms: 0.031
+  type: 'test'
+  ...
+# Subtest: originOf returns null and warns for a malformed value
+ok 71 - originOf returns null and warns for a malformed value
+  ---
+  duration_ms: 0.043291
+  type: 'test'
+  ...
+# Subtest: links is wall-clock bounded like every other browser operation
+ok 72 - links is wall-clock bounded like every other browser operation
+  ---
+  duration_ms: 0.114666
+  type: 'test'
+  ...
+# Subtest: a browser whose request interception fails to start is closed and launched afresh
+ok 73 - a browser whose request interception fails to start is closed and launched afresh
+  ---
+  duration_ms: 359.647875
+  type: 'test'
+  ...
+# Subtest: Playwright's launch timeout is the acquisition budget left at the launch, plus one second
+ok 74 - Playwright's launch timeout is the acquisition budget left at the launch, plus one second
+  ---
+  duration_ms: 1722.594292
+  type: 'test'
+  ...
+# Subtest: the browser keeps cross-site frames on the intercepted page and blocks service workers
+ok 75 - the browser keeps cross-site frames on the intercepted page and blocks service workers
+  ---
+  duration_ms: 360.185375
+  type: 'test'
+  ...
+# Subtest: a daemon with a compile cache writes it once its browser is up, without waiting to exit
+ok 76 - a daemon with a compile cache writes it once its browser is up, without waiting to exit
+  ---
+  duration_ms: 365.292583
+  type: 'test'
+  ...
+# Subtest: an unset or empty budget is the default, without a warning
+ok 77 - an unset or empty budget is the default, without a warning
+  ---
+  duration_ms: 0.205833
+  type: 'test'
+  ...
+# Subtest: a positive whole budget is used as given
+ok 78 - a positive whole budget is used as given
+  ---
+  duration_ms: 0.063917
+  type: 'test'
+  ...
+# Subtest: a budget at its ceiling is used as given, without a warning
+ok 79 - a budget at its ceiling is used as given, without a warning
+  ---
+  duration_ms: 0.044125
+  type: 'test'
+  ...
+# Subtest: a budget over its ceiling is clamped to it, with a warning
+ok 80 - a budget over its ceiling is clamped to it, with a warning
+  ---
+  duration_ms: 0.040083
+  type: 'test'
+  ...
+# Subtest: a budget that is not a positive whole number falls back to the default, with a warning
+ok 81 - a budget that is not a positive whole number falls back to the default, with a warning
+  ---
+  duration_ms: 0.062667
+  type: 'test'
+  ...
+# Subtest: every category produces a well-formed envelope
+ok 82 - every category produces a well-formed envelope
+  ---
+  duration_ms: 0.459209
+  type: 'test'
+  ...
+# Subtest: optional details round-trips arbitrary JSON-serialisable values
+ok 83 - optional details round-trips arbitrary JSON-serialisable values
+  ---
+  duration_ms: 0.223375
+  type: 'test'
+  ...
+# Subtest: protocol-mismatch populates message with "protocol": 1
+ok 84 - protocol-mismatch populates message with "protocol": 1
+  ---
+  duration_ms: 0.062959
+  type: 'test'
+  ...
+# Subtest: unknown category throws
+ok 85 - unknown category throws
+  ---
+  duration_ms: 0.154042
+  type: 'test'
+  ...
+# Subtest: retryable defaults to false
+ok 86 - retryable defaults to false
+  ---
+  duration_ms: 0.047583
+  type: 'test'
+  ...
+# Subtest: the wire format matches the launcher byte for byte
+ok 87 - the wire format matches the launcher byte for byte
+  ---
+  duration_ms: 0.750875
+  type: 'test'
+  ...
+# Subtest: each start-time source tag is recognised
+ok 88 - each start-time source tag is recognised
+  ---
+  duration_ms: 0.154666
+  type: 'test'
+  ...
+# Subtest: a writer-unavailable record carries no start time rather than a placeholder
+ok 89 - a writer-unavailable record carries no start time rather than a placeholder
+  ---
+  duration_ms: 0.045417
+  type: 'test'
+  ...
+# Subtest: an empty read is a truncation, not a set of defaults
+ok 90 - an empty read is a truncation, not a set of defaults
+  ---
+  duration_ms: 0.156917
+  type: 'test'
+  ...
+# Subtest: a short read names how many fields arrived
+ok 91 - a short read names how many fields arrived
+  ---
+  duration_ms: 0.052
+  type: 'test'
+  ...
+# Subtest: an empty token is distinguishable from a missing field
+ok 92 - an empty token is distinguishable from a missing field
+  ---
+  duration_ms: 0.04575
+  type: 'test'
+  ...
+# Subtest: each unparseable field is named
+ok 93 - each unparseable field is named
+  ---
+  duration_ms: 0.069
+  type: 'test'
+  ...
+# Subtest: an unset descriptor variable says the daemon is launcher-started
+ok 94 - an unset descriptor variable says the daemon is launcher-started
+  ---
+  duration_ms: 0.069375
+  type: 'test'
+  ...
+# Subtest: the record is read from the descriptor the environment names
+ok 95 - the record is read from the descriptor the environment names
+  ---
+  duration_ms: 0.854292
+  type: 'test'
+  ...
+# Subtest: an unprobed start time is published as the source, not as an absence
+ok 96 - an unprobed start time is published as the source, not as an absence
+  ---
+  duration_ms: 0.457083
+  type: 'test'
+  ...
+# Subtest: the shared fixture is the record the Rust launcher renders
+ok 97 - the shared fixture is the record the Rust launcher renders
+  ---
+  duration_ms: 0.150208
+  type: 'test'
+  ...
+# Subtest: default selectors present with no extras
+ok 98 - default selectors present with no extras
+  ---
+  duration_ms: 0.321625
+  type: 'test'
+  ...
+# Subtest: caller-supplied selectors are merged in
+ok 99 - caller-supplied selectors are merged in
+  ---
+  duration_ms: 0.084291
+  type: 'test'
+  ...
+# Subtest: duplicates are deduplicated
+ok 100 - duplicates are deduplicated
+  ---
+  duration_ms: 0.0565
+  type: 'test'
+  ...
+# Subtest: result is a plain array
+ok 101 - result is a plain array
+  ---
+  duration_ms: 1.003292
+  type: 'test'
+  ...
+# Subtest: caller cannot remove defaults
+ok 102 - caller cannot remove defaults
+  ---
+  duration_ms: 0.262834
+  type: 'test'
+  ...
+# Subtest: DEFAULT_MASK_SELECTORS is frozen
+ok 103 - DEFAULT_MASK_SELECTORS is frozen
+  ---
+  duration_ms: 0.093458
+  type: 'test'
+  ...
+# Subtest: unset ACCELERATOR_INVENTORY_OUTPUT_ROOT → screenshot-output-root-unset
+ok 104 - unset ACCELERATOR_INVENTORY_OUTPUT_ROOT → screenshot-output-root-unset
+  ---
+  duration_ms: 0.961542
+  type: 'test'
+  ...
+# Subtest: empty ACCELERATOR_INVENTORY_OUTPUT_ROOT → screenshot-output-root-unset
+ok 105 - empty ACCELERATOR_INVENTORY_OUTPUT_ROOT → screenshot-output-root-unset
+  ---
+  duration_ms: 0.14275
+  type: 'test'
+  ...
+# Subtest: valid relative path → resolves to root/path
+ok 106 - valid relative path → resolves to root/path
+  ---
+  duration_ms: 0.619167
+  type: 'test'
+  ...
+# Subtest: valid absolute path inside root → returns path
+ok 107 - valid absolute path inside root → returns path
+  ---
+  duration_ms: 0.678
+  type: 'test'
+  ...
+# Subtest: absolute path outside root → screenshot-path-outside-output-root
+ok 108 - absolute path outside root → screenshot-path-outside-output-root
+  ---
+  duration_ms: 0.287125
+  type: 'test'
+  ...
+# Subtest: absolute path with .. that resolves outside root → rejected
+ok 109 - absolute path with .. that resolves outside root → rejected
+  ---
+  duration_ms: 0.286209
+  type: 'test'
+  ...
+# Subtest: relative path with .. that escapes root → rejected
+ok 110 - relative path with .. that escapes root → rejected
+  ---
+  duration_ms: 0.268542
+  type: 'test'
+  ...
+# Subtest: symlink under root pointing outside → rejected
+ok 111 - symlink under root pointing outside → rejected
+  ---
+  duration_ms: 0.79875
+  type: 'test'
+  ...
+# Subtest: overwriting an existing file inside root is permitted
+ok 112 - overwriting an existing file inside root is permitted
+  ---
+  duration_ms: 0.503583
+  type: 'test'
+  ...
+# Subtest: importPlaywright exposes chromium from the driver tree
+ok 113 - importPlaywright exposes chromium from the driver tree
+  ---
+  duration_ms: 0.763541
+  type: 'test'
+  ...
+# Subtest: a main-frame navigation to a link-local host is failed and recorded
+ok 114 - a main-frame navigation to a link-local host is failed and recorded
+  ---
+  duration_ms: 0.9945
+  type: 'test'
+  ...
+# Subtest: a redirect hop is judged on its own, not by the hop that led to it
+ok 115 - a redirect hop is judged on its own, not by the hop that led to it
+  ---
+  duration_ms: 0.240041
+  type: 'test'
+  ...
+# Subtest: a sub-frame navigation is failed without masking the main frame
+ok 116 - a sub-frame navigation is failed without masking the main frame
+  ---
+  duration_ms: 0.122375
+  type: 'test'
+  ...
+# Subtest: allow_internal lets a link-local navigation continue
+ok 117 - allow_internal lets a link-local navigation continue
+  ---
+  duration_ms: 0.077167
+  type: 'test'
+  ...
+# Subtest: a subresource is not judged as a navigation
+ok 118 - a subresource is not judged as a navigation
+  ---
+  duration_ms: 0.058125
+  type: 'test'
+  ...
+# Subtest: a classifier that throws fails the navigation closed as malformed
+ok 119 - a classifier that throws fails the navigation closed as malformed
+  ---
+  duration_ms: 0.059833
+  type: 'test'
+  ...
+# Subtest: the header is attached to a hop on the location origin
+ok 120 - the header is attached to a hop on the location origin
+  ---
+  duration_ms: 0.149083
+  type: 'test'
+  ...
+# Subtest: the header is stripped from a hop off the location origin, whatever its case
+ok 121 - the header is stripped from a hop off the location origin, whatever its case
+  ---
+  duration_ms: 0.072041
+  type: 'test'
+  ...
+# Subtest: a redirect hop off the location origin carries no header
+ok 122 - a redirect hop off the location origin carries no header
+  ---
+  duration_ms: 0.278459
+  type: 'test'
+  ...
+# Subtest: a hop continues with its own headers when no header is configured
+ok 123 - a hop continues with its own headers when no header is configured
+  ---
+  duration_ms: 0.293125
+  type: 'test'
+  ...
+# Subtest: a hop whose continuation is refused is failed rather than left paused
+ok 124 - a hop whose continuation is refused is failed rather than left paused
+  ---
+  duration_ms: 0.384
+  type: 'test'
+  ...
+# Subtest: a hop already gone when its failure is refused reports the continuation refusal
+ok 125 - a hop already gone when its failure is refused reports the continuation refusal
+  ---
+  duration_ms: 0.132541
+  type: 'test'
+  ...
+# Subtest: an interception error names the hop without its query
+ok 126 - an interception error names the hop without its query
+  ---
+  duration_ms: 6.721542
+  type: 'test'
+  ...
+# Subtest: the phase a waiting client is waiting on
+    # Subtest: a daemon that has not started up is awaited in start-up
+    ok 1 - a daemon that has not started up is awaited in start-up
+      ---
+      duration_ms: 1.543583
+      type: 'test'
+      ...
+    # Subtest: an answered request is awaited in its reply
+    ok 2 - an answered request is awaited in its reply
+      ---
+      duration_ms: 0.172667
+      type: 'test'
+      ...
+    # Subtest: a request whose browser acquisition began and whose page is not ready is awaited in its cold start
+    ok 3 - a request whose browser acquisition began and whose page is not ready is awaited in its cold start
+      ---
+      duration_ms: 0.128875
+      type: 'test'
+      ...
+    # Subtest: a request received and not answered on a ready browser is awaited in its command
+    ok 4 - a request received and not answered on a ready browser is awaited in its command
+      ---
+      duration_ms: 0.121916
+      type: 'test'
+      ...
+    # Subtest: a request with no record is awaited unrecorded
+    ok 5 - a request with no record is awaited unrecorded
+      ---
+      duration_ms: 1.145584
+      type: 'test'
+      ...
+    # Subtest: another request's record, however far it got, leaves the awaited request unrecorded
+    ok 6 - another request's record, however far it got, leaves the awaited request unrecorded
+      ---
+      duration_ms: 0.080083
+      type: 'test'
+      ...
+    # Subtest: a started daemon whose record shows a launch began is in cold start whatever else the slot holds
+    ok 7 - a started daemon whose record shows a launch began is in cold start whatever else the slot holds
+      ---
+      duration_ms: 0.04675
+      type: 'test'
+      ...
+    # Subtest: a record written by the daemon's own recorder is classified by the same field names
+    ok 8 - a record written by the daemon's own recorder is classified by the same field names
+      ---
+      duration_ms: 3.058292
+      type: 'test'
+      ...
+    1..8
+ok 127 - the phase a waiting client is waiting on
+  ---
+  duration_ms: 7.276
+  type: 'suite'
+  ...
+# Subtest: the cold start a request paid
+    # Subtest: a request that acquired the browser reports its playwright-core load, launch and page setup
+    ok 1 - a request that acquired the browser reports its playwright-core load, launch and page setup
+      ---
+      duration_ms: 0.434791
+      type: 'test'
+      ...
+    # Subtest: a request that did not complete acquiring the browser reports none
+    ok 2 - a request that did not complete acquiring the browser reports none
+      ---
+      duration_ms: 0.172917
+      type: 'test'
+      ...
+    # Subtest: another request's cold start is not the awaited request's
+    ok 3 - another request's cold start is not the awaited request's
+      ---
+      duration_ms: 0.038625
+      type: 'test'
+      ...
+    # Subtest: no record reports none
+    ok 4 - no record reports none
+      ---
+      duration_ms: 0.025542
+      type: 'test'
+      ...
+    # Subtest: a cold start is described with its playwright-core load, launch and page setup
+    ok 5 - a cold start is described with its playwright-core load, launch and page setup
+      ---
+      duration_ms: 0.037458
+      type: 'test'
+      ...
+    1..5
+ok 128 - the cold start a request paid
+  ---
+  duration_ms: 0.804625
+  type: 'suite'
+  ...
+# Subtest: what a waiting client is waiting for, in words
+    # Subtest: start-up names the daemon that has not published itself
+    ok 1 - start-up names the daemon that has not published itself
+      ---
+      duration_ms: 0.0715
+      type: 'test'
+      ...
+    # Subtest: a cold start still loading playwright-core names how long ago the load began
+    ok 2 - a cold start still loading playwright-core names how long ago the load began
+      ---
+      duration_ms: 0.041542
+      type: 'test'
+      ...
+    # Subtest: a cold start still launching names how long ago the launch began
+    ok 3 - a cold start still launching names how long ago the launch began
+      ---
+      duration_ms: 0.028875
+      type: 'test'
+      ...
+    # Subtest: a cold start setting up its page names how long ago Chromium launched
+    ok 4 - a cold start setting up its page names how long ago Chromium launched
+      ---
+      duration_ms: 0.023834
+      type: 'test'
+      ...
+    # Subtest: a command received names how long ago it was received
+    ok 5 - a command received names how long ago it was received
+      ---
+      duration_ms: 0.023458
+      type: 'test'
+      ...
+    # Subtest: an unrecorded request says the daemon has no record of it
+    ok 6 - an unrecorded request says the daemon has no record of it
+      ---
+      duration_ms: 0.022542
+      type: 'test'
+      ...
+    # Subtest: a reply names how long ago the daemon answered
+    ok 7 - a reply names how long ago the daemon answered
+      ---
+      duration_ms: 0.022875
+      type: 'test'
+      ...
+    1..7
+ok 129 - what a waiting client is waiting for, in words
+  ---
+  duration_ms: 0.286542
+  type: 'suite'
+  ...
+# Subtest: a received request is recorded with its id, command and arrival
+ok 130 - a received request is recorded with its id, command and arrival
+  ---
+  duration_ms: 1.606417
+  type: 'test'
+  ...
+# Subtest: a cold request's stamps accumulate in order on its record
+ok 131 - a cold request's stamps accumulate in order on its record
+  ---
+  duration_ms: 1.989459
+  type: 'test'
+  ...
+# Subtest: a new request's record carries nothing forward from the one before
+ok 132 - a new request's record carries nothing forward from the one before
+  ---
+  duration_ms: 1.752917
+  type: 'test'
+  ...
+# Subtest: a request superseded by a newer one stamps nothing further
+ok 133 - a request superseded by a newer one stamps nothing further
+  ---
+  duration_ms: 3.265167
+  type: 'test'
+  ...
+# Subtest: an abandoned request's browser acquisition stamps nothing further, and its answer is still recorded
+ok 134 - an abandoned request's browser acquisition stamps nothing further, and its answer is still recorded
+  ---
+  duration_ms: 1.68025
+  type: 'test'
+  ...
+# Subtest: a record that cannot be written fails nothing and warns once
+ok 135 - a record that cannot be written fails nothing and warns once
+  ---
+  duration_ms: 1.874458
+  type: 'test'
+  ...
+# Subtest: forgetting a predecessor's record removes it
+ok 136 - forgetting a predecessor's record removes it
+  ---
+  duration_ms: 0.51225
+  type: 'test'
+  ...
+# Subtest: a predecessor's record that cannot be removed fails nothing and shares the one warning
+ok 137 - a predecessor's record that cannot be removed fails nothing and shares the one warning
+  ---
+  duration_ms: 0.943334
+  type: 'test'
+  ...
+# Subtest: atomicWrite writes via tmp+rename, no partial file visible
+ok 138 - atomicWrite writes via tmp+rename, no partial file visible
+  ---
+  duration_ms: 1.408916
+  type: 'test'
+  ...
+# Subtest: writeServerInfo writes server-info.json and server.pid
+ok 139 - writeServerInfo writes server-info.json and server.pid
+  ---
+  duration_ms: 3.918459
+  type: 'test'
+  ...
+# Subtest: readServerInfo returns null when file missing
+ok 140 - readServerInfo returns null when file missing
+  ---
+  duration_ms: 0.299667
+  type: 'test'
+  ...
+# Subtest: readServerInfo returns parsed JSON when file present
+ok 141 - readServerInfo returns parsed JSON when file present
+  ---
+  duration_ms: 0.95
+  type: 'test'
+  ...
+# Subtest: readServerPid returns null when file missing
+ok 142 - readServerPid returns null when file missing
+  ---
+  duration_ms: 0.261125
+  type: 'test'
+  ...
+# Subtest: readServerPid returns integer pid
+ok 143 - readServerPid returns integer pid
+  ---
+  duration_ms: 3.11175
+  type: 'test'
+  ...
+# Subtest: writeServerStopped includes reason, stopped_at, and extra fields
+ok 144 - writeServerStopped includes reason, stopped_at, and extra fields
+  ---
+  duration_ms: 0.685792
+  type: 'test'
+  ...
+# Subtest: removeServerFiles removes info.json and pid file
+ok 145 - removeServerFiles removes info.json and pid file
+  ---
+  duration_ms: 0.891125
+  type: 'test'
+  ...
+# Subtest: writeRequestPhases writes request-phases.json under protocol 1, readable only by its owner
+ok 146 - writeRequestPhases writes request-phases.json under protocol 1, readable only by its owner
+  ---
+  duration_ms: 0.986792
+  type: 'test'
+  ...
+# Subtest: readRequestPhases returns null when file missing
+ok 147 - readRequestPhases returns null when file missing
+  ---
+  duration_ms: 0.414709
+  type: 'test'
+  ...
+# Subtest: readRequestPhases returns null when file is not JSON
+ok 148 - readRequestPhases returns null when file is not JSON
+  ---
+  duration_ms: 0.46
+  type: 'test'
+  ...
+# Subtest: readRequestPhases returns the record written
+ok 149 - readRequestPhases returns the record written
+  ---
+  duration_ms: 0.52525
+  type: 'test'
+  ...
+# Subtest: removeRequestPhases removes request-phases.json
+ok 150 - removeRequestPhases removes request-phases.json
+  ---
+  duration_ms: 0.374125
+  type: 'test'
+  ...
+# Subtest: removeRequestPhases leaves a slot without the record as it is
+ok 151 - removeRequestPhases leaves a slot without the record as it is
+  ---
+  duration_ms: 0.225084
+  type: 'test'
+  ...
+# Subtest: removeRequestPhases throws when the record cannot be removed
+ok 152 - removeRequestPhases throws when the record cannot be removed
+  ---
+  duration_ms: 0.703625
+  type: 'test'
+  ...
+# Subtest: a supervised daemon wait that does not complete names its phase
+    # Subtest: a daemon that never starts up is named in start-up at the deadline
+    ok 1 - a daemon that never starts up is named in start-up at the deadline
+      ---
+      duration_ms: 6025.565833
+      type: 'test'
+      ...
+    # Subtest: a daemon that does not start within its start-up budget fails start-up at once
+    ok 2 - a daemon that does not start within its start-up budget fails start-up at once
+      ---
+      duration_ms: 1035.590041
+      type: 'test'
+      ...
+    # Subtest: a launch that never returns is named in cold start, with its request and command
+    ok 3 - a launch that never returns is named in cold start, with its request and command
+      ---
+      duration_ms: 6000.444625
+      type: 'test'
+      ...
+    # Subtest: a load of playwright-core that never finishes is named in cold start, loading playwright-core
+    ok 4 - a load of playwright-core that never finishes is named in cold start, loading playwright-core
+      ---
+      duration_ms: 6000.638792
+      type: 'test'
+      ...
+    # Subtest: a page setup that never finishes is named in cold start, after Chromium launched
+    ok 5 - a page setup that never finishes is named in cold start, after Chromium launched
+      ---
+      duration_ms: 6000.863375
+      type: 'test'
+      ...
+    # Subtest: a command that never settles is named in its command
+    ok 6 - a command that never settles is named in its command
+      ---
+      duration_ms: 6001.046584
+      type: 'test'
+      ...
+    # Subtest: an answer that never arrives is named in its reply
+    ok 7 - an answer that never arrives is named in its reply
+      ---
+      duration_ms: 6060.328125
+      type: 'test'
+      ...
+    # Subtest: a daemon stopped while its answer is withheld shows its stop record in the reply's diagnosis
+    ok 8 - a daemon stopped while its answer is withheld shows its stop record in the reply's diagnosis
+      ---
+      duration_ms: 6059.106291
+      type: 'test'
+      ...
+    # Subtest: a daemon stopped during a launch that never returns loses the connection before the deadline
+    ok 9 - a daemon stopped during a launch that never returns loses the connection before the deadline
+      ---
+      duration_ms: 3159.995333
+      type: 'test'
+      ...
+    # Subtest: a daemon that exits during start-up fails start-up at once, with its stderr
+    ok 10 - a daemon that exits during start-up fails start-up at once, with its stderr
+      ---
+      duration_ms: 105.693334
+      type: 'test'
+      ...
+    1..10
+ok 153 - a supervised daemon wait that does not complete names its phase
+  ---
+  duration_ms: 6062.156416
+  type: 'suite'
+  ...
+# Subtest: a supervision settles on time and leaves no daemon behind
+    # Subtest: a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it
+    ok 1 - a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it
+      ---
+      duration_ms: 6604.933209
+      type: 'test'
+      ...
+    # Subtest: a daemon starts in its own state directory whatever the environment names
+    ok 2 - a daemon starts in its own state directory whatever the environment names
+      ---
+      duration_ms: 62.739208
+      type: 'test'
+      ...
+    # Subtest: a body's own failure is the supervision's failure, and its daemon is stopped
+    ok 3 - a body's own failure is the supervision's failure, and its daemon is stopped
+      ---
+      duration_ms: 92.170417
+      type: 'test'
+      ...
+    # Subtest: a body that rejects with a falsy value fails the supervision with that value
+    ok 4 - a body that rejects with a falsy value fails the supervision with that value
+      ---
+      duration_ms: 6.979
+      type: 'test'
+      ...
+    # Subtest: a daemon started in any microtask around a failing branch is stopped or refused
+    ok 5 - a daemon started in any microtask around a failing branch is stopped or refused
+      ---
+      duration_ms: 109.202333
+      type: 'test'
+      ...
+    # Subtest: a body's result is the supervision's result, and its daemon is stopped
+    ok 6 - a body's result is the supervision's result, and its daemon is stopped
+      ---
+      duration_ms: 90.3965
+      type: 'test'
+      ...
+    # Subtest: a supervision's directories are removed once it settles, whether it passes or its deadline does
+    ok 7 - a supervision's directories are removed once it settles, whether it passes or its deadline does
+      ---
+      duration_ms: 6091.835667
+      type: 'test'
+      ...
+    # Subtest: a daemon that goes idle and exits on its own lets the supervision settle
+    ok 8 - a daemon that goes idle and exits on its own lets the supervision settle
+      ---
+      duration_ms: 386.255417
+      type: 'test'
+      ...
+    # Subtest: an aborted test leaves no daemon running, and its browser is closed
+    ok 9 - an aborted test leaves no daemon running, and its browser is closed
+      ---
+      duration_ms: 118.60325
+      type: 'test'
+      ...
+    # Subtest: a passed deadline leaves no daemon running, and its browser is closed
+    ok 10 - a passed deadline leaves no daemon running, and its browser is closed
+      ---
+      duration_ms: 6029.264834
+      type: 'test'
+      ...
+    # Subtest: a daemon wedged in its shutdown neither delays the deadline nor survives it
+    ok 11 - a daemon wedged in its shutdown neither delays the deadline nor survives it
+      ---
+      duration_ms: 11048.842667
+      type: 'test'
+      ...
+    # Subtest: a daemon wedged in its shutdown takes its browser's processes with it when it is killed
+    ok 12 - a daemon wedged in its shutdown takes its browser's processes with it when it is killed
+      ---
+      duration_ms: 11076.245916
+      type: 'test'
+      ...
+    1..12
+ok 154 - a supervision settles on time and leaves no daemon behind
+  ---
+  duration_ms: 11077.31025
+  type: 'suite'
+  ...
+# Subtest: a supervised command reports the cold start it paid
+    # Subtest: a cold command reports one cold start, and a warm one none
+    ok 1 - a cold command reports one cold start, and a warm one none
+      ---
+      duration_ms: 365.190292
+      type: 'test'
+      ...
+    # Subtest: a command whose browser acquisition timed out reports no cold start
+    ok 2 - a command whose browser acquisition timed out reports no cold start
+      ---
+      duration_ms: 559.836541
+      type: 'test'
+      ...
+    1..2
+ok 155 - a supervised command reports the cold start it paid
+  ---
+  duration_ms: 560.00825
+  type: 'suite'
+  ...
+1..155
+# tests 231
+# suites 15
+# pass 231
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19995.805625

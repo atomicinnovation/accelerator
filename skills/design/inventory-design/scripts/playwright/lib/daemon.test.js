@@ -12,12 +12,22 @@ import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 import { budgetFrom, originOf } from './daemon.js';
+import {
+  CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
+  eventually,
+  IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
+} from './__fixtures__/test-timing.js';
+
+const CLEAN_UP_PAUSE_MS = 300;
+const CASE_TIMEOUT_MS =
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + CONTENTION_ALLOWANCE_MS + CLEAN_UP_PAUSE_MS;
 
 function withTmpDir(fn) {
   const dir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-test-')));
   return Promise.resolve(fn(dir)).finally(async () => {
     // Brief pause so any still-running daemon subprocess can flush and exit
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, CLEAN_UP_PAUSE_MS));
     try { rmSync(dir, { recursive: true, force: true }); } catch {}
   });
 }
@@ -62,7 +72,7 @@ async function send(url, body, headers = {}) {
   });
 }
 
-async function waitForInfo(stateDir, ms = 5000) {
+async function waitForInfo(stateDir, ms = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     const info = readServerInfo(stateDir);
@@ -110,12 +120,12 @@ function authed(extra = {}) {
   return { 'x-accelerator-token': TEST_TOKEN, ...extra };
 }
 
-test('protocol mismatch returns protocol-mismatch error', { timeout: 5000 }, async () => {
+test('protocol mismatch returns protocol-mismatch error', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const daemonEnv = { ...process.env, ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' };
     const child = forkDaemon(dir, daemonEnv);
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await send(info.url, { protocol: 999, command: 'ping' });
       assert.equal(res.error, 'protocol-mismatch');
       assert.equal(res.category, 'protocol');
@@ -125,12 +135,12 @@ test('protocol mismatch returns protocol-mismatch error', { timeout: 5000 }, asy
   });
 });
 
-test('daemon-status returns state: running', { timeout: 5000 }, async () => {
+test('daemon-status returns state: running', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const daemonEnv = { ...process.env, ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' };
     const child = forkDaemon(dir, daemonEnv);
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await send(info.url, { protocol: 1, command: 'daemon-status' });
       assert.equal(res.state, 'running');
       assert.equal(res.pid, info.pid);
@@ -140,17 +150,19 @@ test('daemon-status returns state: running', { timeout: 5000 }, async () => {
   });
 });
 
-test('daemon-stop writes server-stopped.json and removes state files', { timeout: 8000 }, async () => {
+test('daemon-stop writes server-stopped.json and removes state files', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const daemonEnv = { ...process.env, ACCELERATOR_PLAYWRIGHT_IDLE_MS: '30000' };
     const child = forkDaemon(dir, daemonEnv);
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await send(info.url, { protocol: 1, command: 'daemon-stop' });
       assert.equal(res.ok, true);
-      // Wait for cleanup
-      await new Promise(r => setTimeout(r, 2000));
-      assert.ok(existsSync(resolve(dir, SERVER_STOPPED_FILE)), 'server-stopped.json should exist');
+      await eventually(
+        () => existsSync(resolve(dir, SERVER_STOPPED_FILE)),
+        CONTENTION_ALLOWANCE_MS,
+        'server-stopped.json did not appear for a daemon told to stop'
+      );
     } finally {
       try { child.kill('SIGTERM'); } catch {}
     }
@@ -165,16 +177,20 @@ test('daemon module declares IDLE_MS default of 10 minutes', async () => {
   assert.match(src, /IDLE_MS\s*=\s*parseInt\(process\.env\.ACCELERATOR_PLAYWRIGHT_IDLE_MS\s*\|\|\s*'600000'/);
 });
 
-test('idle timer shuts down daemon and writes server-stopped.json', { timeout: 5000 }, async () => {
+test('idle timer shuts down daemon and writes server-stopped.json', { timeout: 30000 }, async () => {
   await withTmpDir(async dir => {
-    const daemonEnv = { ...process.env, ACCELERATOR_PLAYWRIGHT_IDLE_MS: '300' };
+    const daemonEnv = {
+      ...process.env,
+      ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),
+    };
     const child = forkDaemon(dir, daemonEnv);
     try {
-      const info = await waitForInfo(dir, 5000);
-      // Don't send any traffic — wait for idle timeout
-      await new Promise(r => setTimeout(r, 1500));
-      const stopped = existsSync(resolve(dir, SERVER_STOPPED_FILE));
-      assert.ok(stopped, 'server-stopped.json should exist after idle timeout');
+      await waitForInfo(dir);
+      await eventually(
+        () => existsSync(resolve(dir, SERVER_STOPPED_FILE)),
+        IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS + CONTENTION_ALLOWANCE_MS,
+        'server-stopped.json did not appear for a daemon sent no traffic'
+      );
     } finally {
       try { child.kill('SIGTERM'); } catch {}
     }
@@ -185,11 +201,11 @@ test('idle timer shuts down daemon and writes server-stopped.json', { timeout: 5
 // a shared host (a loopback socket is not a uid boundary), and the pages the
 // crawl itself visits reaching this port by CSRF or DNS rebinding.
 
-test('a request without the token is refused from the first connection', { timeout: 5000 }, async () => {
+test('a request without the token is refused from the first connection', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const child = forkDaemon(dir, { ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await sendRaw(info.url, { protocol: 1, command: 'ping' }, {});
       assert.equal(res.error, 'unauthenticated');
     } finally {
@@ -198,11 +214,11 @@ test('a request without the token is refused from the first connection', { timeo
   });
 });
 
-test('a request with the wrong token is refused', { timeout: 5000 }, async () => {
+test('a request with the wrong token is refused', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const child = forkDaemon(dir, { ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       for (const wrong of ['', 'short', `${TEST_TOKEN}x`, TEST_TOKEN.replace('0', '1')]) {
         const res = await sendRaw(info.url, { protocol: 1, command: 'ping' }, { 'x-accelerator-token': wrong });
         assert.equal(res.error, 'unauthenticated', JSON.stringify(wrong));
@@ -213,13 +229,13 @@ test('a request with the wrong token is refused', { timeout: 5000 }, async () =>
   });
 });
 
-test('a request carrying an Origin header is refused whatever its token', { timeout: 5000 }, async () => {
+test('a request carrying an Origin header is refused whatever its token', { timeout: CASE_TIMEOUT_MS }, async () => {
   // A legitimate client never sends one, and a browser cannot suppress it — so
   // its presence means the request came from a page.
   await withTmpDir(async dir => {
     const child = forkDaemon(dir, { ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await sendRaw(info.url, { protocol: 1, command: 'ping' }, {
         'x-accelerator-token': TEST_TOKEN,
         origin: 'https://evil.example.com',
@@ -231,12 +247,12 @@ test('a request carrying an Origin header is refused whatever its token', { time
   });
 });
 
-test('a valid token presented as a query parameter is still refused', { timeout: 5000 }, async () => {
+test('a valid token presented as a query parameter is still refused', { timeout: CASE_TIMEOUT_MS }, async () => {
   // Query strings land in logs, referrers and process listings.
   await withTmpDir(async dir => {
     const child = forkDaemon(dir, { ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const res = await sendRaw(
         `${info.url}?x-accelerator-token=${TEST_TOKEN}`,
         { protocol: 1, command: 'ping' },
@@ -249,11 +265,11 @@ test('a valid token presented as a query parameter is still refused', { timeout:
   });
 });
 
-test('the published record carries the launcher-supplied identity', { timeout: 5000 }, async () => {
+test('the published record carries the launcher-supplied identity', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const child = forkDaemon(dir, { ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000' });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       assert.equal(info.pid, child.pid);
       assert.equal(info.start_time, 1700000000);
       assert.equal(info.start_time_source, 'probe');
@@ -264,7 +280,7 @@ test('the published record carries the launcher-supplied identity', { timeout: 5
   });
 });
 
-test('a daemon whose handoff never arrives exits without publishing', { timeout: 5000 }, async () => {
+test('a daemon whose handoff never arrives exits without publishing', { timeout: CASE_TIMEOUT_MS }, async () => {
   // The launcher-crashed-mid-handoff case: an immediate EOF with no data must
   // stop the daemon before it opens a socket or creates a browser, rather than
   // leaving it running unsupervised and un-recorded.
@@ -462,7 +478,7 @@ test('links is wall-clock bounded like every other browser operation', () => {
   assert.ok(declaration.includes("'links'"), declaration);
 });
 
-test('a browser whose request interception fails to start is closed and launched afresh', { timeout: 8000 }, async () => {
+test('a browser whose request interception fails to start is closed and launched afresh', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const log = resolve(dir, 'playwright.log');
     const child = forkDaemon(dir, {
@@ -474,7 +490,7 @@ test('a browser whose request interception fails to start is closed and launched
       FAKE_PLAYWRIGHT_LOG: log,
     });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const navigate = { protocol: 1, command: 'navigate', url: 'https://app.example.com/' };
 
       const first = await send(info.url, navigate);
@@ -507,7 +523,7 @@ async function recordedLaunchOptions(extraEnv) {
       ...extraEnv,
     });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       await send(info.url, { protocol: 1, command: 'navigate', url: 'https://app.example.com/' });
       return readFileSync(log, 'utf8')
         .trim()
@@ -520,6 +536,8 @@ async function recordedLaunchOptions(extraEnv) {
   });
 }
 
+const SLOW_LOAD_MS = 1000;
+
 function assertBetween(actual, low, high, what) {
   assert.ok(
     actual >= low && actual <= high,
@@ -527,30 +545,28 @@ function assertBetween(actual, low, high, what) {
   );
 }
 
-test("Playwright's launch timeout is the acquisition budget left at the launch, plus one second", { timeout: 8000 }, async () => {
+test("Playwright's launch timeout is the acquisition budget left at the launch, plus one second", { timeout: 2 * CASE_TIMEOUT_MS + SLOW_LOAD_MS }, async () => {
   const margin = 1000;
-  const allowance = 2000;
-  const loadMs = 1000;
-  const budget = 2500;
+  const budget = SLOW_LOAD_MS + CONTENTION_ALLOWANCE_MS;
 
   assertBetween(
     (await recordedLaunchOptions({})).timeout,
-    180000 + margin - allowance,
+    180000 + margin - CONTENTION_ALLOWANCE_MS,
     180000 + margin,
     'the default launch timeout'
   );
   assertBetween(
     (await recordedLaunchOptions({
       ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
-      FAKE_PLAYWRIGHT_IMPORT_MS: String(loadMs),
+      FAKE_PLAYWRIGHT_IMPORT_MS: String(SLOW_LOAD_MS),
     })).timeout,
     margin,
-    budget - loadMs + margin,
+    budget - SLOW_LOAD_MS + margin,
     'the launch timeout after a slow load'
   );
 });
 
-test('the browser keeps cross-site frames on the intercepted page and blocks service workers', { timeout: 8000 }, async () => {
+test('the browser keeps cross-site frames on the intercepted page and blocks service workers', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const log = resolve(dir, 'playwright.log');
     const child = forkDaemon(dir, {
@@ -562,7 +578,7 @@ test('the browser keeps cross-site frames on the intercepted page and blocks ser
       FAKE_PLAYWRIGHT_LOG: log,
     });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       await send(info.url, { protocol: 1, command: 'navigate', url: 'https://app.example.com/' });
 
       const recorded = Object.fromEntries(
@@ -590,7 +606,7 @@ function compiledModulesCachedIn(cacheDir) {
   );
 }
 
-test('a daemon with a compile cache writes it once its browser is up, without waiting to exit', { timeout: 8000 }, async () => {
+test('a daemon with a compile cache writes it once its browser is up, without waiting to exit', { timeout: CASE_TIMEOUT_MS }, async () => {
   await withTmpDir(async dir => {
     const cacheDir = resolve(dir, 'compile-cache');
     const child = forkDaemon(dir, {
@@ -602,7 +618,7 @@ test('a daemon with a compile cache writes it once its browser is up, without wa
       NODE_COMPILE_CACHE: cacheDir,
     });
     try {
-      const info = await waitForInfo(dir, 5000);
+      const info = await waitForInfo(dir);
       const answer = await send(info.url, { protocol: 1, command: 'navigate', url: 'about:blank' });
 
       assert.equal(answer.ok, true, JSON.stringify(answer));

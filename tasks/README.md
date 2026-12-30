@@ -3174,6 +3174,35 @@ a pin bump, the lane downloads them (~325 MB) from the artefact host, so
 `test:integration` and the bare `mise run` need the network that first time.
 CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
 
+### The design-automation unit lane
+
+`test:unit:design-automation` starts every suite file it discovers at once
+(`--test-concurrency` equal to the suite count), so its wall time is its
+slowest suite's, not the sum of a few rounds of them. The suites mostly sleep,
+waiting on forked daemons and on the fake browser's delays, but their daemons
+all start together, and on a CI runner's 3–4 CPUs that burst slows each
+start-up. On macOS the median delay in a job was 1.7 to 3.7 s, and the largest
+of a single case 4.5 s; on Ubuntu the medians were 1.1 to 1.5 s.
+Starting them together is safe because of the suites' limits, not because the
+burst is cheap: a limit that covers a daemon's start-up allows for the start-up
+and for every fixed wait inside it, such as an idle budget or the daemon's
+forced exit, and then leaves `CONTENTION_ALLOWANCE_MS` on top.
+`DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS` is that limit for a case with no
+fixed wait.
+
+A suite whose top-level `describe` blocks would serialise long waits is split
+into files of its own rather than nesting the blocks under one concurrent
+`describe`, so each runs in its own process with no shared process state.
+
+Revisit the setting when a daemon's start-up fails a case in this lane, or
+when a change adds another suite that forks daemons or brings real CPU load.
+The time the burst adds to a start-up on the runners, read from the cases'
+`duration_ms` in the CI logs against a quiet local run, has a warning level: a
+median over half of `CONTENTION_ALLOWANCE_MS`, which two macOS jobs have
+exceeded without a failure. A start-up that really fails is the reason to act.
+The fallback is `--test-concurrency=4` on macOS. The measurements are in
+`meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`.
+
 ### The design-automation runtime lane
 
 Every test in the lane's two suites, `daemon-runtime.test.js` and
