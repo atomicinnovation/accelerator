@@ -157,8 +157,9 @@ a final version whose tag exists. If one of the three checks refused and the
 refusal was transient, the next push to `main` cuts the same prerelease. If it
 recurs, remove the refusing check as above before any prerelease can be cut.
 If the marker scan refused, keep the scan and follow its paragraph above.
-`build-docs` and the Pages deploy need the release job, so they were skipped:
-build and deploy the stable release's documentation by hand.
+`build-docs` and the Pages deploy need the release job, so they were skipped.
+Nothing else deploys the documentation, so the site keeps the previous version
+until the next stable release.
 
 ### If the check of the published files refuses
 
@@ -171,7 +172,7 @@ make a refusal go away by adding the file to an exception.
 |-------------|-----------------|------------|
 | Prerelease | The previous prerelease. This run's stable release cannot start | Correct the cause and merge. That push cuts the same version. Approve no waiting run until the cause is known: older runs do not depend on this job |
 | Stable release | The previous stable release. The post-stable prerelease and the docs deployment are skipped | Correct the cause and merge, and wait until that push's prerelease has succeeded. Then approve that newer run |
-| Post-stable prerelease | The new stable release, complete | Do not re-run the job: the stable tag exists. Correct the cause and merge. That push cuts the prerelease. Approve no waiting run before it has succeeded. Build and deploy the stable release's documentation by hand |
+| Post-stable prerelease | The new stable release, complete | Do not re-run the job: the stable tag exists. Correct the cause and merge. That push cuts the prerelease. Approve no waiting run before it has succeeded. The documentation site keeps the previous version until the next stable release, because nothing else deploys it |
 
 - **Re-run a refused stable job only if** no other stable release was published
   since the refusal, and the newest `main` has cut a prerelease successfully. A
@@ -185,7 +186,9 @@ make a refusal go away by adding the file to an exception.
 - **One refusal is harmless.** If a change to the published set merges after a
   run's commit and before its job pulls, the job stages the old set and the
   check expects the new one. The next push cuts the prerelease. For a stable
-  release, approve a run that started after that change.
+  release, approve a run that started after that change. A sub-binary retired
+  during the stable cut has the same effect on the post-stable check, which
+  then names the files that the stable cut left behind.
 - **If the attest step itself fails**, nothing was published, but an attestation
   may exist. It does no harm. After a passing fault of GitHub's service, re-run
   the failed prerelease job, or a stable job under the conditions above. Never

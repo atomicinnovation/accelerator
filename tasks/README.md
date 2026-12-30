@@ -3240,9 +3240,11 @@ release for an existing tag.
    commit (`git rev-parse 'vX.Y.Z^{commit}'`), never to `main`'s head, which
    may be the merge finalise made. Create the release with
    `gh release create vX.Y.Z --verify-tag --draft --generate-notes`, or reuse
-   the draft finalise kept, upload the run's signed assets, verify every
-   asset against the signed manifest, and only then publish it with
-   `gh release edit vX.Y.Z --draft=false`.
+   the draft finalise kept, and upload the run's signed assets. Verify every
+   asset against the signed manifest and with `gh attestation verify`, which
+   also covers the assets that the manifest does not list. Only then publish
+   it with `gh release edit vX.Y.Z --draft=false`. If an asset fails, abandon
+   the draft as `RELEASING.md` describes.
 
 A failed `release:finalise` also skips the post-stable prerelease in the
 same job. The next push to `main` cuts it, so it needs no recovery.
