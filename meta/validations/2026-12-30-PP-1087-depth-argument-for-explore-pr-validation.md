@@ -10,7 +10,7 @@ result: "pass"
 parent: "plan:2026-12-30-PP-1087-depth-argument-for-explore-pr"
 target: "plan:2026-12-30-PP-1087-depth-argument-for-explore-pr"
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
-last_updated: "2026-12-30T08:10:22+00:00"
+last_updated: "2026-12-30T08:25:41+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,7 +22,8 @@ schema_version: 1
 ✓ Phase 1: explore-pr takes --depth - Fully implemented
 ✓ Phase 2: land-pr passes the depth - Fully implemented
 ✓ Phase 3: Run the cheap eval cases and finish - Done, apart from listing the
-  results in the pull request's description, which does not exist yet
+  results in the pull request's description, which does not exist yet.
+  Added on 2026-12-30, after this report: the description now lists them
 ✓ The standard and deep runs - Done, with one gap the user accepted
 
 ### Automated Verification Results
