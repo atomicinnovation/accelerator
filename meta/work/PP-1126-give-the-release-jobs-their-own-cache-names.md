@@ -31,6 +31,9 @@ This task makes them install their tools fresh on every run, so that no other
 job's cache supplies them, and adds a workflow test that keeps it so. The test
 also stops another job from sharing their cargo cache names by accident.
 
+It also pins two checksums that are missing today, for every job: one for
+`minisign`, which signs the release, and one for mise itself.
+
 The two jobs keep their cargo build cache, which other jobs could still write
 to. PP-1127, the second half of the same decision, deals with that.
 
@@ -63,6 +66,16 @@ package that deliberately writes to the cache. A fresh install is a barrier
 against a changed tools cache, and only against that. See "What this item
 protects, and what it does not".
 
+**The decision on checksums.** On 2026-12-30 the user decided that this item
+also pins checksums for `minisign` and for mise itself. The number of this
+decision in the CI epic's run is D45. The other options were a separate item
+later, or no change. `minisign` runs beside the signing key, so it most needs
+one.
+Two tools stay without a checksum, as named limits:
+
+- `rust` stays as it is, because rustup checks its own downloads.
+- `cosign` stays as it is, because the release jobs never run it.
+
 ### What the release jobs take from a cache
 
 | What | From a cache now? | After this item | What checks it then |
@@ -82,22 +95,23 @@ as workflow artifacts, not from a cache. That job does restore the shared
 tools cache, but `prepare` checks each archive against `pins.toml` before
 anything is signed.
 
-### Which tools have no checksum in `mise.lock`
+### Which tools have no checksum today
 
-`mise.lock` holds a macOS checksum for 12 of the 15 tools. The rest:
+`mise.lock` holds a checksum for 12 of the 15 tools, on all four platforms. The
+rest:
 
-| Tool | Do the release jobs run it? | What stands in for a checksum |
-| --- | --- | --- |
-| `minisign` | **Yes: it signs the release, in the step that holds the signing key** | Nothing: only its version is pinned |
-| `rust` | Yes: it compiles what we ship | rustup compares its downloads with Rust's own release list, from the same server. Only the version is pinned here |
-| `cosign` | No: installed, never run by these jobs | Nothing: only its version is pinned |
-| mise itself (not in `mise.lock`) | Yes | Nothing: only its version is pinned. The action has a `sha256` input, which these jobs do not set |
+| Tool | Do the release jobs run it? | What stands in for a checksum today | After this item |
+| --- | --- | --- | --- |
+| `minisign` | **Yes: it signs the release, in the step that holds the signing key** | Nothing: only its version is pinned | A checksum in `mise.lock` |
+| `rust` | Yes: it compiles what we ship | rustup compares its downloads with Rust's own release list, from the same server. Only the version is pinned here | Unchanged: a named limit |
+| `cosign` | No: installed, never run by these jobs | Nothing: only its version is pinned | Unchanged: a named limit |
+| mise itself (not in `mise.lock`) | Yes | Nothing: only its version is pinned. The action has a `sha256` input, which no job sets | A checksum in every job that installs it |
 
-This differs from what the user was told when deciding, which was that the
-checksums would cover every tool these jobs use. A fresh install still removes
-the other jobs' cache from the path for all of them. What it does not do is
-prove that the download server sent the right `minisign`, `rust` or mise. Open
-question 1 asks whether to close that gap here.
+The four platforms are macOS on ARM, macOS on Intel, Linux on x64 and Linux on
+ARM. `smoke-runtime` is the one CI job that runs on all four, and it installs
+every tool on each. `minisign` 0.12 has no Intel build for macOS: the file it
+publishes for macOS holds an ARM program only. The Intel job installs that file
+today and never runs it.
 
 ### What this item protects, and what it does not
 
@@ -107,6 +121,8 @@ It stops:
 - a later workflow change from quietly giving a release job a tools cache
   again, or making another job share its cargo cache names, because the test
   fails
+- a download server from sending a wrong `minisign` or a wrong mise, in any job
+  that downloads it
 
 It does not stop:
 
@@ -118,7 +134,13 @@ It does not stop:
   So the tools are safe from every cache only once the cargo cache is
 - a package in one of the eight jobs with `actions: write`, which PP-1127
   lists, from deleting a release job's entry
-- a download server from sending a wrong `minisign`, `rust` or mise
+- a download server from sending a wrong `rust` or `cosign`
+- **a changed mise in another job's restored tools cache from running once.**
+  The action asks a restored mise for its version before it checks the
+  checksum. The step then fails, but the program has run. The release jobs
+  restore no mise, so this does not reach them
+- a wrong mise on a developer's machine. Each developer installs mise their own
+  way, and nothing here checks it. `minisign` is checked there
 - the outside packages the release jobs run themselves, such as the crates we
   ship
 
@@ -126,13 +148,15 @@ It does not stop:
 
 1. In `.github/workflows/main.yml`, the `jdx/mise-action` step of `prerelease`
    and of `release` sets `cache: false`. The action then neither restores nor
-   saves a tools cache. Nothing else in the workflows changes.
+   saves a tools cache.
 2. Their cargo cache stays, under its present names.
 3. A unit test in `tests/unit/tasks/test_workflows.py` reads every file in
    `.github/workflows`. The "release jobs" are `prerelease` and `release` in
    `main.yml`. For each breakage below the test fails and names the workflow
    file, the job, and the setting or action at fault. In row a it names what
-   is missing, and in row g the file and the job id.
+   is missing, and in row g the file and the job id. In row h it also names the
+   platform. In row i it names the tool and the platform, or all four platforms
+   when the entry is missing.
 
    | | Breakage |
    | --- | --- |
@@ -143,26 +167,49 @@ It does not stop:
    | e | Another job's `rust-cache` step sets `add-job-id-key`, a `prefix-key` that does not start with `ci-experiment-`, or a `shared-key` that is not exactly `${{ steps.cache-pins.outputs.key }}` |
    | f | The `key` of an `actions/cache` step, or of its `save` form, starts with `v0-rust-` or with an expression, in any job |
    | g | A workflow file other than `main.yml` has a job whose id is `prerelease` or `release` |
+   | h | A `jdx/mise-action` step, in any job of any workflow file, has a `sha256` that does not come out, on each platform its job runs on, as the checksum in the test's own table for that platform and that step's mise version. A missing input, a platform that comes out empty, and a version or platform that is not in the table all fail |
+   | i | `mise.lock` has no SHA-256 checksum for `minisign` on one of the four platforms, or has no `minisign` entry |
 
    Row c makes whoever adds an action to a release job check first that it
    restores no cache. Rows d to g keep the cargo names apart from other jobs,
    which costs little here and is the only guard on them until PP-1127's
    design is built. Row e allows two things: the CI experiments' names, which
    start with `ci-experiment-`, and the hash that each job already uses as its
-   key, which holds no job id.
-4. `tasks/README.md` gains the section under Technical Notes, "README text".
+   key, which holds no job id. Row h fails on a platform without a checksum
+   because the action skips the check, without a word, when `sha256` is empty.
+4. **A checksum for `minisign`.** `mise.lock` holds a SHA-256 checksum for
+   `minisign` on all four platforms, so an install fails on a mismatch, in CI
+   and on a developer's machine. To get one, `minisign` moves in `mise.toml`
+   from mise's `ubi` source to one that records checksums. The version stays
+   0.12. The new source must install on all four platforms, and must put the
+   right program on the path on Linux, where one archive holds two. The plan
+   chooses the source, and mise's `github` source is the first candidate. The
+   `aqua` source does not meet this: it covers only macOS on ARM and Linux on
+   x64, and the install then fails on the other two.
+5. **A checksum for mise itself.** Every `jdx/mise-action` step in
+   `.github/workflows` checks the mise it installs against a pinned SHA-256
+   checksum for the platform it runs on. There are 19 such steps, 18 in
+   `main.yml` and one in `runtime-pin-guard.yml`. The checksums are those of the
+   program file itself, in the mise release's `SHASUMS256.txt`. The workflows
+   hold the values that the action uses. The test holds a second copy, a table
+   by mise version and platform, as the test of the CI experiments' gate job
+   does today. So the two must agree, and a new mise version fails the test
+   until its four checksums are in both.
+6. The change to `mise.toml` and `mise.lock` works for every job, not only for
+   the release jobs.
+7. `tasks/README.md` gains the section under Technical Notes, "README text".
    The wording may change; each fact in it must stay.
-5. No retry is added. See "When a download server fails" below.
+8. No retry is added. See "When a download server fails" below.
 
 Out of scope:
 
 - The cargo cache's contents, and the other jobs' write access to it:
   PP-1127. Only its names are guarded here.
-- Checksums for `minisign` and mise, unless the user chooses option A in open
-  question 1. Those for `cosign` and `rust` are out of scope either way.
-- Every job but `prerelease` and `release`. That includes `build-docs`, which
-  builds the public documentation site with tools from the shared cache, but
-  signs nothing and holds no release key.
+- Checksums for `cosign` and `rust`, by the user's decision above.
+- The tools cache of every job but `prerelease` and `release`. That includes
+  `build-docs`, which builds the public documentation site with tools from the
+  shared cache, but signs nothing and holds no release key.
+- An upgrade of mise.
 - The size of the repository's caches, which is PP-1017's.
 
 ## Acceptance Criteria
@@ -170,7 +217,24 @@ Out of scope:
 - [ ] Given `main.yml`, when the `jdx/mise-action` steps of `prerelease` and
       `release` are read, then each has `cache: false`.
 - [ ] Given the change's diff, when `.github/workflows` is read, then the only
-      difference is `cache: true` becoming `cache: false` in those two steps.
+      differences are `cache: true` becoming `cache: false` in those two steps,
+      a `sha256` input in each of the 19 `jdx/mise-action` steps, and the
+      pinned checksums that those inputs use.
+- [ ] Given `mise.lock`, when its `minisign` entry is read, then it holds a
+      SHA-256 checksum for each of the four platforms, and each equals the
+      checksum of the file that `minisign` 0.12 publishes for that platform.
+- [ ] Given a scratch copy of `mise.toml` and `mise.lock`, when `minisign` is
+      installed for each of the four platforms, then the install passes with
+      the right checksum and fails with a wrong one. After the install that
+      passed, the `minisign` on the path is the program built for that platform
+      and reports version 0.12 where it can run, except on macOS on Intel,
+      where it is the ARM program, as today. The platforms that were tried
+      without a machine of that kind are named in the pull request.
+- [ ] Given the pinned checksum of mise for each of the four platforms, when it
+      is compared with the mise release's `SHASUMS256.txt`, then the two are
+      equal. Given the pinned action's own script, run on a developer's machine
+      with a scratch home folder and a wrong `sha256`, then it fails with
+      "SHA256 mismatch", and its output is quoted in the pull request.
 - [ ] Given the repository's workflow files, when the test runs, then it
       passes.
 - [ ] Given a copy of the workflow files with one breakage from the table in
@@ -184,71 +248,61 @@ Out of scope:
       - row f: each of the two starts, in `actions/cache` and in its `save`
         form
       - row g: each of the two ids
+      - row h: a missing input in a release job, in another job and in
+        `runtime-pin-guard.yml`; a platform that comes out empty; a value that
+        differs from the table; and a mise version, and a platform, that is not
+        in the table
+      - row i: a missing checksum for each of the four platforms, and a missing
+        `minisign` entry
 - [ ] Given another job with a `prefix-key` that starts with
       `ci-experiment-`, or the one `shared-key` row e allows, when the test
       runs, then it passes.
 - [ ] Given `tasks/README.md`, when a maintainer reads its section on the
       release jobs' caches, then it states every fact in "README text".
 - [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [ ] Given the pull request's CI run, when it ends, then every job that a pull
+      request starts has passed its install step, on Linux and on macOS, and
+      the tests that sign with `minisign`, in `test_signing.py` and in
+      `cli/launcher`, have passed on both.
+- [ ] Given `main` runs after the merge, when the jobs that a pull request does
+      not start are read, then `check-measure-harness` on both systems,
+      `assemble-runtime` and all four `smoke-runtime` jobs have each passed
+      their install step once. Different runs may prove different jobs. The run
+      ids are recorded in this item, and so is any earlier failure of these
+      steps, with its cause.
 - [ ] Given the first `prerelease` on `main` after the merge that completes
       its install step, when its log is read, then that step reports 15 tools
       installed and none already installed, no line reports a tools cache
       restored or saved, and the cargo step's key still contains
       `-prerelease-Darwin-arm64-`.
-- [ ] Given the first three such runs, when their logs are read, then the run
+- [ ] Given the first three `prerelease` runs on `main` whose install step
+      passed after the merge, when their logs are read, then the run
       ids and the length of each install step are recorded in this item, under
       "Added time". So is any `prerelease` before the third whose install step
       failed, with the cause. If a step failed or took more than 60 seconds,
       the user is told, and the date is recorded beside the run.
 
-The item is done when all nine are met. The last two come only from ordinary
-prereleases, which pushes to `main` start without anyone's help. Whoever does
-this item reads those logs, records the results and tells the user. Nobody
-runs, re-runs, dispatches or approves a workflow or a release for this proof.
+The item is done when all fourteen are met. The last three come only from
+ordinary `main` runs, which pushes to `main` start without anyone's help.
+Whoever does this item reads those logs, records the results and tells the
+user. Nobody runs, re-runs, dispatches or approves a workflow or a release for
+this proof.
 
 `release` has the same setting. When the user next approves a release for other
 reasons, its log should show the same facts, with `-release-Darwin-arm64-` in
-the cargo key, and its run id is added beside the others. That does not hold
-this item open.
+the cargo key, and its run id is added beside the others. `build-docs` runs
+only then too, and its install step is read at the same time.
+`runtime-pin-guard.yml` runs on a schedule, and its next run is read as well.
+None of that holds this item open.
 
 ## Open Questions
 
-1. **Should this item also pin checksums for `minisign` and mise?** It does not
-   block the start. Unanswered, the work goes ahead without it.
-   - Option A: add both here. `minisign` moves in `mise.toml` from mise's `ubi`
-     source to its `aqua` source. A trial `mise lock` on 30 December recorded a
-     SHA-256 checksum for `minisign` 0.12 that way, for macOS on ARM and Linux
-     on x64. The other two platforms still need a try. mise gets the action's
-     `sha256` input in the two release jobs, as the CI experiments' gate job
-     already has. This changes `mise.toml` and `mise.lock` for every job, and
-     each mise upgrade must then update one more value.
-   - Option B: a separate item, later.
-   - Option C: leave it.
-   - Recommendation: A. `minisign` runs beside the signing key, so it is the
-     tool that most needs a checksum, and the user's reason for this item was
-     that checksums would cover the tools. It is best answered before the work
-     starts. `cosign` stays out: its trial entry failed a provenance check,
-     which would need looking into, and the release jobs do not run it. `rust`
-     stays as it is, because mise records only its version.
-
-   If the user chooses A, this item changes as follows before work starts:
-   - Requirement 1 and the second criterion also allow a `sha256` input in the
-     same two steps.
-   - A new criterion: `mise.lock` holds a checksum for `minisign` on macOS on
-     ARM, any other listed platform without one is recorded here, and both
-     release jobs set the same `sha256` for mise.
-   - A new row in the test: a release job's mise step has no `sha256`, or one
-     that differs from the other release job's. Each is a case.
-   - Ten criteria are then to be met, not nine.
-   - The checksum change is a commit of its own.
-   - The README text says 13 of the 15 tools, and drops `minisign` and mise
-     from the list of those without a checksum.
-   - The size stays S, but `mise.toml` and `mise.lock` change for every job.
+None. The first question, on checksums for `minisign` and mise, was decided on
+2026-12-30. See "The decision on checksums" in the Context.
 
 ## Dependencies
 
-- Blocked by: none. Ask the user for the answer to open question 1 before the
-  start; without one, go ahead without the checksums.
+- Blocked by: none.
 - PP-1119 (pull request #390, open) changes the same two files, `main.yml` and
   `test_workflows.py`. Whichever merges second resolves a small conflict.
 - Blocks: none. PP-1127 can start before this item is done. The item that
@@ -258,10 +312,15 @@ this item open.
 - Outside systems: the install now needs the tools' download servers, GitHub
   and nodejs.org, on every release run. It already needed PyPI, npm and Rust's
   server.
-- An upgrade to mise 2027.1.0 or later: mise says that version removes the
-  `ubi` source, which `minisign` and `cosign` are installed from. Both must move
-  off it first, or fresh installs fail. Option A in open question 1 does this
-  for `minisign`. No item covers the rest yet.
+- An upgrade of mise past 2026.11.14: mise's documentation says that later
+  releases no longer have the `ubi` source. An earlier notice named 2027.1.0,
+  but the removal came sooner. This item moves `minisign` off `ubi`. `cosign`
+  is still installed from it, so it must move too before mise is upgraded.
+  Until then a developer whose own mise is newer than that cannot install this
+  repository's tools, before or after this item. No item covers `cosign` yet.
+- Each later upgrade of mise must also update its four checksums, and each
+  upgrade of `minisign` its checksums in `mise.lock`. The test fails, or the
+  install does, when one is forgotten.
 - PP-1116 (not on `main` yet) can count the tools half of its open question 1
   as answered once this merges. The cargo half waits for PP-1127.
 - PP-1028 plans to cache what every CI run downloads. It must leave the two
@@ -285,9 +344,10 @@ this item open.
 
 ## Technical Notes
 
-**Size**: S — two changed lines in `main.yml`, one table-driven test in
+**Size**: M — two changed lines and 19 `sha256` inputs in the workflows, the
+`minisign` entry in `mise.toml` and `mise.lock`, one table-driven test in
 `tests/unit/tasks/test_workflows.py`, and one README section. The test, with
-about 30 cases, is most of the work.
+about 40 cases, is most of the work. The tool change reaches every job.
 
 ### Added time
 
@@ -343,9 +403,17 @@ A new section in `tasks/README.md`, after "Compiling cargo calls":
 > mise downloads, not what a cache restores, and test jobs that run
 > third-party packages can write to the caches of `main`.
 >
-> `mise.lock` holds a checksum for 12 of the 15 tools. `rust`, `minisign` and
-> `cosign` have only a pinned version, and so has mise itself. rustup checks
-> its downloads against Rust's own release list.
+> `mise.lock` holds a checksum for 13 of the 15 tools. `rust` and `cosign` have
+> only a pinned version. rustup checks its downloads against Rust's own release
+> list, and the release jobs never run `cosign`.
+>
+> Every `jdx/mise-action` step checks mise itself against a pinned checksum for
+> its platform. If `sha256` is empty, the action checks nothing. When you
+> upgrade mise, take the four new checksums from the release's
+> `SHASUMS256.txt`: the lines for the program itself, not for the archives. Put
+> them in the workflows and in the table in `test_workflows.py`. When
+> you upgrade `minisign`, see that `mise.lock` has a checksum on all four
+> platforms.
 >
 > Both jobs still restore a cargo cache, `v0-rust-…-prerelease-…` and
 > `v0-rust-…-release-…`. No other job uses those names, but a name is not a
@@ -368,9 +436,6 @@ A new section in `tasks/README.md`, after "Compiling cargo calls":
 > To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
 > entries on `main` by hand. The next build is then cold.
 
-If the user chooses option A in open question 1, the second paragraph changes
-as described there.
-
 ### Where things are
 
 - The two install steps: the `jdx/mise-action` steps of `prerelease` and
@@ -385,19 +450,25 @@ as described there.
 - No existing test was found that expects `cache: true` in the release jobs.
   This was read, not run.
 - The gate job of the CI experiments already sets `cache: false` and a `sha256`
-  for mise, in `tasks/ci_experiment/gate_job.py`.
+  for mise, in `tasks/ci_experiment/gate_job.py`. Its value is the one for Linux
+  on x64.
+- `minisign` and `cosign` are pinned in `mise.toml`. The comment above
+  `minisign` names the `ubi` source and must change with it.
 
 ## Drafting Notes
 
 - This item first gave the release jobs a tools cache name of their own. It was
-  reworked after the user's second decision of 2026-12-30. The file keeps its
-  first name.
+  reworked when the user decided on 2026-12-30 to install the tools fresh. The
+  file keeps its first name.
 - PP-1116 and PP-1119 are named in the text but not linked in the frontmatter,
   because their files are not on `main` yet.
 - No parent is set. PP-1014, the CI epic, is about speed and reliability.
 - The list of allowed actions in row c is this draft's choice. It is stricter
   than a list of known caching actions, but it also catches one that nobody has
   thought of.
+- The checksum work first covered the `sha256` input of the two release jobs
+  only. The user's decision covers every CI platform, so it now covers every
+  job that installs mise.
 - The 60-second limit in the last criterion is this draft's choice: about twice
   the median, and well above the longest time seen.
 
@@ -414,3 +485,5 @@ as described there.
   <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
 - mise, lockfile and restored caches:
   <https://mise.jdx.dev/dev-tools/mise-lock.html>
+- mise, the removal of the `ubi` source:
+  <https://mise.jdx.dev/dev-tools/backends/ubi.html>
