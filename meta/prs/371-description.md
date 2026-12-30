@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1095", "work-item:PP-1045"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/371"
 pr_number: 371
 tags: ["build-system", "invoke", "ci"]
-revision: "66a27e7d9b46e7ebc2fabd890f5545905e6d5727"
+revision: "c6a1cb95ebeffcd699940ff041b06ce3b0c50157"
 repository: "accelerator"
-last_updated: "2026-12-29T23:31:50+00:00"
+last_updated: "2026-12-30T01:05:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,7 +33,7 @@ Invoke 3.0.3 decodes each 1000-byte read of a command's output on its own, so a 
 - **A rule in `tasks/CLAUDE.md`**: every command run through invoke goes through the task's `context`, and code in `tasks/` never builds its own `Context` or calls `invoke.run`. Direct `subprocess` use stays allowed, since it does not decode each read on its own. The rule notes that collection-level configuration has invoke's lowest precedence, so a personal invoke config that sets `runners` overrides it. A test checks the rule names the runner the namespace registers.
 - **Docstrings**: `notices.py` `_generated` drops its paragraph on invoke's chunked decode; the generators keep writing to files. `runner_reports.py` `runner_report` no longer blames mise, and says that a saved log copy may carry U+FFFD in place of a split glyph. Its split-glyph tests now cover a glyph split after one byte (three U+FFFD) as well as after two (two U+FFFD).
 - **Invoke bounded to its tested major** (`pyproject.toml`): `invoke>=3.0.3,<4`, in place of `invoke>=2.2.1`. The floor is the locked version the runner was tested against, and the ceiling is the next major, because the runner overrides invoke's internal `Runner.read_proc_output`. `uv.lock` still locks invoke 3.0.3; only its recorded specifier changed.
-- **Work item, research, plan, reviews and validation** for PP-1104 under `meta/`, and PP-1104's Linear sync state.
+- **Work item, research, plan, reviews and validation** for PP-1104 under `meta/`. The Linear sync record is not part of this PR; a later PR updates it for all open PRs together.
 
 ## Context
 
