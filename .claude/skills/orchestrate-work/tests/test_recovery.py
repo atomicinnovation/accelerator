@@ -262,3 +262,17 @@ def test_only_the_coordinator_recovers_a_run(run_dir, run_state, capsys):
         run_state.main(["recover", str(run_dir)])
 
     assert "coordinator" in capsys.readouterr().err
+
+
+def test_a_watch_that_failed_by_itself_is_started_again(recover):
+    recovered, lines = recover({"a": item("failed", "L7", pr=12)})
+
+    assert recovered["a"] == item("ready", "L7", pr=12)
+    assert lines == []
+
+
+def test_a_running_item_with_no_step_left_is_done(recover):
+    recovered, lines = recover({"a": item("running", None)})
+
+    assert recovered["a"] == item("done", None)
+    assert lines == []

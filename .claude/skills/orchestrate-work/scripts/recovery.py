@@ -49,8 +49,12 @@ def _correction(
     step = item.get("next")
     if item["status"] == "landed" and step and step not in POST_LANDING_STEPS:
         return "next", _first_step_after_landing(item)
+    if item["status"] == "failed" and step == WATCH_STEP:
+        return None if item.get("open_decision") else ("status", "ready")
     if item["status"] != "running":
         return None
+    if not step:
+        return "status", "done"
     if step in POST_LANDING_STEPS:
         return "status", "landed"
     if step not in STEPS_NO_WAIT_STOPS and is_waited_for(item, state):
