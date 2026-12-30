@@ -1273,3 +1273,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the message can show another number than the one previewed.
 - **Enforced at**: `cli/work/src/criteria.rs` — `.or(at_number)`
 - **Pinned by**: `cli/work/src/criteria.rs::a_box_that_differs_from_the_preview_shows_that_criterion_now`
+
+### D4: Read criteria with the Markdown parser, not line by line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: match list markers and fences on each line
+- **Why**: only the parser agrees with a renderer on nested lists, lazy
+  continuation lines, HTML comments and fences.
+- **Cost**: text is read as nested where Markdown nests it, even if its author
+  meant a new criterion.
+- **Enforced at**: `cli/work-adapters/src/criteria.rs` —
+  `impl CriteriaReader for MarkdownCriteria {`
+- **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_fenced_line_is_never_a_criterion`
