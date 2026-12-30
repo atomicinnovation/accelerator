@@ -5,7 +5,7 @@ title: "Concurrent research calls join lines in the request log"
 date: "2026-12-30T06:59:14+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1024", "work-item:PP-891"]
@@ -17,7 +17,7 @@ schema_version: 1
 # draft-gf7a48: Concurrent research calls join lines in the request log
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
