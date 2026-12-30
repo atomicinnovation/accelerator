@@ -1319,3 +1319,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a slow registration can wait up to twice as long as it needed.
 - **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `wait = (wait * 2).min(remaining);`
 - **Pinned by**: none; the tests only show that a registered name is answered
+
+### D5: Without a working sandbox, skip on a developer's machine and fail in CI
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: always fail; always skip
+- **Why**: `sandbox-exec` cannot run inside another sandbox, such as an
+  agent's, but a skip in CI would leave the denied daemon unproved unseen.
+- **Cost**: a local run can pass without having tested the denied daemon.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `if let Err(reason) = sandboxing_works() {`
+- **Pinned by**: `cli/http-test-support/tests/system_dns.rs::a_machine_that_cannot_sandbox_skips_locally_and_fails_in_ci`

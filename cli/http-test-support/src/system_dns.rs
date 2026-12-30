@@ -3,12 +3,24 @@
 
 use std::io::Read as _;
 use std::net::IpAddr;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const DNS_SD: &str = "/usr/bin/dns-sd";
+
+const UNRESTRICTED: &str = "(version 1)(allow default)";
+
+/// The socket's path must be the one under `/private`: a rule for
+/// `/var/run/mDNSResponder` is accepted and blocks nothing.
+const WITHOUT_THE_DAEMON: &str = r#"
+(version 1)
+(allow default)
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+"#;
+
 const EXIT_POLL: Duration = Duration::from_millis(10);
 const FIRST_REGISTRATION_LOOKUP: Duration = Duration::from_millis(250);
 const REGISTRATION_LIMIT: Duration = Duration::from_secs(10);
@@ -138,6 +150,40 @@ fn unique_label() -> String {
     static REGISTERED: AtomicUsize = AtomicUsize::new(0);
     let index = REGISTERED.fetch_add(1, Ordering::Relaxed);
     format!("accelerator-{}-{index}", std::process::id())
+}
+
+/// `program` in a sandbox that cannot reach the system's DNS daemon, or
+/// `None`, with the reason printed, on a machine where no sandbox works.
+///
+/// Panics instead when `CI` is set, where a skipped test would go unnoticed.
+#[must_use]
+pub fn denied_the_daemon(program: &Path) -> Option<Command> {
+    if let Err(reason) = sandboxing_works() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "sandbox-exec does not work here: {reason}"
+        );
+        eprintln!("skipped: sandbox-exec does not work here: {reason}");
+        return None;
+    }
+    Some(sandboxed(WITHOUT_THE_DAEMON, program))
+}
+
+fn sandboxing_works() -> Result<(), String> {
+    let trial = sandboxed(UNRESTRICTED, Path::new("/usr/bin/true"))
+        .output()
+        .map_err(|error| error.to_string())?;
+    if trial.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&trial.stderr).trim().to_owned())
+    }
+}
+
+fn sandboxed(profile: &str, program: &Path) -> Command {
+    let mut command = Command::new("/usr/bin/sandbox-exec");
+    command.args(["-p", profile]).arg(program);
+    command
 }
 
 struct RunningTool {
