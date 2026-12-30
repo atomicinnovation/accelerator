@@ -136,27 +136,36 @@ def test_only_a_definition_or_a_record_of_a_decision_lists_trade_offs():
     }
 
 
+PROTOCOL_STATEMENTS = [
+    (GLOSSARY, "## Decision protocol", r"\n\*\*Example of a target summary"),
+    (BRIEFS, "Putting a decision to the user:", r"\n```"),
+    (QUESTIONS_TEMPLATE, "## Q{n}.1", r"\n## "),
+]
+
+
 @pytest.mark.parametrize(
-    "document", [GLOSSARY, BRIEFS, QUESTIONS_TEMPLATE], ids=lambda d: d.name
+    ("document", "start", "end"),
+    PROTOCOL_STATEMENTS,
+    ids=[document.name for document, _, _ in PROTOCOL_STATEMENTS],
 )
 @pytest.mark.parametrize(
-    "part",
+    "label",
     [
-        "target summary",
-        "context",
-        "problem",
-        "options",
-        "recommendation",
-        "what it is for",
-        "where it sits in the run",
-        "what led here",
-        "what the decision touches",
+        r"(\d\. |### )\W*target summary",
+        r"(\d\. |### )\W*context",
+        r"(\d\. |### )\W*problem",
+        r"(\d\. |### )\W*options",
+        r"(\d\. |### )\W*recommendation",
+        r"- \W*what it is for",
+        r"- \W*where it sits in the run",
+        r"- \W*what led here",
+        r"- \W*what the decision touches",
     ],
 )
-def test_every_statement_of_the_decision_protocol_names_each_part(
-    document, part
+def test_every_statement_of_the_decision_protocol_defines_each_part(
+    document, start, end, label
 ):
-    assert part in on_one_line(document.read_text())
+    assert re.search(label, passage(document, start, end))
 
 
 @pytest.mark.parametrize(
@@ -188,11 +197,32 @@ def test_the_deferral_names_the_command_that_records_it():
     )
 
 
-def test_a_deferred_item_lands_its_file_before_it_is_recorded_as_deferred():
+def test_a_deferral_writes_in_the_order_that_survives_an_interruption():
     deferral = passage(SCHEDULING, "## Deferring an item", NEXT_HEADING)
 
-    assert deferral.index("land the item's file") < deferral.index(
-        "items/<key>/status deferred"
+    positions = [
+        deferral.index(write)
+        for write in (
+            "items/<key>/on_hold <reason>",
+            "land the item's file",
+            "items/<key>/status deferred",
+            "unset the deferred item's `on_hold`",
+        )
+    ]
+
+    assert positions == sorted(positions)
+
+
+def test_no_pull_request_is_raised_for_an_item_with_a_draft_id():
+    raising = passage(LANDING_SKILL, "1. **L1 Raise.**", r"\n2\. ")
+
+    assert "if the id starts `draft-`, raise no pull request" in raising
+    assert "/sync-work-items --target <draft id>" in raising
+
+
+def test_the_draft_sync_names_the_one_draft_it_syncs():
+    assert "/sync-work-items --target <draft id>" in passage(
+        PIPELINE, "**W1.1 Sync draft.**", NEXT_PIPELINE_STEP
     )
 
 

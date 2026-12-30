@@ -464,6 +464,16 @@ def test_an_item_stacked_on_a_deferred_base_is_held(run_state):
     assert tick(run_state, items) == []
 
 
+def test_a_stacked_item_waits_for_a_dependency_that_is_not_its_base(run_state):
+    items = {
+        "a": item(status="running", step="L7", pr=12),
+        "c": item(status="running", step="L7", pr=14),
+        "b": item(depends_on=["a", "c"], stacked_on="a"),
+    }
+
+    assert tick(run_state, items, {"parallelism": {"items": 3}}) == []
+
+
 @pytest.mark.parametrize("trigger", WAIT_TRIGGERS)
 def test_a_wait_on_a_deferred_item_is_silent(run_state, trigger):
     items = {"a": item(status="deferred")}
@@ -484,6 +494,13 @@ def test_an_item_on_hold_is_neither_dispatched_nor_watched(run_state, step):
     assert not [
         line for line in lines if line.startswith(("dispatch", "watch"))
     ]
+
+
+@pytest.mark.parametrize("step", ["W13", "W14"])
+def test_a_landed_item_on_hold_is_not_dispatched(run_state, step):
+    items = {"a": item(status="landed", step=step, on_hold="deferral")}
+
+    assert tick(run_state, items) == ["held a deferral"]
 
 
 def test_each_item_on_hold_is_reported_even_without_budget(run_state):
