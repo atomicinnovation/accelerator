@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1111-dependency-pinning-conventi
 tags: ["build-system", "dependencies", "uv", "dependabot"]
 revision: "dc313b152ed27010d490289e89e93ec0a7851b7d"
 repository: "accelerator"
-last_updated: "2026-12-30T10:52:46+00:00"
+last_updated: "2026-12-30T11:26:07+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -261,8 +261,10 @@ are updated in the same step.
 
 - [x] On a drifted tree, `mise run build-system:check` fails and `uv.lock` is
   left unchanged afterwards (no lane re-locked it).
-- [ ] A throwaway branch carrying a drifted `pyproject.toml` fails CI's
-  `check-build-system` job and therefore "CI passed".
+- Replaced by the user's decision of 2026-12-30, and not run: a throwaway branch
+  carrying a drifted `pyproject.toml` fails CI's `check-build-system` job and
+  therefore "CI passed". The user accepted the local proof above and the CI
+  wiring instead.
 
 ---
 
@@ -721,8 +723,8 @@ in `meta/plans/2026-12-30-merge-in-range-dev-dependency-updates-automatically.md
 
 ### Manual Testing Steps:
 
-1. Drift a requirement on a throwaway branch and see `check-build-system`
-   fail with `uv.lock` untouched.
+1. Drift a requirement locally and see `mise run build-system:check` fail with
+   `uv.lock` untouched.
 2. Watch the first Dependabot pull request after Phase 4.
 
 ## Performance Considerations
@@ -784,6 +786,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - 2026-12-30 (UTC): the coordinator settled Q13 with option (b): the
   conformance test stays as built, so an exact pin must name an existing check.
   The first pin that rests on a security review alone changes the test.
+- 2026-12-30 (UTC): the user accepted the local proof of the drift check and its
+  CI wiring in place of a failing CI run on a drifted branch, which nobody has
+  seen.
 
 ### D1: Turn frozen mode off for the drift check alone
 
@@ -1002,9 +1007,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   cross-compile tasks depend on `deps:install:python`
 - **Why**: `assemble-runtime` runs `vendor:verify-upstream-inputs` just before
   it assembles the runtime archives. The dependency would install the `dev`
-  group in that job, and rule 5 lets a `dev` update merge with less care because
-  it stays away from the release. The maintainer also has to read the `uv.lock`
-  diff before anything is installed.
+  group in that job. Rule 5 lets an in-range `dev` update merge on green CI
+  alone, and no job on the release path installs that group today. The
+  maintainer also has to read the `uv.lock` diff before anything is installed.
 - **Cost**: a person who skips the install step tests the old version. The
   README says so at that step.
 - **Enforced at**: `tasks/README.md` — `Run `mise run deps:install:python`. The commands below do not install`

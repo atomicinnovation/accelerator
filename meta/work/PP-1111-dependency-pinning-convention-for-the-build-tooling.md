@@ -148,11 +148,14 @@ the convention documentation states this next to the rules.
   `rich`, `markdown-it-py` and `mdurl` are gone, and the pull request
   description lists them with the reason; the `[tool.uv]` table is unchanged
   and `uv.lock` resolves no pre-release.
-- [ ] Given a `pyproject.toml` edited so that `uv.lock` no longer satisfies it,
-  when the CI drift check's command is run, then it exits non-zero and its
-  output says the lock needs updating; after `uv lock` it exits zero. A CI run
-  on a branch carrying that edit fails the named job, which runs on every pull
-  request and is named in the documentation.
+- [x] Given a `pyproject.toml` edited so that `uv.lock` no longer satisfies it,
+  when the drift check's command is run, then it exits non-zero and its output
+  says the lock needs updating; after `uv lock` it exits zero. The
+  `check-build-system` job, which the documentation names, runs that same
+  command on every pull request: it runs `mise run build-system:check`
+  (`.github/workflows/main.yml:402`), which depends on `lint:uv-lock:check`
+  (`mise.toml:774`). "CI passed" needs that job
+  (`.github/workflows/main.yml:941`).
 - [ ] Given the update mechanism's committed configuration, when it is read,
   then it covers only `pyproject.toml` and `uv.lock`, checks daily, allows one
   open version update at a time, one update per pull request, and waits seven
@@ -262,6 +265,9 @@ test enforces rules 2 and 3.
   plan. Automatic merging of in-range `dev` updates moves to PP-1116, which the
   user deferred until some weeks of updates show how much work merging by hand
   is. Until then a person merges every update.
+- 2026-12-30 (UTC): the user accepted the local proof of the drift check and its
+  CI wiring in place of a failing CI run on a drifted branch, which nobody has
+  seen.
 
 ## References
 

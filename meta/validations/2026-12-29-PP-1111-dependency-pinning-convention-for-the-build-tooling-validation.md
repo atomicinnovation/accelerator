@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-29-PP-1111-dependency-pinning-convention-for-the-build-tooling"
 tags: ["build-system", "dependencies", "uv", "dependabot"]
-last_updated: "2026-12-30T10:29:35+00:00"
+last_updated: "2026-12-30T11:26:07+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -23,8 +23,9 @@ schema_version: 1
 ✓ Phase 3: Declarations that follow the convention - Fully implemented
 ✓ Phase 4: Dependabot version updates - Fully implemented
 
-Three checks need GitHub and stay open. They are listed under Manual Testing
-Required.
+Two checks need GitHub after the merge and stay open. They are listed under
+Manual Testing Required. A third, a failing CI run on a drifted branch, was not
+run: on 2026-12-30 the user accepted the local proof in its place.
 
 ### Automated Verification Results
 
@@ -84,8 +85,9 @@ and `mise run build-system:check`
 1. On the pull request:
   - [x] Its description lists every `uv.lock` difference with its reason
 2. In CI:
-  - [ ] A branch with a drifted `pyproject.toml` fails `check-build-system`.
-    This needs a throwaway branch, which is not authorised
+  - Not run, and replaced by the user's decision of 2026-12-30: a branch with a
+    drifted `pyproject.toml` fails `check-build-system`. The user accepted the
+    local proof and the CI wiring, both under Matches Plan
 3. After the merge:
   - [ ] The Dependabot tab shows the `uv` entry with no configuration error
   - [ ] The first update pull request touches only `pyproject.toml` and
@@ -95,5 +97,3 @@ and `mise run build-system:check`
 ### Recommendations:
 
 - Merge, then check the Dependabot tab the same day.
-- Decide whether to authorise the throwaway drift branch, or to accept the
-  local evidence for that half of the criterion.
