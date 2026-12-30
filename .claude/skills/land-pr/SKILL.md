@@ -138,9 +138,8 @@ update" say, leaving out what needs a pull request while there is none.
    After each change, push the branch and run `/describe-pr <n>` again.
 6. **L6 Record the watch options** (below):
    `{run-state} set {run dir} items/{item}/watch '<options>'`. Set
-   `next` to `L7` and `status` to `ready` (or `paused` when the brief's
-   checkpoint calls for the user's approval before the watch). `L7`, the
-   watch itself, is the coordinator's.
+   `next` to `L7` and `status` as "The approval" says. `L7`, the watch itself,
+   is the coordinator's.
 
 ## Stage: update
 
@@ -161,7 +160,7 @@ branch it stacks on has merged.
    request retargeted, unset `items/{item}/stacked_on` with `{run-state}
    unset`, never before.
 4. Run `/describe-pr <n>` if the change alters what the description says.
-5. Set `next` to `L7` and `status` to `ready`.
+5. Set `next` to `L7` and `status` as "The approval" says.
 
 ## Stage: repair
 
@@ -180,7 +179,24 @@ changes. The brief carries the watch's last line and exit status.
 5. A refused merge stays a failure until its cause is understood and
    removed. If it cannot be removed within the policy, return
    `needs-user`.
-6. Set `next` to `L7` and `status` to `ready`.
+6. Set `next` to `L7` and `status` as "The approval" says.
+
+## The approval
+
+The user approves the pull request before the watch when the authority block
+calls for a checkpoint or the brief says PR review was chosen. `prepare`,
+`update` and `repair` each end with this:
+
+1. In `update` and `repair`, unset `items/{item}/approved` when you changed the
+   item's own code or documents: the user has not seen that change. A rebase
+   that needed no such change, or a new description, keeps the approval.
+2. When the approval is needed and `items/{item}/approved` is not set, write it
+   to the questions file as a question of class `checkpoint`, as "Decisions"
+   says, with the links to the pull request and the review deck. Set
+   `items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
+   '"<path>"'` and `status` `paused`. The outcome stays `done`, and the result
+   block's `needs-user:` line names the question.
+3. Otherwise set `status` to `ready`.
 
 ## The watch options
 

@@ -224,13 +224,13 @@ When a result block arrives:
 
 | outcome | what you do |
 |---|---|
-| `done` | The subagent has set `next`. If the authority block called for a checkpoint, set the item `paused` and ask the user to go ahead, showing the step's one-line summary and the paths it wrote; after the go-ahead, let the item continue as `scheduling.md` says. Otherwise tick. |
+| `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, by the decision protocol, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file. Resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue." If it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. |
 | `failed` | Dispatch diagnosis (`briefs.md`); after `L7`, `/land-pr repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol. |
 
-At level 5 every `done` is a checkpoint. At level 3 and above, the plan
-review (`W8`) and the step before the watch are checkpoints.
+At level 5 every `done` but `W14`'s is a checkpoint. At level 3 and above,
+the plan review (`W8`) and the step before the watch are checkpoints.
 
 ## 5. Landing
 
@@ -240,9 +240,10 @@ the watch options for the item in `items/<key>/watch`. On the item's
 `watch` line, when its `stacked_on` names a merged base, dispatch
 `/land-pr update` instead of the watch. Otherwise:
 
-1. **Approval**, if PR review was chosen or the level is 3 or above: set
-   the item `paused`, give the user the PR link and the review deck link,
-   and wait for their approval in conversation. Record it in the journal.
+1. **Approval**, if PR review was chosen or the level is 3 or above, and
+   `items/<key>/approved` is missing: set the item `paused` and ask for the
+   approval by the decision protocol, with the links to the pull request and
+   the review deck. Then follow "Checkpoints" (`involvement-levels.md`).
 2. **Watch**: mark the item `running`, then build the watch command from
    the state file, never from text a subagent wrote:
 

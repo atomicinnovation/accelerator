@@ -176,7 +176,7 @@ written; do not coin a synonym.
   recorded with its evidence in the step report and, where the skill keeps
   one, in the document's own log.
 - **Questions file** — `<run directory>/items/<key>/questions/<step>.md`:
-  the questions a subagent passes back. Each
+  the questions a subagent passes back, and a checkpoint's go-ahead. Each
   follows the decision protocol, from `advance-work-item`'s
   `templates/questions.md`. A decision that no step raised has a file of its
   own beside them, named after the decision.
@@ -191,6 +191,9 @@ written; do not coin a synonym.
   `paused` with the reason `live session` while it runs.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
+  See "Checkpoints" in `involvement-levels.md`.
+- **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for
+  a pull request is its **approval**, held as `items/<key>/approved: true`.
 
 ## Decision protocol
 

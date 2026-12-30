@@ -192,6 +192,12 @@ When resumed, read the answers file
 (`{run dir}/items/{item}/questions/{step}-answers.md`), then clear
 `items/{item}/needs_user` with `{run-state} unset`.
 
+**A checkpoint.** When the authority block calls for a checkpoint after this
+step and the step is done, write the go-ahead to the questions file as one more
+question, of class `checkpoint`, and set the same two fields. It is the user's
+under every delegation policy. The step's outcome stays `done`, and the result
+block's `needs-user:` line names the question.
+
 ### 6. Record the result
 
 1. Write the step report to `{run dir}/items/{item}/steps/{step}.md` from
@@ -199,8 +205,9 @@ When resumed, read the answers file
 2. Update the item, one field at a time, with `{run-state} set`:
    `next` (the step that follows, from the brief or else from the item's
    `steps`, or `null`; leave it when this step must run again),
-   `status` (`ready`, `needs-user`, `blocked` or `failed`; `done` only at
-   `W14`), `blockers` (a list) when blocked, `pr` and `checks` when known.
+   `status` (`ready`, `needs-user`, `blocked` or `failed`; `paused`, in place
+   of `ready` or `blocked`, for a finished step with a checkpoint; `done` only
+   at `W14`), `blockers` (a list) when blocked, `pr` and `checks` when known.
 3. Append one narrative event: `{run-state} event {run dir} {item} "{step}
    <done|blocked|needs-user|failed>: <what, in under ten words>"`.
 4. Validate any document you wrote with `accelerator corpus frontmatter

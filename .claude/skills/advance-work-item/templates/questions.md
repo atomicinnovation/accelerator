@@ -7,7 +7,7 @@ Raised by: {the skill, or the event, that raised them}
 
 ## Q{n}.1 — {short title}
 
-Class: {question class}
+Class: {question class, or `checkpoint` for a go-ahead}
 
 ### Target summary
 

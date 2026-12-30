@@ -51,6 +51,7 @@ to its end, even when the ID is already a tracker key.
    `/raise-pr` adopts at `L1`.
 4. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
    this item, set `status` `blocked` instead of `ready`.
+   A checkpoint's `paused` comes before both.
 
 If the tracker is unreachable (`tracker-unreachable`), nothing was sent: return
 `blocked` and leave `next` at `W1.1`. If the sync stops for the user, meets a

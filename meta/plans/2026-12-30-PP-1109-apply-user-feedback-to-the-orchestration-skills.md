@@ -1726,6 +1726,34 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_statement_of_the_decision_protocol_names_each_part`
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_only_a_definition_or_a_record_of_a_decision_lists_trade_offs`
 
+### D20: Let the step that ends at a checkpoint pause its item
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the coordinator sets `paused` when the result arrives, as
+  before
+- **Why**: a compaction between the result and that change would let the next
+  step start without the go-ahead; and only the subagent knows enough to write
+  the target summary.
+- **Cost**: the coordinator still needs a safeguard, for a subagent that forgot
+  and for a step dispatched before this change.
+- **Enforced at**:
+  - `.claude/skills/advance-work-item/SKILL.md` — `of `ready` or `blocked`, for a finished step with a checkpoint; `done` only`
+  - `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `- **When a checkpoint is due and the subagent did not pause the item**, the`
+
+### D21: Ask for a pull request's approval once
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask at every `watch` line
+- **Why**: the item returns to its watch after the go-ahead and after each
+  update, and the user would be asked again about a change already approved.
+- **Cost**: a landing stage must judge whether it changed something the user
+  has not seen.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — ``items/<key>/approved` is missing: set the item `paused` and ask for the`
+  - `.claude/skills/land-pr/SKILL.md` — `1. In `update` and `repair`, unset `items/{item}/approved` when you changed the`
+
 ### D22: Have a subagent gather a target summary the coordinator lacks
 
 - **Decided in**: plan
@@ -1737,6 +1765,28 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/briefs.md` — `## Preparing a decision`
   - `.claude/skills/orchestrate-work/SKILL.md` — `otherwise dispatch "Preparing a decision" (`briefs.md`) and relay its file.`
+
+### D23: Let every landing stage ask for a missing approval
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only `prepare` asks, and the coordinator prepares the
+  question after an `update` or a `repair`
+- **Why**: the stage that changed the pull request knows what the user has not
+  seen, so its question needs no second subagent.
+- **Cost**: the brief of an `update` or a `repair` has to carry the checkpoint
+  and the PR review choice too, as it already does.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `calls for a checkpoint or the brief says PR review was chosen. `prepare`,`
+
+### D24: Return an item to its step when a go-ahead brings changes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave the case to the coordinator's judgement
+- **Why**: the step has already set `next` to the one that follows, so a
+  request for changes would otherwise start that step without them.
+- **Cost**: the coordinator writes `next`, which a step otherwise sets itself.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `sets `next` back to the step and treats the answer as one to a `needs-user``
 
 ### D25: Ask for how much a problem matters and how far each option reaches
 

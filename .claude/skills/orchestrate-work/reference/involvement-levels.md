@@ -10,11 +10,39 @@ Terms are defined in `glossary.md`.
 | 2 | Exceptions | Level 1, plus quality bar, contested findings, new patterns, design changes, criterion readings, record changes and convention changes. | None. |
 | 3 | Checkpoints | Level 2, plus each plan before implementation and each pull request before merge. | After `W8`; before `L7`. |
 | 4 | Collaborative | Level 3, plus takes part in stress tests and plan design decisions. | As level 3. |
-| 5 | Paired | Every step's result before the next step starts. | After every step. |
+| 5 | Paired | Every step's result before the next step starts. | After every step but `W14`. |
 
 A level is set for the run and may be overridden per item (for example 4
 for a risky item, 2 for the rest). Record every override in the decision
 journal.
+
+## Checkpoints
+
+A checkpoint is not a delegated question: no policy lets a subagent decide it.
+The step that ends at one also asks for the go-ahead.
+
+- **The subagent** writes the go-ahead as a question of class `checkpoint` in
+  the step's questions file. The user can always give it or ask for changes
+  first. The subagent then sets the item `paused`, not `ready`, so that nothing
+  dispatches the next step before the user has answered. The outcome stays
+  `done`.
+- **The coordinator** puts that question to the user. On the go-ahead it unsets
+  `items/<key>/needs_user`, since no subagent resumes to do so, and lets the
+  item continue as `scheduling.md` says. When the user asks for changes, it
+  sets `next` back to the step and treats the answer as one to a `needs-user`
+  question.
+- **When a checkpoint is due and the subagent did not pause the item**, the
+  coordinator sets it `paused` before any tick. When there is no question on
+  file, it has one prepared (`briefs.md`, "Preparing a decision") and records
+  its path and one sentence in the item's `questions` and `needs_user`.
+- **After `W14`** there is no checkpoint, not even at level 5: a go-ahead would
+  open the finished item again.
+
+**The approval of a pull request** is asked for once, before the watch, when a
+checkpoint is due there or the user chose PR review. On the go-ahead the
+coordinator also sets `items/<key>/approved` to `true`. While that is set, no
+checkpoint is due after a landing stage. `/land-pr` unsets it when it changes
+something the user has not seen.
 
 ## Question classes
 
@@ -69,7 +97,7 @@ Involvement level: <n> (<name>)
 Delegation policy:
   decide: <classes, or "nothing">
   pass back: <classes>
-Checkpoint after this step: <yes | no>
+Checkpoint after this step: <yes | no; always no for W14>
 Review findings: <fix every verified finding; decide contested ones
   yourself | fix every verified finding whose fix needs no pass-back class;
   pass back the rest, and any finding you would decline that might be
