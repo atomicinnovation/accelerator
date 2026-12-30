@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1022", "work-item:PP-1026"]
 tags: ["build-system", "ci", "release-guard", "test-loopback", "visualiser"]
 revision: "aeed79375b76f25dbe17f9ff0a6543466dcc6739"
 repository: "accelerator"
-last_updated: "2026-12-30T00:23:07+00:00"
+last_updated: "2026-12-30T01:34:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -32,8 +32,8 @@ attaches unarchived, and the 4 `accelerator-verify` shims.
 
 | Phase | Delivers | State |
 |---|---|---|
-| 1 | The CLI cross-compile names each binary it scans | ready |
-| 2 | The server cross-compile scans too; documents updated | ready, after 1 |
+| 1 | The CLI cross-compile names each binary it scans | done |
+| 2 | The server cross-compile scans too; documents updated | ready |
 | 3 | A unit test holds the scanned set to the attached set | **pending the user's decision on Q3** |
 | 4 | Full local gate, then the check after merge | after 1 and 2, and 3 if it is approved |
 
@@ -374,20 +374,20 @@ binaries" in place of "the cli launcher + verify shim".
 
 #### Automated Verification:
 
-- [ ] The first two new tests were seen to fail for the reasons given above
+- [x] The first two new tests were seen to fail for the reasons given above
       before their code was written.
-- [ ] With the static-linking check moved for a moment to after
+- [x] With the static-linking check moved for a moment to after
       `_stage_release_binary`, the third new test fails. Restore it.
-- [ ] `mise run test:unit:tasks --filter test_build` passes, with the
+- [x] `mise run test:unit:tasks --filter test_build` passes, with the
       existing canary and argument tests unedited.
-- [ ] With `flush=True` removed for a moment from the helper,
+- [x] With `flush=True` removed for a moment from the helper,
       `test_the_cli_cross_compile_names_each_binary_before_staging_it`
       fails. Restore it.
-- [ ] `mise run build-system:check` exits 0.
+- [x] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
 
-- [ ] The diff leaves `_assert_no_test_loopback`, `_guard_refuses` and the
+- [x] The diff leaves `_assert_no_test_loopback`, `_guard_refuses` and the
       canary proof unchanged.
 
 ---
@@ -831,7 +831,7 @@ implementer's own entries start at D9.
   `carries no marker` separates shipped binaries from the canary's lines.
 - **Cost**: 52 more lines in a prepare log.
 - **Enforced at**: `tasks/build.py` — `carries no marker`
-- **Pinned by**: `tests/unit/tasks/test_build.py` — `_pass_line`
+- **Pinned by**: `tests/unit/tasks/test_build.py` — `def _pass_line(`
 
 ### D5: The flush is tested as each binary is staged
 
@@ -841,7 +841,7 @@ implementer's own entries start at D9.
 - **Why**: a later flush hides an earlier missing one, and a helper test does
   not show that both tasks use it.
 - **Cost**: the test double for `copy2` reads the pipe.
-- **Enforced at**: `tests/unit/tasks/test_build.py` — `_last_line_delivered_before_each_staging`
+- **Enforced at**: `tests/unit/tasks/test_build.py` — `def _last_line_delivered_before_each_staging(`
 - **Pinned by**: itself
 
 ### D6: The documents land with the server scan
