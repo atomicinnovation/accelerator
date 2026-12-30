@@ -241,7 +241,7 @@ def test_the_permissions_guard_names_an_installing_job_that_declares_none():
       `check-supply-chain` and `check-visualiser-frontend` succeed, and the
       "GITHUB_TOKEN Permissions" group in each log lists only
       `Contents: read` and `Metadata: read`
-- [ ] On the first push run on `main` after the merge, the logs of all five
+- [x] On the first push run on `main` after the merge, the logs of all five
       jobs, `check-measure-harness` on both `ubuntu-latest` and
       `macos-latest`, list the same two permissions, and none of their steps
       fails with a 401, a 403 or "Resource not accessible by integration".

@@ -7,7 +7,7 @@ title: "Give package-installing CI jobs a read-only token"
 date: "2026-12-30T06:58:04+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1066", "work-item:PP-1067"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1119: Give package-installing CI jobs a read-only token
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -99,7 +99,7 @@ Out of scope:
       `check-visualiser-frontend` succeed, and the "GITHUB_TOKEN
       Permissions" group in each log lists only `Contents: read` and
       `Metadata: read`, which GitHub always adds.
-- [ ] Given the first push run on `main` after the merge, when the logs of
+- [x] Given the first push run on `main` after the merge, when the logs of
       all five jobs are read, `check-measure-harness` on both
       `ubuntu-latest` and `macos-latest`, then each permissions group lists
       only the same two permissions, and no step fails with a 401, a 403 or
@@ -109,6 +109,16 @@ Out of scope:
       check is repeated on the next push run. `check-measure-harness` runs
       only on pushes and may fail without failing the run, so its result
       alone says nothing.
+      Evidence, read on 2026-12-30 (UTC): run 52770717043, the push of merge
+      commit `51a301ba` (PR #390), attempt 1. All six jobs succeeded. Each
+      log lists only `Contents: read` and `Metadata: read`, and none holds a
+      401, a 403 or "Resource not accessible by integration":
+      `check-build-system` (job 163334481609), `check-supply-chain`
+      (163334481915), `check-visualiser-frontend` (163334481736),
+      `check-docs` (163334481863), and `check-measure-harness` on
+      `ubuntu-latest` (163334481631) and `macos-latest` (163334481610).
+      The smoke check step succeeded on both systems. The run as a whole
+      failed because three other macOS jobs were cancelled.
 - [x] Given the change's diff, when `.github/workflows` is read, then the
       only differences are the `permissions:` blocks added to the five jobs.
 - [x] Given the change, when `mise run` runs locally, then it exits 0.
