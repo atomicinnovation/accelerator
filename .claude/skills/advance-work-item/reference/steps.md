@@ -11,14 +11,14 @@ documentation state it.
 | W1.1 | Sync draft | `/sync-work-items` | The item has its tracker key. Only for an item with a draft ID. | next in plan |
 | W2 | Refine | `/refine-work-item` | The item is a size that finishes in reasonable time; children or a follow-up exist where it was split. | next in plan |
 | W3 | Stress-test item | `/stress-test-work-item` | The stress test ran to its end and its agreed changes are applied. | W4 |
-| W4 | Review item | `/review-work-item` | The verdict is `COMMENT` or `APPROVE`; the item's status is `ready`. | W5 |
+| W4 | Review item | `/review-work-item` | The verdict is `COMMENT` or `APPROVE`; the work-item status is `ready`. | W5 |
 | W5 | Research | `/research-codebase` | A research document for the item exists. | W6 |
 | W6 | Plan | `/create-plan` | A plan exists, with phases and success criteria. | W7 or W8 |
 | W7 | Stress-test plan | `/stress-test-plan` | The stress test ran to its end and its agreed changes are applied. | W8 |
 | W8 | Review plan | `/review-plan` | The verdict is `COMMENT` or `APPROVE`. | W9.1 |
 | W9.n | Implement phase n | `/implement-plan` | Phase n is implemented, its checks pass, its boxes are ticked and it is committed. | W9.n+1 or W10 |
 | W10 | Validate | `/validate-plan` | A validation report exists and finds no unmet criterion but one that a follow-up item verifies, or the gaps are fixed. | W11 |
-| W11 | Close criteria | `/update-work-item` | Every met criterion is ticked; status `done` only when all are met. | W12 |
+| W11 | Close criteria | `/update-work-item` | Every met criterion is ticked; the work-item status is `done` only when all are met. | W12 |
 | W12 | Land | `/land-pr` | — (the coordinator dispatches it, not this skill) | — |
 | W13 | Sync | `/sync-work-items` | The item matches the tracker. | W14 |
 | W14 | Clean up | — | The item workspace is removed, unless later evidence cites it. | none |
@@ -32,7 +32,7 @@ Commit the new file, and name no branch yet. Record the ID with `run_state.py
 set <run dir> items/<key>/work_item <ID>`.
 
 **W1.1 Sync draft.** Only for an item whose ID starts `draft-`, whatever its
-`status` field says. Nothing is named after the item, and it has no branch,
+work-item status. Nothing is named after the item, and it has no branch,
 until this step has its tracker key. An interrupted `W1.1` that is resumed runs
 to its end, even when the ID is already a tracker key.
 
@@ -50,8 +50,8 @@ to its end, even when the ID is already a tracker key.
    that commit `<tracker key>-<short kebab-case slug of the title>`, which
    `/raise-pr` adopts at `L1`.
 4. If the waits register (`run_state.py get <run dir> waits`) holds a wait for
-   this item, set `status` `blocked` instead of `ready`.
-   A checkpoint's `paused` comes before both.
+   this item, set the run item status `blocked` instead of `ready`. A
+   checkpoint's `paused` comes before both.
 
 If the tracker is unreachable (`tracker-unreachable`), nothing was sent: return
 `blocked` and leave `next` at `W1.1`. If the sync stops for the user, meets a
@@ -86,8 +86,8 @@ re-review, until the verdict is `COMMENT` or `APPROVE`. Verify each
 finding against the code or documents before acting on it; one shown to be
 wrong is not fixed, and the step report says why. Three reviews without
 reaching `COMMENT` or `APPROVE`: return `needs-user` with the remaining
-findings in the questions file. At W4, set the item's status to `ready`
-through `/update-work-item` when the verdict is reached.
+findings in the questions file. At `W4`, set the work-item status to
+`ready` through `/update-work-item` when the verdict is reached.
 
 **W5 Research.** Research the codebase for the item; name the item to the
 skill by its work-item ID.
@@ -114,9 +114,10 @@ the plan and the policy, then validate again; otherwise pass it back.
 **W11 Close criteria.** Tick the criteria the validation shows met. No work-item
 skill ticks a criterion yet. Until one does, change `[ ]` to `[x]` by hand, and
 nothing else: this is the one exception to the rule that only the work-item
-skills change an item. Status `done` only when every criterion is met; otherwise
-leave the status and list the unmet criteria in the step report and, unless a
-follow-up item verifies them all, `needs-user`.
+skills change an item. Set the work-item status `done` through
+`/update-work-item`, but only when every criterion is met. Otherwise leave it,
+and list the unmet criteria in the step report and, unless a follow-up item
+verifies them all, `needs-user`.
 
 **W13 Sync.** Only when a tracker integration is configured. Run
 `/sync-work-items --target <work_item>`, and never without the target: it would
@@ -126,5 +127,6 @@ passed back.
 
 **W14 Clean up.** Remove the item workspace through the session's VCS,
 unless a later step report, a follow-up item, a deferred item or an open wait
-cites a path in it; then say what cites it and leave it. Set the item's status
-`done`.
+cites a path in it; then say what cites it and leave it. Set the run item
+status `done` with `run_state.py set <run dir> items/<key>/status done`. Leave
+the work-item status as it is: `W11` has seen to it.

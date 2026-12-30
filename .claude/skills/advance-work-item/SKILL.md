@@ -209,9 +209,10 @@ block's `needs-user:` line names the question.
 2. Update the item, one field at a time, with `{run-state} set`:
    `next` (the step that follows, from the brief or else from the item's
    `steps`, or `null`; leave it when this step must run again),
-   `status` (`ready`, `needs-user`, `blocked` or `failed`; `paused`, in place
-   of `ready` or `blocked`, for a finished step with a checkpoint; `done` only
-   at `W14`), `blockers` (a list) when blocked, `pr` and `checks` when known.
+   `status`, the run item status (`ready`, `needs-user`, `blocked` or `failed`;
+   `paused`, in place of `ready` or `blocked`, for a finished step with a
+   checkpoint; `done` only at `W14`), `blockers` (a list) when blocked, `pr`
+   and `checks` when known.
 3. Append one narrative event: `{run-state} event {run dir} {item} "{step}
    <done|blocked|needs-user|failed>: <what, in under ten words>"`.
 4. Validate any document you wrote with `accelerator corpus frontmatter

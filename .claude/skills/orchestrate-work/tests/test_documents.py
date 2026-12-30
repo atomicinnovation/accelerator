@@ -232,3 +232,9 @@ def test_the_final_sync_names_the_one_item_it_syncs():
     assert "/sync-work-items --target <work_item>" in passage(
         PIPELINE, "**W13 Sync.**", NEXT_PIPELINE_STEP
     )
+
+
+def test_the_clean_up_names_the_command_that_closes_the_item_in_the_run():
+    assert "items/<key>/status done" in passage(
+        PIPELINE, "**W14 Clean up.**", NEXT_PIPELINE_STEP
+    )
