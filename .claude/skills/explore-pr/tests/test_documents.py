@@ -570,3 +570,23 @@ def test_a_given_depth_is_the_agreed_depth_and_is_not_asked_about():
 def test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves():
     for number in range(1, 11):
         assert "--depth" not in step(number), number
+
+
+def test_a_recorded_depth_stands_over_the_argument():
+    rule = flowed(section("SKILL.md", "## Re-running"))
+
+    assert "`--depth`" in rule
+    assert "already in the workspace's `explore.json` stands" in rule
+    assert "name both" in rule
+    assert "With none of the three recorded, use the given depth" in rule
+
+
+def test_a_moved_head_is_extracted_at_the_recorded_depth():
+    [extracting] = [
+        each
+        for each in steps_when_the_head_has_moved()
+        if "step 4 of the skill" in each
+    ]
+
+    assert "at the agreed depth" in extracting
+    assert "keeps a valid depth it already records" in extracting

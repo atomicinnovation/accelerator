@@ -342,6 +342,11 @@ moved head. A filled-in deck can always be updated after a fix pass: if the
 head moved, follow `{skill dir}/reference/re-running.md`, which ends by
 re-checking what the reviewer raised. Otherwise do only what is asked.
 
+When `--depth` is given, a depth of quick, standard or deep already in the
+workspace's `explore.json` stands and is the agreed depth. If it differs, name
+both and say the recorded one stands before going on. With none of the three
+recorded, use the given depth and record it.
+
 ## Report
 
 - Where the page is (link, file or both) and its figures and interactive views.

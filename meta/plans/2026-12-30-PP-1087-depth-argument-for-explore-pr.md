@@ -826,3 +826,32 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none in the later steps; the reader has to know the term.
 - **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `A valid value is the agreed depth for the whole run`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_the_steps_that_use_the_depth_do_not_read_the_argument_themselves`
+
+### D5: Keep the depth an existing workspace records
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - rebuild the page at the given depth
+  - refuse the run
+- **Why**: going from one depth to another is close to a rebuild and puts the
+  reviewer's verdicts at risk, and a refusal would fail a re-run only because
+  the caller's choice had changed.
+- **Cost**: a page cannot be deepened by running the skill again.
+- **Enforced at**:
+  - `.claude/skills/explore-pr/SKILL.md` — `stands and is the agreed depth. If it differs, name`
+  - `.claude/skills/explore-pr/reference/re-running.md` — `keeps a valid depth it already records`
+- **Pinned by**:
+  - `.claude/skills/explore-pr/tests/test_documents.py::test_a_recorded_depth_stands_over_the_argument`
+  - `.claude/skills/explore-pr/tests/test_documents.py::test_a_moved_head_is_extracted_at_the_recorded_depth`
+
+### D6: Treat an invalid recorded depth as none recorded
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stop and report the invalid value
+- **Why**: the given depth is valid and settles the matter; the build would
+  otherwise report the recorded one only after the reading is done.
+- **Cost**: a mistyped depth is replaced without being mentioned.
+- **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `With none of the three`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_a_recorded_depth_stands_over_the_argument`
