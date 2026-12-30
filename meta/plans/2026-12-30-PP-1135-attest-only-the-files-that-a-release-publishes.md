@@ -5,7 +5,7 @@ title: "Attest Only the Files That a Release Publishes Implementation Plan"
 date: "2026-12-30T20:09:55+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1135"
 parent: "work-item:PP-1135"
 relates_to: ["work-item:PP-1126", "work-item:PP-1127", "work-item:PP-1128"]
@@ -18,6 +18,9 @@ schema_version: 1
 ---
 
 # Attest Only the Files That a Release Publishes Implementation Plan
+
+*2026-12-30: reviewed and set to ready. Approved by the coordinator under the
+user's decisions D58 and D59. The review is listed in the references.*
 
 ## Overview
 
