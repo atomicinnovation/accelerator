@@ -587,10 +587,29 @@ the drop is understood.
 
 ### The test-loopback release guard
 
-`build:cli:cross-compile` refuses to stage a binary carrying a
-`*_TEST_LOOPBACK_MARKER`. Each seamed binary takes that marker, and the
-`compile_error!` that refuses `test-loopback` in a release build, from
-`declare!` in `cli/test-loopback-seam`, not from its own `main.rs`.
+`build:cli:cross-compile` and `build:server:cross-compile` both refuse to
+stage a binary carrying a `*_TEST_LOOPBACK_MARKER`, and give its staged file
+name in the error. Each prints one flushed line for each binary that passes:
+
+```text
+test-loopback scan: accelerator-visualiser-darwin-arm64 (aarch64-apple-darwin) carries no marker
+```
+
+Each seamed binary takes that marker, and the `compile_error!` that refuses
+`test-loopback` in a release build, from `declare!` in
+`cli/test-loopback-seam`, not from its own `main.rs`.
+
+Together the two tasks scan every unarchived binary a release attaches, and
+the `accelerator-verify` shims they build. Those shims are not attached: the
+plugin ships the copies in `bin/`, which `build:vendor-verify-shims` refreshes
+from the staged ones on demand. The debug archives are not scanned separately,
+because each wraps a staged server that was. The third-party `driver` and
+`browser` archives are not scanned. They are pinned by digest.
+
+The server is scanned in its own task because the CLI workspace build compiles
+it again, into the same path, after the shipped copy is staged. It has no
+`test-loopback` feature, but the scan would catch a marker if it ever took the
+seam.
 
 `test:integration:release-guard` proves the scan on
 `cli/test-loopback-canary`, a never-shipped binary whose whole graph is the
@@ -3225,12 +3244,14 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    `dist/release/<name>-<platform>`, which equals `subbinary_asset_path(token,
    platform)` **only** because of that prefix; a bare token stages
    `dist/release/<token>-<platform>` and signing then fails on a missing
-   `accelerator-<token>-<platform>`. It also gives you `_assert_magic_bytes`
-   and, for musl, `_assert_static_elf`, and `build:cli:cross-compile` is already
-   called from `prerelease_prepare` and `release_prepare` (`tasks/release.py`).
+   `accelerator-<token>-<platform>`. It also gives you `_assert_magic_bytes`,
+   for musl `_assert_static_elf`, and the test-loopback scan, through
+   `_stage_release_binary`. `build:cli:cross-compile` is already called from
+   `prerelease_prepare` and `release_prepare` (`tasks/release.py`).
    **No action when** you take that route — no new task and no `mise.toml` leaf
    are needed. A crate that cannot ride that loop needs its own staging task
-   wired into **both** prepare tasks *and* a `mise.toml` leaf, and owes
+   wired into **both** prepare tasks *and* a `mise.toml` leaf. That task must
+   stage through `_stage_release_binary`, which scans the binary, and owes
    `_assert_static_elf` explicitly for musl. **[release]**
 9. **Update** all three `attest-build-provenance` blocks in
    `.github/workflows/main.yml`, identically, **only when** the release
