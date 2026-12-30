@@ -1,7 +1,9 @@
-"""What a run item's status means for the run."""
+"""What a run item's record means for the run."""
 
 SETTLED = frozenset({"landed", "done"})
 DEFERRED = "deferred"
+WATCH_STEP = "L7"
+POST_LANDING_STEPS = frozenset({"W13", "W14"})
 
 
 def is_settled(item: dict[str, object]) -> bool:
@@ -31,4 +33,24 @@ def item_named(
             if str(item.get("work_item")) == key_or_work_item
         ),
         None,
+    )
+
+
+def in_agreed_order(
+    items: dict[str, dict[str, object]],
+) -> list[tuple[str, dict[str, object]]]:
+    return sorted(
+        items.items(), key=lambda entry: (entry[1].get("order", 0), entry[0])
+    )
+
+
+def is_waited_for(
+    item: dict[str, object],
+    state: dict[str, object],
+    released: str | None = None,
+) -> bool:
+    return any(
+        item_named(wait.get("item"), state["items"]) is item
+        for name, wait in state.get("waits", {}).items()
+        if name != released
     )

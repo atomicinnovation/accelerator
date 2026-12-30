@@ -11,6 +11,7 @@ Usage:
                         [--at ISO]
   run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
                     [--at ISO]
+  run_state.py recover RUN_DIR --as coordinator [--live KEY]... [--at ISO]
   run_state.py claim RUN_DIR --as coordinator [--session ID] [--at ISO]
   run_state.py runs ORCHESTRATION_DIR
 
@@ -29,6 +30,11 @@ continue lets an item go on once its question, its checkpoint or its wait has
 ended, in one write: it removes the question, and sets the item blocked while
 a wait names it, done when it has no next step, and ready otherwise. A wait
 given as --released does not count, and none holds an item at W1.1.
+
+recover puts right the records of a run whose agents and watches were lost,
+except those of the items given as --live, and prints one line for each thing
+left to do: resume KEY STEP, ask KEY (or run), recheck KEY, live-session KEY,
+split-off KEY or proposals KEY.
 """
 
 import argparse
@@ -44,12 +50,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from item_status import (
+    POST_LANDING_STEPS,
+    WATCH_STEP,
+    in_agreed_order,
     is_closed_for_this_run,
     is_deferred,
     is_settled,
+    is_waited_for,
     item_named,
 )
 from now import utc_now
+from recovery import recovery_of
 
 STATE = "state.json"
 SETTINGS_COPY = "settings.lock.json"
@@ -58,11 +69,9 @@ EVENTS = "events.log"
 LOCK = ".lock"
 PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
 DRAFT_SYNC_STEP = "W1.1"
-WATCH_STEP = "L7"
 UPDATE_STAGE = "update"
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
-POST_LANDING_STEPS = frozenset({"W13", "W14"})
 ANSWERED = ("needs_user", "paused_for")
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
@@ -189,16 +198,7 @@ def _status_when_continued(
         return "done"
     if item["next"] == DRAFT_SYNC_STEP:
         return "ready"
-    standing = [
-        wait
-        for name, wait in state.get("waits", {}).items()
-        if name != released
-    ]
-    waits = any(
-        item_named(wait.get("item"), state["items"]) is item
-        for wait in standing
-    )
-    return "blocked" if waits else "ready"
+    return "blocked" if is_waited_for(item, state, released) else "ready"
 
 
 def changed_settings(
@@ -225,10 +225,9 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
     items = state.get("items", {})
     budget = state.get("settings", {}).get("parallelism", {}).get("items", 1)
     running = sum(1 for item in items.values() if item["status"] == "running")
-    in_agreed_order = sorted(items, key=lambda i: (items[i].get("order", 0), i))
+    ordered = in_agreed_order(items)
     lines = []
-    for item_id in in_agreed_order:
-        item = items[item_id]
+    for item_id, item in ordered:
         if not _dispatchable(item, items):
             continue
         action = _next_action(item_id, item, state)
@@ -238,9 +237,9 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
             lines.append(action)
             running += 1
     lines.extend(
-        f"held {item_id} {items[item_id]['on_hold']}"
-        for item_id in in_agreed_order
-        if items[item_id].get("on_hold")
+        f"held {item_id} {item['on_hold']}"
+        for item_id, item in ordered
+        if item.get("on_hold")
     )
     for wait_id, wait in sorted(state.get("waits", {}).items()):
         if _waits_on_a_deferred_item(wait, items):
@@ -296,6 +295,13 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     if weight >= handover.get("ticks", HANDOVER_TICKS):
         lines.append("hand-over-due")
     return [*lines, f"tick {count}"]
+
+
+def recover(run_dir: Path, now: str, live: Sequence[str] = ()) -> list[str]:
+    changes, lines = recovery_of(_load(run_dir), live)
+    for path, value in changes:
+        update(run_dir, path, value, now, by=COORDINATOR)
+    return lines
 
 
 def claim(run_dir: Path, session_id: str, now: str) -> None:
@@ -487,7 +493,16 @@ def _parse_value(text: str) -> object:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Orchestration run state.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "set", "unset", "event", "continue", "tick", "claim"):
+    for name in (
+        "init",
+        "set",
+        "unset",
+        "event",
+        "continue",
+        "tick",
+        "recover",
+        "claim",
+    ):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("--at")
@@ -496,7 +511,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["unset"].add_argument("paths", nargs="+")
     commands.choices["continue"].add_argument("key")
     commands.choices["continue"].add_argument("--released")
-    for name in ("set", "unset", "continue", "tick", "claim"):
+    for name in ("set", "unset", "continue", "tick", "recover", "claim"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
         )
@@ -504,6 +519,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["event"].add_argument("text")
     commands.choices["tick"].add_argument(
         "--discussion-rounds", type=int, default=0
+    )
+    commands.choices["recover"].add_argument(
+        "--live", action="append", default=[]
     )
     commands.choices["claim"].add_argument(
         "--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -513,6 +531,11 @@ def _parser() -> argparse.ArgumentParser:
     get.add_argument("path", nargs="?", default="")
     commands.add_parser("runs").add_argument("root", type=Path)
     return parser
+
+
+def _print_lines(lines: Sequence[str]) -> None:
+    for line in lines:
+        print(line)
 
 
 def _print_runs(root: Path) -> None:
@@ -548,11 +571,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "tick": lambda: print(
             "\n".join(tick(args.run_dir, at, args.discussion_rounds))
         ),
+        "recover": lambda: _print_lines(recover(args.run_dir, at, args.live)),
         "claim": lambda: claim(args.run_dir, args.session, at),
         "runs": lambda: _print_runs(args.root),
     }
     try:
-        if args.command in {"continue", "tick", "claim"}:
+        if args.command in {"continue", "tick", "recover", "claim"}:
             _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
     except PermissionError as refusal:
