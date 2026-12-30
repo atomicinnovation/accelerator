@@ -92,6 +92,7 @@ def delete_the_volume() -> tuple[Command, ...]:
         sudo(
             *("/usr/bin/tmutil", "removeexclusion", "-v", VOLUME),
             unless=is_gone,
+            may_fail=True,
         ),
         sudo(
             *("/usr/sbin/diskutil", "apfs", "deleteVolume", VOLUME),

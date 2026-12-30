@@ -113,6 +113,10 @@ def require_every_block(
     for rule in ALWAYS_CLOSED:
         if rule not in blocked and rule not in lifted:
             raise UnsafeNetworkError(f"{rule} is not closed")
-    allowed = [word for word in arguments if word.startswith(_ALLOW)]
-    if allowed and not lifted:
-        raise UnsafeNetworkError("a closed start may allow nothing")
+    allowed = {
+        word.removeprefix(_ALLOW)
+        for word in arguments
+        if word.startswith(_ALLOW)
+    }
+    if not allowed <= set(lifted):
+        raise UnsafeNetworkError("this would allow more than one target")

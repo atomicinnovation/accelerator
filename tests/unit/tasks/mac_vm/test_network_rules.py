@@ -120,3 +120,15 @@ def test_only_a_single_address_can_be_opened(target):
 @pytest.mark.parametrize("rule", [r for r in PLANNED if "/" in r])
 def test_every_range_is_a_proper_network(rule):
     assert str(ipaddress.ip_network(rule)) == rule
+
+
+def test_an_open_start_may_allow_only_the_lifted_target():
+    opened = OpenedNetwork(_closed(), "10.213.77.1")
+    wide = [
+        "--net-softnet-allow=0.0.0.0/0" if "allow" in switch else switch
+        for switch in opened.switches()
+    ]
+
+    require_every_block(opened.switches(), opened.lifted)
+    with pytest.raises(UnsafeNetworkError, match="allow more"):
+        require_every_block(wide, opened.lifted)

@@ -3,6 +3,7 @@ from ..step_runner import (
     Check,
     Command,
     Context,
+    Do,
     Explain,
     Later,
     Part,
@@ -35,6 +36,11 @@ def _end_the_session(kind: str) -> Command:
         unless=_no_account,
         may_fail=True,
     )
+
+
+def _forget_the_notes(context: Context) -> None:
+    for key in ("u3", "u7", "u8"):
+        context.notes.forget(key)
 
 
 def _parts(context: Context) -> tuple[Part, ...]:
@@ -71,6 +77,7 @@ def _parts(context: Context) -> tuple[Part, ...]:
             unless=_no_account,
         ),
         *delete_the_account(),
+        Do("forgets the notes about the deleted parts", _forget_the_notes),
         Explain(
             "If the line with find showed files, delete them by hand. Then "
             "restart the Mac, still without a network. After it, run "

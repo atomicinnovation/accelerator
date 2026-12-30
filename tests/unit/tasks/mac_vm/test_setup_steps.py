@@ -527,6 +527,31 @@ def test_an_upgrade_can_be_taken_back(desk):
     assert before != desk.mac.state()
 
 
+def test_the_printed_undo_of_the_walls_names_each_address(desk):
+    desk.run("u7", Mode.PRINT_UNDO)
+
+    assert desk.console.text.count("lo0 -alias") == 11
+
+
+def test_a_failing_backup_tool_does_not_hold_up_the_escape(desk):
+    desk.finish(*IN_ORDER[:5])
+    desk.mac.online = False
+    desk.mac.failing = "tmutil removeexclusion"
+
+    assert desk.run("escape") == 0, desk.console.text
+
+
+def test_after_an_escape_an_unknown_volume_is_not_taken_for_ours(desk):
+    desk.finish(*IN_ORDER[:5])
+    desk.mac.online = False
+    desk.run("escape")
+    desk.mac.volumes.add("ci-vm")
+    desk.mac.add("/Volumes/ci-vm", owner="other:staff")
+
+    assert desk.run("u3") == 1
+    assert desk.mac.files["/Volumes/ci-vm"].owner == "other:staff"
+
+
 def _everything(desk):
     return [
         path

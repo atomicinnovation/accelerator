@@ -8,6 +8,7 @@ from ..step_runner import (
     Context,
     Do,
     Explain,
+    Fact,
     Part,
     Step,
     StepStoppedError,
@@ -43,11 +44,18 @@ def _alias(address: str) -> Command:
     )
 
 
-def _remove_alias(address: str) -> Command:
-    return sudo(
-        *("/sbin/ifconfig", "lo0", "-alias", address),
-        unless=lambda context: context.found.get("aliases") != "ours",
+def _is_absent(address: str) -> Fact:
+    return lambda context: (
+        f"inet {address} " not in context.mac.output(["/sbin/ifconfig", "lo0"])
     )
+
+
+def _was_not_added_here(context: Context) -> bool:
+    return context.found.get("aliases") != "ours"
+
+
+def _remove_alias(address: str, unless: Fact) -> Command:
+    return sudo(*("/sbin/ifconfig", "lo0", "-alias", address), unless=unless)
 
 
 def _stop_if_an_address_is_taken(context: Context) -> None:
@@ -188,11 +196,11 @@ def _hold_until_the_restart(context: Context) -> str:
 
 
 def _undo(context: Context) -> tuple[Part, ...]:
-    text = context.mac.output(["/sbin/ifconfig", "lo0"])
-    context.found["aliases"] = "ours"
-    left = [a for a in TEMPORARY.values() if f"inet {a} " in text]
     return (
-        *map(_remove_alias, left),
+        *(
+            _remove_alias(address, _is_absent(address))
+            for address in TEMPORARY.values()
+        ),
         Do(
             "forgets the noted result",
             lambda context: context.notes.forget("u7"),
@@ -220,7 +228,10 @@ STEP = Step(
     before=JOB_IMAGE,
     parts=_parts,
     undo=_undo,
-    always_at_the_end=tuple(map(_remove_alias, TEMPORARY.values())),
+    always_at_the_end=tuple(
+        _remove_alias(address, _was_not_added_here)
+        for address in TEMPORARY.values()
+    ),
     ending=_hold_until_the_restart,
     checks=(
         Check(
