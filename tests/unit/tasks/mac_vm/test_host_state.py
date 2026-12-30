@@ -1,3 +1,4 @@
+import http.client
 import io
 import os
 import stat
@@ -12,6 +13,7 @@ from tasks.mac_vm.host_state import (
     on_mains_power,
     public_address,
 )
+from tasks.mac_vm.walls import TEMPORARY
 
 INTERFACES = """\
 lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
@@ -155,3 +157,29 @@ def test_a_program_is_guarded_when_only_root_can_change_it(
     mode, owner, starts_as_root, guarded
 ):
     assert is_guarded(_file(mode, owner), starts_as_root) is guarded
+
+
+def test_an_answer_that_is_not_http_is_an_error():
+    def opener(url):
+        raise http.client.BadStatusLine("nonsense")
+
+    with pytest.raises(HostStateError, match="public address"):
+        public_address(opener)
+
+
+@pytest.mark.parametrize("address", TEMPORARY.values())
+def test_an_address_on_the_loopback_is_left_to_the_rule_of_its_range(address):
+    loopback = (
+        "lo0: flags=8049<UP,LOOPBACK> mtu 16384\n"
+        f"\tinet {address} netmask 0xffffffff\n"
+    )
+
+    rules = _state(INTERFACES + loopback).own_rules()
+
+    assert rules == ("192.168.7.20/32", "192.168.7.0/24")
+
+
+def test_a_loopback_address_outside_all_ranges_is_still_closed():
+    loopback = "lo0: flags=8049<UP> mtu 1\n\tinet 8.8.4.4 netmask 0xffffffff\n"
+
+    assert "8.8.4.4/32" in _state(INTERFACES + loopback).own_rules()

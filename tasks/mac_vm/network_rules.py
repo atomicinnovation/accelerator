@@ -2,7 +2,7 @@ import ipaddress
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-ALWAYS_CLOSED = (
+ALWAYS_CLOSED_RANGES = (
     "0.0.0.0/8",
     "10.0.0.0/8",
     "100.64.0.0/10",
@@ -18,9 +18,8 @@ ALWAYS_CLOSED = (
     "203.0.113.0/24",
     "224.0.0.0/4",
     "240.0.0.0/4",
-    "@host",
-    "@peers",
 )
+ALWAYS_CLOSED = (*ALWAYS_CLOSED_RANGES, "@host", "@peers")
 VM_GATEWAY = "@host"
 _FILTER = "--net-softnet"
 _BLOCK = "--net-softnet-block="

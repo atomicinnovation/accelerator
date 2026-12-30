@@ -1,3 +1,4 @@
+import http.client
 import ipaddress
 import os
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .fetching import Opener, open_address
+from .network_rules import ALWAYS_CLOSED_RANGES
 
 _PUBLIC_ADDRESS_SERVICE = "https://checkip.amazonaws.com/"
 _LONGEST_ANSWER = 64
@@ -29,6 +31,13 @@ class InterfaceAddress:
     network: ipaddress.IPv4Interface
 
 
+def _a_fixed_rule_is_enough_for(address: InterfaceAddress) -> bool:
+    return address.interface.startswith("lo") and any(
+        address.network.ip in ipaddress.ip_network(rule)
+        for rule in ALWAYS_CLOSED_RANGES
+    )
+
+
 @dataclass(frozen=True)
 class Route:
     destination: str
@@ -44,7 +53,7 @@ class NetworkState:
     def own_rules(self) -> tuple[str, ...]:
         rules: list[str] = []
         for address in self.addresses:
-            if not address.network.ip.is_loopback:
+            if not _a_fixed_rule_is_enough_for(address):
                 rules += [
                     f"{address.network.ip}/32",
                     str(address.network.network),
@@ -118,7 +127,7 @@ def public_address(opener: Opener = open_address) -> str:
         with opener(_PUBLIC_ADDRESS_SERVICE) as answer:
             text = answer.read(_LONGEST_ANSWER).decode("ascii").strip()
         return str(ipaddress.IPv4Address(text))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise HostStateError(
             f"the public address cannot be read: {type(error).__name__}"
         ) from None
