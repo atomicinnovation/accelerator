@@ -1345,14 +1345,14 @@ lands the file.
 
 #### Automated Verification
 
-- [ ] The three check commands pass, with `OW` below 20,000 bytes
+- [x] The three check commands pass, with `OW` below 20,000 bytes
 
 #### Manual Verification
 
-- [ ] Q3 is answered, and the text follows the answer (see "Decided")
-- [ ] The pull request cannot carry any file but the work item's and its own
+- [x] Q3 is answered, and the text follows the answer (see "Decided")
+- [x] The pull request cannot carry any file but the work item's and its own
       description
-- [ ] The text agrees with `L1`'s refusal of draft IDs
+- [x] The text agrees with `L1`'s refusal of draft IDs
 
 ---
 
