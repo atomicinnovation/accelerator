@@ -672,9 +672,9 @@ only have come from the argument.
 
 - [x] `uv run pytest .claude/skills/explore-pr/tests` and
   `uv run pytest .claude/skills/land-pr/tests` pass
-- [ ] The bare `mise run` exits 0, after the last change to any file. It passed
-  before the rebase onto `main` and the delivery rewording, and has not been
-  run since
+- [x] The bare `mise run` exits 0, after the last change to any file. Last run
+  on 2026-12-30, from 08:33 to 08:52 UTC, on commit `8c0d10bc`. Only this tick
+  and the pull request's description changed after it
 
 #### Manual Verification:
 
