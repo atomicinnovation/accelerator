@@ -104,14 +104,16 @@ request, release or deploy.
    `/describe-pr`; confirm the description exists at
    `{prs directory}/<n>-description.md` and was posted.
 3. **L3 Review deck**, only when the brief says PR review was chosen.
-   Invoke `/explore-pr <n>` and answer its shape questions yourself:
+   Choose the depth from the change's size and risk, judged from its
+   description and the lines added per file: `quick` for a small, mechanical
+   change (renames, configuration, a narrow fix); `deep` for a large,
+   cross-cutting or risky change (security, data, concurrency, a new public
+   interface, many components); `standard` otherwise. Invoke
+   `/explore-pr <n> --depth <chosen depth>`. Say in the step report which you
+   chose and why, and the deck's depth when a recorded one stood instead.
+   Answer its other shape questions yourself:
    - **Goal**: a merge decision.
-   - **Depth**: choose from the depths the skill offers. The lightest for a
-     small, mechanical change (renames, configuration, a narrow fix); the
-     deepest for a large, cross-cutting or risky change (security, data,
-     concurrency, a new public interface, many components); the middle
-     depth otherwise. Say in the step report which you chose and why.
-   - **Views**: those the skill recommends for the chosen depth.
+   - **Views**: those the skill recommends for the deck's depth.
    - **Delivery**: a hosted page when the session can publish one,
      otherwise a standalone file.
    Record the link: `{run-state} set {run dir} items/{item}/deck '"<url

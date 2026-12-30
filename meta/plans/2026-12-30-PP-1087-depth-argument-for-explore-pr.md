@@ -855,3 +855,42 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a mistyped depth is replaced without being mentioned.
 - **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `With none of the three`
 - **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_a_recorded_depth_stands_over_the_argument`
+
+### D7: Choose the deck's depth before starting explore-pr
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: start `explore-pr` without a depth and answer its depth
+  question, as before
+- **Why**: an argument settles the depth without a question that a run with
+  nobody at the keyboard would have to answer for itself.
+- **Cost**: `land-pr` names `explore-pr`'s three depths, so a change to those
+  names has to be made in both skills.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `/explore-pr <n> --depth <chosen depth>`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_document.py::test_the_review_deck_is_built_at_the_depth_chosen`
+  - `.claude/skills/land-pr/tests/test_document.py::test_each_kind_of_change_is_given_a_named_depth`
+
+### D8: Judge the depth from the description and the lines added per file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - read the diff before choosing
+  - choose after `explore-pr`'s own reconnaissance
+- **Why**: the depth is now needed before `explore-pr` has looked at the
+  change, and these two are cheap to read.
+- **Cost**: a risk that neither shows can lead to too light a depth.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `description and the lines added per file`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_document.py::test_each_kind_of_change_is_given_a_named_depth`
+
+### D9: Report the deck's own depth when a recorded one stood
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report only the depth chosen
+- **Why**: a deck that already exists keeps its depth, so the chosen depth
+  alone would misstate how closely the change was read.
+- **Cost**: none beyond a clause in the step report.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `the deck's depth when a recorded one stood`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_document.py::test_the_step_report_gives_the_depth_the_deck_was_built_at`
