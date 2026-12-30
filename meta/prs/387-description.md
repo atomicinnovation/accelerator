@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1116"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/387"
 pr_number: 387
 tags: ["build-system", "dependencies", "uv", "dependabot"]
-revision: "7a6b8b2da83b3663dde1c13bb459e545db140621"
+revision: "33939f3bbd4cc52930c100c5285377a26dd5d23a"
 repository: "accelerator"
-last_updated: "2026-12-30T12:35:55+00:00"
+last_updated: "2026-12-30T13:00:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -65,8 +65,8 @@ No locked version moves and no package is added.
 
 ## Testing
 
-- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top of the stack, which is this PR with all the others below it. `fix` changed nothing. Only the stack's PR descriptions changed after that run
-- [x] The skill suites that CI does not run pass there too: 531 tests of the orchestration skills, 1130 of `explore-pr` and 330 of `.claude/hooks`
+- [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top of the stack, #390, which holds this PR's commits. `fix` changed nothing. Only the stack's PR descriptions changed after that run
+- [x] The skill suites that CI does not run pass on this PR: 531 tests of the orchestration skills, 1130 of `explore-pr` and 330 of `.claude/hooks`
 - [x] With a requirement edited and no relock, `test_mise.py` leaves `uv.lock` alone. Without the fix, the same test rewrote it
 - [x] With an unsupported version in `uv.lock`, only the tests that read the lock fail, and each names the package
 - [x] With a requirement edited and no relock, `mise run build-system:check` fails, says the lock "needs to be updated" and leaves `uv.lock` alone. On a scratch copy, `uv lock` then makes the check pass
@@ -83,7 +83,7 @@ These can only be checked after the merge:
 
 ## Notes for Reviewers
 
-- **Stacked, and merged together through #387.** #388, #386, #380, #385, #389, #383 and #387 are stacked in this order on #384. This PR sits on #383 and holds the commits below it until they merge. #387 is merged with a merge commit, which brings all seven to `main`.
+- **Stacked, and merged together through #390.** #388, #386, #380, #385, #389, #383, #387 and #390 are stacked in this order on #384. This PR sits on #383 and holds the commits below it until they merge. #390 is merged with a merge commit, which brings all eight to `main`.
 - **Updates to the `build` group deserve care.** The unattended `prerelease` job installs that group and has a step that holds the release signing key. For `httpx`, `cryptography`, `ziglang` and `cargo-zigbuild`, pull-request CI leaves checks out. The README gives the steps, and installing the update comes before the check: the commands do not install Python packages, so on their own they would test the old version.
 - **Why those commands do not install it themselves.** `assemble-runtime` runs one of them just before it assembles the runtime archives. A task dependency would install the `dev` group in that job.
 - **Dependabot uses its own, newer `uv`.** If the pinned `uv` would lock something different, the drift check fails and a person runs `uv lock` on that branch.
