@@ -20,6 +20,13 @@ _VERIFY_PROGRAMS = (
     "accelerator-verify-linux-arm64",
     "accelerator-verify-linux-x64",
 )
+_ONE_FILE_OF_EACH_KIND = (
+    "accelerator-linux-x64",
+    "accelerator-linux-x64.minisig",
+    "manifest.json",
+    "accelerator-browser-linux-x64.tar.gz",
+    "accelerator-visualiser-linux-x64.debug.tar.gz",
+)
 
 
 @dataclass(frozen=True)
@@ -35,6 +42,10 @@ class Checkout:
     @property
     def manifest(self) -> Path:
         return self.staging / "manifest.json"
+
+    def published_file(self, name: str) -> Path:
+        [path] = (path for path in self.published if path.name == name)
+        return path
 
     def stage(self, cut: str) -> None:
         for path in (
@@ -232,3 +243,48 @@ def test_the_checkout_holds_the_uploads_files_and_the_four_verify_programs():
     assert release.verify_programs == {
         REPO_ROOT / _STAGING / name for name in _VERIFY_PROGRAMS
     }
+
+
+@pytest.mark.parametrize("name", _ONE_FILE_OF_EACH_KIND)
+def test_a_missing_file_is_refused_by_name(checkout, name: str):
+    path = checkout.published_file(name)
+    path.unlink()
+
+    assert _refusal() == (f"refusing to attest this release:\n{path}: missing")
+
+
+@pytest.mark.parametrize("name", _ONE_FILE_OF_EACH_KIND)
+def test_a_link_in_place_of_a_file_is_refused_by_name(checkout, name: str):
+    path = checkout.published_file(name)
+    original = path.rename(checkout.root / "original")
+    path.symlink_to(original)
+
+    assert _refusal() == (
+        f"refusing to attest this release:\n{path}: not a regular file"
+    )
+
+
+@pytest.mark.parametrize("name", _ONE_FILE_OF_EACH_KIND)
+def test_a_folder_in_place_of_a_file_is_refused_by_name(checkout, name: str):
+    path = checkout.published_file(name)
+    path.unlink()
+    path.mkdir()
+
+    assert _refusal() == (
+        f"refusing to attest this release:\n{path}: not a regular file"
+    )
+
+
+def test_a_refusal_names_every_path_that_is_wrong(checkout):
+    extras = [
+        checkout.staging / name for name in ("accelerator-extra", "notes")
+    ]
+    for extra in extras:
+        _write_file(extra)
+    missing = checkout.published_file("accelerator-linux-x64")
+    missing.unlink()
+
+    refusal = _refusal()
+
+    for path in (*extras, missing):
+        assert f"\n{path}: " in refusal

@@ -33,7 +33,10 @@ class StagedRelease:
         )
 
     def require_exactly_the_published_files(self) -> None:
-        refusals = self._unexpected_entries()
+        refusals = [
+            *self._unexpected_entries(),
+            *self._unusable_published_files(),
+        ]
         if refusals:
             raise UnexpectedReleaseFilesError(
                 "refusing to attest this release:\n" + "\n".join(refusals)
@@ -50,6 +53,15 @@ class StagedRelease:
             for entry in sorted(self.staging.iterdir())
             if entry not in self.published
             and not (entry in self.verify_programs and _is_regular_file(entry))
+        ]
+
+    def _unusable_published_files(self) -> list[str]:
+        return [
+            f"{path}: not a regular file"
+            if path.exists(follow_symlinks=False)
+            else f"{path}: missing"
+            for path in self.published
+            if not _is_regular_file(path)
         ]
 
 
