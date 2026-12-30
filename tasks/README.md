@@ -925,6 +925,74 @@ state to the cargo guard" step from the affected job, which leaves the
 guard idle. Then find the dirty crate with `cargo build -v`, whose `Dirty`
 lines say why each unit rebuilt.
 
+### The release jobs' caches
+
+`prerelease` and `release` install their mise tools fresh on every run
+(`cache: false` on their `jdx/mise-action` step). `mise.lock` checks what mise
+downloads, not what a cache restores, and test jobs that run third-party
+packages can write to the caches of `main`.
+
+`mise.lock` holds a checksum for 13 of the 15 tools. `rust` and `cosign` have
+only a pinned version. rustup checks its downloads against Rust's own release
+list, and the release jobs never run `cosign`.
+
+Every `jdx/mise-action` step checks mise itself against a pinned checksum for
+its platform. If `sha256` is empty, the action checks nothing, without a word.
+So a runner that the pinned checksums do not cover gets a text that no
+checksum matches, and the step fails.
+
+In a job that keeps its tools cache, the action asks a restored mise for its
+version before it checks the checksum. So a changed copy in the cache would
+run once before the check, and the other restored tools are not checked again.
+`cache: false` closes this for the two release jobs only.
+
+mise releases after 2026.11.14 have no `ubi` source, and `cosign` still comes
+from it. Move `cosign` first, or every install fails.
+
+When you upgrade mise, change these together. A test fails for each one you
+forget, with one exception: `runtime-pin-guard.yml` runs only on Linux on x64,
+so nothing compares its other three checksums.
+
+- `min_version` in `mise.toml`, and `version` in every `jdx/mise-action` step
+- `PINNED_MISE_SHA256` in each workflow file, and the table in
+  `tests/unit/tasks/mise_release_checksums.py`. Take the four checksums from
+  the release's `SHASUMS256.txt`: the lines for the program itself, not for
+  the archives
+- `GATE_MISE_VERSION` and `GATE_MISE_LINUX_X64_SHA256` in
+  `tasks/ci_experiment/gate_job.py`, and the same two values in the fixture
+  `tests/unit/tasks/fixtures/ci-experiment/compliant.yml`
+- `TOKEN_EXPORTS_AUDITED_WITH_MISE` in `tests/unit/tasks/job_token_rules.py`,
+  after you check which variables the action and this mise version export the
+  job token under
+
+When you upgrade `minisign`, follow [Locking the tools](#locking-the-tools),
+and see that `mise.lock` has a checksum on all four platforms.
+
+Both jobs still restore a cargo cache, `v0-rust-…-prerelease-…` and
+`v0-rust-…-release-…`. No other job uses those names, but a name is not a
+barrier: any `main` job that may write to the cache could save an entry under
+them. The cargo cache is restored after the tools and could change them too.
+So fresh tools protect against a changed tools cache, and not against a
+changed cargo cache.
+
+`test_workflows.py` fails if a release job gets a tools cache, uses an action
+the test does not list, or shares its cargo cache names. It reads only the
+files in `.github/workflows`, and does not look inside local actions
+(`uses: ./…`). There is no `.github/actions` folder today. Before you add an
+action to the list in `release_cache_rules.py`, check that it restores no
+cache. Count any new job that builds or signs what we ship as a release job,
+in `RELEASE_BUILDING_JOB_KEYS`. When the version of `mise-action` or
+`rust-cache` changes, check again what it restores.
+
+If a download fails, mise retries it three times; the download of mise itself
+is tried once. If the install still fails, nothing has been signed or
+published. The next push to `main` makes a new prerelease. For a stable
+release, re-run the failed job. A re-run uses the files of its own commit, so
+it helps only when a download failed.
+
+To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
+entries on `main` by hand. The next build is then cold.
+
 ### Locking the tools
 
 The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and
