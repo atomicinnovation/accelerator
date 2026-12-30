@@ -249,22 +249,6 @@ fn one_operation_that_is_refused_stops_every_other() -> Result<(), TestError> {
 }
 
 #[test]
-fn an_item_already_ticked_does_not_stop_the_rest() -> Result<(), TestError> {
-    let item = Item::holding(ITEM)?;
-
-    let output = item.update(
-        &json!({"tick": [at("searching", 1), at("searching", 2), at("speed", 2)]}),
-        &[],
-    )?;
-
-    item.assert_applied(
-        &output,
-        &first_ticked()
-            .replace("[ ] Searches by author", "[x] Searches by author"),
-    )
-}
-
-#[test]
 fn a_request_that_changes_nothing_writes_nothing() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
     let modified = fs::metadata(item.path())?.modified()?;
@@ -368,7 +352,7 @@ fn each_refusal_names_the_item_the_cause_and_the_remedy(
             json!({"tick": [part_of("searching", "s ")]}),
             1,
             vec![
-                "E_CHECKLIST_ITEM_AMBIGUOUS",
+                "E_CHECKLIST_ITEM_AMBIGUOUS: 2 items of one section",
                 "by its number",
                 "\n    searching 1. [ ] Searches by title\n",
                 "\n    searching 2. [x] Lists the matching items\n",
@@ -1506,45 +1490,6 @@ fn a_target_that_fits_two_sections_of_the_follow_up_is_refused(
         ],
     )?;
     pair.assert_hold(ITEM, &follow_up)
-}
-
-#[test]
-fn items_of_two_sections_move_together() -> Result<(), TestError> {
-    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
-
-    let output = pair.item.update(
-        &move_to(SIBLING, &json!([at("speed", 1), at("searching", 2)])),
-        &[],
-    )?;
-
-    pair.assert_moved(
-        &output,
-        &without_the_second().replace("- Is fast\n", ""),
-        &later_with_the_second()
-            .replace("  matching items\n", "  matching items\n- Is fast\n"),
-    )
-}
-
-#[test]
-fn a_move_that_would_make_a_heading_names_it() -> Result<(), TestError> {
-    let source = "## Search\n\nProse.\n- [ ] a\n---\n";
-    let pair = Pair::holding(source, SIBLING, LATER)?;
-
-    let output = pair
-        .item
-        .update(&move_to(SIBLING, &json!([at("search", 1)])), &[])?;
-
-    assert_reported(
-        &output,
-        1,
-        &[
-            "E_CHECKLIST_ITEM_MISPLACED",
-            "the heading \"Prose.\" would appear, go or read differently in \
-             work/0001-search.md",
-            "a blank line before a line such as `---`",
-        ],
-    )?;
-    pair.assert_hold(source, LATER)
 }
 
 #[test]

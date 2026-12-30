@@ -221,6 +221,18 @@ fn the_first_of_several_nested_blocks_ends_the_text() -> Result<(), TestError> {
 }
 
 #[test]
+fn a_nested_block_inside_a_quotation_ends_the_text_too() -> Result<(), TestError>
+{
+    for nested in ["> - quoted", "> ```\n  > code\n  > ```"] {
+        assert_items(
+            &format!("- [ ] one\n\n  > said\n  >\n  {nested}\n"),
+            &[("one > said > >", UNTICKED)],
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_list_that_is_the_whole_item_leaves_its_text_empty() -> Result<(), TestError>
 {
     assert_items("- - [x] nested\n- two\n", &[("", NO_BOX), ("two", NO_BOX)])
