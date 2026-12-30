@@ -2347,3 +2347,43 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/checklists.rs` —
   `fn remedy_for(candidates: &[SectionCandidate]) -> &'static str {`
 - **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+
+### D45: Read the whole document back after an edit
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read back the changed sections only
+- **Why**: taking an item out can turn the text above a `---` into a heading,
+  and an item put in can swallow an indented heading. Both change the sections
+  around the edited one, and with them the references.
+- **Cost**: a parser that read an untouched section in two ways would stop an
+  edit elsewhere.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let is_changed = |index: &usize| expected.get(*index) != found.get(*index);`
+- **Pinned by**:
+  - `cli/work/src/checklists.rs::a_heading_that_does_not_read_back_as_expected_is_misplaced`
+  - `cli/work/src/checklists.rs::a_section_that_does_not_read_back_as_expected_is_misplaced`
+
+### D46: Name a changed heading before a misplaced item
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name the item, as D13 does
+- **Why**: a heading that comes or goes also moves the items below it. The
+  heading is the cause, and its remedy, a blank line, is another one.
+- **Cost**: an item that is misplaced as well is not named.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `if let Some(heading) = changed_heading(&self.sections, found) {`
+- **Pinned by**: `cli/work/src/checklists.rs::a_heading_that_does_not_read_back_as_expected_is_misplaced`
+
+### D47: Name an item of an unnamed section by its heading and line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the section a number
+- **Why**: a request cannot name such an item, but a read-back can. A number
+  would look like a reference that a request accepts.
+- **Cost**: messages name a section in two forms.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `|| SectionName::Unreferenced {`
+- **Pinned by**: `cli/work/src/checklists.rs::an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line`
