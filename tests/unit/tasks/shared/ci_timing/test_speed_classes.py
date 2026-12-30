@@ -30,6 +30,7 @@ from tasks.shared.ci_timing.speed_classes import (
     UncalibratedClassification,
     classification_for,
 )
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     NO_RUNNER_SPEED_LINE,
     job_record,
@@ -62,6 +63,12 @@ def _job(seconds: float = 1.1, *, labels=(LABEL,), **fields):
         labels=labels,
         speed=runner_speed(seconds),
         **fields,
+    )
+
+
+def _single_core_job(seconds: float):
+    return _job().model_copy(
+        update={"runner_speed": runner_speed(single_core_seconds=seconds)}
     )
 
 
@@ -273,3 +280,48 @@ class TestClassificationFor:
         )
 
         assert _calibrated(entry).place(job) == Placed("slow")
+
+
+class TestTheUbuntuEntryGroupedOnReleaseGuard:
+    @pytest.fixture
+    def calibration_file(self):
+        return load_calibration_file(
+            REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing"
+            "/ubuntu-calibration-grouped-on-release-guard.toml"
+        )
+
+    @pytest.fixture
+    def classification(self, calibration_file):
+        return classification_for(UBUNTU, calibration_file)
+
+    def test_it_records_release_guard_as_its_grouping_task(
+        self, calibration_file
+    ):
+        entry = calibration_file.entry_for(UBUNTU)
+
+        assert entry is not None
+        assert entry.grouping_task == "test:integration:release-guard"
+
+    @pytest.mark.parametrize(
+        ("single_core_seconds", "speed_class"),
+        [
+            (0.0519, "fast"),
+            (0.0785, "fast"),
+            (0.0926, "slow"),
+            (0.1042, "slow"),
+        ],
+    )
+    def test_a_figure_in_a_class_is_placed_there(
+        self, classification, single_core_seconds, speed_class
+    ):
+        job = _single_core_job(single_core_seconds)
+
+        assert classification.place(job) == Placed(speed_class)
+
+    def test_a_figure_between_the_classes_is_placed_in_neither(
+        self, classification
+    ):
+        placement = classification.place(_single_core_job(0.0855))
+
+        assert isinstance(placement, LeftOutForSpeed)
+        assert placement.speed.reason is SpeedLeftOutReason.UNCLASSIFIED

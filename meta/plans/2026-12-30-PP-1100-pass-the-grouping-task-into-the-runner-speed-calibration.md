@@ -703,3 +703,20 @@ append-only; a changed decision is a new entry that supersedes the old.
     `grouping_task=result.selection.grouping_task,`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestEntryOf::test_the_entry_names_the_chosen_grouping_task`
+
+### D4: Test today's ubuntu entry through a copy of its file
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - load the committed calibration file in the tests
+  - build an equal entry from the test doubles
+- **Why**: a recalibration may change the committed file, and must not
+  change what an entry grouped on release-guard is held to.
+- **Cost**: the tests do not notice a change to the committed file, and a
+  new probe makes them fail until the copy is updated.
+- **Enforced at**:
+  `tests/unit/tasks/shared/ci_timing/test_speed_classes.py` —
+  `"/ubuntu-calibration-grouped-on-release-guard.toml"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestTheUbuntuEntryGroupedOnReleaseGuard`
