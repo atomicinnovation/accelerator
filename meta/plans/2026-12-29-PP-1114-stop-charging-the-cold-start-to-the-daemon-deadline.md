@@ -57,8 +57,9 @@ All paths are relative to the repository root. `PLAYWRIGHT` stands for
   operation budget (`PLAYWRIGHT/lib/daemon.js:774-776`, checked by
   `PLAYWRIGHT/test-run.js:184`). Its own browser-acquisition budget defaults
   to 180 s (`lib/daemon.js:41`); the runtime suites do not set it.
-- `browser-warm-up.js` and `lib/browser-warm-up.test.js` call
-  `superviseDaemons` directly, not through `daemonTest`.
+- `browser-warm-up.js`, `lib/browser-warm-up.test.js` and
+  `lib/__fixtures__/warm-up-runner.js` call `superviseDaemons` directly,
+  not through `daemonTest`.
 - Neither runtime file imports `node:test`; both declare every test through
   `daemonTestsAgainst(...)`. Nothing enforces that.
 - `daemonTestsAgainst(config, { test } = { test: nodeTest })` loses
@@ -102,13 +103,20 @@ All paths are relative to the repository root. `PLAYWRIGHT` stands for
 - A pending wait leaves its set, and `#send` continues after the answer, in
   adjacent microtasks; no timer can run between them, so no check sees a
   request's cold start both as pending and as remembered.
-- `lib/supervised-daemon.test.js` asserts failures arrive within
-  `[bound - 50, bound + 5000]` (`assertArrivedAtItsBound`, 59-64) and uses
-  `CASE_TIMEOUT_MS = DEADLINE_MS + 10000`; the fake browser's
+- `lib/supervised-daemon.test.js` and `lib/supervised-daemon-phases.test.js`
+  assert failures arrive within `[bound - 50, bound + 5000]`
+  (`assertArrivedAtItsBound`, `lib/__fixtures__/supervised-daemons.js:39-44`)
+  and use its `CASE_TIMEOUT_MS = DEADLINE_MS + 10000`; the fake browser's
   `FAKE_PLAYWRIGHT_LAUNCH_MS` and `FAKE_PLAYWRIGHT_IMPORT_MS` delay every
   launch and load.
 - `lib/daemon-test-declaration.test.js` asserts the declared suite starts
   3 daemons and that an injected `test` is registered with timeout 20000.
+- The unit lane starts every suite file at once, so its wall time is its
+  slowest suite's: about 14.4 s,
+  `lib/browser-warm-up-slow-first-launch.test.js`, run alone. A suite's
+  top-level `describe` blocks run one after another, so long waits go in a
+  suite file of their own (`tasks/README.md`, "The design-automation unit
+  lane").
 
 ## What We're NOT Doing
 
@@ -241,8 +249,9 @@ suite file)
 
 #### 2. Failing tests first: the supervisor
 
-**File**: `PLAYWRIGHT/lib/supervised-daemon.test.js`
-**Changes**: a new `describe('a supervised cold start extends the deadline
+**File**: `PLAYWRIGHT/lib/supervised-daemon-cold-start.test.js` (new; its
+own suite file, so its waits do not follow another `describe`'s)
+**Changes**: `describe('a supervised cold start extends the deadline
 by the time it spent, up to its bound', { concurrency: true }, ...)`, using
 `DEADLINE_MS = 6000`, `BOUND_MS = 12000`, and each case's timeout
 `DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS`. Each fails today:
@@ -284,8 +293,10 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
   launch 7000: fails in `cold-start` at `DEADLINE_MS`, message not
   matching `/extended by|bound/`. Passes today and stays passing.
 
-`assertArrivedAtItsBound` moves to `__fixtures__/test-timing.js` so Phase 4
-can share it.
+It takes `assertArrivedAtItsBound`, `DEADLINE_MS`, `WARM_UP`,
+`supervisedRejection` and `supervisionAgainstTheFakeBrowser` from
+`__fixtures__/supervised-daemons.js`; `LAUNCH_THAT_NEVER_RETURNS` moves
+there from `supervised-daemon-phases.test.js`.
 
 #### 3. The arithmetic
 
@@ -346,8 +357,10 @@ can share it.
 
 #### Manual Verification:
 
-- [ ] The existing cases in `lib/supervised-daemon.test.js` and
-      `lib/browser-warm-up.test.js` pass with their assertions unchanged.
+- [ ] The existing cases in `lib/supervised-daemon.test.js`,
+      `lib/supervised-daemon-phases.test.js`, `lib/browser-warm-up.test.js`
+      and `lib/browser-warm-up-slow-first-launch.test.js` pass with their
+      assertions unchanged.
 
 ---
 
@@ -438,6 +451,12 @@ file's first test:
   The fake delays every launch, so a warm-up would not absorb it, as on CI.
 - `'a cold start that never finishes'` (`daemonTestWithAShortBound`,
   timeout 10000, `FAKE_PLAYWRIGHT_LAUNCH_MS: '600000'`).
+
+The fixture suite takes about 8.7 s today and its tests run one after
+another, so these two add about 9 s and would make
+`daemon-test-declaration.test.js` the lane's slowest suite. Measure the
+lane before and after; if it grows, move them to a second fixture suite run
+by a case of its own, beside the first in the same concurrent `describe`.
 
 **File**: `PLAYWRIGHT/lib/daemon-test-declaration.test.js`
 **Changes**: in the declared-suite case, raise its timeout to 90000,
@@ -585,3 +604,17 @@ None.
 - PP-1080 plan: `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Similar principle: `PLAYWRIGHT/lib/daemon.js:774-776`
 - Questions passed back: the coordinator's `macos-cold-start-questions.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+Questions passed back while planning:
+
+- 2026-12-30: the coordinator decided that the cold-start bound stays at
+  32 s, as PP-1114's fourth criterion reads: the two incomplete launches
+  count as floors.
+- 2026-12-30: the coordinator decided that PP-1114 does not block PP-1022,
+  which needs only prereleases and has no macOS experiment left.
