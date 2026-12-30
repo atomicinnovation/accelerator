@@ -170,7 +170,7 @@ class Agent:
 
 def entries_of(transcript: Path) -> Iterator[dict]:
     try:
-        lines = transcript.read_text().splitlines()
+        lines = transcript.read_text(encoding="utf-8").split("\n")
     except OSError as error:
         raise UnreadableTranscriptError(transcript, error.strerror) from error
     for number, line in enumerate(lines, start=1):

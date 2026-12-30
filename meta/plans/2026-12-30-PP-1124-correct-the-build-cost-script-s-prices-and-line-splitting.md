@@ -522,3 +522,9 @@ amount after it.
 - Prices: https://platform.claude.com/docs/en/about-claude/pricing (read
   2026-12-30)
 - Earlier plan: `meta/plans/2026-12-05-explore-pr-review-pace.md`, phase 5
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.

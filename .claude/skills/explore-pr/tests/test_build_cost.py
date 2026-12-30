@@ -118,6 +118,24 @@ def test_usage_is_counted_once_per_api_message_however_many_lines_repeat_it(
     assert turns == (cost.Turn(OPUS, 0, 0, 500, 40),)
 
 
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_a_line_separator_inside_a_messages_text_does_not_split_its_line(
+    cost, tmp_path, separator
+):
+    line = turn_line("2026-11-23T17:30:00Z", "m1", usage={"output": 40})
+    line["message"]["content"] = [
+        {"type": "text", "text": f"before{separator}after"}
+    ]
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(
+        json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    turns = cost.turns_in(transcript, cost.Window())
+
+    assert [turn.output for turn in turns] == [40]
+
+
 def test_a_turns_context_is_its_input_cache_writes_and_cache_reads(cost):
     assert cost.Turn(OPUS, 3, 20, 400, 5_000).context == 423
 
