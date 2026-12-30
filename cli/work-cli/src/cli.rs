@@ -9,9 +9,9 @@ use clap::Parser;
 use clap::Subcommand;
 
 /// The `accelerator-work` command-line surface: work-item lifecycle
-/// primitives (`create`, `create-batch`, `show`, `resolve`, `diff`,
-/// `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used
-/// by the skills that orchestrate them.
+/// primitives (`create`, `create-batch`, `show`, `criteria`, `resolve`,
+/// `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility
+/// subcommands used by the skills that orchestrate them.
 #[derive(Parser)]
 #[command(name = "accelerator-work", disable_version_flag = true)]
 pub struct Cli {
@@ -42,6 +42,16 @@ pub enum Command {
         /// whole file.
         #[arg(long)]
         field: Option<String>,
+    },
+    /// List a work item's acceptance criteria as JSON, each with its number,
+    /// text and box. Read-only.
+    ///
+    /// Prints an array of `{"box": …, "number": …, "text": …}` objects, with
+    /// `box` one of `"ticked"`, `"unticked"` or `null` for a criterion
+    /// without one.
+    Criteria {
+        /// The work-item file to read.
+        path: PathBuf,
     },
     /// Show a per-section diff between two work-item-shaped files, for
     /// conflict-resolution review. `local` is the `-` side, `remote` is the

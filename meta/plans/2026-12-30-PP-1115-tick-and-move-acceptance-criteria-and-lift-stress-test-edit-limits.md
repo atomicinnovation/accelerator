@@ -1286,3 +1286,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-adapters/src/criteria.rs` —
   `impl CriteriaReader for MarkdownCriteria {`
 - **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_fenced_line_is_never_a_criterion`
+
+### D5: List criteria without reading any configuration
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: resolve the item by its ID, as `work resolve` does
+- **Why**: the caller has the path already, and a listing must work while a
+  re-key is in progress or a setting is wrong.
+- **Cost**: the caller resolves an ID to a path itself.
+- **Enforced at**: `cli/work-cli/src/main.rs` —
+  `fn run_criteria(path: &Path) -> ExitCode {`
+- **Pinned by**: `cli/work-cli/tests/cli_criteria.rs::lists_each_criterion_with_its_number_text_and_box`

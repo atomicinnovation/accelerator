@@ -168,6 +168,9 @@
 //!   configured, as for `work promote`. Finishing a run, applying a
 //!   preview and discarding never select one.
 //!
+//! `work criteria` exits `1` with `E_CRITERIA_SECTION_MISSING` for an item
+//! without an `## Acceptance Criteria` section.
+//!
 //! Every command that reads the ID scheme (`create`, `create-batch`,
 //! `id next`, `id check`, `resolve`, `list`, `promote`, `rekey` and `sync`)
 //! reports its config refusals at start, each exiting `1` and naming the
@@ -175,7 +178,8 @@
 //! `E_WORK_KEY_REQUIRED`. `list` reads the scheme without requiring a key, so
 //! it never gives `E_WORK_KEY_REQUIRED`, and `id canonicalise` maps them to
 //! its own `E_PATTERN*` codes. Commands that never read the scheme (`show`,
-//! `diff`, `update`, `template-hints`, `link-external-id`) do not refuse.
+//! `criteria`, `diff`, `update`, `template-hints`, `link-external-id`) do not
+//! refuse.
 //!
 //! `work sync`, `work promote`, `work create`, `work create-batch`,
 //! `work id next`, `work id check` and `work update --push` hold the

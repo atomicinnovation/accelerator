@@ -446,6 +446,9 @@
   under `work.key: PP`, is `corrected` to `PP-0400`. A pass reserves
   nothing. An ID an interrupted `--push` create wrote reports `E_ID_TAKEN`,
   where `work create` reports `E_PUSH_PENDING`.
+- **`work criteria <path>` lists a work item's acceptance criteria as JSON.**
+  Each comes with its number, its text and whether its box is ticked. It
+  changes nothing.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an

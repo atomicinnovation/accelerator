@@ -9,6 +9,7 @@ mod config;
 mod corpus_trust;
 mod create;
 mod create_batch;
+mod criteria;
 mod diff;
 mod exit_codes;
 mod finaliser;
@@ -203,6 +204,16 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
             );
             ExitCode::FAILURE
         }
+    }
+}
+
+fn run_criteria(path: &Path) -> ExitCode {
+    match criteria::list(path) {
+        Ok(listing) => {
+            println!("{listing}");
+            ExitCode::SUCCESS
+        }
+        Err(refusal) => refusal.report(),
     }
 }
 
@@ -484,6 +495,7 @@ fn main() -> ExitCode {
         Command::Resolve { input } => run_resolve(&input),
         Command::TemplateHints { field } => run_template_hints(&field),
         Command::Show { path, field } => run_show(&path, field.as_deref()),
+        Command::Criteria { path } => run_criteria(&path),
         Command::Diff { local, remote } => run_diff(&local, &remote),
         Command::Create(args) => run_create(*args),
         Command::CreateBatch(args) => run_create_batch(&args),
