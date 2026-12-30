@@ -11,7 +11,7 @@ status: "ready"
 kind: "task"
 priority: "medium"
 tags: ["build-system", "dependencies"]
-last_updated: "2026-12-29T23:04:37+00:00"
+last_updated: "2026-12-30T00:21:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -64,20 +64,23 @@ The agreed convention:
    them are expected to work, not claimed as tested.
 2. **Tested floor, next-major ceiling.** Each `pyproject.toml` requirement is
    `>=<tested>,<<next major>` (for example `>=3.0.3,<4`); for a `0.x` package
-   the ceiling is the next minor (`>=0.13.3,<0.14`). The floor is a version the
-   code was tested against, usually the locked one; a floor below anything ever
-   tested is a false claim.
+   the ceiling is the next minor (`>=0.13.3,<0.14`). The floor is always the
+   locked version, which is the one the code was last tested against; a floor
+   below anything ever tested is a false claim.
 3. **Exact pins only by exception.** `==` is used only where exact behaviour is
    tested (for example byte-for-byte golden output or an audited lint rule
    set) or a security review requires it, and each records its reason.
 4. **CI refuses drift** between `pyproject.toml` and `uv.lock`.
 5. **Updates are deliberate and regular.** One pull request per update, run
-   against the full suite. An update that stays inside the declared range (a
-   minor or patch update under rule 2) may merge on green CI; an update that
-   crosses a ceiling or moves an exact pin (a major update, or the next minor
-   of a `0.x` package) needs a person. Where code relies on a library's
-   internals, the tests are the real protection and the ceiling makes the
-   upgrade a conscious step.
+   against the full suite. An update that touches only the `dev` group and
+   stays inside the declared range (a minor or patch update under rule 2) may
+   merge on green CI. Every other update needs a person: any update to the
+   `build` group, security updates included, because the unattended prerelease
+   job installs that group and has a step that holds the release signing key;
+   one that crosses a ceiling or moves an exact pin (a major update, or the
+   next minor of a `0.x` package); and one that moves only the lock. Where
+   code relies on a library's internals, the tests are the real protection and
+   the ceiling makes the upgrade a conscious step.
 
 "Tested" in these rules means the suite has run green against that version;
 the convention documentation states this next to the rules.
@@ -98,17 +101,28 @@ the convention documentation states this next to the rules.
 - Review each existing exact pin against rule 3: keep it, with a reason that
   names the test, lint lane or security review that depends on the exact
   version, or convert it to the floor-and-ceiling form.
+  `pyyaml`, `httpx` and `cryptography` take the floor-and-ceiling form.
+- Remove `rich`, which nothing imports and no locked package depends on, in a
+  commit of its own.
 - Declare a package that appears in more than one group the same way in each,
   or once.
+- Add a test that holds `pyproject.toml` to rules 2 and 3 against `uv.lock`.
 - Make CI fail when `uv.lock` does not satisfy `pyproject.toml` (for example
-  with `uv lock --check`, or by installing with `uv sync --locked`).
-- Choose, configure and document the mechanism that proposes updates to
-  `pyproject.toml` and `uv.lock`, one per pull request on a stated schedule,
-  with automatic merging only for updates inside the declared range. Its
-  configuration covers only these two files.
-- Keep every version resolved in `uv.lock` unchanged unless a change cannot be
-  avoided, and list any such change, with its reason, in the pull request
-  description. This task sets out to update no dependency.
+  with `uv lock --check`, or by installing with `uv sync --locked`), and keep
+  every `uv run` under `tasks/` from re-locking a drifted tree first.
+- Configure and document Dependabot as the mechanism that proposes updates to
+  `pyproject.toml` and `uv.lock`: a daily check, one open version update at a
+  time, and a seven-day cooldown on new releases, with security updates exempt
+  from both limits. Its configuration covers only these two files.
+- Merge automatically only updates to the `dev` group inside their declared
+  range. The check that decides this judges by group and leaves for a person
+  any update it cannot place in the `dev` group alone.
+- Document the accepted risks of automatic merging: two updates merged against
+  the same `main` can land a combination no CI run checked, and an automatic
+  merge starts no push run on `main`.
+- Keep every version resolved in `uv.lock` unchanged. Removing `rich` takes
+  exactly `rich`, `markdown-it-py` and `mdurl` out of the lock; `pygments`
+  stays, because `pytest` needs it. This task updates no dependency.
 
 ## Acceptance Criteria
 
@@ -127,45 +141,42 @@ the convention documentation states this next to the rules.
   full locked version of that package.
 - [ ] Given a package declared in both groups, when the declarations are
   compared, then they are identical or the package appears once.
+- [ ] Given `pyproject.toml` and `uv.lock`, when the unit tests run, then a
+  test fails if any requirement in either group has a floor other than its
+  locked version, a ceiling other than the next major (next minor for `0.x`),
+  or an `==` pin without a recorded reason.
 - [ ] Given the resolved package names and versions in `uv.lock` before and
-  after the change, when they are compared, then they are identical, or every
-  difference is listed with its reason in the pull request description; the
-  `[tool.uv]` table is unchanged and `uv.lock` resolves no pre-release.
+  after the change, when they are compared, then the only differences are that
+  `rich`, `markdown-it-py` and `mdurl` are gone, and the pull request
+  description lists them with the reason; the `[tool.uv]` table is unchanged
+  and `uv.lock` resolves no pre-release.
 - [ ] Given a `pyproject.toml` edited so that `uv.lock` no longer satisfies it,
   when the CI drift check's command is run, then it exits non-zero and its
   output says the lock needs updating; after `uv lock` it exits zero. A CI run
   on a branch carrying that edit fails the named job, which runs on every pull
   request and is named in the documentation.
 - [ ] Given the update mechanism's committed configuration, when it is read,
-  then it covers only `pyproject.toml` and `uv.lock`, opens one pull request
-  per update on a stated schedule, allows automatic merging only for updates
-  inside the declared range, and requires a person for any other; the
-  configuration passes the tool's own validator; and each repository setting
-  the documentation names (for example the drift job as a required check) is
-  confirmed applied before automatic merging is switched on, with each
-  setting's observed value recorded in the pull request description. If the
-  plan chooses an in-repo task instead, this criterion is replaced by a linked
-  follow-up item and the documented choice.
+  then it covers only `pyproject.toml` and `uv.lock`, checks daily, allows one
+  open version update at a time, one update per pull request, and waits seven
+  days after a release before proposing it; and the configuration passes the
+  tool's own validator.
+- [ ] Given an update pull request, when it is classified, then automatic
+  merging is allowed only if every package it changes belongs to the `dev`
+  group alone, directly or transitively, and every declared requirement stays
+  inside its range. An update that changes any package the `build` group
+  installs, a security update included, one that moves only the lock, and one
+  that cannot be classified each wait for a person.
+- [ ] Given each repository setting the documentation names (for example the
+  drift job as a required check), when automatic merging is switched on, then
+  the setting has already been confirmed applied, with its observed value
+  recorded in the pull request description.
 - [ ] Given the change, when `mise run` runs, then it exits 0.
 
 ## Open Questions
 
-- Which update mechanism: Renovate (supports `uv.lock`, grouped or per-update
-  pull requests, and automerge rules by update type), Dependabot (native to
-  GitHub, supports `uv`, coarser automerge control), or a scheduled in-repo
-  task? The plan decides, with its reasons. Choosing an in-repo task means
-  building new tooling, so that choice would move the mechanism to a
-  follow-up item and leave this one with the convention, rewrite and drift
-  check.
-  Answered on 2026-12-29: Dependabot (see the Decision Log).
-- Does an update inside the declared range also raise the `pyproject.toml`
-  floor to the newly locked version (keeping the floor the version CI last
-  tested), or move only `uv.lock`? Either way it stays inside the range, so it
-  remains eligible for automatic merging. The plan proposes one.
-- Should a test enforce rules 2 and 3 mechanically (every requirement has a
-  floor and ceiling or a recorded `==` reason)? The plan proposes it as an
-  option for the requester to accept or decline; it is not required by this
-  item, and declining it leaves the item complete.
+None. The Decision Log records the answers to the questions this item opened
+with: the update mechanism, whether an update raises the floor, and whether a
+test enforces rules 2 and 3.
 
 ## Dependencies
 
@@ -174,10 +185,10 @@ the convention documentation states this next to the rules.
   Starting before it merges means redoing or conflicting with that change.
 - Order within this task: the CI drift check lands before the update mechanism
   is switched on, so no automatic merge happens without it.
-- External: the update mechanism may need repository settings that only an
-  administrator can change (an installed GitHub App, "Allow auto-merge",
-  required status checks); the plan names each, and who applies it.
-- External: the update mechanism relocks with its own copy of `uv`, while CI
+- External: automatic merging relies on repository settings that only an
+  administrator can change ("Allow auto-merge", required status checks); the
+  plan names each, and who applies it.
+- External: Dependabot relocks with its own copy of `uv`, while CI
   and the drift check use the `uv` pinned in `mise.toml`. The plan checks the
   two produce the same lock and says what happens when they differ.
 
@@ -198,6 +209,17 @@ the convention documentation states this next to the rules.
   --only-group build`; `mise.toml` runs `uv sync --only-group build --frozen`
   on install.
 - `pyyaml` appears in both groups (`==6.0.3` in `build`, `>=6` in `dev`).
+- The `prerelease` and `release` jobs install only the `build` group
+  (`mise.toml:56`, `.github/workflows/main.yml:1187,1378`). The `dev` group
+  arrives only through `deps:install:python` (`tasks/deps.py:32`) and the
+  `uv run --frozen` calls that name no group, none of which those jobs reach.
+- `uv.lock` records groups only for direct dependencies
+  (`[package.dev-dependencies]`), so a transitive package's group comes from
+  walking the lock. `pygments` is reached from both groups today, through
+  `rich` and `pytest`; once `rich` is removed only `dev` reaches it.
+- `rich` is listed only by the project's own `build` group in `uv.lock`;
+  `markdown-it-py` is listed only by `rich`, and `mdurl` only by
+  `markdown-it-py`.
 
 ## Drafting Notes
 
@@ -208,14 +230,12 @@ the convention documentation states this next to the rules.
   checks.
 - Rule 5's "minor" and "major" are read as "inside the declared range" and
   "crosses a ceiling or moves an exact pin", so a `0.x` minor update needs a
-  person, as a major does.
+  person, as a major does. The user confirmed this reading.
 - Out of scope: updating any dependency to a newer version. The regular
   updates the task sets up start after it lands.
-- The `pyyaml`, `httpx`, `cryptography` and `pydantic` pins give reasons ("a
-  relock must not silently move …") that rules 4 and 5 may already cover
-  (rule 5 makes every move a reviewed pull request; rule 4 stops a lock that
-  disagrees with `pyproject.toml`); whether each still needs `==` is left to the
-  research and plan rather than decided here.
+- `pyyaml`, `httpx` and `cryptography` have no check that depends on their
+  exact version, so rule 3 does not cover them; rule 5 keeps a person on every
+  update to them, because all three are in the `build` group.
 - The update mechanism stays in this task, as agreed, rather than a follow-up
   item.
 - PP-1104 is named in the body but not in `relates_to`: its work item is not
@@ -231,6 +251,26 @@ the convention documentation states this next to the rules.
   `uv run` under `tasks/` takes `--frozen`, and a source-scan test keeps it
   so. No lane can re-lock a drifted tree before the drift check reads it.
   After editing `pyproject.toml`, a contributor runs `uv lock`.
+- 2026-12-30 (UTC): the user decided that only `dev`-group updates inside
+  their declared range merge without a person. Every `build`-group update
+  needs one, security updates included, because the unattended prerelease job
+  installs the build group and has a step that holds the release signing key.
+  This narrows rule 5. `pyyaml`, `httpx` and `cryptography` take the
+  floor-and-ceiling form.
+- 2026-12-30 (UTC): the user decided to add the conformance test, and that a
+  floor always equals the locked version. Rule 2's "usually" becomes "always".
+- 2026-12-30 (UTC): the user decided on a daily check, one open update at a
+  time and a seven-day cooldown, with security updates exempt from both limits.
+  The risks that two merges land an untested combination, and that an automatic
+  merge starts no push run on `main`, are accepted and documented.
+- 2026-12-30 (UTC): the user decided that these readings of the rules stand,
+  as narrowed by the decisions above: the floor is tested and the ceiling is
+  where compatibility stops being assumed; an update inside its range may
+  merge on green CI and any other needs a person; the floor is the full locked
+  version; "tested" means the suite has run green against that version; and
+  lock-only updates wait for a person.
+- 2026-12-30 (UTC): the user decided to remove `rich` in this item, in its own
+  commit, because no installed package behaves differently here without it.
 
 ## References
 
