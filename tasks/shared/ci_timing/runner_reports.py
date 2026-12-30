@@ -60,36 +60,64 @@ _PYTEST_SUMMARY = re.compile(
 _PYTEST_COUNT = re.compile(r"(?P<count>\d+) (?P<outcome>\w+)")
 
 
-def _pytest(lines: Iterable[str]) -> RunnerReport:
-    """Read the tests `pytest -v` names, serially or under xdist.
+@dataclass(frozen=True, slots=True)
+class _PytestOutcome:
+    test: str
+    passed: bool
+
+
+@dataclass(slots=True)
+class _PytestReader:
+    """Reads the tests `pytest -v` names, serially or under xdist.
 
     A test that writes past pytest's capture splits its line: its node ID,
     then what it wrote, then its outcome on a line of its own.
     """
-    tally = _Tally()
+
+    outcomes: list[_PytestOutcome] = field(default_factory=list)
+    run: int | None = None
     started: str | None = None
-    for line in lines:
+
+    def read(self, line: str) -> None:
         text = line.strip()
         if (named := _PYTEST_SERIAL.fullmatch(text)) or (
             named := _PYTEST_XDIST.fullmatch(text)
         ):
-            tally.ran(named["test"], passed=named["outcome"] == "PASSED")
-        elif started is not None and (
+            self._finished(named["test"], named["outcome"])
+        elif self.started is not None and (
             finished := _PYTEST_FINISHED.fullmatch(text)
         ):
-            tally.ran(started, passed=finished["outcome"] == "PASSED")
-            started = None
+            self._finished(self.started, finished["outcome"])
+            self.started = None
         elif begun := _PYTEST_STARTED.fullmatch(text):
-            started = begun["test"]
+            self.started = begun["test"]
         elif summary := _PYTEST_SUMMARY.fullmatch(text):
-            tally.counted(
-                sum(
-                    int(count["count"])
-                    for count in _PYTEST_COUNT.finditer(summary["counts"])
-                    if count["outcome"] in {"passed", "failed"}
-                )
-            )
-    return tally.report()
+            self._counted(summary["counts"])
+
+    def _finished(self, test: str, outcome: str) -> None:
+        self.outcomes.append(_PytestOutcome(test, passed=outcome == "PASSED"))
+
+    def _counted(self, counts: str) -> None:
+        self.run = (self.run or 0) + sum(
+            int(count["count"])
+            for count in _PYTEST_COUNT.finditer(counts)
+            if count["outcome"] in {"passed", "failed"}
+        )
+
+    def report(self) -> RunnerReport:
+        tally = _Tally()
+        for outcome in self.outcomes:
+            tally.ran(outcome.test, passed=outcome.passed)
+        if self.run is not None:
+            tally.counted(self.run)
+        return tally.report()
+
+
+def _pytest(lines: Iterable[str]) -> RunnerReport:
+    reader = _PytestReader()
+    for line in lines:
+        reader.read(line)
+    return reader.report()
 
 
 _NEXTEST_RESULT = re.compile(
@@ -394,23 +422,13 @@ def runner_report(runner: RunnerFormat, lines: Iterable[str]) -> RunnerReport:
 
 
 def _pytest_failing(lines: Iterable[str]) -> str | None:
-    started: str | None = None
+    reader = _PytestReader()
     for line in lines:
-        text = line.strip()
-        if (named := _PYTEST_SERIAL.fullmatch(text)) or (
-            named := _PYTEST_XDIST.fullmatch(text)
-        ):
-            if named["outcome"] == "FAILED":
-                return named["test"]
-        elif started is not None and (
-            finished := _PYTEST_FINISHED.fullmatch(text)
-        ):
-            if finished["outcome"] == "FAILED":
-                return started
-            started = None
-        elif begun := _PYTEST_STARTED.fullmatch(text):
-            started = begun["test"]
-    return None
+        reader.read(line)
+    return next(
+        (outcome.test for outcome in reader.outcomes if not outcome.passed),
+        None,
+    )
 
 
 def _nextest_failing(lines: Iterable[str]) -> str | None:

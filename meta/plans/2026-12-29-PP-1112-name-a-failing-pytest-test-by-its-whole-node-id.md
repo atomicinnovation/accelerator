@@ -381,3 +381,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_failures.py::test_a_time_driven_policy_check_is_matched_naming_its_task`
   - `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAnUnmatchedFailure::test_a_failing_pytest_lane_names_its_test_and_its_last_lines`
+
+### D3: Read the report and the failing test through one pytest reader
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep a separate walk that stops at the first failing test
+- **Why**: two walks over the same three line forms can drift apart, so that
+  the report and the failure disagree about a test. The TAP reader already has
+  this shape.
+- **Cost**: naming the failing test reads the whole of the lane's output
+  rather than stopping at the first failure.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` — `class _PytestReader:`
+- **Pinned by**: none; the choice changes no behaviour
