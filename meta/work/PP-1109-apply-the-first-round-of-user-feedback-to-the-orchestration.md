@@ -268,7 +268,7 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   `/update-work-item`; and section 7 of `orchestrate-work/SKILL.md` and the
   rules every brief in `briefs.md` carries state that a file in `meta/work/` is
   never edited by hand.
-- [ ] Given the pipeline table in `steps.md`, the step plan in `scheduling.md`
+- [x] Given the pipeline table in `steps.md`, the step plan in `scheduling.md`
   and the coordinator's dispatch list, when they are read, then `W1.1 Sync
   draft` is a targeted `/sync-work-items` push of one item with a draft ID,
   dispatched to `/advance-work-item`; it comes immediately after `W1` for an
@@ -300,10 +300,10 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   or meets a conflict it cannot resolve is passed back with `needs-user`, as at
   `W13`; and an unreachable tracker returns `blocked` with a wait triggered by
   the tracker being reachable.
-- [ ] Given `land-pr`'s `L1 Raise`, when it is read, then it instructs that for
+- [x] Given `land-pr`'s `L1 Raise`, when it is read, then it instructs that for
   an item whose ID starts `draft-` no pull request is raised and `needs-user` is
   returned naming the item and the targeted sync it needs.
-- [ ] Given the glossary's "Decision protocol" and `briefs.md`, when they are
+- [x] Given the glossary's "Decision protocol" and `briefs.md`, when they are
   read, then each lists the summary of the decision's target, the context, the
   problem, the options with their trade-offs and the recommendation or
   recommendations, and invites any other helpful information; each states that
@@ -317,13 +317,13 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   `set-up-interview.md`, `land-pr`'s "Decisions" section, `advance-work-item`'s
   "Live mode" and "The questions file", and the glossary's "Questions file"
   entry each refer to the glossary entry and restate none of its elements.
-- [ ] Given the glossary's worked example of a target summary, when it is given,
+- [x] Given the glossary's worked example of a target summary, when it is given,
   with the rest of its decision and a summary of the run, to a fresh subagent
   that has not read the item, then it can say what the item is for, what depends
   on it and what it waits for, its current step, what led to the decision, and
   what the artefact it touches says, and can answer the decision, without
   opening any file.
-- [ ] Given "Resolving the scope" and "New work found on the way" in
+- [x] Given "Resolving the scope" and "New work found on the way" in
   `scheduling.md`, when they are read, then an item the user agrees to add joins
   the run's scope and graph, and a declined proposal is not added; given `W2`,
   then an item split off joins the run's scope and graph; and given "Long
@@ -331,7 +331,7 @@ scripts' tests; PP-1103 checks the same rules in a live run.
   run is put to the user as a decision between waiting and deferring the
   follow-up item, and is never carried over silently; the parent item that
   delivers the change is still settled in the run, whichever the user chooses.
-- [ ] Given the hand-over template and `recovery-and-hand-over.md`, then the
+- [x] Given the hand-over template and `recovery-and-hand-over.md`, then the
   hand-over lists the items added during the run, each with its state and any
   deferral, and states that the session that takes over the run must finish
   them.
