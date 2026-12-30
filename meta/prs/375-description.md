@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/375"
 pr_number: 375
 tags: ["build-system", "design-automation", "performance", "tests"]
-revision: "965fcdc7550d6ccce948d7b41856f85a60c76955"
+revision: "877d02ad2ece29b03e9acd907b1b628f5ccf88be"
 repository: "accelerator"
-last_updated: "2026-12-30T08:57:55+00:00"
+last_updated: "2026-12-30T16:23:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -23,7 +23,9 @@ schema_version: 1
 
 ## Summary
 
-`test:unit:design-automation` grew to a 41.52 s fast-class Ubuntu median (52.19 s on macOS), mostly real sleeping in five suites that the lane ran three files at a time. This PR starts every suite file at once, splits the three suites that in turn set the lane's wall time into files of their own, and shortens the incidental waits of the three controllable cases in the suite that sets it last. It also fixes an unstable idle-exit case in the same lane, seen failing on PR #374, and raises the limits that left less than the full contention allowance for a slow start-up, one of which failed on PR #379. Locally the lane at the runners' concurrency of 3 goes from 36.63 s to 31.97 s, and with every file at once from 20.02 s to 14.44 s; raising the limits then takes it to about 15.87 s. On the macOS runner, where only 2 files ran at a time, the lane has taken 15.7–17.8 s in this PR's jobs, before the last change.
+`test:unit:design-automation` grew to a 41.52 s fast-class Ubuntu median (52.19 s on macOS), mostly real sleeping in five suites that the lane ran three files at a time. This PR starts every suite file at once, splits the three suites that in turn set the lane's wall time into files of their own, and shortens the incidental waits of the three controllable cases in the suite that sets it last. It also fixes an unstable idle-exit case in the same lane, seen failing on PR #374, and raises the limits that left less than the full contention allowance for a slow start-up, one of which failed on PR #379. Locally the lane at the runners' concurrency of 3 goes from 36.63 s to 31.97 s, and with every file at once from 20.02 s to 14.44 s; raising the limits then takes it to about 15.87 s. In CI, on this PR's head before the last rebase, the lane has a median of 18.61 s on fast-class Ubuntu runners (3 jobs) and 20.89 s on macOS (5 jobs).
+
+**This PR is stacked on #394 (records only), and the two merge together.**
 
 ## Changes
 
@@ -54,16 +56,16 @@ schema_version: 1
 
 ## Testing
 
-- [x] `mise run fix && mise run check` exit 0 with the raised limits. The bare `mise run` exited 0 at the end of Phase 5; it has not been run again since the review, idle-budget and limit changes.
+- [x] `mise run fix && mise run check` exit 0 with the raised limits. Both, and the bare `mise run`, exit 0 again on this PR as rebased onto #394.
 - [x] Each phase's lane executes 231 cases, 231 passing, none skipped. The sorted case names equal the baseline's after every phase.
-- [x] 20 consecutive `mise run test:unit:design-automation` runs pass after each phase, again with the idle-budget fix, and again with the raised limits: 231 cases each, median 15.54 s (15.11–16.57 s).
+- [x] 20 consecutive `mise run test:unit:design-automation` runs pass after each phase, again with the idle-budget fix, and again with the raised limits: 231 cases each, median 15.54 s (15.11–16.57 s). Three more pass after the rebase onto `main`: 15.97, 15.30 and 16.41 s.
 - [x] The idle-exit failure is reproduced on demand: with the observer looking only every 1000 ms, both cases fail at a 300 ms budget, the supervised one with the message CI gave, and both pass at 2000 ms.
 - [x] Both idle-exit cases still fail when `daemon.js` never exits on idle. The change adds 0.18 s to the lane's median of three runs (14.98 s to 15.16 s).
 - [x] The short limits are reproduced on demand. With the daemon's identity handed over 3 s late (4 s for the idle case), all four cases fail at their old limits, the first with the message CI gave on #379, and pass at the new ones, also with 4.5 s. The five acquisition cases fail and pass the same way when the event they wait for comes late.
 - [x] Each case with a raised limit still fails when the behaviour it checks is broken (per-case table in the plan's notes). The raise adds 0.41 s to the lane's median of three runs (15.46 s to 15.87 s).
 - [x] Every converted case fails under each of its mutations, before and after shortening, and passes once restored (per-case table in the plan's notes).
-- [ ] Contention evidence: at least 2 `test-unit` jobs per OS on this PR's head pass (see Notes).
-- [ ] At least 5 final-code `test-unit` jobs per OS pass `test:unit:design-automation`, and at least 5 fast-class Ubuntu runs compared with the baseline through `measure:compare-ci` have a median of at most 21.5 s.
+- [x] Contention evidence and final-code runs: 5 `test-unit` jobs per OS passed on head `229469e1` (run 52717142161), each with 231 lane cases passing and none skipped. No job failed; the other macOS jobs were cancelled because they got no runner. That head is from before the last rebase, which changed no file of the lane; in `tasks/test/unit.py` it only adds `--frozen` to three other lanes.
+- [ ] At least 5 fast-class Ubuntu runs compared with the baseline through `measure:compare-ci` have a median of at most 21.5 s. Only 3 of the 5 Ubuntu jobs ran on fast-class runners, so 2 more are needed. Their median is 18.61 s, against 41.52 s. The slow-class median is 19.08 s (2 jobs, against 43.92 s) and the macOS median is 20.89 s (5 jobs, against 52.19 s).
 
 Local lane figures (16-core Mac, node v22.23.4). Each timing started at a one-minute load below 16, with the loads recorded before and after:
 
@@ -91,23 +93,25 @@ These figures were too low for the runners. In CI, the median overhead a case's 
 | macOS `test-unit` jobs | Files at once | Median overhead per job | Largest |
 |---|---|---|---|
 | `main`, 6 jobs | 2 | 0.03–0.38 s | 0.81 s |
-| This PR, 6 jobs | 21 | 1.72–2.05 s | 3.21 s |
+| This PR, 6 jobs before the limits were raised | 21 | 1.72–2.05 s | 3.21 s |
+| This PR, 5 jobs on head `229469e1` | 21 | 1.95, 2.00, 2.29, 3.34 and 3.73 s | 4.52 s |
 | PR #379, job 163069632891 (failed) | 23 | 2.63 s | 3.12 s |
 
-One Ubuntu job of this PR had a median of 1.16 s and a largest of 1.71 s. This PR stays under 2.5 s; #379 does not, and the user waived the rule for it.
+The Ubuntu jobs on that head have medians of 1.21–1.54 s. **Two of this PR's macOS jobs are now over the 2.5 s rule**, as #379's is. The user waived the rule for #379 only. See the first note below.
 
 ## Notes for Reviewers
 
+- **To decide before the merge: the start-up burst broke the plan's rule in two of five macOS jobs.** The rule is a median overhead under half the allowance, 2.5 s. Jobs 163279016531 and 163306270312 had 3.34 s and 3.73 s. Both passed, but only because of the raised limits: "a daemon stopped during a launch that never returns" took 6764 ms and 7391 ms, over its old 6000 ms limit and under its new 9000 ms. The choice is to waive the rule here too, or to use the fallback cap of 4 files at once on macOS. `tasks/README.md` still gives the earlier figures, about 2 s and at most 3.2 s.
 - **There is no concurrency cap** (D23, the user's decision of 2026-12-30). The burst stays as it is, and the limits leave room for it. A cap of 4 files at once on macOS is the fallback, if another start-up failure appears in this lane or a later change adds another suite that forks daemons.
-- **Some limits are still short of the allowance, and the plan's notes list them.** Most are budgets the case itself is about, such as the 1000 ms acquisition budget. `withDaemon`'s wait for the start-up, 5000 ms, has the least room of those measured: about 1.9 s at #379's overhead.
-- **The contention evidence comes from this PR's own CI runs** (D21, the user's decision). The criteria that asked for 2 `test-unit` jobs per OS on each phase's commit now read as jobs on this PR's head, which carries the flag and the largest burst together. The coordinator reads those runs before merging, and the PR does not merge if they show trouble. A margin-bound failure reverts the phase whose suite failed.
-- **The branch has been rebased onto `main` twice, so commit ids in the plan's notes are from before a rebase.** The second rebase, after #373, brought no change under `skills/design/` or to `tasks/test/unit.py`. It also takes the Linear sync record, `last-sync.json`, out of this PR; it is synced separately.
+- **Some limits are still short of the allowance, and the plan's notes list them.** Most are budgets the case itself is about, such as the 1000 ms acquisition budget. `withDaemon`'s wait for the start-up, 5000 ms, has the least room of those measured: about 0.5 s at the largest overhead seen, 4.52 s.
+- **The contention evidence comes from this PR's own CI runs** (D21, the user's decision). The criteria that asked for 2 `test-unit` jobs per OS on each phase's commit now read as jobs on this PR's head, which carries the flag and the largest burst together. Those runs have been read: every job passed, with the burst as the first note says. A margin-bound failure reverts the phase whose suite failed.
+- **The branch has been rebased three times, so commit ids in the plan's notes are from before a rebase.** The last rebase put it on #394, with no conflict and with this PR's own changes the same. In the Linear sync record, `last-sync.json`, this PR changes only PP-1107's entry.
 - **Two moved cases have new full names.** The load case and the pair case now sit under the describes "a runner that pays only its playwright-core load" and "a runner whose first launch only just outlasts a contended fast one", as the plan specifies. Their case names, and every other full name, are unchanged.
 - **`browser-warm-up.test.js` takes 11.5 s run alone, not the plan's ≈8 s.** Its top-level describes run one after another, so the two new describes add their time. The raised warm-up limit adds 3 s to that.
 - **The pair case now trusts that no contended fast launch reaches 5 s** (D18), the same allowance every bound in these suites trusts.
 - **The entry point's mutation margin is at least 947 ms.** Its real load under the full lane measured 2–3 ms in five runs.
 - **The first review** (`meta/reviews/prs/375-review-1.md`, verdict COMMENT) led to three fixes. The lane's concurrency test now discovers more suites than the floor, so a concurrency taken from the floor constant fails it. The forked-daemon fixture's state dirs take a `forked-daemon-` prefix. The README states the burst threshold itself. The other six threads are now decided:
-  - the burst under co-tenancy and the concurrency cap (two threads): the CI runs have been read. No cap and no lane ordering; the short limits are raised instead (D23);
+  - the burst under co-tenancy and the concurrency cap (two threads): no cap and no lane ordering; the short limits are raised instead (D23). That was decided before the two macOS jobs in the first note;
   - the pair case's threshold (D18): unchanged, because the failure message lists every cold start's `launchMs`;
   - shared protocol commands, a shared warm-up supervision helper and the pair case's describe wording: accepted, and moved to PP-1113, which edits the same fixtures next.
-- **Still open on the item:** the CI criteria above and the post-merge observation (the next 20 `test-unit` jobs per OS).
+- **Still open on the item:** the fast-class comparison above and the post-merge observation (the next 20 `test-unit` jobs per OS).
