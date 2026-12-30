@@ -97,3 +97,9 @@ The rebuild's reading and tests passes cost $1.23 per 1,000 changed lines,
 35% less than 258-1's. They wrote to the one-hour cache, which costs more than
 the five-minute one that 258-1's passes used; with the same cache they would
 have cost 45% less. The target is missed either way.
+
+The Sonnet tests passes cost 59.8% less than the Opus control, just short of
+the comparison's 60% criterion. Before the prices were corrected, the script
+put it at 84.4%, which met the criterion. The tests passes stay on Opus, as
+first decided: the Sonnet passes had already failed on pin agreement, 81.5%
+against at least 85%.
