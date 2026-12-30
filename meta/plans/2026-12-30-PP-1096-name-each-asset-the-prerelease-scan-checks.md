@@ -34,8 +34,8 @@ attaches unarchived, and the 4 `accelerator-verify` shims.
 |---|---|---|
 | 1 | The CLI cross-compile names each binary it scans | done |
 | 2 | The server cross-compile scans too; documents updated | done |
-| 3 | A unit test holds the scanned set to the attached set | **pending the user's decision on Q3** |
-| 4 | Full local gate, then the check after merge | after 1 and 2, and 3 if it is approved |
+| 3 | A unit test holds the scanned set to the attached set | approved by the user (D17) |
+| 4 | Full local gate, then the check after merge | after 1, 2 and 3 |
 
 ## Current State Analysis
 
@@ -129,14 +129,10 @@ Checked against the code at `aeed7937`:
   refused file gives its staged file name, such as
   `accelerator-visualiser-darwin-arm64`, and not only cargo's output path.
 
-**Open with the user: Q3.** Should a unit test fail when an attached binary
-is missing from the scan? The recommendation is yes. Phase 3 is that test and
-nothing else depends on it.
-
-- **If yes:** the matching acceptance criterion is added to the item through
-  `/accelerator:refine-work-item`, and Phase 3 is implemented.
-- **If no:** Phase 3 is dropped. Phases 1, 2 and 4 do not change. Only the
-  check after merge would then compare the two sets, once.
+- 2026-12-30: the user decided (D17, option A, on Q3) that a unit test fails
+  when an unarchived binary in the release's upload set is missing from the
+  scanned set, and names it. The item carries the matching criterion. Phase 3
+  is that test.
 
 ## What We're NOT Doing
 
@@ -603,10 +599,7 @@ entry fails until the README names the helper.
 
 ---
 
-## Phase 3: Hold the scanned set to the attached set (pending Q3)
-
-**Do not start this phase until the user has answered Q3 with yes.** If the
-answer is no, delete the phase and note the answer here.
+## Phase 3: Hold the scanned set to the attached set
 
 ### Overview
 
@@ -751,7 +744,8 @@ After merge, on the first prerelease that publishes:
 | 1: each line is flushed | the same two tests, which read the pipe as each binary is staged |
 | 2: a marked server is refused, named and not staged | `test_the_server_cross_compile_refuses_a_marked_server`, on all 4 platforms |
 | 3: the log matches the release | Phase 4, after merge |
-| 4: `mise run` exits 0 | Phase 4 |
+| 4: a unit test holds the scanned set to the upload set | `test_every_attached_binary_is_scanned` |
+| 5: `mise run` exits 0 | Phase 4 |
 
 The existing release-guard lane still proves that the scan sees the marker in
 a real build. The canary proof still proves it on each cross-compiled triple.
@@ -774,7 +768,7 @@ None. A revert restores today's behaviour.
 
 ## Decision Log
 
-The numbering skips D7 and D8, which are the user's decisions above. An
+The numbering skips D7, D8 and D17, which are the user's decisions above. An
 implementer's own entries start at D9.
 
 ### D1: Scan and stage in one step
