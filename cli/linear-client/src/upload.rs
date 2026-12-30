@@ -15,7 +15,7 @@
 use std::io::Read as _;
 use std::time::Duration;
 
-use reqwest::blocking::Client;
+use http_client::blocking::Client;
 use reqwest::Url;
 
 use crate::error::ClientError;
@@ -78,6 +78,7 @@ impl UploadTransport {
             // redirects is the reqwest equivalent of curl's `--proto` pin.
             .redirect(reqwest::redirect::Policy::none())
             .build()
+            .map(Client::from)
             .map_err(|error| ClientError::TlsUnavailable {
                 detail: error.to_string(),
             })?;

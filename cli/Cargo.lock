@@ -3272,6 +3272,7 @@ dependencies = [
  "config",
  "config-adapters",
  "graphql-test-support",
+ "http-client",
  "http-test-support",
  "markdown",
  "remote-projection",
