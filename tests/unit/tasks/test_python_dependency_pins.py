@@ -20,7 +20,11 @@ from tests.unit.tasks.manifest_comments import (
 CONVENTION = "tasks/README.md#python-build-dependency-pins"
 MANIFEST_TEXT = (REPO_ROOT / "pyproject.toml").read_text()
 MANIFEST = Manifest.parse(MANIFEST_TEXT)
-LOCKFILE = Lockfile.parse((REPO_ROOT / "uv.lock").read_text())
+
+
+@pytest.fixture(scope="module")
+def lockfile():
+    return Lockfile.parse((REPO_ROOT / "uv.lock").read_text())
 
 
 def _label(requirement: DeclaredRequirement) -> str:
@@ -45,13 +49,13 @@ EXACT_PINS = [
 
 
 @pytest.mark.parametrize("requirement", DECLARED)
-def test_every_requirement_conforms_to_the_convention(requirement):
+def test_every_requirement_conforms_to_the_convention(requirement, lockfile):
     assert not isinstance(requirement, UnrecognisedRequirement), (
         f"{requirement.text!r} is neither a floor with a ceiling nor an exact "
         f"pin; see {CONVENTION}"
     )
 
-    found = departures(requirement, LOCKFILE.packages[requirement.name].version)
+    found = departures(requirement, lockfile.packages[requirement.name].version)
 
     assert not found, (
         f"{requirement.name}: {', '.join(each.name for each in found)}; "
@@ -72,6 +76,13 @@ def test_every_exact_pin_names_the_check_that_depends_on_it(name):
     )
 
 
+def test_every_dependency_is_declared_in_a_group():
+    assert not MANIFEST.outside_the_groups["project"].keys() & {
+        "dependencies",
+        "optional-dependencies",
+    }
+
+
 def test_no_package_is_declared_in_two_groups():
     declarations = Counter(
         requirement.name
@@ -83,10 +94,10 @@ def test_no_package_is_declared_in_two_groups():
     assert [name for name, count in declarations.items() if count > 1] == []
 
 
-def test_the_lock_resolves_no_pre_release():
+def test_the_lock_resolves_no_pre_release(lockfile):
     assert [
         package.name
-        for package in LOCKFILE.packages.values()
+        for package in lockfile.packages.values()
         if package.version.is_pre_release
     ] == []
 

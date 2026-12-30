@@ -207,3 +207,10 @@ def test_a_lockfile_gives_each_package_by_name_without_the_project():
 def test_a_package_locked_twice_is_refused():
     with pytest.raises(DuplicateLockedPackageError, match="ruff"):
         Lockfile.parse(_locked("ruff", "0.15.16") + _locked("ruff", "0.15.17"))
+
+
+def test_a_locked_package_with_an_unsupported_version_is_named():
+    with pytest.raises(
+        UnsupportedPackageVersionError, match=r"ruff.*1\.0\+local"
+    ):
+        Lockfile.parse(_locked("ruff", "1.0+local"))

@@ -115,12 +115,8 @@ def parse(requirement: str) -> DeclaredRequirement:
     if declared is None:
         return unrecognised
     name = _normalised(declared["name"])
-    try:
-        bounds = _bounds(declared["bounds"])
-    except UnsupportedPackageVersionError:
-        return unrecognised
-    match bounds:
-        case [("<", ceiling), (">=", floor)]:
+    match [_bound(part) for part in declared["bounds"].split(",")]:
+        case [(">=", floor), ("<", ceiling)] | [("<", ceiling), (">=", floor)]:
             return RangedRequirement(name, floor=floor, ceiling=ceiling)
         case [("==", version)]:
             return ExactRequirement(name, version)
@@ -128,16 +124,14 @@ def parse(requirement: str) -> DeclaredRequirement:
             return unrecognised
 
 
-def _bounds(text: str) -> list[tuple[str, PackageVersion]]:
-    bounds = []
-    for part in text.split(","):
-        bound = _BOUND.fullmatch(part)
-        if bound is None:
-            return []
-        bounds.append(
-            (bound["operator"], PackageVersion.parse(bound["version"]))
-        )
-    return sorted(bounds, key=lambda bound: bound[0])
+def _bound(text: str) -> tuple[str, PackageVersion] | None:
+    bound = _BOUND.fullmatch(text)
+    if bound is None:
+        return None
+    try:
+        return bound["operator"], PackageVersion.parse(bound["version"])
+    except UnsupportedPackageVersionError:
+        return None
 
 
 def _normalised(name: str) -> str:
@@ -215,7 +209,12 @@ class Lockfile:
                 raise DuplicateLockedPackageError(
                     f"{name} is locked more than once"
                 )
-            packages[name] = LockedPackage(
-                name, PackageVersion.parse(entry["version"])
-            )
+            try:
+                version = PackageVersion.parse(entry["version"])
+            except UnsupportedPackageVersionError as error:
+                raise UnsupportedPackageVersionError(
+                    f"{name} is locked at a version that cannot be read: "
+                    f"{error}"
+                ) from error
+            packages[name] = LockedPackage(name, version)
         return cls(packages)
