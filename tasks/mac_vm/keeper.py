@@ -36,6 +36,7 @@ from .requests import (
 )
 from .tart import JOB, TEST, Tart, TartError
 
+DISK = Path("/")
 LEAST_FREE_BYTES = 50 * 10**9
 MOST_JOB_VMS = 1
 MOST_VMS = 2
@@ -150,6 +151,8 @@ class Keeper:
             return Answer(Word.REFUSED, error.reason)
         except TartError:
             return Answer(Word.REFUSED, Reason.VM_FAILED)
+        except ChannelError:
+            return Answer(Word.ENDED, Reason.CLIENT_LEFT)
 
     @contextmanager
     def _place(self, vm: str) -> Iterator[None]:
@@ -183,7 +186,7 @@ class Keeper:
     def _refuse_a_poor_moment(self) -> None:
         if not self._host.on_mains_power():
             raise RefusedError(Reason.ON_BATTERY)
-        if self._host.free_bytes(self.layout.volume) < LEAST_FREE_BYTES:
+        if self._host.free_bytes(DISK) < LEAST_FREE_BYTES:
             raise RefusedError(Reason.DISK_IS_LOW)
 
     @staticmethod

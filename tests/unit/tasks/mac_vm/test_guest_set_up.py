@@ -203,3 +203,14 @@ def test_a_guest_program_ends_with_its_request():
 
     compile(text, "prepare", "exec")
     assert text.count(b"answer(") == 2
+
+
+def test_a_failed_update_is_reported_and_does_not_end_the_set_up(tmp_path):
+    import subprocess
+
+    def run(*words):
+        if "softwareupdate" in words[0]:
+            raise subprocess.CalledProcessError(1, words)
+
+    assert not prepare.update(run)
+    assert prepare.update(lambda *words: None)

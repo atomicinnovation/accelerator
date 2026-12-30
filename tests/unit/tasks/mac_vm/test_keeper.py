@@ -196,6 +196,16 @@ def test_a_job_that_the_other_end_cancels_leaves_nothing(running, stand_in):
     assert stand_in.vms == ["image-1"]
 
 
+def test_a_client_that_left_early_is_in_the_log(running, layout, stand_in):
+    channel = running.ask(JOB)
+    channel.connection.close()
+    running.finish()
+
+    [line] = layout.log.read_text().splitlines()
+    assert json.loads(line)["result"] == "ended"
+    assert stand_in.vms == ["image-1"]
+
+
 def test_a_job_that_runs_too_long_is_ended(layout, mac, stand_in, running):
     running.keeper.timing = Timing(0.05, 60, 0.3, 5, 10)
     channel = _start(running)

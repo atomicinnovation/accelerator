@@ -90,6 +90,7 @@ def test_a_base_counts_only_when_its_agent_answers(images, stand_in, layout):
     images.accept_the_base()
 
     assert ImageRecord.read(layout.base_record).name == BASE_VM
+    assert list((layout.volume / "downloads").iterdir()) == []
     assert "--no-graphics" in stand_in.starts()[-1]
 
 
@@ -200,3 +201,15 @@ def test_the_guest_gets_the_package_without_the_build_tooling(images):
     assert "commands.py" not in request["package"]
     assert request["resolvers"] == ["9.9.9.9", "1.1.1.1"]
     json.dumps(request)
+
+
+def test_a_failed_update_of_apples_software_is_said(
+    images, stand_in, layout, capsys
+):
+    _add_base(layout, stand_in)
+    stand_in.guest["-"] = {"says": '{"updated": false}\n'}
+    stand_in.save()
+
+    _build(images, stand_in)
+
+    assert "updates were not installed" in capsys.readouterr().out

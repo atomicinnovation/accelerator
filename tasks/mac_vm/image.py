@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from collections.abc import Callable, Iterator
@@ -9,7 +10,7 @@ from .fetching import Opener, fetch_one, open_address
 from .guest_programs import program_with
 from .host_state import Host
 from .image_record import ImageRecord, sum_of_vm
-from .keeper import LEAST_FREE_BYTES
+from .keeper import DISK, LEAST_FREE_BYTES
 from .layout import GUEST_PYTHON, Layout
 from .network_watch import RefusedError, Timing, watched_network
 from .pins import Pin, pinned
@@ -63,7 +64,7 @@ class Images:
     def _refuse_a_poor_moment(self) -> None:
         if not self._host.on_mains_power():
             raise ImageError("the Mac is on battery: connect the power")
-        if self._host.free_bytes(self._layout.volume) < LEAST_FREE_BYTES:
+        if self._host.free_bytes(DISK) < LEAST_FREE_BYTES:
             raise ImageError("less than 50 GB of disk is free")
 
     @contextmanager
@@ -115,6 +116,7 @@ class Images:
                 "the guest agent in the base does not answer"
             ) from None
         self._record(self._layout.base_record, BASE_VM)
+        self._delete_the_downloads()
 
     def _shut_down(self, name: str, process: subprocess.Popen[bytes]) -> None:
         self._tart.execute(name, ["/sbin/shutdown", "-h", "now"])
@@ -166,15 +168,20 @@ class Images:
             self._tart.give_a_jobs_size(name)
             with self._running(name) as process:
                 self._tart.wait_until_running(name, self._timing.answer_limit)
-                self._tart.execute(
+                answer = self._tart.execute(
                     name,
                     [_APPLES_PYTHON, "-I", "-"],
                     program_with("prepare.py", self.preparation()),
                     _SET_UP_SECONDS,
                 )
                 self._shut_down(name, process)
+            if json.loads(answer).get("updated") is False:
+                print(
+                    "Apple's updates were not installed. If macOS itself has "
+                    "a new minor version, install it in the base by hand."
+                )
             return self._record(self._layout.image_record, name)
-        except TartError:
+        except TartError, ValueError:
             self._tart.remove(name)
             raise ImageError("the set-up of the image failed") from None
         except ImageError:
@@ -188,6 +195,9 @@ class Images:
                 current is None or name != current.name
             ):
                 self._tart.remove(name)
+        self._delete_the_downloads()
+
+    def _delete_the_downloads(self) -> None:
         if self._downloads.is_dir():
             for download in self._downloads.iterdir():
                 download.unlink()

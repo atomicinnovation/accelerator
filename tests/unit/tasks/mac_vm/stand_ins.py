@@ -120,7 +120,8 @@ class StandInMac:
         return self.mains
 
     def free_bytes(self, path):
-        return self.free
+        # A volume with a limit of its own says little about the disk.
+        return self.free if path == Path("/") else 0
 
     def is_own_volume(self, path):
         return self.volume_is_own

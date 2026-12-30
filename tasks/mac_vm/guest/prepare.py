@@ -129,7 +129,20 @@ def _add_the_job_account(machine: Machine) -> None:
     )
 
 
-def prepare(request: dict[str, Any], machine: Machine) -> None:
+def update(run: Callable[..., None]) -> bool:
+    try:
+        run(
+            "/usr/sbin/softwareupdate",
+            "--install",
+            "--recommended",
+            "--agree-to-license",
+        )
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
+def prepare(request: dict[str, Any], machine: Machine) -> bool:
     run, guest = machine.run, machine.guest
     run(
         "/usr/sbin/networksetup",
@@ -137,12 +150,7 @@ def prepare(request: dict[str, Any], machine: Machine) -> None:
         _CARD,
         *request["resolvers"],
     )
-    run(
-        "/usr/sbin/softwareupdate",
-        "--install",
-        "--recommended",
-        "--agree-to-license",
-    )
+    is_updated = update(run)
     machine.unpack("Python", request["python"], guest)
     machine.unpack("the runner", request["runner"], guest / "runner")
     _write_programs(guest, request)
@@ -155,8 +163,8 @@ def prepare(request: dict[str, Any], machine: Machine) -> None:
     (guest / "runner").chmod(0o1775)
     _switch_off(run)
     run("/usr/bin/dscl", ".", "-passwd", _BUILDER, machine.random_password())
+    return is_updated
 
 
 def answer(request: dict[str, Any]) -> None:
-    prepare(request, Machine())
-    print(json.dumps({"prepared": True}))
+    print(json.dumps({"updated": prepare(request, Machine())}))
