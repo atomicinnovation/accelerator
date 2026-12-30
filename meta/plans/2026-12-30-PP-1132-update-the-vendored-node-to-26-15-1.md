@@ -481,12 +481,25 @@ lane's own build" can also take the exclusion of macOS out of
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "design_automation or platform_archives
+- [x] `mise run test:unit:tasks --filter "design_automation or platform_archives
       or vendor or workflows"`
-- [ ] `mise run test:unit:design-automation`, with 232 cases or more
-- [ ] `mise run test:integration:design-automation`, with today's launcher
-- [ ] `mise run check` and the bare `mise run` exit 0
-- [ ] `mise.toml`, `mise.lock` and `pins.toml` do not change
+- [x] `mise run test:unit:design-automation`, with 232 cases or more
+- [x] `mise run test:integration:design-automation`, with today's launcher
+- [x] `mise run check` and the bare `mise run` exit 0
+- [x] `mise.toml`, `mise.lock` and `pins.toml` do not change
+
+Results of 2026-12-30, on macOS arm64: 729 tests of the tasks, 233 cases of the
+unit lane and 39 of the runtime lane passed, none skipped.
+
+The local proofs, with a script in the launcher's place:
+
+| The launcher answers | State | Result |
+|----------------------|-------|--------|
+| `digest-mismatch` | No kept archives | Both archives built, both equal to today's pins; 39 passed, none skipped; 93 seconds in all on a busy machine |
+| `unreachable` | Archives of that run kept | "archives that an earlier run of this lane built", no call of the launcher; 39 passed, none skipped; 24 seconds |
+| `unreachable` | No kept archives | Exit 1 with the launcher's text, nothing built |
+| `digest-mismatch` | Zeros as the driver's pin | Exit 1, both digests named, nothing kept |
+| `unreachable` | Kept archives, test runner on Node 24.21.0 | 39 passed: `ping` gives the driver's 22.23.4 |
 
 #### Manual Verification
 
