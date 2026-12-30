@@ -169,7 +169,20 @@
 //!   preview and discarding never select one.
 //!
 //! `work criteria` exits `1` with `E_CRITERIA_SECTION_MISSING` for an item
-//! without an `## Acceptance Criteria` section.
+//! without an `## Acceptance Criteria` section. `work update --criteria`
+//! prints `Error: <code>: <what>. <remedy>` for every refusal, writing
+//! nothing; where several apply, the first of these is given:
+//!
+//! - `2` — `E_CRITERIA_REQUEST`: the request file is missing, is not JSON,
+//!   names no criterion, or has an unknown key or a malformed entry.
+//! - `1` — `E_CRITERIA_SECTION_MISSING`, `E_CRITERION_NOT_FOUND` (no such
+//!   number or text) and `E_CRITERION_AMBIGUOUS` (several texts hold the
+//!   part, listed beneath with their numbers).
+//! - `4` — `E_CRITERION_CHANGED`: a criterion named by its listed entry has
+//!   another box now, or its text is gone, so a person looks again.
+//! - `1` — `E_CRITERION_CONFLICT` (one criterion both ticked and unticked),
+//!   `E_CRITERION_NO_BOX` and `E_CRITERION_MISPLACED` (the changed text would
+//!   not read back as the expected criteria).
 //!
 //! Every command that reads the ID scheme (`create`, `create-batch`,
 //! `id next`, `id check`, `resolve`, `list`, `promote`, `rekey` and `sync`)

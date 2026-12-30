@@ -48,7 +48,8 @@ pub enum Command {
     ///
     /// Prints an array of `{"box": …, "number": …, "text": …}` objects, with
     /// `box` one of `"ticked"`, `"unticked"` or `null` for a criterion
-    /// without one.
+    /// without one. `work update --criteria` takes these objects as they are
+    /// printed.
     Criteria {
         /// The work-item file to read.
         path: PathBuf,
@@ -82,8 +83,8 @@ pub enum Command {
     /// `pending` counting as 4 and `declined` as 0; a refused manifest or a
     /// parent cycle exits 2 before anything is written.
     CreateBatch(Box<CreateBatchArgs>),
-    /// Atomically apply field/tag/list-field edits to an existing work
-    /// item's frontmatter.
+    /// Atomically apply field, tag and list-field edits to an existing work
+    /// item, and tick or untick its acceptance criteria.
     Update(Box<UpdateArgs>),
     /// Write an already-created remote id into a local draft's
     /// `external_id` frontmatter field (upsert).
@@ -355,6 +356,33 @@ pub struct UpdateArgs {
     /// repeatable.
     #[arg(long = "remove", value_parser = parse_key_value)]
     pub removes: Vec<(String, String)>,
+    /// A JSON file naming the acceptance criteria to tick and to untick.
+    /// Applied together with the field changes, or not at all:
+    ///
+    ///   {
+    ///     "tick": [
+    ///       {"box": "unticked", "number": 1, "text": "Given `a`, …"}
+    ///     ],
+    ///     "untick": [{"number": 3}, {"matching": "part of its text"}]
+    ///   }
+    ///
+    /// Each entry names one criterion in one of three ways:
+    ///
+    ///   number, text and box  as `work criteria` listed it; refused when its
+    ///                         text is gone or its box has changed since
+    ///   number                the criterion at that place in the file now
+    ///   matching              the only one whose text contains this part
+    ///
+    /// Either key may be left out. A criterion already in the wanted state is
+    /// left as it is. A refusal writes nothing and names its remedy (see
+    /// `exit_codes`). Cannot be used with `--push`: push the item afterwards.
+    #[arg(
+        long,
+        value_name = "FILE",
+        conflicts_with = "push",
+        verbatim_doc_comment
+    )]
+    pub criteria: Option<PathBuf>,
     /// Replace the item's remote issue with its whole rendered content
     /// before writing the edit locally. Refused when the item has no
     /// `external_id` — see `create --push` for an unsynced item. Unlike
@@ -371,7 +399,8 @@ pub struct UpdateArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "sets", "add_tags", "remove_tags", "appends", "removes", "push"
+            "sets", "add_tags", "remove_tags", "appends", "removes",
+            "criteria", "push"
         ]
     )]
     pub accept_rewrite: bool,
@@ -636,6 +665,7 @@ mod tests {
             vec!["--remove-tag", "api"],
             vec!["--append", "blocks=0002"],
             vec!["--remove", "blocks=0002"],
+            vec!["--criteria", "request.json"],
         ] {
             let parsed = Cli::try_parse_from(
                 ["work", "update", "0001.md", "--accept-rewrite"]

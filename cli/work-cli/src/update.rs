@@ -1,7 +1,8 @@
 //! Adapter/binary wiring for `work update`: validates every `--set`/
 //! `--append`/`--remove` key before touching anything, then applies the
-//! validated mutations as one `document::Yaml` tree edit and performs one
-//! atomic write, under a per-file mkdir-lock.
+//! validated mutations as one `document::Yaml` tree edit, with any change of
+//! criteria as an edit of the text, and performs one atomic write, under a
+//! per-file mkdir-lock.
 
 use std::io::Write;
 use std::path::Path;
@@ -19,6 +20,8 @@ use document::Mapping;
 use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
+use work::criteria::change_criteria;
+use work::criteria::CriteriaRequest;
 use work::sync::PushOrigin;
 use work::sync::PushedItem;
 use work::tags::mutate_tags;
@@ -32,12 +35,16 @@ use work::update::ListAction;
 use work::update::ListMutation;
 use work::update::UpdateError;
 use work::update::LIST_FIELDS;
+use work_adapters::criteria::MarkdownCriteria;
 use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
 
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
+use crate::criteria::criteria_refusal;
+use crate::criteria::request_refusal;
+use crate::criteria_request;
 use crate::exit_codes;
 use crate::item_file::store_beside;
 use crate::item_file::with_directory;
@@ -59,8 +66,8 @@ pub enum RunOutcome {
     PushRetryable(String),
     PushTerminal(String),
     PushRejected(String),
-    /// The identity run an `update --push` needs could not begin; nothing
-    /// was read or written.
+    /// The identity run an `update --push` needs could not begin, or the
+    /// criteria could not be changed as asked; nothing was written.
     Refused(Refusal),
 }
 
@@ -451,6 +458,13 @@ fn try_run(
         validate_list_key(key)?;
     }
 
+    let request = args
+        .criteria
+        .as_deref()
+        .map(criteria_request::read)
+        .transpose()
+        .map_err(|problem| request_refusal(&problem, &args.path))?;
+
     if args.accept_rewrite {
         return accept_rewrite(start, config, &args.path);
     }
@@ -463,7 +477,7 @@ fn try_run(
     } else {
         None
     };
-    update_item(start, config, args, registry)
+    update_item(start, config, args, registry, request.as_ref())
 }
 
 fn update_item(
@@ -471,6 +485,7 @@ fn update_item(
     config: &dyn ConfigAccess,
     args: &UpdateArgs,
     registry: &dyn TrackerRegistry,
+    request: Option<&CriteriaRequest>,
 ) -> Result<Vec<String>, TryRunError> {
     let path = &args.path;
     let _guard = LockdirLock::new(work_dir_of(path))
@@ -485,11 +500,8 @@ fn update_item(
     let split = document::split(&content).map_err(|error| error.to_string())?;
     let mut yaml =
         document::parse(&content).map_err(|error| error.to_string())?;
-    let Yaml::Mapping(mapping) = &mut yaml else {
-        return Err(TryRunError::Generic(
-            "frontmatter is not a mapping".to_owned(),
-        ));
-    };
+    let fields_before = yaml.clone();
+    let mapping = mapping_of(&mut yaml)?;
     apply_fields(mapping, args, split.frontmatter)?;
     let pushed_fields = args.push.then(|| PushedFields {
         external_id: scalar_string(mapping, "external_id"),
@@ -497,13 +509,39 @@ fn update_item(
         title: scalar_string(mapping, "title"),
     });
 
-    let rendered = document::render(Some(&content), &yaml)
-        .map_err(|error| error.to_string())?;
-    if let Some(fields) = pushed_fields {
-        return push_update(start, config, registry, fields, &rendered, path);
+    let Some(request) = request else {
+        let rendered = rendered(&content, &yaml)?;
+        if let Some(fields) = pushed_fields {
+            return push_update(
+                start, config, registry, fields, &rendered, path,
+            );
+        }
+        write(path, &rendered)?;
+        return Ok(Vec::new());
+    };
+    let edited = change_criteria(&content, request, &MarkdownCriteria)
+        .map_err(|refusal| criteria_refusal(&refusal, path, None))?;
+    let changed = if yaml == fields_before {
+        edited
+    } else {
+        rendered(&edited, &yaml)?
+    };
+    if changed != content {
+        write(path, &changed)?;
     }
-    write(path, &rendered)?;
     Ok(Vec::new())
+}
+
+fn mapping_of(yaml: &mut Yaml) -> Result<&mut Mapping, String> {
+    match yaml {
+        Yaml::Mapping(mapping) => Ok(mapping),
+        _ => Err("frontmatter is not a mapping".to_owned()),
+    }
+}
+
+fn rendered(existing: &str, frontmatter: &Yaml) -> Result<String, String> {
+    document::render(Some(existing), frontmatter)
+        .map_err(|error| error.to_string())
 }
 
 /// `frontmatter` is the text `mapping` was parsed from, whose tags are read
@@ -663,6 +701,7 @@ mod tests {
             remove_tags: Vec::new(),
             appends: Vec::new(),
             removes: Vec::new(),
+            criteria: None,
             push,
             accept_rewrite: false,
         }

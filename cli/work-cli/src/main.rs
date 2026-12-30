@@ -10,6 +10,7 @@ mod corpus_trust;
 mod create;
 mod create_batch;
 mod criteria;
+mod criteria_request;
 mod diff;
 mod exit_codes;
 mod finaliser;

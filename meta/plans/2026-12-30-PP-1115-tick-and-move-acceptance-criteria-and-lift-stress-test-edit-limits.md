@@ -1298,3 +1298,52 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/main.rs` —
   `fn run_criteria(path: &Path) -> ExitCode {`
 - **Pinned by**: `cli/work-cli/tests/cli_criteria.rs::lists_each_criterion_with_its_number_text_and_box`
+
+### D6: Name criteria in a JSON request file, never on the command line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `--tick` and `--untick` flags that take a number or a text
+- **Why**: a criterion holds backticks, `$` and quotes, which a shell would run
+  or strip.
+- **Cost**: a tick by hand needs a file.
+- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+  `pub fn read(path: &Path) -> Result<CriteriaRequest, String> {`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::an_entry_of_the_listing_names_its_criterion_whatever_its_text_holds`
+
+### D7: Keep the frontmatter's bytes unless a field changed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: render the frontmatter on every call, as an update without
+  a criteria request does
+- **Why**: a tick must change one byte. Rendering rewrites quotes and drops
+  comments.
+- **Cost**: `work update` has two write paths, and only one normalises.
+- **Enforced at**: `cli/work-cli/src/update.rs` —
+  `let changed = if yaml == fields_before {`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_field_value_that_is_already_there_keeps_the_frontmatter_as_written`
+
+### D8: Refuse a criteria request together with a push
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: push the ticked body in the same call
+- **Why**: a push replaces the remote issue before the local write, so one call
+  could no longer apply everything or nothing.
+- **Cost**: a second call pushes the item.
+- **Enforced at**: `cli/work-cli/src/cli.rs` — `conflicts_with = "push",`
+- **Pinned by**: `cli/work-cli/tests/cli_update_criteria.rs::a_criteria_request_is_neither_pushed_nor_an_accepted_rewrite`
+
+### D9: Report only the first problem of a malformed request
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: gather every problem, as `create-batch` does for a manifest
+- **Why**: a skill copies its entries from the listing and a request is short,
+  so several faults at once are rare. One line keeps the shape of the other
+  refusals.
+- **Cost**: a hand-written request with two faults is corrected in two steps.
+- **Enforced at**: `cli/work-cli/src/criteria_request.rs` —
+  `fn parse(text: &str) -> Result<CriteriaRequest, String> {`
+- **Pinned by**: `cli/work-cli/src/criteria_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
