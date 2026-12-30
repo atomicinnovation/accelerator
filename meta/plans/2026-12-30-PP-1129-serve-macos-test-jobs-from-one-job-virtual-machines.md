@@ -1384,3 +1384,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: reading 50 GB before each start. The live test measures it.
 - **Enforced at**: `tasks/mac_vm/keeper.py` — `if sum_of_vm(self.layout.disk_of(image.name)) != image.sum:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_a_changed_image_is_refused`
+
+### D5: Install the start check's launcher even while its code is missing
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build no image until the start check of phase B exists
+- **Why**: the walls can be tried without it. An image without the check
+  refuses every job, because a missing check is a refusal.
+- **Cost**: the row "an allowed event passes" stays "not proved" until phase B
+  is part of the program.
+- **Enforced at**: `tasks/mac_vm/guest/prepare.py` — `from mac_vm.start_check import main`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_start_hook.py::test_anything_but_allowed_ends_the_worker`
+
+### D6: Leave updates of macOS itself to the base
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ask for the password of `builder` at each monthly build
+- **Why**: on Apple silicon such an update needs the password of an owner of
+  the VM's disk, and no program here handles a password.
+- **Cost**: the maintainer installs a new minor version in the base by hand.
+- **Enforced at**: `tasks/mac_vm/guest/prepare.py` — `"--recommended",`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_guest_set_up.py::test_the_vm_neither_listens_nor_sleeps_nor_updates`

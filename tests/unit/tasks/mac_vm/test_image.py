@@ -1,0 +1,202 @@
+import hashlib
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from tasks.mac_vm.fetching import FetchError
+from tasks.mac_vm.image import BASE_VM, ImageError, Images
+from tasks.mac_vm.image_record import ImageRecord, sum_of_vm
+from tasks.mac_vm.network_rules import ALWAYS_CLOSED, blocks_in
+from tasks.mac_vm.network_watch import Timing
+from tasks.mac_vm.pins import Pin
+from tasks.mac_vm.tart import Tart
+from tests.unit.tasks.mac_vm.stand_ins import VPN_ROUTE
+
+NOW = datetime(2027, 1, 20, 9, 30, tzinfo=UTC)
+APPLE = b"apple's image"
+MACOS = Pin(
+    "macos",
+    "26",
+    "https://example.invalid/image",
+    hashlib.sha256(APPLE).hexdigest(),
+    "x",
+)
+
+
+@pytest.fixture
+def images(layout, mac, stand_in):
+    import io
+
+    layout.commit.parent.mkdir()
+    layout.commit.write_text("c" * 40 + "\n")
+    stand_in.guest["-"] = {"says": '{"prepared": true}\n'}
+    stand_in.guest["now"] = {}
+    stand_in.save()
+    stand_in.mark("shut-down")
+    return Images(
+        layout,
+        Tart(layout, mac),
+        mac,
+        timing=Timing(0.05, 60, 60, 60, 3),
+        now=lambda: NOW,
+        macos=MACOS,
+        opener=lambda url: io.BytesIO(APPLE),
+    )
+
+
+def _add_base(layout, stand_in):
+    stand_in.add(BASE_VM, "the base")
+    layout.base_record.write_text(
+        ImageRecord(BASE_VM, "-", NOW, "c" * 40).to_json()
+    )
+
+
+def test_the_base_is_made_from_the_checked_image_with_the_walls_up(
+    images, stand_in, layout
+):
+    images.make_the_base()
+
+    created = next(c for c in stand_in.calls if c[0] == "create")
+    assert created[1] == BASE_VM
+    assert created[2].startswith(f"--from-ipsw={layout.volume}/downloads/")
+    [start] = stand_in.starts()
+    assert set(ALWAYS_CLOSED) <= blocks_in(start)
+    assert "--no-graphics" not in start
+
+
+def test_a_changed_apple_image_makes_no_vm(images, stand_in):
+    images.macos = Pin("macos", "26", "https://x", "0" * 64, "x")
+
+    with pytest.raises(FetchError, match="wrong sum"):
+        images.make_the_base()
+    assert stand_in.vms == []
+
+
+def test_a_base_that_was_begun_is_opened_again_and_not_replaced(
+    images, stand_in
+):
+    images.make_the_base()
+    images.make_the_base()
+
+    assert [c[0] for c in stand_in.calls].count("create") == 1
+    assert len(stand_in.starts()) == 2
+
+
+def test_a_base_counts_only_when_its_agent_answers(images, stand_in, layout):
+    images.make_the_base()
+    (stand_in.state / "shut-down").unlink()
+
+    images.accept_the_base()
+
+    assert ImageRecord.read(layout.base_record).name == BASE_VM
+    assert "--no-graphics" in stand_in.starts()[-1]
+
+
+def test_a_base_without_an_agent_is_not_accepted(images, stand_in, layout):
+    images.make_the_base()
+    (stand_in.state / "shut-down").unlink()
+    stand_in.guest["/usr/bin/true"] = {"exit": 1}
+    stand_in.save()
+
+    with pytest.raises(ImageError, match="guest agent"):
+        images.accept_the_base()
+    assert not layout.base_record.exists()
+
+
+def _build(images, stand_in):
+    (stand_in.state / "shut-down").unlink(missing_ok=True)
+    return images.build()
+
+
+def test_a_job_image_is_made_from_a_copy_of_the_base(images, stand_in, layout):
+    _add_base(layout, stand_in)
+
+    record = _build(images, stand_in)
+
+    assert record.name == "image-20270120-0930"
+    assert ["clone", BASE_VM, record.name] in stand_in.calls
+    assert record.sum == sum_of_vm(layout.disk_of(record.name))
+    assert record.commit == "c" * 40
+    assert ImageRecord.read(layout.image_record) == record
+    assert layout.image_record.stat().st_mode & 0o777 == 0o644
+
+
+def test_the_image_is_built_behind_the_walls(images, stand_in, layout):
+    _add_base(layout, stand_in)
+    _build(images, stand_in)
+
+    assert set(ALWAYS_CLOSED) <= blocks_in(stand_in.starts()[-1])
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"routes": VPN_ROUTE}, "a VPN is up"),
+        ({"free": 10}, "less than 50 GB"),
+        ({"mains": False}, "battery"),
+    ],
+)
+def test_no_image_is_built_at_a_poor_moment(
+    images, stand_in, layout, mac, change, reason
+):
+    _add_base(layout, stand_in)
+    for name, value in change.items():
+        setattr(mac, name, value)
+
+    with pytest.raises(ImageError, match=reason):
+        _build(images, stand_in)
+    assert stand_in.vms == [BASE_VM]
+
+
+def test_a_failed_build_keeps_the_old_image(images, stand_in, layout):
+    _add_base(layout, stand_in)
+    layout.image_record.write_text("the old record")
+    stand_in.guest["-"] = {"exit": 1}
+    stand_in.save()
+
+    with pytest.raises(ImageError, match="set-up of the image failed"):
+        _build(images, stand_in)
+    assert stand_in.vms == [BASE_VM]
+    assert layout.image_record.read_text() == "the old record"
+
+
+def test_there_is_no_image_without_a_base(images, stand_in):
+    with pytest.raises(ImageError, match="no base"):
+        _build(images, stand_in)
+
+
+def test_pruning_keeps_the_base_and_the_image_in_use(images, stand_in, layout):
+    _add_base(layout, stand_in)
+    record = _build(images, stand_in)
+    stand_in.add("image-20261201-0900")
+    downloads = layout.volume / "downloads"
+    downloads.mkdir(exist_ok=True)
+    (downloads / "macos.ipsw").write_text("x")
+
+    images.prune()
+
+    assert stand_in.vms == [BASE_VM, record.name]
+    assert not (downloads / "macos.ipsw").exists()
+
+
+def test_deleting_all_leaves_nothing(images, stand_in, layout):
+    _add_base(layout, stand_in)
+    _build(images, stand_in)
+
+    images.delete_all()
+
+    assert stand_in.vms == []
+    assert not layout.base_record.exists()
+    assert not layout.image_record.exists()
+
+
+def test_the_guest_gets_the_package_without_the_build_tooling(images):
+    request = images.preparation()
+
+    assert "job.py" in request["files"]
+    assert "hook.sh" in request["files"]
+    assert "network_rules.py" in request["package"]
+    assert "commands.py" not in request["package"]
+    assert request["resolvers"] == ["9.9.9.9", "1.1.1.1"]
+    json.dumps(request)

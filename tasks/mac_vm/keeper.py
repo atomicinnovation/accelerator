@@ -7,21 +7,25 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .channel import Answer, Channel, ChannelError, Reason, Word, peer_of
 from .guest_programs import probe_program
-from .host_state import Host, HostStateError, NetworkState
+from .host_state import Host
 from .image_record import ImageRecord, sum_of_vm
 from .layout import GUEST_PYTHON, Layout
 from .network_rules import (
     ClosedNetwork,
     Network,
     OpenedNetwork,
-    UnsafeNetworkError,
-    closed_network,
+)
+from .network_watch import (
+    NetworkWatch,
+    RefusedError,
+    Timing,
+    watched_network,
 )
 from .requests import (
     BadRequestError,
@@ -37,25 +41,9 @@ MOST_JOB_VMS = 1
 MOST_VMS = 2
 _GETTING_OLD = timedelta(days=45)
 _TOO_OLD = timedelta(days=60)
-_FAILED_READS_ALLOWED = 1
 _GUEST_JOB = "/opt/ci-guest/job.py"
 _REQUEST_SECONDS = 10
 _PROBE_SECONDS = 300
-
-
-@dataclass(frozen=True)
-class Timing:
-    look_every: float = 15
-    public_address_every: float = 5 * 60
-    job_limit: float = 60 * 60
-    configuration_limit: float = 60
-    answer_limit: float = 180
-
-
-class RefusedError(Exception):
-    def __init__(self, reason: Reason) -> None:
-        super().__init__(reason.value)
-        self.reason = reason
 
 
 class KeeperLog:
@@ -78,65 +66,6 @@ class KeeperLog:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with self._path.open("a") as log:
                 log.write(line + "\n")
-
-
-@dataclass
-class NetworkWatch:
-    """Stops a VM when the network it was started for is no longer there."""
-
-    host: Host
-    before: NetworkState
-    public_address: str
-    timing: Timing
-    stop_vm: Callable[[], None]
-    reason: Reason | None = None
-    _done: threading.Event = field(default_factory=threading.Event)
-    _failed_reads: int = 0
-
-    def _finding(self) -> Reason | None:
-        try:
-            network = self.host.network()
-        except OSError, ValueError, subprocess.SubprocessError:
-            return Reason.NETWORK_CHANGED
-        if network.vpn_is_up:
-            return Reason.VPN_IS_UP
-        if network.fingerprint != self.before.fingerprint:
-            return Reason.NETWORK_CHANGED
-        return None
-
-    def _finding_on_the_address(self) -> Reason | None:
-        try:
-            address = self.host.public_address()
-        except HostStateError:
-            self._failed_reads += 1
-            too_often = self._failed_reads > _FAILED_READS_ALLOWED
-            return Reason.NO_PUBLIC_ADDRESS if too_often else None
-        self._failed_reads = 0
-        unchanged = address == self.public_address
-        return None if unchanged else Reason.NETWORK_CHANGED
-
-    def _watch(self) -> None:
-        next_address = time.monotonic() + self.timing.public_address_every
-        while not self._done.wait(self.timing.look_every):
-            self.reason = self._finding()
-            if not self.reason and time.monotonic() >= next_address:
-                self.reason = self._finding_on_the_address()
-                next_address = (
-                    time.monotonic() + self.timing.public_address_every
-                )
-            if self.reason:
-                self.stop_vm()
-                return
-
-    @contextmanager
-    def watching(self) -> Iterator[None]:
-        thread = threading.Thread(target=self._watch, daemon=True)
-        thread.start()
-        try:
-            yield
-        finally:
-            self._done.set()
-            thread.join()
 
 
 def _stay_awake_while(process: int) -> None:
@@ -255,24 +184,6 @@ class Keeper:
         if self._host.free_bytes(self.layout.volume) < LEAST_FREE_BYTES:
             raise RefusedError(Reason.DISK_IS_LOW)
 
-    def _watched_network(self, vm: str) -> tuple[ClosedNetwork, NetworkWatch]:
-        before = self._host.network()
-        if before.vpn_is_up:
-            raise RefusedError(Reason.VPN_IS_UP)
-        try:
-            address = self._host.public_address()
-            network = closed_network(before.own_rules(), address)
-        except HostStateError, UnsafeNetworkError:
-            raise RefusedError(Reason.NO_PUBLIC_ADDRESS) from None
-        watch = NetworkWatch(
-            self._host,
-            before,
-            address,
-            self.timing,
-            stop_vm=lambda: self._tart.halt(vm),
-        )
-        return network, watch
-
     @staticmethod
     def _network_for(
         request: JobRequest | TestCopyRequest, closed: ClosedNetwork
@@ -290,7 +201,9 @@ class Keeper:
         warning: Reason,
         channel: Channel,
     ) -> Answer:
-        network, watch = self._watched_network(request.vm)
+        network, watch = watched_network(
+            self._host, self.timing, lambda: self._tart.halt(request.vm)
+        )
         try:
             self._tart.clone(image.name, request.vm)
             self._tart.give_a_jobs_size(request.vm)

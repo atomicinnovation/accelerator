@@ -8,8 +8,9 @@ import pytest
 
 from tasks.mac_vm.channel import Answer, Channel, ChannelError, Reason, Word
 from tasks.mac_vm.image_record import ImageRecord, sum_of_vm
-from tasks.mac_vm.keeper import Keeper, KeeperLog, Timing, serve
+from tasks.mac_vm.keeper import Keeper, KeeperLog, serve
 from tasks.mac_vm.network_rules import blocks_in
+from tasks.mac_vm.network_watch import Timing
 from tasks.mac_vm.tart import Tart
 from tests.unit.tasks.mac_vm.stand_ins import (
     GIGABYTE,
