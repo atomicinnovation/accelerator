@@ -21,6 +21,9 @@ const WITHOUT_THE_DAEMON: &str = r#"
 (deny network-outbound (literal "/private/var/run/mDNSResponder"))
 "#;
 
+/// A name that is always answered, with "no such record".
+const CONTROL_NAME: &str = "accelerator-control.invalid";
+
 const EXIT_POLL: Duration = Duration::from_millis(10);
 const FIRST_REGISTRATION_LOOKUP: Duration = Duration::from_millis(250);
 const REGISTRATION_LIMIT: Duration = Duration::from_secs(10);
@@ -68,6 +71,19 @@ pub enum SystemLookup {
 }
 
 impl SystemLookup {
+    const fn has_silence(&self) -> bool {
+        matches!(
+            self,
+            Self::Heard {
+                ipv4: FamilyAnswer::Silent,
+                ..
+            } | Self::Heard {
+                ipv6: FamilyAnswer::Silent,
+                ..
+            }
+        )
+    }
+
     fn includes(&self, addresses: &[IpAddr]) -> bool {
         let Self::Heard { ipv4, ipv6 } = self else {
             return false;
@@ -80,15 +96,32 @@ impl SystemLookup {
 
 /// Asks the system for `name` in both address families and reports what it
 /// had answered once `wait` has passed, or at once if it refused to look.
+///
+/// Panics if a family is silent and a control lookup over the same wait was
+/// not answered either.
 pub fn system_lookup(name: &str, wait: Duration) -> SystemLookup {
-    let mut lookup = RunningTool::start(&["-G", "v4v6", name]);
-    let ended_by_itself = lookup.ends_within(wait);
-    let output = lookup.stop();
-    let answer = heard_in(&output);
-    assert!(
-        !ended_by_itself || matches!(answer, SystemLookup::Refused(_)),
-        "dns-sd stopped without a refusal: {output}"
-    );
+    controlled_answer(
+        RunningTool::looking_up(name),
+        RunningTool::looking_up(CONTROL_NAME),
+        wait,
+    )
+}
+
+fn controlled_answer(
+    lookup: RunningTool,
+    control: RunningTool,
+    wait: Duration,
+) -> SystemLookup {
+    let answer = lookup.answer_after(wait);
+    if answer.has_silence() {
+        let control = control.answer_after(Duration::ZERO);
+        assert!(
+            matches!(control, SystemLookup::Heard { .. })
+                && !control.has_silence(),
+            "silence proves nothing: a control lookup of {CONTROL_NAME} over \
+             the same {wait:?} got {control:?}"
+        );
+    }
     answer
 }
 
@@ -134,7 +167,10 @@ impl RegisteredHost {
     fn await_answers(&self, addresses: &[IpAddr]) {
         let deadline = Instant::now() + REGISTRATION_LIMIT;
         let mut wait = FIRST_REGISTRATION_LOOKUP;
-        while !system_lookup(&self.name, wait).includes(addresses) {
+        while !RunningTool::looking_up(&self.name)
+            .answer_after(wait)
+            .includes(addresses)
+        {
             let remaining = deadline.saturating_duration_since(Instant::now());
             assert!(
                 !remaining.is_zero(),
@@ -191,15 +227,33 @@ struct RunningTool {
 }
 
 impl RunningTool {
+    fn looking_up(name: &str) -> Self {
+        Self::start(&["-G", "v4v6", name])
+    }
+
     fn start(arguments: &[&str]) -> Self {
-        let process = Command::new(DNS_SD)
-            .args(arguments)
+        Self::run(Command::new(DNS_SD).args(arguments))
+    }
+
+    fn run(command: &mut Command) -> Self {
+        let process = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("start dns-sd");
         Self { process }
+    }
+
+    fn answer_after(mut self, wait: Duration) -> SystemLookup {
+        let ended_by_itself = self.ends_within(wait);
+        let output = self.stop();
+        let answer = heard_in(&output);
+        assert!(
+            !ended_by_itself || matches!(answer, SystemLookup::Refused(_)),
+            "dns-sd stopped without a refusal: {output}"
+        );
+        answer
     }
 
     fn ends_within(&mut self, wait: Duration) -> bool {
@@ -313,6 +367,18 @@ Timestamp     A/R  Flags         IF  Hostname      Address      TTL
         heard_in(&format!("{BANNER}{lines}"))
     }
 
+    fn suspended_before_asking_for(name: &str) -> RunningTool {
+        const SUSPEND_THEN_RUN: &str = r#"kill -STOP $$; exec "$0" "$@""#;
+        RunningTool::run(Command::new("/bin/sh").args([
+            "-c",
+            SUSPEND_THEN_RUN,
+            DNS_SD,
+            "-G",
+            "v4v6",
+            name,
+        ]))
+    }
+
     fn addresses(addresses: &[&str]) -> FamilyAnswer {
         FamilyAnswer::Addresses(
             addresses
@@ -323,13 +389,23 @@ Timestamp     A/R  Flags         IF  Hostname      Address      TTL
     }
 
     #[test]
-    fn a_banner_alone_is_silence_from_both_families() {
+    fn no_output_is_silence_from_both_families() {
         assert_eq!(
-            heard(""),
+            heard_in(""),
             SystemLookup::Heard {
                 ipv4: FamilyAnswer::Silent,
                 ipv6: FamilyAnswer::Silent,
             }
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "silence proves nothing")]
+    fn a_lookup_that_never_asked_is_not_mistaken_for_silence() {
+        let _ = controlled_answer(
+            suspended_before_asking_for("host.test"),
+            suspended_before_asking_for(CONTROL_NAME),
+            Duration::from_millis(100),
         );
     }
 
