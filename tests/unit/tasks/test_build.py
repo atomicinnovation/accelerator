@@ -1054,6 +1054,18 @@ def _write_release_binary(
     binary.write_bytes(magic + contents)
 
 
+def _write_clean_servers_but_one(
+    target: Path, tainted_triple: str, contents: bytes
+) -> None:
+    for triple, _ in TARGETS:
+        _write_release_binary(
+            target,
+            triple,
+            "accelerator-visualiser",
+            contents=contents if triple == tainted_triple else b"",
+        )
+
+
 @pytest.fixture
 def staging(monkeypatch, tmp_path) -> Path:
     directory = tmp_path / "staging"
@@ -1112,6 +1124,33 @@ class TestScanningReleaseBinaries:
 
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
+
+    def test_the_server_cross_compile_refuses_a_server_with_the_e2e_bypass(
+        self, cargo, staging, monkeypatch, tmp_path
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(
+            tmp_path, triple, b"\0ACCELERATOR_VISUALISER_E2E_INSECURE\0"
+        )
+
+        with pytest.raises(RuntimeError, match="E2E_INSECURE"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / f"accelerator-visualiser-{platform}").exists()
+
+    def test_the_cross_compiles_stage_no_binary_twice(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        staged = []
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
+        )
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        assert sorted(staged) == sorted(set(staged))
 
 
 _CANARY_TRIPLE = "aarch64-apple-darwin"
