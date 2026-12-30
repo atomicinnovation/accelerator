@@ -41,12 +41,11 @@ PP-1109 found changes that no skill can make today:
   H1 in step with those fields. It cannot tick a criterion that has been met, or
   move one to a follow-up item split off to wait for something external.
 - `/stress-test-work-item` applies the changes agreed in its conversation, but
-  only to the Acceptance Criteria, Dependencies, Assumptions and Technical
-  Notes sections. It is told never to change the Summary, Context,
-  Requirements, Open Questions, Drafting Notes or References sections, the
-  title, any frontmatter field or the body labels. A stress test that finds
-  the Summary contradicting the Requirements can therefore agree the fix with
-  the user and not apply it.
+  only to the Acceptance Criteria, Dependencies, Assumptions and Technical Notes
+  sections. It is told never to change the Summary, Context, Requirements, Open
+  Questions, Drafting Notes or References sections, the title, any frontmatter
+  field or the body labels. A stress test that finds the Summary contradicting
+  the Requirements can therefore agree the fix with the user and not apply it.
 
 The skills' owner was offered three ways to close the first gap: a new item that
 teaches `/update-work-item` to tick and move criteria, ticking through the fix
@@ -58,18 +57,19 @@ part of the work item".
 
 In this item a **criterion** is a top-level list item in the `## Acceptance
 Criteria` section, with its continuation lines and nested lists. Its **box** is
-its leading `[ ]` or `[x]`. Its **text** is what follows the box, up to its
-first nested list or code block, with every run of spaces and line breaks read as one
-space; texts are matched and compared in that form, with case. Criteria are
-numbered from 1 in document order, across any subheadings of the section. Text
-inside a code fence is never a heading or a criterion.
+its leading `[ ]` or `[x]`; a criterion may have none. Its **text** is what
+follows the list marker and the box, if any, up to its first nested list or code
+block, with every run of spaces and line breaks read as one space. Texts are
+matched and compared in that form, with case. Criteria are numbered from 1 in
+document order, across any subheadings of the section. Text inside a code fence
+is never a heading or a criterion.
 
 "The user" below is whoever runs the skill.
 
 ### `/update-work-item`: tick, untick and move
 
-- The skill accepts requests to tick or untick one, several or all criteria,
-  and to move one or several criteria to another work item, the **follow-up**.
+- The skill accepts requests to tick or untick one, several or all criteria, and
+  to move one or several criteria to another work item, the **follow-up**.
 - A criterion is named by its number or by a part of its text. Numbers refer to
   the item as it stands before the request, so a move does not renumber the
   other operations of the same request. When the text matches more than one
@@ -77,6 +77,9 @@ inside a code fence is never a heading or a criterion.
 - Criterion operations combine with field operations in one request, such as
   ticking every criterion and setting `status` to `done`: one preview, one
   confirmation.
+- The skill reads the item and leaves no-ops out of the preview. When nothing is
+  left, it says that no change is needed, and shows no preview and calls no
+  command.
 - The preview shows each affected criterion's text with its box before and
   after, and for a move names both items. Nothing is written before the user
   confirms.
@@ -84,16 +87,18 @@ inside a code fence is never a heading or a criterion.
   criteria. For each operation:
   - a tick or untick changes the box and nothing else in the file;
   - ticking a ticked criterion, or unticking an unticked one, is a no-op. It
-    does not stop the other operations of the request. A command whose
-    operations are all no-ops succeeds and leaves the file as it was, and the
-    skill then says that no change is needed, without a preview;
-  - a move takes the criterion out of the source and puts it after the last
-    criterion of the follow-up, or directly under the section's heading, after
-    one blank line, when the follow-up has none. Its lines, box included, are
-    unchanged. It follows the criterion before it on the next line. Where it
-    stood between blank lines in the source, one of the two goes with it. A
-    source left with no criteria keeps the section's heading. Everything else
-    in both files stays as it was;
+    does not stop the other operations of the request, and a command given only
+    no-ops succeeds and leaves the file as it was;
+  - a move takes the criterion's lines out of the source and puts them,
+    unchanged and with their box if they have one, in the follow-up: on the line
+    after its last criterion, or, when its section has no criterion, at the end
+    of the section with one blank line before them. The blank line before the
+    next heading stays. When a criterion removed from the source stood between
+    two blank lines, one of them is deleted from the source; no blank line is
+    carried to the follow-up. A source left with no criteria keeps the section's
+    heading;
+  - several criteria moved in one request arrive in the order they had in the
+    source, whatever order the request names them in;
   - `last_updated` and `last_updated_by` do not change, as they do not for the
     field changes of `accelerator work update` today;
   - the operations of one request on one item, field changes included, are
@@ -101,15 +106,15 @@ inside a code fence is never a heading or a criterion.
 - The skill passes the command the text and box it previewed for each criterion.
   A criterion whose text or box differs by the time of the write has changed
   since the preview; any other change to the file does not count.
-- The command refuses, writes nothing and names the cause when: no criterion
-  matches; the text matches more than one; the criterion to tick or untick has
-  no box; the item has no Acceptance Criteria section; the criterion has
-  changed since the preview; one request both moves a criterion and ticks or
-  unticks it; the follow-up is the source itself, does not exist, has no
-  Acceptance Criteria section, or already holds a criterion with the same text,
-  whatever its box.
-- The follow-up must already exist, as a tracker-keyed item or a draft.
-  Creating it stays with `/refine-work-item` and `/create-work-item`.
+- The command refuses, writes nothing and names the cause when: no criterion has
+  the number or the text; the text matches more than one; the criterion to tick
+  or untick has no box; the item has no Acceptance Criteria section; the
+  criterion has changed since the preview; one request both moves a criterion
+  and ticks or unticks it; the follow-up is the source itself, does not exist,
+  has no Acceptance Criteria section, or already holds a criterion with the same
+  text, whatever its box.
+- The follow-up must already exist, as a tracker-keyed item or a draft. Creating
+  it stays with `/refine-work-item` and `/create-work-item`.
 
 ### `/stress-test-work-item`: any part of the item
 
@@ -137,10 +142,11 @@ inside a code fence is never a heading or a criterion.
 - Each skill's `evals.json` gains evals for the new behaviour, and the
   stress-test evals that encode the old limits are changed. The affected evals
   are re-run and recorded in `benchmark.json`.
-- Every `with_skill` run recorded for an added or changed eval passes in full; a
-  failing run is fixed, not left out.
-- `stress-test-work-item` joins the skills whose benchmark digest and quoted
-  CLI output are guarded by `test_work_skill_benchmarks.py` and
+- When a run of an added or changed eval fails, the skill or the eval is
+  corrected and the eval is run again. The recorded runs are those of the final
+  skill text.
+- `stress-test-work-item` joins the skills whose benchmark digest and quoted CLI
+  output are guarded by `test_work_skill_benchmarks.py` and
   `test_work_skill_eval_contract.py`; today it is in neither list.
 - The descriptions of both skills, the pages of `docs-site/` that say what they
   change, and `CHANGELOG.md` describe the new abilities.
@@ -164,16 +170,16 @@ inside a code fence is never a heading or a criterion.
 
 ## Acceptance Criteria
 
-Criteria 1 to 8 are proved by Rust tests of the `accelerator work` command, 9 to
-14 by skill evals with recorded passing runs, and 15 to 17 by reading and by the
-named tests.
+Criteria 1 to 9 are proved by Rust tests of the `accelerator work` command, 10
+to 15 by skill evals with recorded passing runs, and 16 to 18 by reading and by
+the named tests.
 
 - [ ] Given an item with unticked, ticked and multi-line criteria under two
-  subheadings, and a fenced block in the section holding a line like
-  `- [ ] example`, when a criterion is ticked by number, then its box becomes
-  `[x]`, the fenced line is neither counted nor changed, and the body differs
-  from the original in that one box only; and unticking it restores the
-  original body byte for byte.
+  subheadings, and a fenced block in the section holding a line like `- [ ]
+  example`, when a criterion is ticked by number, then its box becomes `[x]`,
+  the fenced line is neither counted nor changed, and the file, its frontmatter
+  included, differs from the original in that one box only; and unticking it
+  restores the original file byte for byte.
 - [ ] Given the same item, when several criteria, or all of them, are ticked
   together with a `status` change, then one call applies them all; and when any
   one of the operations is refused, then no file is changed, including the two
@@ -182,27 +188,33 @@ named tests.
   applied, then the rest are ticked and the command exits 0; and given only
   no-ops, then it exits 0 and the file is byte for byte unchanged.
 - [ ] Given a part of a criterion's text, when it matches one criterion, then
-  that criterion is changed; when it matches none or more than one, then the
-  command exits non-zero, lists any matches with their numbers, and the file is
-  unchanged.
+  that criterion is changed; a part that spans a wrapped line matches; and when
+  it matches none, as when only its case differs, or more than one, or when a
+  number names no criterion, then the command exits non-zero, lists any matches
+  with their numbers, and the file is unchanged.
 - [ ] Given a criterion with continuation lines and a nested list, when it is
   moved to a follow-up that has criteria of its own, then the source no longer
   holds it, it stands on the line after the follow-up's last criterion with its
-  lines unchanged, and the rest of both files is byte for byte as it was, apart
-  from the one blank line the Requirements describe; and the same holds when
-  the follow-up is a draft in `drafts/`, when its section is empty, and when the
-  criterion was the source's only one.
+  lines unchanged, and the rest of both files is byte for byte as it was, except
+  that the source loses one of two blank lines that stood around the criterion;
+  and the move also gives the files the Requirements describe when the follow-up
+  is a draft in `drafts/`, when its section is empty or holds only prose, when
+  the criterion has no box, and when it was the source's only one.
+- [ ] Given a request to move criteria 4 and 2, in that order, when it is
+  applied, then the follow-up ends with 2 followed by 4, and the source keeps
+  its other criteria in order.
 - [ ] Given a request that moves criterion 2 and ticks criterion 3, when it is
   applied, then the criterion that was third before the request is ticked.
 - [ ] Given a move whose second write fails, when the command returns, then it
   exits non-zero and both files are as they were before it.
 - [ ] Given each remaining refusal in the Requirements (a tick on a criterion
   with no box; no Acceptance Criteria section in the source, or in the
-  follow-up; a criterion whose text or box is not the one passed as previewed;
-  a move and a tick of one criterion in one request; a follow-up that is the
-  source, does not exist or already holds the same text), when the
-  operation is attempted, then the command exits non-zero with a message
-  naming the item and the cause, and no file is changed.
+  follow-up; a criterion whose text or box is not the one passed as previewed; a
+  move and a tick of one criterion in one request; a follow-up that is the
+  source, does not exist or already holds the same text), when the operation is
+  attempted, then the command exits non-zero with a message naming the item and
+  the cause, and no file is changed; and given a change to another section, or
+  to another criterion, since the preview, then the operation succeeds.
 - [ ] Given `/update-work-item <ref>` with a request to tick two criteria and
   set `status` to `done`, when the eval runs, then the skill shows one preview
   with both criteria's text and boxes and the status change, asks once, and only
@@ -211,18 +223,19 @@ named tests.
 - [ ] Given `/update-work-item <ref>` with a request to move a criterion to a
   named follow-up, when the eval runs, then the preview names both items and
   shows the criterion's text, and the move is made by `accelerator work` only
-  after confirmation; given text that matches two criteria, then the skill
-  lists both and asks which is meant before any preview; and given a tick on
-  the only criterion named, already ticked, then it reports that no change is
-  needed and writes nothing.
+  after confirmation; given text that matches two criteria, then the skill lists
+  both and asks which is meant before any preview; and given a tick on the only
+  criterion named, already ticked, then it reports that no change is needed,
+  shows no preview and writes nothing.
 - [ ] Given a finished stress test in which the user agreed changes to the
-  Summary, the Requirements, the title and the `priority`, when the user
-  approves the update, then the skill edits both sections, changes both fields
-  through `accelerator work update`, keeps the H1 and the `**Priority**:` label
-  in step, validates the frontmatter, and changes nothing else.
+  Summary, the Context, the Requirements, the Open Questions, the title and the
+  `priority`, when the user approves the update, then the skill edits the four
+  sections, changes both fields through `accelerator work update`, keeps the H1
+  and the `**Priority**:` label in step, validates the frontmatter, and changes
+  nothing else.
 - [ ] Given a finished stress test in which the user agreed to add an
-  Assumptions section the item lacks, to set `parent` to a bare number, and to an edit
-  whose target text is no longer in the file, when the user approves the
+  Assumptions section the item lacks, to set `parent` to a bare number, and to
+  an edit whose target text is no longer in the file, when the user approves the
   update, then the section is added, `parent` is written in its canonical form,
   and the edit that could not be made is reported while the others are applied;
   given an agreed change of `date`, then the skill warns and asks before writing
@@ -232,9 +245,10 @@ named tests.
   Acceptance Criteria only, when the user approves the update, then every other
   section and every frontmatter field is byte for byte unchanged; and when the
   user declines, then nothing is written.
-- [ ] Given a stress test in which the skill prefers another architecture that
-  the user has not agreed to, when it summarises or edits, then it raises the
-  concern as an issue and leaves the Requirements as they are.
+- [ ] Given a stress test in which another architecture was raised as a concern
+  and the user did not agree to it, when the skill summarises and then edits,
+  then the summary lists the concern as an issue and the Requirements are byte
+  for byte unchanged.
 - [ ] Given `skills/work/stress-test-work-item/SKILL.md`, when it is read, then
   no passage limits its edits to named sections or forbids a frontmatter field
   other than `id`, and `allowed-tools` permits `accelerator work update`.
@@ -242,43 +256,48 @@ named tests.
   `test_evals_structure.py`, `test_work_skill_benchmarks.py` and
   `test_work_skill_eval_contract.py` run, then they pass with
   `stress-test-work-item` in the guarded lists of the last two, and each eval
-  added or changed by this item has at least one `with_skill` run recorded
-  under the final skill text, all of them with a `pass_rate` of 1.0.
+  added or changed by this item has at least one `with_skill` run recorded under
+  the final skill text, all of them with a `pass_rate` of 1.0.
 - [ ] Given both skills' descriptions, `docs-site/`'s `which-skill.md`,
   `work-items.md` and `meta-directory.mdx`, and the Unreleased section of
   `CHANGELOG.md`, when they are read, then they say that `/update-work-item`
   ticks, unticks and moves criteria and that `/stress-test-work-item` can change
-  any part of an item, and none says that `/update-work-item` changes
-  frontmatter only.
+  any part of an item except its ID, and none says that `/update-work-item`
+  changes frontmatter only.
 
 ## Open Questions
 
-None that block research or planning.
+- Does "any part of the work item" include the frontmatter fields, `status`
+  among them? The question is with the owner. It does not block research or
+  planning: unless the owner says otherwise, it does (see Assumptions).
 
 ## Dependencies
 
 - Blocked by: none
 - Blocks: PP-1109, its last phase only ("Work-item skills only, then the
-  search"), which maps the tick, move and stress-test steps to these skills.
-  Its earlier phases do not wait: the frontmatter link covers all of PP-1109
-  only because it cannot name a phase. PP-1109 still maps the stress-test
-  changes and review fixes to `/update-work-item` and lists no blocker; its
-  owner corrects both before that phase is planned.
+  search"), which maps the tick, move and stress-test steps to these skills. Its
+  earlier phases do not wait: the frontmatter link covers all of PP-1109 only
+  because it cannot name a phase. PP-1109 still maps the stress-test changes and
+  review fixes to `/update-work-item` and lists no blocker; its owner corrects
+  both before that phase is planned.
 - Consumer of the release: PP-1103, the end-to-end trial, through PP-1109. An
   orchestration run can use the new abilities only once a plugin release that
   contains them is installed, so the trial needs that release installed, not
-  only this item merged.
+  only this item merged. PP-1103's owner adds that to its preconditions.
 - Coordinates with: PP-1088, which gives the same stress-test skill a mode
   without a user or a final confirmation. Neither item needs the other. What
-  such a run may change without confirmation is for PP-1088 to settle, now that the
-  skill can change the whole item.
+  such a run may change without confirmation is for PP-1088 to settle, now that
+  the skill can change the whole item. Both edit the same `SKILL.md`, so the
+  second to land rebases onto the first and re-runs the evals it affects.
+- Coordinates with: PP-1092, which would later set which of these skills'
+  confirmations a user wants. Neither item blocks the other.
 
 ## Assumptions
 
 - "Any part of the work item" includes the frontmatter, `status` among it, and
-  not only the body sections. This is the plain reading of the owner's words,
-  put to the owner to correct if wrong. If only body sections were meant, the field
-  changes leave this item and `/update-work-item` keeps them.
+  not only the body sections. This is the plain reading of the owner's words. If
+  only body sections were meant, the field changes leave this item and
+  `/update-work-item` keeps them.
 - `id` stays unchangeable in both skills: it is the item's identity, and
   `accelerator work update` refuses it.
 - A moved criterion leaves no trace in the source. The preview and the VCS
@@ -320,10 +339,14 @@ None that block research or planning.
   unticking and moving.
 - Putting `stress-test-work-item` under the benchmark guards is included because
   its evals change here and nothing else would flag a stale benchmark.
-- PP-1092 would later set which of these skills' confirmations a user wants.
+- One recorded run per eval follows the existing benchmarks of the work skills.
 
 ## References
 
-- Related: PP-1109, PP-1088, PP-1092
-- Owner's decision: `~/.local/share/accelerator/coordinator/skill-design/orchestration-feedback-questions.md` (Q1)
-- Codebase research: `meta/research/codebase/2026-12-30-PP-1109-orchestration-skills-user-feedback.md` (commit a6464a40)
+- Related: PP-1109, PP-1088, PP-1092, PP-1103
+- Owner's decision:
+  `~/.local/share/accelerator/coordinator/skill-design/orchestration-feedback-questions.md`
+  (Q1)
+- Codebase research:
+  `meta/research/codebase/2026-12-30-PP-1109-orchestration-skills-user-feedback.md`
+  (commit a6464a40)
