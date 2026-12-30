@@ -33,6 +33,8 @@ pub enum Answer {
     Address(SocketAddr),
     Withdrawn(SocketAddr),
     NoAddress(Family),
+    /// More addresses of this family should follow at once.
+    MorePromised(Family),
 }
 
 pub trait Answers {
@@ -46,14 +48,18 @@ pub trait Answers {
 pub struct Patience {
     pub whole_lookup: Duration,
     pub second_family: Duration,
+    pub promised_address: Duration,
 }
 
 impl Patience {
     fn runs_out_at(self, started: Instant, found: &Found) -> Instant {
         let whole_lookup = started + self.whole_lookup;
-        found.has_address_since.map_or(whole_lookup, |since| {
-            whole_lookup.min(since + self.second_family)
-        })
+        let sooner = if found.complete() {
+            found.promised_at().map(|at| at + self.promised_address)
+        } else {
+            found.has_address_since.map(|at| at + self.second_family)
+        };
+        sooner.map_or(whole_lookup, |sooner| sooner.min(whole_lookup))
     }
 }
 
@@ -86,7 +92,8 @@ impl fmt::Display for LookupFailure {
 
 impl Error for LookupFailure {}
 
-/// Collects answers until each family has given one, or patience runs out.
+/// Collects answers until each family has given one and no promise of more is
+/// open, or patience runs out.
 ///
 /// An address already found is never lost to a later failure.
 pub async fn gather(
@@ -95,7 +102,7 @@ pub async fn gather(
 ) -> Result<Vec<SocketAddr>, LookupFailure> {
     let started = Instant::now();
     let mut found = Found::default();
-    while !found.complete() {
+    while !found.complete() || found.promised_at().is_some() {
         let give_up = patience.runs_out_at(started, &found);
         match timeout_at(give_up, answers.next_batch()).await {
             Ok(Ok(batch)) => {
@@ -131,6 +138,9 @@ impl Found {
                 self.family(Family::of(address)).withdraw(address);
             }
             Answer::NoAddress(family) => self.family(family).deny(),
+            Answer::MorePromised(family) => {
+                self.family(family).promised_at = Some(Instant::now());
+            }
         }
         self.has_address_since = self
             .has_address()
@@ -152,6 +162,10 @@ impl Found {
         self.ipv4.is_given() && self.ipv6.is_given()
     }
 
+    fn promised_at(&self) -> Option<Instant> {
+        self.ipv4.promised_at.max(self.ipv6.promised_at)
+    }
+
     fn into_addresses(self) -> Vec<SocketAddr> {
         let mut addresses = Vec::new();
         for address in self.ipv6.reports.into_iter().chain(self.ipv4.reports) {
@@ -168,6 +182,7 @@ struct FamilyAnswer {
     /// One entry for each interface that offers the address.
     reports: Vec<SocketAddr>,
     has_none: bool,
+    promised_at: Option<Instant>,
 }
 
 impl FamilyAnswer {
@@ -177,10 +192,12 @@ impl FamilyAnswer {
 
     fn report(&mut self, address: SocketAddr) {
         self.has_none = false;
+        self.promised_at = None;
         self.reports.push(address);
     }
 
     fn withdraw(&mut self, address: SocketAddr) {
+        self.promised_at = None;
         if let Some(report) =
             self.reports.iter().position(|report| *report == address)
         {
@@ -190,6 +207,7 @@ impl FamilyAnswer {
 
     const fn deny(&mut self) {
         self.has_none = self.reports.is_empty();
+        self.promised_at = None;
     }
 }
 
@@ -207,6 +225,7 @@ mod tests {
     const PATIENCE: Patience = Patience {
         whole_lookup: Duration::from_secs(8),
         second_family: Duration::from_secs(2),
+        promised_address: Duration::from_millis(100),
     };
 
     type Batch = Result<Vec<Answer>, LookupFailure>;
@@ -378,6 +397,67 @@ mod tests {
 
         assert_eq!(outcome.found, Ok(vec![ipv4(), other]));
         assert_took(&outcome, PATIENCE.second_family);
+    }
+
+    #[test]
+    fn a_promised_address_is_waited_for() {
+        let promised = address("198.51.100.2");
+        let delay = PATIENCE.promised_address / 2;
+        let outcome = gathered(
+            Script::default()
+                .then(vec![
+                    Answer::Address(ipv4()),
+                    Answer::MorePromised(Family::Ipv4),
+                ])
+                .then(vec![Answer::Address(ipv6())])
+                .then_after(delay, vec![Answer::Address(promised)]),
+        );
+
+        assert_eq!(outcome.found, Ok(vec![ipv6(), ipv4(), promised]));
+        assert_took(&outcome, delay);
+    }
+
+    #[test]
+    fn a_promise_that_is_not_kept_is_soon_given_up_on() {
+        for last in [Answer::Address(ipv6()), Answer::NoAddress(Family::Ipv6)] {
+            let outcome = gathered(Script::default().then(vec![
+                Answer::Address(ipv4()),
+                Answer::MorePromised(Family::Ipv4),
+                last,
+            ]));
+
+            assert!(outcome.found.is_ok(), "{:?}", outcome.found);
+            assert_took(&outcome, PATIENCE.promised_address);
+        }
+    }
+
+    #[test]
+    fn an_old_promise_does_not_delay_a_late_second_family() {
+        let delay = Duration::from_secs(1);
+        let outcome = gathered(
+            Script::default()
+                .then(vec![
+                    Answer::Address(ipv4()),
+                    Answer::MorePromised(Family::Ipv4),
+                ])
+                .then_after(delay, vec![Answer::Address(ipv6())]),
+        );
+
+        assert_eq!(outcome.found, Ok(vec![ipv6(), ipv4()]));
+        assert_took(&outcome, delay);
+    }
+
+    #[test]
+    fn an_address_that_promised_more_is_kept_at_the_bound() {
+        let just_in_time =
+            PATIENCE.whole_lookup - PATIENCE.promised_address / 2;
+        let outcome = gathered(Script::default().then_after(
+            just_in_time,
+            vec![Answer::Address(ipv4()), Answer::MorePromised(Family::Ipv4)],
+        ));
+
+        assert_eq!(outcome.found, Ok(vec![ipv4()]));
+        assert_took(&outcome, PATIENCE.whole_lookup);
     }
 
     #[test]

@@ -9,7 +9,6 @@ use std::ptr;
 
 use tokio::io::unix::AsyncFd;
 use tokio::io::Interest;
-use tokio::time::{timeout, Duration};
 
 use super::answers::{Answer, Answers, Family, LookupFailure};
 
@@ -24,12 +23,6 @@ const RETURN_INTERMEDIATES: u32 = 0x1000;
 
 const NO_ERROR: i32 = 0;
 const NO_SUCH_RECORD: i32 = -65554;
-
-/// How long an answer that promised more is held for them.
-///
-/// `dns_sd` drops some of what the daemon sends, such as each step of an
-/// alias, so what was promised may never reach the callback.
-const PROMISE_LIMIT: Duration = Duration::from_millis(100);
 
 #[repr(C)]
 struct Service {
@@ -81,24 +74,16 @@ impl Daemon {
 impl Answers for Daemon {
     async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
         loop {
-            let inbox = self.0.get_mut().inbox();
-            if let Some(batch) = inbox.take_batch() {
+            if let Some(batch) = self.0.get_mut().inbox().take_batch() {
                 return batch;
             }
-            let limit = if inbox.holds_answers() {
-                PROMISE_LIMIT
-            } else {
-                Duration::MAX
-            };
-            match timeout(limit, self.0.readable_mut()).await {
-                Ok(ready) => {
-                    let mut ready = ready
-                        .map_err(|error| LookupFailure::unavailable(&error))?;
-                    ready.get_inner_mut().read_answers();
-                    ready.clear_ready();
-                }
-                Err(_) => self.0.get_mut().inbox().more_coming = false,
-            }
+            let mut ready = self
+                .0
+                .readable_mut()
+                .await
+                .map_err(|error| LookupFailure::unavailable(&error))?;
+            ready.get_inner_mut().read_answers();
+            ready.clear_ready();
         }
     }
 }
@@ -218,7 +203,6 @@ impl Drop for Query {
 #[derive(Default)]
 struct Inbox {
     answers: Vec<Answer>,
-    more_coming: bool,
     fault: Option<Fault>,
 }
 
@@ -226,15 +210,10 @@ impl Inbox {
     /// The answers first, then on every later call the fault that followed
     /// them.
     fn take_batch(&mut self) -> Option<Result<Vec<Answer>, LookupFailure>> {
-        if self.holds_answers() {
-            let settled = !self.more_coming || self.fault.is_some();
-            return settled.then(|| Ok(std::mem::take(&mut self.answers)));
+        if !self.answers.is_empty() {
+            return Some(Ok(std::mem::take(&mut self.answers)));
         }
         self.fault.as_ref().map(|fault| Err(fault.to_failure()))
-    }
-
-    const fn holds_answers(&self) -> bool {
-        !self.answers.is_empty()
     }
 }
 
@@ -279,7 +258,6 @@ unsafe extern "C" fn deliver(
         NO_ERROR | NO_SUCH_RECORD => unsafe { socket_address(address) },
         _ => None,
     };
-    inbox.more_coming = flags & MORE_COMING != 0;
     match (error, address) {
         (NO_ERROR, Some(address)) if flags & ADDED != 0 => {
             inbox.answers.push(Answer::Address(address));
@@ -293,6 +271,11 @@ unsafe extern "C" fn deliver(
         (code, _) => {
             inbox.fault.get_or_insert(Fault::Daemon(code));
         }
+    }
+    if let (Some(address), true) = (address, flags & MORE_COMING != 0) {
+        inbox
+            .answers
+            .push(Answer::MorePromised(Family::of(address)));
     }
 }
 
@@ -468,6 +451,7 @@ mod tests {
                     Patience {
                         whole_lookup: far_longer,
                         second_family: far_longer,
+                        promised_address: far_longer,
                     },
                 )
                 .await
@@ -543,7 +527,7 @@ mod tests {
             on_a_runtime(async {
                 let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
                 let inbox = daemon.0.get_mut().inbox();
-                inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
+                inbox.receive(ADDED, NO_ERROR, ipv4(1));
                 inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
                 [daemon.next_batch().await, daemon.next_batch().await]
             })
@@ -559,51 +543,23 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_that_promises_more_is_held_for_the_next() {
-        let mut inbox = Inbox::default();
+    fn an_answer_that_promises_more_says_so() {
+        for (flags, address, answer) in [
+            (ADDED, ipv4(1), Answer::Address(ipv4(1))),
+            (0, link_local(), Answer::Withdrawn(link_local())),
+        ] {
+            let mut inbox = Inbox::default();
 
-        inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
-        assert_eq!(inbox.take_batch(), None);
+            inbox.receive(flags | MORE_COMING, NO_ERROR, address);
 
-        inbox.receive(ADDED, NO_ERROR, ipv4(2));
-        assert_eq!(
-            inbox.take_batch(),
-            Some(Ok(vec![Answer::Address(ipv4(1)), Answer::Address(ipv4(2))]))
-        );
-        assert_eq!(inbox.take_batch(), None);
-    }
-
-    #[test]
-    fn a_failure_releases_an_answer_held_for_more() {
-        let mut inbox = Inbox::default();
-
-        inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
-        inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
-
-        assert_eq!(
-            inbox.take_batch(),
-            Some(Ok(vec![Answer::Address(ipv4(1))]))
-        );
-    }
-
-    #[test]
-    fn an_answer_is_delivered_although_the_promised_next_never_comes() {
-        let batch = in_the_background(|| {
-            on_a_runtime(async {
-                let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
-                daemon.0.get_mut().inbox().receive(
-                    ADDED | MORE_COMING,
-                    NO_ERROR,
-                    ipv4(1),
-                );
-                daemon.next_batch().await
-            })
-        });
-
-        assert_eq!(
-            batch.recv_timeout(PROMPTLY).expect("the answer came"),
-            Ok(vec![Answer::Address(ipv4(1))])
-        );
+            assert_eq!(
+                inbox.take_batch(),
+                Some(Ok(vec![
+                    answer,
+                    Answer::MorePromised(Family::of(address))
+                ]))
+            );
+        }
     }
 
     #[test]

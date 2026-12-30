@@ -550,6 +550,7 @@ pub enum Answer {
     Address(SocketAddr),
     Withdrawn(SocketAddr),
     NoAddress(Family),
+    MorePromised(Family),
 }
 
 pub trait Answers {
@@ -564,7 +565,7 @@ pub async fn gather(
 ) -> Result<Vec<SocketAddr>, LookupFailure> {
     let started = Instant::now();
     let mut found = Found::default();
-    while !found.complete() {
+    while !found.complete() || found.promised_at().is_some() {
         let give_up = patience.runs_out_at(started, &found);
         match timeout_at(give_up, answers.next_batch()).await {
             Ok(Ok(batch)) => {
@@ -596,6 +597,9 @@ pub async fn gather(
   before a failure first, and the failure on the next call.
 - `Patience::runs_out_at` holds the whole of the grace rule. `Found` keeps the
   time since which it has had an address.
+- An answer that came with `kDNSServiceFlagsMoreComing` is recorded at once and
+  followed by `MorePromised`. An open promise keeps an otherwise complete lookup
+  waiting for 100 ms at most, and the family's next answer closes it.
 - `LookupFailure` has three variants: `NoAddress`, `Unanswered` and
   `Unavailable`. The last carries the cause as text: the daemon's code, the
   operating system error behind a failed registration, or "unsupported target".
@@ -682,7 +686,7 @@ What each part must get right:
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
 | No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
 | Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
-| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `take_batch` returns answers once the last one came with the flag clear, or as soon as a failure is recorded, so a family's later addresses are not cut off. `gather` decides completeness by family. An answer is held for 100 ms at most: the library drops CNAME steps, so what the flag promised may never arrive. |
+| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | The callback passes the flag on as `MorePromised`, and `gather` waits for what was promised, so a family's later addresses are not cut off. It waits for 100 ms at most: the library drops CNAME steps, so what the flag promised may never arrive. `gather` decides completeness by family. |
 | The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
@@ -709,6 +713,11 @@ and paused time:
 12. `a_daemon_error_fails_the_lookup`
 13. `a_daemon_error_keeps_an_address_already_found`
 
+Four more cover a promise of more: `a_promised_address_is_waited_for`,
+`a_promise_that_is_not_kept_is_soon_given_up_on`,
+`an_old_promise_does_not_delay_a_late_second_family` and
+`an_address_that_promised_more_is_kept_at_the_bound`.
+
 The resolver, in `system_resolver.rs`, on every target:
 
 14. `localhost_and_names_under_it_are_loopback_without_the_daemon`:
@@ -729,13 +738,9 @@ thread, so that a hang fails the test:
     a waiting query's descriptor. `gather` fails within 1 s, with a bound far
     longer. Red without the stop at the first read error.
 21. `an_answer_read_before_a_failure_is_delivered_first`, by putting both in the
-    inbox. The failure follows without another wake-up. An answer that came with
-    `kDNSServiceFlagsMoreComing` is held until the next one, or until a failure.
-    Three more tests cover that:
-    `an_answer_that_promises_more_is_held_for_the_next`,
-    `a_failure_releases_an_answer_held_for_more` and
-    `an_answer_is_delivered_although_the_promised_next_never_comes`.
-22. `the_callback_translates_each_kind_of_answer`: call it directly with an
+    inbox. The failure follows without another wake-up.
+22. `an_answer_that_promises_more_says_so`, and
+    `the_callback_translates_each_kind_of_answer`: call it directly with an
     inbox and a constructed `sockaddr`. The cases are an IPv4 address, a
     link-local IPv6 address with a scope id, an address without the add flag,
     "no such record" for each family, a null address, and an unexpected error
@@ -1571,7 +1576,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D24: Hold an answer that promises more for 100 ms at most
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D27
 - **Alternatives**: hold it until the next answer or a failure, as the plan had
   it; never hold one, which can cut off a family's later addresses
 - **Why**: in Apple's published source an address that a CNAME step follows
@@ -1617,3 +1622,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/http-client/src/system_resolver/answers.rs::a_later_address_does_not_extend_the_grace_period`
   - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_starts_afresh_once_the_only_address_is_withdrawn`
   - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_never_outlasts_the_bound`
+
+### D27: Record an answer at once, and wait 100 ms at most for what it promised
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Supersedes**: D24
+- **Alternatives**: hold the answer back in the binding, as D24 did; ask the
+  binding for what it still holds when time runs out
+- **Why**: an answer held back was lost when the lookup's bound, or the 2 s
+  wait, ended first. Recorded at once it cannot be lost, and the rule is tested
+  on paused time and linted on Linux.
+- **Cost**: a lookup whose last promise is not kept takes 100 ms longer. The
+  100 ms starts again with each promise, within the lookup's bound. Addresses
+  that come more than 100 ms after a promise are missed.
+- **Enforced at**:
+  - `cli/http-client/src/system_resolver/answers.rs` — `while !found.complete() || found.promised_at().is_some() {`
+  - `cli/http-client/src/system_resolver.rs` — `const PROMISE_LIMIT: Duration = Duration::from_millis(100);`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_promised_address_is_waited_for`
+  - `cli/http-client/src/system_resolver/answers.rs::a_promise_that_is_not_kept_is_soon_given_up_on`
+  - `cli/http-client/src/system_resolver/answers.rs::an_old_promise_does_not_delay_a_late_second_family`
+  - `cli/http-client/src/system_resolver/answers.rs::an_address_that_promised_more_is_kept_at_the_bound`

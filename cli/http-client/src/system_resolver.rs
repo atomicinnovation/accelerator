@@ -27,6 +27,10 @@ const LOOKUP_BOUND: Duration = Duration::from_secs(8);
 /// allows for one lost packet.
 const SECOND_FAMILY_GRACE: Duration = Duration::from_secs(2);
 
+/// `dns_sd` drops some of what the daemon sends, such as each step of an
+/// alias, so what an answer promised may never come.
+const PROMISE_LIMIT: Duration = Duration::from_millis(100);
+
 pub struct SystemResolver {
     patience: Patience,
 }
@@ -41,6 +45,7 @@ impl SystemResolver {
             patience: Patience {
                 whole_lookup: LOOKUP_BOUND,
                 second_family: SECOND_FAMILY_GRACE,
+                promised_address: PROMISE_LIMIT,
             },
         }
     }
@@ -231,6 +236,7 @@ mod daemon_tests {
                 patience: Patience {
                     whole_lookup: bound,
                     second_family: bound,
+                    promised_address: bound,
                 },
             }))
             .build()
