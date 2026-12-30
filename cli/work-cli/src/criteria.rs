@@ -232,7 +232,6 @@ fn already_held(
     source: &Path,
     follow_up: &Path,
 ) -> Refusal {
-    let follow_up = follow_up.display();
     let cases: Vec<_> = criteria
         .iter()
         .map(
@@ -246,25 +245,65 @@ fn already_held(
                 if *is_same {
                     format!(
                         "\"{moved}\" is criterion {number} there, the same in \
-                     every line. If an interrupted move left it there, \
-                     delete criterion {number} from {follow_up} and run the \
-                     move again. If not, leave it out of the request."
+                     every line"
                     )
                 } else {
                     format!(
                     "\"{moved}\" has the text of criterion {number} there, \
-                     but its box or its other lines differ. Compare the two \
-                     and merge them by hand."
+                     but its box or its other lines differ"
                 )
                 }
             },
         )
         .collect();
+    let differs = criteria.iter().any(|criterion| !criterion.is_same);
+    let advice: Vec<_> = deletion_of_copies(criteria, follow_up)
+        .into_iter()
+        .chain(differs.then(|| {
+            "Compare each criterion that differs with its copy, and merge \
+             them by hand."
+                .to_owned()
+        }))
+        .collect();
     duplicate(&format!(
-        "{follow_up} already holds criteria to be moved from {}:\n    {}",
+        "{} already holds criteria to be moved from {}:\n    {}\n{}",
+        follow_up.display(),
         source.display(),
-        cases.join("\n    ")
+        cases.join("\n    "),
+        advice.join(" ")
     ))
+}
+
+fn deletion_of_copies(
+    criteria: &[HeldCriterion],
+    follow_up: &Path,
+) -> Option<String> {
+    let mut identical: Vec<_> = criteria
+        .iter()
+        .filter(|criterion| criterion.is_same)
+        .map(|criterion| criterion.held.number)
+        .collect();
+    identical.sort_unstable_by(|one, other| other.cmp(one));
+    let follow_up = follow_up.display();
+    match identical.as_slice() {
+        [] => None,
+        [number] => Some(format!(
+            "If an interrupted move left the identical copy there, delete \
+             criterion {number} from {follow_up} and run the move again. If \
+             not, leave it out of the request."
+        )),
+        several => Some(format!(
+            "If an interrupted move left the identical copies there, delete \
+             criteria {} from {follow_up}, in that order as each deletion \
+             renumbers those below it, and run the move again. If not, leave \
+             them out of the request.",
+            several
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
 }
 
 fn listed(criteria: &[NumberedCriterion]) -> String {
@@ -349,6 +388,19 @@ pub fn move_failure(
             message: restore_incomplete(cause, unrestored, source, follow_up),
             code: exit_codes::UNRESOLVED,
         },
+        MoveFailure::FollowUpChanged => {
+            let (source, follow_up) = (source.display(), follow_up.display());
+            Refusal {
+                message: format!(
+                    "Error: E_FOLLOW_UP_CHANGED: another program changed or \
+                     removed {follow_up} while criteria of {source} were \
+                     moved to it. {source} is as it was. If {follow_up} \
+                     holds a copy of those criteria, delete it there. Then \
+                     run the move again."
+                ),
+                code: exit_codes::UNRESOLVED,
+            }
+        }
     }
 }
 
@@ -358,30 +410,45 @@ fn restore_incomplete(
     source: &Path,
     follow_up: &Path,
 ) -> String {
-    let left: Vec<_> = unrestored
-        .iter()
-        .map(|item| format!("{} {}", item.path.display(), state_of(item.found)))
-        .collect();
+    let left: Vec<_> = unrestored.iter().map(left_as).collect();
     let is_source_left = unrestored.iter().any(|item| item.path == source);
+    let out_of_reach: Vec<_> = unrestored
+        .iter()
+        .filter(|item| {
+            matches!(item.found, FoundOnDisk::Missing | FoundOnDisk::Unreadable)
+        })
+        .map(|item| item.path.display().to_string())
+        .collect();
     let (source, follow_up) = (source.display(), follow_up.display());
-    let advice = if is_source_left {
-        format!(
-            "The move wrote the criteria to {follow_up}: compare {source} \
-             with it."
-        )
+    let outcome = if is_source_left {
+        format!("The move wrote the criteria to {follow_up}.")
     } else {
-        format!(
-            "{source} is as it was. Look in {follow_up} for a second copy of \
-             the criteria."
-        )
+        format!("{source} is as it was.")
+    };
+    let advice = if !out_of_reach.is_empty() {
+        format!("Recover {} first.", out_of_reach.join(" and "))
+    } else if is_source_left {
+        format!("Compare {source} with it.")
+    } else {
+        format!("Look in {follow_up} for a second copy of the criteria.")
     };
     format!(
         "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed ({}) and could \
-         not be undone:\n    {}\n{advice} Before you delete a criterion from \
-         one file, make sure that the other holds it.",
+         not be undone:\n    {}\n{outcome} {advice} Before you delete a \
+         criterion from one file, make sure that the other holds it.",
         failed_write(cause),
         left.join("\n    ")
     )
+}
+
+fn left_as(item: &Unrestored) -> String {
+    let state = format!("{} {}", item.path.display(), state_of(item.found));
+    match &item.failed_write {
+        Some(error) => {
+            format!("{state} (putting it back failed: {})", failed_write(error))
+        }
+        None => state,
+    }
 }
 
 const fn state_of(found: FoundOnDisk) -> &'static str {
@@ -506,34 +573,56 @@ mod tests {
         );
     }
 
+    fn held(number: usize, at: usize, is_same: bool) -> HeldCriterion {
+        let text = format!("Text {number}");
+        HeldCriterion {
+            moved: numbered(number, Some(BoxState::Unticked), &text),
+            held: numbered(at, Some(BoxState::Unticked), &text),
+            is_same,
+        }
+    }
+
     #[test]
     fn only_an_identical_copy_in_the_follow_up_may_be_deleted() {
         assert_duplicate(
             &CriteriaRefusal::AlreadyHeld {
+                criteria: vec![held(2, 7, true), held(3, 8, false)],
+            },
+            "Error: E_CRITERION_DUPLICATE: drafts/later.md already holds \
+             criteria to be moved from 0001.md:\n    \
+             \"2. [ ] Text 2\" is criterion 7 there, the same in every line\
+             \n    \"3. [ ] Text 3\" has the text of criterion 8 there, but \
+             its box or its other lines differ\n\
+             If an interrupted move left the identical copy there, delete \
+             criterion 7 from drafts/later.md and run the move again. If \
+             not, leave it out of the request. Compare each criterion that \
+             differs with its copy, and merge them by hand.",
+        );
+    }
+
+    #[test]
+    fn several_identical_copies_are_deleted_from_the_highest_number_down() {
+        assert_duplicate(
+            &CriteriaRefusal::AlreadyHeld {
                 criteria: vec![
-                    HeldCriterion {
-                        moved: numbered(2, Some(BoxState::Unticked), "One"),
-                        held: numbered(7, Some(BoxState::Unticked), "One"),
-                        is_same: true,
-                    },
-                    HeldCriterion {
-                        moved: numbered(3, Some(BoxState::Unticked), "Two"),
-                        held: numbered(8, Some(BoxState::Ticked), "Two"),
-                        is_same: false,
-                    },
+                    held(1, 4, true),
+                    held(2, 9, true),
+                    held(3, 7, true),
                 ],
             },
             "Error: E_CRITERION_DUPLICATE: drafts/later.md already holds \
              criteria to be moved from 0001.md:\n    \
-             \"2. [ ] One\" is criterion 7 there, the same in every line. If \
-             an interrupted move left it there, delete criterion 7 from \
-             drafts/later.md and run the move again. If not, leave it out of \
-             the request.\n    \
-             \"3. [ ] Two\" has the text of criterion 8 there, but its box \
-             or its other lines differ. Compare the two and merge them by \
-             hand.",
+             \"1. [ ] Text 1\" is criterion 4 there, the same in every line\
+             \n    \"2. [ ] Text 2\" is criterion 9 there, the same in every \
+             line\n    \"3. [ ] Text 3\" is criterion 7 there, the same in \
+             every line\n\
+             If an interrupted move left the identical copies there, delete \
+             criteria 9, 7, 4 from drafts/later.md, in that order as each \
+             deletion renumbers those below it, and run the move again. If \
+             not, leave them out of the request.",
         );
     }
+
     fn disk_full(path: &str) -> StoreError {
         StoreError::Io {
             path: path.to_owned(),
@@ -542,11 +631,8 @@ mod tests {
     }
 
     fn assert_move_failure(failure: &MoveFailure, code: u8, message: &str) {
-        let refusal = move_failure(
-            failure,
-            Path::new("0001.md"),
-            Path::new("drafts/later.md"),
-        );
+        let refusal =
+            move_failure(failure, Path::new(SOURCE), Path::new(FOLLOW_UP));
 
         assert_eq!(refusal.message, message);
         assert_eq!(refusal.code, code);
@@ -578,6 +664,38 @@ mod tests {
         }
     }
 
+    const SOURCE: &str = "0001.md";
+    const FOLLOW_UP: &str = "drafts/later.md";
+    const CHECK: &str = "Before you delete a criterion from one file, make \
+                         sure that the other holds it.";
+
+    fn unrestored(path: &str, found: FoundOnDisk) -> Unrestored {
+        Unrestored {
+            path: PathBuf::from(path),
+            found,
+            failed_write: None,
+        }
+    }
+
+    fn assert_restore_incomplete(
+        unrestored: Vec<Unrestored>,
+        left: &str,
+        advice: &str,
+    ) {
+        assert_move_failure(
+            &MoveFailure::RestoreIncomplete {
+                cause: disk_full("0001.md"),
+                unrestored,
+            },
+            exit_codes::UNRESOLVED,
+            &format!(
+                "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O \
+                 error on '0001.md': disk full) and could not be undone:\
+                 \n    {left}\n{advice} {CHECK}"
+            ),
+        );
+    }
+
     #[test]
     fn a_follow_up_left_changed_is_to_be_searched_for_a_second_copy() {
         for (found, state) in [
@@ -590,55 +708,90 @@ mod tests {
                 FoundOnDisk::SomethingElse,
                 "was changed by someone else meanwhile",
             ),
-            (FoundOnDisk::Missing, "is gone"),
-            (FoundOnDisk::Unreadable, "cannot be read"),
         ] {
-            assert_move_failure(
-                &MoveFailure::RestoreIncomplete {
-                    cause: disk_full("0001.md"),
-                    unrestored: vec![Unrestored {
-                        path: PathBuf::from("drafts/later.md"),
-                        found,
-                    }],
-                },
-                exit_codes::UNRESOLVED,
-                &format!(
-                    "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O \
-                     error on '0001.md': disk full) and could not be undone:\
-                     \n    drafts/later.md {state}\n\
-                     0001.md is as it was. Look in drafts/later.md for a \
-                     second copy of the criteria. Before you delete a \
-                     criterion from one file, make sure that the other holds \
-                     it."
-                ),
+            assert_restore_incomplete(
+                vec![unrestored(FOLLOW_UP, found)],
+                &format!("drafts/later.md {state}"),
+                "0001.md is as it was. Look in drafts/later.md for a second \
+                 copy of the criteria.",
             );
         }
     }
 
     #[test]
+    fn an_undo_that_failed_says_why() {
+        assert_restore_incomplete(
+            vec![Unrestored {
+                failed_write: Some(StoreError::Io {
+                    path: FOLLOW_UP.to_owned(),
+                    detail: "permission denied".to_owned(),
+                }),
+                ..unrestored(FOLLOW_UP, FoundOnDisk::NewContent)
+            }],
+            "drafts/later.md holds what the move wrote (putting it back \
+             failed: I/O error on 'drafts/later.md': permission denied)",
+            "0001.md is as it was. Look in drafts/later.md for a second copy \
+             of the criteria.",
+        );
+    }
+
+    #[test]
     fn a_source_left_changed_is_to_be_compared_with_the_follow_up() {
-        assert_move_failure(
-            &MoveFailure::RestoreIncomplete {
-                cause: disk_full("0001.md"),
-                unrestored: vec![
-                    Unrestored {
-                        path: PathBuf::from("0001.md"),
-                        found: FoundOnDisk::Missing,
-                    },
-                    Unrestored {
-                        path: PathBuf::from("drafts/later.md"),
-                        found: FoundOnDisk::NewContent,
-                    },
+        assert_restore_incomplete(
+            vec![
+                unrestored(SOURCE, FoundOnDisk::NewContent),
+                unrestored(FOLLOW_UP, FoundOnDisk::NewContent),
+            ],
+            "0001.md holds what the move wrote\n    \
+             drafts/later.md holds what the move wrote",
+            "The move wrote the criteria to drafts/later.md. Compare 0001.md \
+             with it.",
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_looked_into_is_to_be_recovered_first() {
+        use FoundOnDisk::{Missing, NewContent, Unreadable};
+
+        for (left, state, advice) in [
+            (
+                vec![unrestored(FOLLOW_UP, Missing)],
+                "drafts/later.md is gone",
+                "0001.md is as it was. Recover drafts/later.md first.",
+            ),
+            (
+                vec![
+                    unrestored(SOURCE, Unreadable),
+                    unrestored(FOLLOW_UP, NewContent),
                 ],
-            },
+                "0001.md cannot be read\n    \
+                 drafts/later.md holds what the move wrote",
+                "The move wrote the criteria to drafts/later.md. Recover \
+                 0001.md first.",
+            ),
+            (
+                vec![
+                    unrestored(SOURCE, Missing),
+                    unrestored(FOLLOW_UP, Missing),
+                ],
+                "0001.md is gone\n    drafts/later.md is gone",
+                "The move wrote the criteria to drafts/later.md. Recover \
+                 0001.md and drafts/later.md first.",
+            ),
+        ] {
+            assert_restore_incomplete(left, state, advice);
+        }
+    }
+
+    #[test]
+    fn a_follow_up_changed_during_the_move_is_to_be_cleared_of_the_copy() {
+        assert_move_failure(
+            &MoveFailure::FollowUpChanged,
             exit_codes::UNRESOLVED,
-            "Error: E_MOVE_RESTORE_INCOMPLETE: the move failed (I/O error on \
-             '0001.md': disk full) and could not be undone:\n    \
-             0001.md is gone\n    \
-             drafts/later.md holds what the move wrote\n\
-             The move wrote the criteria to drafts/later.md: compare 0001.md \
-             with it. Before you delete a criterion from one file, make sure \
-             that the other holds it.",
+            "Error: E_FOLLOW_UP_CHANGED: another program changed or removed \
+             drafts/later.md while criteria of 0001.md were moved to it. \
+             0001.md is as it was. If drafts/later.md holds a copy of those \
+             criteria, delete it there. Then run the move again.",
         );
     }
 }

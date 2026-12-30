@@ -36,6 +36,22 @@ enum Fault {
     NotDurable,
 }
 
+impl Fault {
+    fn of_write(self, count: usize, path: &Path) -> StoreError {
+        let path = path.display().to_string();
+        match self {
+            Self::NotWritten => StoreError::Io {
+                path,
+                detail: format!("write {count} failed"),
+            },
+            Self::NotDurable => StoreError::NotDurable {
+                path,
+                detail: format!("write {count} was not synced"),
+            },
+        }
+    }
+}
+
 type Meddling = Box<dyn Fn(&Items)>;
 
 /// Writes for real, but gives each write named in `faults`, counted from
@@ -56,21 +72,11 @@ impl AtomicWrite for Store<'_> {
             .iter()
             .find(|(at, _)| *at == count)
             .map(|(_, fault)| *fault);
-        let named = path.display().to_string();
-        let outcome = match fault {
-            Some(Fault::NotWritten) => Err(StoreError::Io {
-                path: named,
-                detail: format!("write {count} failed"),
-            }),
-            Some(Fault::NotDurable) => {
-                self.items.store().write(path, bytes)?;
-                Err(StoreError::NotDurable {
-                    path: named,
-                    detail: format!("write {count} was not synced"),
-                })
-            }
-            None => self.items.store().write(path, bytes),
-        };
+        if !matches!(fault, Some(Fault::NotWritten)) {
+            self.items.store().write(path, bytes)?;
+        }
+        let outcome =
+            fault.map_or(Ok(()), |fault| Err(fault.of_write(count, path)));
         if let Some((at, meddle)) = &self.meddling {
             if *at == count {
                 meddle(self.items);
@@ -135,6 +141,7 @@ impl Items {
                     content: FOLLOW_UP_AFTER,
                 },
             },
+            &[HeldLock::new(()), HeldLock::new(())],
             &RealFs,
             &store,
         );
@@ -164,18 +171,22 @@ impl Items {
         outcome: &Outcome,
         source: Option<FoundOnDisk>,
         follow_up: FoundOnDisk,
+        failed_undo: Option<StoreError>,
     ) {
-        let expected: Vec<_> = source
+        let mut expected: Vec<_> = source
             .map(|found| Unrestored {
                 path: self.source(),
                 found,
+                failed_write: None,
             })
             .into_iter()
             .chain([Unrestored {
                 path: self.follow_up(),
                 found: follow_up,
+                failed_write: None,
             }])
             .collect();
+        expected[0].failed_write = failed_undo;
         assert!(
             matches!(
                 &outcome.result,
@@ -268,7 +279,12 @@ fn a_follow_up_that_cannot_be_put_back_keeps_a_second_copy(
         let outcome =
             items.write_move(vec![(1, Fault::NotWritten), (2, undo)], None);
 
-        items.assert_restore_incomplete(&outcome, None, found);
+        items.assert_restore_incomplete(
+            &outcome,
+            None,
+            found,
+            Some(undo.of_write(2, &items.follow_up())),
+        );
         items.assert_holds(Some(SOURCE), follow_up);
     }
     Ok(())
@@ -290,6 +306,7 @@ fn the_follow_up_keeps_the_criterion_when_the_source_is_not_put_back(
             &outcome,
             Some(found),
             FoundOnDisk::NewContent,
+            Some(undo.of_write(2, &items.source())),
         );
         assert_eq!(
             outcome.written,
@@ -311,7 +328,12 @@ fn a_follow_up_someone_else_has_changed_is_left_alone() -> Result<(), TestError>
     let outcome = items
         .write_move(vec![(1, Fault::NotWritten)], Some((1, Box::new(edit))));
 
-    items.assert_restore_incomplete(&outcome, None, FoundOnDisk::SomethingElse);
+    items.assert_restore_incomplete(
+        &outcome,
+        None,
+        FoundOnDisk::SomethingElse,
+        None,
+    );
     items.assert_holds(Some(SOURCE), EDITED);
     Ok(())
 }
@@ -331,6 +353,7 @@ fn a_source_that_is_gone_leaves_the_criterion_in_the_follow_up(
         &outcome,
         Some(FoundOnDisk::Missing),
         FoundOnDisk::NewContent,
+        None,
     );
     items.assert_holds(None, FOLLOW_UP_AFTER);
     Ok(())
@@ -351,8 +374,37 @@ fn a_source_that_cannot_be_read_leaves_the_criterion_in_the_follow_up(
         &outcome,
         Some(FoundOnDisk::Unreadable),
         FoundOnDisk::NewContent,
+        None,
     );
     items.assert_holds(None, FOLLOW_UP_AFTER);
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_changed_since_its_write_keeps_the_source_as_it_was(
+) -> Result<(), TestError> {
+    let meddlings: [fn(&Items) -> std::io::Result<()>; 3] = [
+        |items| fs::write(items.follow_up(), "- [ ] without the criterion\n"),
+        |items| fs::write(items.follow_up(), FOLLOW_UP),
+        |items| fs::remove_file(items.follow_up()),
+    ];
+    for meddle in meddlings {
+        let items = Items::new()?;
+
+        let outcome = items.write_move(
+            Vec::new(),
+            Some((
+                0,
+                Box::new(move |items| {
+                    let _ = meddle(items);
+                }),
+            )),
+        );
+
+        assert_eq!(outcome.result, Err(MoveFailure::FollowUpChanged));
+        assert_eq!(outcome.written, [items.follow_up()]);
+        assert_eq!(fs::read_to_string(items.source())?, SOURCE);
+    }
     Ok(())
 }
 

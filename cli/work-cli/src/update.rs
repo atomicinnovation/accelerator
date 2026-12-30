@@ -526,7 +526,7 @@ fn move_to_follow_up(
     }
     refuse_link(source)?;
     refuse_link(follow_up)?;
-    let _guards =
+    let locks =
         lock_both(source, follow_up, &LockdirLock::new(work_dir_of(source)))
             .map_err(|error| not_locked(&error))?;
 
@@ -553,6 +553,7 @@ fn move_to_follow_up(
                 content: &after.follow_up,
             },
         },
+        &locks,
         &RealFs,
         &BesideEachFile,
     )

@@ -34,6 +34,8 @@ pub enum FoundOnDisk {
 pub struct Unrestored {
     pub path: PathBuf,
     pub found: FoundOnDisk,
+    /// Why putting the item back failed, when that was tried.
+    pub failed_write: Option<StoreError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +48,9 @@ pub enum MoveFailure {
         cause: StoreError,
         unrestored: Vec<Unrestored>,
     },
+    /// Another program changed or removed the follow-up once it was written.
+    /// The source is as it was.
+    FollowUpChanged,
 }
 
 impl ItemChange<'_> {
@@ -67,23 +72,28 @@ impl ItemChange<'_> {
         reader: &dyn FileReader,
         writer: &dyn AtomicWrite,
     ) -> Result<(), Unrestored> {
-        let unrestored = |found| Unrestored {
+        let unrestored = |found, failed_write| Unrestored {
             path: self.path.to_owned(),
             found,
+            failed_write,
         };
         match self.found(reader) {
             None => Ok(()),
             Some(FoundOnDisk::NewContent) => {
-                let written = writer.write(self.path, self.original.as_bytes());
-                match (written, self.found(reader)) {
-                    (Ok(()), None) => Ok(()),
-                    (Err(_), None) => {
-                        Err(unrestored(FoundOnDisk::OriginalNotDurable))
+                let failed_write =
+                    writer.write(self.path, self.original.as_bytes()).err();
+                match (self.found(reader), failed_write) {
+                    (None, None) => Ok(()),
+                    (None, not_durable) => Err(unrestored(
+                        FoundOnDisk::OriginalNotDurable,
+                        not_durable,
+                    )),
+                    (Some(found), failed_write) => {
+                        Err(unrestored(found, failed_write))
                     }
-                    (_, Some(found)) => Err(unrestored(found)),
                 }
             }
-            Some(changed_by_another) => Err(unrestored(changed_by_another)),
+            Some(not_ours) => Err(unrestored(not_ours, None)),
         }
     }
 }
@@ -118,11 +128,16 @@ fn canonical(path: &Path) -> Result<PathBuf, StoreError> {
 /// Writes the follow-up before the source: a move that is cut short then
 /// leaves its criteria in both items, never in neither.
 ///
+/// The follow-up is read again in between, as a program that takes no lock may
+/// have replaced it.
+///
 /// # Errors
 ///
-/// A [`MoveFailure`] when either item could not be written.
+/// A [`MoveFailure`] when either item could not be written, or the follow-up
+/// did not stay as it was written.
 pub fn write_move(
     change: &Move<'_>,
+    _locks: &[HeldLock; 2],
     reader: &dyn FileReader,
     writer: &dyn AtomicWrite,
 ) -> Result<(), MoveFailure> {
@@ -131,6 +146,9 @@ pub fn write_move(
         writer.write(follow_up.path, follow_up.content.as_bytes())
     {
         return Err(undo(cause, &[follow_up], reader, writer));
+    }
+    if follow_up.found(reader) != Some(FoundOnDisk::NewContent) {
+        return Err(MoveFailure::FollowUpChanged);
     }
     if let Err(cause) = writer.write(source.path, source.content.as_bytes()) {
         return Err(undo(cause, &[source, follow_up], reader, writer));
@@ -153,6 +171,7 @@ fn undo(
                     item.found(reader).map(|found| Unrestored {
                         path: item.path.to_owned(),
                         found,
+                        failed_write: None,
                     })
                 });
             return MoveFailure::RestoreIncomplete {
