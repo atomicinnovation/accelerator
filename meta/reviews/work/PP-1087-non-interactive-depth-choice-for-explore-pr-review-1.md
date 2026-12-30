@@ -12,9 +12,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-30T02:35:18+00:00"
+last_updated: "2026-12-30T02:36:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -309,3 +309,47 @@ two.
 
 The item is acceptable as it stands. The findings are cheap to address and are
 fixed before it moves on; the two choices for the user stay as stated defaults.
+
+## Re-Review (Pass 3) — 2026-12-30T02:36:43+00:00
+
+**Verdict:** COMMENT
+
+Clarity and testability ran again, since the second round of fixes changed
+mostly wording and criteria. Completeness, dependency and scope did not.
+
+### Previously Identified Issues
+
+- ✅ **Testability**: The existing-workspace criterion does not check the depth
+  the run uses — Resolved
+- ✅ **Clarity, Testability**: `land-pr`'s mapping and its other answers —
+  Resolved
+- ✅ **Clarity, Testability**: The no-workspace precondition — Resolved
+- ✅ **Clarity, Testability**: `explore-pr`'s terms and the questions at each
+  depth — Resolved
+- ✅ **Clarity**: How `land-pr` hands over its answers — Resolved
+- ✅ **Clarity**: The two choices awaiting the user — Resolved as stated
+  defaults
+- ✅ **Clarity**: "Missing value" beside focus text, and "review deck step" —
+  Resolved
+- 🔵 **Testability**: The eval cases need not pass — Partially resolved: they
+  must pass, but no record is named
+
+### New Issues Introduced
+
+- 🟡 **Testability** (minor from clarity): The early-stop rule cuts off evidence
+  the standard and deep criterion needs — tests-and-records passes and custom
+  views come after the permitted stop
+- 🔵 **Testability**: The contradicted-recommendation criterion has no fixed
+  input
+- 🔵 **Testability**: No criterion covers `--depth` with an optional focus
+- 🔵 **Clarity, Testability**: A workspace with no recorded depth is left to
+  inference
+- 🔵 **Clarity**: `land-pr`'s categories overlap for a small but risky change
+- 🔵 **Clarity**: The `--depth=<value>` form is not covered
+- 🔵 **Testability**: The `land-pr` criterion checks wording, not the invocation
+
+### Assessment
+
+The item is ready to plan. All but one of the new findings are fixed after this
+pass. The overlap in `land-pr`'s categories is left alone: it is that skill's
+existing rule, which this item does not change.
