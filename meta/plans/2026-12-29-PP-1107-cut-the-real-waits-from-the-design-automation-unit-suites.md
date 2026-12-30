@@ -1094,6 +1094,51 @@ request's own CI runs (D21).
 
 (Still to fill in: final-code runs; CI comparison.)
 
+### The idle-exit cases' budget
+
+On 2026-12-29, pull request #374, which does not touch this code, failed
+in this lane on Ubuntu: "a daemon that goes idle and exits on its own lets
+the supervision settle" ended after 1091 ms with "daemon start-up failed:
+the daemon exited with code 0", no `server-info.json`, and a stop record
+giving `reason` `idle`, `idle_ms` 300 and 507 ms between the last activity
+and the shutdown.
+
+**Cause, reproduced on demand.** The daemon's idle budget starts as it
+publishes `server-info.json`, and going idle withdraws that file. An
+observer that first looks later than the budget finds a daemon that has
+already stopped. With the observer looking every 1000 ms (a temporary edit
+of `START_UP_POLL_MS`, 25 ms, in `supervised-daemon.js`, and of
+`waitForInfo`'s 50 ms poll in `daemon.test.js`, both restored):
+
+| Case | 300 ms budget | 2000 ms budget |
+|---|---|---|
+| `supervised-daemon.test.js`, "a daemon that goes idle and exits on its own lets the supervision settle" | fails with the message CI gave, after 568 ms | passes in 3042 ms |
+| `daemon.test.js`, "idle timer shuts down daemon and writes server-stopped.json" | fails: `waitForInfo` never sees the file and the case reaches its 5000 ms timeout | passes in 2397 ms |
+
+So `daemon.test.js`'s case had the same fault. Both cases now take
+`IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS`, 2000 ms (D22).
+
+**Mutation.** With `daemon.js`'s `else shutdown('idle')` replaced by
+`else disarmIdleTimer()`, so that no daemon exits on idle, both cases
+fail: "the daemon did not go idle within 5000ms", and "server-stopped.json
+did not appear for a daemon sent no traffic within 7000ms". Restored, both
+pass, in 2174 ms and 2447 ms (387 ms and 1860 ms before).
+
+**Lane**, three `mise run test:unit:design-automation` runs each, 231
+cases passing in every run:
+
+| | Real | Load at start / end |
+|---|---|---|
+| 300 ms budget | 15.19, 14.98, 14.83 s; median 14.98 s | 15.08 / 12.56, 12.56 / 10.85, 10.85 / 8.67 |
+| 2000 ms budget | 15.26, 15.16, 15.07 s; median 15.16 s | 15.13 / 18.14, 15.48 / 20.94, 15.87 / 16.53 |
+
+The branch was then rebased onto `main@origin` `8de9e9a7`, which changed
+nothing under `skills/design/` or in `tasks/test/unit.py`. On the rebased
+code, 20 consecutive `mise run test:unit:design-automation` runs: 20
+passed, each with 231 cases, median 15.14 s (14.86–16.06 s), each
+started at a load below 16 (6.93–15.98); the highest load at an end was
+23.66. The sorted case names equal those from before the change.
+
 ## References
 
 - Work item: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
@@ -1453,3 +1498,32 @@ burst, and the pull request does not merge if they show trouble.
   it; a revert is chosen by reading the failing case's suite.
 - **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `- 2026-12-29: the user decided that the CI-evidence criteria`
 - **Pinned by**: none: a criteria record
+
+### D22: Give the idle-exit cases an idle budget that outlasts a contended start-up
+
+2026-12-30: the user decided to fix the unstable idle-exit case in this
+pull request, with an idle budget of about 2 seconds, as similar tests
+already use.
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fix it in a pull request of its own; or keep 300 ms and
+  retry the case
+- **Why**: the budget runs from the daemon publishing itself, so it is the
+  only guard on the observer seeing the start-up and sending the first
+  command. 300 ms left too little for a contended runner, and this plan
+  raises the start-up burst. `daemon.test.js`'s idle case had the same
+  fault, so it takes the same budget; its fixed 1500 ms sleep would now end
+  before the daemon goes idle, so it waits for the stop record instead, and
+  its timeout rises from 5 s to 30 s to leave room for that wait.
+- **Cost**: about 1.8 s and 0.6 s more for the two cases, neither in the
+  suite that sets the lane's wall time. An observer more than 2 s late
+  still fails them. In the supervised case the budget also comes out of the
+  unchanged 5 s wait for the exit and `DEADLINE_MS`.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/test-timing.js` — `export const IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS = 2000;`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js` — `ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS),`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a daemon that goes idle and exits on its own lets the supervision settle`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::idle timer shuts down daemon and writes server-stopped.json`
