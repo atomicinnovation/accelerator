@@ -341,17 +341,17 @@ status")". `journal-pr.md:72` stays: it is about how the watch is built.
 
 #### Automated Verification
 
-- [ ] The three suites pass:
+- [x] The three suites pass:
       `uv run --frozen pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests`
-- [ ] The report's suite passes alone:
+- [x] The report's suite passes alone:
       `uv run --frozen pytest .claude/skills/report-progress/tests`
-- [ ] `OW/SKILL.md` has under 19,000 bytes: 18,722 in the scratch copy after
+- [x] `OW/SKILL.md` has under 19,000 bytes: 18,722 in the scratch copy after
       this phase, and 18,810 after Phase 4. About 1,100 are left for the next
       two items
 
 #### Manual Verification
 
-- [ ] A comparison of the old and new text shows moved text only
+- [x] A comparison of the old and new text shows moved text only
 
 ---
 
@@ -2616,3 +2616,37 @@ After Phase 1, which is shown there in full.
     was made in. The file is landed.
  
 ````
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: The rules around an item's watch have one file of their own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: shorten other sections of the coordinator's skill
+- **Why**: the coordinator's skill had 32 bytes left of its budget, and three
+  items add rules about landing.
+- **Cost**: the coordinator reads one more file when it lands an item.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/landing.md` — `# Landing an item`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `{skill dir}/reference/landing.md`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_can_find_the_landing_rules_by_their_path`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_knows_every_exit_status_of_the_watch`
+
+### D2: The page on involvement levels names each rule that it sends elsewhere
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's shorter pointer, "How it is asked for, recorded
+  and withdrawn"
+- **Why**: that pointer calls the approval a checkpoint, which it is not when
+  only PR review calls for it. It also leaves out that a standing approval
+  makes the checkpoint after a landing stage unnecessary.
+- **Cost**: one more line.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `and which checkpoints it makes`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_passage_that_leaves_landing_to_its_rules_names_their_section`

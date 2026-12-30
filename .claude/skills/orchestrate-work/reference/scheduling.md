@@ -354,8 +354,9 @@ so its file would be lost with its workspace. Take these in order:
    or a base that moved, dispatch the same brief again, with the number and the
    watch's last line. Never use `/land-pr update` or `repair` here: both set the
    item `ready` for its watch, and the run could then merge the item the user
-   deferred. For any other end of the watch, do as for an item (SKILL.md,
-   section 5), but ask the user in place of setting the item's status.
+   deferred. For any other end of the watch, do as for an item (`landing.md`,
+   "The watch's exit status"), but ask the user in place of setting the item's
+   status.
 5. When it has merged, name it in a journal entry, and remove the workspace it
    was made in. The file is landed.
 

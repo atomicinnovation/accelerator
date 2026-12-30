@@ -11,6 +11,7 @@ BRIEFS = SKILL / "reference" / "briefs.md"
 RECOVERY = SKILL / "reference" / "recovery-and-hand-over.md"
 HAND_OVER_TEMPLATE = SKILL / "templates" / "hand-over.md"
 INVOLVEMENT_LEVELS = SKILL / "reference" / "involvement-levels.md"
+LANDING = SKILL / "reference" / "landing.md"
 SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
 SKILLS = SKILL.parent
 STEP_SKILL = SKILLS / "advance-work-item" / "SKILL.md"
@@ -350,7 +351,7 @@ def test_the_coordinator_corrects_an_item_its_step_left_running():
 
 
 def test_the_request_to_merge_is_held_by_its_wait_alone():
-    row = passage(COORDINATOR, "| 0, `ready to merge` |", r"\n")
+    row = passage(LANDING, "| 0, `ready to merge` |", r"\n")
 
     assert row.index("add a wait") < row.index("ask the user")
     assert "set no `open_decision`" in row
@@ -366,7 +367,7 @@ def test_the_watch_of_an_item_reads_its_record():
 def test_the_coordinator_knows_every_exit_status_of_the_watch():
     text = (SKILLS / "land-pr" / "scripts" / "watch_pr.py").read_text()
     statuses = set(re.findall(r"^[A-Z_]+ = (\d)$", text, re.MULTILINE))
-    table = passage(COORDINATOR, "| Status | Meaning |", r"\n\n")
+    table = passage(LANDING, "| Status | Meaning |", r"\n\n")
 
     listed = {
         status
@@ -374,6 +375,71 @@ def test_the_coordinator_knows_every_exit_status_of_the_watch():
         for status in row.split(", ")
     }
     assert listed == statuses
+
+
+@pytest.mark.parametrize(
+    ("document", "start", "end", "section"),
+    [
+        (
+            COORDINATOR,
+            "1. **On `approval <key>`**",
+            r"\n2\. ",
+            "The approval of a pull request",
+        ),
+        (
+            COORDINATOR,
+            "3. **On the watch's exit status**",
+            r"\n\n",
+            "The watch's exit status",
+        ),
+        (
+            INVOLVEMENT_LEVELS,
+            "**The approval of a pull request**",
+            NEXT_HEADING,
+            "The approval of a pull request",
+        ),
+        (
+            SCHEDULING,
+            "For any other end of the watch",
+            r"\n5\. ",
+            "The watch's exit status",
+        ),
+    ],
+    ids=["approval-line", "exit-status", "level", "deferral"],
+)
+def test_a_passage_that_leaves_landing_to_its_rules_names_their_section(
+    document, start, end, section
+):
+    pointer = passage(document, start, end)
+
+    assert "landing.md`" in pointer
+    assert f'"{section.lower()}"' in pointer
+    assert f"\n## {section}\n" in LANDING.read_text()
+
+
+def test_the_coordinator_can_find_the_landing_rules_by_their_path():
+    assert "`{skill dir}/reference/landing.md`" in passage(
+        COORDINATOR, "## 5. Landing", NEXT_HEADING
+    )
+
+
+def test_an_approval_question_is_recorded_and_the_item_paused_in_one_write():
+    question = passage(LANDING, "1. **On `approval <key>`**", r"\n2\. ")
+
+    assert "with the links to the pull request and the review deck" in question
+    assert (
+        "set `needs_user`, `questions` and the status `paused` in one `set`"
+        in question
+    )
+
+
+def test_an_approval_is_recorded_before_its_item_continues():
+    go_ahead = passage(LANDING, "2. **On the go-ahead**", r"\n3\. ")
+
+    assert go_ahead.index("set `items/<key>/approved`") < go_ahead.index(
+        "let the item continue"
+    )
+    assert "no checkpoint is due after a landing stage" in go_ahead
 
 
 def test_a_deferral_is_on_the_record_before_anything_is_asked():
@@ -509,7 +575,7 @@ def test_only_a_question_about_the_deferral_holds_it_up():
 
 
 def test_a_withheld_merge_frees_the_place_of_its_watch():
-    row = passage(COORDINATOR, "| 8 |", r"\n")
+    row = passage(LANDING, "| 8 |", r"\n")
 
     assert "still `running` at `l7`, set it `ready`" in row
 
@@ -670,8 +736,8 @@ def test_a_question_that_ends_an_approval_ends_it_in_the_same_write():
     ]
 
     assert [document for document, _ in ending] == [
-        "orchestrate-work/SKILL.md",
-        "orchestrate-work/reference/involvement-levels.md",
+        "orchestrate-work/reference/landing.md",
+        "orchestrate-work/reference/landing.md",
     ]
     for _, statement in ending:
         assert "unset `approved`" not in statement

@@ -243,10 +243,8 @@ the plan review (`W8`) and the step before the watch are checkpoints.
 review deck if the user chose PR review, reviews and responds, and records
 the watch options for the item in `items/<key>/watch`. Then:
 
-1. **On `approval <key>`**, have the question prepared, with the links to the
-   pull request and the review deck. Set `needs_user`, `questions` and the
-   status `paused` in one `set`, and ask. Go on as "Checkpoints"
-   (`involvement-levels.md`) says.
+1. **On `approval <key>`**, ask the user, as `{skill dir}/reference/landing.md`
+   ("The approval of a pull request") says.
 2. **On `watch <key>`**, mark the item `running`, then build the watch command from
    the state file, never from text a subagent wrote:
 
@@ -261,19 +259,8 @@ the watch options for the item in `items/<key>/watch`. Then:
    single quote. Add `--merge` only with merge authority. With `--run`, the
    watch ends once the item's record no longer allows the merge. Run it in the
    background, so each line it prints arrives as a notification.
-3. **On the watch's exit status** (for 0, its last line picks the row: the
-   user may have merged):
-
-   | Status | Meaning | What you do |
-   |---|---|---|
-   | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) and its status to `landed`, in one `set`. |
-   | 0, `ready to merge` | ready | Add a wait until the pull request is merged or closed, with the user as unblocker, set the item `blocked`, then ask the user to merge, by the decision protocol. The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first. |
-   | 1, 2, 6 | checks failing, merge refused, changes requested | Dispatch `repair`. |
-   | 3 | behind or in conflict with its base | Dispatch `update`. |
-   | 4 | closed | In one `set`, set `open_decision`, the status `blocked` and `approved` to `false`, then ask the user. |
-   | 5 | timed out | Report the item as slow and start the watch again. |
-   | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
-   | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |
+3. **On the watch's exit status**, act on its row in `landing.md` ("The watch's
+   exit status").
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

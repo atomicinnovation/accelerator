@@ -39,18 +39,13 @@ The step that ends at one also asks for the go-ahead.
 - **After `W14`** there is no checkpoint, not even at level 5: a go-ahead would
   open the finished item again.
 
-**The approval of a pull request** is asked for once, before the watch, when a
-checkpoint is due there or the user chose PR review. On the go-ahead the
-coordinator sets `items/<key>/approved` to `true` before it lets the item
-continue. While that is set, no checkpoint is due after a landing stage.
-`/land-pr` unsets it before it changes anything the user has seen. The tick
-reads the level from the item's `level`, then from `settings/involvement`:
-change both, in one `set`, when the user changes the level. A watch that already
-runs reads the same fields before it merges. So when the user raises the level
-or asks for PR review, write that at once: the watch ends, and the next tick
-asks for the approval. When the user withdraws an approval, or asks you not to
-merge one pull request yet, in one `set`, set the item's `open_decision`, and
-its `approved` to `false`: an interruption between two writes would keep the
+**The approval of a pull request** comes before the watch. When and how it is
+asked for, how it is recorded and withdrawn, and which checkpoints it makes
+unnecessary: `landing.md` ("The approval of a pull request"). The tick reads the
+level from the item's `level`, then from `settings/involvement`: change both, in
+one `set`, when the user changes the level. A watch that already runs reads the
+same fields before it merges. So when the user raises the level or asks for PR
+review, write that at once: the watch ends, and the next tick asks for the
 approval.
 
 ## Question classes
