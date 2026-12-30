@@ -605,13 +605,15 @@ def test_a_second_keeper_does_not_touch_the_vms_of_the_first(
     with _served(running, layout):
         channel = _connected(layout)
         channel.read_answer(20)
+        stopped = threading.Event()
+        stopped.set()
 
         with pytest.raises(TartError, match="another keeper"):
             serve(
                 Running(layout, mac, stand_in).keeper,
                 layout.socket,
                 1,
-                threading.Event(),
+                stopped,
             )
 
         assert stand_in.is_running("job-1")

@@ -798,6 +798,18 @@ def test_a_volume_that_appears_after_the_first_look_is_not_deleted(rehearsal):
     assert len(rehearsal.mac.volumes) == 1
 
 
+def test_an_account_that_was_replaced_after_the_first_look_stays(rehearsal):
+    rehearsal.finish("u2", "u3")
+
+    def replace():
+        rehearsal.mac.identities["/Users/ci-vm"] = "ID-of-another"
+
+    rehearsal.mac.while_running["deleteVolume"] = replace
+
+    assert rehearsal.run("u3", Mode.UNDO) == 1
+    assert "ci-vm" in rehearsal.mac.users
+
+
 def test_the_own_volume_that_is_not_mounted_is_used_again(rehearsal):
     rehearsal.finish("u2", "u3")
     rehearsal.mac.unmount()
