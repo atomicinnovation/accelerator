@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T04:16:43+00:00"
+last_updated: "2026-12-30T07:58:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -156,8 +156,9 @@ changed criterion beyond the mapping that Q1 corrects.
   `set-up:35-41`).
 - No change to `LP`'s `L3` (`LP:106-118`), which PP-1087 changes. See "Working
   with PP-1087".
-- No new `run_state.py` command, no validation of statuses or keys, no
-  migration of old run-state files and no reading of `created_as`.
+- No validation of statuses or keys, no migration of old run-state files and no
+  reading of `created_as`. (The plan also ruled out new `run_state.py` commands;
+  D53 and D54 add two.)
 - No route for `W13`'s result to `main`. This fault exists today, and the answer
   to Q2 does not cover it.
 - No purpose field on the record: a subagent gathers a target summary that the
@@ -1477,7 +1478,7 @@ key, which is its work-item ID. A run that is open when the change lands is
 resumed once with `/orchestrate-work resume <run-id>`. The restart rules then
 repair the two states that the new tick treats differently: a `landed` item at a
 step before landing, and an item `running` at `L7` that waits for the user's
-merge.
+merge. The same resume brings the record's fields up to date once (D58).
 
 ## References
 
@@ -1543,7 +1544,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   the `held` line at every tick is the reminder.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/run_state.py` — `if item.get("on_hold"):`
-  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `f"held {item_id} {items[item_id]['on_hold']}"`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `f"held {item_id} {item['on_hold']}"`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_on_hold_is_neither_dispatched_nor_watched`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_each_item_on_hold_is_reported_even_without_budget`
@@ -1567,7 +1568,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   a deferred item and send one still being implemented to its watch.
 - **Cost**: the rule stands in three documents, and no test can check it.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/SKILL.md` — `when its `stacked_on` names a merged base, dispatch`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `def _stacked_on_a_merged_base(`
   - `.claude/skills/advance-work-item/SKILL.md` — `When the item's `stacked_on` names a merged base (read that item's record`
   - `.claude/skills/land-pr/SKILL.md` — `First, when the item's `stacked_on` names a merged base (read both records`
 
@@ -1592,7 +1593,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   and two copies had already been kept by hand.
 - **Cost**: `report-progress` no longer works without `orchestrate-work`
   beside it.
-- **Enforced at**: `.claude/skills/report-progress/scripts/render_progress.py` — `from item_status import is_closed_for_this_run, is_deferred, is_settled`
+- **Enforced at**: `.claude/skills/report-progress/scripts/render_progress.py` — `from item_status import (`
 - **Pinned by**: `.claude/skills/report-progress/tests/test_render_progress.py::test_the_report_and_the_dispatch_agree_on_what_is_closed`
 
 ### D9: List the preparation steps by name
@@ -1617,7 +1618,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   without a message.
 - **Cost**: a draft ID also matches until the item takes its tracker key, so
   the documents have to forbid it.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if str(item.get("work_item")) == key_or_work_item`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `if str(item.get("work_item")) == key_or_work_item`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependency_named_by_its_work_item_holds_its_dependant`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_base_named_by_its_work_item_releases_the_item_stacked_on_it`
@@ -1673,7 +1674,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the work item assumes it, and leaving it out needs another route to
   the default branch, which is a separate item.
 - **Cost**: parallel items conflict on the sync record's file.
-- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `and the tracker's sync record.`
+- **Enforced at**: `.claude/skills/advance-work-item/reference/steps.md` — `promotion: the move of the file, the references it rewrote and the tracker's`
 
 ### D15: Let the draft sync mark a waiting item blocked
 
@@ -1708,12 +1709,12 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a refused item goes back for one more step before it lands.
 - **Enforced at**:
   - `.claude/skills/land-pr/SKILL.md` — `has none. If the ID starts `draft-`, raise no pull request. Return`
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `When `L1` refuses an item because it still has a draft ID, set the item's `next``
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `**Sending a draft back to `W1.1`** is needed when `L1` refuses an item because`
 
 ### D18: Give the step brief a line for the step that follows
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D55
 - **Alternatives**: change the item's `steps` for the one repeated sync
 - **Why**: a sync repeated after `L1` refused the item goes on at `W12`, which
   the step plan cannot say.
@@ -1736,7 +1737,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/reference/briefs.md` — `Putting a decision to the user: never use a discrete-option prompt tool. Give`
   - `.claude/skills/advance-work-item/templates/questions.md` — `{Write for a user who runs several items at once and has not looked at this one`
 - **Pinned by**:
-  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_statement_of_the_decision_protocol_names_each_part`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_statement_of_the_decision_protocol_defines_each_part`
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_only_a_definition_or_a_record_of_a_decision_lists_trade_offs`
 
 ### D20: Let the step that ends at a checkpoint pause its item
@@ -1764,8 +1765,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a landing stage must judge whether it changed something the user
   has not seen.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/SKILL.md` — ``items/<key>/approved` is missing: set the item `paused` and ask for the`
-  - `.claude/skills/land-pr/SKILL.md` — `1. In `update` and `repair`, unset `items/{item}/approved` when you changed the`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `1. **On `approval <key>`**, set the item `paused` and ask for the approval by`
+  - `.claude/skills/land-pr/SKILL.md` — `push a change it left. A rebase that needed no such change, or a new`
 
 ### D22: Have a subagent gather a target summary the coordinator lacks
 
@@ -1777,7 +1778,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more short subagent for some of the coordinator's decisions.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/briefs.md` — `## Preparing a decision`
-  - `.claude/skills/orchestrate-work/SKILL.md` — `otherwise dispatch "Preparing a decision" (`briefs.md`) and relay its file.`
+  - `.claude/skills/orchestrate-work/SKILL.md` — `hold every part the protocol asks for; otherwise dispatch "Preparing a decision"`
 
 ### D23: Let every landing stage ask for a missing approval
 
@@ -1789,7 +1790,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   seen, so its question needs no second subagent.
 - **Cost**: the brief of an `update` or a `repair` has to carry the checkpoint
   and the PR review choice too, as it already does.
-- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `calls for a checkpoint or the brief says PR review was chosen. `prepare`,`
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — ``prepare`, `update` and `repair` each end with this, and write `next` and`
 
 ### D24: Return an item to its step when a go-ahead brings changes
 
@@ -1799,7 +1800,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the step has already set `next` to the one that follows, so a
   request for changes would otherwise start that step without them.
 - **Cost**: the coordinator writes `next`, which a step otherwise sets itself.
-- **Enforced at**: `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `sets `next` back to the step and treats the answer as one to a `needs-user``
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `asks for changes, it writes them to the answers file, sets `next` back to the`
 
 ### D25: Ask for how much a problem matters and how far each option reaches
 
@@ -1905,7 +1906,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   running step has returned.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Hold the items: `run_state.py set <run dir> items/<key>/on_hold <reason>`.`
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `8. Unset the deferred item's `on_hold`. An interruption before this repeats the`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `8. Unset the deferred item's `on_hold`, unless its reason is `take-back`: then`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_deferral_names_the_command_that_records_it`
 
 ### D33: Give a merged item that cannot be cleaned up no next step
@@ -1961,7 +1962,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   message.
 - **Cost**: every resume, after a compaction too, reads all the records once.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `the "Open obligations" (below), before you resume an agent, restart a watch or`
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `2. Settle what only the journal holds ("Open obligations", below).`
   - `.claude/skills/orchestrate-work/SKILL.md` — `settled or deferred by the user, and no obligation is open ("Open obligations",`
 
 ### D38: Hold the stacked items before the item they are stacked on
@@ -2025,7 +2026,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D43: Let only the landing of an item's own file hold its deferral up
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D50
 - **Supersedes**: D31
 - **Alternatives**:
   - let no wait and no watch hold a deferral up, as before
@@ -2052,7 +2053,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   not come along, so a later sync may first report such an item as changed on
   both sides.
 - **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `5. Land the item's file on the default branch (below), and go on only when it is`
-- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferred_item_lands_its_file_before_it_is_recorded_as_deferred`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferral_writes_in_the_order_that_survives_an_interruption`
 
 ### D45: Hold the deferral's pull request in a field of its own
 
@@ -2065,7 +2066,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a second brief that raises and repairs a pull request, and a field
   that the progress report does not show.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/briefs.md` — `5. Record the number with run_state.py set <run dir> items/<key>/deferral_pr`
+  - `.claude/skills/orchestrate-work/reference/briefs.md` — `5. Record the number with <run_state.py> set <run dir> items/<key>/deferral_pr`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `watch's last line. Never use `/land-pr update` or `repair` here: both set the`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferred_items_file_is_landed_under_a_field_of_its_own`
@@ -2083,7 +2084,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   branch that the work is delivered.
 - **Cost**: the item's own branch then holds a later version of the file, which
   meets the landed one when the item is taken back.
-- **Enforced at**: `.claude/skills/orchestrate-work/reference/briefs.md` — `next step is W11 or later, take the file as it was before W11 changed it,`
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/briefs.md` — `next step is W11 or later, update and repair included, take the file as it`
 
 ### D47: Finish a deferral under way before the item is taken back
 
@@ -2094,4 +2095,221 @@ append-only; a changed decision is a new entry that supersedes the old.
   their mind meanwhile. A pull request left without the hold would be forgotten
   after a compaction, and the file does no harm on the default branch.
 - **Cost**: the item waits for that merge before it continues.
-- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `("Letting an item continue"). If the deferral is still under way, finish it`
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/scheduling.md` — `3. Finish the deferral: go on at its step 4. What the user decided about the`
+
+### D48: Name a landing stage in `next`, and withdraw the approval before a change
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: fix this finding first:
+  after any interruption, no code that the user has not approved may merge.
+- **Alternatives**: a field of its own for a stage in progress; unset the
+  approval when the stage ends, as before
+- **Why**: with `next` left at `L7`, a restart took an interrupted repair for a
+  watch, and could merge it under an approval given for earlier code. `next`
+  already says what a running item does, so no new field is needed.
+- **Cost**: `next` can hold a value that is not a step of the pipeline, and the
+  user is asked again when a change planned after the approval turns out not to
+  be needed.
+- **Enforced at**:
+  - `.claude/skills/land-pr/SKILL.md` — ``items/{item}/approved` before you change the item's own code or documents, not`
+  - `.claude/skills/orchestrate-work/reference/glossary.md` — ``update` or `repair`, which brings a raised pull request back to `L7`. While`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_recovery.py::test_an_interrupted_landing_stage_gets_an_agent_and_no_watch`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_repair_withdraws_the_approval_before_it_changes_anything`
+
+### D49: Let the tick ask for a missing approval
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: where a rule can live in
+  `run_state.py` with a test, prefer the script to prose that an agent must
+  follow.
+- **Alternatives**: leave the check to the coordinator before each watch
+- **Why**: every way back to the watch goes through the tick, so one tested
+  check covers them all. A run with no recorded level counts as one that needs
+  the approval.
+- **Cost**: one more line of the tick, and the tick reads the involvement level.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `def _awaits_approval(`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_unapproved_pull_request_is_put_to_the_user_before_its_watch`
+
+### D50: Let only a question about the deferral itself hold it up
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Supersedes**: D43
+- **2026-12-30 07:58 UTC, the coordinator decided**: narrow the list of what
+  holds a deferral up, with an entry that supersedes D43.
+- **Alternatives**: let any open question of a held item hold it up, as before
+- **Why**: a held item's own question is acted on when the hold ends, so waiting
+  for it could stop the deferral for good. A question of the coordinator's own
+  about the deferral, or of a step the deferral needs, still holds it up, as do
+  the watch and the waits D43 names.
+- **Cost**: the coordinator has to tell a question about the deferral from any
+  other.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `a question about the deferral is open on it: an `open_decision` about the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_only_a_question_about_the_deferral_holds_it_up`
+
+### D51: Keep a take-back on the record as a reason for the hold
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Alternatives**: a field of its own; the journal entry alone, as before
+- **Why**: a deferral can wait hours for a merge, and a take-back that only the
+  journal held was lost in that time. The hold is already printed at every tick
+  and ends last.
+- **Cost**: a third reason for a hold, and a deferred item that is on hold still
+  counts as open.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `2. Set the item's `on_hold` to `take-back`. The tick prints it as a `held` line,`
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `- For an item taken back there and here still `deferred`, or on hold for`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_take_back_is_on_the_record_until_the_item_has_its_status_back`
+  - `.claude/skills/report-progress/tests/test_render_progress.py::test_a_closed_item_on_hold_keeps_the_run_open`
+
+### D52: Give the coordinator's own question a field of its own
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: the coordinator's own
+  question gets its own place on the record, so that a step cannot overwrite it.
+- **Alternatives**: share `needs_user` with the step, as before
+- **Why**: a step that returned with a question overwrote the coordinator's, and
+  an answer to one hid the other.
+- **Cost**: two places can hold an open question about one item. The report
+  shows both.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/glossary.md` — `- **Open decision** — a question of the coordinator's own that waits for the`
+  - `.claude/skills/orchestrate-work/SKILL.md` — ``open_decision` (glossary) before you ask it. Write it yourself only when you`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_recovery.py::test_the_coordinators_own_question_is_asked_whatever_the_item_does`
+  - `.claude/skills/report-progress/tests/test_render_progress.py::test_both_questions_about_an_item_are_shown`
+
+### D53: Put the records right by script after an interruption
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Alternatives**: keep the restart rules as a list that the coordinator
+  follows
+- **Why**: the rules depend only on the record, and several findings came from a
+  status that no rule covered. A script covers every status, and its tests show
+  it.
+- **Cost**: a new `run_state.py recover` command, which "What We're NOT Doing"
+  had left out, and a module to go with it. What needs judgement is still prose.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/recovery.py` — `def recovery_of(`
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>``
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_recovery.py::test_an_interrupted_watch_goes_back_through_the_approval`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_recovery_rules_name_each_line_a_recovery_prints`
+
+### D54: Change what belongs together in one write
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Alternatives**: order the writes and repeat them after an interruption
+- **Why**: a go-ahead cut in two left an item with neither a question nor a way
+  on, and a step cut between its next step and its status skipped a checkpoint.
+- **Cost**: a new `run_state.py continue` command, and `set` and `unset` that
+  take several paths.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `def continue_item(`
+  - `.claude/skills/advance-work-item/SKILL.md` — `2. Update the item with `{run-state} set`, `next` and `status` last and in one`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_answered_item_continues_in_one_write`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_several_values_are_set_in_one_write`
+
+### D55: Keep the step that follows a repeated draft sync on the record
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Supersedes**: D18
+- **Alternatives**: name it in the brief only, as before
+- **Why**: the brief is written when the step is dispatched, which a full budget
+  or a compaction can delay, and nothing else said where the item goes on.
+- **Cost**: one more optional field, `after_sync`.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `item's `after_sync` to its `next` (`W12` after `L1`), then its `next` to`
+  - `.claude/skills/advance-work-item/reference/steps.md` — `4. When the record has an `after_sync`, set `next` to that step in place of the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record`
+
+### D56: Ask again for a go-ahead that a deferral cut short
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Alternatives**: record the status the item had before its deferral
+- **Why**: the open question stays on the record, and whether a checkpoint is
+  due follows from the level and the next step, so nothing more has to be kept.
+- **Cost**: the user can be asked for a go-ahead that they gave just before the
+  deferral.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `- the user's go-ahead is due before its `next`: `paused`. It is due before`
+
+### D57: Decide about agreed split-off items together with their parent
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: agreed split-off items
+  without a record are put to the user in the same decision as the parent's
+  deferral.
+- **Alternatives**: ask about each once the split has recorded it
+- **Why**: an item the user agreed to has no record while the split still runs,
+  so a deferral of the parent would strand it. The third criterion of the item
+  asks that only the user defers an added item, which this keeps.
+- **Cost**: the decision about the parent is longer.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `it that the user has agreed to and that have no record yet. The user defers`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_documents_and_the_scripts_agree_on_the_steps_a_deferral_needs`
+
+### D58: Bring an open run up to date with one instruction at its resume
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: a run opened before the
+  change needs one stated instruction at `resume`, not new code.
+- **Alternatives**: read a missing `work_item` in the scripts and the briefs
+- **Why**: no such run exists in this repository, so code for it would never
+  run.
+- **Cost**: a run opened before the change has to be resumed once before it
+  ticks.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `1. **In a run opened under an earlier version of these skills**, once: set`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_older_run_records_the_work_item_of_each_existing_item`
+
+### D59: Never take an approval from an earlier record
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **Alternatives**: look for it in the journal, as for any other answer
+- **Why**: after a repair the journal still holds the approval of the version
+  before it, and an unstacked branch is not the one the user approved.
+- **Cost**: an interruption between the user's approval and its record means
+  that they are asked twice.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `file. Never take the approval of a pull request from an earlier record:`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `so an approval given before it does not count: ask for it again.`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_recovery_never_takes_an_approval_from_an_earlier_record`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_approval_given_during_an_unstacking_is_asked_for_again`
+
+### D60: Leave a merge that was already requested to the host
+
+- **Decided in**: the response to the review of PR #380
+- **Status**: active
+- **2026-12-30 07:58 UTC, the coordinator decided**: this finding gets a reply
+  only.
+- **Alternatives**: wait, after the watch is stopped, until the pull request has
+  left the merge queue
+- **Why**: this repository has no merge queue, so a requested merge either
+  happens at once or is refused.
+- **Cost**: a repository with a merge queue needs this rule before it uses the
+  skills.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `- Stop the watch of a held item's own pull request, if one runs: it could`
