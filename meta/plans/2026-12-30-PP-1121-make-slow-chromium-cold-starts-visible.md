@@ -21,10 +21,18 @@ schema_version: 1
 
 ## Overview
 
-Two small changes to the design-automation integration lane (PP-1121). The
+Three small changes to the design-automation integration lane (PP-1121). The
 daemon supervisor turns on Playwright's browser launch log, so a failed cold
-start shows how far the launch got. The lane raises a CI warning, which fails
+start shows how far the launch got. It also lists the browser's processes with
+their state and CPU time, so that a slow launch can be told from a stuck one.
+The lane raises a CI warning, which fails
 nothing, when the median cold start of a run is above 10 000 ms.
+
+**Decision, 2026-12-30 (coordinator).** A failed cold start also shows the
+browser's CPU time: the user wanted a slow launch told from a stuck one, and
+the launch log alone cannot do it. A probe on the same day found that CPU time
+cannot either, unless the process state stands beside it, so Phase 2 shows
+both.
 
 `PLAYWRIGHT` stands for `skills/design/inventory-design/scripts/playwright`.
 
@@ -38,6 +46,13 @@ nothing, when the median cold start of a run is above 10 000 ms.
 - Playwright writes its launch log to stderr when `DEBUG` names `pw:browser`.
   Nothing sets `DEBUG` today.
 - `browser-warm-up.js` uses the same supervisor, so it gets the log too.
+- `processTable` (`:89`) already runs `ps`, and `descendantsOf` (`:103`) finds
+  a daemon's descendants in it, so that a wedged daemon is killed with its
+  browser. The daemon starts no process but its browser.
+- `#diagnose` also runs when nobody will read it. Once a supervision settles,
+  it destroys the open requests, and each comes back through `#send`'s
+  `catch` to be diagnosed. That happens after a passed deadline, and in a
+  passing test whose body leaves a command pending.
 - `describeColdStart` (`PLAYWRIGHT/request-phase-diagnosis.js:57`) renders
   `cold start <n>ms (…)`, and `daemonTest` prints it as the TAP line
   `# cold start <n>ms (…)`. Nothing reads those lines.
@@ -53,10 +68,10 @@ nothing, when the median cold start of a run is above 10 000 ms.
 ## Desired End State
 
 - A failure during a cold start prints the `pw:browser` lines, with their
-  times, under `daemon stderr:`.
+  times, under `daemon stderr:`, and above it the browser's processes.
 - An unfiltered lane run whose median cold start is above 10 000 ms leaves one
   warning in the annotations file, and its result is unchanged.
-- `tasks/README.md` says how to read both.
+- `tasks/README.md` says how to read all three.
 
 ### Key Discoveries
 
@@ -80,19 +95,42 @@ macOS:
   itself when the daemon dies, because file descriptor 3 is Playwright's pipe
   to it.
 
+The browser's processes, probed the same day with Playwright 1.59.1 on macOS and
+in an x86-64 Linux container (the work item has the figures):
+
+- CPU time alone cannot tell slow from stuck. A real Chromium that could not
+  hear Playwright showed as much CPU time as a healthy start, and one starved
+  of CPU showed no more. The state can: the starved one had a process ready to
+  run in every reading, and the stuck one slept once it had settled.
+- One reading is enough. The slowest starved launch gained 0.06 s of CPU time
+  in 19 s, so a second reading a moment later might show no growth either, and
+  waiting for it would delay the failure.
+- `ps -A -o pid=,ppid=,pgid=,state=,time=,ucomm=` works on both systems. Linux
+  rounds `time` down to whole seconds, so the evidence prints it as `ps` gives
+  it, not a sum that would look exact.
+- One `ps` took 20 to 260 ms on a machine under heavy load.
+- A prototype of Phases 1 and 2's supervisor changes passed its new tests and
+  the existing supervisor and warm-up suites on macOS, and an earlier form of
+  the new tests on Linux.
+
 ## What We're NOT Doing
 
 - Changing `run.js`, any non-test module in `lib/`, `PROTOCOL.md`, the
   launcher or a workflow.
 - Changing the cold-start bound, a timeout or what fails the lane.
-- Reporting the browser's CPU time. That question is with the user; a yes
-  adds a phase after an amendment to the item.
+- Taking two readings of the CPU time, reading `/proc` for finer figures on
+  Linux, or judging "slow" or "stuck" in code. The evidence shows what was
+  read, and the README says how to read it.
+- Reading the processes for a failure outside the cold start.
 - Filtering the log out of failures that come after the cold start.
 - A changelog entry: nothing the plugin's users run changes.
 
 ## Implementation Approach
 
-Two phases, each mergeable alone. Each starts from a failing test. No test
+Three phases, each mergeable alone. Phase 2 follows Phase 1 because it changes
+the same file, test and README paragraph, and its reading matters most when
+the log ends in silence. Phase 3 touches neither. Each starts from a failing
+test. No test
 asserts how fast something happens; a wait ends on an event or on the test's
 own timeout.
 
@@ -226,7 +264,169 @@ pages print to their console.
 
 ---
 
-## Phase 2: Warn when the median cold start is far above normal
+## Phase 2: Show the browser's processes in the failure evidence
+
+A failure in a cold start gains these lines, above `daemon stderr:`. They come
+from the prototype on Linux:
+
+```
+browser processes (pid, state, CPU time, name):
+  59 S 00:00:00 MainThread
+  66 S 00:00:01 MainThread
+```
+
+### Changes Required
+
+#### 1. The process table (red, then green)
+
+**File**: `PLAYWRIGHT/lib/process-table.test.js` (new)
+**Changes**: three cases:
+
+- this test's own process is in the table, with its parent, a state, a CPU
+  time of the form `ps` uses on either system, and a name;
+- a reading that outlasts its limit is given up: with a `ps` of
+  `exec sleep 600` and a limit of 200 ms, it throws `ETIMEDOUT`;
+- descendants include children of children, and nothing else.
+
+**File**: `PLAYWRIGHT/process-table.js` (new)
+**Changes**: `processTable` and `descendantsOf` move here from
+`supervised-daemon.js`. The reading gains three columns and a limit, and it
+throws when it fails.
+
+```js
+const COLUMNS = ['pid=', 'ppid=', 'pgid=', 'state=', 'time=', 'ucomm='].join(',');
+
+function processOn(line) {
+  const [pid, ppid, pgid, state, cpuTime, ...name] = line.trim().split(/\s+/);
+  return { pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), state, cpuTime, name: name.join(' ') };
+}
+
+export function readProcessTable({ ps = 'ps', timeoutMs } = {}) {
+  return execFileSync(ps, ['-A', '-o', COLUMNS], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: timeoutMs,
+    killSignal: 'SIGKILL',
+  })
+    .trim()
+    .split('\n')
+    .map(processOn);
+}
+```
+
+#### 2. The fake Playwright
+
+**File**: `PLAYWRIGHT/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs`
+**Changes**: the fake browser's helper uses `FAKE_PLAYWRIGHT_HELPER_CPU_MS` of
+CPU time by its own `process.cpuUsage()`, then idles. The default is 0, so
+today's tests are unaffected.
+
+#### 3. Supervisor tests (red)
+
+**File**: `PLAYWRIGHT/lib/supervised-daemon-browser-processes.test.js` (new)
+**Changes**: seven cases against the fake Playwright. Those that count
+readings pass a `readProcesses` option that records its argument and returns
+an empty table.
+
+| Case | Asserts |
+|---|---|
+| The browser waits, its helper used 1500 ms of CPU time, and page setup never finishes; the bound is 12 s | both are listed by pid, each with a state; the helper shows at least 1 s, the browser less |
+| A launch that never returns and starts no process | `browser processes: none` |
+| `readProcesses` throws | `browser processes: could not be read (<why>)`; the class, the phase and the time of the failure are those it has today |
+| A cold start that finishes | no reading |
+| A command that fails after its cold start | no reading, and no such line |
+| A body that ends with a cold start still running | no reading, once the abandoned command has been rejected |
+| A cold start that fails | after its daemon has exited, exactly one reading, with a limit of 500 ms |
+
+The first case is safe on a busy runner: the helper has about 11 s in which to
+get 1 s of CPU time.
+
+**File**: `PLAYWRIGHT/daemon-runtime.test.js`
+**Changes**: in Phase 1's test, before it kills the daemon, take the pid from
+`<launched> pid=<n>` and assert that it is among
+`descendantsOf(daemon.pid, readProcessTable())`. This holds the real
+Playwright to starting its browser as the daemon's child.
+
+#### 4. The supervisor (green)
+
+**File**: `PLAYWRIGHT/supervised-daemon.js`
+**Changes**: `#diagnose` reads the processes of a daemon that is failing in
+its cold start, unless the supervision has already ended.
+
+```js
+browserProcesses: phase === PHASES.COLD_START && !this.#closure ? this.#browserProcessesOf(daemon) : null,
+```
+
+```js
+#browserProcessesOf(daemon) {
+  try {
+    const table = this.#options.readProcesses({ timeoutMs: BROWSER_PROCESSES_READING_MS });
+    return { processes: descendantsOf(daemon.pid, table) };
+  } catch (error) {
+    return { unreadable: error.message };
+  }
+}
+```
+
+`readProcesses` is a new option that defaults to `readProcessTable`, and
+`BROWSER_PROCESSES_READING_MS` is 500. `renderFailure` prints the result:
+
+```js
+function describeBrowserProcesses({ unreadable, processes }) {
+  if (unreadable) return [`browser processes: could not be read (${unreadable})`];
+  if (processes.length === 0) return ['browser processes: none'];
+  return [
+    'browser processes (pid, state, CPU time, name):',
+    ...processes.map(({ pid, state, cpuTime, name }) => `  ${pid} ${state} ${cpuTime} ${name}`),
+  ];
+}
+```
+
+The failure is decided before the reading, so the reading cannot change its
+kind. The limit keeps the report inside the 1 s between a test's daemon
+deadline and its `node --test` timeout. `#killWithItsBrowser` keeps its own
+reading, with no limit, and treats one that fails as an empty table, as today.
+
+#### 5. The lane's floors
+
+**File**: `tasks/test/unit.py`
+**Changes**: raise `_EXPECTED_DESIGN_AUTOMATION_SUITES` from 23 to 25 and
+`_EXPECTED_DESIGN_AUTOMATION_CASES` from 261 to 271.
+
+#### 6. Documentation
+
+**File**: `tasks/README.md`, "The design-automation runtime lane"
+**Changes**: after Phase 1's reading of the launch log, replace "this may be
+slow or stuck" with how the browser's processes settle it:
+
+- a process that is running or ready to run (`R`), or waiting for a disk (`D`
+  on Linux, `U` on macOS): slow; the browser would go on if it could;
+- all asleep (`S`): most likely stuck;
+- CPU time far above a healthy start, which takes about 0.2 s on macOS: the
+  browser is working or spinning. Little CPU time says nothing by itself;
+- `none`: there was no browser process, or the daemon itself had gone.
+
+Say also that it is one instant, that Linux shows the state of a process's
+main thread and whole seconds only, and that a reading is given up after
+500 ms.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] Before steps 1 and 4 turn green, the new tests fail for want of the
+      module and of the evidence
+- [ ] `mise run test:unit:design-automation` passes, on macOS here and on
+      Linux in the pull request's CI
+- [ ] `mise run test:integration:design-automation` passes, and its output
+      holds no `browser processes` line
+- [ ] `mise run check` exits 0
+- [ ] `jj diff --stat` for the phase lists no `run.js` and no non-test module
+      directly in `lib/`
+
+---
+
+## Phase 3: Warn when the median cold start is far above normal
 
 ### Changes Required
 
@@ -327,6 +527,11 @@ the threshold.
 
 ## Testing Strategy
 
+The new supervisor tests run a real `ps` over real processes on both systems,
+in the macOS and Linux unit jobs. They fix what is printed, when it is read
+and how often. What a reading means rests on the probe, not on a test: no test
+can make a runner slow on demand.
+
 The fake Playwright proves that every kind of supervised failure can carry the
 log. The one test against the real playwright-core proves that `DEBUG` still
 produces it, so a Playwright update that changes the log fails there. The
@@ -337,6 +542,9 @@ No phase needs a slow runner to show the annotation. The unit tests cover the
 file the job prints, and the job's last step already prints it.
 
 ## Performance Considerations
+
+A passing test runs no `ps`. A failed cold start runs one, for at most 500 ms.
+The new supervisor suite takes about 13 s, beside suites as long.
 
 The runtime test adds one daemon and no real browser, about a second. The
 warm-up unit case takes about 3 s longer, in a suite whose cases run side by
