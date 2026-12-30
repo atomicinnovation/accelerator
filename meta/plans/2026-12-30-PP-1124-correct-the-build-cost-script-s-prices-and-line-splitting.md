@@ -5,14 +5,14 @@ title: "Build Cost Script Prices and Line Splitting Implementation Plan"
 date: "2026-12-30T08:05:50+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1124"
 parent: "work-item:PP-1124"
 reviewer: "Toby Clemson"
 tags: ["explore-pr", "skills", "build-cost"]
 revision: "e97d0e5ab79c977fc3b6fd443d70a3f5a6d2ec7c"
 repository: "accelerator"
-last_updated: "2026-12-30T08:54:55+00:00"
+last_updated: "2026-12-30T09:08:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
