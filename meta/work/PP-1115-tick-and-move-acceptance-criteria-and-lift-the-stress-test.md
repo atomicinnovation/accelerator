@@ -81,8 +81,8 @@ is never a heading or a criterion.
   ticking every criterion and setting `status` to `done`: one preview, one
   confirmation.
 - The skill reads the item and leaves no-ops out of the preview. When nothing is
-  left, it says that no change is needed, and shows no preview and calls no
-  command.
+  left, it says that no change is needed, and shows no preview and runs no
+  command that writes.
 - The preview shows each affected criterion's text with its box before and
   after, and for a move names both items. Nothing is written before the user
   confirms.
@@ -99,23 +99,29 @@ is never a heading or a criterion.
     next heading stays. When a criterion removed from the source stood between
     two blank lines, one of them is deleted from the source; no blank line is
     carried to the follow-up. A source left with no criteria keeps the section's
-    heading;
+    heading. A follow-up that does not end in a newline gets one before the moved
+    lines;
   - several criteria moved in one request arrive in the order they had in the
     source, whatever order the request names them in;
   - `last_updated` and `last_updated_by` do not change, as they do not for the
     field changes of `accelerator work update` today;
   - the operations of one request on one item, field changes included, are
-    applied together or not at all, and a move changes both items or neither.
+    applied together or not at all, and a move changes both items or neither. A
+    process stopped between the two writes of a move is the one exception: it
+    leaves the criterion in both items, never in neither.
 - The skill passes the command the text and box it previewed for each criterion.
   At the write, the criterion with that text is the one changed, whatever its
   number is by then; where several have the text, it is the one still at the
   previewed number. When none qualifies, or its box differs, the criterion has
   changed since the preview. Any other change to the file does not count.
 - The command refuses, writes nothing and names the cause when: no criterion has
-  the number or the text; the text matches more than one; the criterion to tick
+  the number or the text; the part of a text
+  that names a criterion matches more than one; the criterion to tick
   or untick has no box; the item has no Acceptance Criteria section; the
   criterion has changed since the preview; one request both moves a criterion
-  and ticks or unticks it, even when the tick would be a no-op; the follow-up is
+  and ticks or unticks it, even when the tick would be a no-op; one request both
+  ticks and unticks a criterion; two moved criteria have the same text; the
+  criteria would not read back as expected after the change; the follow-up is
   the source itself, does not exist, has no Acceptance Criteria section, or
   already holds a criterion with the same text, whatever its box.
 - The follow-up must already exist, as a tracker-keyed item or a draft. Creating
@@ -129,8 +135,10 @@ is never a heading or a criterion.
   fields with their body labels.
 - Frontmatter fields are changed through `accelerator work update`, under the
   field rules `/update-work-item` has: `id` cannot be changed, `date` is changed
-  only after a warning, `parent` is canonicalised, and the matching body label
-  and H1 follow. The skill's `allowed-tools` permit the command.
+  only after a warning, `parent` is written as `work-item:` followed by the
+  canonical ID, and the matching body label and H1 follow. `/update-work-item`
+  writes `parent` in that form too, which corrects its rule of today. The
+  skill's `allowed-tools` permit the command.
 - The limits that name permitted sections and forbidden fields are removed, as
   is the statement that field changes are `/update-work-item`'s concern.
 - These safeguards stay: nothing is written without the final confirmation; only
@@ -202,7 +210,8 @@ the named tests.
   moved to a follow-up that has criteria of its own, then the source no longer
   holds it, it stands on the line after the follow-up's last criterion with its
   lines unchanged, and the rest of both files is byte for byte as it was, except
-  that the source loses one of two blank lines that stood around the criterion;
+  that the source loses one of two blank lines that stood around the criterion,
+  and that a follow-up without a final newline gets one before the moved lines;
   and the same holds when the follow-up is a draft in `drafts/` and when the
   criterion has no box.
 - [ ] Given a follow-up whose section holds only its heading, when a criterion
@@ -335,23 +344,23 @@ item" includes the frontmatter fields, `status` among them, but never `id`.
 - `accelerator work update` (`cli/work-cli/src/update.rs`, rules in
   `cli/work/src/update.rs`) validates its keys first, edits the frontmatter tree
   and carries the body through unchanged, in one atomic write under a per-file
-  lock. A move needs two files under lock. Whether criterion operations are
-  flags of `work update` or a command of their own is for the plan.
+  lock. A move needs two files under lock. Criterion operations are
+  an option of `work update`, so that they combine with field changes in one call.
 - `cli/work-cli/tests/cli_update.rs` and `cli_surface.rs` hold the command's
   behaviour and its help surface.
 - Stress-test evals 12 (`optional-targeted-edit`), 13 (`no-redesign-guard`) and
   15 (`edit-targets-only-owned-sections`) touch the limits. 13 guards behaviour
   that stays; 12 and 15 need their reason changed from the skill's limits to
   what the user agreed.
-- In this repository's `meta/work/`, 41 items have criteria with nested lists, 8
-  have subheadings in the section, and 5 have a section without any box.
+- In this repository's `meta/work/`, 37 items have criteria with a nested list or
+  code block, 8 have subheadings in the section, and 5 have a section without any
+  box.
 
-Decisions and corrections of 2026-12-30, after the research. Where they differ
-from the Requirements, they apply:
+Decisions and details of 2026-12-30, after the research. The Requirements agree
+with them:
 
 - **Listing (coordinator's decision: yes).** `accelerator work` gains a read-only
-  listing of an item's criteria, which the skill uses for its preview. "Calls no
-  command", for a request that changes nothing, means no command that writes.
+  listing of an item's criteria, which the skill uses for its preview.
 - **`parent` (coordinator's decision: yes).** `/update-work-item` writes the bare
   canonical ID today, and the frontmatter check refuses it
   (`BAD-LINKAGE-SHAPE`). This item corrects its rule, and both skills write
@@ -365,7 +374,6 @@ from the Requirements, they apply:
 - **A process stopped between the two writes of a move** leaves the criterion in
   both items, never in neither: the follow-up is written first
   (`cli/work-adapters/src/retirement.rs:425` is the model for the undo).
-- **Count.** 37 items have criteria with a nested list or code block, not 41.
 - **Where the code goes.** The rules in `cli/work/`, reading Markdown in
   `cli/work-adapters/` through `document::markdown::events`
   (`cli/document/src/markdown.rs:59`), and the options in

@@ -12,9 +12,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 3
+review_pass: 4
 tags: []
-last_updated: "2026-12-30T06:35:07+00:00"
+last_updated: "2026-12-30T06:56:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -497,3 +497,30 @@ move with a tick is refused even when the tick is a no-op, the empty-section
 layout is spelt out, and the notes for PP-1088 and PP-1109 are completed. Kept as
 they are: one item for both halves, the benchmark guards, and one recorded run
 per eval.
+
+## Re-Review (Pass 4) — 2026-12-30
+
+**Verdict:** COMMENT
+
+A delta pass with the clarity lens only, after the decisions on the listing and
+on `parent`. Two Requirements sentences still said the opposite of the criteria:
+that the skill "calls no command" when nothing changes, and that "`parent` is
+canonicalised". Both are corrected. The refusals that only the Technical Notes
+and the criteria named are now in the Requirements too, and the count of items
+with nested lists is corrected in place.
+
+### Previously Identified Issues
+
+- 🟡 **Clarity**: Outcome is unclear when a criterion's number shifts after the preview — Resolved
+
+### New Issues Introduced
+
+- 🔵 **Clarity** (minor, Technical Notes): Interrupted move contradicts "both items or neither" — Resolved: the requirement names the exception
+- 🔵 **Clarity** (minor, Technical Notes): Command shape is both left open and decided — Resolved: an option of `work update`
+- 🔵 **Clarity** (minor, Requirements): Duplicate texts are both resolved by number and refused — Resolved: the refusal is about the part of a text that names a criterion
+- 🔵 **Clarity** (minor, Technical Notes): Added newline is not covered by the byte-for-byte criterion — Resolved: the requirement and the criterion name it
+- 🔵 **Clarity** (suggestion, Technical Notes): Note explains a phrase the item no longer contains — Resolved: removed
+
+### Assessment
+
+The Requirements, the criteria and the notes now agree. The item stays ready.
