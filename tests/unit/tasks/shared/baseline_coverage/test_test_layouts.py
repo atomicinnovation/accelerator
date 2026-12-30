@@ -531,6 +531,30 @@ def test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests():
     )
 
 
+def test_each_commits_tests_are_looked_up_in_its_own_parent_tree():
+    later_still = "f" * 40
+    root = "cli/launcher/src/lib.rs"
+    module = "cli/launcher/src/foo.rs"
+    history = FakeHistory(
+        parents={LATER: (), later_still: (LATER,)},
+        trees={
+            LATER: FakeTree({**WORKSPACE, root: SOURCE_NAMING_T}),
+            later_still: FakeTree(
+                {**WORKSPACE, root: "mod foo;", module: SOURCE_NAMING_T}
+            ),
+        },
+    )
+    layouts = repository_test_layouts(history)
+    test = reference(f"{NEXTEST_LANE}|ubuntu|accelerator%20foo::t")
+
+    assert [
+        layouts.lookup(test, commit) for commit in (LATER, later_still)
+    ] == [
+        TestFile(root),
+        TestFile(module),
+    ]
+
+
 @pytest.mark.parametrize("lane", LANES_WITH_NO_KNOWN_LAYOUT)
 def test_a_lane_with_no_known_layout_has_an_unknown_test_layout(lane):
     assert _lookup(lane, "a::b > c") == LaneWithoutLayout(lane)
