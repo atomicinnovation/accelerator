@@ -192,8 +192,10 @@ Out of scope:
       cannot be shortened without taking that margin's allowance; each
       controllable entry lists the margins guarding the phases before
       the one it hangs or delays, in `request-phase-diagnosis.js`'s
-      phase order; and every real-timing and margin-bound case keeps
-      its deadlines and bounds unchanged.
+      phase order; and no real-timing or margin-bound case has a
+      deadline or bound shortened, while one whose limit left less than
+      the full contention allowance on top of what the case waits for
+      is raised until it does.
 - [x] Given a file whose top-level `describe` blocks were made to run
       together, when its verification notes are read, then they list
       the state its cases touch (temporary directories, pid logs,
@@ -286,6 +288,15 @@ Out of scope:
   the flag": the pull request's own CI runs supply the evidence for the
   concurrency and the burst, and it does not merge if they show
   trouble.
+- 2026-12-30: the user decided to raise the limits of the cases that
+  left less than the full contention allowance, and to add no
+  concurrency cap. The first criterion, which kept every real-timing
+  and margin-bound limit unchanged, now forbids only shortening one. A
+  cap of 4 suites on macOS is the fallback, if another start-up failure
+  appears in the lane or a later change adds another suite that forks
+  daemons.
+- 2026-12-30: the user confirmed that the shared-state criterion also
+  covers `describe` blocks that were moved to files of their own.
 
 ## Dependencies
 
