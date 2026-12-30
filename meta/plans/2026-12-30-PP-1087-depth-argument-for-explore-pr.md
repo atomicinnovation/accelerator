@@ -770,3 +770,22 @@ Phase 1.
 - Form: `skills/design/inventory-design/SKILL.md:9`; refusal in prose: the
   same file, `:76-78`
 - Multi-turn headless sessions: `tasks/README.md`, "eval:ask-and-report"
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Move acting on notes to a reference document to make room
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - raise the skill document's 363-line limit
+  - put the depth argument's rules in a reference document instead
+- **Why**: acting on notes is needed only after a review, whereas a bad depth
+  has to be refused before any other file is opened.
+- **Cost**: acting on notes takes one more file read.
+- **Enforced at**: `.claude/skills/explore-pr/SKILL.md` — `reference/acting-on-notes.md`
+- **Pinned by**: `.claude/skills/explore-pr/tests/test_documents.py::test_acting_on_notes_is_set_out_in_its_own_document`

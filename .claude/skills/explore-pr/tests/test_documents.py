@@ -513,3 +513,13 @@ def test_every_brief_that_runs_a_script_carries_the_working_directory_rule():
         for brief in briefs
         if WORKING_DIRECTORY_RULE not in " ".join(brief.read_text().split())
     ] == []
+
+
+def test_acting_on_notes_is_set_out_in_its_own_document():
+    notes = document("reference/acting-on-notes.md")
+
+    assert "reference/acting-on-notes.md" in section(
+        "SKILL.md", "## Reading notes back"
+    )
+    assert "`notes:general`" in notes
+    assert "scripts/profile_review.js" in notes
