@@ -26,7 +26,8 @@ schema_version: 1
 
 Let `explore-pr` take its depth (quick, standard or deep) as a `--depth`
 argument, so that a coordinator can choose it from the pull request's size and
-risk and the skill does not ask for it.
+risk and the skill does not ask for it. `land-pr`, the first such caller,
+passes its choice that way.
 
 ## Context
 
@@ -34,8 +35,8 @@ A coordinator is a Claude Code session that takes many work items through the
 Accelerator skills, running each step in a fresh subagent, often for days with
 nobody at the keyboard. A skill that stops to ask a question stalls such a run.
 
-`explore-pr` (`.claude/skills/explore-pr/SKILL.md`) builds a review page for a
-pull request. After its reconnaissance it asks one question set covering goal,
+`explore-pr` (`.claude/skills/explore-pr/SKILL.md`) builds a review page, also
+called a review deck, for a pull request. After its reconnaissance it asks one question set covering goal,
 depth, interactive views and delivery, and recommends a depth. It says to
 "skip any question the arguments answer", and it already understands a depth
 given in free text, such as "just a quick page". Its `argument-hint` is only
@@ -44,11 +45,13 @@ for the depth, no guarantee that its words are read as one, and no error when
 they are not.
 
 The first caller now exists. `land-pr`, the orchestration skill that prepares a
-pull request for merge, chooses a depth from the change's size and risk,
-invokes `/explore-pr <n>`, and answers the question set itself: goal, depth,
-views and delivery. Its instructions fix the other three answers and rule out
-prompting the user, so depth is the one answer that varies between pull
-requests.
+pull request for merge, invokes `/explore-pr <n>` in its own subagent, whose
+instructions tell it to answer the question set itself instead of asking the
+user. They fix the rules for goal, views and delivery, and choose the depth
+from the change's size and risk. That works today only because one agent holds
+both skills' instructions and settles the conflict between "ask" and "do not
+ask" for itself. A defined argument settles the depth, the choice that varies
+most between pull requests.
 
 ## Requirements
 
@@ -56,34 +59,39 @@ requests.
   request and the optional focus, and shows it in its `argument-hint`.
 - When `--depth` is given, the skill does not ask the depth question. It uses
   the given depth throughout (passes, chapters, views and commit export), even
-  when its reconnaissance would have recommended another.
+  when its reconnaissance would have recommended another. The one exception is
+  an existing workspace, below.
 - `--depth` wins over a depth implied by free text in the same arguments.
-- A `--depth` with a missing or unknown value stops the skill before it does
-  any work, with a message that lists the valid values.
-- When the pull request already has an `explore-pr` workspace with a recorded
-  depth, that depth stands. If `--depth` names another, the skill says so and
+- The word after `--depth` is always its value. A missing or unknown value stops
+  the skill before it does any work, with a message that lists the valid
+  values.
+- When the pull request already has an `explore-pr` workspace (the directory of
+  data the page is built from) with a recorded depth, that depth stands. If `--depth` names another, the skill says so and
   carries on at the recorded depth.
 - Without `--depth`, behaviour is unchanged, including depth given in free text.
-- `land-pr` passes the depth it chooses as `--depth`, and answers the other
+- `land-pr` passes the depth it chooses as `--depth`. Its existing rule stays and
+  now names the depths: `quick` for a small, mechanical change; `deep` for a
+  large, cross-cutting or risky one; `standard` otherwise. It answers the other
   questions as it does today.
 
 ### Out of scope
 
 - Arguments for goal, views or delivery, and the offer to run `review-pr`
-  first. `land-pr` answers these itself, and PP-1092 proposes one setting for
-  every interactive skill's decisions.
+  first. `land-pr`'s instructions already settle these for its own runs.
 - Rebuilding an existing page at another depth.
 
 ## Acceptance Criteria
 
-"The depth table" is the table of Quick, Standard and Deep in step 3 of
-`explore-pr`'s `SKILL.md`.
+Each criterion assumes a pull request with no `explore-pr` workspace, unless it
+says otherwise. "The depth table" is the table of Quick, Standard and Deep in
+step 3 of `explore-pr`'s `SKILL.md`; steps 4 to 7 define the commit export,
+chapters, passes and custom views. A standard or deep run may be stopped once
+its passes are launched: the finished page is not needed as evidence.
 
-- [ ] Given a pull request with no `explore-pr` workspace, when
-      `/explore-pr <n> --depth <d>` runs for each `<d>` of `quick`, `standard`
-      and `deep`, then the skill does not ask about depth, still asks each
-      other question that applies at that depth and that the arguments leave
-      open, and writes `"depth": "<d>"` to the workspace's `explore.json`.
+- [ ] Given `/explore-pr <n> --depth <d>` for each `<d>` of `quick`, `standard`
+      and `deep`, when the skill runs, then it does not ask about depth, still
+      asks about goal and delivery (and, at `standard` and `deep`, interactive
+      views), and writes `"depth": "<d>"` to the workspace's `explore.json`.
 - [ ] Given `--depth quick`, when the skill runs, then it spawns no subagents,
       plans one to four chapters, and neither exports commits nor builds a
       custom view.
@@ -91,7 +99,7 @@ requests.
       spawns one design pass, two or three reading passes (standard) or three
       to five (deep), and one tests-and-records pass after each reading pass,
       and it keeps to that depth's chapter count (four to seven, or five to
-      nine) and to the views its row in the depth table allows.
+      nine) and to the custom views its row in the depth table allows.
 - [ ] Given a pull request for which the depth table recommends one depth, when
       `--depth` names another, then the run uses the named depth without
       asking for confirmation.
@@ -104,35 +112,47 @@ requests.
       same point and says that the value is missing, with the same list.
 - [ ] Given a workspace whose `explore.json` records one depth, when the skill
       runs with `--depth` naming another, then it names both depths, says that
-      the recorded one stands, and leaves the recorded value as it was.
+      the recorded one stands, leaves the recorded value as it was, and does
+      any further work at the recorded depth: with `quick` recorded and
+      `--depth deep` given, it spawns no subagents and exports no commits.
 - [ ] Given `/explore-pr <n>` with no depth in its arguments, when the skill
       runs, then it asks the depth question with a recommended option. Given
       `/explore-pr <n> just a quick page`, then it takes the quick depth
       without asking.
-- [ ] Given `land-pr`'s review deck step, when it is read, then it invokes
-      `/explore-pr <n> --depth <chosen depth>`, says which changes get `quick`,
-      `standard` and `deep`, and keeps its present answers for goal, views and
-      delivery.
+- [ ] Given the step of `land-pr` that builds the review deck, when it is read,
+      then it invokes `/explore-pr <n> --depth <chosen depth>`; gives `quick` to
+      a small, mechanical change, `deep` to a large, cross-cutting or risky one
+      and `standard` to the rest; and keeps its other answers: a merge decision
+      as the goal, the views the skill recommends for the depth, and a hosted
+      page when the session can publish one, otherwise a standalone file.
 - [ ] `explore-pr`'s `argument-hint` contains `--depth quick|standard|deep`.
-- [ ] `explore-pr`'s `evals/evals.json` has a case for a given depth, one for an
-      unknown value and one for an existing workspace with another depth, and
+- [ ] `explore-pr`'s `evals/evals.json` has a case for a given depth, one for a
+      depth that contradicts free text, one for an unknown value, one for a
+      missing value and one for an existing workspace with another depth. Each
+      has been run once with its assertions met, and
       `uv run pytest .claude/skills/explore-pr/tests` passes.
 
 ## Open Questions
 
-None blocks planning. Two choices this item makes are with the user to confirm:
-that only depth gets an argument (see "Out of scope"), and that an existing
-workspace keeps its recorded depth.
+None blocks planning, which proceeds on the defaults this item states. The user
+has been asked to confirm two of them:
+
+- Only depth gets an argument. Another answer would change "Out of scope" and
+  the first criterion.
+- An existing workspace keeps its recorded depth. Another answer would change
+  that requirement and its criterion.
 
 ## Dependencies
 
 - Blocked by: none
 - Blocks: none
 - Related: PP-1102 (done) landed `land-pr`, the caller this item changes.
-  PP-1092 proposes one decision-involvement setting for every interactive
-  skill; neither item blocks the other, and an explicit `--depth` would win
-  over such a setting. PP-1103 trials the orchestration skills end to end and
-  can run before or after this item.
+  PP-1092 proposes one decision-involvement setting for the plugin's skills
+  under `skills/`. As written it does not cover `explore-pr`, a repo-local
+  skill, so neither item waits for the other. PP-1098 removes the permission
+  prompts an unattended run can meet; this item removes only the depth
+  question. PP-1103 trials the orchestration skills end to end and can run
+  before or after this item.
 
 ## Assumptions
 
@@ -172,4 +192,4 @@ workspace keeps its recorded depth.
 ## References
 
 - Source: `~/.local/share/accelerator/coordinator/skill-design/core-skill-improvements.md` (item 6)
-- Related: PP-1092, PP-1102, PP-1103
+- Related: PP-1092, PP-1098, PP-1102, PP-1103
