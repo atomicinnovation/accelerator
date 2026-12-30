@@ -5,6 +5,11 @@
 //! and redirect policy.
 
 pub mod blocking;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no client installs the resolver yet")
+)]
+mod system_resolver;
 
 use std::ops::Deref;
 

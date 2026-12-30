@@ -1429,3 +1429,40 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more test binary, since the variable is process-wide.
 - **Enforced at**: `cli/http-client/src/lib.rs` — `ClientBuilder::new()`
 - **Pinned by**: `cli/http-client/tests/environment_proxy.rs::both_kinds_of_client_go_through_the_proxy_the_environment_names`
+
+### D13: Keep the rules for a lookup's answers apart from the FFI
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: decide in the `dns_sd` callback when a lookup is complete
+- **Why**: CI lints on Linux only, so waiting, ordering and scope ids are
+  linted and tested there, with a scripted daemon and paused time.
+- **Cost**: a trait with one real implementation on each target.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `pub trait Answers {`
+- **Pinned by**: none; `check-cli` compiles the file on Linux
+
+### D14: Stop waiting for a silent family 2 s after the other has an address
+
+- **Decided in**: plan, pending the user's answer to Q4
+- **Status**: active
+- **Alternatives**: return what was found at the lookup's bound; fail the lookup
+- **Why**: the daemon can leave a family unanswered for ever, although the
+  host's address is known.
+- **Cost**: a host with a silent family costs the grace period for each
+  connection, and an answer later than that is lost.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `give_up = give_up.min(Instant::now() + patience.grace);`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_silent_second_family_is_given_up_on_after_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_never_outlasts_the_bound`
+
+### D15: Use an address already found when the daemon then fails
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fail the lookup
+- **Why**: the address is good, and failing would refuse a host that can be
+  reached.
+- **Cost**: the failure is not reported, and the other family's addresses are
+  missing from that connection.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `Ok(Err(failure)) if found.is_empty() => return Err(failure),`
+- **Pinned by**: `cli/http-client/src/system_resolver/answers.rs::a_daemon_error_keeps_an_address_already_found`

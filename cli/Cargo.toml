@@ -273,10 +273,11 @@ octocrab = { version = "=0.54.1", default-features = false, features = [
     "default-client",
     "jwt-aws-lc-rs",
 ] }
-# Minimal runtime for the two consumers that drive async code from blocking
-# callers: collaboration-cli's octocrab client and research-adapters' bounded
-# DNS lookups and web page fetches.
-tokio = { version = "1", default-features = false, features = [
+# Minimal runtime for the crates that drive async code from blocking callers,
+# among them collaboration-cli's octocrab client and research-adapters' bounded
+# DNS lookups and web page fetches, and for http-client's own host lookup.
+# 1.53.3 is the first 1.53 release with `AsyncFd::register_with_interest`.
+tokio = { version = "1.53.3", default-features = false, features = [
     "rt",
     "net",
     "time",
