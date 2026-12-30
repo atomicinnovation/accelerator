@@ -1057,6 +1057,14 @@ def _write_release_binary(
     binary.write_bytes(magic + contents)
 
 
+def _write_linux_binary_for_macos(
+    target: Path, macos_triple: str, name: str
+) -> None:
+    binary = target / macos_triple / "release" / name
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(b"\x7fELF")
+
+
 def _write_clean_servers_but_one(
     target: Path, tainted_triple: str, contents: bytes
 ) -> None:
@@ -1128,6 +1136,39 @@ class TestScanningReleaseBinaries:
 
         with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
             tb.cli_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_foreign_binary(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        target = tmp_path / "target"
+        monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+        for name in tb._CLI_RELEASE_BINARIES:
+            _write_release_binary(target, triple, name)
+        _write_linux_binary_for_macos(target, triple, "accelerator-linear")
+        refused = f"accelerator-linear-{platform}"
+
+        with pytest.raises(RuntimeError, match="unexpected magic bytes"):
+            tb.cli_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
+    def test_the_server_cross_compile_neither_stages_nor_names_a_foreign_server(
+        self, cargo, staging, monkeypatch, tmp_path, capsys
+    ):
+        triple, platform = TARGETS[0]
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_linux_binary_for_macos(
+            tmp_path, triple, "accelerator-visualiser"
+        )
+        refused = f"accelerator-visualiser-{platform}"
+
+        with pytest.raises(RuntimeError, match="unexpected magic bytes"):
+            tb.server_cross_compile(cargo)
 
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
