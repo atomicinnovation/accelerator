@@ -39,6 +39,8 @@ use work_adapters::sync::baseline_store::BaselineStore;
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::exit_codes;
+use crate::item_file::store_beside;
+use crate::item_file::work_dir_of;
 use crate::refusal::Refusal;
 use crate::report_records::rewrite_block;
 use crate::tracker_registry::SelectionError;
@@ -303,10 +305,7 @@ fn push_update(
         .update(&external_id, Some(&title), &body)
         .map_err(|error| push_failure(error, path, &baseline_store, &id))?;
 
-    let store =
-        FileCorpusStore::new(path.parent().unwrap_or_else(|| Path::new(".")));
-    AtomicWrite::write(&store, path, rendered.as_bytes())
-        .map_err(|error| TryRunError::Generic(error.to_string()))?;
+    write(path, rendered)?;
 
     let remote = tracker.show(&external_id).ok();
     let digester = BaselineDigester::new(tracker.as_ref(), &CommonMarkBody);
@@ -463,15 +462,24 @@ fn try_run(
     } else {
         None
     };
-    let work_dir = args.path.parent().unwrap_or_else(|| Path::new("."));
-    let _guard = LockdirLock::new(work_dir)
-        .acquire(&LockName::ForFile(args.path.clone()))
+    update_item(start, config, args, registry)
+}
+
+fn update_item(
+    start: &Path,
+    config: &dyn ConfigAccess,
+    args: &UpdateArgs,
+    registry: &dyn TrackerRegistry,
+) -> Result<Vec<String>, TryRunError> {
+    let path = &args.path;
+    let _guard = LockdirLock::new(work_dir_of(path))
+        .acquire(&LockName::ForFile(path.clone()))
         .map_err(|error| {
             format!("could not acquire the update lock: {error}")
         })?;
 
-    let content = std::fs::read_to_string(&args.path).map_err(|error| {
-        format!("could not read {}: {error}", args.path.display())
+    let content = std::fs::read_to_string(path).map_err(|error| {
+        format!("could not read {}: {error}", path.display())
     })?;
     let split = document::split(&content).map_err(|error| error.to_string())?;
     let mut yaml =
@@ -481,12 +489,34 @@ fn try_run(
             "frontmatter is not a mapping".to_owned(),
         ));
     };
+    apply_fields(mapping, args, split.frontmatter)?;
+    let pushed_fields = args.push.then(|| PushedFields {
+        external_id: scalar_string(mapping, "external_id"),
+        id: scalar_string(mapping, "id"),
+        title: scalar_string(mapping, "title"),
+    });
 
+    let rendered = document::render(Some(&content), &yaml)
+        .map_err(|error| error.to_string())?;
+    if let Some(fields) = pushed_fields {
+        return push_update(start, config, registry, fields, &rendered, path);
+    }
+    write(path, &rendered)?;
+    Ok(Vec::new())
+}
+
+/// `frontmatter` is the text `mapping` was parsed from, whose tags are read
+/// as they are written there.
+fn apply_fields(
+    mapping: &mut Mapping,
+    args: &UpdateArgs,
+    frontmatter: String,
+) -> Result<(), String> {
     for (key, value) in &args.sets {
         mapping.set(key.clone(), Yaml::Scalar(Scalar::String(value.clone())));
     }
 
-    let mut current_raw_tags = split.frontmatter;
+    let mut current_raw_tags = frontmatter;
     for tag in &args.add_tags {
         apply_tags(mapping, TagAction::Add, tag, &mut current_raw_tags)?;
     }
@@ -510,28 +540,12 @@ fn try_run(
             mapping.set(key.clone(), sequence_of(next));
         }
     }
+    Ok(())
+}
 
-    let pushed_fields = args.push.then(|| PushedFields {
-        external_id: scalar_string(mapping, "external_id"),
-        id: scalar_string(mapping, "id"),
-        title: scalar_string(mapping, "title"),
-    });
-
-    let rendered = document::render(Some(&content), &yaml)
-        .map_err(|error| error.to_string())?;
-
-    if let Some(fields) = pushed_fields {
-        return push_update(
-            start, config, registry, fields, &rendered, &args.path,
-        );
-    }
-
-    let store = FileCorpusStore::new(
-        args.path.parent().unwrap_or_else(|| Path::new(".")),
-    );
-    AtomicWrite::write(&store, &args.path, rendered.as_bytes())
-        .map_err(|error| error.to_string())?;
-    Ok(Vec::new())
+fn write(path: &Path, content: &str) -> Result<(), String> {
+    AtomicWrite::write(&store_beside(path), path, content.as_bytes())
+        .map_err(|error| error.to_string())
 }
 
 #[must_use]
@@ -764,16 +778,7 @@ mod tests {
                 },
             ),
         ))));
-        let args = UpdateArgs {
-            path: item,
-            sets: Vec::new(),
-            add_tags: Vec::new(),
-            remove_tags: Vec::new(),
-            appends: Vec::new(),
-            removes: Vec::new(),
-            push: true,
-            accept_rewrite: false,
-        };
+        let args = pushing_nothing_else(item);
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1226,16 +1231,7 @@ mod tests {
                 },
             )]),
         ))));
-        let args = UpdateArgs {
-            path: item.clone(),
-            sets: Vec::new(),
-            add_tags: Vec::new(),
-            remove_tags: Vec::new(),
-            appends: Vec::new(),
-            removes: Vec::new(),
-            push: true,
-            accept_rewrite: false,
-        };
+        let args = pushing_nothing_else(item.clone());
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1305,16 +1301,7 @@ mod tests {
                 },
             )]),
         ))));
-        let args = UpdateArgs {
-            path: item,
-            sets: Vec::new(),
-            add_tags: Vec::new(),
-            remove_tags: Vec::new(),
-            appends: Vec::new(),
-            removes: Vec::new(),
-            push: true,
-            accept_rewrite: false,
-        };
+        let args = pushing_nothing_else(item);
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1360,16 +1347,7 @@ mod tests {
                 },
             ),
         ))));
-        let args = UpdateArgs {
-            path: item,
-            sets: Vec::new(),
-            add_tags: Vec::new(),
-            remove_tags: Vec::new(),
-            appends: Vec::new(),
-            removes: Vec::new(),
-            push: true,
-            accept_rewrite: false,
-        };
+        let args = pushing_nothing_else(item);
 
         let outcome = run(root.path(), &config, &args, &registry);
 
