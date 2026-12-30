@@ -10,7 +10,7 @@ from .fetching import Opener, fetch_one, open_address
 from .guest_programs import program_with
 from .host_state import Host
 from .image_record import ImageRecord, sum_of_vm
-from .keeper import DISK, LEAST_FREE_BYTES
+from .keeper import DISK, GIGABYTE, LEAST_FREE_BYTES
 from .layout import GUEST_PYTHON, Layout
 from .network_watch import RefusedError, Timing, watched_network
 from .pins import Pin, pinned
@@ -21,6 +21,7 @@ BASE_VM = f"{BASE}macos-26"
 RESOLVERS = ["9.9.9.9", "1.1.1.1"]
 _APPLES_PYTHON = "/usr/bin/python3"
 _DISK_GIGABYTES = 50
+_LEAST_FREE_FOR_A_NEW_BASE = 100 * GIGABYTE
 _SET_UP_SECONDS = 2 * 60 * 60
 _SHUT_DOWN_SECONDS = 180
 _PACKAGE = Path(__file__).parent
@@ -70,11 +71,22 @@ class Images:
     def _names(self) -> set[str]:
         return {vm.name for vm in self._tart.vms()}
 
-    def _refuse_a_poor_moment(self) -> None:
+    def _refuse_a_poor_moment(self, least_free: int = LEAST_FREE_BYTES) -> None:
         if not self._host.on_mains_power():
             raise ImageError("the Mac is on battery: connect the power")
-        if self._host.free_bytes(DISK) < LEAST_FREE_BYTES:
-            raise ImageError("less than 50 GB of disk is free")
+        if self._host.free_bytes(DISK) < least_free:
+            raise ImageError(
+                f"less than {least_free // GIGABYTE} GB of disk is free"
+            )
+
+    def _end_what_was_left(self) -> None:
+        current = ImageRecord.read(self._layout.image_record)
+        for vm in self._tart.vms():
+            is_in_use = current is not None and vm.name == current.name
+            if vm.name.startswith(IMAGE) and not is_in_use:
+                self._tart.remove(vm.name)
+            elif vm.name.startswith((BASE, IMAGE)) and vm.is_running:
+                self._tart.halt(vm.name)
 
     @contextmanager
     def _running(
@@ -95,8 +107,12 @@ class Images:
             raise ImageError(watch.reason.value)
 
     def make_the_base(self) -> None:
-        self._refuse_a_poor_moment()
-        if BASE_VM not in self._names():
+        self._end_what_was_left()
+        is_begun = BASE_VM in self._names()
+        self._refuse_a_poor_moment(
+            LEAST_FREE_BYTES if is_begun else _LEAST_FREE_FOR_A_NEW_BASE
+        )
+        if not is_begun:
             self._tart.create(BASE_VM, self._apples_image(), _DISK_GIGABYTES)
             self._tart.give_a_jobs_size(BASE_VM)
         with self._running(BASE_VM, window=True) as window:
@@ -114,6 +130,7 @@ class Images:
     def accept_the_base(self) -> None:
         if BASE_VM not in self._names():
             raise ImageError("there is no base VM")
+        self._end_what_was_left()
         try:
             with self._running(BASE_VM) as process:
                 self._tart.wait_until_running(BASE_VM, self.timing.answer_limit)
@@ -130,12 +147,15 @@ class Images:
         try:
             process.wait(min(_SHUT_DOWN_SECONDS, self.timing.answer_limit))
         except subprocess.TimeoutExpired:
-            return
+            raise ImageError(f"{name} did not shut down") from None
 
     def _record(self, path: Path, name: str) -> ImageRecord:
+        whole = sum_of_vm(self._layout.disk_of(name))
+        if whole is None:
+            raise ImageError(f"{name} lacks a part that each start reads")
         record = ImageRecord(
             name=name,
-            sum=sum_of_vm(self._layout.disk_of(name)),
+            sum=whole,
             made=self._now(),
             commit=self._commit(),
         )
@@ -163,6 +183,7 @@ class Images:
         base = ImageRecord.read(self._layout.base_record)
         if base is None or base.name not in self._names():
             raise ImageError("there is no base: run /opt/ci-vm/u5 first")
+        self._end_what_was_left()
         name = f"{IMAGE}{self._now():%Y%m%d-%H%M}"
         try:
             self._tart.clone(base.name, name)

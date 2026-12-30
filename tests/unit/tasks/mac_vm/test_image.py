@@ -1,5 +1,7 @@
 import hashlib
 import json
+import subprocess
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -11,7 +13,7 @@ from tasks.mac_vm.network_rules import ALWAYS_CLOSED, blocks_in
 from tasks.mac_vm.network_watch import Timing
 from tasks.mac_vm.pins import Pin
 from tasks.mac_vm.tart import Tart
-from tests.unit.tasks.mac_vm.stand_ins import VPN_ROUTE
+from tests.unit.tasks.mac_vm.stand_ins import GIGABYTE, VPN_ROUTE
 
 NOW = datetime(2027, 1, 20, 9, 30, tzinfo=UTC)
 APPLE = b"apple's image"
@@ -22,6 +24,7 @@ MACOS = Pin(
     hashlib.sha256(APPLE).hexdigest(),
     "x",
 )
+OWN_RULES = {"192.168.7.20/32", "192.168.7.0/24", "8.8.4.4/32"}
 
 
 @pytest.fixture
@@ -61,7 +64,7 @@ def test_the_base_is_made_from_the_checked_image_with_the_walls_up(
     assert created[1] == BASE_VM
     assert created[2].startswith(f"--from-ipsw={layout.volume}/downloads/")
     [start] = stand_in.starts()
-    assert set(ALWAYS_CLOSED) <= blocks_in(start)
+    assert {*ALWAYS_CLOSED, *OWN_RULES} <= blocks_in(start)
     assert "--no-graphics" not in start
 
 
@@ -128,7 +131,7 @@ def test_the_image_is_built_behind_the_walls(images, stand_in, layout):
     _add_base(layout, stand_in)
     _build(images, stand_in)
 
-    assert set(ALWAYS_CLOSED) <= blocks_in(stand_in.starts()[-1])
+    assert {*ALWAYS_CLOSED, *OWN_RULES} <= blocks_in(stand_in.starts()[-1])
 
 
 @pytest.mark.parametrize(
@@ -214,3 +217,100 @@ def test_a_failed_update_of_apples_software_is_said(
     _build(images, stand_in)
 
     assert "updates were not installed" in capsys.readouterr().out
+
+
+def test_a_base_needs_room_for_the_download_and_the_machine(
+    images, stand_in, mac
+):
+    mac.free = 99 * GIGABYTE
+
+    with pytest.raises(ImageError, match="100 GB"):
+        images.make_the_base()
+    assert stand_in.vms == []
+
+
+def test_a_base_that_was_begun_needs_no_room_for_the_download(
+    images, stand_in, mac
+):
+    images.make_the_base()
+    mac.free = 60 * GIGABYTE
+
+    images.make_the_base()
+
+
+def _never_shuts_down(images, stand_in, monkeypatch):
+    monkeypatch.setattr("tasks.mac_vm.image._SHUT_DOWN_SECONDS", 0.3)
+    stand_in.save(ignores_shutdown=True)
+    (stand_in.state / "shut-down").unlink(missing_ok=True)
+
+
+def test_an_image_that_does_not_shut_down_is_not_recorded(
+    images, stand_in, layout, monkeypatch
+):
+    _add_base(layout, stand_in)
+    _never_shuts_down(images, stand_in, monkeypatch)
+
+    with pytest.raises(ImageError, match="did not shut down"):
+        images.build()
+
+    assert stand_in.vms == [BASE_VM]
+    assert not layout.image_record.exists()
+
+
+def test_a_base_that_does_not_shut_down_is_not_recorded(
+    images, stand_in, layout, monkeypatch
+):
+    images.make_the_base()
+    _never_shuts_down(images, stand_in, monkeypatch)
+
+    with pytest.raises(ImageError, match="did not shut down"):
+        images.accept_the_base()
+
+    assert not layout.base_record.exists()
+
+
+@pytest.mark.parametrize("part", ["config.json", "disk.img", "nvram.bin"])
+def test_an_image_without_one_of_its_parts_has_no_sum(
+    images, stand_in, layout, part
+):
+    _add_base(layout, stand_in)
+    record = _build(images, stand_in)
+
+    (layout.disk_of(record.name) / part).unlink()
+
+    assert sum_of_vm(layout.disk_of(record.name)) is None
+
+
+def test_an_image_without_one_of_its_parts_is_not_recorded(
+    images, stand_in, layout
+):
+    stand_in.add(BASE_VM)
+    (layout.disk_of(BASE_VM) / "nvram.bin").unlink()
+    (stand_in.state / "shut-down").unlink()
+
+    with pytest.raises(ImageError, match="part"):
+        images.accept_the_base()
+
+    assert not layout.base_record.exists()
+
+
+@pytest.mark.parametrize("name", [BASE_VM, "image-20270101-0000"])
+def test_a_machine_that_a_closed_terminal_left_is_ended_first(
+    images, stand_in, layout, name
+):
+    _add_base(layout, stand_in)
+    if name != BASE_VM:
+        stand_in.add(name)
+    (stand_in.state / "shut-down").unlink()
+    left = subprocess.Popen(
+        [layout.tart, "run", name],
+        env={"TART_HOME": str(layout.tart_home)},
+        start_new_session=True,
+    )
+    while not stand_in.is_running(name):
+        time.sleep(0.01)
+
+    record = images.build()
+
+    assert left.wait(10) != 0
+    assert stand_in.vms == sorted([BASE_VM, record.name])
