@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-k91ztd"
+id: "PP-1119"
+external_id: "PP-1119"
+aliases: ["draft-k91ztd"]
 title: "Give package-installing CI jobs a read-only token"
 date: "2026-12-30T06:58:04+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-30T06:58:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-k91ztd: Give package-installing CI jobs a read-only token
+# PP-1119: Give package-installing CI jobs a read-only token
 
 **Kind**: Task
 **Status**: Ready
