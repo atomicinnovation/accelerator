@@ -1022,15 +1022,15 @@ of mise today.
 
 #### Automated Verification
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter
+- [x] The new tests pass: `mise run test:unit:tasks --filter
       "release_cache or release_jobs"`
-- [ ] The whole local run passes: `mise run` exits 0
-- [ ] The diff of `.github/workflows` holds only the two `cache` lines, the 19
+- [x] The whole local run passes: `mise run` exits 0
+- [x] The diff of `.github/workflows` holds only the two `cache` lines, the 19
       `sha256` inputs and the two maps
 
 #### Manual Verification
 
-- [ ] The README section states every fact in the item's "README text", read
+- [x] The README section states every fact in the item's "README text", read
       side by side
 
 ---
