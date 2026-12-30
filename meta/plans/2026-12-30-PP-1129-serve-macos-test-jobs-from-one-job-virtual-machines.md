@@ -1429,3 +1429,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a report on GitHub's state does not show the Mac VM jobs.
 - **Enforced at**: `tasks/ci_experiment/actions_state.py` — `if job.runs_on_a_github_machine`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_a_mac_vm_job_takes_no_place_among_githubs_machines`
+
+### D14: Tell a run's action from the moments that the API gives
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave "reopened" and "edited" to the start check alone
+- **Why**: GitHub's API does not say which action started a run. A run counts as
+  "opened" or "synchronize" only when it began at most two minutes after the
+  pull request was made or its head was pushed. Recorded runs began 4 to 8
+  seconds after.
+- **Cost**: when GitHub is slower than that, the registrar refuses an allowed
+  job. A pull request that is reopened within two minutes of a push passes the
+  registrar, and the start check in the VM refuses it.
+- **Enforced at**: `tasks/mac_vm/readers.py` — `_GITHUB_STARTS_A_RUN_WITHIN = timedelta(minutes=2)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_readers.py::test_a_run_long_after_the_last_push_is_neither`
+
+### D15: Follow a branch's changes commit by commit back to its creation
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: look only for a creation somewhere in the list
+- **Why**: each change names the commit before it and after it. So a missing
+  change shows as a gap, and a list that ends before the head is seen too.
+- **Cost**: an answer that GitHub has not brought up to date is refused.
+- **Enforced at**: `tasks/mac_vm/pushers.py` — `if found_at(change, "after") != expected or expected is None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_pushers.py::test_a_list_that_is_not_complete_is_refused`
