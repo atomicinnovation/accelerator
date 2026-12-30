@@ -464,12 +464,12 @@ the five crates gains `http-client = { path = "../http-client" }` and keeps
 
 **File**: `cli/http-client/tests/hickory_lookup.rs`
 
-`a_client_resolves_through_hickory` runs an async client on a `current_thread`
-runtime under a thread-local `tracing` subscriber and requests a `.test` name.
-It asserts an event with target `hickory_net::xfer::dns_handle` that contains
-the name. The request itself may fail. `localhost` and `.invalid` log nothing,
-and a blocking client works on a thread the subscriber does not see. Capture
-output as `cli/vcs-cli/src/report.rs:145-159` does.
+`a_client_resolves_through_hickory` and
+`a_blocking_client_resolves_through_hickory` each request a `.test` name of
+their own under a `tracing` subscriber for the whole process, because a blocking
+client works on a thread of its own. They assert an event with target
+`hickory_net::xfer::dns_handle` that contains the name. The request itself may
+fail. `localhost` and `.invalid` log nothing.
 
 **Red baseline**: `no_hickory_dns()` in the policy.
 
@@ -734,7 +734,8 @@ The resolver, in `system_resolver.rs`, on every target:
     `localhost`, `LOCALHOST`, `localhost.` and `foo.localhost`, but not
     `notlocalhost` or `localhost.example`
 15. `a_name_the_daemon_cannot_carry_is_refused`: an interior NUL
-16. `the_lookup_bound_is_clearly_below_ten_seconds`
+16. `the_lookup_bound_is_clearly_below_the_launchers_connect_timeout` and
+    `the_grace_period_outlasts_a_repeat_but_not_a_connection_for_help`
 17. `the_failure_is_not_an_io_timeout`: walks the error's source chain
 18. `a_failed_lookup_is_logged_with_its_cause`: a thread-local subscriber
 
@@ -868,8 +869,8 @@ In `cli/http-client/tests/`, through real clients:
    500 ms, and a drop within 1 s. **Red baseline**: `no_hickory_dns()` in
    place of the resolver, where the drop takes about 5 s.
 
-Phase 2's hickory test becomes `#[cfg(not(target_os = "macos"))]`. Repeat its
-red baseline there.
+Phase 2's two hickory tests become `#[cfg(not(target_os = "macos"))]`. Repeat
+their red baseline there.
 
 #### 3. Documentation
 
@@ -1503,7 +1504,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   daemon time to retry.
 - **Cost**: a host nobody answers for holds each attempt for 8 s.
 - **Enforced at**: `cli/http-client/src/system_resolver.rs` — `const LOOKUP_BOUND: Duration = Duration::from_secs(8);`
-- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_lookup_bound_is_clearly_below_ten_seconds`
+- **Pinned by**: `cli/http-client/src/system_resolver.rs::the_lookup_bound_is_clearly_below_the_launchers_connect_timeout`
 
 ### D17: Answer `localhost` and names under it without the daemon
 
@@ -1685,3 +1686,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/http-client/src/system_resolver/daemon.rs::an_absent_record_is_of_the_family_asked_for_whatever_comes_with_it`
   - `cli/http-client/src/system_resolver.rs::an_absent_family_is_reported_within_one_second`
+
+### D29: Let a lookup for the launcher's help outlast its connect timeout
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Alternatives**: a bound below the 3 s that the help fetch gives a
+  connection; a bound of its own for that client
+- **Why**: a bound that short would fail slow networks for every client (D16),
+  and help is a convenience that the launcher gives up on quickly.
+- **Cost**: from Phase 4, a help fetch whose host nobody answers for is reported
+  as a slow connection after 3 s, not as a failed lookup.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `const LOOKUP_BOUND: Duration = Duration::from_secs(8);`
+- **Pinned by**: none

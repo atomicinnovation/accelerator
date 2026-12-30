@@ -4,7 +4,8 @@ use std::ops::Deref;
 
 use reqwest::blocking::ClientBuilder;
 
-/// A blocking client whose builder came from [`Client::builder`].
+/// A blocking client to convert from what [`Client::builder`] built, which
+/// nothing checks.
 ///
 /// It has no `Default`, because reqwest's would skip the shared builder.
 #[derive(Debug, Clone)]

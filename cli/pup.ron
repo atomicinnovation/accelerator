@@ -513,7 +513,7 @@
         // http-client decides how a client looks up a host; it neither spawns a
         // lookup tool nor drives hickory itself, which reqwest configures.
         Module((
-            name: "http_client_leaves_hickory_to_reqwest",
+            name: "http_client_neither_spawns_nor_drives_hickory",
             matches: Module("^http_client($|::)"),
             rules: [
                 RestrictImports(

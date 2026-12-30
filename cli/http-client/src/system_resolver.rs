@@ -19,8 +19,9 @@ use daemon::Daemon;
 #[cfg(not(target_os = "macos"))]
 use unsupported::Daemon;
 
-/// Clearly below the shortest connect timeout a client sets, 10 s, so that a
-/// lookup that ran out of time is not reported as a slow connection.
+/// Clearly below the 10 s the launcher gives a connection, so that a lookup
+/// that ran out of time is not reported as a slow one. The launcher's fetch of
+/// help gives 3 s, and reports a slow connection first.
 const LOOKUP_BOUND: Duration = Duration::from_secs(8);
 
 /// The daemon first repeats an unanswered query after about 1 s, so this
@@ -103,6 +104,7 @@ mod tests {
 
     use super::{
         names_this_machine, LookupFailure, SystemResolver, LOOKUP_BOUND,
+        SECOND_FAMILY_GRACE,
     };
 
     #[derive(Clone, Default)]
@@ -164,12 +166,19 @@ mod tests {
     }
 
     #[test]
-    fn the_lookup_bound_is_clearly_below_ten_seconds() {
-        let shortest_connect_timeout = Duration::from_secs(10);
+    fn the_lookup_bound_is_clearly_below_the_launchers_connect_timeout() {
+        let connect_timeout = Duration::from_secs(10);
 
-        assert!(
-            LOOKUP_BOUND + Duration::from_secs(2) <= shortest_connect_timeout
-        );
+        assert!(LOOKUP_BOUND + Duration::from_secs(2) <= connect_timeout);
+    }
+
+    #[test]
+    fn the_grace_period_outlasts_a_repeat_but_not_a_connection_for_help() {
+        let daemon_repeats_after = Duration::from_secs(1);
+        let help_connect_timeout = Duration::from_secs(3);
+
+        assert!(SECOND_FAMILY_GRACE > daemon_repeats_after);
+        assert!(SECOND_FAMILY_GRACE < help_connect_timeout);
     }
 
     #[test]
@@ -217,7 +226,7 @@ mod daemon_tests {
 
     use super::{look_up, LookupFailure, Patience, SystemResolver};
 
-    fn on_a_runtime<T>(work: impl Future<Output = T>) -> T {
+    pub(super) fn on_a_runtime<T>(work: impl Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

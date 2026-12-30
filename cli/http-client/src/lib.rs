@@ -14,7 +14,8 @@ use std::ops::Deref;
 
 use reqwest::ClientBuilder;
 
-/// A client whose builder came from [`Client::builder`].
+/// A client to convert from what [`Client::builder`] built, which nothing
+/// checks.
 ///
 /// It has no `Default`, because reqwest's would skip the shared builder.
 #[derive(Debug, Clone)]

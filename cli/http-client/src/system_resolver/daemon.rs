@@ -375,7 +375,6 @@ unsafe fn socket_address(address: *const libc::sockaddr) -> Option<SocketAddr> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::ffi::CString;
-    use std::future::Future;
     use std::io;
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
     use std::os::fd::AsRawFd as _;
@@ -392,6 +391,7 @@ mod tests {
         LookupFailure, Query, ADDED, MORE_COMING, NO_ERROR, NO_SUCH_RECORD,
     };
     use crate::system_resolver::answers::{gather, Patience};
+    use crate::system_resolver::daemon_tests::on_a_runtime;
 
     const SERVICE_NOT_RUNNING: i32 = -65563;
     const BAD_PARAMETER: i32 = -65540;
@@ -411,14 +411,6 @@ mod tests {
         let (done, outcome) = channel();
         thread::spawn(move || done.send(work()));
         outcome
-    }
-
-    fn on_a_runtime<T>(work: impl Future<Output = T>) -> T {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(work)
     }
 
     fn ipv4(last: u8) -> SocketAddr {

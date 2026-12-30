@@ -1090,7 +1090,7 @@ def test_http_client_rule_rejects_spawning(tmp_path: Path) -> None:
     output = _ANSI.sub("", result.stdout + result.stderr)
     assert result.returncode != 0, output
     assert "is denied" in output, output
-    assert "http_client_leaves_hickory_to_reqwest" in output, output
+    assert "http_client_neither_spawns_nor_drives_hickory" in output, output
 
 
 def test_http_client_rule_rejects_driving_hickory_itself(
@@ -1107,7 +1107,7 @@ def test_http_client_rule_rejects_driving_hickory_itself(
     output = _ANSI.sub("", result.stdout + result.stderr)
     assert result.returncode != 0, output
     assert "is denied" in output, output
-    assert "http_client_leaves_hickory_to_reqwest" in output, output
+    assert "http_client_neither_spawns_nor_drives_hickory" in output, output
 
 
 def test_http_client_rule_permits_wrapping_reqwest(tmp_path: Path) -> None:
