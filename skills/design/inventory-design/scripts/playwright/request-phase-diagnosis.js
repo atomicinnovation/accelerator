@@ -43,6 +43,17 @@ export function coldStartOf(record, requestId) {
   };
 }
 
+export function coldStartSpentBy(record, requestId, now) {
+  const {
+    playwright_load_began_at_ms: began,
+    page_ready_at_ms: pageReady,
+    response_sent_at_ms: answered,
+  } = recordOfRequest(record, requestId) ?? {};
+  if (!stamped(began)) return { spentMs: 0, running: false };
+  const ended = pageReady ?? answered;
+  return { spentMs: (ended ?? now) - began, running: !stamped(ended) };
+}
+
 export function describeColdStart({ totalMs, loadMs, launchMs, pageSetupMs }) {
   return `cold start ${totalMs}ms (playwright-core load ${loadMs}ms, launch ${launchMs}ms, page setup ${pageSetupMs}ms)`;
 }

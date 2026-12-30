@@ -1,58 +1,17 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COLD_START_CHECK_INTERVAL_MS, coldStartSpentBy, DaemonDeadline } from '../daemon-deadline.js';
+import { COLD_START_CHECK_INTERVAL_MS, DaemonDeadline } from '../daemon-deadline.js';
 
-const REQUEST_ID = 'request-1';
 const STARTED_AT_MS = 1000;
 const NO_COLD_START = { spentMs: 0, running: false };
 
 const running = spentMs => ({ spentMs, running: true });
 const finished = spentMs => ({ spentMs, running: false });
 
-function recordOf(stamps) {
-  return { request_id: REQUEST_ID, command: 'evaluate', received_at_ms: 4900, ...stamps };
-}
-
 function deadlineWith({ deadlineMs = 6000, coldStartBoundMs = 12000 } = {}) {
   return new DaemonDeadline({ startedAtMs: STARTED_AT_MS, deadlineMs, coldStartBoundMs });
 }
-
-describe('the cold start a request has spent, for the daemon deadline', () => {
-  test('a request with no cold start of its own on record has spent none', () => {
-    const another = { ...recordOf({ playwright_load_began_at_ms: 5000 }), request_id: 'request-2' };
-
-    for (const record of [null, another, recordOf({}), recordOf({ response_sent_at_ms: 5100 })]) {
-      assert.deepEqual(coldStartSpentBy(record, REQUEST_ID, 9000), NO_COLD_START, JSON.stringify(record));
-    }
-  });
-
-  test('a cold start whose page is not yet ready is running, and has spent the time since its load began', () => {
-    const loading = recordOf({ playwright_load_began_at_ms: 5000 });
-    const launched = recordOf({
-      playwright_load_began_at_ms: 5000,
-      browser_launch_began_at_ms: 5500,
-      browser_launched_at_ms: 8000,
-    });
-
-    assert.deepEqual(coldStartSpentBy(loading, REQUEST_ID, 9000), running(4000));
-    assert.deepEqual(coldStartSpentBy(launched, REQUEST_ID, 9000), running(4000));
-  });
-
-  test('a cold start whose page is ready has finished, whatever its request does next', () => {
-    const inItsCommand = recordOf({ playwright_load_began_at_ms: 5000, page_ready_at_ms: 7500 });
-    const answered = { ...inItsCommand, response_sent_at_ms: 8800 };
-
-    assert.deepEqual(coldStartSpentBy(inItsCommand, REQUEST_ID, 9000), finished(2500));
-    assert.deepEqual(coldStartSpentBy(answered, REQUEST_ID, 9000), finished(2500));
-  });
-
-  test('a cold start abandoned before its page was ready ended when its request was answered', () => {
-    const abandoned = recordOf({ playwright_load_began_at_ms: 5000, response_sent_at_ms: 5600 });
-
-    assert.deepEqual(coldStartSpentBy(abandoned, REQUEST_ID, 9000), finished(600));
-  });
-});
 
 describe('a daemon deadline', () => {
   test('is extended by the cold starts spent, together, up to the bound', () => {

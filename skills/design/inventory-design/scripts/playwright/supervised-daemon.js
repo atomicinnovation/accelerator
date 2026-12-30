@@ -5,10 +5,10 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { coldStartSpentBy, DaemonDeadline } from './daemon-deadline.js';
+import { DaemonDeadline } from './daemon-deadline.js';
 import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
-import { coldStartOf, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
+import { coldStartOf, coldStartSpentBy, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
 
 const RUN_JS = resolve(import.meta.dirname, 'run.js');
 const IDENTITY_FD = 4;

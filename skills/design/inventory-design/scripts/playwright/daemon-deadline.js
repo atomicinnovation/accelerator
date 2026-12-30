@@ -1,17 +1,4 @@
-import { recordOfRequest } from './request-phase-diagnosis.js';
-
 export const COLD_START_CHECK_INTERVAL_MS = 250;
-
-export function coldStartSpentBy(record, requestId, now) {
-  const {
-    playwright_load_began_at_ms: began,
-    page_ready_at_ms: pageReady,
-    response_sent_at_ms: answered,
-  } = recordOfRequest(record, requestId) ?? {};
-  if (began === undefined) return { spentMs: 0, running: false };
-  const ended = pageReady ?? answered;
-  return { spentMs: (ended ?? now) - began, running: ended === undefined };
-}
 
 const isRunning = coldStart => coldStart.running;
 
