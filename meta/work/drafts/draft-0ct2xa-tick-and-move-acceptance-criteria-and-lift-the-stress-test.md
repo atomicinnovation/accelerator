@@ -5,11 +5,11 @@ title: "Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits"
 date: "2026-12-30T06:29:35+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "high"
 blocks: ["work-item:PP-1109"]
-relates_to: ["work-item:PP-1088", "work-item:PP-1092"]
+relates_to: ["work-item:PP-1088", "work-item:PP-1092", "work-item:PP-1103"]
 tags: ["skills", "work-management"]
 last_updated: "2026-12-30T06:29:35+00:00"
 last_updated_by: "Toby Clemson"
@@ -18,7 +18,7 @@ schema_version: 1
 # draft-0ct2xa: Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
