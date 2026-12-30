@@ -23,5 +23,5 @@ def live_history(root: Path) -> CommitHistory:
     return RefusingHistory(JjHistory(root) if kind.is_jj else GitHistory(root))
 
 
-def live_test_layouts() -> TestLayouts:
-    return repository_test_layouts()
+def live_test_layouts(history: CommitHistory) -> TestLayouts:
+    return repository_test_layouts(history)

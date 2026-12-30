@@ -812,7 +812,7 @@ implementation began:
 - **Cost**: adding a lane to `LANE_RUNNERS` fails the guard tests until the
   layout table names it.
 - **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
-  `def repository_test_layouts() -> TestLayouts:`
+  `def repository_test_layouts(history: CommitHistory) -> TestLayouts:`
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_lane_runner_has_a_layout_decision`
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_layout_decision_is_for_a_lane_runner`
@@ -844,8 +844,8 @@ implementation began:
   - `tasks/shared/baseline_coverage/named_commits.py` —
     `self.test_layouts.lookup(named.reference, commit), changed`
   - `tasks/shared/baseline_coverage/wiring.py` —
-    `def live_test_layouts() -> TestLayouts:`
-  - `tasks/measure.py` — `baseline_coverage_wiring.live_test_layouts(),`
+    `def live_test_layouts(history: CommitHistory) -> TestLayouts:`
+  - `tasks/measure.py` — `baseline_coverage_wiring.live_test_layouts(history),`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_the_test_file_is_the_identitys_file_part_under_its_leafs_root`
 
 ### D4: Reject a record in a lane with no known layout under the test-file rule
@@ -882,7 +882,7 @@ implementation began:
   layout of its own.
 - **Enforced at**:
   - `tasks/shared/baseline_coverage/test_layouts.py` —
-    `if isinstance(answer, DoesNotFit):`
+    `case DoesNotFit(reason=reason):`
   - `tasks/shared/baseline_coverage/named_commits.py` —
     `case UnfitTestIdentity(layout=layout, lane=lane, reason=reason):`
 - **Pinned by**:
@@ -933,3 +933,68 @@ implementation began:
 - **Enforced at**: `tasks/shared/baseline_coverage/workspace.py` —
   `except _UnreadableManifestError as error:`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_workspace.py::test_an_unreadable_workspace_says_why`
+
+### D9: Name the one file that held a nextest test, from the parent tree
+
+- **Decided in**: plan, as the coordinator decided Q1 on 2026-12-29
+- **Status**: active
+- **Alternatives**: accept a commit that changes any file on the test's
+  module path, which needs no tree
+- **Why**: a commit touching only an ancestor module's file says nothing of
+  the test; the deepest file the parent tree holds is the one that held it,
+  so a nextest record is held as strictly as a pytest one.
+- **Cost**: the check reads the paths of each recorded commit's parent, and
+  a test reached only by a `#[path]` module or a target's own `path` is
+  looked for in the default layout.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `def _deepest_held(files: Sequence[str], tree: CommitTree) -> LayoutAnswer:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_library_tests_file_is_the_deepest_module_file_the_tree_holds`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_whose_commit_changes_another_file_is_rejected`
+
+### D10: Map a package to its crate in the recorded commit's parent tree
+
+- **Decided in**: plan, as the coordinator decided Q1 on 2026-12-29
+- **Status**: active
+- **Alternatives**: read the checkout's current manifests
+- **Why**: a commit that deletes or renames a whole crate leaves it out of
+  every later workspace, so its correct records would be refused.
+- **Cost**: one history read for each member manifest of each recorded
+  commit's parent, made once per commit however many of its references are
+  looked up.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `self._workspaces[commit] = TreeWorkspace(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_at_a_commit_deleting_the_whole_crate_is_accepted`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests`
+
+### D11: Prefer the target's own root file among equally deep files
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: prefer `src/main.rs`, or refuse an ambiguous tree
+- **Why**: a crate can hold both `src/main.rs` and `src/bin/<name>.rs`, and
+  Cargo builds the binary `<name>` from the file that bears its name.
+- **Cost**: depth still decides first, so a module file beside one root is
+  taken before a shallower root that bears the target's name.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `for file in reversed(files):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_binary_tests_file_is_found_across_its_roots`
+
+### D12: Tell a test file that cannot be located from an unfit identity
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report both as an identity that does not fit
+- **Why**: an unfit identity is the record's fault, while an unreadable
+  workspace or a tree holding none of the test's files may be the commit's,
+  so each reason names its own remedy.
+- **Cost**: one more lookup outcome for the rule to decide.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/test_layouts.py` —
+    `case CannotLocate(reason=reason):`
+  - `tasks/shared/baseline_coverage/named_commits.py` —
+    `case TestFileNotLocatable(layout=layout, lane=lane, reason=reason):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_nextest_test_file_the_tree_does_not_hold_cannot_be_located`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_whose_parents_workspace_is_unreadable_is_rejected`

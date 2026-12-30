@@ -245,7 +245,7 @@ def test_a_counted_source_run_listed_apart_is_counted_once():
         ],
         (),
         baseline_history(),
-        repository_test_layouts(),
+        repository_test_layouts(baseline_history()),
     )
 
     document = coverage_document(coverage, SOURCES, mapping=False)

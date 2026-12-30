@@ -1,8 +1,18 @@
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import ClassVar, Final, Protocol
 
+from tasks.shared.baseline_coverage.commit_history import (
+    CommitHistory,
+    CommitTree,
+)
+from tasks.shared.baseline_coverage.workspace import (
+    CrateDirectory,
+    NotInTheWorkspace,
+    TreeWorkspace,
+    WorkspaceUnreadable,
+)
 from tasks.shared.ci_timing.baseline_inventory import CommitSha, TestReference
 from tasks.shared.ci_timing.runner_reports import PLAYWRIGHT_TITLE_SEPARATOR
 
@@ -21,7 +31,12 @@ class DoesNotFit:
     reason: str
 
 
-type LayoutAnswer = TestFile | DoesNotFit
+@dataclass(frozen=True, slots=True)
+class CannotLocate:
+    reason: str
+
+
+type LayoutAnswer = TestFile | DoesNotFit | CannotLocate
 
 
 class TestLayout(Protocol):
@@ -48,7 +63,18 @@ class UnfitTestIdentity:
     reason: str
 
 
-type TestFileLookup = TestFile | LaneWithoutLayout | UnfitTestIdentity
+@dataclass(frozen=True, slots=True)
+class TestFileNotLocatable:
+    __test__: ClassVar[bool] = False
+
+    layout: str
+    lane: str
+    reason: str
+
+
+type TestFileLookup = (
+    TestFile | LaneWithoutLayout | UnfitTestIdentity | TestFileNotLocatable
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,9 +90,13 @@ class TestLayouts:
         if isinstance(layout, NoKnownLayout):
             return LaneWithoutLayout(reference.leaf)
         answer = layout.file_of(reference.test.name, commit)
-        if isinstance(answer, DoesNotFit):
-            return UnfitTestIdentity(layout.name, reference.leaf, answer.reason)
-        return answer
+        match answer:
+            case DoesNotFit(reason=reason):
+                return UnfitTestIdentity(layout.name, reference.leaf, reason)
+            case CannotLocate(reason=reason):
+                return TestFileNotLocatable(layout.name, reference.leaf, reason)
+            case TestFile():
+                return answer
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +125,141 @@ class PlaywrightSpecFile:
                 return DoesNotFit("it names no project, spec and title")
 
 
+@dataclass(frozen=True, slots=True)
+class CrateRoot:
+    file: str
+    module_directory: str
+
+    def files_of(self, module: Sequence[str]) -> tuple[str, ...]:
+        if not module:
+            return (self.file,)
+        path = "/".join((self.module_directory, *module))
+        return (f"{path}.rs", f"{path}/mod.rs")
+
+
+def _files_along(
+    roots: Sequence[CrateRoot], modules: Sequence[str]
+) -> tuple[str, ...]:
+    return tuple(
+        file
+        for depth in range(len(modules) + 1)
+        for root in roots
+        for file in root.files_of(modules[:depth])
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryTarget:
+    def roots(self, crate: str) -> tuple[CrateRoot, ...]:
+        return (CrateRoot(f"{crate}/src/lib.rs", f"{crate}/src"),)
+
+
+@dataclass(frozen=True, slots=True)
+class BinaryTarget:
+    binary: str
+
+    def roots(self, crate: str) -> tuple[CrateRoot, ...]:
+        binaries = f"{crate}/src/bin"
+        return (
+            CrateRoot(f"{crate}/src/main.rs", f"{crate}/src"),
+            CrateRoot(f"{binaries}/{self.binary}.rs", binaries),
+            CrateRoot(
+                f"{binaries}/{self.binary}/main.rs", f"{binaries}/{self.binary}"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class IntegrationTestTarget:
+    test: str
+
+    def roots(self, crate: str) -> tuple[CrateRoot, ...]:
+        tests = f"{crate}/tests"
+        return (
+            CrateRoot(f"{tests}/{self.test}.rs", tests),
+            CrateRoot(f"{tests}/{self.test}/main.rs", f"{tests}/{self.test}"),
+        )
+
+
+type NextestTarget = LibraryTarget | BinaryTarget | IntegrationTestTarget
+
+
+@dataclass(frozen=True, slots=True)
+class NextestIdentity:
+    package: str
+    target: NextestTarget
+    modules: tuple[str, ...]
+
+    @classmethod
+    def parse(cls, identity: str) -> NextestIdentity | DoesNotFit:
+        binary, _, test_path = identity.partition(" ")
+        if not binary or not test_path:
+            return DoesNotFit("it names no binary and test")
+        package, _, target_name = binary.partition("::")
+        target = cls._target(target_name)
+        if target is None:
+            return DoesNotFit(
+                f"{binary!r} is no library, binary or integration test"
+            )
+        *modules, _test = test_path.split("::")
+        return cls(package, target, tuple(modules))
+
+    @staticmethod
+    def _target(name: str) -> NextestTarget | None:
+        match name.split("/"):
+            case [""]:
+                return LibraryTarget()
+            case [test]:
+                return IntegrationTestTarget(test)
+            case ["bin", binary]:
+                return BinaryTarget(binary)
+            case _:
+                return None
+
+
+@dataclass(frozen=True, slots=True)
+class NextestModulePath:
+    history: CommitHistory
+    name: str = "nextest"
+    _workspaces: dict[CommitSha, TreeWorkspace] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer:
+        parsed = NextestIdentity.parse(identity)
+        if isinstance(parsed, DoesNotFit):
+            return parsed
+        workspace = self._workspace_before(commit)
+        lookup = workspace.directory_of(parsed.package)
+        match lookup:
+            case WorkspaceUnreadable(reason=reason):
+                return CannotLocate(reason)
+            case NotInTheWorkspace(package=package):
+                return DoesNotFit(
+                    f"{package} names no crate of the parent tree's "
+                    f"cli/ workspace"
+                )
+            case CrateDirectory(path=crate):
+                return _deepest_held(
+                    _files_along(parsed.target.roots(crate), parsed.modules),
+                    workspace.tree,
+                )
+
+    def _workspace_before(self, commit: CommitSha) -> TreeWorkspace:
+        if commit not in self._workspaces:
+            self._workspaces[commit] = TreeWorkspace(
+                self.history.tree_before(commit)
+            )
+        return self._workspaces[commit]
+
+
+def _deepest_held(files: Sequence[str], tree: CommitTree) -> LayoutAnswer:
+    for file in reversed(files):
+        if tree.holds(file):
+            return TestFile(file)
+    return CannotLocate(f"the parent tree holds none of {', '.join(files)}")
+
+
 PYTEST: Final = FileBeforeSeparator("pytest", root="", separator="::")
 VITEST: Final = FileBeforeSeparator("Vitest", root=_FRONTEND, separator=" > ")
 PLAYWRIGHT: Final = PlaywrightSpecFile(root=_FRONTEND)
@@ -121,7 +286,6 @@ _PLAYWRIGHT_LANES: Final = (
     "test:e2e:visualiser:docker",
 )
 _LANES_WITH_NO_KNOWN_LAYOUT: Final = (
-    "test:unit:cli",
     "test:unit:visualiser",
     "test:integration:visualiser",
     "test:unit:design-automation",
@@ -131,13 +295,14 @@ _LANES_WITH_NO_KNOWN_LAYOUT: Final = (
 )
 
 
-def repository_test_layouts() -> TestLayouts:
+def repository_test_layouts(history: CommitHistory) -> TestLayouts:
     return TestLayouts(
         MappingProxyType(
             {
                 **dict.fromkeys(_PYTEST_LANES, PYTEST),
                 "test:unit:frontend": VITEST,
                 **dict.fromkeys(_PLAYWRIGHT_LANES, PLAYWRIGHT),
+                "test:unit:cli": NextestModulePath(history),
                 **dict.fromkeys(_LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
             }
         )

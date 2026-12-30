@@ -43,7 +43,9 @@ class FakeHistory:
 
     parents: Mapping[str, Sequence[str]]
     changed: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    trees: Mapping[str, FakeTree] = field(default_factory=dict)
     ancestry_asked: list[tuple[str, str]] = field(default_factory=list)
+    trees_asked: list[str] = field(default_factory=list)
 
     def has_commit(self, commit: str) -> bool:
         return commit in self.parents
@@ -64,6 +66,10 @@ class FakeHistory:
 
     def changed_paths(self, commit: str) -> tuple[str, ...]:
         return self.changed.get(commit, ())
+
+    def tree_before(self, commit: str) -> FakeTree:
+        self.trees_asked.append(commit)
+        return self.trees.get(commit, FakeTree())
 
     def commits_asked_about(self) -> set[str]:
         return {commit for pair in self.ancestry_asked for commit in pair}

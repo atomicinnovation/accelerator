@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 
 from tasks.shared.baseline_coverage.named_commits import (
@@ -18,6 +20,7 @@ from tests.unit.tasks.shared.baseline_coverage.histories import (
     LATER,
     FakeHistory,
     baseline_history,
+    workspace_files,
 )
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
     BASELINE_COMMIT,
@@ -99,7 +102,7 @@ def _judge(
         records,
         baseline,
         history,
-        test_layouts or repository_test_layouts(),
+        test_layouts or repository_test_layouts(history),
     )[0]
 
 
@@ -296,7 +299,7 @@ def test_a_checkout_lacking_a_counted_head_breaks_the_holding_rule():
         [pipeline_run(20, PR, LATER)],
         BASELINE_COMMIT,
         checkout_without_the_head,
-        repository_test_layouts(),
+        repository_test_layouts(checkout_without_the_head),
     )
 
     assert judgement.verdict is REJECTED
@@ -502,7 +505,7 @@ def test_a_record_held_by_neither_the_checkout_nor_a_counted_head_is_rejected():
         [pipeline_run(20, PR, LATER)],
         BASELINE_COMMIT,
         checkout_without_the_head,
-        repository_test_layouts(),
+        repository_test_layouts(checkout_without_the_head),
     )
 
     assert judgement.verdict is REJECTED
@@ -708,4 +711,187 @@ def test_a_playwright_record_with_no_title_is_rejected(repository):
         "the reference's identity does not fit the Playwright layout of "
         "test:e2e:visualiser: it names no project, spec and title; correct "
         "the record"
+    )
+
+
+NEXTEST_LANE = "test:unit:cli"
+WORKSPACE = workspace_files(
+    {
+        "accelerator": "launcher",
+        "accelerator-work": "work-cli",
+        "accelerator-corpus": "corpus-cli",
+    }
+)
+LAUNCHER = "cli/launcher/src"
+WORK = "cli/work-cli"
+LIBRARY_TEST = "accelerator config_command::core::context::tests::t"
+BINARY_TEST = "accelerator-work::bin/accelerator-work sync::t"
+INTEGRATION_TEST = "accelerator-work::cli_show t"
+
+
+def _nextest_reference(identity):
+    return reference(f"{NEXTEST_LANE}|ubuntu|{escaped_field(identity)}")
+
+
+def _judge_change(repository, identity, held, changed):
+    baseline = repository.commit(
+        {**WORKSPACE, **dict.fromkeys(held, "before")}, "baseline"
+    )
+    removal = repository.commit(
+        dict.fromkeys(changed, "after"), "remove a test"
+    )
+    return _judge(
+        repository,
+        baseline,
+        _recorded(removal, _nextest_reference(identity)),
+        pipeline_run(20, PR, removal),
+    )
+
+
+@pytest.mark.parametrize(
+    ("identity", "held"),
+    [
+        (LIBRARY_TEST, [f"{LAUNCHER}/lib.rs"]),
+        (
+            LIBRARY_TEST,
+            [f"{LAUNCHER}/lib.rs", f"{LAUNCHER}/config_command/core/mod.rs"],
+        ),
+        (
+            LIBRARY_TEST,
+            [
+                f"{LAUNCHER}/lib.rs",
+                f"{LAUNCHER}/config_command/core/mod.rs",
+                f"{LAUNCHER}/config_command/core/context.rs",
+            ],
+        ),
+        (BINARY_TEST, [f"{WORK}/src/lib.rs", f"{WORK}/src/main.rs"]),
+        (BINARY_TEST, [f"{WORK}/src/main.rs", f"{WORK}/src/sync.rs"]),
+        (INTEGRATION_TEST, [f"{WORK}/tests/cli_show.rs"]),
+    ],
+    ids=[
+        "a library's root",
+        "an intermediate module",
+        "the innermost module",
+        "a binary's root",
+        "a binary's module",
+        "an integration test",
+    ],
+)
+def test_a_nextest_record_whose_commit_changes_the_tests_file_is_accepted(
+    repository, identity, held
+):
+    judgement = _judge_change(repository, identity, held, [held[-1]])
+
+    assert judgement.verdict is ACCEPTED, judgement.reason
+
+
+@pytest.mark.parametrize(
+    ("identity", "held", "changed"),
+    [
+        (
+            LIBRARY_TEST,
+            f"{LAUNCHER}/config_command/core/context.rs",
+            f"{LAUNCHER}/config_command/core/get.rs",
+        ),
+        (
+            LIBRARY_TEST,
+            f"{LAUNCHER}/config_command/core/context.rs",
+            f"{LAUNCHER}/config_command/core/mod.rs",
+        ),
+        (BINARY_TEST, f"{WORK}/src/main.rs", f"{WORK}/src/lib.rs"),
+        (BINARY_TEST, f"{WORK}/src/sync.rs", f"{WORK}/src/lib.rs"),
+        (
+            INTEGRATION_TEST,
+            f"{WORK}/tests/cli_show.rs",
+            f"{WORK}/tests/cli_list.rs",
+        ),
+    ],
+    ids=[
+        "a sibling of a library's module",
+        "an ancestor of a library's module",
+        "the library beside a binary's root",
+        "the library beside a binary's module",
+        "another integration test",
+    ],
+)
+def test_a_nextest_record_whose_commit_changes_another_file_is_rejected(
+    repository, identity, held, changed
+):
+    judgement = _judge_change(repository, identity, [held, changed], [changed])
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        f"the recorded commit does not change {held}, the reference's test "
+        "file; record the commit that removed or renamed the test"
+    )
+
+
+def test_a_nextest_record_at_a_commit_deleting_the_whole_crate_is_accepted(
+    repository,
+):
+    baseline = repository.commit(
+        {**WORKSPACE, f"{LAUNCHER}/lib.rs": "a test"}, "baseline"
+    )
+    shutil.rmtree(repository.root / "cli/launcher")
+    removal = repository.commit(
+        workspace_files({"accelerator-work": "work-cli"}), "drop the launcher"
+    )
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal, _nextest_reference(LIBRARY_TEST)),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is ACCEPTED, judgement.reason
+
+
+@pytest.mark.parametrize(
+    ("identity", "unfit"),
+    [
+        ("a_test_with_no_binary", "it names no binary and test"),
+        (
+            "no-such-crate a::b",
+            "no-such-crate names no crate of the parent tree's cli/ workspace",
+        ),
+    ],
+)
+def test_a_nextest_record_whose_identity_does_not_fit_is_rejected(
+    repository, identity, unfit
+):
+    source = f"{LAUNCHER}/lib.rs"
+
+    judgement = _judge_change(repository, identity, [source], [source])
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        "the reference's identity does not fit the nextest layout of "
+        f"{NEXTEST_LANE}: {unfit}; correct the record"
+    )
+
+
+def test_a_nextest_record_whose_parents_workspace_is_unreadable_is_rejected(
+    repository,
+):
+    baseline = repository.commit({"a.txt": "a"}, "baseline")
+    removal = repository.commit(
+        {**WORKSPACE, f"{LAUNCHER}/lib.rs": "a"}, "add the workspace"
+    )
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(removal, _nextest_reference(LIBRARY_TEST)),
+        pipeline_run(20, PR, removal),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        f"the nextest layout of {NEXTEST_LANE} cannot locate the "
+        "reference's test file: the parent tree holds no cli/Cargo.toml; "
+        "correct the record's commit, or the cli/ workspace it reads"
     )

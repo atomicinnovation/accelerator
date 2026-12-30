@@ -4765,16 +4765,17 @@ def check_coverage(
             offline=offline,
             signatures=_signatures(signatures),
         )
+        history = baseline_coverage_wiring.live_history(
+            Path(checkout) if checkout else REPO_ROOT
+        )
         coverage = judge_coverage(
             baseline,
             experiment_ledger,
             arguments,
             records,
             unread,
-            baseline_coverage_wiring.live_history(
-                Path(checkout) if checkout else REPO_ROOT
-            ),
-            baseline_coverage_wiring.live_test_layouts(),
+            history,
+            baseline_coverage_wiring.live_test_layouts(history),
         )
         print(
             coverage_document_text(

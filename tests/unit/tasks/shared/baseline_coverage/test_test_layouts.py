@@ -4,6 +4,7 @@ from tasks.shared.baseline_coverage.test_layouts import (
     LaneWithoutLayout,
     NoKnownLayout,
     TestFile,
+    TestFileNotLocatable,
     UnfitTestIdentity,
     repository_test_layouts,
 )
@@ -14,7 +15,12 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.lanes import LANE_RUNNERS
 from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
-from tests.unit.tasks.shared.baseline_coverage.histories import LATER
+from tests.unit.tasks.shared.baseline_coverage.histories import (
+    LATER,
+    FakeHistory,
+    FakeTree,
+    workspace_files,
+)
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
     playwright_identity,
     reference,
@@ -43,7 +49,6 @@ LANES_WITH_NO_KNOWN_LAYOUT = (
     "test:integration:design-automation",
     "test:integration:fixture-size",
     "test:integration:measure",
-    "test:unit:cli",
     "test:unit:visualiser",
     "test:integration:visualiser",
 )
@@ -51,12 +56,45 @@ DECIDED_LAYOUTS = {
     **dict.fromkeys(PYTEST_LANES, "pytest"),
     "test:unit:frontend": "Vitest",
     **dict.fromkeys(PLAYWRIGHT_LANES, "Playwright"),
+    "test:unit:cli": "nextest",
     **dict.fromkeys(LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
 }
 
 
-def _lookup(leaf, identity):
-    return repository_test_layouts().lookup(
+NEXTEST_LANE = "test:unit:cli"
+WORKSPACE = workspace_files(
+    {
+        "accelerator": "launcher",
+        "accelerator-work": "work-cli",
+        "accelerator-corpus": "corpus-cli",
+    }
+)
+LIBRARY_TEST = "accelerator config_command::core::context::tests::t"
+LIBRARY_TEST_CANDIDATES = (
+    "cli/launcher/src/lib.rs",
+    "cli/launcher/src/config_command.rs",
+    "cli/launcher/src/config_command/mod.rs",
+    "cli/launcher/src/config_command/core.rs",
+    "cli/launcher/src/config_command/core/mod.rs",
+    "cli/launcher/src/config_command/core/context.rs",
+    "cli/launcher/src/config_command/core/context/mod.rs",
+    "cli/launcher/src/config_command/core/context/tests.rs",
+    "cli/launcher/src/config_command/core/context/tests/mod.rs",
+)
+
+
+def _history_before_later(files):
+    return FakeHistory(parents={LATER: ()}, trees={LATER: FakeTree(files)})
+
+
+def _lookup_among(sources, identity):
+    history = _history_before_later({**WORKSPACE, **dict.fromkeys(sources, "")})
+    return _lookup(NEXTEST_LANE, identity, history)
+
+
+def _lookup(leaf, identity, history=None):
+    history = history or _history_before_later({})
+    return repository_test_layouts(history).lookup(
         reference(f"{leaf}|ubuntu|{escaped_field(identity)}"), LATER
     )
 
@@ -125,6 +163,175 @@ def test_an_identity_with_no_separator_does_not_fit(
     assert _lookup(lane, identity) == UnfitTestIdentity(layout, lane, reason)
 
 
+@pytest.mark.parametrize("deepest", range(1, len(LIBRARY_TEST_CANDIDATES) + 1))
+def test_a_library_tests_file_is_the_deepest_module_file_the_tree_holds(
+    deepest,
+):
+    held = LIBRARY_TEST_CANDIDATES[:deepest]
+
+    assert _lookup_among(held, LIBRARY_TEST) == TestFile(held[-1])
+
+
+def test_a_file_beside_the_module_path_does_not_hold_the_test():
+    assert _lookup_among(
+        [
+            "cli/launcher/src/lib.rs",
+            "cli/launcher/src/config_command/core/get.rs",
+            "cli/launcher/src/context.rs",
+            "cli/launcher/src/config_command/core/context/tests/t.rs",
+        ],
+        LIBRARY_TEST,
+    ) == TestFile("cli/launcher/src/lib.rs")
+
+
+@pytest.mark.parametrize(
+    ("identity", "held", "file"),
+    [
+        (
+            "accelerator-work::bin/accelerator-work sync::t",
+            ["src/lib.rs", "src/main.rs", "src/sync.rs"],
+            "src/sync.rs",
+        ),
+        (
+            "accelerator-work::bin/accelerator-work sync::t",
+            ["src/lib.rs", "src/main.rs"],
+            "src/main.rs",
+        ),
+        (
+            "accelerator-work::bin/tidy t",
+            ["src/main.rs", "src/bin/tidy.rs"],
+            "src/bin/tidy.rs",
+        ),
+        (
+            "accelerator-work::bin/tidy sync::t",
+            ["src/main.rs", "src/bin/tidy.rs", "src/bin/sync.rs"],
+            "src/bin/sync.rs",
+        ),
+        (
+            "accelerator-work::bin/tidy sync::t",
+            [
+                "src/main.rs",
+                "src/bin/tidy/main.rs",
+                "src/bin/tidy/sync/mod.rs",
+            ],
+            "src/bin/tidy/sync/mod.rs",
+        ),
+    ],
+    ids=[
+        "a module beside main.rs",
+        "main.rs",
+        "a file in src/bin over main.rs",
+        "a module beside a file in src/bin",
+        "a module beside a directory's main.rs",
+    ],
+)
+def test_a_binary_tests_file_is_found_across_its_roots(identity, held, file):
+    assert _lookup_among(
+        [f"cli/work-cli/{path}" for path in held], identity
+    ) == TestFile(f"cli/work-cli/{file}")
+
+
+@pytest.mark.parametrize(
+    ("identity", "held", "file"),
+    [
+        (
+            "accelerator-work::cli_show t",
+            [
+                "cli/work-cli/src/lib.rs",
+                "cli/work-cli/tests/cli_list.rs",
+                "cli/work-cli/tests/cli_show.rs",
+            ],
+            "cli/work-cli/tests/cli_show.rs",
+        ),
+        (
+            "accelerator-corpus::adr_goldens m::t",
+            [
+                "cli/corpus-cli/tests/adr_goldens.rs",
+                "cli/corpus-cli/tests/m.rs",
+            ],
+            "cli/corpus-cli/tests/m.rs",
+        ),
+        (
+            "accelerator-corpus::adr_goldens m::t",
+            [
+                "cli/corpus-cli/tests/adr_goldens/main.rs",
+                "cli/corpus-cli/tests/adr_goldens/m.rs",
+            ],
+            "cli/corpus-cli/tests/adr_goldens/m.rs",
+        ),
+    ],
+    ids=[
+        "its root",
+        "a module beside its root",
+        "a module in its directory",
+    ],
+)
+def test_an_integration_tests_file_sits_beside_its_root(identity, held, file):
+    assert _lookup_among(held, identity) == TestFile(file)
+
+
+@pytest.mark.parametrize(
+    ("identity", "reason"),
+    [
+        ("a_test_with_no_binary", "it names no binary and test"),
+        (
+            "accelerator::example/demo t",
+            "'accelerator::example/demo' is no library, binary or "
+            "integration test",
+        ),
+        (
+            "no-such-crate a::b",
+            "no-such-crate names no crate of the parent tree's cli/ workspace",
+        ),
+    ],
+    ids=["no binary", "another kind of target", "no such crate"],
+)
+def test_a_nextest_identity_that_does_not_fit(identity, reason):
+    assert _lookup_among(
+        ["cli/launcher/src/lib.rs"], identity
+    ) == UnfitTestIdentity("nextest", NEXTEST_LANE, reason)
+
+
+def test_a_nextest_test_file_in_an_unreadable_workspace_cannot_be_located():
+    assert _lookup(NEXTEST_LANE, LIBRARY_TEST) == TestFileNotLocatable(
+        "nextest", NEXTEST_LANE, "the parent tree holds no cli/Cargo.toml"
+    )
+
+
+def test_a_nextest_test_file_the_tree_does_not_hold_cannot_be_located():
+    assert _lookup_among(
+        ["cli/launcher/src/main.rs"], LIBRARY_TEST
+    ) == TestFileNotLocatable(
+        "nextest",
+        NEXTEST_LANE,
+        "the parent tree holds none of " + ", ".join(LIBRARY_TEST_CANDIDATES),
+    )
+
+
+def test_a_lane_whose_identities_name_their_files_reads_no_tree():
+    history = _history_before_later({})
+
+    assert _lookup(
+        "test:unit:tasks", "tests/test_a.py::test_a", history
+    ) == TestFile("tests/test_a.py")
+    assert history.trees_asked == []
+
+
+def test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests():
+    history = _history_before_later(
+        {**WORKSPACE, "cli/launcher/src/lib.rs": ""}
+    )
+    layouts = repository_test_layouts(history)
+
+    for test in ("a", "b"):
+        layouts.lookup(
+            reference(f"{NEXTEST_LANE}|ubuntu|accelerator%20{test}"), LATER
+        )
+
+    assert history.trees_asked == [LATER]
+    assert sorted(history.trees[LATER].texts_asked) == sorted(WORKSPACE)
+
+
 @pytest.mark.parametrize("lane", LANES_WITH_NO_KNOWN_LAYOUT)
 def test_a_lane_with_no_known_layout_has_an_unknown_test_layout(lane):
     assert _lookup(lane, "a::b > c") == LaneWithoutLayout(lane)
@@ -137,19 +344,19 @@ def test_a_lane_absent_from_the_table_has_an_unknown_test_layout():
 
 
 def test_every_lane_runner_has_a_layout_decision():
-    decided = repository_test_layouts().by_lane
+    decided = repository_test_layouts(_history_before_later({})).by_lane
 
     assert sorted(set(LANE_RUNNERS) - set(decided)) == []
 
 
 def test_every_layout_decision_is_for_a_lane_runner():
-    decided = repository_test_layouts().by_lane
+    decided = repository_test_layouts(_history_before_later({})).by_lane
 
     assert sorted(set(decided) - set(LANE_RUNNERS)) == []
 
 
 def test_each_lane_has_its_decided_test_layout():
-    decided = repository_test_layouts().by_lane
+    decided = repository_test_layouts(_history_before_later({})).by_lane
 
     assert {
         lane: layout if isinstance(layout, NoKnownLayout) else layout.name
@@ -161,7 +368,7 @@ def test_every_inventory_identity_in_a_lane_with_a_layout_fits_it():
     inventory = read_inventory(
         REPO_ROOT / MEASUREMENTS_RELATIVE / INVENTORY_FILE_NAME
     )
-    layouts = repository_test_layouts()
+    layouts = repository_test_layouts(_history_before_later({}))
 
     lookups = [
         layouts.lookup(sourced.reference, LATER)

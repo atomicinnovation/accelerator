@@ -142,14 +142,15 @@ def _coverage(
     unread=(),
     history=None,
 ):
+    history = history or baseline_history()
     return judge_coverage(
         INVENTORY,
         ledger,
         named,
         records or _passing_runs(),
         unread,
-        history or baseline_history(),
-        repository_test_layouts(),
+        history,
+        repository_test_layouts(history),
     )
 
 
