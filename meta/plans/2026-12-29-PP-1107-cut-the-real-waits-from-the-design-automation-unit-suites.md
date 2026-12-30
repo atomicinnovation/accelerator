@@ -743,8 +743,8 @@ extend this classification to every user. No phase of this plan changes it.
 | Playwright's launch timeout is the acquisition budget left at the launch, plus one second (`:530`, 1723) | controllable | the 1000 ms load could shrink with the budget. Delays cold start (loading). Guarding earlier phases: none |
 
 No case outside `browser-warm-up.test.js` is converted by this plan (see
-D2); every real-timing and margin-bound case keeps its deadlines and
-bounds.
+D2); no real-timing or margin-bound case has a deadline or bound
+shortened, and D23 and D24 raise nine cases' limits.
 
 
 ### Concurrency runs
@@ -1139,6 +1139,132 @@ passed, each with 231 cases, median 15.14 s (14.86–16.06 s), each
 started at a load below 16 (6.93–15.98); the highest load at an end was
 23.66. The sorted case names equal those from before the change.
 
+### The limits short of the allowance
+
+On 2026-12-30, a macOS `test-unit` job of pull request #379
+(163069632891) failed in this lane: "a daemon stopped during a launch that
+never returns loses the connection before the deadline" passed its 6000 ms
+deadline "while waiting on cold-start". The case's own code is the same
+there. It waits out the daemon's 3000 ms forced exit, so its 6000 ms never
+held the full allowance.
+
+**What CI shows.** Overhead is a case's `duration_ms` less its duration in
+the phase 5 quiet run, over the 48 cases that fork a daemon in a suite's
+first moments and do not end at a fixed deadline.
+
+| macOS `test-unit` jobs | Suites at once | Median overhead per job | Largest |
+|---|---|---|---|
+| `main`, 6 jobs | 2 | 0.03–0.38 s | 0.81 s |
+| pull request #375, 6 jobs | 21 | 1.72–2.05 s | 3.21 s |
+| pull request #379, job 163069632891 (failed) | 23 | 2.63 s | 3.12 s |
+
+One Ubuntu job of #375 (162950538563) had a median of 1.16 s and a largest
+of 1.71 s. The failing case took 4647 to 5488 ms of its 6000 ms in #375's
+six jobs. All five macOS jobs on #375's head `f9070531` passed.
+
+The burst sizing above expected 1.42 s on macOS after Phase 4. The runner
+shows about 2.0 s for #375, inside this plan's rule of half the allowance,
+2.5 s. #379, with two more suites and about 73 daemons starting together
+instead of about 60, shows 2.63 s, outside it. The rule is waived for #379
+(D23).
+
+**The limits.** Each is the start-up and load
+(`DAEMON_START_UP_MS`, 1000 ms; about 250 ms on a quiet machine), the fixed
+wait inside it, and `CONTENTION_ALLOWANCE_MS`.
+
+| Case | Before | After | Arithmetic |
+|---|---|---|---|
+| "a daemon stopped during a launch that never returns loses the connection before the deadline" | 6000 | 9000 | 1000 + 3000 forced exit + 5000 |
+| "a daemon that goes idle and exits on its own lets the supervision settle", deadline | 6000 | 8000 | 1000 + 2000 idle budget + 5000 |
+| the same case, its wait for the exit | 5000 | 7000 | 2000 idle budget + 5000 |
+| "a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon" | 3000 | 6000 | 1000 + 5000 |
+| the declared suite's "a command that never settles", timeout | 4000 | 7000 | 1000 + 5000, + 1000 `DIAGNOSIS_ALLOWANCE_MS` |
+
+The idle case's wait for the exit starts once the daemon has answered, and
+the idle budget runs inside it, so it was short by the same 2000 ms. The
+hung command's lower bound moves with its deadline, from 3000 to 6000 ms.
+
+Five cases of `daemon-browser-acquisition.test.js` had the same fault: a
+wait of one allowance for something a fixed delay already holds back (D24).
+
+| Case | Wait | Before | After |
+|---|---|---|---|
+| "a daemon stopped during a slow launch closes the browser when it arrives, and exits" | the close, then the exit | 5000, 5000 | 7000 (2000 launch), 8000 (3000 forced exit) |
+| "an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record" | the late close | 5000 | 8000 (3000 launch) |
+| "a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh" | the late close | 5000 | 8000 (3000 launch) |
+| "a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium" | the late load | 5000 | 7500 (2500 load) |
+| "a daemon stopped while playwright-core loads launches no Chromium once the load ends" | the exit | 5000 | 8000 (3000 forced exit) |
+
+**Reproduced on demand.** Each case was run alone, at loads of 15 to 47,
+with a temporary delay, removed afterwards. For the first four the
+supervisor hands the daemon its identity late:
+
+| Case | Delay | Before | After | After, delayed 4500 ms |
+|---|---|---|---|---|
+| stopped during a launch | 3000 | fails at 6004 ms with CI's message, the forced exit 2975 ms after the launch began still due | passes, 6080 ms | passes, 7573 ms |
+| goes idle and exits | 4000 | fails at 6002 ms: "the test body itself overran" | passes, 6068 ms | passes, 6614 ms |
+| warm-up whose launch never returns | 3000 | fails: `start-up`, not `cold-start` | passes, 6033 ms | passes, 6032 ms |
+| hung command | 3000 | fails: "passed while waiting on start-up" | passes | passes |
+
+For the acquisition cases the event itself comes late: the fake's launch or
+load by 4500 ms, or the daemon's forced exit at 5500 or 7500 ms. All five
+fail before ("the daemon did not exit within 5000ms", "1 close event(s)
+were not seen within 5000ms", "1 imported event(s) were not seen within
+5000ms"), as does each of the first case's two waits, and all pass after.
+
+**Mutations.** This plan recorded a mutation only for the idle case, since
+it converted none of the others; the rest are new. Each case fails at its
+new limit, and passes restored:
+
+| Case | Mutation | Failure |
+|---|---|---|
+| stopped during a launch | `daemon.js` without its forced exit | `DaemonDeadlinePassed` at 9003 ms instead of a lost connection |
+| goes idle and exits | `else shutdown('idle')` becomes `else disarmIdleTimer()` | "the daemon did not go idle within 7000ms" |
+| warm-up whose launch never returns | `phaseAwaited` names a cold start `command` | the phase assertion |
+| the same | the supervision never signals its daemon | "the warm-up left its daemon running within 5000ms" |
+| hung command | the deadline falls after the timeout, not before | "test timed out after 7000ms" |
+| slow launch, abandoned launch, launch past its budget | a late browser is not closed | "1 close event(s) were not seen" within 7000, 8000 and 8000 ms |
+| both `playwright-core` load cases | an abandoned attempt launches anyway | the `launch` count |
+| stopped while `playwright-core` loads | `daemon.js` without its forced exit | the case times out: the daemon never exits |
+
+**Limits still short, left as they are.** None is a test's own wait with a
+fixed wait of a second or more inside it:
+
+- By 250 to 550 ms, for the start-up: `withDaemon`'s and `daemon.test.js`'s
+  waits for `server-info.json`, `WARM_UP_DEADLINE_MS`, and the eight
+  `daemon.test.js` cases with a 5000 ms timeout, whose clean-up pauses for
+  300 ms. `withDaemon`'s has the least room of the measured ones, about
+  1.9 s at #379's overhead.
+- Budgets that start once the daemon is up: the idle budgets of 2000 to
+  4000 ms (D1, D22), the 1000 ms acquisition budget, the 4000 ms budget of
+  the wedged page setup, and the 3000 ms wall-clock backstop.
+- Fake delays that a signal must beat: launches and loads of 1500 to
+  2000 ms and an evaluation of 4000 ms. Where the daemon is stopped during
+  one, its 3000 ms forced exit must also outlast it, by 1000 ms for the
+  slow launch and 1500 ms for the load.
+- `daemon.test.js`: the fixed 2000 ms sleep for the stop record, and the
+  2000 ms and 1500 ms the launch-timeout case leaves to a load.
+- `DIAGNOSIS_ALLOWANCE_MS`, 1000 ms, a production value.
+
+**Lane**, three `mise run test:unit:design-automation` runs each, 231
+cases passing in every run:
+
+| | Real | Load at start / end |
+|---|---|---|
+| before (`f9070531`) | 15.26, 15.62, 15.46 s; median 15.46 s | 15.94 / 16.06, 15.16 / 15.73, 15.73 / 15.38 |
+| after | 16.66, 15.84, 15.87 s; median 15.87 s | 15.90 / 22.34, 14.97 / 31.95, 15.84 / 32.61 |
+
+`browser-warm-up.test.js`, whose top-level describes run one after another,
+now takes about 14.7 s, its warm-up case 3 s more, and passes the
+slow-first-launch suite's 14.3 to 14.4 s as the suite that sets the lane's
+wall time. Its three controllable cases are the ones Phase 5 shortened.
+
+On the final code, 20 consecutive `mise run test:unit:design-automation`
+runs: 20 passed, each with 231 cases, median 15.54 s
+(15.11–16.57 s), each started at a load below 16
+(9.17–15.83); the highest load at an end was
+43.01.
+
 ## References
 
 - Work item: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
@@ -1527,3 +1653,53 @@ already use.
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a daemon that goes idle and exits on its own lets the supervision settle`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::idle timer shuts down daemon and writes server-stopped.json`
+
+### D23: Raise the four short start-up limits, and cap nothing
+
+2026-12-30: the user decided to raise the limits of the four cases that
+lack the full contention allowance, and to add no concurrency cap on any
+platform.
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - start at most 4 suite files at once on macOS, or everywhere
+  - leave the limits, and re-run a job that fails
+- **Why**: in #375's six macOS jobs the burst added a median of 1.72 to
+  2.05 s to each start-up, 3.21 s at most, against 0.03 to 0.38 s on
+  `main`; in #379's job 163069632891 it added 2.63 s and failed a case
+  whose 6000 ms holds a 3000 ms forced exit. The allowance covers that
+  overhead wherever a limit holds it in full. The fault is the limits that
+  did not, on every platform, and it can be reproduced on one quiet
+  machine.
+- **Waiver**: this plan's rule that the burst stays under half the
+  allowance, 2.5 s, is waived for pull request #379, which measured 2.63 s.
+- **Fallback**: `--test-concurrency=4` on macOS, if another start-up
+  failure appears in this lane or a later change adds another suite that
+  forks daemons.
+- **Cost**: 3 s more in each of the two cases that wait out their deadline.
+  The burst itself is no smaller, so each further suite that forks daemons
+  takes more of every limit.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/test-timing.js` — `export const DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS = DAEMON_START_UP_MS + CONTENTION_ALLOWANCE_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-phases.test.js` — `const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DAEMON_FORCED_EXIT_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js` — `deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;`
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/daemon-test-declaration/suite.js` — `const HUNG_COMMAND_TIMEOUT_MS = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DIAGNOSIS_ALLOWANCE_MS;`
+- **Pinned by**: none: a limit that is too short fails only under
+  contention
+
+### D24: Add the fixed wait to the acquisition suite's allowances too
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave them, since they start once the daemon is up and
+  had 2 to 4 s of room
+- **Why**: they have the fault D23 corrects, a fixed wait paid out of the
+  allowance, and a longer wait costs nothing when the case passes.
+- **Cost**: when one of these cases fails, it takes 2 to 3 s longer to say
+  so.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `browserEventsSeen: (event, count, { dueWithinMs = 0 } = {}) =>`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `await daemon.exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS);`
+- **Pinned by**: none: as D23
