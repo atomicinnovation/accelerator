@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1100-grouping-figures-for-the-ru
 tags: ["build-system", "ci", "measurement"]
 revision: "e1c35400590f201b96613bb72ed149f3d37f6820"
 repository: "accelerator"
-last_updated: "2026-12-30T06:40:02+00:00"
+last_updated: "2026-12-30T07:22:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -301,17 +301,17 @@ goes.
 
 #### Automated Verification
 
-- [ ] Each new test was seen to fail for the reason given, then pass
-- [ ] `mise run test:unit:tasks --filter "calibration or calibrate_speed"`
+- [x] Each new test was seen to fail for the reason given, then pass
+- [x] `mise run test:unit:tasks --filter "calibration or calibrate_speed"`
       passes
-- [ ] `calibration-report-golden/` has no change in `jj diff --stat`
-- [ ] `grep -rn SPEED_GROUPING_TASK tasks --include='*.py'` shows only the
+- [x] `calibration-report-golden/` has no change in `jj diff --stat`
+- [x] `grep -rn SPEED_GROUPING_TASK tasks --include='*.py'` shows only the
       definition and `tasks/measure.py`
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification
 
-- [ ] None
+- [x] None
 
 ---
 
