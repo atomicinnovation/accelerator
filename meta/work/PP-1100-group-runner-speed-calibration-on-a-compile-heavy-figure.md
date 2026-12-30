@@ -7,7 +7,7 @@ title: "Group runner speed calibration on a compile-heavy figure"
 date: "2026-12-26T21:00:26+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
@@ -22,7 +22,7 @@ schema_version: 1
 # PP-1100: Group runner speed calibration on a compile-heavy figure
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -129,55 +129,55 @@ calibration.
 
 ## Acceptance Criteria
 
-- [ ] Given repetitions that report both release-guard's figure and
+- [x] Given repetitions that report both release-guard's figure and
       another task's, and whose two figures order them differently, when
       they are calibrated with the other task as the grouping task, then
       the groups follow the other task's figures (unit test).
-- [ ] Given a repetition that reports release-guard's figure but not the
+- [x] Given a repetition that reports release-guard's figure but not the
       chosen grouping task's, when it is considered, then it is unusable
       and its reason names the chosen task (unit test).
-- [ ] Given a holding calibration grouped on another task, when its entry
+- [x] Given a holding calibration grouped on another task, when its entry
       is made and its report printed, then the entry's `grouping_task` is
       that task, and the report names that task and never release-guard
       (unit test).
-- [ ] Given a calibration grouped on another task whose result is
+- [x] Given a calibration grouped on another task whose result is
       `fails` because a probe part orders the groups differently, when its
       report is printed, then both the order line and the result line name
       that task (unit test).
-- [ ] Given `measure:calibrate-speed`, when it runs, then it groups on
+- [x] Given `measure:calibrate-speed`, when it runs, then it groups on
       `test:integration:release-guard` and the five calibration report
       goldens, which the task's own output is compared with and which name
       the task on every usable repetition, are unchanged.
-- [ ] Given a checked-in copy of today's calibration file (its sha256 is in
+- [x] Given a checked-in copy of today's calibration file (its sha256 is in
       the next criterion), when it is loaded and `ubuntu-latest` jobs are
       placed by it, then single-core figures 0.0519 and 0.0785 s are
       placed fast, 0.0926 and 0.1042 s slow, and 0.0855 s in neither class
       (unit test).
-- [ ] This item does not change
+- [x] This item does not change
       `tasks/shared/ci_timing/runner_speed_calibration.toml`, whose sha256
       is
       `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
-- [ ] The ledger's "Classifying measure searches" holds an entry for this
+- [x] The ledger's "Classifying measure searches" holds an entry for this
       item that fills in every field of its template. It gives the 10%
       rule, says that it was applied to all 37 jobs, and gives each of the
       five tasks' fast range, slow range, class gap and groups. Its
       placing figure and guard band are those in force for every
       candidate, since the search varied only the grouping task.
-- [ ] That entry lists the 37 jobs by run ID and attempt under their
+- [x] That entry lists the 37 jobs by run ID and attempt under their
       class, says that each was warm and that each checkout includes
       `d66ee540`, and names the three jobs read but left out and why: one
       cold, two placed in no class.
-- [ ] That entry records the user's decisions of 2026-12-30, says why no
+- [x] That entry records the user's decisions of 2026-12-30, says why no
       calibration experiment ran, and names PP-1076 as the follow-up.
-- [ ] That entry's Reproduction gives a script that recomputes the five
+- [x] That entry's Reproduction gives a script that recomputes the five
       figures from the research's appendix, its expected output, how to
       fetch the runs again and until when. The 2,000 draws are reported,
       not reproducible.
-- [ ] The design note's bullet that begins "Calibration: the lane keeps
+- [x] The design note's bullet that begins "Calibration: the lane keeps
       its name", in the `release-guard-canary-ubuntu` iteration, has a
       dated line saying that no figure qualified and that PP-1076 takes
       the search over, citing that entry.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
