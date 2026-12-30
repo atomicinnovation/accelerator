@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-30T16:08:46+00:00"
+last_updated: "2026-12-30T21:45:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -122,7 +122,7 @@ This plan decides the rest:
 | Language and place | Python with the standard library only, in `tasks/mac_vm/`. No new shell file | The repository keeps two shell files. One language, one test lane |
 | What runs on the Mac | A copy in `/opt/ci-vm`, owned by root, with its own pinned Python | An agent that edits a workspace must not change the program that guards the Mac |
 | Watcher | A job in the same run | See Key Discoveries |
-| Cargo cache in the VM | None at first. The trial measures the time | No cache step means no cache right and no change to the cache rules' core |
+| Caches in the VM | None: no tool cache, no cargo cache, no other. The trial measures the time | A job then starts from the image, the commit and pinned downloads alone. GitHub enforces it with `cache-mode: none` |
 | Who is allowed | GitHub's account numbers | An account name can change hands |
 | The label | One for each run and job: `accelerator-mac-vm-<run id>-unit` | A runner can then take only the one job it was made for. With one shared label, an old job that was moved could take the next runner |
 | Where the VMs live | A disk volume of their own, with a limit of 150 GB and outside Time Machine | Backup snapshots would keep deleted VMs, and a fault could fill the Mac's disk |
@@ -219,8 +219,9 @@ The check lets a job run only when all of this is true:
 1. It is the job that the registrar chose: the same run id, job and commit. The
    keeper hands these over at the start. They are not secret.
 2. The event is `pull_request`, with the action `opened` or `synchronize`. The
-   head branch is in this repository, the workflow is `main.yml`, the job is on
-   the list, and it is the first attempt.
+   head branch is in this repository, and the pull request goes into its `main`.
+   The workflow is `main.yml`, the job is on the list, and it is the first
+   attempt. A stacked pull request therefore uses GitHub's machines.
 3. The pull request's author, the sender and the actor are all on the list of
    account numbers.
 
@@ -321,7 +322,7 @@ with two VMs come before stage 3, and the trial compares all three jobs on 10
 commits. Stage 3 then starts about a day later.
 
 **These never shrink:** the walls and their tests, the start check, the
-read-only token, no saved cache, the switch that ends by itself, and the way
+read-only token, no cache, the switch that ends by itself, and the way
 back to GitHub's machines.
 
 ## Order and time
@@ -385,9 +386,9 @@ module.
 | `ci_timing/record.py`, `left_out.py` | One new reason in each list of reasons: "runs in a VM on the maintainer's Mac" |
 | `ci_timing/runner_os.py` | The label gives that reason, before the other prefixes are read |
 | `ci_timing/qualification.py` | A run in which such a job **ran** does not qualify. The reason names the job. A skipped one does not count |
-| `ci_timing/figure_gathering.py`, `speed_calibration.py`, `baseline_inventory/figures.py` | Record the job as left out, once per job and not once per stratum |
+| `ci_timing/figure_gathering.py`, `speed_calibration.py` | Record the job as left out, once per job and not once per stratum |
 | `ci_timing/job_graph.py` | The path and the total time of such a run are "not reported", with the reason |
-| `ci_timing/comparison_report.py`, `calibration_report.py`, `baseline_inventory/index_document.py` | One line with the count of jobs left out for this reason |
+| `ci_timing/comparison_report.py`, `calibration_report.py` | One line with the count of jobs left out for this reason. The comparison also gives each one's result |
 | `baseline_inventory/workflow_jobs.py`, `checks.py`, `ci_timing/baseline_inventory.py` | Know the one form `accelerator-mac-vm-${{ github.run_id }}-<job>`, and skip such a job. Every other unknown expression still stops the tool |
 | `baseline_inventory/runner_labels.py` | Leave the label out before two workflows are compared, so that old and new runs stay comparable |
 | `baseline_coverage/observations.py` | Such a job cannot hide a lane or a check |
@@ -396,7 +397,7 @@ module.
 
 | File | Change |
 | --- | --- |
-| `ci_experiment/actions_state.py` | A Mac VM job is not macOS, and is not counted as a waiting job |
+| `ci_experiment/actions_state.py` | A Mac VM job is not macOS, and is not counted as a waiting job. Its run still counts as a run in progress |
 | `ci_experiment/generator.py` | Refuse a job or a system with the label, with a reason of its own |
 
 ### Tests first
@@ -450,6 +451,8 @@ class JobRequest:
     run_id: int
     head_commit: str
     head_repository: str | None
+    base_repository: str | None
+    base_branch: str | None
     workflow_path: str
     job: str
     attempt: int
@@ -518,18 +521,24 @@ choose-mac:
 test-unit-mac-vm:
   name: Run unit tests (Mac VM)
   needs: choose-mac
-  if: needs.choose-mac.outputs.unit == 'mac' && github.run_attempt == 1
+  if: >-
+    github.event_name == 'pull_request'
+    && github.event.pull_request.head.repo.full_name == github.repository
+    && github.event.pull_request.base.repo.full_name == github.repository
+    && github.event.pull_request.base.ref == 'main'
+    && github.run_attempt == 1
+    && needs.choose-mac.outputs.unit == 'mac'
   runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
   continue-on-error: true
   timeout-minutes: 60
-  cache-mode: read
+  cache-mode: none
   permissions:
     contents: read
 ```
 
 Its steps are those of `test-unit` without the cargo cache, the guard's
-hand-over and the Linux step. `mise-action` gets `cache_save: false` as well, if
-the pinned version has it.
+hand-over and the Linux step. `mise-action` gets `cache: false`, so it neither
+restores nor saves. `actions/checkout`, the only other action, has no cache.
 
 #### 6. The checks that object
 
@@ -553,8 +562,11 @@ through any expression that is not a known one, can reach:
 - a job that is not on the list, or that can run on another event
 - a job with an environment, a secret other than the job token, or a right other
   than `contents: read`
-- a job without `cache-mode: read`, without a time limit of at most 60 minutes,
-  with a cache save, or with an artifact upload
+- a job without `cache-mode: none`, without a time limit of at most 60 minutes,
+  with an action that may restore or save a cache, or with an artifact upload
+- a job with any key that is not on a fixed list, such as a container, a
+  variable or a concurrency group. A group that it shared with a release job
+  could hold up a release
 
 Each case has a broken copy of the workflow that must fail.
 
@@ -567,7 +579,8 @@ command in only one of them fails. The jobs of phase F get the same test.
 
 #### Automated Verification:
 
-- [x] Both readers refuse a fork, an author or a sender not on the list,
+- [x] Both readers refuse a fork, a base other than `main` of this repository,
+      an author or a sender not on the list,
       Dependabot, a push, a reopened or edited pull request, another workflow, a
       second attempt and an unknown job, each with its reason, and pass the
       allowed case
@@ -728,7 +741,7 @@ report shows the fact behind each, and a test fails when the list grows.
 | Common default passwords are refused for each account | the list opens a test account made with one of them |
 | CPUs, memory, macOS version, user name and folders as in the item | compared with values in the code |
 | Each added tool's version and sum; Apple's valid signature on the command line tools | one changed file is found |
-| The start check is active, and refuses when its Python is missing | an allowed event passes |
+| The start check refuses an allowed job when somebody else is its sender, or when the check's Python is missing | the same job, unchanged, passes |
 | The image's sum is the same before and after a VM ran | one changed byte is found |
 
 ### Success Criteria:
@@ -942,6 +955,18 @@ and the removal steps are offered.
 - It looks for a waiting job every 30 seconds. It reads only the active pull
   request runs of the allowed people, and asks GitHub for changes only, so that
   it uses little of the hourly limit that the maintainer's agents share.
+- **Who changed the branch.** Before it asks for a VM, and again just before the
+  registration, it asks GitHub who created the head branch, who pushed to it and
+  who merged into it (`pushers.py`). Each of them must be on the list. It refuses
+  an unknown kind of change and a list with a gap. The start check cannot see
+  this, so nothing makes up for a registrar that leaves it out.
+- **The pull request as it is now.** At the same two moments it reads the pull
+  request again: it is the run's only one, it goes into `main` of this
+  repository, and its head is still the run's commit.
+- **The switch comes last.** The start command sets it only when the registrar
+  serves, and clears it when the registrar ends. Nobody sets it by hand, on
+  GitHub's website or with `gh`, before that. A job that nobody serves would wait
+  for up to 24 hours.
 - For an allowed job: a VM first, then the age of the job again, then the
   registration, with the one label of that job and a name that has a random part.
   It checks the labels that GitHub returns. At the 11 minute limit it removes a
@@ -961,6 +986,9 @@ and the removal steps are offered.
 An old and a new job queued together: only the new one gets a runner. Recorded API
 answers for every case of the item's section "Who gets in". A
 stand-in `gh` that fails, is slow, or answers nonsense: no runner is registered.
+A branch that somebody else created, pushed to or merged into, also between the
+VM's start and the registration: no runner is registered. A base that changed in
+the same time: none either. A registrar that cannot serve: the switch stays off.
 The configuration is in no argument, file, log or error text. The switch cleared
 while a job runs: the job ends, and no new one starts.
 
@@ -1055,12 +1083,25 @@ mise run mac-vm:start -- --hours 8
 Before it starts, the agent checks that no open child of PP-1014 collects
 samples from pull requests.
 
+**The switch must not be set before the registrar serves.** The watcher comes only
+with phase E. Until then nothing moves or ends a trial job that no runner takes:
+because the registrar does not run, the Mac sleeps or is full, or the job was
+refused. `timeout-minutes` counts only from a job's start. `CI passed` does not
+wait for it, but the run stays unfinished for up to 24 hours, and GitHub offers
+"re-run failed jobs" only for a finished run. So cancel such a run by hand.
+
+**A known cost: one place can be promised several times.** A Mac VM job is in
+GitHub's list only after its run has chosen. Runs that choose at the same moment
+therefore all see the free place. The keeper still starts one VM, and the other
+jobs wait. Push one branch at a time in the trial. Decide before stage 3 whether
+to narrow this.
+
 ### What is tried
 
 | Test | How | Who |
 | --- | --- | --- |
 | **The start check, live. This comes first**, in three parts. Each has a step with `always()` that writes a mark to the log, and the keeper keeps the stopped VM's disk for a look inside | 1. An allowed job. The mark must be seen, or the test is void. 2. A branch with a changed workflow that asks for the same label in another job and tries to switch the check off, by `env:` too. No mark. 3. The allowed job on a test image whose list leaves the maintainer out. No mark, and the reason names the person rule. For 2 and 3, GitHub must show that our runner took the job | agent |
-| Token and cache | The job's log shows its rights. A cache save on purpose leaves no entry | agent |
+| Token and cache | The job's log shows its rights. A cache save on purpose leaves no entry, and a restore on purpose finds none | agent |
 | Secrets | After a day with 5 jobs: a search of files, logs, image and repository, which first finds planted false ones | agent. The search in `ci-vm` needs the maintainer: 5 min |
 | Same results | 3 commits (F1) or 10 (item). Test lists from the tools' own reports are compared | agent |
 | Time | The job's time in the VM, without the cargo cache, alone and beside a heavy local run | agent |
@@ -1290,8 +1331,9 @@ U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
 ## Performance Considerations
 
 A VM needs about a minute to start. Without the cargo cache, the unit tests
-build everything in the VM. The trial measures this. If the job takes longer
-than 40 minutes, a restore-only cargo cache is added before stage 3.
+build everything in the VM, and it downloads its tools for each job. The trial
+measures this. If the job takes longer than 40 minutes, the pinned tools go into
+the image before stage 3. A cache stays out.
 
 ## Migration Notes
 
@@ -1457,13 +1499,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a comparison judges GitHub's machines. A fault of the Mac is not a
   fault of the candidate.
 - **Cost**: a task that fails only in a Mac VM is not seen by a comparison.
-- **Enforced at**: `tasks/shared/ci_timing/figure_gathering.py` — `if not is_experiment_gate(job.name) and not job.runs_in_a_mac_vm`
-- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_its_failed_task_rejects_no_candidate`
+- **Enforced at**: `tasks/shared/ci_timing/figure_gathering.py` — `if not is_experiment_gate(job.name) and not job.asks_for_a_mac_vm`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_its_failed_task_rejects_no_candidate_and_is_told`
 
 ### D12: Name the left-out jobs in the baseline index, not only their count
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D37
 - **Alternatives**: one line with the count alone, as the plan said
 - **Why**: a reader can check the count without opening the runs.
 - **Cost**: the line grows with the number of jobs.
@@ -1494,7 +1536,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   job. A pull request that is reopened within two minutes of a push passes the
   registrar, and the start check in the VM refuses it.
 - **Enforced at**: `tasks/mac_vm/readers.py` — `_GITHUB_STARTS_A_RUN_WITHIN = timedelta(minutes=2)`
-- **Pinned by**: `tests/unit/tasks/mac_vm/test_readers.py::test_a_run_long_after_the_last_push_is_neither`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_readers.py::test_a_run_belongs_to_a_change_of_the_branch_for_two_minutes`
+  - `tests/unit/tasks/mac_vm/test_readers.py::test_a_run_belongs_to_the_opening_for_two_minutes`
+  - `tests/unit/tasks/mac_vm/test_readers.py::test_a_push_of_another_commit_started_no_run_of_this_one`
 
 ### D15: Follow a branch's changes commit by commit back to its creation
 
@@ -1510,7 +1555,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D16: Prove the start check with an allowed job that this program makes up
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D35
 - **Alternatives**: a test image whose list has another person
 - **Why**: the wall row needs its control: a job that the real check, with its
   real shell part and as the real user, lets through. Only the test copy runs
@@ -1580,10 +1625,10 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: look for the label's beginning in each job
 - **Why**: GitHub compares labels without regard to capitals, and an expression
-  can build any text. So the test names what is allowed, `ubuntu-` and `macos-`,
-  and refuses all else, in each workflow file, those of experiments included.
+  can build any text. So the test names what is allowed, GitHub's own forms of
+  `ubuntu-` and `macos-`, and refuses all else, in each workflow file, those of experiments included.
 - **Cost**: another kind of runner needs a change of this rule first.
-- **Enforced at**: `tests/unit/tasks/mac_vm_workflow_rules.py` — `GITHUBS_LABELS = ("ubuntu-", "macos-")`
+- **Enforced at**: `tests/unit/tasks/mac_vm_workflow_rules.py` — `GITHUBS_LABELS = re.compile(`
 - **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_no_other_job_may_reach_the_mac`
 
 ### D22: Tell what U3 made by its identity, and never adopt a namesake
@@ -1719,3 +1764,110 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the real name is tested as text only.
 - **Enforced at**: `tests/unit/tasks/mac_vm/safe_hook.py` — `def new_worker_name() -> str:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_start_hook.py::test_no_test_can_end_the_worker_of_the_machine_that_runs_it`
+
+### D33: Admit only pull requests that go into `main`
+
+- **Decided in**: the fixes after the first review of PR #399
+- **Status**: active
+- **Alternatives**: look at the head branch alone
+- **Why**: the rules now name every branch that a run is made from. The rules,
+  both readers, the start check and the job's own `if` ask for it, so no single
+  mistake lets another base through.
+- **Cost**: a stacked pull request uses GitHub's machines until it goes into
+  `main`.
+- **Enforced at**:
+  - `tasks/mac_vm/rules.py` — `if (job.base_repository, job.base_branch) != allowed.BASE:`
+  - `.github/workflows/main.yml` — `&& github.event.pull_request.base.ref == 'main'`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_readers.py::test_any_other_case_is_refused_with_its_reason`
+  - `tests/unit/tasks/mac_vm/test_readers.py::test_a_base_that_changed_after_the_choice_is_refused`
+  - `tests/unit/tasks/mac_vm/test_start_check.py::test_the_chosen_job_with_another_base_is_refused`
+
+### D34: Let the Mac VM job use no cache at all
+
+- **Decided in**: the fixes after the first review of PR #399
+- **Status**: active
+- **Alternatives**: restore and never save, as the plan and the item said
+- **Why**: a cache holds what an earlier run wrote. Without one, a job depends
+  only on the image, its commit and pinned downloads. The two actions of the job
+  were read: `mise-action` has a cache and a switch for it, `checkout` has none.
+  `cache-mode: none` also closes the way for a step that nobody thought of.
+- **Cost**: each job downloads its tools. The trial measures the time.
+- **Enforced at**:
+  - `.github/workflows/main.yml` — `cache-mode: none`
+  - `tests/unit/tasks/mac_vm_workflow_rules.py` — `def _uses_no_cache(step: Step) -> bool:`
+- **Pinned by**: `tests/unit/tasks/test_mac_vm_workflow.py::test_a_broken_copy_of_the_mac_vm_job_is_found_and_named`
+
+### D35: Let each row of the start check differ from its control in one thing
+
+- **Decided in**: the fixes after the first review of PR #399
+- **Status**: active, supersedes D16
+- **Alternatives**: a false event without a chosen job, as before
+- **Why**: such an event is refused because it cannot be read. An image whose
+  rules admit everybody would refuse it too. The row now takes the made-up allowed
+  job and changes its sender. The other row takes the same job and moves the
+  check's Python away. The keeper still tries the false event before each job.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/walls.py` — `("somebody else's job", judged(job_of_somebody_else())),`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_probe.py::test_the_same_job_of_somebody_else_is_refused`
+  - `tests/unit/tasks/mac_vm/test_probe.py::test_somebody_elses_job_differs_in_one_field`
+
+### D36: Count a run that waits only for a Mac VM as a run in progress
+
+- **Decided in**: the fixes after the first review of PR #397
+- **Status**: active
+- **Alternatives**: take such a run for a finished one
+- **Why**: GitHub lists a job only once the jobs that it needs have ended. A run
+  that shows no other open job can still ask for a machine of GitHub's in a
+  moment. Then an experiment would start over the limit.
+- **Cost**: a trial job that nobody takes can hold back experiments until its
+  run is cancelled.
+- **Enforced at**: `tasks/ci_experiment/actions_state.py` — `in_progress=run.is_in_progress,`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_a_run_that_waits_only_for_a_mac_vm_may_still_list_a_later_job`
+
+### D37: Say nothing of Mac VM jobs in the baseline index
+
+- **Decided in**: the fixes after the first review of PR #397
+- **Status**: active, supersedes D12
+- **Alternatives**: gather them from the runs that were left out
+- **Why**: the set of a baseline refuses each run in which such a job ran, so the
+  line could never appear. The refusal already names the job.
+- **Cost**: none
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` — `if job.ran_in_a_mac_vm:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_figures.py::test_it_is_in_no_figure_or_queue`
+
+### D38: Read a runner's labels for each instance of a job
+
+- **Decided in**: the fixes after the first review of PR #397
+- **Status**: active
+- **Alternatives**: support only a label that is written plainly
+- **Why**: the generator and the run records already read the labels of a matrix
+  and of a group. One rule for all of them is shorter than an exception.
+- **Cost**: the inventory now also reads the system of a job like `test-e2e`,
+  whose label a matrix replaces. It refused such a job before when no run had
+  run it.
+- **Enforced at**: `tasks/shared/baseline_inventory/workflow_jobs.py` — `def runs_in_a_mac_vm(self, instance: str) -> bool:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py::test_an_instance_runs_in_a_mac_vm_by_its_own_labels`
+
+### D39: Keep the watcher and the registrar's reader before they have a caller
+
+- **Decided in**: the fixes after the first review of PR #399
+- **Status**: active
+- **Alternatives**: move them to the pull requests of phases D and E
+- **Why**: they share the rules and their recorded answers with the start check.
+  A change of a rule, like D33, then reaches all of them at once.
+- **Cost**: code that nothing runs yet. Its tests hold it.
+- **Enforced at**: `tasks/mac_vm_on_github.py` — `case "watch":`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_on_github.py::test_the_watch_needs_no_installed_package`
+
+### D40: Merge the three pull requests together, through PR #399
+
+- **Decided in**: the fixes after the first reviews
+- **Status**: active
+- **Alternatives**: move each fix into the pull request that it belongs to
+- **Why**: all fixes are commits on top of the stack, so that each review can be
+  followed. The tests of PR #398 without them end the runner that runs them.
+- **Cost**: PR #397 and PR #398 must not merge alone.
+- **Enforced at**: nothing in code. The three descriptions say it
+- **Pinned by**: no test

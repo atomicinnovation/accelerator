@@ -12,7 +12,7 @@ kind: "story"
 priority: "high"
 relates_to: ["work-item:PP-1014", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1034", "work-item:PP-1116", "work-item:PP-1119"]
 tags: ["ci", "security", "github-actions", "macos", "runners"]
-last_updated: "2026-12-30T15:18:08+00:00"
+last_updated: "2026-12-30T21:45:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -132,6 +132,8 @@ Required:
    event that GitHub sent:
    - the event is `pull_request`
    - the branch is in this repository, not in a fork
+   - the pull request goes into `main` of this repository. A stacked pull request
+     uses GitHub's machines
    - the workflow file is `main.yml`, and the job is the Mac VM version of one
      of the three jobs in section 3. The plan fixes their ids. If they come
      from a shared workflow, `main.yml` is the file that calls it
@@ -250,14 +252,14 @@ Required:
    label can reach a job that is not in the first row, or an event other than
    `pull_request`, or a job with an environment, a secret other than the job
    token, or a right other than `contents: read`.
-2. A Mac VM job saves no cache at all. It may restore. The job sets
-   `cache-mode: read`, which GitHub enforces in the job's cache token [10]. This
+2. A Mac VM job uses no cache at all: it saves none and restores none. The job
+   sets `cache-mode: none`, which GitHub enforces in the job's cache token [10]. This
    is required. Our workflow linter does not know the key yet, so the linter
    ignores that one message for these jobs, and the workflow test checks the
    value.
 3. A Mac VM job uploads no artifact that another job uses.
 4. The VM has the same user name and folder layout as GitHub's image, so that
-   the restored caches fit.
+   the tests find what they expect.
 
 ### 4. The switch, and a Mac that goes away
 
@@ -465,7 +467,8 @@ the Technical Notes.
 
 - [ ] Given a recorded event for the start check, and the recorded API answers
       for the registrar, when each reads these cases, then both refuse them and
-      name the reason: a fork, an author not on the list, a run caused by
+      name the reason: a fork, a pull request that does not go into `main` of this
+      repository, an author not on the list, a run caused by
       someone not on the list, Dependabot, a push, a
       reopened or edited pull request, a head commit pushed by someone not on the
       list (registrar only), another workflow file, a
@@ -487,7 +490,8 @@ the Technical Notes.
       starts, the list of processes on the host shows none of them either.
 - [ ] Given a Mac VM job, when its log is read, then its token has `contents:
       read` and at most GitHub's own `metadata: read`. When the job tries to
-      save a cache on purpose, then no entry with that name appears.
+      save a cache on purpose, then no entry with that name appears. When it
+      tries to restore one, then it gets none.
 - [ ] Given the workflow files, when the test in section 3 runs, then it
       passes. Given a copy with one of the breakages it names, then it fails and
       names the job.
@@ -626,7 +630,7 @@ plan's approval. Until then the plan uses the recommendation.
 - PP-1126 changes the install steps of `main.yml` and its tests. The Mac VM
   jobs must keep its checksum for mise. Whichever merges second adapts.
 - PP-1127 decides how other jobs lose the right to save caches. This item needs
-  only `cache-mode: read` on its own jobs. If PP-1127 first solves the linter
+  only `cache-mode: none` on its own jobs. If PP-1127 first solves the linter
   problem with that key, this item uses the solution.
 - PP-1034 studies which GitHub label gives which Mac. It keeps to GitHub's
   machines and does not change.
