@@ -5,14 +5,14 @@ title: "Dependency-Pinning Convention for the Build Tooling Implementation Plan"
 date: "2026-12-29T23:24:30+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "PP-1111"
 parent: "work-item:PP-1111"
 derived_from: ["codebase-research:2026-12-29-PP-1111-dependency-pinning-convention-for-the-build-tooling"]
 tags: ["build-system", "dependencies", "uv", "dependabot"]
 revision: "dc313b152ed27010d490289e89e93ec0a7851b7d"
 repository: "accelerator"
-last_updated: "2026-12-30T10:25:19+00:00"
+last_updated: "2026-12-30T10:29:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -604,7 +604,7 @@ rules rest on review.
 
 - [ ] The pull request description lists every `uv.lock` difference with its
   reason (expected: the three removed packages and specifier metadata).
-- [ ] The removal of `rich` is a commit of its own.
+- [x] The removal of `rich` is a commit of its own.
 
 ---
 
@@ -693,7 +693,7 @@ the same version again.
 - [ ] The first update pull request touches only `pyproject.toml` and
   `uv.lock` and passes `check-build-system`; the first in-range update of a
   ranged requirement raises its floor and keeps its ceiling.
-- [ ] A maintainer can tell from the README section who merges an update, what a
+- [x] A maintainer can tell from the README section who merges an update, what a
   green one leaves untested, and how to back one out.
 
 ---
