@@ -149,11 +149,11 @@ def _coldness(cache: Reading[RustCache]) -> Coldness | None:
     return None
 
 
-def _grouping_seconds(job: JobRecord) -> Fraction | None:
+def _grouping_seconds(job: JobRecord, grouping_task: str) -> Fraction | None:
     if not isinstance(job.tasks, Reported):
         return None
     for task in job.tasks.value:
-        if task.name == SPEED_GROUPING_TASK and isinstance(
+        if task.name == grouping_task and isinstance(
             task.finished_in_seconds, Reported
         ):
             return exactly(task.finished_in_seconds.value)
@@ -185,9 +185,9 @@ def _readings(speed: RunnerSpeed) -> tuple[PartReading, ...]:
 
 
 def _considered(
-    run: str, job: JobRecord, repetition: int, arm: Arm
+    run: str, job: JobRecord, repetition: int, arm: Arm, grouping_task: str
 ) -> ConsideredRepetition:
-    grouping = _grouping_seconds(job)
+    grouping = _grouping_seconds(job, grouping_task)
     if isinstance(job.runner_speed, Reported) and grouping is not None:
         return UsableRepetition(
             run=run,
@@ -237,7 +237,7 @@ def _require_a_repetition_to_consider(
 
 
 def calibration_repetitions(
-    records: Sequence[CiRunRecord], stratum: Stratum
+    records: Sequence[CiRunRecord], stratum: Stratum, grouping_task: str
 ) -> CalibrationRepetitions:
     considered: list[ConsideredRepetition] = []
     did_not_run: list[RepetitionThatDidNotRun] = []
@@ -259,7 +259,9 @@ def calibration_repetitions(
                     LeftOutRepetition(run, job.name, number, arm, reason)
                 )
             else:
-                considered.append(_considered(run, job, number, arm))
+                considered.append(
+                    _considered(run, job, number, arm, grouping_task)
+                )
     repetitions = CalibrationRepetitions(
         considered=tuple(
             sorted(

@@ -173,6 +173,7 @@ from tasks.shared.ci_timing.release_step_allowances import (
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.set_aside import SetAsideJobs, job_ids_from
 from tasks.shared.ci_timing.speed_calibration import (
+    SPEED_GROUPING_TASK,
     calibrate,
     calibration_repetitions,
     entry_of,
@@ -4378,7 +4379,7 @@ def calibrate_speed(
             for reference, _ in to_read
         ]
         result = calibrate(
-            calibration_repetitions(records, stratum),
+            calibration_repetitions(records, stratum, SPEED_GROUPING_TASK),
             None
             if runs.toward_the_target is None
             else {

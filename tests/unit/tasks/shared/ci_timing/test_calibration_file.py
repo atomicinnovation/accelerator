@@ -69,9 +69,15 @@ def _entry(
     )
 
 
-def _result(jobs, stratum=UBUNTU, toward_the_target=None):
+def _result(
+    jobs,
+    stratum=UBUNTU,
+    toward_the_target=None,
+    grouping_task=SPEED_GROUPING_TASK,
+):
     return calibrate(
-        calibration_repetitions(runs_holding(jobs), stratum), toward_the_target
+        calibration_repetitions(runs_holding(jobs), stratum, grouping_task),
+        toward_the_target,
     )
 
 

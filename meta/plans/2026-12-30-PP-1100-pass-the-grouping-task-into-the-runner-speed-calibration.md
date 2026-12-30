@@ -648,3 +648,27 @@ build:cli:fixture-size: fast 19 26.7-38.14; slow 18 39.47-49.51; class gap +3.5%
 test:integration:release-guard: fast 19 27.44-37.64; slow 18 37.08-46.08; class gap -1.5%; groups 19f+18s
 test:integration:visualiser: fast 19 73.3-105.0; slow 18 85.92-128.16; class gap -18.2%; groups 19f+15s, 0f+3s
 ```
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Require the grouping task of every caller
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - default the argument to release-guard
+  - add a command-line option to `measure:calibrate-speed`
+- **Why**: a default would let a caller group on release-guard without
+  choosing to, and nothing yet needs to choose from the command line.
+- **Cost**: every caller names a task, though production has one choice.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_calibration.py` —
+    `records: Sequence[CiRunRecord], stratum: Stratum, grouping_task: str`
+  - `tasks/measure.py` —
+    `calibration_repetitions(records, stratum, SPEED_GROUPING_TASK),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTheGroupingTask::test_the_groups_follow_the_chosen_tasks_figures`

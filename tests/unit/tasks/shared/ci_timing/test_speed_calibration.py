@@ -21,6 +21,7 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.ci_timing.speed_calibration import (
     NO_GROUPING_FIGURE,
+    SPEED_GROUPING_TASK,
     Coldness,
     Fails,
     Holds,
@@ -38,7 +39,9 @@ from tasks.shared.ci_timing.speed_calibration import (
 )
 from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
+    STAND_IN_TASK,
     draw,
+    oppositely_ordered_draw,
     part_figure,
     repetition_job,
     runs_holding,
@@ -51,8 +54,8 @@ UBUNTU = Stratum(os=OperatingSystem.UBUNTU, cpus=None)
 MACOS = Stratum(os=OperatingSystem.MACOS, cpus=3)
 
 
-def _repetitions(jobs, stratum=UBUNTU):
-    return calibration_repetitions(runs_holding(jobs), stratum)
+def _repetitions(jobs, stratum=UBUNTU, grouping_task=SPEED_GROUPING_TASK):
+    return calibration_repetitions(runs_holding(jobs), stratum, grouping_task)
 
 
 def _usable(jobs) -> list[UsableRepetition]:
@@ -202,7 +205,9 @@ class TestCalibrationRepetitions:
             repetition_job(2),
         )
 
-        repetitions = calibration_repetitions([record], UBUNTU)
+        repetitions = calibration_repetitions(
+            [record], UBUNTU, SPEED_GROUPING_TASK
+        )
 
         assert [each.repetition for each in repetitions.considered] == [2]
         assert repetitions.left_out == ()
@@ -302,6 +307,21 @@ class TestCalibrationRepetitions:
 
         assert usable.cold_because is Coldness.NO_RESTORE
         assert not usable.warm
+
+
+class TestTheGroupingTask:
+    def test_the_groups_follow_the_chosen_tasks_figures(self):
+        repetitions = _repetitions(
+            oppositely_ordered_draw(), grouping_task=STAND_IN_TASK
+        )
+
+        result = calibrate(repetitions, None)
+
+        assert isinstance(result, Holds)
+        assert {
+            each.name: [member.repetition for member in each.group.members]
+            for each in result.classes
+        } == {"fast": list(range(1, 11)), "slow": list(range(11, 21))}
 
 
 class TestAStratumWithNoRepetitionToConsider:
