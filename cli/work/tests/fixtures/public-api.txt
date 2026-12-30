@@ -19,10 +19,13 @@ pub work::checklists::ChecklistRefusal::MovedWithSameText::first: work::checklis
 pub work::checklists::ChecklistRefusal::MovedWithSameText::second: alloc::boxed::Box<work::checklists::NumberedItem>
 pub work::checklists::ChecklistRefusal::NoBox
 pub work::checklists::ChecklistRefusal::NoBox::item: work::checklists::NumberedItem
+pub work::checklists::ChecklistRefusal::NoBox::nested_boxes: usize
 pub work::checklists::ChecklistRefusal::NotAtItsNumber
 pub work::checklists::ChecklistRefusal::NotAtItsNumber::candidates: alloc::vec::Vec<work::checklists::NumberedItem>
 pub work::checklists::ChecklistRefusal::NotAtItsNumber::previewed: work::checklists::NumberedItem
 pub work::checklists::ChecklistRefusal::NotFound
+pub work::checklists::ChecklistRefusal::NotFound::items: usize
+pub work::checklists::ChecklistRefusal::NotFound::nested_boxes: usize
 pub work::checklists::ChecklistRefusal::NotFound::reference: work::checklists::ItemReference
 pub work::checklists::ChecklistRefusal::SectionAmbiguous
 pub work::checklists::ChecklistRefusal::SectionAmbiguous::candidates: alloc::vec::Vec<corpus::checklists::SectionCandidate>
@@ -35,6 +38,7 @@ pub work::checklists::ChecklistRefusal::SectionNotFound::work_item: work::checkl
 pub work::checklists::ChecklistRefusal::TickedAndUnticked
 pub work::checklists::ChecklistRefusal::TickedAndUnticked::item: work::checklists::NumberedItem
 pub work::checklists::ChecklistRefusal::Unreadable
+pub work::checklists::ChecklistRefusal::Unreadable::problem: corpus::checklists::UnreadableDocument
 pub work::checklists::ChecklistRefusal::Unreadable::work_item: work::checklists::WorkItemRole
 impl core::clone::Clone for work::checklists::ChecklistRefusal
 pub fn work::checklists::ChecklistRefusal::clone(&self) -> work::checklists::ChecklistRefusal
@@ -44,19 +48,6 @@ pub fn work::checklists::ChecklistRefusal::eq(&self, other: &work::checklists::C
 impl core::fmt::Debug for work::checklists::ChecklistRefusal
 pub fn work::checklists::ChecklistRefusal::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::checklists::ChecklistRefusal
-pub enum work::checklists::HeadingChange
-pub work::checklists::HeadingChange::Appears
-pub work::checklists::HeadingChange::Changes
-pub work::checklists::HeadingChange::Goes
-impl core::clone::Clone for work::checklists::HeadingChange
-pub fn work::checklists::HeadingChange::clone(&self) -> work::checklists::HeadingChange
-impl core::cmp::Eq for work::checklists::HeadingChange
-impl core::cmp::PartialEq for work::checklists::HeadingChange
-pub fn work::checklists::HeadingChange::eq(&self, other: &work::checklists::HeadingChange) -> bool
-impl core::fmt::Debug for work::checklists::HeadingChange
-pub fn work::checklists::HeadingChange::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for work::checklists::HeadingChange
-impl core::marker::StructuralPartialEq for work::checklists::HeadingChange
 pub enum work::checklists::ItemNaming
 pub work::checklists::ItemNaming::Matching(alloc::string::String)
 pub work::checklists::ItemNaming::Number(usize)
@@ -73,9 +64,7 @@ impl core::fmt::Debug for work::checklists::ItemNaming
 pub fn work::checklists::ItemNaming::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::checklists::ItemNaming
 pub enum work::checklists::MisplacedPart
-pub work::checklists::MisplacedPart::Heading
-pub work::checklists::MisplacedPart::Heading::change: work::checklists::HeadingChange
-pub work::checklists::MisplacedPart::Heading::text: alloc::string::String
+pub work::checklists::MisplacedPart::Heading(alloc::string::String)
 pub work::checklists::MisplacedPart::Item(work::checklists::PlacedItem)
 impl core::clone::Clone for work::checklists::MisplacedPart
 pub fn work::checklists::MisplacedPart::clone(&self) -> work::checklists::MisplacedPart

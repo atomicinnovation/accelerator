@@ -180,7 +180,21 @@ pub fn corpus::checklists::SectionProblem::eq(&self, other: &corpus::checklists:
 impl core::fmt::Debug for corpus::checklists::SectionProblem
 pub fn corpus::checklists::SectionProblem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::SectionProblem
+pub enum corpus::checklists::UnreadableDocument
+pub corpus::checklists::UnreadableDocument::LoneCarriageReturn
+pub corpus::checklists::UnreadableDocument::LoneCarriageReturn::line: usize
+pub corpus::checklists::UnreadableDocument::UnclosedFrontmatter
+impl core::clone::Clone for corpus::checklists::UnreadableDocument
+pub fn corpus::checklists::UnreadableDocument::clone(&self) -> corpus::checklists::UnreadableDocument
+impl core::cmp::Eq for corpus::checklists::UnreadableDocument
+impl core::cmp::PartialEq for corpus::checklists::UnreadableDocument
+pub fn corpus::checklists::UnreadableDocument::eq(&self, other: &corpus::checklists::UnreadableDocument) -> bool
+impl core::fmt::Debug for corpus::checklists::UnreadableDocument
+pub fn corpus::checklists::UnreadableDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::checklists::UnreadableDocument
+impl core::marker::StructuralPartialEq for corpus::checklists::UnreadableDocument
 pub struct corpus::checklists::ChecklistItem
+pub corpus::checklists::ChecklistItem::nested_boxes: usize
 pub corpus::checklists::ChecklistItem::span: core::ops::range::Range<usize>
 pub corpus::checklists::ChecklistItem::text: alloc::string::String
 pub corpus::checklists::ChecklistItem::tick_box: core::option::Option<corpus::checklists::TickBox>
@@ -204,9 +218,12 @@ impl core::marker::Copy for corpus::checklists::EmptyReferencePart
 impl core::marker::StructuralPartialEq for corpus::checklists::EmptyReferencePart
 pub struct corpus::checklists::HeadedSection
 pub corpus::checklists::HeadedSection::headings: alloc::vec::Vec<alloc::string::String>
-pub corpus::checklists::HeadedSection::holds_a_box: bool
 pub corpus::checklists::HeadedSection::items: alloc::vec::Vec<corpus::checklists::ChecklistItem>
+pub corpus::checklists::HeadedSection::line: usize
 pub corpus::checklists::HeadedSection::span: core::ops::range::Range<usize>
+impl corpus::checklists::HeadedSection
+pub fn corpus::checklists::HeadedSection::holds_a_box(&self) -> bool
+pub fn corpus::checklists::HeadedSection::nested_boxes(&self) -> usize
 impl core::clone::Clone for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::clone(&self) -> corpus::checklists::HeadedSection
 impl core::cmp::Eq for corpus::checklists::HeadedSection
@@ -216,8 +233,8 @@ impl core::fmt::Debug for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::HeadedSection
 pub struct corpus::checklists::SectionCandidate
+pub corpus::checklists::SectionCandidate::line: usize
 pub corpus::checklists::SectionCandidate::reference: corpus::checklists::SectionReference
-pub corpus::checklists::SectionCandidate::starts_at: usize
 impl core::clone::Clone for corpus::checklists::SectionCandidate
 pub fn corpus::checklists::SectionCandidate::clone(&self) -> corpus::checklists::SectionCandidate
 impl core::cmp::Eq for corpus::checklists::SectionCandidate
@@ -228,7 +245,7 @@ pub fn corpus::checklists::SectionCandidate::fmt(&self, f: &mut core::fmt::Forma
 impl core::marker::StructuralPartialEq for corpus::checklists::SectionCandidate
 pub struct corpus::checklists::SectionReference(_)
 impl corpus::checklists::SectionReference
-pub fn corpus::checklists::SectionReference::is_end_of(&self, longer: &Self) -> bool
+pub fn corpus::checklists::SectionReference::in_kebab_case(&self) -> core::option::Option<Self>
 impl core::clone::Clone for corpus::checklists::SectionReference
 pub fn corpus::checklists::SectionReference::clone(&self) -> corpus::checklists::SectionReference
 impl core::cmp::Eq for corpus::checklists::SectionReference
@@ -270,18 +287,8 @@ impl core::fmt::Debug for corpus::checklists::TickBox
 pub fn corpus::checklists::TickBox::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for corpus::checklists::TickBox
 impl core::marker::StructuralPartialEq for corpus::checklists::TickBox
-pub struct corpus::checklists::UnclosedFrontmatter
-impl core::clone::Clone for corpus::checklists::UnclosedFrontmatter
-pub fn corpus::checklists::UnclosedFrontmatter::clone(&self) -> corpus::checklists::UnclosedFrontmatter
-impl core::cmp::Eq for corpus::checklists::UnclosedFrontmatter
-impl core::cmp::PartialEq for corpus::checklists::UnclosedFrontmatter
-pub fn corpus::checklists::UnclosedFrontmatter::eq(&self, other: &corpus::checklists::UnclosedFrontmatter) -> bool
-impl core::fmt::Debug for corpus::checklists::UnclosedFrontmatter
-pub fn corpus::checklists::UnclosedFrontmatter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for corpus::checklists::UnclosedFrontmatter
-impl core::marker::StructuralPartialEq for corpus::checklists::UnclosedFrontmatter
 pub trait corpus::checklists::SectionReader
-pub fn corpus::checklists::SectionReader::read(&self, document: &str) -> core::result::Result<corpus::checklists::Sections, corpus::checklists::UnclosedFrontmatter>
+pub fn corpus::checklists::SectionReader::read(&self, document: &str) -> core::result::Result<corpus::checklists::Sections, corpus::checklists::UnreadableDocument>
 pub fn corpus::checklists::length_without_blank_end(text: &str) -> usize
 pub fn corpus::checklists::plain_text(text: &str) -> alloc::string::String
 pub mod corpus::cluster
