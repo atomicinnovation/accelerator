@@ -1219,3 +1219,62 @@ After a revert the item stays open, and the cause is recorded in it.
   `tests/unit/tasks/job_token_rules.py`
 - mise 2026.10.8: <https://github.com/jdx/mise/releases/tag/v2026.10.8>
 - `minisign` 0.12: <https://github.com/jedisct1/minisign/releases/tag/0.12>
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Take `minisign` from the `github` source, with checksums added by hand
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - stay on the `ubi` source, which records no checksum
+  - let `mise lock` write the entry, which records none for release 0.12
+- **Why**: `minisign` signs the release, so what is downloaded must be checked.
+  The project signs its archives but publishes no checksums for them.
+- **Cost**: at an upgrade, a person checks two signatures and may write four
+  checksums.
+- **Enforced at**:
+  - `mise.toml` — `"github:jedisct1/minisign" = {`
+  - `mise.lock` — `[[tools."github:jedisct1/minisign"]]`
+- **Pinned by**:
+  `tests/unit/tasks/test_workflows.py::test_the_lock_holds_a_checksum_of_minisign_for_every_platform`
+
+### D2: Hold the source, version and URLs of `minisign` too, not only its checksums
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: test only that four checksums are present
+- **Why**: a return to `ubi` could leave the old lock entry behind, and an edit
+  of the version alone would install the old program under the new number.
+- **Cost**: the rule knows how the release's URLs are formed.
+- **Enforced at**:
+  - `tests/unit/tasks/minisign_lock_rules.py` — `if list(entries) != [source]`
+  - `tests/unit/tasks/minisign_lock_rules.py` — `if entry["version"] != version:`
+  - `tests/unit/tasks/minisign_lock_rules.py` — `if f"/{version}/" not in`
+- **Pinned by**: `tests/unit/tasks/test_minisign_lock_rules.py`
+
+### D3: Name mise's platforms apart from the release targets
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: map `Platform` in `tasks/shared/targets.py` to mise's names
+- **Why**: `mise.lock` says `macos-arm64` where the release targets say
+  `darwin-arm64`.
+- **Cost**: a fifth platform must be added in two places.
+- **Enforced at**: `tests/unit/tasks/mise_platforms.py` — `class MisePlatform(StrEnum):`
+- **Pinned by**: `tests/unit/tasks/test_minisign_lock_rules.py`
+
+### D4: Take the version in the breakage cases from `mise.toml`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: write 0.12 in the expected findings
+- **Why**: an upgrade of `minisign` then leaves the cases alone, and only the
+  test over the real files can fail.
+- **Cost**: the cases do not show the version they expect.
+- **Enforced at**: `tests/unit/tasks/test_minisign_lock_rules.py` — `def version(tools) -> str:`
+- **Pinned by**: none
