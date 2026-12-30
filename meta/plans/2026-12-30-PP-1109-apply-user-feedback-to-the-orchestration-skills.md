@@ -48,8 +48,8 @@ research's, and line numbers are those of `406e5cc1`.
   record key in five places.
 - No CI lane runs the skills' script tests. `mise run check` covers these
   skills only through ruff over the Python files.
-- `OW` is 337 lines and 17,866 bytes. After a compaction, Claude Code attaches
-  again only the first 5,000 tokens or so of a skill.
+- `OW` is 337 lines and 17,866 bytes. Every tick and every resume loads it
+  whole, so its size is a cost the run pays again and again.
 - The skill script gate allows a `run_state.py` call without a prompt only
   when the command holds no `{`, `[` or other shell syntax.
 
@@ -63,7 +63,8 @@ the existing tests and ruff.
   "Readings of the item" below says.
 - The two scripts share one definition of "closed for this run".
 - An old run-state file, with none of the new fields, gives the same tick and
-  the same report as before.
+  the same report as before. The one difference is intended: a landed item
+  whose `next` is a step before landing is no longer dispatched.
 - The item's full term search finds no passage of the kinds (a) to (d).
 
 ### Key Discoveries
@@ -101,9 +102,9 @@ are in
 
 | Question | Planned on | Places | What changes if the answer differs |
 |---|---|---|---|
-| **Q1** Who changes an item's text at `W3`, `W4`, `W11`? | Option 1: `/stress-test-work-item` for `W3`, `/review-work-item` for `W4`'s fixes, `/update-work-item` for statuses; a new item lets `/update-work-item` tick and move criteria. | Phase 7, all changes except the search | **Option 2:** the `W11` and `W2` texts name the fix step of `/review-work-item`; no new item to wait for. **Option 3:** `W11` ticks by hand; the rule in `OW` section 7, `briefs` and `AWI` gains that one exception, and `W2` leaves the moved criterion to the user. |
+| **Q1** Who changes an item's text at `W3`, `W4`, `W11`? | Option 1: `/stress-test-work-item` for `W3`, `/review-work-item` for `W4`'s fixes, `/update-work-item` for statuses; a new item lets `/update-work-item` tick and move criteria. | Phase 5, the interim sentence on `W11`; Phase 7, all changes except the search | **Option 2:** the `W11` and `W2` texts name the fix step of `/review-work-item`; no new item to wait for. **Option 3:** Phase 5's interim sentence on `W11` stays and Phase 7 changes only `W3` and `W4`; the criterion that needs the wait stays on the parent, as Phase 4 leaves it. |
 | **Q2** Does an item's pull request carry the tracker's sync record? | Option 1: no, through a new item that lands before PP-1103. | Phase 2, `W1.1` step 3; Phase 5, `W13` | **Options 2 and 3:** nothing changes in this plan. See below. |
-| **Q3** How does a deferred item's file reach `main`? | Option 1: a small pull request with only that file, before the item is marked deferred. | Phase 6, all of it | **Option 2:** Phase 6 becomes one sentence: the file stays behind, and a later sync pulls the issue. **Option 3:** Phase 6 changes the journal brief and `journal-pr.md` instead of adding a brief. |
+| **Q3** How does a deferred item's file reach `main`? | Option 1: a small pull request with only that file, before the item is marked deferred. | Phase 6, all of it | **Option 2:** Phase 6 becomes one sentence: the file stays behind, and a later sync pulls the issue. A draft still runs `W1.1` first, or there is no issue to pull. **Option 3:** Phase 6 changes the journal brief and `journal-pr.md` instead of adding a brief. |
 | **Q5** Do two more lessons become items? | Option 2 | None | Nothing changes in this plan. |
 
 **Q2 in detail.** The recommendation puts the change in its own item, so
@@ -168,13 +169,21 @@ The order is the research's, with its fourth and fifth phases each split so
 that an open question holds up as little as possible. The deferred item's file
 (Q3) and the text-changing skills (Q1) move to Phases 6 and 7.
 
-Each phase is one commit, leaves the skills consistent, and can merge alone. In
-each phase the glossary changes first, then the scripts test-first, then the
-other documents. The default is one pull request for all phases. If the item of
-Q1's option 1 is slow, Phases 1 to 6 can land without Phase 7.
+Each phase is one commit, leaves the skills consistent, and can merge once the
+phases before it have. In each phase the glossary changes first, then the
+scripts test-first, then the other documents. Where a later phase completes a
+rule, the earlier one says what holds until then.
 
-New detail goes under `reference/`. `OW` gets short sentences that point there,
-and a test holds it below 19,000 bytes.
+If Q1 and Q3 are answered and Q1's new item has merged when Phase 5 ends, all
+phases go in one pull request. Otherwise Phases 1 to 5 land first. Phase 6
+follows the answer to Q3. Phase 7 is always last, because its search must read
+the final text. PP-1109 is closed only after Phase 7.
+
+New detail goes under `reference/`. `OW` gets short sentences that point there.
+A test holds it below 19,000 bytes: its present size and about 1,100 bytes for
+the sentences this plan adds. The number is a budget against slow growth, not a
+limit of Claude Code. If a phase needs more, move detail to `reference/`; do
+not raise the number.
 
 A new file, `orchestrate-work/tests/test_documents.py`, holds the document
 tests. It covers only rules that a later edit could break without notice and
@@ -442,8 +451,11 @@ PREPARATION_STEPS = frozenset({"W1", "W1.1", "W2", "W3", "W4"})
 
 ```python
 def work_item_id(key: str, item: dict) -> str:
-    return item.get("work_item") or key
+    return str(item.get("work_item") or key)
 ```
+
+`str` is needed: `run_state.py set` reads its value as JSON, so an ID such as
+`1234`, from a numeric pattern, is stored as a number.
 
 Use it in the five places that show an item: `item_line`, both parts of
 `_trouble`, the three group lines, `_wait_line` (which now takes the items) and
@@ -453,6 +465,7 @@ the board card. Event matching stays on the record key.
 |---|---|
 | One run with `work_item` on every record shows the tracker key in the flow state, item lines, groups and waits, and still finds the events under the record key | red |
 | The board shows the tracker key and never the record key | red |
+| A `work_item` stored as a number is shown in groups and waits | red |
 | An item without a `work_item` is shown by its key | pin |
 
 #### 4. The pipeline
@@ -478,7 +491,9 @@ step in the step plan". The prose:
 > `status` field says. Nothing is named after the item, and it has no branch,
 > until this step has its tracker key.
 >
-> 1. If the brief gives an item file, copy it unchanged to the `drafts/`
+> 1. If the item is already in this workspace under its tracker key, an earlier
+>    attempt was interrupted after the promotion: go to step 3. Otherwise, if
+>    the brief gives an item file, copy it unchanged to the `drafts/`
 >    folder of the work items directory in the item workspace, and commit it.
 >    It is the item's first commit.
 > 2. Run `/sync-work-items --target <draft ID>`. Never run it without the
@@ -541,6 +556,17 @@ Phases 4, 5 and 7.
 - Step plan: "**`W1.1` sync draft** — for every item with a draft ID, and for
   no other. Right after `W1` for an item the run creates; first in the plan of
   an item split off at `W2` and of an item already in scope as a draft."
+- "Long external waits" point 3: an item with a draft ID runs `W1.1` before it
+  is marked `blocked`, because a blocked item is never dispatched. `W1.1` marks
+  it when it ends. Any other follow-up is marked at once.
+- Releasing a wait: remove the wait and set its item `ready` only when the item
+  is `blocked`. Leave the wait for a later tick when the item has any other
+  status, since a `running` item set to `ready` is dispatched twice, and a
+  second `W1.1` can create a second issue. Leave a follow-up's external wait,
+  too, while the item is still at `W1.1`.
+- A draft in scope that also exists in another working copy: tell the user not
+  to sync it there until this item's pull request has merged. A second
+  promotion would create a second issue.
 - An unreachable tracker: the coordinator adds a wait whose trigger is the
   condition that `accelerator work sync --preview --target <an item the tracker
   holds>` does not report the tracker unreachable. The preview changes no work
@@ -557,6 +583,11 @@ Phases 4, 5 and 7.
   then wait until it is `done`."
 - Result table, `blocked`: add "For `W1.1`, the wait is for the tracker
   (`scheduling.md`)."
+- Tick step 3: release a wait as `scheduling.md` says, instead of always
+  setting the item `ready`.
+- Watch status 0 with `--merge`: set `next` first and the status `landed`
+  second. In the other order, an interruption leaves a landed item at `L7`,
+  which the tick no longer dispatches, so its `W13` would never run.
 
 #### 8. Briefs, templates and other skills
 
@@ -567,7 +598,10 @@ Phases 4, 5 and 7.
   it is a draft ID.
 - `questions`, `answers`, `step-report`: the heading uses the work-item ID.
 - `set-up:96`: `involvement.items` is keyed by record key.
-- `LP` `L1`: before raising, read `items/{item}/work_item`. "If the ID starts
+- `LP` `L1`: before raising, read the item's record with `run_state.py get <run
+  dir> items/{item}`. The ID is its `work_item`, or the record key when it has
+  none. Do not read the field by its own path: `get` fails on a missing one, as
+  in an old run. "If the ID starts
   `draft-`, raise no pull request. Return `needs-user`, naming the item and the
   sync it needs: `/sync-work-items --target <draft ID>`." Otherwise invoke
   `/raise-pr` with the work-item ID.
@@ -681,9 +715,13 @@ The coordinator reads questions files and nothing longer, so decisions that
 start outside a step need a file too.
 
 - **Checkpoints and approvals.** `AWI` and `LP`: when the authority block calls
-  for a checkpoint, the subagent also writes the go-ahead as a question in the
-  step's questions file and records `items/{item}/questions`. The outcome stays
-  `done`, and the result block's `needs-user:` line names the question.
+  for a checkpoint, or, in `LP`, the brief says PR review was chosen, the
+  subagent also writes the go-ahead as a question in the step's questions file.
+  It sets `items/{item}/questions` and `items/{item}/needs_user` as for any
+  question, so that the report still shows it after a compaction. The outcome
+  stays `done`, and the result block's `needs-user:` line names the question.
+  No subagent resumes to clear `needs_user`, so the coordinator unsets it when
+  the user has answered.
   `OW:224` and section 5's "Approval" then read that file instead of showing a
   one-line summary and paths.
 - **The coordinator's own decisions** (a merge the user must make, a closed
@@ -786,7 +824,8 @@ Phase 6.
 
 #### 1. Glossary
 
-- **Scope**: the list grows with each added item.
+- **Scope**: the list grows with each added item. The records under `items/`
+  are the current list; `settings/scope` keeps what the user first agreed.
 - **Hand-over**: it passes on the obligation to finish added items.
 - **Follow-up item**: an added item, finished in the run unless the user defers
   it.
@@ -808,8 +847,10 @@ scope", "Long external waits" and "New work found on the way" refer to:
 > From then on it is scheduled like any other item, and the run is not finished
 > until it is settled or the user defers it.
 
-An item to create starts at `W1`. A split-off item starts at `W1.1`, and its
-briefs name its item file until the file is in its own workspace.
+An item to create starts at `W1`. A split-off item starts at `W1.1` when it has
+a draft ID, and its briefs name its item file until the file is in its own
+workspace. A follow-up depends on its parent: `depends_on` holds the parent's
+record key.
 
 #### 3. `W2` splits
 
@@ -831,18 +872,26 @@ document keeps that paragraph. The coordinator takes the ID from the file's
 name and everything else from the questions file, so it needs no step report. A
 step still writes only its own item's record.
 
+`W11` gains one sentence, so that the parent can land: "A criterion that a
+follow-up item was split off to verify does not stop this item. Leave it
+unticked and the work-item status as it is, name the follow-up in the step
+report, and return `done`." Phase 7 replaces it when a skill can move the
+criterion.
+
 #### 4. Long external waits
 
 **File**: `scheduling.md`. The section becomes:
 
 1. Split the item at `W2` with `/refine-work-item`. The parent delivers the
    change and is settled in this run, whatever happens to the follow-up.
-2. Add the follow-up as an added item, and its wait to the register.
+2. Add its wait to the register, then the follow-up as an added item. In the
+   other order, a tick between the two could dispatch it with no wait.
 3. Its `blocked` is two records. The parent's `W2` sets the work-item status
    through `/update-work-item`. The run item status becomes `blocked` with
    `run_state.py set <run dir> items/<key>/status blocked`, when its `W1.1`
    ends or, without a `W1.1`, when the item is recorded.
-4. When the wait ends, remove it and set the run item status with
+4. When the wait ends, release it as Phase 2's rule says, and set the run item
+   status with
    `run_state.py set <run dir> items/<key>/status ready`. The brief of its next
    step then says `Set the work-item status first: ready`, and that step does
    so through `/update-work-item`.
@@ -867,15 +916,22 @@ the step.
 >    defers them too, or says how to re-plan them. A dependent left as it is
 >    would be prepared and then held at `W5` for good. Re-plan with
 >    `run_state.py set <run dir> items/<key>/depends_on '<json>'`.
-> 2. Let a step that is running return first.
+> 2. Let a step that is running return first. Stop the item's watch, if one
+>    runs: it could still merge the pull request. If it has merged, the item is
+>    landed, not deferred.
 > 3. Record it with `run_state.py set <run dir> items/<key>/status deferred`.
 >    Leave its wait, its workspace and any open pull request as they are.
 > 4. Append a journal entry that names the item, the user's words deferring it,
->    the reason, and what was left open.
+>    the reason, what was left open, and where the item's file is: its
+>    workspace, or a `split-off/` folder in the run directory. Whatever holds
+>    the only copy of the file is kept.
+>
+> If the user takes a deferred item back into the run, set its status to
+> `blocked` when its wait still stands, and to `ready` otherwise.
 >
 > An item whose change has merged is never deferred. If its `W13` or `W14`
-> fails and the user leaves it there, set it back to `landed` with `next`
-> `null`.
+> fails, is blocked or needs the user, and the user leaves it there, set it
+> back to `landed` with `next` `null`.
 
 #### 6. The coordinator
 
@@ -904,7 +960,9 @@ the step.
   over this run must finish every added item that is not settled or deferred."
 - `recovery` "Hand-over" step 2: fill that section from the report's `added:`
   line and the journal's deferrals. "After a restart" item 2: the hand-over
-  lists what must still be finished.
+  lists what must still be finished. Item 3: when the journal says an item was
+  agreed and no record exists for it, the session stopped in between. Record it
+  now; a split-off item's file is in its parent's `split-off/` folder.
 
 #### 8. Other documents
 
@@ -915,8 +973,8 @@ the step.
   coordinator never reads. Add: when it needs an item of its own, also propose
   the item as a `scope` question in the questions file and name it in the
   result block's `needs-user:` line. The step's outcome does not change. The
-  coordinator reads the questions file whenever that line is not `none`
-  (`OW:224`, from Phase 3).
+  coordinator reads the questions file whenever that line is not `none`, and
+  unsets `needs_user` after the answer (`OW:224`, from Phase 3).
 
 #### 9. Document tests
 
@@ -962,7 +1020,10 @@ doubt. The three passages that Q1 touches wait for Phase 7.
 - `steps` `W4`: the `ready` it sets is the work-item status, through
   `/update-work-item`.
 - `steps` `W11`: the `done` it sets is the work-item status, through
-  `/update-work-item`.
+  `/update-work-item`. Until Phase 7 it also says `[PENDING Q1]`: "No work-item
+  skill ticks a criterion yet. Until one does, change `[ ]` to `[x]` by hand,
+  and nothing else: this is the one exception to the rule." Without it, the
+  rule above would leave `W11` no way to do its work.
 - `steps` `W13`: `/sync-work-items --target <work_item>`, never without a
   target. An untargeted sync promotes every draft and moves the sync record's
   own timestamp, which `merge_state_file.py` reports as a conflict. How the
@@ -1008,9 +1069,13 @@ lands the file.
      unfinished work of the item can come along;
   2. brings in the item's file unchanged from the item workspace, and nothing
      else;
-  3. raises a pull request with `/raise-pr`, which also describes it, from a
-     branch named after the tracker key with the slug `work-item`;
-  4. returns the number and changes no state.
+  3. raises a pull request with `/raise-pr`, which also describes it, from the
+     branch `<tracker key>-work-item`. The brief gives that name in full,
+     because `/raise-pr` otherwise reuses the branch `W1.1` named;
+  4. records the number with `run_state.py set <run dir> items/<key>/deferral_pr
+     <n>`, never in `pr`, which belongs to the item's own pull request.
+- `recovery`, "After a restart": also restart the watch of the `deferral_pr` of
+  every item `paused` for `deferral`.
 - The coordinator runs the watch on it as for the journal PR, under the same
   merge authority and required checks. When it merges, it sets `deferred`. The
   journal entry names the pull request.
@@ -1029,7 +1094,8 @@ lands the file.
 #### Manual Verification
 
 - [ ] Q3 is answered, and the text follows the answer (see the table above)
-- [ ] The pull request cannot carry any file but the work item's
+- [ ] The pull request cannot carry any file but the work item's and its own
+      description
 - [ ] The text agrees with `L1`'s refusal of draft IDs
 
 ---
@@ -1055,7 +1121,8 @@ real names.
 - `steps` `W4`: `/review-work-item` itself applies the fixes; the `ready`
   work-item status still goes through `/update-work-item`.
 - `steps` `W11`: `/update-work-item` ticks each criterion the validation shows
-  met, and sets the work-item status `done` only when all are met.
+  met, and sets the work-item status `done` only when all are met. The two
+  interim sentences, from Phases 4 and 5, go.
 - `steps` `W2`: after the split, `/update-work-item` moves the criterion that
   needs the wait from the parent to the follow-up, so that `W11` can close the
   parent.
@@ -1117,7 +1184,9 @@ drive code and which only pin a rule.
 
 ### Old run-state files
 
-An old file has no `work_item`, `added` or `deferred`. The untouched existing
+An old file has no `work_item`, `added` or `deferred`. A field that may be
+missing is read from the whole record, never by its own path. The untouched
+existing
 tests cover the tick and the report for such records. The two explicit cases
 are "an item without a `work_item` is shown by its key" and the absence of the
 `added:` and `deferred:` lines in the existing summaries, which compare whole
