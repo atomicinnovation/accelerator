@@ -92,6 +92,12 @@ servers. Once the servers are scanned, the scan covers 52 binaries.
         `browser` archives are out of scope, because they hold third-party
         binaries that are pinned by digest. The 4 `accelerator-verify` shims
         ship inside the plugin, not as release assets.
+- [ ] Given the release's upload set and the names in the scan's lines from both
+      cross-compile tasks, when any unarchived binary in the upload set is
+      missing from the scanned set, then a unit test fails and names that binary.
+      - 2026-12-30: the user decided (D17, option A, on Q3 from this item's first
+        review) to add this criterion and its test, so that a binary attached
+        later cannot go unscanned unnoticed.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
