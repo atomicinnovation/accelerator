@@ -241,6 +241,109 @@ Out of scope:
 - Job logs expire under GitHub's retention; the excerpts above are kept
   here.
 
+### Findings
+
+#### The cold starts that size the bound (2026-12-30)
+
+**`COLD_START_BOUND_MS` is 32000.** It is the larger of 32000 and the
+largest cold start in the evidence plus 5000, rounded up to a whole second.
+The largest is the incomplete launch counted at 26749 ms: 26749 + 5000 =
+31749, which rounds up to 32000. The largest cold start that finished,
+21640 ms, would ask for 26640 ms.
+
+**Selection rule**, written before any job log was opened. A job is eligible
+if it is a macOS `Run integration tests` job of the `Main` workflow that:
+
+- ran for a push to `main`, or for a pull request that touches neither the
+  playwright harness, `tasks/test/integration.py` nor
+  `tasks/test/design_automation.py`;
+- belongs to a run created after the warm-up reached `main` (merge
+  `1bac45d3`, 2026-12-28 00:56 UTC); and
+- got a runner and concluded in success or failure.
+
+Runs cancelled on their only attempt were skipped. A re-run that only
+carries a passed job over counts once, under its earliest attempt. The 30
+eligible jobs that started most recently, as of 2026-12-30 02:40 UTC, were
+chosen, plus the three in the Occurrences table; one of those was already
+among the 30, so there are 32 jobs. None was dropped.
+
+In all 32 the warm-up had completed, and release-guard's macOS builds ran
+(13 tests passed) and finished before the design-automation lane began. The
+hooks, tasks and conformance lanes ran alongside. The cold starts are every
+mid-lane `# cold start` line: neither runtime file's first test, a `ping`,
+launches a browser, so every printed cold start is mid-lane.
+
+| Run / attempt | Job | Branch | Release-guard builds ran | Largest mid-lane cold start (ms) | Of which launch (ms) |
+|---|---|---|---|---|---|
+| 52652917433 / 1 | 162942585530 | PP-1106-parse-task-modules-once | yes | 5772 | 609 |
+| 52650085123 / 1 | 162932946630 | `main` | yes | 16264 | 11558 |
+| 52652627445 / 1 | 162941580947 | pp-1109-orchestration-feedback | yes | 6170 | 1091 |
+| 52635570749 / 1 | 162884940937 | PP-1002-topic-view | yes | 7749 | 1819 |
+| 52637549539 / 1 | 162894348517 | pp-1104-decode-streamed-output | yes | 4638 | 698 |
+| 52635573290 / 1 | 162884837890 | PP-994-generic-set-model-indexing-and-api | yes | 21640 | 16704 |
+| 52635801834 / 1 | 162887462962 | PP-999-set-page-reference-design | yes | 7921 | 1989 |
+| 52627161801 / 2 | 162877535111 | pp-1109-orchestration-feedback | yes | 5180 | 1064 |
+| 52635780031 / 1 | 162888258411 | PP-1000-sources-rendering-in-the-visualiser | yes | 9451 | 3235 |
+| 52635571644 / 1 | 162884369998 | PP-996-library-links-by-document-id | yes | 7242 | 1533 |
+| 52634316351 / 1 | 162880177415 | `main` | yes | 4875 | 915 |
+| 52629585723 / 1 | 162864516724 | PP-1106-parse-task-modules-once | yes | 4247 | 1242 |
+| 52631415021 / 1 | 162870453462 | `main` | yes | 5548 | 915 |
+| 52628450609 / 1 | 162860434293 | pp-1105-seed-request-limit-record | yes | 5946 | 1244 |
+| 52624905378 / 1 | 162848434395 | pp-1095-baseline-references | yes | 7458 | 1515 |
+| 52624891208 / 1 | 162848385997 | PP-995-research-sources-parser | yes | 3121 | 437 |
+| 52617357164 / 1 | 162822723131 | `main` | yes | 4808 | 913 |
+| 52616955738 / 1 | 162821623253 | pp-1105-seed-request-limit-record | yes | 9425 | 7162 |
+| 52616139647 / 1 | 162819367656 | pp-1109-orchestration-feedback | yes | 6282 | 2070 |
+| 52604937610 / 2 | 162795711894 | PP-1098-skill-script-gate | yes | 7421 | 1411 |
+| 52607869967 / 1 | 162790298197 | pp-1104-decode-streamed-output | yes | 6710 | 804 |
+| 52594299397 / 1 | 162743536399 | PP-1098-skill-script-gate | yes | 6932 | 1905 |
+| 52584867065 / 1 | 162711008684 | `main` | yes | 5485 | 1146 |
+| 52582370841 / 1 | 162702589112 | pp-1022-pull-request-comparison | yes | 7677 | 1129 |
+| 52578315468 / 1 | 162688656208 | pp-1022-pull-request-comparison | yes | 5605 | 457 |
+| 52575643413 / 1 | 162678979230 | pp-1102-orchestration-skills-v1 | yes | 4779 | 1017 |
+| 52541146360 / 1 | 162559253983 | pp-1102-orchestration-skills-v1 | yes | 6420 | 775 |
+| 52539274800 / 1 | 162552539761 | `main` | yes | 6753 | 1424 |
+| 52533816980 / 1 | 162534087442 | pp-1022-prereleases-2-and-3 | yes | 8620 | 1668 |
+| 52525692518 / 1 | 162506408743 | pp-1022-prereleases-2-and-3 | yes | 5206 | 679 |
+| 52506185380 / 1 | 162440347855 | linear-sync-2026-12-29 | yes | 12458 | 11151 |
+| 52506185380 / 2 | 162451738286 | linear-sync-2026-12-29 | yes | 7885 | 4944 |
+
+The last three rows are the failed jobs. Their failed tests print no
+`# cold start` line, so the table holds only the cold starts that finished
+there; the launches of 26749 ms (job 162506408743) and 25999 ms (job
+162451738286) are counted separately.
+
+Over the 1053 cold starts that finished: median 2992 ms, 95th percentile
+5605 ms, 99th percentile 8014 ms, largest 21640 ms. Five took over 10 s, in
+three jobs, and all five spent 11 to 17 s in the launch.
+
+**Slow or hung?** The evidence shows that a slow launch can finish, and does
+not settle whether the two incomplete ones would have.
+
+- Launches of 16704, 13956, 11806, 11558 and 11151 ms all finished, and
+  their tests passed. Before this, the longest launch known to have
+  finished was 11151 ms.
+- In all four jobs with a finished launch over 6 s (162884837890,
+  162932946630, 162821623253 and 162440347855), the two runtime files were
+  each launching a browser at the same time, and both launches were slow;
+  the two tests ended within about two seconds of each other. In job
+  162440347855 the second of the pair is the failed `wait_for` test.
+  `test-run.js`'s times are worked out from its tests' durations, since its
+  output is printed at the end.
+- The two incomplete launches do not fit that pattern. Both were in `a
+  cross-origin navigate carries no bearer to the off-site origin`, and in
+  both `test-run.js` had finished its browser tests, so the launch stalled
+  alone. That test launched in 238 to 1325 ms in 29 of the other 30 jobs,
+  and in 11151 ms in the other. The next launch took 803 ms in job
+  162506408743 and 4944 ms in job 162451738286.
+- So a hang remains possible for those two. If so, the lane will still
+  fail, at the bound, naming `cold-start`.
+
+**What the bound leaves.** "Began launching Chromium Nms ago" leaves out the
+playwright-core load, which the bound does charge, so the two incomplete
+cold starts had spent more than 25999 and 26749 ms. They had spent less than
+their 29000 ms deadline, so 32000 is more than 3 s above both.
+
 ## Drafting Notes
 
 - Kind is bug and priority high, matching PP-1080: each failure costs a
