@@ -524,3 +524,7 @@ with nested lists is corrected in place.
 ### Assessment
 
 The Requirements, the criteria and the notes now agree. The item stays ready.
+The plan review then added two facts to the Requirements: a failed write that
+cannot be undone is a second exception, and a follow-up without frontmatter is
+refused. Whether the criterion on a failed write should name the first is with
+the user as Q6.
