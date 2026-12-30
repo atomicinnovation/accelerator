@@ -353,13 +353,13 @@ Phase 2 is unaffected and can proceed.
 
 - [x] `mise run test:unit:cli --filter 'package(http-test-support)'` passes on
   a Mac
-- [ ] The same tests pass in the `test-unit` job on `macos-latest`, on two runs
+- [x] The same tests pass in the `test-unit` job on `macos-latest`, on two runs
   of the job
 - [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] The outcome of each check on `macos-latest` is written in the pull
+- [x] The outcome of each check on `macos-latest` is written in the pull
   request description
 
 ---

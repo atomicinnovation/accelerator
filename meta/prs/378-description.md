@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1081"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/378"
 pr_number: 378
 tags: ["cli", "dns", "macos", "http"]
-revision: "432f13d425177ba5cd3acd8aa74a6369525bd052"
+revision: "97a0127257100a7b087cbde3ab21c1e38d23e94d"
 repository: "accelerator"
-last_updated: "2026-12-30T04:05:16+00:00"
+last_updated: "2026-12-30T06:05:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,17 +33,20 @@ product code changes, and **PP-1084 stays open** until its last phase.
 ## Results on `macos-latest`
 
 The later tests depend on both checks working on GitHub's runner, not only on a
-developer's Mac. This PR's own CI is that evidence. The results go in this table
-once the `test-unit` job has run twice on `macos-latest`. **Phase 3, which
-builds the resolver, does not start until both checks have passed there.**
+developer's Mac. This PR's own CI is that evidence. **Both checks passed on two
+runs of the job**, so Phase 3, which builds the resolver, can start.
 
-| Check | Run 1 | Run 2 |
+| Check | [Run 1][run-1] | [Run 2][run-2] |
 |---|---|---|
-| A registered `.local` name is answered | pending | pending |
-| A sandboxed program is refused by the DNS daemon | pending | pending |
+| A registered `.local` name is answered | passed | passed |
+| A sandboxed program is refused by the DNS daemon | passed | passed |
 
-If a check fails, the plan's Phase 1 table says what changes before Phase 3. The
-runner's configuration stays as it is and no retries are added.
+The two runs are attempts 2 and 3 of the same workflow run, both at `97a01272`.
+In each, all 18 `system_dns` tests ran and passed, and none was skipped. The
+runner's configuration is unchanged and no retries were added.
+
+[run-1]: https://github.com/atomicinnovation/accelerator/actions/runs/52676941488/job/163047489388
+[run-2]: https://github.com/atomicinnovation/accelerator/actions/runs/52676941488/job/163056173903
 
 ## Changes
 
@@ -89,7 +92,7 @@ Run on a Mac, after the changes from the first review:
 - [x] `mise run check` exits 0
 - [x] `mise run test:unit:cli --filter 'package(http-test-support)'`: 38 passed,
   none skipped, five times in a row
-- [ ] Both checks pass in the `test-unit` job on `macos-latest`, on two runs
+- [x] Both checks pass in the `test-unit` job on `macos-latest`, on two runs
 
 The full `mise run` was not repeated after the rebase or the review changes. The
 plan records it as passing before them.
