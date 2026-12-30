@@ -399,7 +399,7 @@ repos/atomicinnovation/accelerator/actions/jobs/<id>/logs`,
 one request per job. Include jobs 162440347855, 162451738286 and
 162506408743. Record on the work item, under Findings: each job's run and
 job id, whether release-guard's macOS builds ran in it, its largest
-mid-lane `# cold start`, and the overall largest.
+`# cold start`, and the overall largest.
 
 #### 2. Size the bound
 

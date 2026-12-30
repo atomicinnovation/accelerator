@@ -49,9 +49,9 @@ was waiting on. A *cold start* is a daemon's playwright-core load, Chromium
 launch and first page setup, which every test's `# cold start` TAP line
 breaks down. The *warm-up* is PP-1080's single Chromium launch per lane,
 made before either runtime file starts. A *mid-lane* test is any daemon
-test that is not the first daemon test of its runtime file; the first of
-each file is the one whose cold start would otherwise coincide with the
-runner's first launch.
+test that launches a browser, other than the first in its runtime file to
+do so; that first one is the one whose cold start would otherwise coincide
+with the runner's first launch.
 
 **Occurrences.** Three macOS integration failures in two days, all on pull
 requests that changed only `meta/**` (and a Linear sync state file), so the
@@ -68,7 +68,7 @@ launch) loading playwright-core and launching Chromium before page setup
 began; in the other two, Chromium was still launching after about 26 s. In
 every case `server-stopped.json` was `none` (the daemon had not stopped),
 and the warm-up had completed (cold starts of 2858 to 3817 ms). Neither of
-the two tests is the first daemon test of its file. The same logs show the
+the two tests is the first browser test of its file. The same logs show the
 lane's other cold starts at about 1 to 8 s, with outliers: a launch of
 11151 ms (cold start 12458 ms) in job 162440347855, and a launch of 4944 ms
 (cold start 7885 ms) in job 162451738286 right after the failure. The other
@@ -123,7 +123,7 @@ Required:
 
 Out of scope:
 
-- The warm-up itself, which PP-1080 owns. The first daemon test of each
+- The warm-up itself, which PP-1080 owns. The first browser test of each
   runtime file is subject to the cold-start bound like every other, but no
   failure of it in CI has been seen since the warm-up landed.
 - Unit-lane tests that wait on real time; draft-dtadw4 ("Replace the
@@ -269,11 +269,11 @@ among the 30, so there are 32 jobs. None was dropped.
 
 In all 32 the warm-up had completed, and release-guard's macOS builds ran
 (13 tests passed) and finished before the design-automation lane began. The
-hooks, tasks and conformance lanes ran alongside. The cold starts are every
-mid-lane `# cold start` line: neither runtime file's first test, a `ping`,
-launches a browser, so every printed cold start is mid-lane.
+hooks, tasks and conformance lanes ran alongside. The table and the
+totals cover every printed `# cold start` line, including that of each
+file's first browser test.
 
-| Run / attempt | Job | Branch | Release-guard builds ran | Largest mid-lane cold start (ms) | Of which launch (ms) |
+| Run / attempt | Job | Branch | Release-guard builds ran | Largest cold start (ms) | Of which launch (ms) |
 |---|---|---|---|---|---|
 | 52652917433 / 1 | 162942585530 | PP-1106-parse-task-modules-once | yes | 5772 | 609 |
 | 52650085123 / 1 | 162932946630 | `main` | yes | 16264 | 11558 |
