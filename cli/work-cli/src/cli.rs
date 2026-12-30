@@ -332,7 +332,7 @@ pub struct ListArgs {
 }
 
 /// `work update`'s flags — boxed for the same reason as [`CreateArgs`].
-#[derive(Args)]
+#[derive(Args, Clone)]
 pub struct UpdateArgs {
     /// The work-item file to update.
     pub path: PathBuf,

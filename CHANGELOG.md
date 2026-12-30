@@ -1269,6 +1269,9 @@
 
 ### Fixed
 
+- **`work update` accepts a bare file name.** `accelerator work update
+  0001-a.md`, run in the item's own directory, failed with `I/O error on ''`,
+  and with `--push` it did so after the remote issue was updated.
 - **The Playwright daemon's budgets can be set through
   `accelerator design executor`.** `ACCELERATOR_PLAYWRIGHT_IDLE_MS` and
   `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`, documented as set by the caller,

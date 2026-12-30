@@ -40,6 +40,7 @@ use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::exit_codes;
 use crate::item_file::store_beside;
+use crate::item_file::with_directory;
 use crate::item_file::work_dir_of;
 use crate::refusal::Refusal;
 use crate::report_records::rewrite_block;
@@ -555,7 +556,11 @@ pub fn run(
     args: &UpdateArgs,
     registry: &dyn TrackerRegistry,
 ) -> RunOutcome {
-    match try_run(start, config, args, registry) {
+    let args = UpdateArgs {
+        path: with_directory(&args.path),
+        ..args.clone()
+    };
+    match try_run(start, config, &args, registry) {
         Ok(warnings) => RunOutcome::Updated { warnings },
         Err(TryRunError::Generic(message)) => RunOutcome::Failed(message),
         Err(TryRunError::NotAvailable(message)) => {
@@ -740,6 +745,30 @@ mod tests {
         assert!(std::fs::read_to_string(&item)
             .expect("item")
             .contains("status: \"ready\""));
+    }
+
+    #[test]
+    fn a_bare_file_name_is_given_its_directory_whether_pushed_or_not() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(root.path().join(".jj")).expect("anchor root");
+        let bare_name = std::path::PathBuf::from("no-such-item.md");
+
+        for push in [true, false] {
+            let outcome = run(
+                root.path(),
+                &linear(),
+                &update_args(bare_name.clone(), push),
+                &untouched_registry(),
+            );
+
+            let RunOutcome::Failed(message) = outcome else {
+                panic!("an update of a missing item succeeded");
+            };
+            assert!(
+                message.starts_with("could not read ./no-such-item.md"),
+                "push {push}: {message}"
+            );
+        }
     }
 
     #[test]
