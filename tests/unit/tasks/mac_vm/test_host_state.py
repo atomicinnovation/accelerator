@@ -1,10 +1,13 @@
 import io
+import os
+import stat
 
 import pytest
 
 from tasks.mac_vm.host_state import (
     HostStateError,
     NetworkState,
+    is_guarded,
     network_state_of,
     on_mains_power,
     public_address,
@@ -128,3 +131,27 @@ def test_a_service_that_does_not_answer_is_an_error():
 
     with pytest.raises(HostStateError, match="public address"):
         public_address(opener)
+
+
+def _file(mode: int, owner: int = 0) -> os.stat_result:
+    return os.stat_result((stat.S_IFREG | mode, 0, 0, 1, owner, 0, 0, 0, 0, 0))
+
+
+@pytest.mark.parametrize(
+    ("mode", "owner", "starts_as_root", "guarded"),
+    [
+        (0o755, 0, False, True),
+        (0o775, 0, False, False),
+        (0o757, 0, False, False),
+        (0o755, 501, False, False),
+        (0o4750, 0, True, True),
+        (0o4755, 0, True, False),
+        (0o755, 0, True, False),
+        (0o4770, 0, True, False),
+        (0o4755, 0, False, False),
+    ],
+)
+def test_a_program_is_guarded_when_only_root_can_change_it(
+    mode, owner, starts_as_root, guarded
+):
+    assert is_guarded(_file(mode, owner), starts_as_root) is guarded

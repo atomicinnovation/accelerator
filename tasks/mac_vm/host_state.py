@@ -2,6 +2,7 @@ import ipaddress
 import os
 import re
 import shutil
+import stat
 import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -97,6 +98,17 @@ def network_state_of(interfaces: str, routes: str) -> NetworkState:
     return NetworkState(tuple(_addresses(interfaces)), tuple(_routes(routes)))
 
 
+def is_guarded(state: os.stat_result, starts_as_root: bool) -> bool:
+    others_may_write = state.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    everybody_may_run = state.st_mode & stat.S_IXOTH
+    changes_user = bool(state.st_mode & stat.S_ISUID)
+    if state.st_uid != 0 or others_may_write:
+        return False
+    if starts_as_root:
+        return changes_user and not everybody_may_run
+    return not changes_user
+
+
 def on_mains_power(report: str) -> bool:
     return "'AC Power'" in report.partition("\n")[0]
 
@@ -123,6 +135,10 @@ class Host(Protocol):
 
     def is_own_volume(self, path: Path) -> bool: ...
 
+    def is_guarded_by_root(
+        self, path: Path, *, starts_as_root: bool = False
+    ) -> bool: ...
+
 
 def _output(*arguments: str) -> str:
     return subprocess.run(
@@ -148,3 +164,8 @@ class ThisMac:
 
     def is_own_volume(self, path: Path) -> bool:
         return path.is_mount() and path.stat().st_uid == os.getuid()
+
+    def is_guarded_by_root(
+        self, path: Path, *, starts_as_root: bool = False
+    ) -> bool:
+        return path.exists() and is_guarded(path.stat(), starts_as_root)
