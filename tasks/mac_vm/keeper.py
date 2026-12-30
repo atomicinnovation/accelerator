@@ -426,12 +426,14 @@ def serve(
     keeper: Keeper, address: Path, maintainer: int, stop: threading.Event
 ) -> None:
     keeper.clean_up()
-    address.unlink(missing_ok=True)
+    fresh = address.with_name("new.sock")
+    fresh.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as listener:
-        listener.bind(str(address))
+        listener.bind(str(fresh))
         # Every account may knock; the check of the peer below decides.
-        address.chmod(0o666)
+        fresh.chmod(0o666)
         listener.listen()
+        fresh.replace(address)
         listener.settimeout(0.5)
         while not stop.is_set():
             try:

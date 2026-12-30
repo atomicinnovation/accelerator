@@ -458,3 +458,23 @@ def test_only_the_maintainers_account_is_served(
     finally:
         stop.set()
         server.join(10)
+
+
+def test_the_socket_appears_only_when_the_keeper_listens(
+    running, layout, monkeypatch
+):
+    seen = []
+
+    class Listening(socket.socket):
+        def listen(self, *arguments):
+            seen.append(layout.socket.exists())
+            super().listen(*arguments)
+
+    monkeypatch.setattr("tasks.mac_vm.keeper.socket.socket", Listening)
+    stop = threading.Event()
+    stop.set()
+
+    serve(running.keeper, layout.socket, 1, stop)
+
+    assert seen == [False]
+    assert not layout.socket.exists()

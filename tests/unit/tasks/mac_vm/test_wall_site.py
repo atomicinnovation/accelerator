@@ -7,6 +7,7 @@ import pytest
 
 from tasks.mac_vm.host_state import network_state_of
 from tasks.mac_vm.keeper import serve
+from tasks.mac_vm.network_watch import Timing
 from tasks.mac_vm.tart import Device
 from tasks.mac_vm.wall_site import (
     KeeperClient,
@@ -35,7 +36,7 @@ def running(layout, mac, stand_in):
     stand_in.guest["-"] = {"says": '{"succeeded": true, "fact": "connected"}'}
     stand_in.guest["run"] = {"exit": 1}
     stand_in.save()
-    running = Running(layout, mac, stand_in)
+    running = Running(layout, mac, stand_in, Timing(0.05, 60, 30, 5, 3))
     stop = threading.Event()
     server = threading.Thread(
         target=serve,

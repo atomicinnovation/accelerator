@@ -137,7 +137,7 @@ def test_the_rehearsal_sees_a_check_that_refuses(guest, check):
 def test_the_rehearsal_sees_a_check_that_lets_everything_through(guest):
     guest.install(ALLOWS)
 
-    assert job.rehearse_refusal(guest.folder, None, seconds=10) == "open"
+    assert job.rehearse_refusal(guest.folder, None, seconds=2) == "open"
 
 
 def test_the_rehearsal_sees_a_check_that_hangs(guest):

@@ -79,11 +79,12 @@ elif verb == "run":
     pid.write_text(str(os.getpid()))
     deadline = time.monotonic() + 60
     while (vms / name).exists() and time.monotonic() < deadline:
-        if (here / "shut-down").exists():
+        if (here / "shut-down").exists() or (vms / name / "off").exists():
             break
         time.sleep(0.01)
-    if pid.exists():
-        pid.unlink()
+    for left in (pid, vms / name / "off"):
+        if left.exists():
+            left.unlink()
 elif verb == "exec":
     words = arguments[3:] if arguments[1] == "-i" else arguments[2:]
     name = arguments[2] if arguments[1] == "-i" else arguments[1]
@@ -91,6 +92,8 @@ elif verb == "exec":
         sys.exit("not running")
     given = sys.stdin.buffer.read() if arguments[1] == "-i" else b""
     task = words[-1]
+    if words[0] == "/sbin/shutdown":
+        (vms / name / "off").touch()
     with (here / "given.jsonl").open("a") as log:
         log.write(json.dumps([task, hashlib.sha256(given).hexdigest()]) + "\\n")
     answer = behaviour["guest"].get(task, dict())
