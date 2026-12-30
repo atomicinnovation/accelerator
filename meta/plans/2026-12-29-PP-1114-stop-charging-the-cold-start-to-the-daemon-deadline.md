@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1114-mid-lane-cold-start-deadlin
 tags: ["design-automation", "playwright", "daemon", "ci", "macos", "flakes"]
 revision: "d9a8f5f070c25dbbee1bcb12f1fb6cc312d1e997"
 repository: "accelerator"
-last_updated: "2026-12-30T00:20:00+00:00"
+last_updated: "2026-12-30T04:20:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -207,45 +207,48 @@ The arithmetic as a pure module, then the supervisor using it behind
 suite file)
 **Changes**, with no daemon and no real waiting:
 
-- `coldStartSpentBy(record, requestId, now)` returns `{ spentMs, running }`:
-  - `{ 0, false }` for no record, another request's record, or the
+- `coldStartSpentBy(record, requestId, now)` returns `{ beganAtMs, endedAtMs,
+  running }`, or `null` for a request with no cold start (it sits beside
+  `coldStartOf`, tested in `lib/request-phase-diagnosis.test.js`):
+  - `null` for no record, another request's record, or the
     request's own record with no `playwright_load_began_at_ms` (a warm
     command);
-  - `{ now - playwright_load_began_at_ms, true }` while `page_ready_at_ms`
-    is absent;
-  - `{ page_ready_at_ms - playwright_load_began_at_ms, false }` once it is
-    stamped, including after `response_sent_at_ms`.
+  - from `playwright_load_began_at_ms` to `now`, running, while
+    `page_ready_at_ms` is absent;
+  - from `playwright_load_began_at_ms` to `page_ready_at_ms`, finished, once
+    it is stamped, including after `response_sent_at_ms`.
 - `DaemonDeadline({ startedAtMs, deadlineMs, coldStartBoundMs })`, given
-  the cold starts a supervision has spent (each `{ spentMs, running }`):
-  - `extensionMs(coldStarts)` is the sum of `spentMs`, capped at the bound;
-    `0` with bound `0`. Two cold starts that together pass the bound
-    extend by the bound only.
+  the cold starts a supervision has spent (each `{ beganAtMs, endedAtMs,
+  running }`):
+  - `extensionMs(coldStarts)` is the time during which at least one cold
+    start ran, capped at the bound; `0` with bound `0`. Cold starts that
+    overlap count their shared time once, two that together pass the bound
+    extend by the bound only, and one that a changed wall clock ends before
+    it began counts as `0`.
   - `timeLeftMs(coldStarts, now)` is `startedAtMs + deadlineMs +
     extensionMs - now`.
   - `outlastedItsBound(coldStarts)` is true when a cold start is running
-    and the sum has reached a positive bound; never for finished ones.
+    and that time has reached a positive bound; never for finished ones.
   - `nextCheckInMs(coldStarts, now)`: with bound `0`, the time left
     (today's single check at the deadline). Otherwise the least of the
-    time left, the time until the sum would reach the bound (no cold start,
+    time left, the time until it would reach the bound (no cold start,
     running or about to start, can outlast the bound sooner) and, while a
     cold start runs, `COLD_START_CHECK_INTERVAL_MS` (250); the bound term
-    drops out once the sum has reached the bound with nothing running, so a cold start
+    drops out once it has reached the bound with nothing running, so a cold start
     that finishes between checks has the deadline it extended enforced
     within 250 ms; never less than 1. `run` arms the first check with
     `nextCheckInMs([], startedAtMs)`.
   - `describe(coldStarts)` renders `daemon deadline of 6000ms` for bound
     `0`, and `daemon deadline of 6000ms, extended by 2100ms of cold start
     (bound 12000ms)` otherwise.
-- A remembered cold start of 26000 ms plus a warm command's `{ 0, false }`
-  still extends by 26000 ms (capped).
 - `nextCheckInMs` with bound `0` is the time left; with a bound and no
   cold start, the lesser of the time left and the bound; with a running
   cold start, at most 250; with finished cold starts that have reached the
   bound and none running, the time left.
 - A record with `response_sent_at_ms` and no `page_ready_at_ms` (an
-  abandoned acquisition that answered) is `{ response_sent_at_ms -
-  playwright_load_began_at_ms, false }` while pending, and is not
-  remembered once answered.
+  abandoned acquisition that answered) is a cold start that finished at
+  `response_sent_at_ms`, both while its request is pending and once it is
+  answered.
 
 #### 2. Failing tests first: the supervisor
 
@@ -262,11 +265,17 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
 - **A playwright-core load slower than the deadline, within the bound,
   passes.** `FAKE_PLAYWRIGHT_IMPORT_MS: '7000'`; `loadMs` likewise.
 - **A finished cold start keeps its credit while its command runs.**
-  A first `evaluate` lasting 2000 ms, then a warm one lasting 500 ms, with a
-  deadline of 7500 ms and a launch as long: resolves, and the warm command
-  answers after the deadline. The time spent outside the cold start leaves
-  start-up `CONTENTION_ALLOWANCE_MS`; checks every 250 ms while the cold
-  start runs put one inside the first command, after page setup.
+  An `evaluate` lasting 2000 ms, with a deadline of 7000 ms and a launch as
+  long: resolves. Checks every 250 ms while the cold start runs put one
+  inside the command, after page setup.
+- **It keeps its credit through the next command.** A 6500 ms launch leaves
+  5000 ms of its bound, so the next check comes at most 5000 ms later; a warm
+  `evaluate` lasting 5500 ms meets it, past the 10500 ms deadline: resolves.
+- **A cold start that fails keeps its credit once it is answered.** Its
+  acquisition gives up after 7000 ms, and a 1000 ms `evaluate` launches
+  afresh: resolves.
+- **Two daemons starting cold at once spend the bound once.** Two 7000 ms
+  launches side by side, bound 12000: resolves.
 - **A command after a cold start gets the deadline plus exactly the cold
   start spent.** Launch 7000, so the cold start straddles the first check
   at `DEADLINE_MS`; `WARM_UP` is answered (reporting the cold start), then
@@ -289,8 +298,11 @@ by the time it spent, up to its bound', { concurrency: true }, ...)`, using
   arrives after at least `BOUND_MS - TIMER_GRANULARITY_MS` and before
   `DEADLINE_MS + BOUND_MS - TIMER_GRANULARITY_MS`, where today it arrives
   at `DEADLINE_MS`.
+- **A cold start that never finishes is found behind another daemon's later
+  command.** Bound 3000, with a warm daemon's `evaluate` that never settles
+  sent after it: `ColdStartOutlastedItsBound`, phase `cold-start`.
 - **Without a bound, a cold start is charged as before.** No bound,
-  launch 7000: fails in `cold-start` at `DEADLINE_MS`, message not
+  `LAUNCH_THAT_NEVER_RETURNS`: fails in `cold-start` at `DEADLINE_MS`, message not
   matching `/extended by|bound/`. Passes today and stays passing.
 - **A wall clock set back during a supervision does not postpone its
   deadline.** In a `describe` of its own, since it mocks `Date.now`, with no
@@ -304,7 +316,8 @@ there from `supervised-daemon-phases.test.js`.
 #### 3. The arithmetic
 
 **File**: `PLAYWRIGHT/daemon-deadline.js` (new)
-**Changes**: `coldStartSpentBy` and `DaemonDeadline` as tested.
+**Changes**: `DaemonDeadline` as tested, with `coldStartSpentBy` in
+`PLAYWRIGHT/request-phase-diagnosis.js`.
 
 #### 4. The supervisor
 
@@ -314,10 +327,9 @@ there from `supervised-daemon-phases.test.js`.
 - `DaemonSupervision` takes `coldStartBoundMs = 0` and builds a
   `DaemonDeadline` in `run`, recording `startedAtMs`.
 - `#send`, once its request has answered, remembers that request's cold
-  start if it had one (`#answeredColdStarts`, a list of `{ spentMs,
-  running: false }`), from the record it already reads. A daemon that pays
-  a second cold start after a failed acquisition adds a second entry; an
-  abandoned acquisition, never reaching page setup, adds none.
+  start if it had one (`#answeredColdStarts`), whether its acquisition
+  succeeded or failed, from the record it already reads. A daemon that pays
+  a second cold start after a failed acquisition adds a second entry.
 - The deadline timer calls `#checkDeadline`:
 
 ```js
@@ -450,7 +462,7 @@ existing tests stay green.
 coldStartBoundMs: 3000 })`. After `'a cold command'`, so neither is the
 file's first test:
 
-- `'a cold start slower than its deadline'` (`daemonTest`, timeout 4000,
+- `'a cold start slower than its deadline'` (`daemonTest`, timeout 6000,
   `FAKE_PLAYWRIGHT_LAUNCH_MS: '6000'`): navigates and asserts `answer.ok`.
   The fake delays every launch, so a warm-up would not absorb it, as on CI.
 - `'a cold start that never finishes'` (`daemonTestWithAShortBound`,
@@ -730,7 +742,7 @@ Questions passed back while planning:
 ### D7: Add the bound to every daemon test's `node --test` timeout
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D12
 - **Alternatives**:
   - have each test opt in to a bound
   - raise the declared timeouts instead
@@ -768,3 +780,52 @@ Questions passed back while planning:
   as one does in the runtime lane; the fake browser delays every launch alike.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `withDeclaredSuite('slow-cold-starts.js',`
 - **Pinned by**: nothing; it only affects how long the lane takes.
+
+### D10: Count a cold start that failed like one that succeeded
+
+- **Decided in**: the review of PR #379
+- **Status**: active
+- **Alternatives**: forget a failed cold start once its request is answered,
+  as the plan first said
+- **Why**: its time was as real, and the deadline had already been extended
+  by it while the request was pending. Taking it back failed a test that
+  carried on after the error, with a message that hid the failed launch.
+- **Cost**: a test that ignores a failed launch takes longer to fail.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `if (spent) this.#answeredColdStarts.push({ ...spent, running: false });`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a cold start that fails keeps extending the deadline once it is answered`
+
+### D11: Charge overlapping cold starts once
+
+- **Decided in**: the review of PR #379
+- **Status**: active
+- **Alternatives**: add their durations up, and record the double count as a
+  cost of D4
+- **Why**: two daemons starting cold together spent the bound twice as fast
+  as time passed, so a cold start could fail at the bound after half of it.
+  The single bound of D4 stays.
+- **Cost**: cold starts are compared as moments on the wall clock, so a clock
+  set back between two of them can make them seem to overlap, and the
+  deadline is then extended by less than they took.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-deadline.js` — `spentMs += Math.max(0, endedAtMs - Math.max(beganAtMs, countedUntilMs));`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-deadline.test.js::is extended once by the time that cold starts spent side by side`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-deadline.test.js::is not brought forward by a wall clock set back during a cold start`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::two daemons starting cold at once spend the bound only as fast as time passes`
+
+### D12: Add the bound to every daemon test's `node --test` timeout, at no cost to a hung body
+
+- **Decided in**: the review of PR #379
+- **Status**: active
+- **Supersedes**: D7, whose decision, alternatives and reasons stand; only its
+  recorded cost was wrong
+- **Alternatives**: as D7
+- **Why**: as D7
+- **Cost**: the longest that `node --test` can wait for a daemon test grows by
+  32 s. A body that hangs does not wait that long: the supervision rejects at
+  the daemon deadline whatever the body is doing, and that deadline moves
+  only for cold starts. The `node --test` timeout is a backstop for a
+  supervision that itself fails to settle.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `return test(name, { timeout: timeout + coldStartBoundMs, ...options }, t =>`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::is given time for its cold starts, up to their bound, on top of its own timeout`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js::a wall clock set back during a supervision does not postpone its deadline`
