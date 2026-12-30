@@ -52,7 +52,7 @@ comparison.
 - The one reader of the lane's output, `tasks/shared/ci_timing/runner_reports.py`,
   reads `[gwN] [ N%] PASSED|FAILED <id>` lines, and takes a failing test's
   name from that line too, so a ` - ` in an id no longer cuts it (PP-1112).
-  Two real xdist fixtures pin it; neither has a class-based id. Every
+  Real xdist fixtures pin it, class-based and spaced ids included. Every
   consumer (lane records, the test-count guard, the baseline inventory,
   `measure:check-coverage`, failed repetitions) keys on the summary count
   and sets of node IDs, never on order.
@@ -74,6 +74,31 @@ comparison.
 - Local evidence at base `c5a37b17` (16-core Mac, nothing else running):
   serial 732 s, `-n 3` 334 s, identical 13,080 node IDs and outcomes (two
   failures in both, environmental to the local workspace).
+
+### A first look at the lane under four workers
+
+One run of the whole lane with `-n 4` on the 16-core Mac, on 30 December,
+while other heavy work ran beside it (load 72 at its start): 13,782 passed,
+1 failed, 1 skipped, none hung. The reader named all 13,783 passed and
+failed tests by the node IDs that collection gives. It says nothing about
+speed.
+
+- **The failure**: `test_frontend_dist.py::TestAFailedPublish::test_a_killed_build_leaves_dist_as_it_was_for_the_next_run`.
+  Its child Python did not report within the 5 s of `HANDSHAKE_TIMEOUT`. It
+  passed alone (0.46 s), and its file passed five times of five with `-n 4`
+  once the load had fallen. The cause is a busy machine, not a shared file.
+  The merge watch already lists it as flaky in the serial lane.
+  `test_locking.py` has the same 5 s limit; `test_dev_binary_claims.py` uses
+  60 s for the same kind of wait.
+- **The skip**: `test_uv_resolves_through_the_gate_shims` could not install
+  uv over the network, serially too.
+- **A new warning**: four `pty` tests of `test_streamed_output.py` warn that
+  `forkpty()` in a process with several threads may deadlock. An xdist worker
+  has more than one thread; the serial process does not. The file passed ten
+  times of ten with `-n 4`.
+
+So no test is known to need isolation. What Phase 3 has to watch is waits
+that are too short for a busy runner.
 
 ### What has changed since this plan was drafted
 
@@ -229,15 +254,15 @@ second `::`.
 
 #### Automated Verification:
 
-- [ ] The new tests pass:
+- [x] The new tests pass:
       `mise run test:unit:tasks --filter 'test_runner_reports'`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification:
 
-- [ ] The xdist fixture is real pytest-xdist 3.8.0 output, not hand-written:
+- [x] The xdist fixture is real pytest-xdist 3.8.0 output, not hand-written:
       its header names `xdist-3.8.0` and `2 workers`.
-- [ ] The reader, broken to stop an id at a space or to refuse a second
+- [x] The reader, broken to stop an id at a space or to refuse a second
       `::`, fails the new tests.
 
 ---
@@ -792,3 +817,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   rejects needs no macOS run.
 - **Cost**: the choice of the count takes longer.
 - **Enforced at**: no code; Implementation Approach
+
+### D6: Pin a serial run beside the xdist one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: capture the xdist run alone, as this plan first said
+- **Why**: the claim is that a test has one name in both modes, and only the
+  same tests captured both ways show it.
+- **Cost**: one more fixture to keep.
+- **Enforced at**: `tests/unit/tasks/shared/ci_timing/test_runner_reports.py`
+  — `def test_class_based_and_spaced_ids_are_named_whole(self, fixture):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPytestVerbose::test_class_based_and_spaced_ids_are_named_whole`
