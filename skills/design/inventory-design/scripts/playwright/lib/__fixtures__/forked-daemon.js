@@ -166,10 +166,10 @@ export async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, e
           post(info.url, JSON.stringify(command), { onRequest: settle }).catch(() => {});
         }),
       browserEvents: event => browserEvents(log, event),
-      browserEventsSeen: (event, count) =>
+      browserEventsSeen: (event, count, { dueWithinMs = 0 } = {}) =>
         eventually(
           () => browserEvents(log, event) >= count,
-          CONTENTION_ALLOWANCE_MS,
+          dueWithinMs + CONTENTION_ALLOWANCE_MS,
           `${count} ${event} event(s) were not seen`
         ),
       evaluationsStarted: count =>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   CONTENTION_ALLOWANCE_MS,
+  DAEMON_FORCED_EXIT_MS,
   eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
@@ -63,15 +64,16 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a daemon stopped during a slow launch closes the browser when it arrives, and exits', { timeout: 30000 }, async () => {
+    const launchMs = 2000;
     await withDaemon(
-      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '2000' } },
+      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) } },
       async daemon => {
         const unanswered = daemon.send(WARM_UP).catch(error => error);
         await daemon.browserEventsSeen('launch', 1);
         daemon.signal('SIGTERM');
         const record = await daemon.stopRecord(CONTENTION_ALLOWANCE_MS);
-        await daemon.browserEventsSeen('close', 1);
-        await daemon.exited(CONTENTION_ALLOWANCE_MS);
+        await daemon.browserEventsSeen('close', 1, { dueWithinMs: launchMs });
+        await daemon.exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS);
 
         assert.equal(record.reason, 'sigterm');
         assert.ok((await unanswered) instanceof Error, 'the request waiting on the browser was answered');
@@ -80,12 +82,13 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test("an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record", { timeout: 30000 }, async () => {
+    const launchMs = 3000;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
         env: {
           ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
-          FAKE_PLAYWRIGHT_LAUNCH_MS: '3000',
+          FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs),
           FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
         },
       },
@@ -93,7 +96,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         const timedOut = await daemon.send(WARM_UP);
         const next = await daemon.sendWithRequestId(WARM_UP, 'next');
         const recordOfTheNext = daemon.requestPhases();
-        await daemon.browserEventsSeen('close', 1);
+        await daemon.browserEventsSeen('close', 1, { dueWithinMs: launchMs });
         const recordOnceTheLateBrowserClosed = daemon.requestPhases();
         const warm = await daemon.send(WARM_UP);
 
@@ -109,6 +112,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh', { timeout: 30000 }, async () => {
+    const launchMs = 3000;
     const wallClock = 1000;
     await withDaemon(
       {
@@ -116,7 +120,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         env: {
           ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
           ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
-          FAKE_PLAYWRIGHT_LAUNCH_MS: '3000',
+          FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs),
           FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
         },
       },
@@ -125,7 +129,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         const answer = await daemon.send(WARM_UP);
         const answeredAt = Date.now();
         const record = daemon.requestPhases();
-        await daemon.browserEventsSeen('close', 1);
+        await daemon.browserEventsSeen('close', 1, { dueWithinMs: launchMs });
         const recordOnceTheLateBrowserClosed = daemon.requestPhases();
         const next = await daemon.send(WARM_UP);
         await sleep(Math.max(0, sentAt + wallClock + WALL_CLOCK_GRACE_MS + TIMER_GRANULARITY_MS - Date.now()));
@@ -162,7 +166,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         const sentAt = Date.now();
         const answer = await daemon.send(WARM_UP);
         const answeredAt = Date.now();
-        await daemon.browserEventsSeen('imported', 1);
+        await daemon.browserEventsSeen('imported', 1, { dueWithinMs: loadMs });
         const next = await daemon.send(WARM_UP);
         const status = await daemon.send(STATUS);
 
@@ -187,7 +191,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
           'the load of playwright-core did not begin'
         );
         daemon.signal('SIGTERM');
-        await daemon.exited(CONTENTION_ALLOWANCE_MS);
+        await daemon.exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS);
         await unanswered;
 
         assert.equal(daemon.browserEvents('imported'), 1);
