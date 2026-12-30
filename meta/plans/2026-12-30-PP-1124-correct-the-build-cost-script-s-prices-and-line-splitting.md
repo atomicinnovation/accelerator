@@ -12,7 +12,7 @@ reviewer: "Toby Clemson"
 tags: ["explore-pr", "skills", "build-cost"]
 revision: "e97d0e5ab79c977fc3b6fd443d70a3f5a6d2ec7c"
 repository: "accelerator"
-last_updated: "2026-12-30T08:08:49+00:00"
+last_updated: "2026-12-30T08:54:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -481,22 +481,22 @@ well.
 
 #### Automated Verification:
 
-- [ ] Each new test was seen to fail before its change
-- [ ] The skill's tests pass:
+- [x] Each new test was seen to fail before its change
+- [x] The skill's tests pass:
   `uv run pytest .claude/skills/explore-pr/tests`
-- [ ] No name-matching is left:
+- [x] No name-matching is left:
   `grep -n PRICE_CLASS .claude/skills/explore-pr/scripts/build_cost.py` finds
   nothing
-- [ ] Every dollar amount in the documents is recalculated or marked:
+- [x] Every dollar amount in the documents is recalculated or marked:
   `grep -rnE '\$[0-9]' .claude/skills/explore-pr/reference .claude/skills/explore-pr/evals/baselines/build-cost/README.md`
   finds only recalculated figures in the README, and only marked passages in
   `streaming.md` and `asking.md`. Read the sentence around each match
-- [ ] `mise run fix && mise run check` passes
-- [ ] `mise run` passes, as the last step
+- [x] `mise run fix && mise run check` passes
+- [x] `mise run` passes, as the last step
 
 #### Manual Verification:
 
-- [ ] If the session `20281f18` is still under `~/.claude/projects`, running the
+- [x] If the session `20281f18` is still under `~/.claude/projects`, running the
   script on it gives a total of $5.28, as Claude Code reported. This only reads
   the file
 
