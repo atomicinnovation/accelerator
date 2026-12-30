@@ -136,6 +136,24 @@ Commit and PR attribution: <the user's rule>
    coordinator records it.
 ```
 
+## Repairing the journal PR
+
+```
+Repair the journal pull request. Change nothing in the run state, and nothing in
+what the journal says.
+
+Journal workspace: <abs path>   Branch: <name>   Default branch: <name>
+Journal PR: <n>   Watch result: <the watch's last line and exit status>
+Run directory: <abs path>
+Commit and PR attribution: <the user's rule>
+Hard limits: <the list>
+
+Find the cause from the watch result, bring the branch onto the latest default
+branch, fix what the check names, push the branch by name, and run /describe-pr
+<n>. What only a change to the journal's text could end is a question for the
+user: return needs-user with it.
+```
+
 ## Resolving a large scope
 
 ```

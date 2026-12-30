@@ -137,15 +137,16 @@ session of its own, so the coordinator's context stays clean:
    session") to `<run dir>/items/<key>/live/<step>-brief.md`: the skill,
    the item's document paths, the authority block, and the paths of the
    step report and the result file.
-2. It prepares the command that starts the session in the item workspace with
+2. It marks the item `paused` with the reason `live session`, in one write and
+   before the session opens, so that no tick dispatches the same step. Other
+   items continue in parallel.
+3. It prepares the command that starts the session in the item workspace with
    that brief, or in the main checkout when the item has no workspace yet. Where
    the environment can open a session or a terminal for the user (an IDE
    integration that starts an agent session or opens a terminal tab with a
    command ready to run; detect it from the session's tools and skills, never
    assume one), it opens it. Otherwise it gives the user the command, ready to
    paste.
-3. It marks the item `paused` with the reason `live session`. Other items
-   continue in parallel.
 4. The live session runs `/advance-work-item` in live mode: the user
    answers the pass-back questions in person, put by the glossary's decision
    protocol; the session writes the updated document, the assumptions and the

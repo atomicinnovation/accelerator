@@ -221,7 +221,8 @@ question, and sets the item `blocked` while another wait for it stands, `done`
 when it has no next step, and `ready` otherwise. No wait holds an item at
 `W1.1`: its waits begin after that step, and an unreachable tracker blocks it
 again by itself. The command refuses an item whose step still runs or that has
-landed.
+landed. An item that is `blocked` or `failed` and stays in the run after the
+user has answered an open decision about it continues the same way.
 
 ## Deferring an item
 
@@ -257,10 +258,11 @@ it answers that step's question, and the step gets no new agent.
      still merge it. Then set the item `ready`, so that it takes no place in the
      budget.
    - Let a running step of a held item return. A live session counts as one: ask
-     the user to end it. For an item to defer, do not act on the result of a
-     step that the deferral overtakes. Name any open question in a journal
-     entry, and set the item `ready` if it is still `running`, or at a `W2`
-     whose split was not agreed to.
+     the user to end it, and unset `paused_for` if they stopped it halfway. For
+     an item to defer, do not act on the result of a step that the deferral
+     overtakes. Name any open question in a journal entry, and set the item
+     `ready` if it is still `running`, or at a `W2` whose split was not agreed
+     to.
    - Record the items in its `split_off` ("Adding an item"), each as the user
      decided in step 1, and put its `proposals` to the user.
    - If its own pull request has merged after all, it is landed, not deferred.
@@ -340,7 +342,8 @@ commits. Take them one at a time, from the lowest up:
 3. Unset `approved`, since the user has not seen the new branch.
 4. Unset `on_hold`.
 5. Act on what waited for the end of the hold: an answer or a go-ahead that the
-   user gave meanwhile, or the diagnosis of a `failed` step.
+   user gave meanwhile, or the diagnosis of a `failed` step. The branch is new,
+   so an approval given before it does not count: ask for it again.
 
 **An item whose change has merged is never deferred.** If its `W13` or `W14`
 fails, is blocked or needs the user, and the user leaves it there, set its

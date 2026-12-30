@@ -50,15 +50,20 @@ before the first tick:
    the approval before it is watched again. Then it prints what is left to do:
    - **`resume <key> <step>`**: the step's agent is lost. Set the item `running`
      and dispatch a resume agent (`briefs.md`). For `repair`, the watch's last
-     line is in the events log. One exception: an item held for its deferral, at
-     a `W2` whose split the user has not agreed to, is set `ready` instead.
+     line is in the events log.
    - **`ask <key>`**, or `ask run`: a question may still be open. Look for the
-     answer in the answers file and the journal first. When it is there, act on
-     it as if the user had just given it. Otherwise put the question to the user
-     again.
+     answer in the answers file and the journal first. An answer counts only
+     when it is newer than the question's `Asked:` line and names the same
+     round. Then act on it as if the user had just given it. Otherwise put the
+     question to the user again, or have one prepared when there is none on
+     file. Never take the approval of a pull request from an earlier record:
+     always ask for it again, since the pull request may have changed after the
+     user gave it. When the same item also has a `resume` line, settle the
+     question first, and dispatch one agent.
    - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its
-     wait again if what it waited for still holds it. Otherwise let it continue,
-     as `scheduling.md` says.
+     wait again if what it waited for still holds it. At `W1.1` that is the
+     tracker: another wait of the item does not count. Otherwise let the item
+     continue, as `scheduling.md` says.
    - **`live-session <key>`**: read the result file if the session has written
      it. Otherwise leave the item to the user.
    - **`split-off <key>`**: record the items in that folder, and unset the
@@ -66,6 +71,9 @@ before the first tick:
      into the register first, if it is not there.
    - **`proposals <key>`**: put each to the user again, unless the journal
      already holds the answer.
+
+   One exception to `resume` and `ask`: an item held for its deferral, at a `W2`
+   whose split the user has not agreed to, is set `ready` instead.
 
 Restart the watch of the journal PR too, if one was merging. Check the journal
 workspace through the session's VCS: entries committed but not on the journal PR
@@ -80,9 +88,9 @@ closed, compare the journal's entries since the last hand-over with the records
 
 - Record an agreed item that has no record, except a split-off item whose parent
   is still at `W2`: it is recorded when that step returns.
-- For an item deferred there and still open here, start at step 3 of "Deferring
-  an item" (`scheduling.md`), once the item has been created. A settled item is
-  never deferred.
+- For an item deferred there, and here still open or on hold for `take-back`,
+  start at step 3 of "Deferring an item" (`scheduling.md`), once the item has
+  been created. A settled item is never deferred.
 - For an item taken back there and here still `deferred`, or on hold for
   `deferral`, start at step 2 of "Taking a deferred item back".
 
@@ -96,8 +104,10 @@ own: name both to the user when the run closes.
 ## When a subagent stops
 
 A subagent that ends without a result block (network, limits, crash) has left
-its step in an unknown state. Mark the item `failed` with the reason, then set
-it `running` again and dispatch a resume agent. Never assume the step finished.
+its step in an unknown state. When the item is still `running`, append an event
+with the reason and dispatch a resume agent. Never assume the step finished.
+When its status has changed, the step had written its result: go by the record,
+as for a result block, and never set the item `running` again.
 
 ## Refused merges and rule slips
 

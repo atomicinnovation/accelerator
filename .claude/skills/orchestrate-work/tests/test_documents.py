@@ -529,3 +529,50 @@ def test_a_promotion_an_earlier_run_left_unfinished_is_accepted():
     assert "`resumed`" in passage(
         PIPELINE, "**W1.1 Sync draft.**", NEXT_PIPELINE_STEP
     )
+
+
+def test_a_recovery_never_takes_an_approval_from_an_earlier_record():
+    asking = passage(RECOVERY, "- **`ask <key>`**", r"\n\s+- \*\*")
+
+    assert "never take the approval of a pull request" in asking
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (STEP_SKILL, "### 6. Record the result"),
+        (LANDING_SKILL, "## The approval"),
+    ],
+    ids=["step", "landing"],
+)
+def test_a_step_ends_with_its_next_step_and_status_in_one_write(
+    document, start
+):
+    assert "in one write" in passage(document, start, NEXT_HEADING)
+
+
+def test_an_approval_given_during_an_unstacking_is_asked_for_again():
+    unstacking = passage(SCHEDULING, "**Unstacking.**", r"\n\n\*\*")
+
+    assert "an approval given before it does not count" in unstacking
+
+
+def test_a_live_session_is_on_the_record_before_it_opens():
+    session = passage(
+        INVOLVEMENT_LEVELS, "**Default: a live session.**", "Fallback"
+    )
+
+    assert session.index("marks the item `paused`") < session.index(
+        "prepares the command"
+    )
+
+
+def test_the_journals_pull_request_is_repaired_without_an_item():
+    brief = passage(BRIEFS, "## Repairing the journal PR", NEXT_HEADING)
+
+    assert "change nothing in the run state" in brief
+    assert "/land-pr" not in passage(
+        SKILL / "reference" / "journal-pr.md",
+        "A failed check or refused merge",
+        NEXT_HEADING,
+    )

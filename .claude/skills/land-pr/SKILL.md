@@ -202,7 +202,9 @@ has not seen. When you go on from an interrupted attempt, do the same before you
 push a change it left. A rebase that needed no such change, or a new
 description, keeps the approval.
 
-`prepare`, `update` and `repair` each end with this, after `next` is `L7`:
+`prepare`, `update` and `repair` each end with this, and write `next` and
+`status` last, in one write (`{run-state} set {run dir} items/{item}/next L7
+items/{item}/status <status>`):
 
 1. When the approval is needed and `items/{item}/approved` is not set, write it
    to the questions file as a question of class `checkpoint`, as "Decisions"

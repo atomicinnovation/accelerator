@@ -148,13 +148,13 @@ written; do not coin a synonym.
 - **On hold** — an item whose record holds a reason in `items/<key>/on_hold`:
   `deferral` while the coordinator defers it, `take-back` while it gives a
   deferred item back to the run, or `unstacking` while an item it is stacked on
-  is deferred. The tick
-  neither dispatches nor watches a held item, whatever its status, so a step
-  that returns meanwhile cannot set it going again. It prints
+  is deferred. The tick neither dispatches nor watches a held item, whatever its
+  status, so a step that returns meanwhile cannot set it going again. It prints
   `held <key> <reason>` instead. No agent is started on a held item except by
-  the deferral itself. An answer to one of its questions is written to the
-  answers file, and acted on when the hold ends, or at once when a step the
-  deferral needs (`scheduling.md`) waits for it.
+  the deferral itself, or to finish a step that an interruption stopped. An
+  answer to one of its questions is written to the answers file, and acted on
+  when the hold ends, or at once when a step the deferral needs
+  (`scheduling.md`) waits for it.
 - **Open decision** — a question of the coordinator's own that waits for the
   user: about an item in `items/<key>/open_decision`, about the run in the state
   file's own `open_decision`. It holds one sentence, and the path of the
@@ -164,10 +164,10 @@ written; do not coin a synonym.
   raised, or that ends a checkpoint, is held in `needs_user` and `questions`
   instead, and no step writes an open decision.
 - **Open obligation** — something the user agreed or was asked that is not
-  finished yet. Four fields hold one: `split_off` (items split off an item that
-  have no record yet), `proposals` (proposed items the user has not decided on),
-  `on_hold` and `open_decision`. A run whose items are all closed is not closed
-  itself while one is open.
+  finished yet, and keeps the run open. Four fields hold one: `split_off` (items
+  split off an item that have no record yet), `proposals` (proposed items the
+  user has not decided on), `on_hold` and `open_decision`. A run whose items are
+  all closed is not closed itself while one is open.
 - **Item workspace** — the isolated working copy (worktree or VCS
   workspace) an item works in, made from the latest default branch. It is
   named after the record key, with the run id in front when the key is
@@ -327,8 +327,7 @@ touches.
   - **slow** — work is in hand, but items need the user, are blocked, failed or
     on hold, or have failing checks;
   - **halted** — nothing can move until someone acts;
-  - **finished** — every item is settled or deferred, none is on hold, and no
-    open decision is left.
+  - **finished** — every item is settled or deferred, and no obligation is open.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state.
 - **Required check** — a check the base branch's protection or rulesets

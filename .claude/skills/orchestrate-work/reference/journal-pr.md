@@ -69,16 +69,16 @@ calls for.
 1. Publish any unpublished entries, with "ready for review" in the brief,
    so the subagent marks the draft ready and refreshes the description
    through `/describe-pr`.
-2. Run the watch on the journal PR, built as for an item (SKILL.md,
-   section 5) from `journal/pr`, with no options and `--subject run`, and
-   with `--merge` only under merge authority; without it, ask the user to merge and add a wait with the
-   user as unblocker.
+2. Run the watch on the journal PR, built as for an item (SKILL.md, section 5)
+   from `journal/pr`, with no options and `--subject run`, and with `--merge`
+   only under merge authority; without it, ask the user to merge and add a wait
+   with the user as unblocker.
 3. When it merges, set `journal/last_merged_at` to the time from
    `now.py`, `journal/pr` to `null`, and bring the journal workspace onto
    the latest default branch with a fresh `<run-id>-journal-<n>` branch,
    recorded in `journal/branch`. The next publication opens the next
    journal PR, for the same journal file.
 
-A failed check or refused merge on the journal PR is handled like any
-other: `/land-pr repair`, with the journal workspace as the item
-workspace.
+A failed check or refused merge on the journal PR gets the brief "Repairing the
+journal PR" (`briefs.md`), and then its watch again. The journal PR is no item:
+a landing stage would write a record for it, and the run could not finish.

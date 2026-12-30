@@ -231,7 +231,7 @@ When a result block arrives:
 | `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file, and then set the item `running`. Only then resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue.", or, if it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. If the wait cannot end within the run, ask them: wait or defer ("Long external waits"). |
-| `failed` | Dispatch diagnosis (`briefs.md`), or `/land-pr repair` for `update` or `repair`. Two failures of the same step in a row: stop the item, set it `failed`, and ask the user, by the decision protocol, to answer it or defer it. |
+| `failed` | Dispatch diagnosis (`briefs.md`), or `/land-pr repair` for `update` or `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
 
 At level 5 every `done` but `W14`'s is a checkpoint. At level 3 and above,
 the plan review (`W8`) and the step before the watch are checkpoints.
@@ -264,11 +264,11 @@ the watch options for the item in `items/<key>/watch`. Then:
 
    | Status | Meaning | What you do |
    |---|---|---|
-   | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) first, and its status to `landed` second: the tick dispatches nothing else for a landed item. |
+   | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) and its status to `landed`, in one `set`. |
    | 0, `ready to merge` | ready | Ask the user to merge, by the decision protocol, add a wait with the user as unblocker, and set the item `blocked`. |
    | 1, 2, 6 | checks failing, merge refused, changes requested | Set `next` to `repair`; dispatch it. A refused merge is never a success. |
    | 3 | behind or in conflict with its base | Set `next` to `update`; dispatch it. |
-   | 4 | closed | Ask the user, by the decision protocol, and set `blocked`. |
+   | 4 | closed | Unset `approved`, ask the user, by the decision protocol, and set `blocked`. |
    | 5 | timed out | Report the item as slow and start the watch again. |
    | 7 | the watch itself failed | Start the watch again once; if it fails again, set `failed` and report its last line. |
 
