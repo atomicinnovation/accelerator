@@ -453,10 +453,13 @@
   criteria, and moves them to a follow-up item.** The file is a JSON request
   that names each criterion by its number, by part of its text or by its entry
   in the `work criteria` listing. The criteria change together with any field
-  changes; a criterion that is missing, ambiguous, without a box or changed
-  since it was listed refuses the whole request, writes nothing and says how to
-  go on. A moved criterion keeps its box and every line it holds. Both items
-  change or neither does, and no failure leaves a criterion in neither.
+  changes. The whole request is refused, and says how to go on, when a criterion
+  is missing or ambiguous, has no box to tick, or was named by its listed entry
+  and has changed since. A moved criterion keeps its box and every line it
+  holds. A failed move is undone. If it is cut short or cannot be undone, a
+  criterion can be left in both items, but the move never takes it from both,
+  and the command or the next attempt says so. An item named by a symbolic link
+  to its file is refused; a linked directory is followed.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an

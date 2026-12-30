@@ -374,19 +374,26 @@ pub struct UpdateArgs {
     /// Each entry names one criterion in one of three ways:
     ///
     ///   number, text and box  as `work criteria` listed it; refused when its
-    ///                         text is gone or its box has changed since
+    ///                         text is gone, its box has changed, or several
+    ///                         criteria have its text and none its number
     ///   number                the criterion at that place in the file now
     ///   matching              the only one whose text contains this part
     ///
-    /// Any key may be left out. A criterion already in the wanted state is
-    /// left as it is. A refusal writes nothing and names its remedy (see
-    /// `exit_codes`). Cannot be used with `--push`: push the item afterwards.
+    /// `tick`, `untick` and `move` may each be left out; `move` needs both of
+    /// its keys. A criterion already in the wanted state is left as it is. A
+    /// refusal changes nothing and names its cause; one that begins with an
+    /// `E_` code names its remedy too (see `exit_codes`). Cannot be used with
+    /// `--push`: push the item afterwards.
     ///
     /// A moved criterion goes with its box and every line it holds to the end
     /// of the follow-up's `## Acceptance Criteria`. `to` is an existing work
-    /// item, and a relative path starts at the working directory. Both files
-    /// change or neither does; when a failed move cannot be undone, the
-    /// message names what each file holds.
+    /// item, and a relative path starts at the working directory. A failed
+    /// move is undone. If it is cut short or cannot be undone, a criterion can
+    /// be left in both files, but the move never takes it from both; the
+    /// message, or that of the next attempt, says what each file holds.
+    ///
+    /// Neither file may be named by a symbolic link to it. A link to its
+    /// directory is followed.
     #[arg(
         long,
         value_name = "FILE",

@@ -170,20 +170,25 @@
 //!
 //! `work criteria` exits `1` with `E_CRITERIA_SECTION_MISSING` for an item
 //! without an `## Acceptance Criteria` section. `work update --criteria`
-//! prints `Error: <code>: <what>. <remedy>` for every refusal, writing
-//! nothing but where a move could not be undone; where several apply, the
-//! first of these is given:
+//! prints `Error: <code>: <what>. <remedy>` for the refusals below, changing
+//! nothing but where the last two say otherwise; where several apply, the
+//! first is given. A file that cannot be read, locked or, for a tick,
+//! written, broken frontmatter and a bad field change exit `1` with a plain
+//! message and no code, as they do without `--criteria`:
 //!
 //! - `2` — `E_CRITERIA_REQUEST`: the request file is missing, is not JSON,
 //!   names no criterion, or has an unknown key, a repeated one or a
 //!   malformed entry.
 //! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the item to move to is not a file, or has
-//!   no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_CRITERIA_SECTION_MISSING`
+//!   no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either item is
+//!   named by a symbolic link to it, which a write would replace),
+//!   `E_CRITERIA_SECTION_MISSING`
 //!   (in either item), `E_CRITERION_NOT_FOUND` (no such number or text) and
 //!   `E_CRITERION_AMBIGUOUS` (several texts hold the part, listed beneath with
 //!   their numbers).
 //! - `4` — `E_CRITERION_CHANGED`: a criterion named by its listed entry has
-//!   another box now, or its text is gone, so a person looks again.
+//!   another box now, its text is gone, or several criteria have its text and
+//!   none its number, so a person looks again.
 //! - `1` — `E_CRITERION_CONFLICT` (one criterion named for more than one of
 //!   tick, untick and move) and `E_CRITERION_NO_BOX`.
 //! - `4` — `E_CRITERION_DUPLICATE`: the follow-up already holds the text of a
@@ -192,6 +197,9 @@
 //! - `1` — `E_CRITERION_MISPLACED` (the changed text would not read back as
 //!   the expected criteria) and `E_MOVE_UNDONE` (a write failed, and both
 //!   items are as they were).
+//! - `4` — `E_FOLLOW_UP_CHANGED`: a program that takes no lock changed or
+//!   removed the follow-up during the move. The source is as it was; the
+//!   follow-up may hold a copy.
 //! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and an item could not
 //!   be put back. The message names each item left changed and what it holds;
 //!   the move itself never leaves a criterion in neither.
