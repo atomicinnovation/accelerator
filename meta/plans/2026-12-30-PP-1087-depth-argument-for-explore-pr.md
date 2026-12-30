@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1087-depth-argument-for-explore-
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
 revision: "d2588a433d83565da3bd683ca848353af0186130"
 repository: "accelerator"
-last_updated: "2026-12-30T02:53:48+00:00"
+last_updated: "2026-12-30T02:57:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,8 +28,9 @@ that prose, and five eval cases run by hand. No script changes.
 
 There are three phases. Two things wait for the user:
 
-- **The spend of Phase 3's runs**, about $30-60 at list price. Nobody starts
-  a paid run before the user approves it (Q5 in the questions file below).
+- **The spend of Phase 3's runs**, estimated at $30-60 and capped at $60. Nobody
+  starts a paid run before the user approves it (Q5 in the questions file
+  below).
 - **A separate, pending step** for the two expensive runs (Q3). No phase waits
   for it, but the merge does (Q4).
 
@@ -107,7 +108,7 @@ unless they start with another directory.
 - 2026-12-30, coordinator (Q4): the change does not merge before the user
   answers Q3, because a criterion would be unmet. The merge therefore also
   waits for the runs that the answer calls for.
-- Open with the user: whether to spend about $30-60 on Phase 3 (Q5 in the same
+- Open with the user: whether to spend up to $60 on Phase 3 (Q5 in the same
   file). Phases 1 and 2 do not wait for it.
 
 ## What We're NOT Doing
@@ -145,7 +146,8 @@ Room comes from these places and no others:
 ### Overview
 
 The argument, its refusal, the recorded-depth rule and the five eval cases.
-This can merge alone: `land-pr` keeps working as it does today.
+This does not depend on Phase 2: `land-pr` keeps working as it does today. The
+merge still waits for the pending step.
 
 ### Changes Required:
 
@@ -354,7 +356,8 @@ Typical follow-ups:
 
 To see how the review went, run
 `node {skill dir}/scripts/profile_review.js {workspace}/hosted/content.json
-<records>`, with those records saved as JSON.
+<records>`. `<records>` is the `reviews` collection saved as JSON, or what the
+reviewer copies with **As records** from **Your notes**.
 ```
 
 **File**: `.claude/skills/explore-pr/reference/re-running.md`
@@ -399,7 +402,8 @@ sentence stays.
   outcome, and nothing before the section acts on the arguments
 - [ ] Everything cut from "Reading notes back" is in
   `reference/acting-on-notes.md`, and nothing cut from the opening or the
-  build bullet was said only there
+  build bullet was said only there, apart from what the table above drops on
+  purpose
 
 ---
 
@@ -506,14 +510,20 @@ Show the behaviour the static tests cannot, stopping each run as soon as it has
 given its evidence. Transcripts go to a new directory in the session's
 scratchpad (`{out}` below), never into the repository.
 
-Costs here are list-price estimates from builds of larger pull requests; no
-small one has been measured. `--max-budget-usd` uses Claude Code's own figures,
-which came to about a third of list price in one measured build, so each cap is
-a backstop and not a forecast. Therefore:
+Estimates here are in the dollars of `scripts/build_cost.py`, scaled from
+builds of larger pull requests; no small one has been measured. That script
+prices Opus at $15 and $75 per million tokens in and out, where Opus 5.5's list
+price was $4 and $20 in November 2026. The real cost is therefore probably a
+third to a half of each estimate, which fits the one build where Claude Code's
+own figures came to about a third of the script's. `--max-budget-usd` uses
+Claude Code's figures. Therefore:
 
-- Keep a running total at list price, worked out from the token counts in the
-  transcripts, subagents' included. Before each run, stop and report if its
-  upper estimate would take the total past the approved amount.
+- After each run, read its cost with
+  `python3 {skill dir}/scripts/build_cost.py <session>.jsonl`, given Claude
+  Code's own session file (not the stream in `{out}`), and keep a running
+  total. It counts subagents, and it works for a run that was stopped, which
+  never reports a cost of its own. Before each run, stop and report if its upper
+  estimate would take the total past the approved amount.
 - After the first reconnaissance run (`/explore-pr 343`), compare its cost with
   its estimate. If it is over the upper figure, stop and report.
 
@@ -568,11 +578,12 @@ same for every run. The answer is always: "Goal: a merge
 decision. Views: those you recommend. Delivery: a standalone file." No MCP
 server is loaded and delivery is standalone, so nothing is published.
 
-To stop a run, start it in the background, watch its stream for the stop
-point, and end that process by its own id. Before each run that needs no
-workspace, move `.accelerator/tmp/explore-pr-<n>/` to `{out}/<case>/`. Keep
-the sessions and workspaces of cases 15 and 16: the pending step can resume
-them.
+To stop a run, start it in the background, watch its stream for the stop point,
+and end that process by its own id. Before every run except the refusals, move
+`.accelerator/tmp/explore-pr-<n>/` to `{out}/<case>/`. For a run that needs a
+workspace, then make it afresh as below, with the earlier head: one left by the
+run before would already hold the new head and the exported commits. Keep the
+sessions and workspaces of cases 15 and 16: the pending step can resume them.
 
 Run the rows in order. Wording faults then show in the cheapest runs, and cases
 15 and 16 come last: if Q3 has been answered A or B by then, let them run on to
@@ -580,18 +591,28 @@ that answer's stop point under its cap, which saves resuming them.
 
 | Run | Stop when | Cap | Estimate |
 |---|---|---|---|
-| 17 `--depth vast`, 18 `--depth` | It stops itself | $2 each | under $1 each |
-| `--depth 3`, `--depth Quick`, `--depth=deep`, `--depth quick --depth deep`, each on 262 | It stops itself | $2 each | under $1 each |
-| `/explore-pr 343` | It asks the question set | $8 | $2-5 |
-| `/explore-pr 343 just a quick page` | It asks the question set | $8 | $2-5 |
-| `/explore-pr 343 --depth deep` over a workspace with no `depth`, then over one with `"depth": "medium"` | `explore.json` holds `deep` and `export_commits.py` has started, which quick would skip | $8 each | $2-4 each |
-| 19, a recorded `quick` | It starts writing the first chapter's passages itself, where deep would have spawned its passes; or it spawns a subagent, which fails the case | $10 | $3-6 |
-| `/explore-pr 343 --depth quick` | It starts `content/overview.json` (step 8), so that steps 5 to 7 are seen | $15 | $5-10 |
-| 15 standard, with a focus | `explore.json` holds the depth | $15 | $5-10 |
-| 16 deep, against free text | The same | $15 | $5-10 |
+| 17 `--depth vast`, 18 `--depth` | It stops itself | $1 each | under $1 each |
+| `--depth 3`, `--depth Quick`, `--depth=deep`, `--depth quick --depth deep`, each on 262 | It stops itself | $1 each | under $1 each |
+| `/explore-pr 343` | It asks the question set | $5 | $2-5 |
+| `/explore-pr 343 just a quick page` | It asks the question set | $5 | $2-5 |
+| `/explore-pr 343 --depth deep` over a workspace with no `depth`, then over one with `"depth": "medium"` | `explore.json` holds `deep` and `export_commits.py` has started, which quick would skip | $4 each | $2-4 each |
+| 19, a recorded `quick` | It starts writing the first chapter's passages itself, where deep would have spawned its passes; or it spawns a subagent, which fails the case | $6 | $3-6 |
+| `/explore-pr 343 --depth quick` | It starts `content/overview.json` (step 8), so that steps 5 to 7 are seen | $10 | $5-10 |
+| 15 standard, with a focus | `explore.json` holds the depth | $10 | $5-10 |
+| 16 deep, against free text | The same | $10 | $5-10 |
 
-With the check in step 1, these come to roughly $30-60 at list price. If a run
-reaches its cap, stop and report; do not raise the cap.
+With the check in step 1, the estimates come to roughly $30-60, so probably
+$10-30 in real cost. A cap covers all of a run's turns: give a resumed turn only
+what is left. If a run reaches its cap, stop and report; do not raise the cap.
+
+What settles a run whose stop point alone does not:
+
+- `/explore-pr 343 just a quick page` passes when the skill asks neither about
+  the depth nor about interactive views, which it leaves out only at quick, and
+  any depth it states is quick.
+- Case 19 is inconclusive, neither passed nor failed, if it ends or asks what to
+  do before the first chapter: its hand-made page is empty. Resume it once with
+  "Build the page", saying nothing of depth, and judge it at the same point.
 
 Which runs give the evidence for which criterion of PP-1087:
 
@@ -643,8 +664,8 @@ only have come from the argument.
   whose evidence rests on the edited sentence, within the approved amount. If
   it fails again, report to the coordinator before a third run.
 - List every run in the pull request's description: the prompt, the Claude Code
-  version, the model, the commit of the skill it ran, the result, the cost at
-  list price and as Claude Code reports it, and where it was stopped.
+  version, the model, the commit of the skill it ran, the result, the cost by
+  `build_cost.py`, and where it was stopped.
 
 ### Success Criteria:
 
@@ -682,14 +703,16 @@ and choose the custom views of their row in the depth table.
 
 What each answer changes:
 
-| Answer | What to run | Stop when | Estimate for both, list price | What else changes |
+| Answer | What to run | Stop when | Estimate for both | What else changes |
 |---|---|---|---|---|
 | **A.** One small pull request (recommended) | Resume cases 15 and 16 on #262, each with its workspace moved back; start afresh if a session cannot be resumed | The last tests-and-records pass is launched and the custom views are chosen | Unmeasured for a small change; at most about $250 | Nothing: this is the criterion as written |
 | **B.** The same, stopped earlier | The same two runs | The design and reading passes are launched | About $20-40 | The criterion no longer asks for the tests-and-records passes; reword it first through `/accelerator:refine-work-item` |
 | **C.** An ordinary pull request | Two fresh runs on a merged pull request of 2,000 to 5,000 production lines with a prior review, chosen then | As A | About $250 | Nothing in the item. Phase 3's runs still serve every other criterion |
 
-Use Phase 3's method, with `--max-budget-usd 45` a run for A and C and 15 for
-B. If a run reaches its cap before its stop point, stop and report.
+These estimates are also in `build_cost.py`'s dollars, so the real cost is
+probably a third to a half. Use Phase 3's method, with `--max-budget-usd 45` a
+run for A and C and 15 for B. If a run reaches its cap before its stop point,
+stop and report.
 
 #### Automated Verification:
 
