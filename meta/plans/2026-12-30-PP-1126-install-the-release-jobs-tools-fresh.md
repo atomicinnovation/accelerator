@@ -5,7 +5,7 @@ title: "Install the Release Jobs' Tools Fresh Implementation Plan"
 date: "2026-12-30T14:08:00+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1126"
 parent: "work-item:PP-1126"
 derived_from: ["codebase-research:2026-12-30-PP-1126-fresh-release-tools-and-checksums-for-minisign-and-mise"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1127"]
 tags: ["ci", "security", "github-actions", "mise", "minisign"]
 revision: "7d033d77"
 repository: "accelerator"
-last_updated: "2026-12-30T14:22:04+00:00"
+last_updated: "2026-12-30T14:23:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,6 +56,8 @@ epic's work for the user.
 | 8 | A runner that the map does not cover gets a text that no checksum matches, and not an empty value. The step then fails, where the action alone would check nothing. The test stays as decision 1 asks | This plan, from the review |
 | 9 | Beyond row b, the test refuses any input of a release job's `jdx/mise-action` step that the step does not use today. `mise_toml` or `tool_versions` would switch off the locked install, and with it the checksum of `minisign` | This plan, from the review |
 | 10 | The rules for all jobs compare action names without regard to case, as GitHub does | This plan, from the review |
+
+On 2026-12-30 the coordinator confirmed decision 9: it stays as written.
 
 ## Current State Analysis
 
