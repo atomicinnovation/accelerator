@@ -70,7 +70,7 @@ treats every job as hostile, and the wall around the VM as the real defence.
 | --- | --- |
 | Repository | Public, 3 forks, Free plan |
 | People with write access or more | 17: 10 admin, 5 maintain, 2 write |
-| Fork pull requests | Need approval only from first-time contributors |
+| Fork pull requests | Every run by an external contributor needs approval. The setting is already `all_external_contributors` (read again at 15:20 UTC) |
 | Self-hosted runners | None |
 | Secrets | None at repository or organisation level. The release secrets are in environments that only `main` can use |
 | Required check to merge | `CI passed`, which waits for the test jobs |
@@ -80,7 +80,9 @@ treats every job as hostile, and the wall around the VM as the real defence.
 
 - **The Mac**: the maintainer's Mac. **The host**: macOS on it, outside any VM.
 - **Mac VM job**: a CI job that runs in a VM on the Mac.
-- **The label**: the one name in `runs-on` that asks for the Mac.
+- **The label**: the name in `runs-on` that asks for the Mac. It has one fixed
+  beginning, and ends with the run's number and the job. So each job has a label
+  of its own, and a runner can take only the job it was made for.
 - **The host program**: our program on the Mac. It has two parts. The
   **registrar** runs in the maintainer's account. It checks jobs and registers
   runners. The **VM keeper** runs in a separate account. It starts and deletes
@@ -107,23 +109,27 @@ each defence stops:
 | Defence | Stops | Does not stop |
 | --- | --- | --- |
 | Approval setting "all external contributors" [3] | A stranger's fork run starting by itself | A run that one of the 17 approves by mistake |
-| Runner registered only while an allowed job waits | Most other jobs: no runner exists to take them | A job with the same label that arrives at that moment |
-| **Start check, stored in the VM image** | Any job that is not on the allowed list, before its first step | A job of an allowed person that is itself harmful |
+| Runner registered only while an allowed job waits | Most other jobs: no runner exists to take them | A job that asks for the same label at that moment. The run's number in the label is public |
+| **Start check, stored in the VM image** | Any job of a person who is not allowed, before its first step. It ends the runner itself (see 3 below) | A job of an allowed person that is itself harmful |
 | Runner group limited to named workflows | It would stop changed workflow files | **Not available**: GitHub documents it for Enterprise Cloud only [4]. The Free plan has one default group [5] |
 | The VM's walls (section 2) | A harmful job reaching the host or the home network | A flaw in Apple's virtualisation |
 
 Required:
 
-1. Before the first runner is registered, the maintainer sets the approval
-   setting to "Require approval for all external contributors". GitHub warns
-   that this setting alone is not enough [3].
+1. Before the first runner is registered, the approval setting is "Require
+   approval for all external contributors". It is so today. The registrar reads
+   it at each start and stops if it is weaker. GitHub warns that this setting
+   alone is not enough [3].
 2. Every runner is a just-in-time runner: GitHub gives it at most one job and
    then removes it [2]. It is registered at the repository, not at the
    organisation. No runner stays registered while no allowed job waits.
 3. A start check runs before the job's first step. It uses GitHub's pre-job
-   script, which is set on the runner and not in the workflow, and which stops
-   the job when it fails [6]. It lets a job run only when all of these hold,
-   read from the event that GitHub sent:
+   script, which is set on the runner and not in the workflow [6]. GitHub says
+   that a failed script stops the job. The runner's source shows that steps with
+   `if: always()` would still run, and our jobs have such steps. So a refusal,
+   or any error in the check, also ends the runner's worker program before the
+   script returns. It lets a job run only when all of these hold, read from the
+   event that GitHub sent:
    - the event is `pull_request`
    - the branch is in this repository, not in a fork
    - the workflow file is `main.yml`, and the job is the Mac VM version of one
@@ -131,17 +137,32 @@ Required:
      from a shared workflow, `main.yml` is the file that calls it
    - the pull request's author, and whoever caused this run, are both on the
      list of allowed people. By default that is the maintainer only. Bots such
-     as Dependabot and Copilot are never on it
+     as Dependabot and Copilot are never on it. The list holds GitHub's account
+     numbers, because an account name can change hands
+   - the event's action is `opened` or `synchronize`, and it is the run's first
+     attempt
+   - it is the very job that the registrar chose: the same run, job and commit
+
+   Only the check of the people stops an attacker. A changed branch can give any
+   steps the right job name and workflow path, so those two only stop mistakes.
+   A script that cannot start is a refusal too. Before a runner is registered,
+   the host program tries the check in the VM with a false event.
 4. The registrar makes the same checks through GitHub's API before it registers
-   a runner. After three refusals in one hour, by either check, the host program
-   finishes its current jobs, clears the switch, says why and stops. Only the
+   a runner. It also asks GitHub who pushed to the head branch. If anyone who is
+   not on the list did, or if the answer is not complete, it refuses.
+   After three refusals in one hour, by either check, the host program finishes
+   its current jobs, clears the switch, says why and stops. Each job counts once.
+   A refusal because of who pushed does not count. Only the
    maintainer's start command starts it again.
-5. The label is a new name. It is never one of GitHub's own names, and it does
-   not start with `macos-` or `ubuntu-`.
+5. The label's beginning is a new name. It is never one of GitHub's own names,
+   and it does not start with `macos-` or `ubuntu-`.
 
 **If an account is taken over.** With the default list, a collaborator's
 account cannot get a job of its own past the start check, even with a changed
-workflow. It can only waste a VM start. There is a longer way: code that such an
+workflow. There is a shorter way in, and the registrar closes it: such an account
+pushes to the maintainer's branch and waits until the maintainer edits or reopens
+the pull request. The event then names only the maintainer, so the registrar asks
+who pushed. There is also a longer way, which stays open: code that such an
 account merges into `main` is part of the maintainer's next pull request, and
 `main` needs no review today. The maintainer's own account can get past the
 check directly, and so can a harmful package in the maintainer's pull request.
@@ -164,9 +185,10 @@ the same branch locally, it already runs on the host with no wall at all.
 Required:
 
 1. All of the table. The filter is set out rule by rule and does not depend on
-   a tool's defaults. For Tart's filter, Softnet, the documents disagree: one
-   says a VM can send traffic to the host's side of the VM network [7], another
-   that it cannot reach the host [8].
+   a tool's defaults. By default Tart's filter, Softnet, lets a VM reach the
+   host's side of the VM network, on every port [7]. Tart's own FAQ says the
+   opposite [8]. The host is also the VM's name server by default, so closing it
+   means that the image uses public name servers.
 2. The test jobs hold `actions: write` today. A Mac VM job must not, because
    that right can delete caches and start or cancel runs. A job's rights cannot
    depend on which machine it gets, so the Mac VM jobs need their own job
@@ -179,7 +201,10 @@ Required:
    refusal. The log holds no secret. All text from a VM is treated as untrusted.
 5. The VM keeper and the VMs run under a separate macOS account that is not an
    administrator and holds no personal files and no GitHub sign-in. This is a
-   second wall. See open question 5.
+   second wall. See open question 5. The account is not in the group `staff`,
+   because macOS lets that group look into other people's home folders. The host
+   program, the VM tool and its filter are in a folder that only an
+   administrator can change.
 
 **The right to register a runner.** Registering needs admin rights on the
 repository [9]. A registration token lasts one hour [9]. The registrar uses a
@@ -242,9 +267,12 @@ choose well, and something must notice when the choice was wrong.
 
 1. **The switch** is one repository variable that holds an end time. A start
    command on the Mac sets it, for 12 hours at most, and a stop command clears
-   it. When it is missing, unreadable or in the past, every job runs on
-   GitHub's machines. **That is the default.** Anyone with write access can
-   clear it from the GitHub website, without the Mac.
+   it. When it is missing, unreadable, in the past, or more than 12 hours ahead,
+   every job runs on GitHub's machines. **That is the default.** Anyone with
+   write access can clear it from the GitHub website, without the Mac. They can
+   also set it. That costs at most a wait until the watcher acts, because the
+   registrar works only after the maintainer's own start command, and stops at
+   the end time that this command gave.
 2. **The choosing job** reads the switch and chooses for each of the three
    macOS jobs on its own. It sends a job to the Mac only when the switch is on,
    the pull request passes the rules in section 1, and a VM is free for that
@@ -272,7 +300,7 @@ choose well, and something must notice when the choice was wrong.
    runs. It cannot stop sleep when the lid is closed, and the watcher covers
    that.
 6. The registrar reads the switch before each registration. When the switch is
-   missing, unreadable or in the past, it registers nothing. Running jobs
+   off by the rules in 1, it registers nothing. Running jobs
    finish, and the watcher moves waiting ones. So clearing the switch on the
    website is enough to stop.
 7. In the trial, an ordinary pull request has its normal jobs as well. A Mac VM
@@ -318,7 +346,8 @@ first letters. With a new label, a Mac VM job would have no system. It would
 drop out of some samples by accident, but its run would still count as a good
 sample. With a `macos-` label and 3 CPUs it would pass as a GitHub-hosted Mac.
 
-1. A Mac VM job is recognised by its label alone, held in one place in the code.
+1. A Mac VM job is recognised by the label's fixed beginning alone, held in one
+   place in the code.
    Its job name, CPU count and speed are not used.
 2. It is left out, with a reason of its own that the reports show and count,
    from job times, queue times, speed classes and their calibration, and the
@@ -353,7 +382,7 @@ even if the walls do not hold.
 | Create the separate macOS account | Stage 2 |
 | Install the VM tool, and give its network filter the administrator right it needs. This asks for a password | Stage 2 |
 | Update macOS on the Mac, if the plan finds that the image needs it | Stage 2 |
-| Set the fork approval setting on GitHub. It is useful without this item, so it can be done now | Stage 3 |
+| Keep the fork approval setting on GitHub as it is. It is already the strict one | Stage 3 |
 | Agree to the trial, and later to the use | Stages 3 and 4 |
 | Start and stop serving. Keep the Mac on power, awake and off VPNs | Each time |
 | Decide whether 10 admins are still needed. This is advice, not a condition | Any time |
@@ -402,9 +431,15 @@ the Technical Notes.
       inside, then it has no shared folder, clipboard, sound, USB or screen
       sharing, and it is owned by the separate account, which is not an
       administrator.
+- [ ] Given the separate account, when it tries to read a test file in the
+      maintainer's home folder that the group `staff` may read, or to change the
+      host program, the VM tool or its filter, then each try fails. The
+      maintainer's account can read the same file.
 - [ ] Given a new image, when it is inspected, then it has the size, layout and
       macOS version of section 5, remote login is off, common default passwords
-      are refused, and each added tool has a pinned version and checksum.
+      are refused, and each added tool has a pinned version and checksum. For
+      Apple's own command line tools, the recorded version and Apple's valid
+      signature take the checksum's place.
 - [ ] Given a first VM in which a test left a file, a running process, a login
       item and a keychain entry, when the next VM starts, then it has none of
       them, and the image's checksum has not changed.
@@ -431,13 +466,17 @@ the Technical Notes.
 - [ ] Given a recorded event for the start check, and the recorded API answers
       for the registrar, when each reads these cases, then both refuse them and
       name the reason: a fork, an author not on the list, a run caused by
-      someone not on the list, Dependabot, a push, another workflow file, and a
-      job not on the list. An allowed case passes both.
+      someone not on the list, Dependabot, a push, a
+      reopened or edited pull request, a head commit pushed by someone not on the
+      list (registrar only), another workflow file, a
+      second attempt, and a job not on the list. An allowed case passes both.
 - [ ] Given a runner that waits for an allowed job, when a job that is not on
-      the list takes it, then the job fails before its first step, and its log
-      gives the start check's reason. The job comes from a branch of this
-      repository whose workflow asks for the label and also tries to switch the
-      check off. The registrar's own check is off for this test only.
+      the list takes it, then the job fails and none of its steps runs, a step
+      with `if: always()` included. The job's log or the host program's log gives
+      the reason. The job comes from a branch of this repository whose workflow
+      asks for the label and also tries to switch the check off. A separate command registers this one runner; the
+      normal start command cannot switch a check off. An allowed job with the same
+      `if: always()` step runs first, and its step is seen.
 - [ ] Given the fork approval setting, when it is read through GitHub's API
       before the first registration, then it is `all_external_contributors`.
 - [ ] Given a day of the trial with at least 5 finished Mac VM jobs, when the
@@ -455,8 +494,8 @@ the Technical Notes.
 
 **The switch** (stage 3, on the rehearsal pull request)
 
-- [ ] Given the variable missing, unreadable or in the past, or a choosing job
-      that fails, when the pull request runs, then all its macOS jobs run on
+- [ ] Given the variable missing, unreadable, in the past or more than 12 hours
+      ahead, or a choosing job that fails, when the pull request runs, then all its macOS jobs run on
       GitHub's machines and `CI passed` can still pass.
 - [ ] Given the switch on and a VM free, when the choosing job reads a pull
       request from a fork, from a bot or from an author who is not on the list,
@@ -470,7 +509,6 @@ the Technical Notes.
       on a GitHub-hosted machine.
 - [ ] Given the switch on, when the last VM is in use, then the next job goes
       to a GitHub-hosted machine.
-
 - [ ] Given two VMs, before the first use in stage 4, when two jobs overlap,
       then both finish, each VM is deleted on time, and a third job goes to
       GitHub.
@@ -656,7 +694,8 @@ again.
 **The risk that remains**, for the maintainer to accept with the plan:
 
 - A flaw in Apple's virtualisation, or in the network filter, could let a
-  harmful job out. The separate account limits what it then finds.
+  harmful job out. The separate account limits what it then finds on the Mac. It
+  does not keep that job from the home network.
 - A harmful package in one of the maintainer's own pull requests can use the
   Mac's power and internet connection for up to 60 minutes.
 - A stolen account of the maintainer, or of one of the 10 admins, can do more
@@ -674,6 +713,16 @@ these and proves it:
   copies when they are late, and gives `CI passed` the final result. It needs no
   write right, but the late job stays queued in the run for up to 24 hours.
 
+**What the research found** (30 December 2026, see the References)
+
+- The release jobs need the test jobs. GitHub skips a job when any job above it
+  was skipped, so the final wiring leaves no skipped job above `prerelease`.
+- GitHub does not say how soon it fails a job whose machine vanished. The trial
+  measures it. If it is more than 30 minutes, the maintainer decides on the
+  measured value before stage 4.
+- GitHub's pages disagree on how old a runner program may be: 63 days or 30. The
+  monthly image keeps to the shorter one.
+
 **Existing code that this touches**
 
 - `tests/unit/tasks/rust_cache_rules.py` requires `actions: write` in jobs that
@@ -685,7 +734,8 @@ these and proves it:
 - `ci_experiment/actions_state.py` counts any label that is not Ubuntu as macOS.
 - `baseline_inventory/workflow_jobs.py` refuses a `runs-on` expression that it
   does not know.
-- `actionlint` needs the new label in its configuration file.
+- `actionlint` accepts a label that ends with the run's number. It does not know
+  `cache-mode`.
 - The jobs' display names contain `(macos-latest)`. The timing tools find a job
   by its name, so the names need care.
 
@@ -715,6 +765,8 @@ Newer pushes cancelled many of the others.
 
 - Related: PP-1014, PP-1015, PP-1020, PP-1034, PP-1116, PP-1119, PP-1126 and
   PP-1127
+- Codebase research:
+  `meta/research/codebase/2026-12-30-PP-1129-macos-jobs-in-one-job-virtual-machines.md`
 - [1] GitHub, limits:
   <https://docs.github.com/en/actions/reference/limits>
 - [2] GitHub, secure use, "Hardening for self-hosted runners":
