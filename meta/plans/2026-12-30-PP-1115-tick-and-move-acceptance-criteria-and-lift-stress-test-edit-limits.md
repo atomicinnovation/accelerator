@@ -1405,3 +1405,45 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work/src/criteria.rs` —
   `let is_absorbed = |criterion: &Criterion| {`
 - **Pinned by**: `cli/work-adapters/tests/criteria.rs::a_move_that_would_not_read_back_names_the_criterion_out_of_place`
+
+### D14: Write the follow-up before the source
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - write the source first
+  - save recovery copies, as an ID retirement does
+- **Why**: a move that stops between the two writes then leaves the criterion in
+  both items. The other order leaves it in neither.
+- **Cost**: after such a stop the user removes a second copy by hand.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `return Err(undo(cause, &[follow_up], reader, writer));`
+- **Pinned by**: `cli/work-adapters/tests/item_changes.rs::a_move_writes_the_follow_up_before_the_source`
+
+### D15: Stop the undo at the first item that cannot be put back
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: put back whatever can be, as an ID retirement does
+- **Why**: the source is put back first. If that fails, the follow-up may hold
+  the only copy of the criterion, so it stays as the move wrote it.
+- **Cost**: the follow-up can stay changed although it could have been put back.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `return MoveFailure::RestoreIncomplete {`
+- **Pinned by**:
+  - `cli/work-adapters/tests/item_changes.rs::the_follow_up_keeps_the_criterion_when_the_source_is_not_put_back`
+  - `cli/work-adapters/tests/item_changes.rs::a_source_that_is_gone_leaves_the_criterion_in_the_follow_up`
+
+### D16: Lock the two items in the order of their canonical paths
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: always lock the source first
+- **Why**: two moves in opposite directions would otherwise each hold the lock
+  the other waits for, until one gives up after five minutes.
+- **Cost**: none; both paths must exist, which a move needs in any case.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `if canonical(source)? <= canonical(follow_up)? {`
+- **Pinned by**:
+  - `cli/work-adapters/tests/item_changes.rs::two_opposite_moves_lock_their_items_in_one_order`
+  - `cli/work-adapters/tests/item_changes.rs::the_lock_order_ignores_how_a_path_is_spelt`

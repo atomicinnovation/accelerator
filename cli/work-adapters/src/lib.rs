@@ -13,6 +13,7 @@ pub mod filesystem;
 pub mod frontmatter_strings;
 pub mod identity_run_lock;
 pub mod ignored_dir;
+pub mod item_changes;
 pub mod promotion;
 pub mod promotion_records;
 pub mod rekey;
