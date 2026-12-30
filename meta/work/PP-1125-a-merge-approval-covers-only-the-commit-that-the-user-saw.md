@@ -88,8 +88,9 @@ the run makes would then cost the user a question.
   script when the user approves. Any other value, such as `true`, is no
   approval.
   - The approval question names the commit it is about, in a `Commit:` line of
-    the questions file. The script takes the commit from that line. The recorded
-    commit is that one, not the head at the moment of the answer.
+    the questions file. The recorded commit is that one, not the head at the
+    moment of the answer. The coordinator names it to the script, which records
+    it only when the last question in the file is about the same commit.
   - The parts of the fingerprint are in a file in the run's folder. The record
     holds one digest of them. If the file is lost or does not fit the digest,
     the diffs cannot be compared.
@@ -126,9 +127,10 @@ the run makes would then cost the user a question.
     lapses. It unsets `approved`, and the question is the one asked today, which
     now also names its commit.
 - **Records of older runs.** `approved: true` is no approval, so the user is
-  asked once more for each such pull request. No commit is guessed for it. This
-  follows the present rule that a recovery never takes an approval from an
-  earlier record.
+  asked once more for each such pull request. No commit is guessed for it. A
+  tick replaces `true` with a text that says so. A watch that an older version
+  started knows only `true`, so it then ends too. This follows the present rule
+  that a recovery never takes an approval from an earlier record.
 - **What the user is told.** The question after a lapse follows the decision
   protocol. Whoever writes it (the landing stage, or the agent that prepares the
   coordinator's question) reads the head again, and the question is about that
@@ -149,6 +151,10 @@ the run makes would then cost the user a question.
   no longer give, because it has dropped that commit, is left out, and the
   question says so. A question for a record with `approved: true` says that the
   earlier approval named no commit.
+
+  Every approval question of a landing stage also says when the head is not the
+  commit that the run pushed last. Text from a commit or a file name is quoted,
+  since whoever pushed wrote it.
 - **Descriptions.** A commit that changes the pull request's description file is
   a new commit like any other. Before the run makes one, it unsets `approved`,
   as for the item's own documents. One from outside the run ends the watch with
@@ -158,7 +164,8 @@ the run makes would then cost the user a question.
 
 - **The approval carries over by script only.** After the run itself pushes a
   rebase or a sync commit, whoever pushed it (a landing stage or the
-  coordinator) runs one script command that names the pushed commit.
+  coordinator) runs one script command that names the pushed commit and the
+  commit that the run started from.
   - The command moves the approval to that commit when the commit is the pull
     request's head and the diff is the same as the approved one. The record
     still holds the commit that the user saw, the time of their answer and the
@@ -167,11 +174,12 @@ the run makes would then cost the user a question.
     reads the head again, a few times within a minute. If the forge still shows
     the old one, the command changes nothing and says so.
   - Otherwise it records a lapse with the same fields as after status 9. The
-    head is the one that the forge names. The reason is one of these: the commit
-    is not the head; the diff differs, with the files; or the diffs cannot be
-    compared. A landing stage then ends with the approval question, as
-    `/land-pr` ("The approval") says. The coordinator sets the item `ready`, so
-    the tick asks.
+    head is the one that the forge names. The reason is one of these: the run
+    did not start from the approved commit, so it may have taken in a commit
+    from outside; the commit is not the head; the diff differs, with the files;
+    or the diffs cannot be compared. A landing stage then ends with the approval
+    question, as `/land-pr` ("The approval") says. The coordinator sets the item
+    `ready`, so the tick asks.
   - When there is no approval, it says so and changes nothing. An existing
     `lapsed_approval` stays as it is.
   - When the forge gives no answer about the diff (no connection, a rate limit,
@@ -314,9 +322,11 @@ The carry-over:
   Before that, the watch merges A as for any approval.
 - [ ] Given A approved, when the command names B and the head is a third commit,
   then it records a lapse with the reason that the commit is not the head. When
-  the head is still A after a few reads within a minute, then the command fails,
-  says so, and the record is as it was. Given no approval, when the command
-  runs, then `approved` and any `lapsed_approval` are as they were.
+  the run started from another commit than A, then it records a lapse with that
+  reason, even if the diff is the same. When the head is still A after a few
+  reads within a minute, then the command fails, says so, and the record is as
+  it was. Given no approval, when the command runs, then `approved` and any
+  `lapsed_approval` are as they were.
 - [ ] Given no connection to the forge, a rate limit or a server error, when the
   command runs, then it fails, and the record is as it was.
 - [ ] Given a run that was interrupted after it pushed B and before the command,
