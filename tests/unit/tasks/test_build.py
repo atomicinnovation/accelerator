@@ -1152,6 +1152,42 @@ class TestScanningReleaseBinaries:
 
         assert sorted(staged) == sorted(set(staged))
 
+    def test_the_server_cross_compile_names_each_server_before_staging_it(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        delivered = _last_line_delivered_before_each_staging(
+            monkeypatch, lambda: tb.server_cross_compile(cargo)
+        )
+
+        assert delivered == [
+            (
+                f"accelerator-visualiser-{platform}",
+                _pass_line(f"accelerator-visualiser-{platform}", triple),
+            )
+            for triple, platform in TARGETS
+        ]
+
+    @pytest.mark.parametrize(("marked_triple", "platform"), TARGETS)
+    def test_the_server_cross_compile_refuses_a_marked_server(
+        self,
+        cargo,
+        staging,
+        monkeypatch,
+        tmp_path,
+        capsys,
+        marked_triple,
+        platform,
+    ):
+        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
+        _write_clean_servers_but_one(tmp_path, marked_triple, _MARKER)
+        refused = f"accelerator-visualiser-{platform}"
+
+        with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
+            tb.server_cross_compile(cargo)
+
+        assert not (staging / refused).exists()
+        assert refused not in capsys.readouterr().out
+
 
 _CANARY_TRIPLE = "aarch64-apple-darwin"
 _CANARY_MACH_O = b"\xcf\xfa\xed\xfe"

@@ -372,8 +372,7 @@ def _assert_no_test_loopback(src: Path) -> None:
     for the launcher. Under it each binary reads a ``*_TEST_LOOPBACK_MARKER``
     string at start-up, so the bytes survive stripping and LTO and their
     presence proves the feature leaked into a release. Without the feature
-    this is a no-op, so a seamed binary is covered once it joins
-    ``_CLI_RELEASE_BINARIES``.
+    this is a no-op.
     """
     if _carries_test_loopback_marker(src):
         raise RuntimeError(
@@ -461,7 +460,9 @@ def server_cross_compile(context: Context) -> None:
     Produces stripped default (embed-dist) binaries staged to
     dist/release/accelerator-visualiser-{platform} (the single published binary
     the manifest flow signs and the launcher fetches), after asserting the
-    artifact carries no dev-frontend insecure-bypass symbol.
+    artifact carries neither the dev-frontend insecure-bypass symbol nor a
+    test-loopback marker. Prints one line naming each server the test-loopback
+    scan passes.
     """
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
@@ -471,7 +472,7 @@ def server_cross_compile(context: Context) -> None:
         _assert_magic_bytes(src, triple)
         _assert_no_e2e_insecure(src)
         asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
-        shutil.copy2(src, asset)
+        _stage_release_binary(src, asset, triple)
 
 
 @task

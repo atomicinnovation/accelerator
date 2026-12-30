@@ -794,7 +794,7 @@ implementer's own entries start at D9.
 - **For PP-1026**: what lasts is that every attached binary is scanned and
   named, on a flushed line, before anything is signed. Scanning before the
   copy, and tests that observe `copy2`, belong to today's single-job layout.
-- **Enforced at**: `tasks/build.py` — `_stage_release_binary(src, asset, triple)`
+- **Enforced at**: `tasks/build.py` — `shutil.copy2(built, asset)`
 - **Pinned by**: both `names_each` tests in
   `tests/unit/tasks/test_build.py::TestScanningReleaseBinaries`
 
