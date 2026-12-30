@@ -4,6 +4,7 @@ from enum import StrEnum, unique
 @unique
 class LeftOutReason(StrEnum):
     RUN_DOES_NOT_QUALIFY = "the run does not qualify"
+    RUNS_IN_A_MAC_VM = "the job runs in a VM on the maintainer's Mac"
     DID_NOT_COMPLETE = "the job did not complete"
     CPU_COUNT_NOT_REPORTED = "the job ran with no reported CPU count"
     OFF_THE_STRATUMS_CPU_COUNT = "the job ran off the stratum's CPU count"

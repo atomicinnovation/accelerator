@@ -80,6 +80,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     NO_RUNNER_SPEED_LINE,
     job_record,
     lane_record,
+    mac_vm_job_record,
     main_path,
     pull_request_path,
     run_record,
@@ -4372,3 +4373,99 @@ class TestSetAsideJobs:
         assert with_it.left_out == (
             _set_aside(Arm.CANDIDATE, "205/1", INTEGRATION_FIGURE, INTEGRATION),
         )
+
+
+class TestAMacVmJob:
+    MAC_VM = "Run unit tests (Mac VM)"
+
+    def _mac_vm_run(self, *mac_vm_jobs: JobRecord, **run_fields) -> CiRunRecord:
+        return run_record(
+            CANDIDATE_RUNS + 5,
+            job_record(INTEGRATION),
+            *mac_vm_jobs,
+            **run_fields,
+        )
+
+    def _left_out(self, job: str = MAC_VM) -> LeftOut:
+        return LeftOut(
+            arm=Arm.CANDIDATE,
+            run=f"{CANDIDATE_RUNS + 5}/1",
+            figure=None,
+            job=job,
+            reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+        )
+
+    @pytest.mark.parametrize("name", [MAC_VM, INTEGRATION])
+    @pytest.mark.parametrize("cpus", [None, 3, 4])
+    def test_it_is_left_out_once_and_gives_no_figure(self, compare, name, cpus):
+        without = compare(
+            _steady(BASELINE_RUNS),
+            [*_steady(CANDIDATE_RUNS), self._mac_vm_run()],
+        )
+
+        with_it = compare(
+            _steady(BASELINE_RUNS),
+            [
+                *_steady(CANDIDATE_RUNS),
+                self._mac_vm_run(
+                    mac_vm_job_record(
+                        name,
+                        cpus=cpus,
+                        seconds=9000.0,
+                        tasks=[task_record("test:unit:tasks")],
+                        lanes=[lane_record("test:unit:tasks", 7)],
+                    )
+                ),
+            ],
+        )
+
+        assert without.left_out == ()
+        assert with_it.left_out == (self._left_out(name),)
+        assert with_it.spreads == without.spreads
+        assert with_it.verdict == without.verdict
+
+    def test_its_failed_task_rejects_no_candidate(self, compare):
+        failing = mac_vm_job_record(
+            self.MAC_VM,
+            conclusion=JobConclusion.FAILURE,
+            tasks=[task_record("test:unit:tasks", outcome=TaskOutcome.FAILED)],
+        )
+
+        comparison = compare(
+            _steady(BASELINE_RUNS),
+            [*_steady(CANDIDATE_RUNS), self._mac_vm_run(failing)],
+        )
+
+        assert comparison.failing_candidate_tasks == ()
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    def test_it_is_left_out_of_a_run_that_does_not_qualify(self, compare):
+        run = self._mac_vm_run(mac_vm_job_record(self.MAC_VM), qualifying=False)
+
+        comparison = compare(
+            _steady(BASELINE_RUNS),
+            [*_steady(CANDIDATE_RUNS), run],
+            qualifying_only=True,
+        )
+
+        assert comparison.left_out == (
+            self._left_out(),
+            self._left_out().model_copy(
+                update={
+                    "job": None,
+                    "reason": LeftOutReason.RUN_DOES_NOT_QUALIFY,
+                }
+            ),
+        )
+
+    def test_a_skipped_one_is_not_listed(self, compare):
+        skipped = mac_vm_job_record(
+            self.MAC_VM, conclusion=JobConclusion.SKIPPED
+        )
+
+        comparison = compare(
+            _steady(BASELINE_RUNS),
+            [*_steady(CANDIDATE_RUNS), self._mac_vm_run(skipped)],
+        )
+
+        assert comparison.left_out == ()

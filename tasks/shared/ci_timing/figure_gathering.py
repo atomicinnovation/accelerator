@@ -47,6 +47,17 @@ def run_reference(record: CiRunRecord) -> str:
     return record.reference
 
 
+def mac_vm_jobs_left_out(record: CiRunRecord) -> Iterator[SetLeftOut]:
+    for job in record.jobs:
+        if job.ran_in_a_mac_vm:
+            yield SetLeftOut(
+                run=run_reference(record),
+                figure=None,
+                job=job.name,
+                reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+            )
+
+
 @dataclass(frozen=True, slots=True)
 class ComparedRun:
     record: CiRunRecord
@@ -74,7 +85,11 @@ def figure_job(job: JobRecord) -> str:
 
 
 def compared_jobs(record: CiRunRecord) -> Iterator[JobRecord]:
-    return (job for job in record.jobs if not is_experiment_gate(job.name))
+    return (
+        job
+        for job in record.jobs
+        if not is_experiment_gate(job.name) and not job.runs_in_a_mac_vm
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +259,7 @@ class Gathering:
     ) -> list[ComparedRun]:
         compared = []
         for record in records:
+            self.left_out.extend(mac_vm_jobs_left_out(record))
             if qualifying_only and not record.qualification.qualifying:
                 self.leave_out(record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
                 for job in self._set_aside_jobs_of(record):

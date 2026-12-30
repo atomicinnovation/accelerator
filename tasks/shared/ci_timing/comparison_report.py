@@ -18,6 +18,7 @@ from tasks.shared.ci_timing.comparison import (
     Spread,
 )
 from tasks.shared.ci_timing.figures import CriticalPathFigure
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import NotReportedReason
 from tasks.shared.ci_timing.speed_classes import (
     NotCalibratedFor,
@@ -200,6 +201,18 @@ def _section[T](
     yield from (line(entry) for entry in entries)
 
 
+def _everything_left_out(left_out: Sequence[LeftOut]) -> Iterator[str]:
+    yield from _section("Left out", left_out, _left_out)
+    in_a_mac_vm = sum(
+        entry.reason is LeftOutReason.RUNS_IN_A_MAC_VM for entry in left_out
+    )
+    if in_a_mac_vm:
+        yield (
+            f"Jobs left out because they run in a VM on the maintainer's "
+            f"Mac: {in_a_mac_vm}"
+        )
+
+
 def _runs(count: int, arm: Arm) -> str:
     return f"{count} {arm} run" + ("" if count == 1 else "s")
 
@@ -331,7 +344,7 @@ def _per_speed_class_lines(
     yield from _section(
         "Test counts not judged", judgement.test_count_not_judged, _not_judged
     )
-    yield from _section("Left out", comparison.left_out, _left_out)
+    yield from _everything_left_out(comparison.left_out)
     yield from _section(
         "Failing candidate tasks", comparison.failing_candidate_tasks, _failing
     )
@@ -356,7 +369,7 @@ def _pooled_lines(
     yield "Figures (median, minimum and maximum over the runs giving a value):"
     for spread in judgement.spreads:
         yield from _figure(spread)
-    yield from _section("Left out", comparison.left_out, _left_out)
+    yield from _everything_left_out(comparison.left_out)
     yield from _section(
         "Failing candidate tasks", comparison.failing_candidate_tasks, _failing
     )
