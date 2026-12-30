@@ -39,8 +39,8 @@ impl SystemResolver {
     pub const fn production() -> Self {
         Self {
             patience: Patience {
-                bound: LOOKUP_BOUND,
-                grace: SECOND_FAMILY_GRACE,
+                whole_lookup: LOOKUP_BOUND,
+                second_family: SECOND_FAMILY_GRACE,
             },
         }
     }
@@ -229,8 +229,8 @@ mod daemon_tests {
             .no_proxy()
             .dns_resolver(Arc::new(SystemResolver {
                 patience: Patience {
-                    bound,
-                    grace: bound,
+                    whole_lookup: bound,
+                    second_family: bound,
                 },
             }))
             .build()

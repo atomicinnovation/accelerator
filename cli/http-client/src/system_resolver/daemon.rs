@@ -466,8 +466,8 @@ mod tests {
                 gather(
                     daemon,
                     Patience {
-                        bound: far_longer,
-                        grace: far_longer,
+                        whole_lookup: far_longer,
+                        second_family: far_longer,
                     },
                 )
                 .await

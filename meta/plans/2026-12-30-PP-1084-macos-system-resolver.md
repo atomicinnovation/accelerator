@@ -562,24 +562,22 @@ pub async fn gather(
     mut answers: impl Answers + Send,
     patience: Patience,
 ) -> Result<Vec<SocketAddr>, LookupFailure> {
+    let started = Instant::now();
     let mut found = Found::default();
-    let mut give_up = Instant::now() + patience.bound;
     while !found.complete() {
+        let give_up = patience.runs_out_at(started, &found);
         match timeout_at(give_up, answers.next_batch()).await {
             Ok(Ok(batch)) => {
                 batch.into_iter().for_each(|answer| found.record(answer));
             }
-            Ok(Err(failure)) if found.is_empty() => return Err(failure),
+            Ok(Err(failure)) if !found.has_address() => return Err(failure),
             Ok(Err(_)) | Err(_) => break,
         }
-        if !found.is_empty() {
-            give_up = give_up.min(Instant::now() + patience.grace);
-        }
     }
-    match (found.is_empty(), found.complete()) {
-        (false, _) => Ok(found.into_addresses()),
-        (true, true) => Err(LookupFailure::NoAddress),
-        (true, false) => Err(LookupFailure::Unanswered),
+    match (found.has_address(), found.complete()) {
+        (true, _) => Ok(found.into_addresses()),
+        (false, true) => Err(LookupFailure::NoAddress),
+        (false, false) => Err(LookupFailure::Unanswered),
     }
 }
 ```
@@ -590,12 +588,14 @@ pub async fn gather(
   `connect_timeout` by the number of addresses, so `into_addresses` returns each
   once. `Found` keeps every report until then: a withdrawal removes one report,
   and the address stays while another interface still offers it.
-- A family whose last report is withdrawn counts as unanswered again. A
-  shortened wait stays shortened.
+- A family whose last report is withdrawn counts as unanswered again. When
+  neither family has an address left, the grace period no longer applies, and
+  it starts afresh with the next address.
 - A failure never discards an address already found: the lookup fails only when
   neither family has one. `Daemon` therefore hands over the answers it read
   before a failure first, and the failure on the next call.
-- The `if !found.is_empty()` block is the whole of the grace rule.
+- `Patience::runs_out_at` holds the whole of the grace rule. `Found` keeps the
+  time since which it has had an address.
 - `LookupFailure` has three variants: `NoAddress`, `Unanswered` and
   `Unavailable`. The last carries the cause as text: the daemon's code, the
   operating system error behind a failed registration, or "unsupported target".
@@ -698,10 +698,12 @@ and paused time:
 3. `a_family_without_addresses_completes_the_lookup_at_once`
 4. `two_families_without_addresses_fail_before_the_bound`
 5. `a_silent_daemon_fails_the_lookup_at_the_bound`
-6. `a_silent_second_family_is_given_up_on_after_the_grace_period`
+6. `a_silent_second_family_is_given_up_on_after_the_grace_period`, and
+   `a_later_address_does_not_extend_the_grace_period`
 7. `the_grace_period_never_outlasts_the_bound`
 8. `a_link_local_address_keeps_its_scope_id`
-9. `a_withdrawn_address_is_not_returned`, and its family is waited for again
+9. `a_withdrawn_address_is_not_returned`, and its family is waited for again;
+   `the_grace_period_starts_afresh_once_the_only_address_is_withdrawn`
 10. `an_address_withdrawn_on_one_interface_is_kept_for_another`
 11. `an_address_reported_twice_is_returned_once`
 12. `a_daemon_error_fails_the_lookup`
@@ -1448,7 +1450,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D14: Stop waiting for a silent family 2 s after the other has an address
 
 - **Decided in**: plan; confirmed by the user on 2026-12-30 (UTC)
-- **Status**: active
+- **Status**: superseded by D26
 - **Alternatives**: return what was found at the lookup's bound; fail the lookup
 - **Why**: the daemon can leave a family unanswered for ever, although the
   host's address is known.
@@ -1468,7 +1470,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   reached.
 - **Cost**: the failure is not reported, and the other family's addresses are
   missing from that connection.
-- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `Ok(Err(failure)) if found.is_empty() => return Err(failure),`
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `Ok(Err(failure)) if !found.has_address() => return Err(failure),`
 - **Pinned by**: `cli/http-client/src/system_resolver/answers.rs::a_daemon_error_keeps_an_address_already_found`
 
 ### D16: Give a host lookup 8 s in all
@@ -1594,3 +1596,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   macOS, where nothing constructs one.
 - **Enforced at**: `cli/http-client/src/system_resolver.rs` — `expect(dead_code, reason = "no client installs the resolver yet")`
 - **Pinned by**: none; the compiler enforces it
+
+### D26: Count the 2 s wait only while an address is held
+
+- **Decided in**: implementation, after the review of pull request #383
+- **Status**: active
+- **Supersedes**: D14, whose 2 s wait the user confirmed on 2026-12-30 (UTC) and
+  which stays as it was
+- **Alternatives**: keep a shortened wait short once its only address has been
+  withdrawn, as the plan had it; let the first wait resume when a replacement
+  arrives
+- **Why**: the wait is for a second family once the first has an address. With
+  none left there is no first family, and the lookup failed up to 6 s before
+  its bound.
+- **Cost**: as in D14. Each new first address starts another 2 s, within the
+  lookup's bound.
+- **Enforced at**: `cli/http-client/src/system_resolver/answers.rs` — `.then(|| self.has_address_since.unwrap_or_else(Instant::now));`
+- **Pinned by**:
+  - `cli/http-client/src/system_resolver/answers.rs::a_silent_second_family_is_given_up_on_after_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::a_later_address_does_not_extend_the_grace_period`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_starts_afresh_once_the_only_address_is_withdrawn`
+  - `cli/http-client/src/system_resolver/answers.rs::the_grace_period_never_outlasts_the_bound`

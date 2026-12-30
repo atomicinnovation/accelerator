@@ -41,13 +41,20 @@ pub trait Answers {
     ) -> impl Future<Output = Result<Vec<Answer>, LookupFailure>> + Send;
 }
 
-/// How long a lookup waits.
+/// The longest a lookup waits for each thing that may never come.
 #[derive(Debug, Clone, Copy)]
 pub struct Patience {
-    /// The longest a whole lookup may take.
-    pub bound: Duration,
-    /// The longest one family is waited for once the other has an address.
-    pub grace: Duration,
+    pub whole_lookup: Duration,
+    pub second_family: Duration,
+}
+
+impl Patience {
+    fn runs_out_at(self, started: Instant, found: &Found) -> Instant {
+        let whole_lookup = started + self.whole_lookup;
+        found.has_address_since.map_or(whole_lookup, |since| {
+            whole_lookup.min(since + self.second_family)
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,26 +93,24 @@ pub async fn gather(
     mut answers: impl Answers + Send,
     patience: Patience,
 ) -> Result<Vec<SocketAddr>, LookupFailure> {
+    let started = Instant::now();
     let mut found = Found::default();
-    let mut give_up = Instant::now() + patience.bound;
     while !found.complete() {
+        let give_up = patience.runs_out_at(started, &found);
         match timeout_at(give_up, answers.next_batch()).await {
             Ok(Ok(batch)) => {
                 for answer in batch {
                     found.record(answer);
                 }
             }
-            Ok(Err(failure)) if found.is_empty() => return Err(failure),
+            Ok(Err(failure)) if !found.has_address() => return Err(failure),
             Ok(Err(_)) | Err(_) => break,
         }
-        if !found.is_empty() {
-            give_up = give_up.min(Instant::now() + patience.grace);
-        }
     }
-    match (found.is_empty(), found.complete()) {
-        (false, _) => Ok(found.into_addresses()),
-        (true, true) => Err(LookupFailure::NoAddress),
-        (true, false) => Err(LookupFailure::Unanswered),
+    match (found.has_address(), found.complete()) {
+        (true, _) => Ok(found.into_addresses()),
+        (false, true) => Err(LookupFailure::NoAddress),
+        (false, false) => Err(LookupFailure::Unanswered),
     }
 }
 
@@ -113,6 +118,7 @@ pub async fn gather(
 struct Found {
     ipv4: FamilyAnswer,
     ipv6: FamilyAnswer,
+    has_address_since: Option<Instant>,
 }
 
 impl Found {
@@ -126,6 +132,9 @@ impl Found {
             }
             Answer::NoAddress(family) => self.family(family).deny(),
         }
+        self.has_address_since = self
+            .has_address()
+            .then(|| self.has_address_since.unwrap_or_else(Instant::now));
     }
 
     const fn family(&mut self, family: Family) -> &mut FamilyAnswer {
@@ -135,8 +144,8 @@ impl Found {
         }
     }
 
-    const fn is_empty(&self) -> bool {
-        self.ipv4.reports.is_empty() && self.ipv6.reports.is_empty()
+    const fn has_address(&self) -> bool {
+        !self.ipv4.reports.is_empty() || !self.ipv6.reports.is_empty()
     }
 
     const fn complete(&self) -> bool {
@@ -196,8 +205,8 @@ mod tests {
     use super::{gather, Answer, Answers, Family, LookupFailure, Patience};
 
     const PATIENCE: Patience = Patience {
-        bound: Duration::from_secs(8),
-        grace: Duration::from_secs(2),
+        whole_lookup: Duration::from_secs(8),
+        second_family: Duration::from_secs(2),
     };
 
     type Batch = Result<Vec<Answer>, LookupFailure>;
@@ -331,7 +340,7 @@ mod tests {
         let outcome = gathered(Script::default());
 
         assert_eq!(outcome.found, Err(LookupFailure::Unanswered));
-        assert_took(&outcome, PATIENCE.bound);
+        assert_took(&outcome, PATIENCE.whole_lookup);
     }
 
     #[test]
@@ -340,7 +349,7 @@ mod tests {
             gathered(Script::default().then(vec![Answer::Address(ipv4())]));
 
         assert_eq!(outcome.found, Ok(vec![ipv4()]));
-        assert_took(&outcome, PATIENCE.grace);
+        assert_took(&outcome, PATIENCE.second_family);
     }
 
     #[test]
@@ -352,7 +361,7 @@ mod tests {
             ));
 
         assert_eq!(outcome.found, Ok(vec![ipv4()]));
-        assert_took(&outcome, PATIENCE.bound);
+        assert_took(&outcome, PATIENCE.whole_lookup);
     }
 
     #[test]
@@ -368,7 +377,7 @@ mod tests {
         );
 
         assert_eq!(outcome.found, Ok(vec![ipv4(), other]));
-        assert_took(&outcome, PATIENCE.grace);
+        assert_took(&outcome, PATIENCE.second_family);
     }
 
     #[test]
@@ -403,6 +412,25 @@ mod tests {
 
         assert_eq!(outcome.found, Ok(vec![replacement]));
         assert_took(&outcome, delay);
+    }
+
+    #[test]
+    fn the_grace_period_starts_afresh_once_the_only_address_is_withdrawn() {
+        let replacement = address("198.51.100.2");
+        let withdrawn_after = Duration::from_millis(100);
+        let replaced_after = PATIENCE.second_family + Duration::from_secs(1);
+        let outcome = gathered(
+            Script::default()
+                .then(vec![Answer::Address(ipv4())])
+                .then_after(withdrawn_after, vec![Answer::Withdrawn(ipv4())])
+                .then_after(replaced_after, vec![Answer::Address(replacement)]),
+        );
+
+        assert_eq!(outcome.found, Ok(vec![replacement]));
+        assert_took(
+            &outcome,
+            withdrawn_after + replaced_after + PATIENCE.second_family,
+        );
     }
 
     #[test]
