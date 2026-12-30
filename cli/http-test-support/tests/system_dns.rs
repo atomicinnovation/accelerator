@@ -204,9 +204,15 @@ fn a_machine_that_cannot_sandbox_skips_locally_and_fails_in_ci() {
     let ci_run = run_inside_the_sandbox(in_ci, THIS_TEST);
 
     assert_one_test_passed(&local_run);
-    assert!(String::from_utf8_lossy(&local_run.stderr)
-        .contains("skipped: sandbox-exec"));
-    assert!(!ci_run.status.success());
-    assert!(String::from_utf8_lossy(&ci_run.stderr)
-        .contains("sandbox-exec does not work here"));
+    let local_output = output_of(&local_run);
+    assert!(
+        local_output.contains("skipped: sandbox-exec"),
+        "{local_output}"
+    );
+    let ci_output = output_of(&ci_run);
+    assert!(!ci_run.status.success(), "{ci_output}");
+    assert!(
+        ci_output.contains("sandbox-exec does not work here"),
+        "{ci_output}"
+    );
 }
