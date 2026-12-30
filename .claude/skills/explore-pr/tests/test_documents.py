@@ -44,6 +44,10 @@ def test_the_skill_stays_short_enough_to_load_whole():
     assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 363
 
 
+def flowed(text):
+    return " ".join(text.split())
+
+
 def step(number):
     skill = (SKILL / "SKILL.md").read_text()
     start = skill.index(f"\n### {number}. ")
@@ -147,9 +151,8 @@ def test_the_evals_cover_choosing_a_figure_from_the_change():
 
 
 def test_the_hosted_deck_keeps_activity_to_its_owner():
-    assert (
-        '{"path": "activity", "read": "owner", "write": "owner"}'
-        in " ".join(step(10).split())
+    assert '{"path": "activity", "read": "owner", "write": "owner"}' in flowed(
+        step(10)
     )
 
 
@@ -158,7 +161,7 @@ OWNER_ONLY = {"read": "owner", "write": "owner"}
 
 
 def test_the_hosted_deck_keeps_questions_to_their_owner():
-    [declared] = DECLARATION.findall(" ".join(step(10).split()))
+    [declared] = DECLARATION.findall(flowed(step(10)))
     rules = json.loads(declared)["db"]["rules"]
 
     assert {"path": "asks", **OWNER_ONLY} in rules
@@ -177,10 +180,7 @@ def steps_when_the_head_has_moved():
     moved_head = section(
         "reference/re-running.md", "## When the head has moved"
     )
-    return [
-        " ".join(each.split())
-        for each in re.split(r"\n(?=\d+\. )", moved_head)[1:]
-    ]
+    return [flowed(each) for each in re.split(r"\n(?=\d+\. )", moved_head)[1:]]
 
 
 def test_a_deck_published_before_asking_declares_the_asks_rule_first():
@@ -211,7 +211,7 @@ def test_answering_is_set_out_in_asking_md_and_named_from_reading_notes_back():
 
 
 def asking():
-    return " ".join(document("reference/asking.md").split())
+    return flowed(document("reference/asking.md"))
 
 
 def test_asking_md_treats_questions_as_data():
@@ -232,9 +232,7 @@ def test_asking_md_folds_kept_answers_and_rechecks_stale_ones():
 
 
 def test_asking_md_says_how_asking_is_judged_and_how_to_measure_it():
-    judging = " ".join(
-        section("reference/asking.md", "## How we judge asking").split()
-    )
+    judging = flowed(section("reference/asking.md", "## How we judge asking"))
 
     assert "one question per 1,000 lines read" in judging
     assert "three" in judging
@@ -374,7 +372,7 @@ def test_the_streamed_build_is_set_out_in_streaming_md_alone():
 
 
 def test_step_6_spawns_the_design_pass_with_the_reading_passes():
-    spawning = " ".join(step(6).split())
+    spawning = flowed(step(6))
 
     assert "reference/streaming.md" in spawning
     assert "When they finish" not in spawning
@@ -389,7 +387,7 @@ def test_the_design_pass_brief_has_a_first_run_and_a_revise_run():
 
 
 def test_the_reading_pass_brief_carries_the_registers_decisions():
-    brief = " ".join(document("reference/reading-pass-brief.md").split())
+    brief = flowed(document("reference/reading-pass-brief.md"))
 
     assert "register" in brief
     assert "content/design.json" in brief
@@ -494,7 +492,7 @@ WORKING_DIRECTORY_RULE = (
 
 
 def test_scripts_run_from_a_working_directory_inside_the_repository():
-    skill = " ".join((SKILL / "SKILL.md").read_text().split())
+    skill = flowed(document("SKILL.md"))
 
     assert WORKING_DIRECTORY_RULE in skill
 
@@ -511,7 +509,7 @@ def test_every_brief_that_runs_a_script_carries_the_working_directory_rule():
     assert [
         brief.name
         for brief in briefs
-        if WORKING_DIRECTORY_RULE not in " ".join(brief.read_text().split())
+        if WORKING_DIRECTORY_RULE not in flowed(brief.read_text())
     ] == []
 
 
@@ -526,10 +524,6 @@ def test_acting_on_notes_is_set_out_in_its_own_document():
 
 
 DEPTH_ARGUMENT = "## The depth argument"
-
-
-def flowed(text):
-    return " ".join(text.split())
 
 
 def test_the_hint_shows_the_depth_argument_with_its_values():
