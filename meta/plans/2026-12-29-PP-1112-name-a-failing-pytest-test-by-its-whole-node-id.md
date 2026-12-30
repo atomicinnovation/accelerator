@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1112-how-the-pytest-reader-names
 tags: ["ci-timing", "pytest", "build-system", "testing"]
 revision: "165fc5428dd2488980f079bde6a0526d544b4bcd"
 repository: "accelerator"
-last_updated: "2026-12-29T23:50:00+00:00"
+last_updated: "2026-12-30T00:13:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -260,19 +260,19 @@ line; the new reader depends on that.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter 'runner_reports or failures'`
+- [x] `mise run test:unit:tasks --filter 'runner_reports or failures'`
       passes, including every new test (the inner loop).
-- [ ] `mise run test:unit:tasks` passes unfiltered, including the
+- [x] `mise run test:unit:tasks` passes unfiltered, including the
       `ci_experiment` tests that read `lines_run_past_a_failure`.
-- [ ] The existing `pytest-verbose.txt` and `pytest-verbose-xdist.txt`
+- [x] The existing `pytest-verbose.txt` and `pytest-verbose-xdist.txt`
       cases still name `test_lane.py::test_a_failing_test`, and
       "output without a failure signal names none" still passes for
       every runner.
-- [ ] `mise run build-system:check` exits 0.
+- [x] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
 
-- [ ] Each new fixture's summary line carries a message containing
+- [x] Each new fixture's summary line carries a message containing
       ` - `, so the fixtures exercise the case the old pattern got wrong.
 
 ---
