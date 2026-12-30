@@ -1308,3 +1308,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a very slow machine could end a test that would have passed.
 - **Enforced at**: `cli/.config/nextest.toml` — `slow-timeout = { period = "30s", terminate-after = 2 }`
 - **Pinned by**: none; a test of it would have to hang
+
+### D4: Wait for a registration with lookups that double in length
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one lookup of the full 10 s; many lookups of one length
+- **Why**: a lookup lasts as long as it is told to, so a short first one keeps
+  a registration near 250 ms, and longer ones allow for a busy machine.
+- **Cost**: a slow registration can wait up to twice as long as it needed.
+- **Enforced at**: `cli/http-test-support/src/system_dns.rs` — `wait = (wait * 2).min(remaining);`
+- **Pinned by**: none; the tests only show that a registered name is answered

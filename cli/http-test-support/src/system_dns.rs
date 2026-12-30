@@ -4,11 +4,14 @@
 use std::io::Read as _;
 use std::net::IpAddr;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const DNS_SD: &str = "/usr/bin/dns-sd";
 const EXIT_POLL: Duration = Duration::from_millis(10);
+const FIRST_REGISTRATION_LOOKUP: Duration = Duration::from_millis(250);
+const REGISTRATION_LIMIT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FamilyAnswer {
@@ -18,6 +21,10 @@ pub enum FamilyAnswer {
 }
 
 impl FamilyAnswer {
+    fn includes(&self, address: IpAddr) -> bool {
+        matches!(self, Self::Addresses(found) if found.contains(&address))
+    }
+
     fn hear(&mut self, report: &Report) {
         let mut addresses = match std::mem::replace(self, Self::Silent) {
             Self::Addresses(addresses) => addresses,
@@ -48,6 +55,17 @@ pub enum SystemLookup {
     Refused(i32),
 }
 
+impl SystemLookup {
+    fn includes(&self, addresses: &[IpAddr]) -> bool {
+        let Self::Heard { ipv4, ipv6 } = self else {
+            return false;
+        };
+        addresses
+            .iter()
+            .all(|address| ipv4.includes(*address) || ipv6.includes(*address))
+    }
+}
+
 /// Asks the system for `name` in both address families and reports what it
 /// had answered once `wait` has passed, or at once if it refused to look.
 pub fn system_lookup(name: &str, wait: Duration) -> SystemLookup {
@@ -60,6 +78,66 @@ pub fn system_lookup(name: &str, wait: Duration) -> SystemLookup {
         "dns-sd stopped without a refusal: {output}"
     );
     answer
+}
+
+/// A `.local` name that this machine alone answers for, until it is dropped.
+pub struct RegisteredHost {
+    name: String,
+    registrations: Vec<RunningTool>,
+}
+
+impl RegisteredHost {
+    #[must_use]
+    pub fn at(addresses: &[IpAddr]) -> Self {
+        let label = unique_label();
+        let mut host = Self {
+            name: format!("{label}.local"),
+            registrations: Vec::new(),
+        };
+        for (index, address) in addresses.iter().enumerate() {
+            host.register(&format!("{label}-{index}"), *address);
+        }
+        host.await_answers(addresses);
+        host
+    }
+
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn register(&mut self, service: &str, address: IpAddr) {
+        self.registrations.push(RunningTool::start(&[
+            "-lo",
+            "-P",
+            service,
+            "_accelerator._tcp",
+            "local",
+            "9",
+            &self.name,
+            &address.to_string(),
+        ]));
+    }
+
+    fn await_answers(&self, addresses: &[IpAddr]) {
+        let deadline = Instant::now() + REGISTRATION_LIMIT;
+        let mut wait = FIRST_REGISTRATION_LOOKUP;
+        while !system_lookup(&self.name, wait).includes(addresses) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "{} was not answered within {REGISTRATION_LIMIT:?}",
+                self.name
+            );
+            wait = (wait * 2).min(remaining);
+        }
+    }
+}
+
+fn unique_label() -> String {
+    static REGISTERED: AtomicUsize = AtomicUsize::new(0);
+    let index = REGISTERED.fetch_add(1, Ordering::Relaxed);
+    format!("accelerator-{}-{index}", std::process::id())
 }
 
 struct RunningTool {
