@@ -78,6 +78,20 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     assert.ok(Date.now() - startedAt > deadlineMs);
   });
 
+  test('a cold start that fails keeps extending the deadline once it is answered', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const answers = await superviseDaemons(supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }), async daemons => {
+      const daemon = await daemons.startDaemon({
+        FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: '1',
+        ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(SLOWER_THAN_THE_DEADLINE_MS),
+      });
+      const failed = await daemon.send(WARM_UP);
+      return { failed, next: await daemon.send(evaluationLasting(1000)) };
+    });
+
+    assert.equal(answers.failed.error, 'browser-acquisition-timeout', JSON.stringify(answers));
+    assert.deepEqual(answers.next, { protocol: 1, result: 'settled' });
+  });
+
   test('a command after a cold start gets the deadline and exactly the cold start spent', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     const { coldStarts, supervision } = recordingColdStarts({ coldStartBoundMs: BOUND_MS });

@@ -475,11 +475,10 @@ class DaemonSupervision {
       }),
       awaiting
     );
-    const coldStart = coldStartOf(readRequestPhases(daemon.stateDir), requestId);
-    if (coldStart) {
-      this.#answeredColdStarts.push({ spentMs: coldStart.totalMs, running: false });
-      this.#options.onColdStart(coldStart);
-    }
+    const record = readRequestPhases(daemon.stateDir);
+    this.#answeredColdStarts.push({ ...coldStartSpentBy(record, requestId, Date.now()), running: false });
+    const coldStart = coldStartOf(record, requestId);
+    if (coldStart) this.#options.onColdStart(coldStart);
     return answer;
   }
 
