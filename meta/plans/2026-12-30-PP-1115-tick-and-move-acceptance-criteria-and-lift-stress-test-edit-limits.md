@@ -806,18 +806,18 @@ relative `to` is resolved against the working directory.
 
 #### Automated Verification
 
-- [ ] The move rules pass: `mise run test:unit:cli --filter 'binary(=criteria) or (package(=work) and test(criteria))'`
-- [ ] The undo rules pass: `mise run test:unit:cli --filter 'binary(=item_changes)'`
-- [ ] The command passes: `mise run test:unit:cli --filter 'binary(=cli_update_criteria) or binary(=cli_surface)'`
-- [ ] The crate rules hold: `mise run cli:check` and `mise run pup:check`
-- [ ] The public API matches its snapshot: `mise run public-api:check`
-- [ ] The full run exits 0: `mise run`
+- [x] The move rules pass: `mise run test:unit:cli --filter 'binary(=criteria) or (package(=work) and test(criteria))'`
+- [x] The undo rules pass: `mise run test:unit:cli --filter 'binary(=item_changes)'`
+- [x] The command passes: `mise run test:unit:cli --filter 'binary(=cli_update_criteria) or binary(=cli_surface)'`
+- [x] The crate rules hold: `mise run cli:check` and `mise run pup:check`
+- [x] The public API matches its snapshot: `mise run public-api:check`
+- [x] The full run exits 0: `mise run`
 
 #### Manual Verification
 
-- [ ] On scratch copies, a criterion with a nested list moves from a real item
+- [x] On scratch copies, a criterion with a nested list moves from a real item
       to a draft, and a diff shows only its lines and at most one blank line.
-- [ ] The messages of `E_CRITERION_DUPLICATE` and `E_MOVE_RESTORE_INCOMPLETE`
+- [x] The messages of `E_CRITERION_DUPLICATE` and `E_MOVE_RESTORE_INCOMPLETE`
       are enough to recover without reading the source.
 
 ---
