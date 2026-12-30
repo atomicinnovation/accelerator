@@ -117,14 +117,15 @@ finished page is not needed as evidence.
       subagent, with a message that names the value and lists `quick`,
       `standard` and `deep`. Given `--depth` with no value, then it stops at the
       same point and says that the value is missing, with the same list. Given
-      `--depth=deep`, then it stops there too, with the same list.
+      `--depth=deep`, or `--depth` twice, then it stops there too, with the same
+      list.
 - [ ] Given a workspace whose `explore.json` records one depth, when the skill
       runs with `--depth` naming another, then it names both depths, says that
       the recorded one stands, leaves the recorded value as it was, and does
       any further work at the recorded depth: with `quick` recorded and
       `--depth deep` given, it spawns no subagents and exports no commits.
-      Given a workspace that records no depth, then the given depth is used and
-      recorded.
+      Given a workspace that records no depth, or one that is not `quick`,
+      `standard` or `deep`, then the given depth is used and recorded.
 - [ ] Given `/explore-pr <n>` with no depth in its arguments, when the skill
       runs, then it asks the depth question with a recommended option. Given
       `/explore-pr <n> just a quick page`, then it takes the quick depth
@@ -145,13 +146,21 @@ finished page is not needed as evidence.
 
 ## Open Questions
 
-None blocks planning, which proceeds on the defaults this item states. The user
-has been asked to confirm two of them:
+One is open with the user, and holds up only the evidence for the third
+criterion:
 
-- Only depth gets an argument. Another answer would change "Out of scope" and
-  the first criterion.
-- An existing workspace keeps its recorded depth. Another answer would change
-  that requirement and its criterion.
+- How much should be spent on showing that the standard and deep depths work?
+  The criterion as written needs one run at each, followed until its last
+  tests-and-records pass is launched.
+
+The coordinator has decided the rest:
+
+- 2026-12-30: Only the depth gets an argument.
+- 2026-12-30: An existing workspace keeps its recorded depth when `--depth`
+  names another, and the skill says so.
+- 2026-12-30: `--depth` given twice is refused like any other bad value.
+- 2026-12-30: A recorded depth that is not `quick`, `standard` or `deep` counts
+  as no recorded depth.
 
 ## Dependencies
 
