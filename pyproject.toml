@@ -7,6 +7,7 @@ requires-python = ">=3.14"
 authors = [{ name = "Toby Clemson", email = "toby@go-atomic.io" }]
 license = "MIT"
 
+# Pinning convention: tasks/README.md#python-build-dependency-pins
 [dependency-groups]
 build = [
     "invoke>=3.0.3,<4",

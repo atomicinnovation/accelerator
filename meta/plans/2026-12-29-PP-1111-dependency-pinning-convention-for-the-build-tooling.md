@@ -600,6 +600,9 @@ of a Python dependency read from the live files.
 **Changes**: name `tests/unit/tasks/test_python_dependency_pins.py` beside the
 drift check, and point to the `# Exact pin:` comments in `pyproject.toml` for
 the current exact pins.
+Remove the two statements that hold only until this phase: "Some requirements
+predate these rules…", and that enforcement covers rule 4 only and the other
+rules rest on review.
 
 ### Success Criteria:
 
@@ -1147,3 +1150,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   from an argument list.
 - **Enforced at**: `tests/unit/tasks/test_frozen_uv_runs.py` — `UNFROZEN_UV_RUN = re.compile(`
 - **Pinned by**: `tests/unit/tasks/test_frozen_uv_runs.py::test_no_task_runs_uv_without_freezing_the_lock`
+
+### D4: State rule 5 as a permission, and say nothing of automatic merging
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: say which updates merge "without a person", as the plan
+  sketched
+- **Why**: nothing merges updates automatically today, and whether anything
+  will is undecided. "May merge on green CI" is correct either way.
+- **Cost**: if automatic merging is built, the section needs the mechanism
+  added.
+- **Enforced at**: `tasks/README.md` — `update may merge on green CI if it changes only the`
+
+### D5: Lock a new or updated dependency to the floor by naming its version
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a plain `uv lock` after every edit, as the plan sketched
+- **Why**: when an edit makes `uv` choose a version again, it takes the newest
+  in the range, so the floor and the lock disagree unless the floor is already
+  the newest. `uv lock --upgrade-package '<name>==<version>'` locks the floor.
+- **Cost**: a longer command, with the version typed twice.
+- **Enforced at**: `tasks/README.md` — `uv lock --upgrade-package '<name>==<version>'`

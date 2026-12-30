@@ -362,6 +362,67 @@ distributed closure also changes the shipped attribution notice, so regenerate
 it with `mise run notices:update` (its `accepted` list in `cli/about.toml`
 mirrors this `allow` plus the `uluru` MPL-2.0 exception).
 
+### Python build-dependency pins
+
+The build tooling's Python dependencies are declared in the `build` and `dev`
+groups of `pyproject.toml` and locked in `uv.lock`. Five rules govern them.
+"Tested" in these rules means that the suite has run green against that
+version.
+
+1. **Two layers, one job each.** `mise.toml` and `uv.lock` decide exactly what
+   is installed. `pyproject.toml` states only the versions the code is known to
+   work with: the floor is a tested version, and the ceiling is where
+   compatibility stops being assumed. Versions between them are expected to
+   work, not claimed as tested.
+2. **Tested floor, next-breaking ceiling.** A requirement is
+   `>=<locked version>,<<next breaking release>`. The next breaking release is
+   the next major (`>=3.0.3,<4`), or the next minor for a `0.x` package
+   (`>=0.13.3,<0.14`). The floor is always the full locked version, because a
+   floor below anything tested is a false claim.
+3. **Exact pins only by exception.** `==` is for a package whose exact
+   behaviour is tested, such as byte-for-byte golden output or an audited lint
+   rule set, or whose exact version a security review requires. The comment
+   above the pin reads `# Exact pin: <check>: <reason>`, where `<check>` is the
+   test path or `mise` task that would notice the version moving. Where a
+   security review requires the pin, the reason says where to find the review.
+4. **CI refuses drift** between `pyproject.toml` and `uv.lock`.
+5. **Updates are deliberate and regular.** Each update is one pull request, run
+   against the full suite, and raises the floor to the version it locks. Moving
+   a declared package in `uv.lock` alone is therefore not a valid update. An
+   update may merge on green CI if it changes only the `dev` group and stays
+   inside the range declared before it. Every other update needs a person to
+   review it:
+   - any update to the `build` group, security updates included, because the
+     unattended `prerelease` job installs that group and has a step that holds
+     the release signing key;
+   - one that crosses a ceiling or moves an exact pin;
+   - one that moves only the lock, as an update to a transitive package does.
+
+Some requirements predate these rules. Bring one into line when you change it.
+
+**To add or update a dependency:**
+
+1. Edit its requirement in `pyproject.toml`, with the version you want as the
+   floor. A package goes in `build` if a task imports or runs it, and in `dev`
+   if only the tests and checks need it. Declare it in one group only.
+2. Run `uv lock --upgrade-package '<name>==<version>'` with that same version.
+   A plain `uv lock` picks the newest version in the range, which may be above
+   the floor.
+3. Run `mise run deps:install:python`, then `mise run`.
+4. Commit `pyproject.toml` and `uv.lock` together.
+
+After any other edit to a requirement, or to remove one, a plain `uv lock` is
+enough: it keeps every locked version that still satisfies its requirement.
+
+**Enforcement covers rule 4 only.** `lint:uv-lock:check` runs
+`uv lock --check`, which fails when `uv.lock` no longer matches
+`pyproject.toml`. It is part of `build-system:check`, which CI's
+`check-build-system` job runs on every pull request. Every `uv run` under
+`tasks/` passes `--frozen`, so no task can re-lock a drifted tree before the
+check reads it; `tests/unit/tasks/test_frozen_uv_runs.py` holds them to that. A
+`uv run` typed by hand is outside that guard and may rewrite `uv.lock`. The
+other rules rest on review.
+
 ### Contract-suite filtering
 
 Any crate's `tests/contract.rs` is excluded from the default test run —
