@@ -5,7 +5,7 @@ title: "Give package-installing CI jobs a read-only token"
 date: "2026-12-30T06:58:04+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1066", "work-item:PP-1067"]
@@ -17,7 +17,7 @@ schema_version: 1
 # draft-k91ztd: Give package-installing CI jobs a read-only token
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
