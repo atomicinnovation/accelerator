@@ -189,26 +189,26 @@ Criteria 1 to 10 are proved by Rust tests of the `accelerator work` command, 11
 to 16 by skill evals with recorded passing runs, and 17 to 19 by reading and by
 the named tests.
 
-- [ ] Given an item with unticked, ticked and multi-line criteria under two
+- [x] Given an item with unticked, ticked and multi-line criteria under two
   subheadings, and a fenced block in the section holding a line like `- [ ]
   example`, when a criterion is ticked by number, then its box becomes `[x]`,
   the fenced line is neither counted nor changed, and the file, its frontmatter
   included, differs from the original in that one box only; and unticking it
   restores the original file byte for byte; and the read-only listing gives each
   criterion's number, text and box as JSON, and changes no file.
-- [ ] Given the same item, when several criteria, or all of them, are ticked
+- [x] Given the same item, when several criteria, or all of them, are ticked
   together with a `status` change, then one call applies them all; and when any
   one of the operations is refused, then no file is changed, including the two
   files of a valid move in the same request.
-- [ ] Given a tick of every criterion where some are already ticked, when it is
+- [x] Given a tick of every criterion where some are already ticked, when it is
   applied, then the rest are ticked and the command exits 0; and given only
   no-ops, then it exits 0 and the file is byte for byte unchanged.
-- [ ] Given a part of a criterion's text, when it matches one criterion, then
+- [x] Given a part of a criterion's text, when it matches one criterion, then
   that criterion is changed; a part that spans a wrapped line matches; and when
   it matches none, as when only its case differs, or more than one, or when a
   number names no criterion, then the command exits non-zero, lists any matches
   with their numbers, and the file is unchanged.
-- [ ] Given a criterion with continuation lines and a nested list, when it is
+- [x] Given a criterion with continuation lines and a nested list, when it is
   moved to a follow-up that has criteria of its own, then the source no longer
   holds it, it stands on the line after the follow-up's last criterion with its
   lines unchanged, and the rest of both files is byte for byte as it was, except
@@ -216,20 +216,21 @@ the named tests.
   and that a follow-up without a final newline gets one before the moved lines;
   and the same holds when the follow-up is a draft in `drafts/` and when the
   criterion has no box.
-- [ ] Given a follow-up whose section holds only its heading, when a criterion
+- [x] Given a follow-up whose section holds only its heading, when a criterion
   is moved there, then the section reads heading, blank line, criterion, blank
   line, next heading, or ends the file after the criterion when no heading
   follows; given a section that holds only prose, then the criterion follows the
   prose after one blank line; and given a source whose only criterion is moved,
   then its section's heading stays.
-- [ ] Given a request to move criteria 4 and 2, in that order, when it is
+- [x] Given a request to move criteria 4 and 2, in that order, when it is
   applied, then the follow-up ends with 2 followed by 4, and the source keeps
   its other criteria in order.
-- [ ] Given a request that moves criterion 2 and ticks criterion 3, when it is
+- [x] Given a request that moves criterion 2 and ticks criterion 3, when it is
   applied, then the criterion that was third before the request is ticked.
-- [ ] Given a move whose second write fails, when the command returns, then it
-  exits non-zero and both files are as they were before it.
-- [ ] Given each remaining refusal in the Requirements (a tick or untick, by
+- [x] Given a move whose second write fails and whose writes can be undone, when
+  the command returns, then it exits non-zero and both files are as they were
+  before it.
+- [x] Given each remaining refusal in the Requirements (a tick or untick, by
   number, of a criterion with no box; no Acceptance Criteria section in the
   source, or in the follow-up; a criterion whose text or box is not the one
   passed as previewed; a move and a tick, or a tick and an untick, of one
