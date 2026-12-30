@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from . import allowed
 from .answers import commit, found_at, moment, number, number_in, text
-from .pushers import KINDS_OF_PUSH
+from .pushers import KINDS_OF_MOVE
 from .rules import JobRun
 
 _GITHUB_STARTS_A_RUN_WITHIN = timedelta(minutes=2)
@@ -30,6 +30,10 @@ def run_in_event(
         head_repository=text(
             found_at(pull_request, "head", "repo", "full_name")
         ),
+        base_repository=text(
+            found_at(pull_request, "base", "repo", "full_name")
+        ),
+        base_branch=text(found_at(pull_request, "base", "ref")),
         workflow=_workflow_in(environment.get("GITHUB_WORKFLOW_REF")),
         job=job,
         attempt=number_in(environment.get("GITHUB_RUN_ATTEMPT")),
@@ -58,6 +62,14 @@ def job_named_by(labels: object, run: object, prefix: str) -> str | None:
     return None
 
 
+def _is_the_one_run_for(run: object, pull_request: object) -> bool:
+    listed = found_at(run, "pull_requests")
+    ones: list[object] = listed if isinstance(listed, list) else []
+    numbers = [number(found_at(each, "number")) for each in ones]
+    this_one = number(found_at(pull_request, "number"))
+    return this_one is not None and numbers == [this_one]
+
+
 def _commit_of_both(run: object, pull_request: object) -> str | None:
     same_branch = found_at(run, "head_branch") == found_at(
         pull_request, "head", "ref"
@@ -65,7 +77,8 @@ def _commit_of_both(run: object, pull_request: object) -> str | None:
     same_commit = found_at(run, "head_sha") == found_at(
         pull_request, "head", "sha"
     )
-    if not (same_branch and same_commit):
+    is_its_run = _is_the_one_run_for(run, pull_request)
+    if not (is_its_run and same_branch and same_commit):
         return None
     return commit(found_at(run, "head_sha"))
 
@@ -81,13 +94,13 @@ def _action_behind(answers: ApiAnswers) -> str | None:
     started = moment(found_at(answers.run, "created_at"))
     listed = answers.activity
     changes: list[object] = listed if isinstance(listed, list) else []
-    was_pushed = any(
-        text(found_at(change, "activity_type")) in KINDS_OF_PUSH
+    has_moved = any(
+        text(found_at(change, "activity_type")) in KINDS_OF_MOVE
         and found_at(change, "after") == found_at(answers.run, "head_sha")
         and _followed(started, moment(found_at(change, "timestamp")))
         for change in changes
     )
-    if was_pushed:
+    if has_moved:
         return "synchronize"
     opened = moment(found_at(answers.pull_request, "created_at"))
     return "opened" if _followed(started, opened) else None
@@ -102,6 +115,10 @@ def run_in_api(answers: ApiAnswers, label_prefix: str) -> JobRun:
         run=run_number,
         commit=_commit_of_both(run, pull_request),
         head_repository=text(found_at(run, "head_repository", "full_name")),
+        base_repository=text(
+            found_at(pull_request, "base", "repo", "full_name")
+        ),
+        base_branch=text(found_at(pull_request, "base", "ref")),
         workflow=text(found_at(run, "path")),
         job=job_named_by(
             found_at(answers.job, "labels"), run_number, label_prefix

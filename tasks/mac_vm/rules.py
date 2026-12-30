@@ -9,6 +9,7 @@ class Reason(StrEnum):
     NOT_A_PULL_REQUEST = "the event is not a pull request"
     ANOTHER_ACTION = "the pull request was not opened or pushed to"
     ANOTHER_REPOSITORY = "the branch is not in this repository"
+    ANOTHER_BASE = "it does not go into the main branch of this repository"
     ANOTHER_WORKFLOW = "it is another workflow"
     UNKNOWN_JOB = "the job is not on the list"
     ANOTHER_ATTEMPT = "it is not the first attempt"
@@ -37,13 +38,15 @@ class JobRun:
     run: int | None
     commit: str | None
     head_repository: str | None
+    base_repository: str | None
+    base_branch: str | None
     workflow: str | None
     job: str | None
     attempt: int | None
     people: frozenset[int | None]
 
 
-def _refusal_of(job: JobRun) -> Reason | None:
+def _refusal_of_its_pull_request(job: JobRun) -> Reason | None:
     if job.event != "pull_request":
         return Reason.NOT_A_PULL_REQUEST
     if job.run is None or job.commit is None:
@@ -52,6 +55,12 @@ def _refusal_of(job: JobRun) -> Reason | None:
         return Reason.ANOTHER_ACTION
     if job.head_repository != allowed.REPOSITORY:
         return Reason.ANOTHER_REPOSITORY
+    if (job.base_repository, job.base_branch) != allowed.BASE:
+        return Reason.ANOTHER_BASE
+    return None
+
+
+def _refusal_of_itself(job: JobRun) -> Reason | None:
     if job.workflow != allowed.WORKFLOW:
         return Reason.ANOTHER_WORKFLOW
     if job.job not in allowed.JOB_IDS:
@@ -66,5 +75,5 @@ def _refusal_of(job: JobRun) -> Reason | None:
 
 
 def admission_of(job: JobRun) -> Admitted | Refused:
-    reason = _refusal_of(job)
+    reason = _refusal_of_its_pull_request(job) or _refusal_of_itself(job)
     return Admitted() if reason is None else Refused(reason)

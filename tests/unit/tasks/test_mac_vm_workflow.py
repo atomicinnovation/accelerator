@@ -12,6 +12,7 @@ from tasks.mac_vm import allowed
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.mac_vm.recorded import recorded, runner_environment
 from tests.unit.tasks.mac_vm_workflow_rules import (
+    CHOOSING_JOB,
     condition_of,
     label_of,
     labels_within_reach,
@@ -22,7 +23,9 @@ from tests.unit.tasks.stub_gh import StubGh
 
 WORKFLOWS = REPO_ROOT / ".github/workflows"
 UNIT = allowed.LONGEST_FIRST[0]
-CHOOSING = "choose-mac"
+CHOOSING = CHOOSING_JOB
+INSTALL = "Install dependencies"
+YAMLS_NAME_FOR_ON = True
 LABEL = label_of(UNIT)
 SWITCH = "${{ vars.ACCELERATOR_MAC_VM_UNTIL }}"
 WHILE_THE_SWITCH_IS_SET = (
@@ -59,9 +62,19 @@ def _with_step(**step) -> Callable[[Workflow], None]:
     return lambda workflow: workflow["jobs"][UNIT.id]["steps"].append(step)
 
 
-def _with_mise_saving_its_cache(workflow: Workflow) -> None:
-    install = _step(workflow["jobs"][UNIT.id], "Install dependencies")
-    del install["with"]["cache_save"]
+def _without_the_cache_switch_of_mise(workflow: Workflow) -> None:
+    del _step(workflow["jobs"][UNIT.id], INSTALL)["with"]["cache"]
+
+
+def _with_mise_given(**inputs) -> Callable[[Workflow], None]:
+    return lambda workflow: _step(workflow["jobs"][UNIT.id], INSTALL)[
+        "with"
+    ].update(inputs)
+
+
+def _in_one_group_with_the_release(workflow: Workflow) -> None:
+    release = workflow["jobs"]["release"]
+    workflow["jobs"][UNIT.id]["concurrency"] = release["concurrency"]
 
 
 def _with_a_secret_for_the_whole_workflow(workflow: Workflow) -> None:
@@ -84,6 +97,21 @@ BREAKAGES = {
         **{
             "if": _condition_without(
                 "github.event.pull_request.head.repo.full_name"
+                " == github.repository"
+            )
+        }
+    ),
+    "another-base": _changed(
+        **{
+            "if": _condition_without(
+                "github.event.pull_request.base.ref == 'main'"
+            )
+        }
+    ),
+    "a-base-elsewhere": _changed(
+        **{
+            "if": _condition_without(
+                "github.event.pull_request.base.repo.full_name"
                 " == github.repository"
             )
         }
@@ -117,6 +145,7 @@ BREAKAGES = {
     "all-rights": _changed(permissions="write-all"),
     "no-cache-mode": _without("cache-mode"),
     "a-cache-mode-that-writes": _changed(**{"cache-mode": "write"}),
+    "a-cache-mode-that-reads": _changed(**{"cache-mode": "read"}),
     "no-time-limit": _without("timeout-minutes"),
     "a-long-time-limit": _changed(**{"timeout-minutes": 61}),
     "a-time-limit-that-is-computed": _changed(
@@ -124,7 +153,24 @@ BREAKAGES = {
     ),
     "a-cache": _with_step(uses="actions/cache@x", **{"with": {"key": "k"}}),
     "an-unknown-cache": _with_step(uses="somebody/cache-it@x"),
-    "a-saving-tool-cache": _with_mise_saving_its_cache,
+    "a-restored-cache": _with_step(
+        uses="actions/cache/restore@x", **{"with": {"key": "k"}}
+    ),
+    "a-restored-cargo-cache": _with_step(
+        uses="Swatinem/rust-cache@x", **{"with": {"save-if": False}}
+    ),
+    "an-action-of-unknown-caches": _with_step(uses="astral-sh/setup-uv@x"),
+    "a-tool-cache-by-default": _without_the_cache_switch_of_mise,
+    "a-restored-tool-cache": _with_mise_given(cache=True, cache_save=False),
+    "a-tool-cache-by-expression": _with_mise_given(cache="${{ true }}"),
+    "a-tool-cache-elsewhere": _with_mise_given(wings_enabled=True),
+    "a-container": _changed(container="ubuntu"),
+    "an-environment-variable": _changed(env={"BASH_ENV": "x"}),
+    "outputs": _changed(outputs={"unit": "x"}),
+    "a-group-of-its-own": _changed(concurrency="mac"),
+    "a-group-shared-with-the-release": _in_one_group_with_the_release,
+    "another-need": _changed(needs=[CHOOSING, "test-unit"]),
+    "no-need": _without("needs"),
     "an-artifact": _with_step(uses="actions/upload-artifact@x"),
 }
 
@@ -149,6 +195,7 @@ STRANGE_RUNNERS = {
     "through-an-unknown-expression": "${{ needs.choose-mac.outputs.label }}",
     "through-a-json-text": "${{ fromJSON('[\"macos-latest\"]') }}",
     "in-an-expression-after-a-known-beginning": "macos-${{ github.run_id }}",
+    "after-a-known-beginning": "macos-of-somebody",
     "in-a-group": {"group": "macs", "labels": "macos-latest"},
     "self-hosted": "self-hosted",
     "nothing": None,
@@ -204,6 +251,10 @@ def test_the_repositorys_workflows_break_no_rule():
         assert mac_vm_findings(file, workflow) == []
 
 
+def test_only_a_push_or_a_pull_request_starts_the_workflow(main_workflow):
+    assert set(main_workflow[YAMLS_NAME_FOR_ON]) == {"push", "pull_request"}
+
+
 def test_every_listed_job_is_in_the_workflow(jobs):
     assert set(jobs) >= allowed.JOB_IDS
 
@@ -245,6 +296,34 @@ class TestTheChoosingJob:
             "Checkout main"
         ]
 
+    def test_it_has_no_other_key_and_little_time(self, job):
+        assert set(job) == {
+            "name",
+            "runs-on",
+            "continue-on-error",
+            "permissions",
+            "timeout-minutes",
+            "outputs",
+            "steps",
+        }
+        assert job["runs-on"] == "ubuntu-latest"
+        assert job["timeout-minutes"] == 5
+
+    def test_its_steps_hold_the_switch_and_the_job_token_alone(self, job):
+        report, checkout, choose = job["steps"]
+
+        assert "env" not in report
+        assert "env" not in checkout
+        assert choose["env"] == {
+            "ACCELERATOR_MAC_VM_UNTIL": SWITCH,
+            "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+        }
+
+    def test_it_checks_out_with_the_pinned_action(self, jobs, job):
+        pinned = _step(jobs["test-unit"], "Checkout code")["uses"]
+
+        assert _step(job, "Checkout main")["uses"] == pinned
+
     def test_it_can_only_read(self, job):
         assert job["permissions"] == {"contents": "read", "actions": "read"}
 
@@ -259,7 +338,6 @@ class TestTheChoosingJob:
 
     def _chosen(self, job, tmp_path, until: str) -> str:
         step = _step(job, "Choose the machines")
-        assert step["env"]["ACCELERATOR_MAC_VM_UNTIL"] == SWITCH
         event = tmp_path / "event.json"
         event.write_text(json.dumps(recorded("event")))
         gh = StubGh.on_path_in(tmp_path / "bin")
@@ -300,16 +378,14 @@ class TestTheChoosingJob:
         assert self._chosen(job, tmp_path, self._in(hours=1)) == "unit=mac\n"
 
 
+KEPT_TOOLS = "mise-test-unit-${{ matrix.os }}-v1"
 CARGO_CACHE_AND_LINUX_STEPS = {
     "Compute this job's cache key input",
     "Cache cargo build",
     "Hand the cache state to the cargo guard",
     "Install acl",
 }
-INSTALL_DIFFERENCES = {
-    "cache_key_prefix": "mise-test-unit-macos-latest-v1",
-    "cache_save": False,
-}
+CACHE_INPUTS = {"cache": True, "cache_key_prefix": KEPT_TOOLS}
 
 
 def test_the_mac_vm_job_has_the_steps_of_the_unit_test_job(jobs):
@@ -318,11 +394,9 @@ def test_the_mac_vm_job_has_the_steps_of_the_unit_test_job(jobs):
         for step in jobs["test-unit"]["steps"]
         if step["name"] not in CARGO_CACHE_AND_LINUX_STEPS
     ]
-    install = _step({"steps": expected}, "Install dependencies")
-    assert install["with"]["cache_key_prefix"] == (
-        "mise-test-unit-${{ matrix.os }}-v1"
-    )
-    install["with"] |= INSTALL_DIFFERENCES
+    inputs = _step({"steps": expected}, INSTALL)["with"]
+    assert {name: inputs.pop(name) for name in CACHE_INPUTS} == CACHE_INPUTS
+    inputs["cache"] = False
 
     assert jobs[UNIT.id]["steps"] == expected
     assert len(expected) == len(jobs["test-unit"]["steps"]) - len(

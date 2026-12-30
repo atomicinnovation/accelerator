@@ -35,6 +35,19 @@ def test_a_job_of_another_person_ends_with_its_worker(guest):
 
 
 @pytest.mark.parametrize(
+    "base",
+    [
+        {"ref": "another-branch"},
+        {"repo": {"full_name": "somebody/accelerator"}},
+    ],
+)
+def test_the_chosen_job_with_another_base_is_refused(guest, base):
+    guest.event["pull_request"]["base"] |= base
+
+    _refuses(guest, Reason.ANOTHER_BASE)
+
+
+@pytest.mark.parametrize(
     "other", [{"run": RUN + 1}, {"commit": "a" * 40}, {"job": "test-e2e"}]
 )
 def test_an_allowed_job_that_was_not_chosen_is_refused(guest, other):

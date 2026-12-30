@@ -1,10 +1,12 @@
 import copy
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
+from tasks.mac_vm import allowed
 from tasks.mac_vm.readers import ApiAnswers, run_in_api, run_in_event
 from tasks.mac_vm.rules import Admitted, Reason, Refused, admission_of
 from tests.unit.tasks.mac_vm.recorded import (
@@ -12,6 +14,7 @@ from tests.unit.tasks.mac_vm.recorded import (
     DEPENDABOT,
     JOB,
     LABEL,
+    MAINTAINER,
     RUN,
     SOMEBODY_ELSE,
     mac_vm_job,
@@ -20,6 +23,12 @@ from tests.unit.tasks.mac_vm.recorded import (
 )
 
 LATER = "2026-12-30T19:00:00Z"
+OPENED = datetime(2026, 12, 30, 16, 58, 40, tzinfo=UTC)
+MOVED = datetime(2026, 12, 30, 17, 30, tzinfo=UTC)
+
+
+def _text(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass
@@ -57,6 +66,15 @@ class ApiSource:
         return admission_of(self.read())
 
 
+def _moved_by(kind: str) -> ApiSource:
+    change = {
+        "activity_type": kind,
+        "after": COMMIT,
+        "timestamp": _text(MOVED),
+    }
+    return ApiSource(activity=[change])
+
+
 def _fork(source):
     fork = {"id": 1, "full_name": "somebody/accelerator", "fork": True}
     if isinstance(source, EventSource):
@@ -72,6 +90,18 @@ def _deleted_fork(source):
     else:
         source.run["head_repository"] = None
         source.pull_request["head"]["repo"] = None
+
+
+def _base(**changes):
+    def change(source):
+        document = (
+            source.event["pull_request"]
+            if isinstance(source, EventSource)
+            else source.pull_request
+        )
+        document["base"] |= changes
+
+    return change
 
 
 def _author(person):
@@ -173,6 +203,10 @@ def _no_commit(source):
         source.run["head_sha"] = source.pull_request["head"]["sha"] = "main"
 
 
+def test_the_maintainer_is_the_only_allowed_person():
+    assert {MAINTAINER} == allowed.PEOPLE
+
+
 @pytest.mark.parametrize("make", [EventSource, ApiSource])
 class TestBothReaders:
     def test_the_allowed_case_is_admitted(self, make):
@@ -185,6 +219,19 @@ class TestBothReaders:
             for name, change, reason in [
                 ("fork", _fork, Reason.ANOTHER_REPOSITORY),
                 ("deleted-fork", _deleted_fork, Reason.ANOTHER_REPOSITORY),
+                ("stacked", _base(ref="a-branch"), Reason.ANOTHER_BASE),
+                (
+                    "base-like-main",
+                    _base(ref="refs/heads/main"),
+                    Reason.ANOTHER_BASE,
+                ),
+                (
+                    "base-in-a-fork",
+                    _base(repo={"full_name": "somebody/accelerator"}),
+                    Reason.ANOTHER_BASE,
+                ),
+                ("no-base-branch", _base(ref=None), Reason.ANOTHER_BASE),
+                ("no-base-repository", _base(repo=None), Reason.ANOTHER_BASE),
                 ("author", _author(SOMEBODY_ELSE), Reason.NOT_ALLOWED),
                 ("sender", _sender(SOMEBODY_ELSE), Reason.NOT_ALLOWED),
                 ("actor", _actor(SOMEBODY_ELSE), Reason.NOT_ALLOWED),
@@ -220,11 +267,14 @@ class TestBothReaders:
 
 class TestEveryMissingFieldRefuses:
     def test_in_the_event(self):
-        for path in _paths(recorded("event")):
+        paths = set(_paths(recorded("event")))
+        assert paths >= _READ_FROM_THE_EVENT
+
+        for path in paths:
             source = EventSource()
             _remove(source.event, path)
-            if path[-1] in _READ_FROM_THE_EVENT:
-                assert isinstance(source.admission(), Refused), path
+            is_refused = isinstance(source.admission(), Refused)
+            assert is_refused == (path in _READ_FROM_THE_EVENT), path
 
     def test_in_the_environment(self):
         for name in runner_environment():
@@ -249,13 +299,28 @@ class TestEveryMissingFieldRefuses:
         assert isinstance(source.admission(), Refused)
 
 
-_READ_FROM_THE_EVENT = {"action", "head", "sha", "pull_request", "sender"}
+_READ_FROM_THE_EVENT = {
+    ("action",),
+    ("pull_request",),
+    ("pull_request", "base"),
+    ("pull_request", "base", "ref"),
+    ("pull_request", "base", "repo"),
+    ("pull_request", "base", "repo", "full_name"),
+    ("pull_request", "head"),
+    ("pull_request", "head", "repo"),
+    ("pull_request", "head", "repo", "full_name"),
+    ("pull_request", "head", "sha"),
+    ("pull_request", "user"),
+    ("pull_request", "user", "id"),
+    ("sender",),
+    ("sender", "id"),
+}
 
 
 def _paths(document, before=()):
     for name, value in document.items():
         yield (*before, name)
-        if isinstance(value, dict) and name not in {"base", "repository"}:
+        if isinstance(value, dict):
             yield from _paths(value, (*before, name))
 
 
@@ -278,18 +343,80 @@ class TestTheApiReader:
         assert source.read().action == "synchronize"
         assert source.admission() == Admitted()
 
-    def test_a_run_long_after_the_last_push_is_neither(self):
-        source = ApiSource(activity=recorded("branch-activity")[1:])
-        source.run["created_at"] = LATER
+    @pytest.mark.parametrize("kind", ["push", "force_push", "pr_merge"])
+    @pytest.mark.parametrize(
+        ("started", "action"),
+        [
+            (MOVED - timedelta(seconds=1), None),
+            (MOVED, "synchronize"),
+            (MOVED + timedelta(minutes=2), "synchronize"),
+            (MOVED + timedelta(minutes=2, seconds=1), None),
+        ],
+    )
+    def test_a_run_belongs_to_a_change_of_the_branch_for_two_minutes(
+        self, kind, started, action
+    ):
+        source = _moved_by(kind)
+        source.run["created_at"] = _text(started)
+
+        assert source.read().action == action
+
+    def test_a_push_of_another_commit_started_no_run_of_this_one(self):
+        source = _moved_by("push")
+        source.run["created_at"] = _text(MOVED)
+        source.activity[0]["after"] = "a" * 40
 
         assert source.read().action is None
 
-    def test_a_run_before_the_push_was_not_started_by_it(self):
+    @pytest.mark.parametrize(
+        ("started", "action"),
+        [
+            (OPENED - timedelta(seconds=1), None),
+            (OPENED, "opened"),
+            (OPENED + timedelta(minutes=2), "opened"),
+            (OPENED + timedelta(minutes=2, seconds=1), None),
+        ],
+    )
+    def test_a_run_belongs_to_the_opening_for_two_minutes(
+        self, started, action
+    ):
         source = ApiSource()
-        source.pull_request["created_at"] = LATER
-        source.run["created_at"] = "2026-12-30T16:00:00Z"
+        source.run["created_at"] = _text(started)
 
-        assert source.read().action is None
+        assert source.read().action == action
+
+    def test_a_base_that_changed_after_the_choice_is_refused(self):
+        source = ApiSource()
+        [listed] = source.run["pull_requests"]
+        assert listed["base"]["ref"] == "main"
+        source.pull_request["base"]["ref"] = "a-branch"
+
+        assert source.admission() == Refused(Reason.ANOTHER_BASE)
+
+    @pytest.mark.parametrize(
+        "listed",
+        [
+            None,
+            [],
+            [{}],
+            [{"number": "395"}],
+            [{"number": 396}],
+            [{"number": 395}, {"number": 396}],
+            [{"number": 395}, {"number": 395}],
+        ],
+    )
+    def test_a_run_of_another_or_of_two_pull_requests_is_refused(self, listed):
+        source = ApiSource()
+        source.run["pull_requests"] = listed
+
+        assert source.admission() == Refused(Reason.UNREADABLE)
+
+    def test_a_pull_request_without_a_number_is_refused(self):
+        source = ApiSource()
+        source.pull_request["number"] = None
+        source.run["pull_requests"] = [{"number": None}]
+
+        assert source.admission() == Refused(Reason.UNREADABLE)
 
     def test_answers_about_two_branches_are_refused(self):
         source = ApiSource()

@@ -7,6 +7,7 @@ _COMMIT = "0" * 40
 def allowed_job() -> dict[str, object]:
     """Make up a job that the start check must let through."""
     person = min(allowed.PEOPLE)
+    repository, branch = allowed.BASE
     job = allowed.LONGEST_FIRST[0].id
     return {
         "chosen": {"run": _RUN, "job": job, "commit": _COMMIT},
@@ -19,6 +20,7 @@ def allowed_job() -> dict[str, object]:
                     "sha": _COMMIT,
                     "repo": {"full_name": allowed.REPOSITORY},
                 },
+                "base": {"ref": branch, "repo": {"full_name": repository}},
             },
         },
         "environment": {

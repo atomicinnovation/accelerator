@@ -168,12 +168,15 @@ jobs:
     if: >-
       github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == 'main'
       && github.run_attempt == 1
       && needs.choose-mac.outputs.unit == 'mac'
     runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
     continue-on-error: true
     timeout-minutes: 60
-    cache-mode: read
+    # A pull request's own earlier runs can fill any cache that it could read.
+    cache-mode: none
     permissions:
       contents: read
 
@@ -192,9 +195,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
-          cache: true
-          cache_save: false
-          cache_key_prefix: mise-test-unit-macos-latest-v1
+          cache: false
           experimental: true
 
       - name: Withdraw mise's copy of the job token

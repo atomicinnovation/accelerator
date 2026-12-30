@@ -102,6 +102,10 @@ def _fork(choosing):
     choosing.event["pull_request"]["head"]["repo"]["full_name"] = "a/fork"
 
 
+def _stacked(choosing):
+    choosing.event["pull_request"]["base"]["ref"] = "another-branch"
+
+
 def _bot(choosing):
     choosing.event["pull_request"]["user"]["id"] = DEPENDABOT
 
@@ -115,7 +119,8 @@ def _second_attempt(choosing):
 
 
 @pytest.mark.parametrize(
-    "change", [_push, _fork, _bot, _another_author, _second_attempt]
+    "change",
+    [_push, _fork, _stacked, _bot, _another_author, _second_attempt],
 )
 def test_a_job_that_the_rules_refuse_goes_to_github(choosing, change):
     change(choosing)
@@ -163,14 +168,16 @@ def test_a_job_that_holds_no_place_leaves_it_free(choosing, job):
     assert choosing.choose() == MAC
 
 
-def test_the_running_and_the_waiting_runs_are_read(choosing):
+def test_the_running_and_the_waiting_runs_are_read_once(choosing):
     choosing.github.jobs = {7: []}
     choosing.choose()
 
-    asked = " ".join(choosing.github.asked)
-    assert "status=in_progress" in asked
-    assert "status=queued" in asked
-    assert len([path for path in choosing.github.asked if "/7/" in path]) == 1
+    runs = "repos/atomicinnovation/accelerator/actions/runs"
+    assert choosing.github.asked == [
+        f"{runs}?event=pull_request&status=in_progress&per_page=100",
+        f"{runs}?event=pull_request&status=queued&per_page=100",
+        f"{runs}/7/jobs?per_page=100",
+    ]
 
 
 def test_an_error_of_github_gives_githubs_machines(choosing):

@@ -6,14 +6,27 @@ from pathlib import Path
 
 import yaml
 
-from tasks.ci_experiment.cache_actions import CACHE_ACTIONS, is_cache_step
 from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
-from tasks.ci_experiment.workflow import Step
+from tasks.ci_experiment.workflow import CHECKOUT_ACTION, MISE_ACTION, Step
 from tasks.mac_vm import allowed
 from tests.unit.tasks.workflow_model import steps_of, workflow_paths
 
-GITHUBS_LABELS = ("ubuntu-", "macos-")
+GITHUBS_LABELS = re.compile(
+    r"(ubuntu|macos)-(latest|\d+(\.\d+)?)(-(arm|intel|large|xlarge))?"
+)
 LONGEST_MINUTES = 60
+CHOOSING_JOB = "choose-mac"
+KEYS_OF_THE_MAC_VM_JOB = {
+    "name",
+    "needs",
+    "if",
+    "runs-on",
+    "continue-on-error",
+    "timeout-minutes",
+    "cache-mode",
+    "permissions",
+    "steps",
+}
 _MATRIX_OS = re.compile(r"\$\{\{ matrix\.os \}\}")
 _MATRIX_OS_SUBSTITUTED = re.compile(
     r"\$\{\{ matrix\.os == '(?P<os>[^']+)' && '(?P<instead>[^']+)'"
@@ -39,6 +52,9 @@ def condition_of(job: allowed.MacVmJob) -> str:
         "github.event_name == 'pull_request'"
         " && github.event.pull_request.head.repo.full_name"
         " == github.repository"
+        " && github.event.pull_request.base.repo.full_name"
+        " == github.repository"
+        " && github.event.pull_request.base.ref == 'main'"
         " && github.run_attempt == 1"
         f" && needs.choose-mac.outputs.{job.name} == 'mac'"
     )
@@ -76,9 +92,7 @@ def labels_within_reach(job: Mapping) -> list[object]:
 
 def _is_one_of_githubs(label: object) -> bool:
     return (
-        isinstance(label, str)
-        and label.startswith(GITHUBS_LABELS)
-        and "${{" not in label
+        isinstance(label, str) and GITHUBS_LABELS.fullmatch(label) is not None
     )
 
 
@@ -86,13 +100,20 @@ def _names_a_secret(value: object) -> bool:
     return bool(_SECRET_OTHER_THAN_THE_JOB_TOKEN.search(json.dumps(value)))
 
 
-def _caching_step_that_may_save(job: Mapping) -> Iterator[str]:
+def _uses_no_cache(step: Step) -> bool:
+    if step.action == CHECKOUT_ACTION:
+        return True
+    return (
+        step.action == MISE_ACTION
+        and step.inputs.get("cache") is False
+        and "wings_enabled" not in step.inputs
+    )
+
+
+def _steps_that_may_use_a_cache(job: Mapping) -> Iterator[str]:
     for definition in steps_of(job):
         step = Step(definition)
-        if not is_cache_step(step):
-            continue
-        known = CACHE_ACTIONS.get(step.action or "")
-        if known is None or known.saves_in(step):
+        if "uses" in definition and not _uses_no_cache(step):
             yield step.name
 
 
@@ -101,24 +122,24 @@ def _wrong_places(listed: allowed.MacVmJob, job: Mapping) -> Iterator[str]:
         yield "does not ask for the one label of its run and job"
     if " ".join(str(job.get("if")).split()) != condition_of(listed):
         yield "can run on another event, branch, attempt or choice"
-    if "strategy" in job:
-        yield "has a matrix"
+    if job.get("needs") != CHOOSING_JOB:
+        yield "waits for another job than the one that chooses"
+    if unknown := job.keys() - KEYS_OF_THE_MAC_VM_JOB:
+        yield f"has {', '.join(sorted(unknown))}"
     limit = job.get("timeout-minutes")
     if type(limit) is not int or not 0 < limit <= LONGEST_MINUTES:
         yield "has no time limit of at most 60 minutes"
 
 
 def _wrong_rights(workflow: Mapping, job: Mapping) -> Iterator[str]:
-    if "environment" in job:
-        yield "has an environment"
     if _names_a_secret(job) or _names_a_secret(workflow.get("env")):
         yield "holds a secret other than the job token"
     if job.get("permissions") != {"contents": "read"}:
         yield "has a right other than contents: read"
-    if job.get("cache-mode") != "read":
-        yield "does not declare cache-mode: read"
-    for step in _caching_step_that_may_save(job):
-        yield f"may save a cache in {step!r}"
+    if job.get("cache-mode") != "none":
+        yield "does not declare cache-mode: none"
+    for step in _steps_that_may_use_a_cache(job):
+        yield f"may use a cache in {step!r}"
     if any("artifact" in step.get("uses", "") for step in steps_of(job)):
         yield "hands off an artifact"
 

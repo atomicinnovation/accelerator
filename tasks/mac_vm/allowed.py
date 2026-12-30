@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 REPOSITORY = "atomicinnovation/accelerator"
+BASE = (REPOSITORY, "main")
 WORKFLOW = ".github/workflows/main.yml"
 ACTIONS = frozenset({"opened", "synchronize"})
 # GitHub's account numbers, because an account's name can change hands.

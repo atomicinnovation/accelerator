@@ -24,5 +24,30 @@
     "id": 1182028661,
     "full_name": "atomicinnovation/accelerator",
     "fork": false
-  }
+  },
+  "pull_requests": [
+    {
+      "id": 6148000395,
+      "number": 395,
+      "url": "https://api.github.com/repos/atomicinnovation/accelerator/pulls/395",
+      "head": {
+        "ref": "pp-1133-macos-tests-on-main",
+        "sha": "e5591026dc19b5f7df9a606ee75d0a18beee083a",
+        "repo": {
+          "id": 1182028661,
+          "name": "accelerator",
+          "url": "https://api.github.com/repos/atomicinnovation/accelerator"
+        }
+      },
+      "base": {
+        "ref": "main",
+        "sha": "51a301ba21ea71e911c7c4b5f09e3559b9ef3f31",
+        "repo": {
+          "id": 1182028661,
+          "name": "accelerator",
+          "url": "https://api.github.com/repos/atomicinnovation/accelerator"
+        }
+      }
+    }
+  ]
 }

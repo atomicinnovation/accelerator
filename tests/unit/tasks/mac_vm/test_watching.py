@@ -6,6 +6,7 @@ from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
 from tasks.mac_vm.github import GitHubError
 from tasks.mac_vm.watching import Verdict, main, verdict_on
 from tests.unit.tasks.mac_vm.recorded import (
+    RUN,
     mac_vm_job,
     recorded,
     runner_environment,
@@ -142,6 +143,16 @@ def test_it_asks_once_a_minute_until_there_is_a_verdict(watch):
     assert watch.run() == 0
     assert watch.said == "verdict=passed\n"
     assert watch.now - NOW == timedelta(minutes=3)
+
+
+def test_it_asks_for_the_jobs_of_its_own_run_and_first_attempt(watch):
+    watch.answers = [_done("success", "success")]
+    watch.run()
+
+    assert watch.asked == [
+        f"repos/atomicinnovation/accelerator/actions/runs/{RUN}/attempts/1"
+        "/jobs?per_page=100"
+    ]
 
 
 def test_a_failed_job_fails_the_watch_too(watch):

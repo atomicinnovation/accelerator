@@ -2,9 +2,9 @@ from . import allowed
 from .answers import found_at, number, text
 from .rules import Admitted, Reason, Refused
 
-KINDS_OF_PUSH = frozenset({"push", "force_push"})
+KINDS_OF_MOVE = frozenset({"push", "force_push", "pr_merge"})
 _CREATION = "branch_creation"
-_KNOWN_KINDS = KINDS_OF_PUSH | {_CREATION, "pr_merge"}
+_KNOWN_KINDS = KINDS_OF_MOVE | {_CREATION}
 
 
 def _since_its_creation(changes: object, head: str | None) -> list[object]:
