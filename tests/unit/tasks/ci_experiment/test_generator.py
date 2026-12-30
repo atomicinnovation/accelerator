@@ -941,6 +941,15 @@ def test_a_job_that_runs_in_a_mac_vm_is_refused_and_not_offered(runs_on):
     assert "check-cli" not in supported_job_ids(arm)
 
 
+def test_a_job_that_hands_outputs_to_others_is_refused_and_not_offered():
+    arm = _main()
+    arm.document["jobs"]["check-cli"]["outputs"] = {"unit": "github"}
+
+    with pytest.raises(UnsupportedJobError, match="check-cli hands off output"):
+        _generated("check-cli", arm=arm)
+    assert "check-cli" not in supported_job_ids(arm)
+
+
 def test_a_job_whose_matrix_holds_a_mac_vm_is_refused():
     arm = _main()
     matrix = arm.document["jobs"]["test-unit"]["strategy"]["matrix"]

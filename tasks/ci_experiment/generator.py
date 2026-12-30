@@ -296,6 +296,8 @@ def _why_it_cannot_repeat_alone(job: Job) -> str | None:
         return f"needs {', '.join(job.needs)}"
     if any(ARTIFACT in (step.action or "") for step in job.steps):
         return f"hands off {ARTIFACT}s"
+    if job.definition.get("outputs"):
+        return "hands off outputs"
     if set(_matrix_of(job)) - {OS_AXIS, MATRIX_EXCLUSIONS}:
         return "varies its matrix over more than the os"
     return None
