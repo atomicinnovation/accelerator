@@ -1934,12 +1934,28 @@ layout:
   holds among the target's root file and the files of the test path's
   modules beside it. Of several root files the tree holds, the one most
   particular to the target is its own: `src/bin/<name>/main.rs`, then
-  `src/bin/<name>.rs`, then `src/main.rs`. A `path` set on a `[[bin]]` or
-  `[[test]]`, and a `#[path]` module, are not followed.
+  `src/bin/<name>.rs`, then `src/main.rs`, and for an integration test
+  `tests/<name>/main.rs`, then `tests/<name>.rs`. When the tree holds none
+  of them, the modules beside all of them are searched.
 - The libtest layout, used by the visualiser's `cargo test` lanes, takes
   the target's root file from `<root file> <test path>`, under
   `cli/visualiser/server/`, and searches its modules in the first parent
   of the recorded commit as the nextest layout does, reading no manifest.
+
+The file a nextest or libtest search finds must also hold the test
+function's name, as a whole word, or the test's file cannot be located.
+This refuses a commit made after the test's file was deleted, for which the
+search finds only an ancestor module's file. The search has three limits:
+
+- A `path` set on a `[[bin]]` or `[[test]]`, and a `#[path]` module, are
+  not followed. A test reached only that way is looked for in Cargo's
+  default layout, so its record is normally rejected.
+- An inline module can share its name with another target's file, since
+  targets share `src/` and `tests/`. That file is then searched instead of
+  the one with the inline module, so the test's correct record is rejected.
+- The name is matched as text, not read as Rust. A file that holds the same
+  word for another reason, such as a second test of that name, can still be
+  taken for the test's file.
 
 Every other lane has no known layout, and a record in one, or in a lane the
 table does not name, is rejected by "changes the test file" with a reason
@@ -1947,10 +1963,12 @@ saying the lane has an unknown test layout. A record whose identity does not
 fit its lane's layout, such as a pytest identity with no `::`, a Playwright
 one with no title, a nextest one naming no crate of the workspace or a
 libtest one naming no Rust source file, is rejected by the same rule with a
-reason saying why it does not fit. A nextest or libtest record is also
-rejected by it when the test's file cannot be located, because the tree
-holds none of the files the test could be in or, for a nextest one, the
-tree's workspace cannot be read. Each lane's layout is decided in
+reason saying why it does not fit. A nextest record of a commit later than
+the one that renamed or removed its crate is rejected this way too. A
+nextest or libtest record is also rejected by the rule when the test's file
+cannot be located, because the tree holds none of the files the test could
+be in, the file found does not hold the test's name or, for a nextest one,
+the tree's workspace cannot be read. Each lane's layout is decided in
 `tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal
