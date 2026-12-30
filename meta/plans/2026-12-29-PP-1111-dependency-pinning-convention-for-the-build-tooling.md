@@ -899,3 +899,44 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none known.
 - **Enforced at**: `tests/integration/tasks/test_uv_lock_drift.py` — `r'"\g<requirement>,!=0.0.1"', manifest.read_text()`
 - **Pinned by**: `tests/integration/tasks/test_uv_lock_drift.py::test_relocking_a_drifted_project_passes`
+
+### D10: Keep updates apart with one open update, not a stricter ruleset
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - allow several open updates and require branches to be up to date with
+    `main`
+  - group several packages into one pull request
+- **Why**: two updates that each pass CI against the same `main` can merge
+  into a combination nobody tested. One open update rules that out between
+  version updates, without a change to the repository's settings.
+- **Cost**: catching up is slow, and an update nobody merges blocks the rest.
+  A security update or a person's change can still overlap one.
+- **Enforced at**: `.github/dependabot.yml` — `open-pull-requests-limit: 1`
+- **Pinned by**:
+  - `tests/unit/tasks/test_dependabot_config.py::test_no_two_version_updates_are_open_against_the_same_main`
+  - `tests/unit/tasks/test_dependabot_config.py::test_each_pull_request_updates_one_package`
+
+### D11: Propose a release only once it is seven days old
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: Dependabot's own default of three days
+- **Why**: a malicious or broken release is often found and withdrawn within
+  days, and build packages run in the jobs that hold the signing key.
+- **Cost**: ordinary fixes arrive a week late. Security updates do not wait.
+- **Enforced at**: `.github/dependabot.yml` — `default-days: 7`
+- **Pinned by**: `tests/unit/tasks/test_dependabot_config.py::test_a_release_is_a_week_old_before_it_is_proposed`
+
+### D12: Let an ignore entry name only versions of one package
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any entry Dependabot accepts, including a
+  wildcard name or a whole kind of update
+- **Why**: an entry is there to keep one bad release out. A broader one would
+  stop updates, security updates among them, without anyone noticing.
+- **Cost**: holding a package below its next major needs a change to the test.
+- **Enforced at**: `tests/unit/tasks/test_dependabot_config.py` — `ignored.keys() == {"dependency-name", "versions"}`
+- **Pinned by**: `tests/unit/tasks/test_dependabot_config.py::test_a_broader_ignore_is_refused`
