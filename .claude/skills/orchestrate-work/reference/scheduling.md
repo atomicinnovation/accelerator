@@ -18,6 +18,7 @@ A scope is any combination of:
   list` with the filter flags `/list-work-items` documents;
 - a free description: propose the items to create (title, kind, one-line
   summary, dependencies), and add those the user agrees to ("Adding an item").
+  `/create-work-item` creates each one, as its step `W1` in a subagent.
 
 Then:
 
@@ -124,8 +125,8 @@ agree to. A proposal they decline is not added. For each item agreed:
    title, kind, purpose and dependencies. After an interruption it is the only
    trace of what the user agreed.
 2. Choose its record key, its place in the dependency graph and its step plan.
-   An item to create starts at `W1`. A split-off item starts at `W1.1` when it
-   has a draft ID.
+   An item to create starts at `W1`: a subagent runs `/create-work-item`, never
+   you. A split-off item starts at `W1.1` when it has a draft ID.
 3. Record it with `run_state.py set <run dir> items/<key> '<json>'`, with
    `"added": true`, and with `work_item` when it already has an ID. If another
    record holds the same ID, put the clash to the user first. Check again when a
