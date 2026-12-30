@@ -501,12 +501,20 @@ def test_a_deferred_item_does_not_release_its_dependants(run_state):
     "fields",
     [
         {"status": "blocked"},
+        {"status": "failed"},
         {"step": None},
         {"depends_on": ["a"]},
         {"stacked_on": "a"},
         {"step": "L7", "level": 2, "depends_on": [], "stacked_on": "a"},
     ],
-    ids=["no-wait", "no-step", "dependent", "stacked", "half-replanned"],
+    ids=[
+        "no-wait",
+        "failed",
+        "no-step",
+        "dependent",
+        "stacked",
+        "half-replanned",
+    ],
 )
 def test_an_item_that_nothing_moves_is_reported(run_state, fields):
     items = {"a": item(status="deferred", pr=12), "b": item(**fields)}
@@ -612,6 +620,19 @@ def test_an_added_item_is_dispatched_once_its_dependencies_settle(run_state):
     assert tick(run_state, {"a": item(status="done"), "b": added}) == [
         "dispatch b W5"
     ]
+
+
+@pytest.mark.parametrize("status", ["running", "deferred"])
+@pytest.mark.parametrize("step", ["W13", "W14"])
+def test_a_landed_item_goes_on_whatever_became_of_its_dependency(
+    run_state, step, status
+):
+    items = {
+        "a": item(status=status, step="W9.1"),
+        "b": item(status="landed", step=step, depends_on=["a"]),
+    }
+
+    assert tick(run_state, items) == [f"dispatch b {step}"]
 
 
 def test_an_item_is_recorded_as_added_and_then_deferred(run_dir, run_state):

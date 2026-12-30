@@ -53,7 +53,8 @@ hand and never assembled by reading step reports, logs or diffs.
 - The first line is the run's flow state: **moving**, **slow** with what is in
   trouble (`stuck` names an item that nothing in the run moves), **halted** with
   what holds it, or **finished**, which means that every item is settled or
-  deferred, and nothing is on hold or waits for the user's decision.
+  deferred, no step is left, and nothing is on hold or waits for the user's
+  decision.
 - `run needs you:` names a decision about the run itself.
 - Then one line per open item: its step, status, pull request and checks,
   why it is on hold, what it needs from the user and what blocks it, followed

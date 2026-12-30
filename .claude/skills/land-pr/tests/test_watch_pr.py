@@ -708,9 +708,8 @@ def test_a_merge_already_requested_is_watched_to_its_end(
             record(open_decision="Defer it?")
             return super().merge(pr, method, head)
 
-    github = UserWhoDecidesTooLate(
-        [view([check("build")]), view(state="MERGED")]
-    )
+    ready = view([check("build")])
+    github = UserWhoDecidesTooLate([ready, ready, view(state="MERGED")])
 
     status, _ = watch(github, *watch_of_an_item(record()))
 

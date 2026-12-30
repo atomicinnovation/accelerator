@@ -153,13 +153,14 @@ One tick:
      hand-over threshold;
    - `tick <n>` — the tick count.
 2. For each `dispatch`, dispatch it (section 4). For each `approval` or
-   `watch`, land the item (section 5).
+   `watch`, land the item (section 5). Pass over an `approval` or `stuck` line
+   while an agent prepares its question or diagnoses its failure.
 3. Release `due` waits as `scheduling.md` ("Releasing a wait") says. For
    `check` waits, dispatch one subagent for all of them (`briefs.md`,
    "Checking trigger conditions"), at most once per reporting interval, and
    release those that hold the same way.
-4. On `journal-rollover`, merge the journal PR and open the next, as
-   `journal-pr.md` says.
+4. On `journal-rollover`, merge the journal PR and open the next
+   (`journal-pr.md`), unless its watch runs or its wait stands already.
 5. Report if the cadence says so (section 6).
 6. On `hand-over-due`, or at another quiet moment that calls for one, hand
    over (section 8).
@@ -218,22 +219,20 @@ For an item's next step:
 - Dispatch in the background so several items run at once.
 - **Level 4 stress tests and plan design** (`W3`, `W6`, `W7` for an item at
   level 4) start a live session by default instead of a dispatch: follow
-  "Level 4: the user takes part" in `involvement-levels.md`. Mark the item
-  `paused` with the reason `live session` (`items/<key>/paused_for`), and
-  when it ends read only its result file. Fall back to a dispatch with
-  pass-back through the questions file when the user is away or prefers
-  it.
+  "Level 4: the user takes part" in `involvement-levels.md`, which also gives
+  the fallback for a user who is away.
 
-When a result block arrives and the item is still `running`, the step did not
-finish its record: set `status` to the outcome or, for `done`, dispatch a resume
-agent. Then:
+When the agent in `items/<key>/agent` returns from a step and the item is still
+`running`, the step did not finish its record: set `status` to the outcome or,
+for `done`, dispatch a resume agent. Do neither for a draft refused at `L1`, or
+for a step that a deferral overtakes. For each result block:
 
 | outcome | what you do |
 |---|---|
 | `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file, and then set the item `running`. Only then resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue.", or, if it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. If the wait cannot end within the run, ask them: wait or defer ("Long external waits"). |
-| `failed` | Dispatch diagnosis (`briefs.md`), or `repair` for `update` or `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
+| `failed` | Dispatch diagnosis (`briefs.md`), and when it returns a resume agent with its file; for `update` or `repair`, dispatch `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
 
 At level 5 every `done` but `W14`'s is a checkpoint. At level 3 and above,
 the plan review (`W8`) and the step before the watch are checkpoints.
@@ -274,7 +273,7 @@ the watch options for the item in `items/<key>/watch`. Then:
    | 4 | closed | Set `open_decision` and the status `blocked` in one `set`, unset `approved`, and ask the user. |
    | 5 | timed out | Report the item as slow and start the watch again. |
    | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
-   | 8 | the record withholds the merge | If the item is still `running`, set it `ready`. Tick. |
+   | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a
@@ -300,8 +299,7 @@ journal entries to the journal PR (`journal-pr.md`).
 
 ## 7. Rules for the whole run
 
-Put these in every brief's authority block or attribution line; obey them
-yourself.
+Put these in every brief; obey them yourself.
 
 - Create, change, refine, split, sync or close a work item only through the
   accelerator work-item skills. Never edit a work item's file by hand, except
@@ -326,12 +324,10 @@ yourself.
 
 ## 8. Recovery and hand-over
 
-Follow `{skill dir}/reference/recovery-and-hand-over.md`: automatic
-resumption after a compaction, resume agents for interrupted steps, the
-handling of refused merges and rule slips, and deliberate hand-overs to a
-fresh session at quiet moments only: before a long idle wait, when a lane
-finishes, or when a tick prints `hand-over-due`. The hand-over template is
-`{skill dir}/templates/hand-over.md`.
+Follow `{skill dir}/reference/recovery-and-hand-over.md` after a compaction or a
+restart, when a subagent stops, on a refused merge or a rule slip, and to hand
+over to a fresh session. Hand over at quiet moments only: before a long idle
+wait, when a lane finishes, or when a tick prints `hand-over-due`.
 
 ## Finishing the run
 

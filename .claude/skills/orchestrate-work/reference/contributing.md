@@ -41,7 +41,9 @@
      when nothing is left to do.
 
   The first, second, third and fifth are tested there. The fourth depends on
-  what the user did, which no record shows: the documents state it.
+  what the user did, which no record shows: the documents state it. The file
+  leaves out `split_off` and `proposals`, which have tests of their own, and
+  items that depend on each other in a circle, which the agreed graph rules out.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang

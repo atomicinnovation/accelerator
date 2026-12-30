@@ -553,6 +553,34 @@ def test_an_item_whose_dependency_was_deferred_is_stuck(render, tmp_path):
     )
 
 
+def test_an_item_that_waits_for_a_halted_one_does_not_move(render, tmp_path):
+    items = {
+        "0042": item("paused", "W9.1", needs_user="Go on?"),
+        "0043": item("ready", "W5", depends_on=["0042"]),
+    }
+
+    assert summary(render, tmp_path, items)[0] == (
+        "run-1: halted (1 needs you: 0042)"
+    )
+
+
+def test_a_landed_item_with_a_step_left_keeps_the_run_moving(render, tmp_path):
+    record = item("landed", "W13")
+
+    assert summary(render, tmp_path, {"0042": record})[0] == "run-1: moving"
+
+
+def test_items_that_wait_for_each_other_do_not_move(render, tmp_path):
+    items = {
+        "0042": item("ready", "W5", depends_on=["0043"]),
+        "0043": item("ready", "W5", depends_on=["0042"]),
+    }
+
+    assert summary(render, tmp_path, items)[0] == (
+        "run-1: halted (no item can start)"
+    )
+
+
 def test_a_pull_request_kept_from_its_watch_does_not_move(render, tmp_path):
     record = item("ready", "L7", open_decision="Defer it?")
 

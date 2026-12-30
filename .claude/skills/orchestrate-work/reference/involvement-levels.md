@@ -49,7 +49,7 @@ change both when the user changes the level. A watch that already runs reads the
 same fields before it merges. So when the user raises the level or asks for PR
 review, write that at once: the watch ends, and the next tick asks for the
 approval. When the user withdraws an approval, or asks you not to merge one pull
-request yet, unset `approved` and set the item's `open_decision`.
+request yet, set the item's `open_decision` first, and then unset `approved`.
 
 ## Question classes
 

@@ -111,7 +111,7 @@ def test_the_scheduling_rules_list_the_steps_dispatch_calls_preparation(
 
     assert (
         set(re.findall(r"`([^`]+)`", listed.group(1)))
-        == script("run_state").PREPARATION_STEPS
+        == script("item_status").PREPARATION_STEPS
     )
 
 
@@ -342,9 +342,11 @@ def test_a_landing_stage_records_the_outcome_that_stops_it(outcome):
 
 
 def test_the_coordinator_corrects_an_item_its_step_left_running():
-    assert "the item is still `running`" in passage(
-        COORDINATOR, "When a result block arrives", r"\n\|"
+    rule = passage(
+        COORDINATOR, "When the agent in `items/<key>/agent` returns", r"\n\|"
     )
+
+    assert "the item is still `running`" in rule
 
 
 def test_the_request_to_merge_is_held_by_its_wait_alone():
@@ -509,7 +511,7 @@ def test_only_a_question_about_the_deferral_holds_it_up():
 def test_a_withheld_merge_frees_the_place_of_its_watch():
     row = passage(COORDINATOR, "| 8 |", r"\n")
 
-    assert "set it `ready`" in row
+    assert "still `running` at `l7`, set it `ready`" in row
 
 
 def test_a_take_back_is_on_the_record_until_the_item_has_its_status_back():

@@ -329,7 +329,8 @@ touches.
   - **slow** — work is in hand, but items need the user, are stuck, blocked,
     failed or on hold, or have failing checks;
   - **halted** — nothing can move until someone acts;
-  - **finished** — every item is settled or deferred, and no obligation is open.
+  - **finished** — every item is settled or deferred, no `W13` or `W14` is due,
+    and no obligation is open.
 - **Stuck** — an item that no step, wait, question or hold can move. The tick
   prints `stuck <key>` for it, and the report names it. See "An item that
   nothing moves" in `scheduling.md`.

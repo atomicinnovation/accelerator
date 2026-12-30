@@ -52,17 +52,16 @@ from itertools import batched
 from pathlib import Path
 
 from item_status import (
-    POST_LANDING_STEPS,
-    PREPARATION_STEPS,
     STEPS_NO_WAIT_STOPS,
     WATCH_STEP,
     awaits_approval,
-    depends_on_a_deferred_item,
+    has_a_post_landing_step,
     has_a_standing_wait,
     has_merged,
     in_agreed_order,
     is_closed_for_this_run,
     is_deferred,
+    is_released,
     is_settled,
     is_stuck,
     item_named,
@@ -374,7 +373,7 @@ def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
         bool(item.get("next"))
         and _may_advance(item)
         and not waits_for_a_decision_before_its_watch(item)
-        and _released(item, items)
+        and is_released(item, items)
     )
 
 
@@ -401,12 +400,8 @@ def _may_advance(item: dict[str, object]) -> bool:
     if item.get("on_hold"):
         return False
     if is_closed_for_this_run(item):
-        return _has_a_post_landing_step(item)
+        return has_a_post_landing_step(item)
     return item["status"] == "ready"
-
-
-def _has_a_post_landing_step(item: dict[str, object]) -> bool:
-    return item["status"] == "landed" and item["next"] in POST_LANDING_STEPS
 
 
 def _waits_on_a_deferred_item(
@@ -414,27 +409,6 @@ def _waits_on_a_deferred_item(
 ) -> bool:
     item = item_named(wait.get("item"), items)
     return item is not None and is_deferred(item)
-
-
-def _released(item: dict[str, object], items: dict[str, object]) -> bool:
-    if item["next"] in PREPARATION_STEPS:
-        return True
-    if depends_on_a_deferred_item(item, items):
-        return False
-    base = item_named(item.get("stacked_on"), items)
-    if base is not None and not _base_allows(item["next"], base):
-        return False
-    dependencies = (
-        item_named(name, items) for name in item.get("depends_on", [])
-    )
-    return all(
-        dependency is None or dependency is base or is_settled(dependency)
-        for dependency in dependencies
-    )
-
-
-def _base_allows(step: str, base: dict[str, object]) -> bool:
-    return has_merged(base) or (bool(base.get("pr")) and step != WATCH_STEP)
 
 
 def _is_setting(path: str) -> bool:

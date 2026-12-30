@@ -76,9 +76,9 @@ before the first tick:
    One exception to `resume` and `ask`: an item held for its deferral, at a `W2`
    whose split the user has not agreed to, is set `ready` instead.
 
-Restart the watch of the journal PR too, if one was merging. Check the journal
-workspace through the session's VCS: entries committed but not on the journal PR
-are published at the next report.
+Restart the watch of the journal PR too, if one was merging and no longer runs.
+Check the journal workspace through the session's VCS: entries committed but not
+on the journal PR are published at the next report.
 
 ## Open obligations
 
@@ -105,10 +105,11 @@ own: name both to the user when the run closes.
 ## When a subagent stops
 
 A subagent that ends without a result block (network, limits, crash) has left
-its step in an unknown state. When the item is still `running`, append an event
-with the reason and dispatch a resume agent. Never assume the step finished.
-When its status has changed, the step had written its result: go by the record,
-as for a result block, and never set the item `running` again.
+its step in an unknown state. When the item is still `running` and
+`items/<key>/agent` names that subagent, append an event with the reason and
+dispatch a resume agent. Never assume the step finished. When its status has
+changed, the step had written its result: go by the record, as for a result
+block, and never set the item `running` again.
 
 ## Refused merges and rule slips
 

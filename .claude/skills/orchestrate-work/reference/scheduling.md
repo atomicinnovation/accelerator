@@ -116,11 +116,10 @@ The full pipeline is in `advance-work-item`. For each item decide:
   (`accelerator config work integration --fail-safe`).
 
 **Sending a draft back to `W1.1`** is needed when `L1` refuses an item because
-it still has a draft ID, and when a draft past `W1.1` is deferred. First set the
-item's `after_sync` to its `next` (`W12` after `L1`), then its `next` to `W1.1`,
-and last its status to `ready`. `W1.1` goes on at `after_sync`. If `next` is
-already `W1.1`, an earlier attempt was interrupted: leave `after_sync` as it is.
-The user has nothing to decide.
+it still has a draft ID, and when a draft past `W1.1` is deferred. In one `set`,
+set the item's `after_sync` to its `next` (`W12` after `L1`), its `next` to
+`W1.1`, and its status to `ready`. `W1.1` goes on at `after_sync`. If `next` is
+already `W1.1`, leave `after_sync` as it is. The user has nothing to decide.
 
 ## Adding an item
 
@@ -228,7 +227,8 @@ user has answered an open decision about it continues the same way.
 ## An item that nothing moves
 
 The tick prints `stuck <key>` for an item that no step, wait, question or hold
-can move. Find which of these it is, and act:
+can move. Unless an agent already diagnoses its failure or prepares its
+question, find which of these it is, and act:
 
 - **It is `blocked` and has no wait.** Add its wait again if what it waited for
   still holds it. Otherwise let it continue.
@@ -237,6 +237,7 @@ can move. Find which of these it is, and act:
   too. To re-plan it, set its `on_hold` to `unstacking` when its branch holds
   commits of the deferred item, set its `depends_on`, and then unstack it
   ("Deferring an item").
+- **It is `failed`.** Go on as SKILL.md, section 4, says for that outcome.
 - **It has no next step.** Take the step from its `steps` and its step reports.
 
 ## Deferring an item
@@ -275,7 +276,8 @@ it answers that step's question, and the step gets no new agent.
    for the deferral.
 4. Bring what still runs to an end:
    - If the watch of a held item's own pull request still runs, it ends by
-     itself. Wait for its last line, and act on it (SKILL.md, section 5).
+     itself. Wait for its last line. If that is `merged`, see the last point
+     here. For any other end, only set the item `ready`.
    - Let a running step of a held item return. A live session counts as one: ask
      the user to end it, and if they stopped it halfway, let the item continue:
      the hold still stops it. For an item to defer, do not act on the result of
@@ -308,10 +310,10 @@ this deferral:
 
 - an agent is at work on it, or a live session on it is open;
 - a question about the deferral is open on it: an `open_decision` about the
-  deferral, the unstacking or the landing of the file, or the status
-  `needs-user` at a step the deferral needs. A question from any other step does
-  not count, and neither does a go-ahead, whether the item is to be deferred or
-  unstacked;
+  deferral, the unstacking, the take-back or the landing of the file, or the
+  status `needs-user` at a step the deferral needs. A question from any other
+  step does not count, and neither does a go-ahead, whether the item is to be
+  deferred or unstacked;
 - the watch of its `deferral_pr` runs;
 - a wait stands for the tracker, or for the merge of its `deferral_pr`.
 
@@ -367,7 +369,8 @@ commits. Take them one at a time, from the lowest up:
 4. Unset `on_hold`, unless its reason is `take-back`.
 5. Act on what waited for the end of the hold: an answer or a go-ahead that the
    user gave meanwhile, or the diagnosis of a `failed` step. The branch is new,
-   so an approval given before it does not count: ask for it again.
+   so an approval given before it does not count: ask for it again. Give an
+   answer to a new resume agent, since `agent` names the one that unstacked.
 
 **An item whose change has merged is never deferred.** If its `W13` or `W14`
 fails, is blocked or needs the user, and the user leaves it there, set its
@@ -396,8 +399,9 @@ the deferral is still under way:
 6. Unset both fields in one write: `run_state.py unset <run dir>
    items/<key>/deferral_pr items/<key>/on_hold`. A later deferral then lands the
    text of that day.
-7. Put the question or the go-ahead to the user. For a go-ahead with no question
-   on file, see "Checkpoints" (`involvement-levels.md`).
+7. Put the question or the go-ahead to the user. Give an answer to a new resume
+   agent, since `agent` may name one of the deferral's. For a go-ahead with no
+   question on file, see "Checkpoints" (`involvement-levels.md`).
 
 The stacking rules see to a base that has merged since.
 

@@ -71,15 +71,16 @@ If one the step needs is missing, return `outcome: failed` with `needs-user:`
 naming it. An older brief has no work-item ID: use the record's `work_item`, or
 the record key when it has none.
 
-**Live mode.** Invoked as `/advance-work-item live <brief path>`, you run
-in a session the user talks to directly (a level-4 stress test or plan
-design). Read the brief from that file. Questions the delegation policy
-passes back go to the user in person, by the glossary's decision protocol, one
-at a time where the skill asks one at a time; there is no questions file.
-Everything else is as below. Write the result block to the brief's result
-file as well as ending with it, and clear the item's `paused_for` with
-`{run-state} unset`. If the user stops before the step ends, write the step
-report as far as it got, leave the item `paused`, and say how to resume.
+**Live mode.** Invoked as `/advance-work-item live <brief path>`, you run in a
+session the user talks to directly (a level-4 stress test or plan design). Read
+the brief from that file. Questions the delegation policy passes back go to the
+user in person, by the glossary's decision protocol, one at a time where the
+skill asks one at a time; there is no questions file. Everything else is as
+below. Write the result block to the brief's result file as well as ending with
+it. Write that file before your last act ("Record the result"), and set the
+item's `paused_for` to `null` in the same write as `next` and `status`. If the
+user stops before the step ends, write the step report as far as it got, leave
+the item `paused`, and say how to resume.
 
 ## Process
 

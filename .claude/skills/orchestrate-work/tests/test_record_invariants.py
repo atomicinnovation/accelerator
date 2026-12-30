@@ -51,6 +51,8 @@ BASES = (
     None,
     {"status": "running", "next": "W9.1"},
     {"status": "running", "next": "L7", "pr": 1},
+    {"status": "ready", "next": "W9.1"},
+    {"status": "paused", "next": "L7", "pr": 1, "needs_user": "Merge?"},
     {"status": "deferred", "next": "W5"},
     {"status": "deferred", "next": "L7", "pr": 1},
     {"status": "landed", "next": None, "pr": 1},
@@ -152,6 +154,7 @@ def after_recovery(recovery, state):
 def is_open(record):
     return (
         record["status"] not in {"landed", "done", "deferred"}
+        or (record["status"] == "landed" and record["next"] in {"W13", "W14"})
         or "on_hold" in record
         or "open_decision" in record
     )
@@ -163,7 +166,7 @@ def waits_in_the_register(state):
 
 def base_can_still_land(state):
     base = state["items"].get("base", {"status": "none"})
-    return base["status"] == "running"
+    return base["status"] in {"running", "ready", "paused"}
 
 
 def approval_is_due(state):
@@ -210,7 +213,8 @@ def test_between_restarts_no_item_stops_without_a_line(run_state, every_state):
     def holds(state):
         record = state["items"]["a"]
         if "on_hold" not in record and (
-            record["status"] not in {"ready", "blocked"}
+            record["status"] in {"running", "needs-user", "paused"}
+            or not is_open(record)
             or "open_decision" in record
             or base_can_still_land(state)
         ):
@@ -300,16 +304,69 @@ def test_a_second_recovery_changes_nothing(recovery, every_state):
     assert breaches(every_state, holds) == []
 
 
-def test_the_report_says_moving_only_when_something_moves(
+def test_an_item_whose_agent_or_watch_lives_gets_no_other(
+    recovery, every_state
+):
+    def holds(state):
+        changes, lines = recovery.recovery_of(state, ("a",))
+        changed = [path for path, _ in changes if path.startswith("items/a/")]
+        return not changed and "resume" not in {
+            line.split()[0] for line in lines_about_a(lines)
+        }
+
+    assert breaches(every_state, holds) == []
+
+
+def test_no_step_after_preparation_starts_before_its_base_allows_it(
+    run_state, every_state
+):
+    steps_that_wait = {"W5", "W9.1", "W12", "update", "repair", "L7"}
+
+    def holds(state):
+        record = state["items"]["a"]
+        base = state["items"].get("base", {"status": "landed"})
+        starts = {f"dispatch a {record['next']}", "watch a", "approval a"}
+        if record["next"] not in steps_that_wait or not (
+            starts & set(run_state.plan_tick(state, AT))
+        ):
+            return True
+        builds_on_an_open_pull_request = (
+            "stacked_on" in record
+            and "pr" in base
+            and base["status"] != "deferred"
+            and record["next"] != "L7"
+        )
+        return base["status"] == "landed" or builds_on_an_open_pull_request
+
+    assert breaches(every_state, holds) == []
+
+
+def test_the_report_is_halted_exactly_when_nothing_runs_or_can_start(
     render, run_state, every_state
 ):
     def holds(state):
-        if render.flow_state(render.Run(state, [])) != "moving":
+        flow = render.flow_state(render.Run(state, []))
+        moves = any(
+            item["status"] == "running" for item in state["items"].values()
+        ) or any(
+            line.split()[0] in {"dispatch", "watch", "approval"}
+            for line in run_state.plan_tick(state, AT)
+        )
+        return flow == "finished" or flow.startswith("halted") != moves
+
+    assert breaches(every_state, holds) == []
+
+
+def test_the_report_names_an_item_that_nothing_moves(
+    render, run_state, every_state
+):
+    def holds(state):
+        if "stuck a" not in run_state.plan_tick(state, AT):
             return True
-        return (
-            state["items"]["a"]["status"] == "running"
-            or bool(lines_about_a(run_state.plan_tick(state, AT)))
-            or base_can_still_land(state)
+        flow = render.flow_state(render.Run(state, []))
+        return any(
+            f"{trouble}: a" in flow
+            for trouble in ("1 stuck", "1 blocked", "1 failed")
         )
 
     assert breaches(every_state, holds) == []
@@ -319,12 +376,17 @@ def test_a_run_reported_as_finished_has_nothing_left_to_do(
     render, recovery, run_state, every_state
 ):
     def holds(state):
-        if render.flow_state(render.Run(state, [])) != "finished":
+        record = state["items"]["a"]
+        half_written = record["status"] == "landed" and record["next"] not in {
+            None,
+            "W13",
+            "W14",
+        }
+        flow = render.flow_state(render.Run(state, []))
+        if flow != "finished" or half_written:
             return True
         recovered, lines = after_recovery(recovery, state)
-        ticked = run_state.plan_tick(recovered, AT)
-        return not lines and not [
-            line for line in ticked if line.startswith("held")
-        ]
+        lines += run_state.plan_tick(recovered, AT)
+        return not [line for line in lines if line != "check w1"]
 
     assert breaches(every_state, holds) == []

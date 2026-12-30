@@ -25,11 +25,13 @@ documentation state it.
 
 ## Step by step
 
-**W1 Create.** Only when the item does not exist. Take the title, kind,
-summary and dependencies from the brief and run `/create-work-item`. Where
+**W1 Create.** Only when the item does not exist. Take the title, kind, summary
+and dependencies from the brief and run `/create-work-item`. Where
 `work.id_pattern` is `{tracker}`, decline its offer to push: `W1.1` does that.
 Commit the new file, and name no branch yet. Record the ID with `run_state.py
-set <run dir> items/<key>/work_item <ID>`.
+set <run dir> items/<key>/work_item <ID>`. When the next step is not `W1.1` and
+the waits register holds a wait for this item, end `blocked` instead of `ready`,
+as at `W1.1`.
 
 **W1.1 Sync draft.** Only for an item whose ID starts `draft-`, whatever its
 work-item status. Nothing is named after the item, and it has no branch,

@@ -25,11 +25,13 @@ sys.path.insert(
 )
 
 from item_status import (
+    has_a_post_landing_step,
     has_an_open_live_session,
     in_agreed_order,
     is_closed_for_this_run,
     is_deferred,
     is_overtaken_by_its_deferral,
+    is_released,
     is_settled,
     is_stuck,
     waits_for_a_decision_before_its_watch,
@@ -78,6 +80,7 @@ class Run:
             key: item
             for key, item in self.ordered_items()
             if not is_closed_for_this_run(item)
+            or has_a_post_landing_step(item)
             or item.get("on_hold")
             or item.get("open_decision")
             or item.get("proposals")
@@ -108,17 +111,21 @@ def flow_state(run: Run) -> str:
         return "finished"
     trouble = _trouble(run)
     if not any(_is_in_hand(item, run) for item in run.open_items.values()):
-        return f"halted ({trouble})"
+        return f"halted ({trouble or 'no item can start'})"
     if trouble:
         return f"slow ({trouble})"
     return "moving"
 
 
 def _is_in_hand(item: dict, run: Run) -> bool:
-    return item["status"] == "running" or (
+    if item["status"] == "running":
+        return True
+    if item.get("on_hold"):
+        return False
+    return has_a_post_landing_step(item) or (
         item["status"] == "ready"
-        and not item.get("on_hold")
-        and not is_stuck(item, run.state)
+        and bool(item.get("next"))
+        and is_released(item, run.items)
         and not waits_for_a_decision_before_its_watch(item)
     )
 

@@ -1507,7 +1507,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a caller has to choose the right one of two similar names.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_closed_for_this_run(`
-  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `dependency is None or dependency is base or is_settled(dependency)`
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `dependency is None or dependency is base or is_settled(dependency)`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_deferred_item_does_not_release_its_dependants`
 
 ### D2: A dependent of a deferred item may still be prepared
@@ -1518,7 +1518,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: preparation never waits for dependencies, and a prepared item is
   useful to the future run that takes the deferred one.
 - **Cost**: preparation may be spent on an item that this run cannot finish.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `if item["next"] in PREPARATION_STEPS:`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `if item.get("next") in STEPS_NO_DEPENDENCY_HOLDS:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependant_of_a_deferred_item_may_still_be_prepared`
 
 ### D3: A landed item runs only its post-landing steps
@@ -1530,7 +1530,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   before its merge.
 - **Cost**: a landed item whose `next` was not advanced waits until recovery
   repairs it, so `next` must be set before the status.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `item["status"] == "landed" and item["next"] in POST_LANDING_STEPS`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `return item["status"] == "landed" and item.get("next") in POST_LANDING_STEPS`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_landed_item_runs_nothing_but_its_post_landing_steps`
 
 ### D4: Hold an item by a field beside its status
@@ -2233,7 +2233,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   or a compaction can delay, and nothing else said where the item goes on.
 - **Cost**: one more optional field, `after_sync`.
 - **Enforced at**:
-  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `item's `after_sync` to its `next` (`W12` after `L1`), then its `next` to`
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `set the item's `after_sync` to its `next` (`W12` after `L1`), its `next` to`
   - `.claude/skills/advance-work-item/reference/steps.md` — `4. When you record the result, the next step is the record's `after_sync` when`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record`
@@ -2392,7 +2392,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   report said `moving`. One line of the tick covers that way and those not yet
   thought of. An item stacked on a deferred one is never released, even when its
   dependencies no longer name that one.
-- **Cost**: one more line of the tick, and one more word in the report.
+- **Cost**: one more line of the tick, and one more word in the report. The line
+  returns at each tick while an agent diagnoses a failed step or prepares the
+  question, and the coordinator passes over it.
 - **Enforced at**:
   - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_stuck(`
   - `.claude/skills/orchestrate-work/reference/scheduling.md` — `## An item that nothing moves`
@@ -2445,3 +2447,32 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/reference/contributing.md` — `- **What must hold for every record is tested over every record.**`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_after_a_restart_every_open_item_has_something_that_moves_it`
+
+### D69: Let the report ask the tick's own question about what can start
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: count every `ready` item as work in hand, as before
+- **Why**: the report said `slow` when the only running lane waited for the user,
+  and `finished` while a landed item still had its sync to run. The report and
+  the tick now use one function, and a test compares them over every record.
+- **Cost**: a run with one lane is `halted`, not `slow`, while its first item
+  waits. That is what the glossary says.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def is_released(`
+  - `.claude/skills/report-progress/scripts/render_progress.py` — `def _is_in_hand(item: dict, run: Run) -> bool:`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_the_report_is_halted_exactly_when_nothing_runs_or_can_start`
+
+### D70: Let a landed item finish whatever became of its dependencies
+
+- **Decided in**: the response to the second review of PR #380
+- **Status**: active
+- **Alternatives**: hold `W13` and `W14` like any other step, as before
+- **Why**: the user can merge a pull request before its dependency has landed.
+  Its sync and clean-up then never ran, and nothing said so.
+- **Cost**: none known.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `STEPS_NO_DEPENDENCY_HOLDS = PREPARATION_STEPS | POST_LANDING_STEPS`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_landed_item_goes_on_whatever_became_of_its_dependency`
