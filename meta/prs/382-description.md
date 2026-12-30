@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1102", "work-item:PP-1092", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/382"
 pr_number: 382
 tags: ["skills", "explore-pr", "land-pr", "arguments", "evals"]
-revision: "25eba5f23b4e54df8795239cb686d119580bc1f4"
+revision: "d3f62665a8cb27c0b7b2a4ce27afab8d2ec22e94"
 repository: "accelerator"
-last_updated: "2026-12-30T08:52:46+00:00"
+last_updated: "2026-12-30T11:32:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -84,9 +84,9 @@ delivery. See [What was not seen](#what-was-not-seen).
 
 - [x] `uv run pytest .claude/skills/explore-pr/tests` (955 passed)
 - [x] `uv run pytest .claude/skills/land-pr/tests` (58 passed)
-- [x] `mise run fix && mise run check`
-- [x] The bare `mise run`, on the final content: only the tick for this run in
-  the plan and this description changed after it
+- [x] `mise run fix && mise run check`, and the bare `mise run`, at the head of
+  #384, which holds this pull request's commits. Only the three pull request
+  descriptions changed after the run
 
 No `mise run` lane covers the two skill suites, so CI does not run them.
 
@@ -94,7 +94,7 @@ No `mise run` lane covers the two skill suites, so CI does not run them.
 
 Run by hand on 2026-12-30, in headless sessions with Claude Code 2.1.341 and
 `claude-opus-5-6`. Publishing was forbidden. All ran the same skill text, that
-of commit `f4581246` (`3b65db96` before the rebase).
+of commit `c2d3e2bc` (`3b65db96` before the rebases).
 
 Costs are as `build_cost.py` counts them, in list prices that are higher than
 today's. By Claude Code's own figures the total is about $32.
@@ -143,6 +143,8 @@ today's. By Claude Code's own figures the total is about $32.
 
 ## Notes for Reviewers
 
+- This pull request is stacked on #381 for the merge order, and holds #381's
+  commits until #381 merges.
 - Start with "The depth argument" and the last paragraph of "Re-running" in
   `explore-pr`'s `SKILL.md`. They hold all of the new depth rules; the numbered
   steps still read only "the agreed depth", and a test keeps it so.
