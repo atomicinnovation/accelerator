@@ -3,20 +3,20 @@ type: "work-item"
 id: "PP-1126"
 external_id: "PP-1126"
 aliases: ["draft-kqf9yp"]
-title: "Give the release jobs their own cache names"
+title: "Install the release jobs' tools fresh, without a tools cache"
 date: "2026-12-30T12:32:45+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
 status: "ready"
 kind: "task"
 priority: "medium"
-relates_to: ["work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1026", "work-item:PP-1016", "work-item:PP-1028"]
+relates_to: ["work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1026", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1127", "work-item:PP-1015"]
 tags: ["ci", "security", "github-actions"]
-last_updated: "2026-12-30T12:32:45+00:00"
+last_updated: "2026-12-30T13:02:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# PP-1126: Give the release jobs their own cache names
+# PP-1126: Install the release jobs' tools fresh, without a tools cache
 
 **Kind**: Task
 **Status**: Ready
@@ -25,343 +25,392 @@ schema_version: 1
 
 ## Summary
 
-`prerelease` and `release` build and sign what we ship. Both restore their
-tools from a GitHub Actions cache entry that `test-e2e` on macOS usually
-saves. This task gives the two release jobs a mise cache name of their own,
-and adds a set of test rules, most of the work, that keeps every other job off
-that name and off the cargo cache names the release jobs already have.
+`prerelease` and `release` build and sign what we ship. Today both restore
+their tools from a GitHub Actions cache entry that a test job usually saves.
+This task makes them install their tools fresh on every run, so that no other
+job's cache supplies them, and adds a workflow test that keeps it so. The test
+also stops another job from sharing their cargo cache names by accident.
 
-This separates the caches by name only. It is not a barrier against a harmful
-package that deliberately writes to the cache. `tasks/README.md` must say so.
+The two jobs keep their cargo build cache, which other jobs could still write
+to. PP-1127, the second half of the same decision, deals with that.
 
 ## Context
 
-On 2026-12-30 (UTC) the maintainer, Toby Clemson ("the user" below), decided
-that the release jobs use caches of their own, apart from the jobs that run
-outside packages. An "outside package" is third-party code from a registry,
-such as an npm, PyPI or crates.io package. In this item, "the jobs that run
-outside packages" means the test, check and docs jobs, not `prerelease` and
-`release`. The user chose separate names so that builds stay fast,
-knowing that a package that learns the new name can possibly still reach it.
-The user rejected two alternatives: no cache in the release jobs, and leaving
-the matter in PP-1116, which is deferred.
+An "outside package" is third-party code from a registry, such as an npm, PyPI
+or crates.io package. "The user" is the maintainer, Toby Clemson.
 
 **The risk.** Every job of a `main` run shares one cache scope. Test and check
 jobs run outside packages in that scope, and `prerelease` waits for most of
 them before it restores its caches. A harmful package could possibly put its
 own content where a release job restores from, and the release job could then
 run it or sign it. Nobody has tried this here, and there is no sign that it
-has happened.
+has happened. GitHub's documentation says: "Cache contents are not signed or
+verified". mise's says: "`mise.lock` verifies what mise downloads, not what is
+already on disk. A restored CI cache or a shared extraction store is trusted
+as is."
 
-**What the release jobs restore today**, read from the workflow and from 12
-successful `prerelease` logs of 25 to 30 December 2026:
+**The decision.** On 2026-12-30 (UTC) the user decided to take both measures:
 
-| Cache | Name | Shared with another job? |
+1. The release jobs install their tools fresh and restore no tools cache. This
+   item.
+2. The other jobs that run outside packages lose the right to save cache
+   entries. PP-1127 designs and measures that first, and the user decides
+   again before it is built.
+
+This replaces the user's earlier choice of the same day, to give the release
+jobs a tools cache under a name of their own. A name is no barrier to a
+package that deliberately writes to the cache. A fresh install is a barrier
+against a changed tools cache, and only against that. See "What this item
+protects, and what it does not".
+
+### What the release jobs take from a cache
+
+| What | From a cache now? | After this item | What checks it then |
+| --- | --- | --- | --- |
+| mise itself and 14 of the 15 tools in `mise.toml` | Yes: `mise-v1-macos-arm64-…`, which `test-e2e` and `smoke-runtime` on macOS share | Downloaded | See the next table |
+| rust, the 15th tool | No: installed on each run, outside the cached folder | Unchanged | See the next table |
+| Python packages | No | Unchanged | Hashes in `uv.lock` |
+| Frontend npm packages | No | Unchanged | Hashes in `package-lock.json` |
+| Crate sources, programs in `~/.cargo/bin` and compiled output in `cli/target` | **Yes**: `v0-rust-…-prerelease-Darwin-arm64-…` or `…-release-…` | **Unchanged: still from a cache** | Nothing |
+
+So the cargo cache is the only one left. The names keep it apart from other
+jobs in normal use, but any `main` job with write access to the cache could
+save an entry under them.
+
+The vendored browser and driver archives come from the `assemble-runtime` job
+as workflow artifacts, not from a cache. That job does restore the shared
+tools cache, but `prepare` checks each archive against `pins.toml` before
+anything is signed.
+
+### Which tools have no checksum in `mise.lock`
+
+`mise.lock` holds a macOS checksum for 12 of the 15 tools. The rest:
+
+| Tool | Do the release jobs run it? | What stands in for a checksum |
 | --- | --- | --- |
-| mise tools | `mise-v1-macos-arm64-…`, the action's default | Yes: `test-e2e` on macOS. In all 12 logs the entry already existed. |
-| cargo build | `v0-rust-…-prerelease-Darwin-arm64-…` or `…-release-…` | No. `rust-cache` puts the job's id in the name, so each release job has its own already. |
+| `minisign` | **Yes: it signs the release, in the step that holds the signing key** | Nothing: only its version is pinned |
+| `rust` | Yes: it compiles what we ship | rustup compares its downloads with Rust's own release list, from the same server. Only the version is pinned here |
+| `cosign` | No: installed, never run by these jobs | Nothing: only its version is pinned |
+| mise itself (not in `mise.lock`) | Yes | Nothing: only its version is pinned. The action has a `sha256` input, which these jobs do not set |
 
-So only the mise name has to change.
+This differs from what the user was told when deciding, which was that the
+checksums would cover every tool these jobs use. A fresh install still removes
+the other jobs' cache from the path for all of them. What it does not do is
+prove that the download server sent the right `minisign`, `rust` or mise. Open
+question 1 asks whether to close that gap here.
 
-**Who can write to and delete from the scope.** GitHub gives a run started by
-a push the cache mode `write` unless the workflow says otherwise, and nothing
-here does. In that mode a job can save an entry under any unused name.
-Deleting an entry needs `actions: write`. Eight jobs that run outside
-packages declare it: `test-unit`, `test-integration`, `test-e2e`,
-`test-visual-regression`, `check-visualiser-server`, `check-cli`,
-`check-architecture` and `check-attribution`. Five more hold it through the
-repository's default token until PP-1119 merges.
-
-### What a separate name stops, and what it does not
+### What this item protects, and what it does not
 
 It stops:
 
-- a release job restoring tools that a test job saved in its normal course
-- a later workflow change quietly making another job share a release name,
-  because the test fails
+- a changed tools cache entry from reaching a release job
+- a later workflow change from quietly giving a release job a tools cache
+  again, or making another job share its cargo cache names, because the test
+  fails
 
 It does not stop:
 
 - a package in any `main` job with write access to the cache from possibly
-  saving an entry under a release name; the names are in a public repository
-- a package in a job with `actions: write` from deleting a release entry
-- a release job from trusting what it restores: GitHub does not sign or
-  verify cache contents
+  saving an entry under a release job's cargo name
+- **such a cargo entry from changing the fresh tools too.** The cargo cache is
+  restored after the tools are installed, and GitHub warns that "extracted
+  caches may modify files that are subsequently executed in a workflow run".
+  So the tools are safe from every cache only once the cargo cache is
+- a package in one of the eight jobs with `actions: write`, which PP-1127
+  lists, from deleting a release job's entry
+- a download server from sending a wrong `minisign`, `rust` or mise
 - the outside packages the release jobs run themselves, such as the crates we
   ship
 
-The first list is small. `mise-action` saves its entry in the install step,
-before the job's own tests and checks run, so the entry `test-e2e` saves in
-its normal course is not known to carry anything harmful. The gain is a clear
-boundary that a test holds and that stronger measures can build on.
-
 ## Requirements
 
-1. In `.github/workflows/main.yml`, `prerelease` and `release` set
-   `cache_key_prefix: mise-release-v1` on their `jdx/mise-action` step. They
-   share it, so `release` can restore what `prerelease` saved.
-2. Their cargo cache names stay as they are. They are separate already, and
-   renaming them would cost one cold build for no protection.
-3. A unit test, beside the other workflow tests in
-   `tests/unit/tasks/test_workflows.py`, reads every file in
-   `.github/workflows`. For each breakage below it fails, naming the
-   workflow file, the job, and the setting at fault or, in rows a and m, the
-   missing job or step or the reused id.
-
-   The "release jobs" are `prerelease` and `release` in `main.yml`. Two names
-   overlap when they are equal or one is the start of the other. A name that
-   holds an expression is compared by the text before its first expression.
+1. In `.github/workflows/main.yml`, the `jdx/mise-action` step of `prerelease`
+   and of `release` sets `cache: false`. The action then neither restores nor
+   saves a tools cache. Nothing else in the workflows changes.
+2. Their cargo cache stays, under its present names.
+3. A unit test in `tests/unit/tasks/test_workflows.py` reads every file in
+   `.github/workflows`. The "release jobs" are `prerelease` and `release` in
+   `main.yml`. For each breakage below the test fails and names the workflow
+   file, the job, and the setting or action at fault. In row a it names what
+   is missing, and in row g the file and the job id.
 
    | | Breakage |
    | --- | --- |
-   | a | A release job, or its `jdx/mise-action` step, is missing |
-   | b | A release job's mise step has no `cache_key_prefix`, or another one |
-   | c | A release job's mise step sets `cache_key`, which would replace the whole name |
-   | d | Another job's `cache_key_prefix` overlaps `mise-release-v1` |
-   | e | Another job's mise `cache_key` overlaps `mise-release-v1` |
-   | f | Any `rust-cache` step sets `prefix-key`, unless it starts with `ci-experiment-` |
-   | g | Any `rust-cache` step sets `add-job-id-key` |
-   | h | A release job's `rust-cache` step sets `shared-key` |
-   | i | Another job's `shared-key` contains a release job's id, or any expression but the job's own `steps.cache-pins.outputs.key` |
-   | j | The `key` of an `actions/cache` step, or of its `restore` or `save` form, overlaps `mise-release-v1` or `v0-rust-` |
-   | k | A line of such a step's `restore-keys` overlaps either |
-   | l | A mise `cache_key_prefix` or `cache_key`, or an `actions/cache` `key` or `restore-keys` line, starts with an expression |
-   | m | A workflow file other than `main.yml` has a job whose id is `prerelease` or `release` |
+   | a | A release job is missing, or has no `jdx/mise-action` step |
+   | b | A `jdx/mise-action` step in a release job has no `cache` input, or any value but the YAML boolean `false`. A quoted `'false'` fails too |
+   | c | A release job uses an action that is not on the test's list. Owner and name must both match. The list holds the six they use now: `actions/create-github-app-token`, `actions/checkout`, `jdx/mise-action`, `Swatinem/rust-cache`, `actions/download-artifact` and `actions/attest-build-provenance` |
+   | d | A `rust-cache` step in a release job sets any input but `key` and `workspaces`, or a workspace other than `cli` |
+   | e | Another job's `rust-cache` step sets `add-job-id-key`, a `prefix-key` that does not start with `ci-experiment-`, or a `shared-key` that is not exactly `${{ steps.cache-pins.outputs.key }}` |
+   | f | The `key` of an `actions/cache` step, or of its `save` form, starts with `v0-rust-` or with an expression, in any job |
+   | g | A workflow file other than `main.yml` has a job whose id is `prerelease` or `release` |
 
-   The `cache-pins` output in row i is safe because it holds a hash of
-   `cli/Cargo.toml` and tool versions, and no job id.
-
-   For example, `mise-${{ … }}` fails, and `mise-test-unit-${{ … }}-v1`
-   passes.
-4. `tasks/README.md` says which names the release jobs use, what the
-   separation stops and does not stop (as above), and how to start each cache
-   again with empty entries:
-   - mise: raise `v1` in the prefix in both jobs, and in the test's expected
-     name, in one change
-   - cargo: a maintainer deletes the two jobs' `v0-rust-…` entries on `main`
-     by hand; the next build is then cold
-
-   It also says that the names are no barrier against a package that
-   deliberately writes to the cache, and gives three rules for later changes:
-   count a new job that builds what we ship as a release job; extend the test
-   to any new cache mechanism; recheck how names are built and restored when
-   the version of `mise-action` or `rust-cache` changes.
+   Row c makes whoever adds an action to a release job check first that it
+   restores no cache. Rows d to g keep the cargo names apart from other jobs,
+   which costs little here and is the only guard on them until PP-1127's
+   design is built. Row e allows two things: the CI experiments' names, which
+   start with `ci-experiment-`, and the hash that each job already uses as its
+   key, which holds no job id.
+4. `tasks/README.md` gains the section under Technical Notes, "README text".
+   The wording may change; each fact in it must stay.
+5. No retry is added. See "When a download server fails" below.
 
 Out of scope:
 
-- Removing the cache from the release jobs, which the user rejected.
-- PP-1116's automatic merging, the `approve-release` job, and the repository's
-  default token permission, which only the user changes.
-- The stronger measures under Open Questions. Each that the user chooses becomes
-  an item of its own.
+- The cargo cache's contents, and the other jobs' write access to it:
+  PP-1127. Only its names are guarded here.
+- Checksums for `minisign` and mise, unless the user chooses option A in open
+  question 1. Those for `cosign` and `rust` are out of scope either way.
+- Every job but `prerelease` and `release`. That includes `build-docs`, which
+  builds the public documentation site with tools from the shared cache, but
+  signs nothing and holds no release key.
 - The size of the repository's caches, which is PP-1017's.
 
 ## Acceptance Criteria
 
-- [ ] Given `main.yml`, when its `jdx/mise-action` steps are read, then the
-      two in `prerelease` and `release` have
-      `cache_key_prefix: mise-release-v1` and no other step has it.
-- [ ] Given the repository's workflow files, when the separation test runs,
-      then it passes.
-- [ ] Given a copy of the workflow files with one breakage from the table in
-      requirement 3, when the separation test runs over it, then it fails and
-      names what requirement 3 asks for. There is one case for each
-      alternative a row states, for each release job where the row is about
-      them, and for an equal, a longer and a shorter name in rows d, e, j and
-      k. One case puts breakage d in a second workflow file beside an intact
-      `main.yml`.
-- [ ] Given a job whose names have an expression after a start that overlaps
-      nothing, a `prefix-key` that starts with `ci-experiment-`, or another
-      job's `shared-key` whose only expression is the one row i allows, when
-      the separation test runs, then it passes.
+- [ ] Given `main.yml`, when the `jdx/mise-action` steps of `prerelease` and
+      `release` are read, then each has `cache: false`.
 - [ ] Given the change's diff, when `.github/workflows` is read, then the only
-      differences are the two added `cache_key_prefix` lines.
+      difference is `cache: true` becoming `cache: false` in those two steps.
+- [ ] Given the repository's workflow files, when the test runs, then it
+      passes.
+- [ ] Given a copy of the workflow files with one breakage from the table in
+      requirement 3, when the test runs over it, then it fails and names what
+      requirement 3 asks for. The cases are:
+      - rows a to d, each for both release jobs: a, a missing job and a missing
+        step; b, a missing input, `true`, `'false'` in quotes and an
+        expression; c, an unlisted action and a listed name from another
+        owner; d, one other input and one other workspace
+      - row e: each of the three settings
+      - row f: each of the two starts, in `actions/cache` and in its `save`
+        form
+      - row g: each of the two ids
+- [ ] Given another job with a `prefix-key` that starts with
+      `ci-experiment-`, or the one `shared-key` row e allows, when the test
+      runs, then it passes.
 - [ ] Given `tasks/README.md`, when a maintainer reads its section on the
-      release caches, then it gives the release names, each point of both lists
-      under "What a separate name stops, and what it does not", and everything
-      else requirement 4 lists.
+      release jobs' caches, then it states every fact in "README text".
 - [ ] Given the change, when `mise run` runs locally, then it exits 0.
-- [ ] Given the first `prerelease` on `main` after the merge that reaches its
-      install step, when its log is read, then the step reports that no entry
-      was found for a key starting `mise-release-v1-macos-arm64-` and saves
-      one under it, and the cargo step's key still contains
+- [ ] Given the first `prerelease` on `main` after the merge that completes
+      its install step, when its log is read, then that step reports 15 tools
+      installed and none already installed, no line reports a tools cache
+      restored or saved, and the cargo step's key still contains
       `-prerelease-Darwin-arm64-`.
-- [ ] Given the next `prerelease` that seeks the full mise key saved above,
-      when its log is read, then it restored that key.
+- [ ] Given the first three such runs, when their logs are read, then the run
+      ids and the length of each install step are recorded in this item, under
+      "Added time". So is any `prerelease` before the third whose install step
+      failed, with the cause. If a step failed or took more than 60 seconds,
+      the user is told, and the date is recorded beside the run.
 
-The item is done when all nine are met. The last two can be shown only by
-prereleases on `main` after the merge, which its pushes start without anyone's
-help. They are read from the logs, and the run ids and keys are recorded in
-this item. Nobody runs, re-runs, dispatches or approves a workflow or a release
-for this proof. `release` uses the same prefix, and its log is read when the
-user next approves a release for other reasons; that does not hold this item
-open.
+The item is done when all nine are met. The last two come only from ordinary
+prereleases, which pushes to `main` start without anyone's help. Whoever does
+this item reads those logs, records the results and tells the user. Nobody
+runs, re-runs, dispatches or approves a workflow or a release for this proof.
 
-If the first run was cancelled during the step, an entry under the new name in
-the repository's cache list proves the save instead. If the log shows that the
-cache refused the save, the next run that seeks the key is read; a second
-refusal is a failure to investigate. A miss in the last criterion counts as
-removal by GitHub only if the cache list, read at the time, lacks the key. The
-run that missed then saves the entry again, and the run after it must restore
-it. A second miss, or a miss while the list holds the key, is a failure to
-investigate.
+`release` has the same setting. When the user next approves a release for other
+reasons, its log should show the same facts, with `-release-Darwin-arm64-` in
+the cargo key, and its run id is added beside the others. That does not hold
+this item open.
 
 ## Open Questions
 
-None blocks this item, but question 2 is best answered before work starts: a
-"yes" would leave no mise entry in the release jobs to name, and so replace
-requirement 1 and the mise rules in the test. The cargo rules would stay.
-Three further measures would add protection that names alone cannot. Each is
-the user's choice, and would be its own item. If question 2 is unanswered when
-work starts, the work goes ahead as written. A "yes" before the start amends
-this item; a later one becomes a new item.
+1. **Should this item also pin checksums for `minisign` and mise?** It does not
+   block the start. Unanswered, the work goes ahead without it.
+   - Option A: add both here. `minisign` moves in `mise.toml` from mise's `ubi`
+     source to its `aqua` source. A trial `mise lock` on 30 December recorded a
+     SHA-256 checksum for `minisign` 0.12 that way, for macOS on ARM and Linux
+     on x64. The other two platforms still need a try. mise gets the action's
+     `sha256` input in the two release jobs, as the CI experiments' gate job
+     already has. This changes `mise.toml` and `mise.lock` for every job, and
+     each mise upgrade must then update one more value.
+   - Option B: a separate item, later.
+   - Option C: leave it.
+   - Recommendation: A. `minisign` runs beside the signing key, so it is the
+     tool that most needs a checksum, and the user's reason for this item was
+     that checksums would cover the tools. It is best answered before the work
+     starts. `cosign` stays out: its trial entry failed a provenance check,
+     which would need looking into, and the release jobs do not run it. `rust`
+     stays as it is, because mise records only its version.
 
-1. **Should the jobs that run outside packages lose write access to the
-   cache?** Since September 2026 a job can declare `cache-mode: read`, and
-   GitHub enforces it with the job's cache token. This is the only measure
-   found that stops such a job from saving under a release name.
-   - Cost: those jobs could no longer save their own caches on `main`. Unless
-     something else saves for them, their builds run cold after every change of
-     lock file or tools, on pull requests too. A separate job that runs no
-     outside package and saves only under their own names would avoid that; it
-     has not been designed or measured. `actionlint` 1.7.12, our pin, rejects
-     the key, so the lint task needs a second exception like the one in
-     `tasks/lint/workflows.py` for the `queue` key.
-   - Recommendation: yes, as a follow-up that starts with the design of that
-     saving job. It protects the release jobs only when it covers every job on
-     `main` that runs outside packages.
-2. **Should the release jobs install their tools afresh, keeping only the
-   cargo cache?** The checksums in `mise.lock` are for downloaded archives, so
-   they cover a fresh install but not restored tools.
-   - Cost: small, by a first look. Two `test-e2e` macOS jobs without an entry
-     took 13 and 15 seconds to install all 15 tools (the rest of the step is
-     set-up and, in the one log timed, 21 seconds of saving), and `prerelease`
-     spends about 9 seconds installing Rust even when it restores the rest.
-     Each run would then depend on the download servers.
-   - Recommendation: worth considering, because it closes the tools half for
-     almost no time. It is part of the option the user rejected as slower by
-     an unmeasured amount, so it needs the user's word. The cargo half stays
-     cached and exposed.
-3. **Should the eight jobs lose `actions: write`?** Entries cannot be
-   overwritten, so without deletion a package could not replace an existing
-   one. It could still save under a new name first, such as after a lock file
-   change.
-   - Cost: the cargo cache guard uses the permission to delete a stale entry
-     on `main`, and a workflow test requires it. Without it, a stale entry
-     keeps failing `main` until someone deletes it by hand, or a separate job
-     that runs no outside package does the deleting.
-   - Recommendation: take it together with question 1, not alone.
+   If the user chooses A, this item changes as follows before work starts:
+   - Requirement 1 and the second criterion also allow a `sha256` input in the
+     same two steps.
+   - A new criterion: `mise.lock` holds a checksum for `minisign` on macOS on
+     ARM, any other listed platform without one is recorded here, and both
+     release jobs set the same `sha256` for mise.
+   - A new row in the test: a release job's mise step has no `sha256`, or one
+     that differs from the other release job's. Each is a case.
+   - Ten criteria are then to be met, not nine.
+   - The checksum change is a commit of its own.
+   - The README text says 13 of the 15 tools, and drops `minisign` and mise
+     from the list of those without a checksum.
+   - The size stays S, but `mise.toml` and `mise.lock` change for every job.
 
 ## Dependencies
 
-- Blocked by: none. PP-1119 (pull request #390) changes the same two files,
-  `main.yml` and `test_workflows.py`; whichever merges second resolves a small
-  conflict.
-- Blocks: none
-- Not a blocker, but the user's answer to open question 2 should be sought
-  before the start, because a "yes" replaces requirement 1.
-- The proof after the merge needs a writable Actions cache, which depends on
-  the organisation's budget, and an entry that GitHub does not remove first.
-  PP-1017 is to bring storage back under the limit. This holds back neither the
-  start nor the merge.
-- PP-1116 (not on `main` yet) can count only the naming part of its open
-  question 1 as answered. The rest is under Open Questions here.
-- PP-1028 plans to key the mise cache on tool pins and to add caches. It must
-  keep the release prefix, and its new caches must pass the test.
+- Blocked by: none. Ask the user for the answer to open question 1 before the
+  start; without one, go ahead without the checksums.
+- PP-1119 (pull request #390, open) changes the same two files, `main.yml` and
+  `test_workflows.py`. Whichever merges second resolves a small conflict.
+- Blocks: none. PP-1127 can start before this item is done. The item that
+  builds its chosen design must look again at this item's README section and at
+  rows c to g of the test. One of the designs that PP-1127 compares takes
+  the cargo cache away from the release jobs.
+- Outside systems: the install now needs the tools' download servers, GitHub
+  and nodejs.org, on every release run. It already needed PyPI, npm and Rust's
+  server.
+- An upgrade to mise 2027.1.0 or later: mise says that version removes the
+  `ubi` source, which `minisign` and `cosign` are installed from. Both must move
+  off it first, or fresh installs fail. Option A in open question 1 does this
+  for `minisign`. No item covers the rest yet.
+- PP-1116 (not on `main` yet) can count the tools half of its open question 1
+  as answered once this merges. The cargo half waits for PP-1127.
+- PP-1028 plans to cache what every CI run downloads. It must leave the two
+  release jobs out, and the test holds that.
 - PP-1017 plans to share cargo keys where builds coincide. It may do so only
-  among jobs other than the release jobs, and only as rows f to i allow.
-- PP-1015's experiment harness needs no change. It already rewrites an
-  explicit `cache_key_prefix`, and the names it saves under start with
-  `ci-experiment-`, which row f allows.
+  among other jobs, as row e allows.
 - PP-1026 may split `prerelease` into several jobs. The test must then count
-  each new job that builds what we ship as a release job.
-- The names hold for the versions of `mise-action` and `rust-cache` that are
-  pinned now. A change of either version must recheck how it builds and
-  restores names.
-- PP-1016 may share compiled output between jobs; the test limits which
-  `shared-key` it can use. If it adds another mechanism, such as sccache, it
-  must keep the release jobs off the shared store or extend the test.
+  each new job that builds or signs what we ship as a release job.
+- PP-1016 may share compiled output between jobs. A new mechanism, such as
+  sccache, must stay out of the release jobs, or this decision is reopened.
+- PP-1015's experiment harness needs no change. It refuses both release jobs
+  and already understands `cache: false`.
 
 ## Assumptions
 
-- The user's aim is met for cargo by the names `rust-cache` already makes. If
-  the user wants fresh cargo entries as well, that adds one cold build (see
-  Technical Notes).
-- The two release jobs may share one mise entry, because both build and sign
-  what we ship.
+- `mise-action` keeps its present meaning of `cache: false`: no restore and no
+  save. This was read in the source of the pinned commit. Whoever changes that
+  version checks it again.
+- The macOS runner image has no mise tools of its own. The 30 installs without
+  a cache that were read all installed all 15.
 
 ## Technical Notes
 
-**First run.** Every new mise key now costs the release job one install without
-a cache; until now `test-e2e` usually paid it. The install step took 34 and 53
-seconds in the two `test-e2e` macOS jobs without an entry, with set-up and
-saving included, against 22 to 37 seconds in `prerelease` with one. So the
-first run is about half a minute slower at most, and so is the first after each
-change of tools. The cargo cache keeps its name and stays warm.
+**Size**: S — two changed lines in `main.yml`, one table-driven test in
+`tests/unit/tasks/test_workflows.py`, and one README section. The test, with
+about 30 cases, is most of the work.
 
-Renaming the cargo cache would cost far more. "Prepare prerelease" took 40 and
-49 minutes in the two runs that found no cargo entry, against a median of
-about 18 minutes in the runs with a full match, all on 3-CPU runners.
+### Added time
 
-**Space.** The mise entry is about 230 MB. `main` held seven macOS ones on 30
-December, so the new name adds about 1.6 GB at that rate. GitHub's default
-limit is 10 GB, but this repository's is set to 250 GB. It used 268.8 GB on
-30 December, over the limit, where GitHub removes the least recently used
-entries. The addition is under 1% of the limit.
+About none. The figures come from CI runs of 24 to 30 December 2026.
 
-**PP-1014's tools.** PP-1014 is the CI speed epic. Its coverage check compares
-later runs with a recorded inventory of tests (`meta/measurements/`), and its
-timing tool (`tasks/shared/ci_timing/`) times each run. No job, step or
-existing test is renamed or removed, so the inventory sees no loss. The timing
-tool reads `rust-cache` keys, which do not change, and no mise key. The only
-visible effect is the slower install step above.
+| Install step | Runs | Shortest | Median | Longest |
+| --- | --- | --- | --- | --- |
+| `prerelease`, tools from the cache | 13 | 23 s | 30 s | 37 s |
+| `test-e2e` macOS, no cache entry, without the save | 4 | 24 s | 30 s | 33 s |
+| All macOS jobs, no cache entry, without the save | 30 | 24 s | 33 s | 37 s |
 
-**Why each stronger measure is in or out:**
+`test-e2e` is the closest match, because it installs the same tools in the
+same way. Its tools took 11 to 16 seconds to install. In `prerelease` that
+install replaces a restore of 6 to 17 seconds. Rust and the Python packages,
+which take most of the rest, are downloaded on every run already. The release
+jobs will save no tools cache, so the 7 to 36 seconds of saving that other jobs
+show does not apply.
 
-| Measure | Effect | Cost | Here? |
-| --- | --- | --- | --- |
-| Test that holds the names apart | Stops sharing by mistake | The 13 rows of the test | Yes |
-| Only release jobs save release entries | By configuration only; GitHub does not enforce it by name | None | Yes, through the test |
-| `cache-mode: read` for jobs that run outside packages | Stops saves under any name | Slower test jobs, or a new saving job | Question 1 |
-| Fresh tools in release jobs | Tools checked against `mise.lock` | About nothing in time; needs a measurement | Question 2 |
-| Drop `actions: write` | Stops deletion | Stale entries deleted by hand, or a new job | Question 3 |
-| Check restored tools against pinned checksums | Would detect changed tools | `mise.lock` has none for unpacked files; a list per tool and platform would have to be kept | No |
-| Check restored cargo output | None possible short of building again | A cold build | No |
+These logs came from the slower jobs of the period, so they are more likely to
+overstate the time than to understate it. No macOS runner is held for longer
+in any way that could be measured, and the cargo cache stays warm.
 
-**Where things are.** `RELEASE_PATH_JOBS` in
-`tasks/shared/cargo_cache_guard.py` already names the two release jobs. The
-default prefix `mise-v1` is modelled in `tasks/ci_experiment/cache_actions.py`.
-`mise-action` restores by the full key alone. `rust-cache` also tries one
-shorter key, which still contains the job's id. So neither falls back to
-another job's entry.
+### When a download server fails
+
+- **mise's own downloads** (the tools): mise retries three times by default,
+  waiting about 0.2, 1 and 4 seconds. It does so for server errors, rate limits
+  and network failures, but not for "not found". uv and rustup retry in their
+  own ways.
+- **The download of mise itself**: the action calls `curl` once, with no retry.
+- **The step and the job**: no retry exists.
+- **If the install still fails**, the job stops at its third step. It has
+  committed, tagged, signed and published nothing. After a failed `prerelease`,
+  the next push to `main` makes a new one. The failed run itself cannot go on
+  to a `release` unless a maintainer re-runs its failed job. After a failed
+  `release`, the prerelease from the same run is already out, and a maintainer
+  re-runs the failed job.
+- **How often**: none of the 3,962 install steps that ended in 300 CI runs failed. Most
+  of them restored a cache, so this shows that failures are rare, not that
+  they cannot happen.
+
+So this item adds no retry. A failed install is safe, rare and cheap to repeat,
+and a retry around the step would be more to maintain. If it fails twice in a
+month, that is a reason to look again.
+
+### README text
+
+A new section in `tasks/README.md`, after "Compiling cargo calls":
+
+> ### The release jobs' caches
+>
+> `prerelease` and `release` install their mise tools fresh on every run
+> (`cache: false` on their `jdx/mise-action` step). `mise.lock` checks what
+> mise downloads, not what a cache restores, and test jobs that run
+> third-party packages can write to the caches of `main`.
+>
+> `mise.lock` holds a checksum for 12 of the 15 tools. `rust`, `minisign` and
+> `cosign` have only a pinned version, and so has mise itself. rustup checks
+> its downloads against Rust's own release list.
+>
+> Both jobs still restore a cargo cache, `v0-rust-…-prerelease-…` and
+> `v0-rust-…-release-…`. No other job uses those names, but a name is not a
+> barrier: any `main` job that may write to the cache could save an entry under
+> them. The cargo cache is restored after the tools and could change them too.
+> So fresh tools protect against a changed tools cache, and not against a
+> changed cargo cache.
+>
+> `test_workflows.py` fails if a release job gets a tools cache, uses an action
+> the test does not list, or shares its cargo cache names. Before you add an
+> action to the list, check that it restores no cache. Count any new job that
+> builds or signs what we ship as a release job. When the version of
+> `mise-action` or `rust-cache` changes, check again what it restores.
+>
+> If a download fails, mise retries it three times; the download of mise itself
+> is tried once. If the install still fails, nothing has been signed or
+> published. The next push to `main` makes a new prerelease. For a stable
+> release, re-run the failed job.
+>
+> To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
+> entries on `main` by hand. The next build is then cold.
+
+If the user chooses option A in open question 1, the second paragraph changes
+as described there.
+
+### Where things are
+
+- The two install steps: the `jdx/mise-action` steps of `prerelease` and
+  `release` in `.github/workflows/main.yml`.
+- `RELEASE_PATH_JOBS` in `tasks/shared/cargo_cache_guard.py` names the two
+  jobs. `tests/unit/tasks/workflow_model.py` has the helpers that find a job's
+  steps.
+- `rust_cache_rules.py` beside it already requires that each `key` or
+  `shared-key` in `main.yml` comes from the job's own `cache-pins` output.
+- `minisign` is run by `sign_file` in `tasks/signing.py`. `cosign` is run only
+  by `vendor:verify-upstream-inputs`, in `assemble-runtime`.
+- No existing test was found that expects `cache: true` in the release jobs.
+  This was read, not run.
+- The gate job of the CI experiments already sets `cache: false` and a `sha256`
+  for mise, in `tasks/ci_experiment/gate_job.py`.
 
 ## Drafting Notes
 
-- The task that asked for this item, given after the user's decision, named
-  both the mise and the cargo caches. The cargo names turned out to be separate
-  already, so this item keeps them and guards them.
+- This item first gave the release jobs a tools cache name of their own. It was
+  reworked after the user's second decision of 2026-12-30. The file keeps its
+  first name.
 - PP-1116 and PP-1119 are named in the text but not linked in the frontmatter,
   because their files are not on `main` yet.
-- `mise-release-v1` is this draft's choice of name.
-- No parent is set. PP-1014, the CI epic, is about speed and reliability, and
-  PP-1119 left its parent empty for the same reason.
-- The three open questions are not part of this item, because the user chose
-  separate names so that builds stay fast.
-- Timings come from few runs and are rough. They size the cost and are not a
-  baseline.
+- No parent is set. PP-1014, the CI epic, is about speed and reliability.
+- The list of allowed actions in row c is this draft's choice. It is stricter
+  than a list of known caching actions, but it also catches one that nobody has
+  thought of.
+- The 60-second limit in the last criterion is this draft's choice: about twice
+  the median, and well above the longest time seen.
 
 ## References
 
+- Related: PP-1127, the second half of the decision
 - Related: PP-1116, open question 1, where the risk was first written down
 - Related: PP-1119, which narrows five jobs' tokens
-- Related: PP-1039, which built the cargo cache guard; PP-1017, PP-1016,
-  PP-1026 and PP-1028
-- Runs without a cargo entry: 51679214501 and 52227536253
-- `test-e2e` macOS jobs without a mise entry: in runs 51356904161 and
-  52631415021
+- Related: PP-1039, which built the cargo cache guard; PP-1015, PP-1017,
+  PP-1016, PP-1026 and PP-1028
+- `test-e2e` macOS jobs without a tools cache: in runs 52280097079,
+  52631415021, 52635570749 and 52741261602
 - GitHub, dependency caching:
   <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
-- GitHub, `cache-mode`:
-  <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>
-- GitHub, permissions for the cache endpoints:
-  <https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps>
+- mise, lockfile and restored caches:
+  <https://mise.jdx.dev/dev-tools/mise-lock.html>
