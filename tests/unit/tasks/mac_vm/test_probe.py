@@ -8,6 +8,7 @@ import threading
 import pytest
 
 from tasks.mac_vm.guest_programs import probe_program
+from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 
 
 def _answer(probe: dict) -> dict:
@@ -76,6 +77,7 @@ def test_an_unanswered_udp_packet_fails():
     assert not answer["succeeded"]
 
 
+@only_on_a_mac
 def test_ping_reaches_this_machine():
     assert _answer({"kind": "icmp", "address": "127.0.0.1"})["succeeded"]
 

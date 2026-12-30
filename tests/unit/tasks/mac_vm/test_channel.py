@@ -13,6 +13,7 @@ from tasks.mac_vm.channel import (
     Word,
     peer_of,
 )
+from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 
 
 @pytest.fixture
@@ -92,6 +93,7 @@ def test_a_configuration_of_a_strange_length_is_refused(ends, length):
         keeper.read_configuration(1)
 
 
+@only_on_a_mac
 def test_the_system_names_the_account_at_the_other_end(ends):
     keeper, _ = ends
 

@@ -18,12 +18,15 @@ from tasks.mac_vm.wall_site import (
     version_6_addresses_in,
 )
 from tasks.mac_vm.walls import ENDS, RESTART, Try
+from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
 from tests.unit.tasks.mac_vm.test_host_state import (
     INTERFACES,
     ROUTES,
     VM_INTERFACE,
 )
 from tests.unit.tasks.mac_vm.test_keeper import Running, _add_image
+
+pytestmark = only_on_a_mac
 
 
 @pytest.fixture

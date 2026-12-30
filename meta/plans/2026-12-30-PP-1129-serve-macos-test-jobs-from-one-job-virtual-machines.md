@@ -724,10 +724,10 @@ report shows the fact behind each, and a test fails when the list grows.
 
 #### Automated Verification:
 
-- [ ] Unit tests with the stand-in for Tart pass: life of a VM, every refusal,
+- [x] Unit tests with the stand-in for Tart pass: life of a VM, every refusal,
       clean-up after a crash, the exact start switches, a VPN or a new network
       while a VM runs
-- [ ] A row without a control's success is reported as "not proved"
+- [x] A row without a control's success is reported as "not proved"
 - [ ] `mise run` exits 0
 
 #### Manual Verification:

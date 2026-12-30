@@ -16,6 +16,7 @@ from tests.unit.tasks.mac_vm.stand_ins import (
     GIGABYTE,
     VPN_ROUTE,
     StandInMac,
+    only_on_a_mac,
     text_under,
 )
 
@@ -438,6 +439,7 @@ def test_an_opened_test_copy_never_takes_a_configuration(running, stand_in):
     assert "run" not in [task for task, _ in stand_in.given]
 
 
+@only_on_a_mac
 def test_only_the_maintainers_account_is_served(
     running, layout, mac, monkeypatch
 ):

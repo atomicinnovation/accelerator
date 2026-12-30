@@ -6,9 +6,14 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 from tasks.mac_vm.host_state import HostStateError, network_state_of
 from tasks.mac_vm.layout import Layout
 
+only_on_a_mac = pytest.mark.skipif(
+    sys.platform != "darwin", reason="asks what only macOS answers"
+)
 INTERFACES = """\
 en0: flags=8863<UP,BROADCAST> mtu 1500
 \tinet 192.168.7.20 netmask 0xffffff00 broadcast 192.168.7.255
