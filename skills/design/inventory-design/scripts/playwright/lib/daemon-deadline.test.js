@@ -33,6 +33,16 @@ describe('a daemon deadline', () => {
     assert.equal(deadlineWith({ coldStartBoundMs: 0 }).extensionMs([finished(2100), running(400)]), 0);
   });
 
+  test('is not brought forward by a wall clock set back during a cold start', () => {
+    const deadline = deadlineWith();
+
+    for (const coldStart of [running(-8000), finished(-8000)]) {
+      assert.equal(deadline.extensionMs([coldStart]), 0);
+      assert.equal(deadline.timeLeftMs([coldStart], STARTED_AT_MS), 6000);
+      assert.equal(deadline.extensionMs([finished(2100), coldStart]), 2100);
+    }
+  });
+
   test('leaves the time until its extended end', () => {
     const deadline = deadlineWith();
 

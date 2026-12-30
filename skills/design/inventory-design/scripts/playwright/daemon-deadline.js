@@ -3,7 +3,7 @@ export const COLD_START_CHECK_INTERVAL_MS = 250;
 const isRunning = coldStart => coldStart.running;
 
 function spentTogether(coldStarts) {
-  return coldStarts.reduce((total, { spentMs }) => total + spentMs, 0);
+  return coldStarts.reduce((total, { spentMs }) => total + Math.max(0, spentMs), 0);
 }
 
 export class DaemonDeadline {
