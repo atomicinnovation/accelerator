@@ -26,6 +26,19 @@ pub fn direct_client(per_request: Duration) -> http_client::Client {
         .expect("a client")
 }
 
+pub fn direct_blocking_client(
+    per_request: Duration,
+) -> http_client::blocking::Client {
+    install_crypto_provider();
+    http_client::blocking::Client::builder()
+        .tls_certs_only(bundled_trust_roots())
+        .no_proxy()
+        .timeout(per_request)
+        .build()
+        .map(http_client::blocking::Client::from)
+        .expect("a blocking client")
+}
+
 pub fn current_thread_runtime() -> Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

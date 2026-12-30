@@ -4,11 +4,15 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use common::current_thread_runtime;
+use common::direct_blocking_client;
 use common::direct_client;
 use tracing::Level;
+
+const LONG_ENOUGH_TO_ASK: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Default)]
 struct Log(Arc<Mutex<Vec<u8>>>);
@@ -38,18 +42,24 @@ impl tracing_subscriber::fmt::MakeWriter<'_> for Log {
     }
 }
 
-fn hickory_queries_made_requesting(url: &str) -> Vec<String> {
-    let client = direct_client(Duration::from_secs(2));
-    let runtime = current_thread_runtime();
-    let log = Log::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(Level::DEBUG)
-        .with_writer(log.clone())
-        .with_ansi(false)
-        .finish();
-    tracing::subscriber::with_default(subscriber, || {
-        let _ = runtime.block_on(async { client.get(url).send().await });
-    });
+/// A blocking client works on a thread of its own, so the log takes in every
+/// thread's events.
+fn process_log() -> &'static Log {
+    static LOG: OnceLock<Log> = OnceLock::new();
+    LOG.get_or_init(|| {
+        let log = Log::default();
+        tracing_subscriber::fmt()
+            .with_max_level(Level::DEBUG)
+            .with_writer(log.clone())
+            .with_ansi(false)
+            .init();
+        log
+    })
+}
+
+fn hickory_queries_made_by(request: impl FnOnce()) -> Vec<String> {
+    let log = process_log();
+    request();
     log.text()
         .lines()
         .filter(|line| line.contains("hickory_net::xfer::dns_handle"))
@@ -57,15 +67,31 @@ fn hickory_queries_made_requesting(url: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_client_resolves_through_hickory() {
-    let queries =
-        hickory_queries_made_requesting("http://hickory-lookup.test/");
-
+fn assert_asks_about(host: &str, queries: &[String]) {
     assert!(
-        queries
-            .iter()
-            .any(|query| query.contains("hickory-lookup.test")),
+        queries.iter().any(|query| query.contains(host)),
         "{queries:?}"
     );
+}
+
+#[test]
+fn a_client_resolves_through_hickory() {
+    let queries = hickory_queries_made_by(|| {
+        let client = direct_client(LONG_ENOUGH_TO_ASK);
+        let _ = current_thread_runtime().block_on(async {
+            client.get("http://async-lookup.test/").send().await
+        });
+    });
+
+    assert_asks_about("async-lookup.test", &queries);
+}
+
+#[test]
+fn a_blocking_client_resolves_through_hickory() {
+    let queries = hickory_queries_made_by(|| {
+        let client = direct_blocking_client(LONG_ENOUGH_TO_ASK);
+        let _ = client.get("http://blocking-lookup.test/").send();
+    });
+
+    assert_asks_about("blocking-lookup.test", &queries);
 }
