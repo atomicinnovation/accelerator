@@ -197,8 +197,9 @@ def _test_file_rule(
         case TestFileNotLocatable(layout=layout, lane=lane, reason=reason):
             return _not_changing_the_test_file(
                 f"the {layout} layout of {lane} cannot locate the "
-                f"reference's test file: {reason}; correct the record's "
-                f"commit, or the cli/ workspace it reads"
+                f"reference's test file in the tree of the recorded commit's "
+                f"parent: {reason}; record the commit that removed or renamed "
+                f"the test, whose parent still holds the test"
             )
         case TestFile(path=path) if path not in changed:
             return _not_changing_the_test_file(

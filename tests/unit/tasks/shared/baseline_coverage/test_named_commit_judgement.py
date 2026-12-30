@@ -914,8 +914,34 @@ def test_a_nextest_record_whose_parents_workspace_is_unreadable_is_rejected(
     assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
     assert judgement.reason == (
         f"the nextest layout of {NEXTEST_LANE} cannot locate the "
-        "reference's test file: the parent tree holds no cli/Cargo.toml; "
-        "correct the record's commit, or the cli/ workspace it reads"
+        "reference's test file in the tree of the recorded commit's parent: "
+        "the parent tree holds no cli/Cargo.toml; record the commit that "
+        "removed or renamed the test, whose parent still holds the test"
+    )
+
+
+def test_a_libtest_record_whose_test_file_cannot_be_located_is_rejected(
+    repository,
+):
+    lane, root = "test:unit:visualiser", "cli/visualiser/server/src/lib.rs"
+    baseline = repository.commit({root: "a"}, "baseline")
+    later = repository.commit({root: "b"}, "change the root")
+
+    judgement = _judge(
+        repository,
+        baseline,
+        _recorded(later, reference(f"{lane}|ubuntu|src/lib.rs%20t")),
+        pipeline_run(20, PR, later),
+    )
+
+    assert judgement.verdict is REJECTED
+    assert judgement.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert judgement.reason == (
+        f"the libtest layout of {lane} cannot locate the reference's test "
+        f"file in the tree of the recorded commit's parent: {root}, the "
+        "deepest of the test's files that the parent tree holds, does not "
+        "name t; record the commit that removed or renamed the test, whose "
+        "parent still holds the test"
     )
 
 
