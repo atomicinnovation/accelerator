@@ -428,7 +428,8 @@ pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
 pub fn follow_up_not_a_file(source: &Path, follow_up: &Path) -> Refusal {
     failed(&format!(
         "E_FOLLOW_UP_NOT_FOUND: cannot move checklist items of {}: {} is not an \
-         existing file. Create the item first, or correct the path.",
+         existing file. Correct the path (a relative one starts at the \
+         working directory), or create the item first.",
         source.display(),
         follow_up.display()
     ))

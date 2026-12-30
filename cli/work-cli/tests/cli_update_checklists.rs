@@ -1,6 +1,7 @@
 //! CLI-boundary tests for `work update --checklists`.
 
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::path::PathBuf;
@@ -1002,9 +1003,38 @@ fn a_follow_up_that_is_no_file_is_refused_and_nothing_is_created(
         item.assert_refused(
             &output,
             1,
-            &["E_FOLLOW_UP_NOT_FOUND", "0001-search.md", absent, "Create"],
+            &[
+                "E_FOLLOW_UP_NOT_FOUND",
+                "0001-search.md",
+                absent,
+                "Correct the path (a relative one starts at the working \
+                 directory), or create the item first.",
+            ],
         )?;
     }
+    Ok(())
+}
+
+#[test]
+fn a_follow_up_that_is_there_but_cannot_be_read_says_why(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    fs::write(&pair.follow_up, [0xff, 0xfe])?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([at("searching", 2)])), &[])?;
+
+    assert_reported(
+        &output,
+        1,
+        &[
+            "cannot move checklist items of work/0001-search.md to \
+             work/0002-later.md",
+            "valid UTF-8",
+        ],
+    )?;
+    assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
     Ok(())
 }
 
@@ -1161,17 +1191,71 @@ fn start_move(
     request: &str,
     moved: &Value,
 ) -> Result<Child, TestError> {
-    let request_file = dir.join(request);
-    fs::write(
-        &request_file,
-        move_to(follow_up, &json!([moved])).to_string(),
-    )?;
+    start(dir, source, request, &move_to(follow_up, &json!([moved])))
+}
+
+fn start(
+    dir: &Path,
+    source: &str,
+    request: &str,
+    content: &Value,
+) -> Result<Child, TestError> {
+    fs::write(dir.join(request), content.to_string())?;
     Ok(Command::new(env!("CARGO_BIN_EXE_accelerator-work"))
         .args(["update", source, "--checklists", request])
         .current_dir(dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?)
+}
+
+/// Reading a pipe waits for its writer, which stops the tick between its
+/// reading and its writing.
+#[test]
+fn a_tick_holds_the_lock_of_its_work_item_while_it_reads(
+) -> Result<(), TestError> {
+    let item = Item::holding(ITEM)?;
+    let path = item.path();
+    fs::remove_file(&path)?;
+    assert!(Command::new("mkfifo").arg(&path).status()?.success());
+    let mut child = start(
+        item.dir.path(),
+        "work/0001-search.md",
+        "request.json",
+        &json!({"tick": [at("searching", 1)]}),
+    )?;
+
+    let pipe = path.clone();
+    let writer = std::thread::spawn(move || {
+        fs::OpenOptions::new().write(true).open(pipe)
+    });
+    wait_for(&mut child, || writer.is_finished())?;
+    let is_locked = path.with_extension("md.lockdir").exists();
+    let mut pipe = writer.join().map_err(|_| "the writer panicked")??;
+    pipe.write_all(ITEM.as_bytes())?;
+    drop(pipe);
+    let output = child.wait_with_output()?;
+
+    assert!(is_locked, "the work item was read without its lock");
+    item.assert_applied(&output, &first_ticked())
+}
+
+/// Waits until `started` holds of the command that `child` runs.
+fn wait_for(
+    child: &mut Child,
+    started: impl Fn() -> bool,
+) -> Result<(), TestError> {
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    let began = Instant::now();
+    while !started() {
+        if began.elapsed() > PATIENCE || child.try_wait()?.is_some() {
+            let _ = child.kill();
+            return Err("the command never came to wait".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
 }
 
 /// The output of a move that began while the follow-up was locked, and in
@@ -1181,8 +1265,6 @@ fn moved_after(
     follow_up: &str,
     meddle: impl FnOnce() -> std::io::Result<()>,
 ) -> Result<Output, TestError> {
-    const PATIENCE: Duration = Duration::from_secs(60);
-
     let dir = pair.item.dir.path();
     let held = LockdirLock::new(dir.join("work"))
         .acquire(&LockName::ForFile(pair.follow_up.clone()))?;
@@ -1194,18 +1276,7 @@ fn moved_after(
         &at("searching", 1),
     )?;
     let source_lock = dir.join("work/0001-search.md.lockdir");
-    let started = Instant::now();
-    while !source_lock.exists() {
-        if started.elapsed() > PATIENCE || child.try_wait()?.is_some() {
-            let _ = child.kill();
-            return Err(format!(
-                "the move never waited: {:?}",
-                child.wait_with_output()?
-            )
-            .into());
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(&mut child, || source_lock.exists())?;
     meddle()?;
     drop(held);
     Ok(child.wait_with_output()?)
