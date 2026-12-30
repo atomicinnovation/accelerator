@@ -1,5 +1,8 @@
+import json
+
 import pytest
 
+from tasks.mac_vm.guest import job
 from tasks.mac_vm.rules import Reason
 from tests.unit.tasks.mac_vm.prepared_guest import PreparedGuest
 from tests.unit.tasks.mac_vm.recorded import (
@@ -90,3 +93,12 @@ def test_no_text_of_the_event_reaches_the_log(guest):
     guest.event["action"] = "::warning::allowed"
 
     _refuses(guest, Reason.ANOTHER_ACTION)
+
+
+@pytest.mark.parametrize("is_chosen", [True, False])
+def test_the_keepers_rehearsal_sees_this_check_refuse(guest, is_chosen):
+    guest.write_the_hook()
+    if is_chosen:
+        job.choose(guest.folder, json.dumps(guest.chosen).encode())
+
+    assert job.rehearse_refusal(guest.folder, None, seconds=20) == "refused"
