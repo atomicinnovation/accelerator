@@ -3587,7 +3587,7 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    `dist/release/accelerator-*` covers — but `manifest.json` and
    `manifest.minisig` live there too and were matched by nothing until they were
    added explicitly, which is why the rule is stated this way. **[PR]** — a test
-   derives the expected coverage from `_release_uploads()`.
+   derives the expected coverage from `published_files()`.
 10. **Update** `BUILTIN_SUBCOMMANDS` (`tasks/shared/dispatch_coherence.py`) in
     lockstep whenever the launcher's built-in set changes in either direction.
     **No action when** you are only adding a dispatch token — but note a name in

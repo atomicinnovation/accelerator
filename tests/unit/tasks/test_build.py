@@ -36,7 +36,6 @@ from tasks.shared.paths import (
     CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_WORKSPACE_CARGO_TOML,
-    TREE_ARTEFACTS,
 )
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
@@ -836,13 +835,13 @@ class TestFixtureSizeFloor:
             assert not name.startswith("accelerator-"), name
 
     def test_no_fixture_binary_is_a_release_upload(self) -> None:
-        # The direct assertion, not just the constants: _release_uploads()
+        # The direct assertion, not just the constants: published_files()
         # enumerates assets explicitly rather than globbing, so nothing would be
         # published today — but these binaries print absolute repository paths
         # and must stay one deliberate decision away from being product.
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
-        names = {path.name for path in _release_uploads()}
+        names = {path.name for path in published_files()}
         for fixture in tb._CLI_FIXTURE_BINARIES:
             assert not any(fixture in name for name in names), (
                 f"{fixture} is enumerated as a release upload"
@@ -850,11 +849,11 @@ class TestFixtureSizeFloor:
 
     def test_the_attribution_artefact_is_a_release_upload(self) -> None:
         # The positive counterpart to the negative guard above: a dropped
-        # append in _release_uploads() would let the release ship with no
+        # append in published_files() would let the release ship with no
         # discharge for the notice-and-attribution licences it carries.
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
-        names = {path.name for path in _release_uploads()}
+        names = {path.name for path in published_files()}
         assert "accelerator-third-party-notices.txt" in names
 
 
@@ -1258,12 +1257,12 @@ class TestScanningReleaseBinaries:
     def test_every_attached_binary_is_scanned(
         self, cargo, staging_nothing, capsys
     ):
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
         accompanying = {".gz", ".json", ".minisig", ".sealed", ".sig", ".txt"}
         attached = {
             upload.name
-            for upload in _release_uploads(tree_tokens=TREE_ARTEFACTS)
+            for upload in published_files()
             if upload.suffix not in accompanying
         }
 

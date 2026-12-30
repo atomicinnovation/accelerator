@@ -590,3 +590,24 @@ not depend on the answer.
 - The pattern for workflow rules: `tests/unit/tasks/release_cache_rules.py`
 - The attest action at the pinned commit:
   <https://github.com/actions/attest/blob/a1948c3f048ba23858d222213b7c278aabede763/src/subject.ts>
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: One public list of published files, complete by default
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a second list for the attestation, tied to the upload's by a test
+  - keep the runtime archives out of the default, as the upload had it
+- **Why**: the upload already owns the list, and a second reader that forgets
+  an argument must not get a partial one.
+- **Cost**: the upload has to pass what the signed manifest lists, so that a
+  release without runtime archives still works.
+- **Enforced at**: `tasks/github.py` — `def published_files(`
+- **Pinned by**:
+  `tests/integration/tasks/test_github.py::TestBuilderSeams::test_published_files_hold_each_runtime_archive_with_its_sidecars`

@@ -650,6 +650,22 @@ class TestBuilderSeams:
         for token in DISPATCHED_SUBBINARIES:
             assert any(token in path.name for path in uploads)
 
+    @pytest.mark.parametrize("platform", _PLATFORMS)
+    @pytest.mark.parametrize("artefact", TREE_ARTEFACTS)
+    def test_published_files_hold_each_runtime_archive_with_its_sidecars(
+        self, artefact, platform
+    ):
+        archive = f"accelerator-{artefact}-{platform}.tar.gz"
+
+        published = {path.name for path in gh.published_files()}
+
+        assert published >= {
+            archive,
+            f"{archive}.minisig",
+            f"{archive}.sealed",
+            f"{archive}.sealed.sig",
+        }
+
     def test_subbinary_reverifies_yields_one_item_per_token_per_target(
         self, ctx, mocker, tmp_path
     ):
