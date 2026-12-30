@@ -34,7 +34,7 @@ attaches unarchived, and the 4 `accelerator-verify` shims.
 |---|---|---|
 | 1 | The CLI cross-compile names each binary it scans | done |
 | 2 | The server cross-compile scans too; documents updated | done |
-| 3 | A unit test holds the scanned set to the attached set | approved by the user (D17) |
+| 3 | A unit test holds the scanned set to the attached set | done |
 | 4 | Full local gate, then the check after merge | after 1, 2 and 3 |
 
 ## Current State Analysis
@@ -660,17 +660,17 @@ the binary as unscanned.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter test_every_attached_binary` passes.
-- [ ] With `server_cross_compile` changed for a moment to call
+- [x] `mise run test:unit:tasks --filter test_every_attached_binary` passes.
+- [x] With `server_cross_compile` changed for a moment to call
       `shutil.copy2` directly, it fails and names the 4 servers. Restore it.
-- [ ] With `accelerator-linear` removed for a moment from
+- [x] With `accelerator-linear` removed for a moment from
       `_CLI_RELEASE_BINARIES`, it fails and names that binary on 4
       platforms. The CLI refusal test fails too. Restore it.
-- [ ] `mise run build-system:check` exits 0.
+- [x] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
 
-- [ ] The item carries the matching criterion, added through
+- [x] The item carries the matching criterion, added through
       `/accelerator:refine-work-item`.
 
 ---
