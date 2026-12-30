@@ -5,7 +5,7 @@ use corpus::checklists::plain_text;
 use corpus::checklists::BoxState;
 use corpus::checklists::HeadedSection;
 use corpus::checklists::SectionReader as _;
-use corpus::checklists::UnclosedFrontmatter;
+use corpus::checklists::UnreadableDocument;
 use corpus_adapters::checklists::MarkdownSections;
 
 type TestError = Box<dyn std::error::Error>;
@@ -431,8 +431,23 @@ fn a_document_without_a_heading_or_a_list_has_no_section(
 fn frontmatter_that_never_closes_is_an_error() {
     assert_eq!(
         MarkdownSections.read("---\nid: \"0001\"\n## One\n\n- [ ] one\n"),
-        Err(UnclosedFrontmatter)
+        Err(UnreadableDocument::UnclosedFrontmatter)
     );
+}
+
+#[test]
+fn a_carriage_return_without_a_line_feed_is_an_error() {
+    for (document, line) in [
+        ("text\r- [ ] a\r- [ ] b\n- [ ] c\n", 1),
+        ("# One\r\n\r\n- [ ] a\r", 3),
+        ("# One\n- [ ] a\r\r\n", 2),
+    ] {
+        assert_eq!(
+            MarkdownSections.read(document),
+            Err(UnreadableDocument::LoneCarriageReturn { line }),
+            "{document:?}"
+        );
+    }
 }
 
 #[test]

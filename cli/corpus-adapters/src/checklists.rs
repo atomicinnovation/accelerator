@@ -12,7 +12,7 @@ use corpus::checklists::HeadedSection;
 use corpus::checklists::SectionReader;
 use corpus::checklists::Sections;
 use corpus::checklists::TickBox;
-use corpus::checklists::UnclosedFrontmatter;
+use corpus::checklists::UnreadableDocument;
 use document::markdown::events;
 use document::markdown::MarkdownEvent;
 use document::markdown::MarkdownTag;
@@ -20,9 +20,12 @@ use document::markdown::MarkdownTag;
 pub struct MarkdownSections;
 
 impl SectionReader for MarkdownSections {
-    fn read(&self, document: &str) -> Result<Sections, UnclosedFrontmatter> {
+    fn read(&self, document: &str) -> Result<Sections, UnreadableDocument> {
+        if let Some(line) = lone_carriage_return(document) {
+            return Err(UnreadableDocument::LoneCarriageReturn { line });
+        }
         let body = document::split(document)
-            .map_err(|_| UnclosedFrontmatter)?
+            .map_err(|_| UnreadableDocument::UnclosedFrontmatter)?
             .body;
         let body_start = document.len() - body.len();
         let sections = Outline::of(&body).sections(&body);
@@ -33,6 +36,16 @@ impl SectionReader for MarkdownSections {
                 .collect(),
         ))
     }
+}
+
+/// The number of the first line that has one.
+fn lone_carriage_return(document: &str) -> Option<usize> {
+    document
+        .split_inclusive('\n')
+        .position(|line| {
+            line.strip_suffix("\r\n").unwrap_or(line).contains('\r')
+        })
+        .map(|index| index + 1)
 }
 
 fn shifted(section: HeadedSection, by: usize) -> HeadedSection {

@@ -12,6 +12,7 @@ use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader as _;
 use corpus::checklists::SectionReference;
 use corpus::checklists::Sections;
+use corpus::checklists::UnreadableDocument;
 use corpus_adapters::checklists::MarkdownSections;
 use serde_json::json;
 
@@ -23,13 +24,13 @@ use crate::refusal::Refusal;
 ///
 /// # Errors
 ///
-/// A [`Refusal`] when the file cannot be read, its frontmatter never closes,
-/// or `reference` does not name one section.
+/// A [`Refusal`] when the file cannot be read, or `reference` does not name
+/// one section.
 pub fn list(path: &Path, reference: Option<&str>) -> Result<String, Refusal> {
     let document = contents_of(path)?;
     let sections = MarkdownSections
         .read(&document)
-        .map_err(|_| unclosed_frontmatter(path))?;
+        .map_err(|problem| unreadable_document(path, problem))?;
     let listed: Vec<usize> = match reference {
         Some(reference) => {
             let index = find(&sections, reference).map_err(|problem| {
@@ -52,12 +53,22 @@ pub fn contents_of(path: &Path) -> Result<String, Refusal> {
     })
 }
 
-pub fn unclosed_frontmatter(item: &Path) -> Refusal {
-    failed(&format!(
-        "YAML frontmatter opened but not closed in {}. Add a '---' line \
-         after the last frontmatter key.",
-        item.display()
-    ))
+pub fn unreadable_document(
+    item: &Path,
+    problem: UnreadableDocument,
+) -> Refusal {
+    let item = item.display();
+    failed(&match problem {
+        UnreadableDocument::UnclosedFrontmatter => format!(
+            "YAML frontmatter opened but not closed in {item}. Add a '---' \
+             line after the last frontmatter key."
+        ),
+        UnreadableDocument::LoneCarriageReturn { line } => format!(
+            "line {line} of {item} has a carriage return without a line \
+             feed, so it is not clear where its lines end. Replace each of \
+             these carriage returns with a line feed."
+        ),
+    })
 }
 
 pub fn failed(cause: &str) -> Refusal {

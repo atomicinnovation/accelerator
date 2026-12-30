@@ -228,10 +228,14 @@ impl Sections {
     }
 }
 
-/// The frontmatter of a document opens and never closes, so nothing says
-/// where its body starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UnclosedFrontmatter;
+pub enum UnreadableDocument {
+    /// The frontmatter never closes, so nothing says where the body starts.
+    UnclosedFrontmatter,
+    /// `line` has a carriage return without a line feed. Markdown ends a line
+    /// there, and most other readers do not.
+    LoneCarriageReturn { line: usize },
+}
 
 pub trait SectionReader {
     /// The sections, with every offset counted in bytes from the start of
@@ -239,8 +243,8 @@ pub trait SectionReader {
     ///
     /// # Errors
     ///
-    /// [`UnclosedFrontmatter`] when the frontmatter never closes.
-    fn read(&self, document: &str) -> Result<Sections, UnclosedFrontmatter>;
+    /// An [`UnreadableDocument`] when its lines or its body cannot be told.
+    fn read(&self, document: &str) -> Result<Sections, UnreadableDocument>;
 }
 
 #[cfg(test)]

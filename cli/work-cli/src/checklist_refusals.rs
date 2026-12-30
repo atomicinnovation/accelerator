@@ -25,7 +25,7 @@ use crate::checklists::failed;
 use crate::checklists::indented;
 use crate::checklists::section_ambiguous;
 use crate::checklists::section_not_found;
-use crate::checklists::unclosed_frontmatter;
+use crate::checklists::unreadable_document;
 use crate::exit_codes;
 use crate::refusal::Refusal;
 
@@ -48,8 +48,8 @@ pub fn checklist_refusal(
     };
     let path = source.path.display();
     match refusal {
-        ChecklistRefusal::Unreadable { work_item } => {
-            unclosed_frontmatter(in_role(work_item).path)
+        ChecklistRefusal::Unreadable { work_item, problem } => {
+            unreadable_document(in_role(work_item).path, *problem)
         }
         ChecklistRefusal::SectionNotFound {
             work_item: WorkItemRole::Source,
@@ -573,6 +573,7 @@ mod tests {
 
     use corpus::checklists::SectionCandidate;
     use corpus::checklists::SectionReference;
+    use corpus::checklists::UnreadableDocument;
 
     use super::*;
 
@@ -768,7 +769,10 @@ mod tests {
             (WorkItemRole::Source, SOURCE),
             (WorkItemRole::FollowUp, FOLLOW_UP),
         ] {
-            let refusal = refused(&ChecklistRefusal::Unreadable { work_item });
+            let refusal = refused(&ChecklistRefusal::Unreadable {
+                work_item,
+                problem: UnreadableDocument::UnclosedFrontmatter,
+            });
 
             assert!(
                 refusal.message.contains(&format!("not closed in {path}.")),

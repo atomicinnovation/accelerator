@@ -17,6 +17,7 @@ use corpus::checklists::SectionReader;
 use corpus::checklists::SectionReference;
 use corpus::checklists::Sections;
 use corpus::checklists::TickBox;
+use corpus::checklists::UnreadableDocument;
 
 const fn mark_of(state: BoxState) -> &'static str {
     match state {
@@ -140,9 +141,9 @@ pub enum MisplacedPart {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChecklistRefusal {
-    /// The frontmatter of `work_item` never closes.
     Unreadable {
         work_item: WorkItemRole,
+        problem: UnreadableDocument,
     },
     SectionNotFound {
         work_item: WorkItemRole,
@@ -526,9 +527,12 @@ impl EditedDocument {
         document: &str,
         reader: &dyn SectionReader,
     ) -> Result<Self, ChecklistRefusal> {
-        let before = reader
-            .read(document)
-            .map_err(|_| ChecklistRefusal::Unreadable { work_item: role })?;
+        let before = reader.read(document).map_err(|problem| {
+            ChecklistRefusal::Unreadable {
+                work_item: role,
+                problem,
+            }
+        })?;
         let sections = before
             .all()
             .iter()
@@ -888,8 +892,6 @@ fn without_line_ending(lines: &str) -> &str {
 mod tests {
     use std::cell::RefCell;
 
-    use corpus::checklists::UnclosedFrontmatter;
-
     use super::*;
 
     const DOCUMENT: &str = "\
@@ -907,12 +909,9 @@ Outro
     struct LineReader;
 
     impl SectionReader for LineReader {
-        fn read(
-            &self,
-            document: &str,
-        ) -> Result<Sections, UnclosedFrontmatter> {
+        fn read(&self, document: &str) -> Result<Sections, UnreadableDocument> {
             if document.starts_with("---") {
-                return Err(UnclosedFrontmatter);
+                return Err(UnreadableDocument::UnclosedFrontmatter);
             }
             let mut sections = vec![HeadedSection {
                 headings: Vec::new(),
@@ -980,10 +979,7 @@ Outro
     }
 
     impl<F: Fn(&mut Vec<HeadedSection>)> SectionReader for MisreadsTheChange<F> {
-        fn read(
-            &self,
-            document: &str,
-        ) -> Result<Sections, UnclosedFrontmatter> {
+        fn read(&self, document: &str) -> Result<Sections, UnreadableDocument> {
             let sections = LineReader.read(document)?;
             if self.has_read.replace(true) {
                 let mut sections = sections.all().to_vec();
@@ -1522,7 +1518,8 @@ Outro
         assert_eq!(
             tick("---\n# Search\n- [ ] a\n", vec![number(1)]),
             Err(ChecklistRefusal::Unreadable {
-                work_item: WorkItemRole::Source
+                work_item: WorkItemRole::Source,
+                problem: UnreadableDocument::UnclosedFrontmatter,
             })
         );
     }
@@ -1955,6 +1952,7 @@ Outro
                 "---\n",
                 Err(ChecklistRefusal::Unreadable {
                     work_item: WorkItemRole::FollowUp,
+                    problem: UnreadableDocument::UnclosedFrontmatter,
                 }),
             ),
         ] {

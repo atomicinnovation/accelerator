@@ -850,6 +850,47 @@ fn a_follow_up_with_broken_frontmatter_is_named_and_kept(
 }
 
 #[test]
+fn a_file_with_a_lone_carriage_return_is_named_and_kept(
+) -> Result<(), TestError> {
+    let garbled = "---\nid: 1\n---\n## Acceptance Criteria\n\ntext\r- [ ] a\r\
+                   - [ ] b\n- [ ] c\n";
+    let first_two =
+        json!([at("acceptance-criteria", 1), at("acceptance-criteria", 2)]);
+    for (source, follow_up, request, named) in [
+        (
+            garbled,
+            LATER,
+            move_to(SIBLING, &first_two),
+            "line 6 of work/0001-search.md",
+        ),
+        (
+            ITEM,
+            garbled,
+            move_to(SIBLING, &json!([at("searching", 2)])),
+            "line 6 of work/0002-later.md",
+        ),
+        (
+            garbled,
+            LATER,
+            json!({"tick": first_two}),
+            "line 6 of work/0001-search.md",
+        ),
+    ] {
+        let pair = Pair::holding(source, SIBLING, follow_up)?;
+
+        let output = pair.item.update(&request, &[])?;
+
+        assert_reported(
+            &output,
+            1,
+            &[named, "a carriage return without a line feed"],
+        )?;
+        pair.assert_hold(source, follow_up)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn an_item_out_of_place_is_named_as_the_unchanged_files_hold_it(
 ) -> Result<(), TestError> {
     for (section, moved, parts) in [

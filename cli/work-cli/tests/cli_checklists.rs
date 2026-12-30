@@ -310,6 +310,18 @@ fn frontmatter_that_never_closes_is_reported() -> Result<(), TestError> {
 }
 
 #[test]
+fn a_carriage_return_that_ends_a_line_alone_is_reported(
+) -> Result<(), TestError> {
+    assert_eq!(
+        refused("# One\n\n- [ ] a\r- [ ] b\n", &[])?,
+        "Error: line 3 of 0001.md has a carriage return without a line feed, \
+         so it is not clear where its lines end. Replace each of these \
+         carriage returns with a line feed.\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_missing_file_is_named() -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
 
