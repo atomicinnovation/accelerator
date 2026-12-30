@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1112-how-the-pytest-reader-names
 tags: ["ci-timing", "pytest", "build-system", "testing"]
 revision: "165fc5428dd2488980f079bde6a0526d544b4bcd"
 repository: "accelerator"
-last_updated: "2026-12-30T00:13:55+00:00"
+last_updated: "2026-12-30T01:16:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -303,14 +303,14 @@ No test changes in this phase.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter 'runner_reports or failures'`
+- [x] `mise run test:unit:tasks --filter 'runner_reports or failures'`
       passes unchanged.
-- [ ] `mise run test:unit:tasks` passes.
-- [ ] `mise run build-system:check` exits 0.
+- [x] `mise run test:unit:tasks` passes.
+- [x] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
 
-- [ ] No comment was added that restates the code.
+- [x] No comment was added that restates the code.
 
 ---
 
