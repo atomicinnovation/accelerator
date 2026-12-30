@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1116"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/387"
 pr_number: 387
 tags: ["build-system", "dependencies", "uv", "dependabot"]
-revision: "479a0a1c66d4b31f704a72ed4011deea77a9f421"
+revision: "4ad4deb42e965b61e779c735c2663f59ea608cc8"
 repository: "accelerator"
-last_updated: "2026-12-30T10:32:45+00:00"
+last_updated: "2026-12-30T11:26:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,17 +25,18 @@ schema_version: 1
 
 The build tooling's Python dependencies had no consistent pinning rule, and CI did not notice when `pyproject.toml` and `uv.lock` disagreed. This PR writes one convention down, brings every declaration in line with it, makes CI fail on drift, and asks Dependabot to propose updates. No dependency is updated here.
 
-**After the merge, Dependabot starts to open version-update pull requests, one at a time. A person must merge each one.** Until someone merges or closes the open one, no further version update is proposed.
+**After the merge, Dependabot starts to open version-update pull requests, one at a time. A person must merge each one.** Until someone merges or closes the open one, no further version update is proposed. Expect a backlog: 14 of the 20 declared packages have an update waiting now, and eight of those cross a ceiling or move an exact pin. At one a weekday, that takes about three weeks or more.
 
 ## Changes
 
-- **The convention.** `tasks/README.md` has a new section, "Python build-dependency pins". It states the five rules, how to add or update a dependency, how updates arrive, what to run before merging one, and how to back one out. `pyproject.toml` and `tasks/CLAUDE.md` point to it.
+- **The convention.** `tasks/README.md` has a new section, "Python build-dependency pins". It states the five rules, how to add or update a dependency, how updates arrive, what to run before merging one, how to repair one, when to give one up, and how to back one out. `pyproject.toml` and `tasks/CLAUDE.md` point to it.
 - **The drift check.** `lint:uv-lock:check` runs `uv lock --check`. It is part of `build-system:check`, so the `check-build-system` job runs it on every pull request, and "CI passed" needs that job.
-- **No silent relock.** Every `uv run` under `tasks/` now passes `--frozen`, so no task can repair a drifted lock before the check reads it. A test holds this. After editing `pyproject.toml`, run `uv lock` yourself.
+- **No silent relock.** Every `uv run` and `uv sync` in `tasks/`, `tests/`, `mise.toml` and the workflows passes `--frozen`, so no task or test can repair a drifted lock before the check reads it. A test holds this. After editing `pyproject.toml`, run `uv lock` yourself.
 - **The declarations.** Each requirement is now `>=<locked version>,<<next breaking release>`. The exceptions are `pydantic`, `ruff` and `pyrefly`, which stay exact, each with a comment that names the check that would notice a move. `pyyaml` is declared once, in `build`.
-- **A conformance test.** `test_python_dependency_pins.py` fails if a floor is not the locked version, a ceiling is not the next breaking release, or an exact pin names no existing check. The small model behind it is `tasks/shared/python_requirements.py`.
+- **A conformance test.** `test_python_dependency_pins.py` fails if a floor is not the locked version, a ceiling is not the next breaking release, an exact pin names no existing check, or a dependency is declared outside the groups. The small model behind it is `tasks/shared/python_requirements.py`.
 - **`rich` is removed**, in a commit of its own, with no change of behaviour. Nothing imports it and no locked package depends on it.
-- **Dependabot.** `.github/dependabot.yml` covers only `pyproject.toml` and `uv.lock`. It checks daily, keeps one version update open at a time, and waits until a release is seven days old. Security updates are bound by neither limit.
+- **Dependabot.** `.github/dependabot.yml` covers only `pyproject.toml` and `uv.lock`. It checks daily, keeps one version update open at a time, and waits until a release is seven days old. Security updates are bound by neither limit. A test refuses any setting that would quietly narrow the updates, such as an `ignore` range.
+- **A test for the changelog release.** `keepachangelog` now runs for real in a unit test. Until now it first ran in a stable release.
 - **Two tests freed from today's versions.** The cache-pin and drift tests no longer depend on the current `circus` and `semver` versions, so an update to either will not break them.
 
 ### Every `uv.lock` difference
@@ -63,13 +64,16 @@ No locked version moves and no package is added.
 
 ## Testing
 
-- [x] The bare `mise run` exited 0 on 792ce073. Since then only documents under `meta/`, the Linear sync record and two comments in `pyproject.toml` have changed
-- [x] `mise run fix && mise run check` exits 0, and `fix` changed nothing. After the two comments changed, `mise run build-system:check` and the pin tests passed again
-- [x] The new and changed tests: 202 unit tests and 4 integration tests passed
+- [x] The bare `mise run` exits 0 on 50f8461a. Only documents under `meta/` and the Linear sync record have changed since
+- [x] `mise run fix && mise run check` exits 0, and `fix` changed nothing, on the same commit
+- [x] With a requirement edited and no relock, `test_mise.py` leaves `uv.lock` alone. Without the fix, the same test rewrote it
+- [x] With an unsupported version in `uv.lock`, only the tests that read the lock fail, and each names the package
 - [x] With a requirement edited and no relock, `mise run build-system:check` fails, says the lock "needs to be updated" and leaves `uv.lock` alone. On a scratch copy, `uv lock` then makes the check pass
 - [x] The conformance test fails for a low floor, a wrong ceiling (next major, and next minor for `0.x`), an exact pin without a reason, and a package declared in both groups
 - [x] `.github/dependabot.yml` passes the published Dependabot JSON schema. This is not GitHub's own validation
-- [ ] The drift check failing in a real CI run. This has only been shown locally, because it needs a throwaway branch
+- [x] `check-build-system` runs `mise run build-system:check` on every pull request, that task includes the drift check, and "CI passed" needs that job. This is read from `main.yml` and `mise.toml`
+
+Nobody has seen the drift check fail in a real CI run. On 2026-12-30 the user accepted the local proof and the wiring in its place.
 
 These can only be checked after the merge:
 
@@ -78,7 +82,8 @@ These can only be checked after the merge:
 
 ## Notes for Reviewers
 
-- **Updates to the `build` group deserve care.** The unattended `prerelease` job installs that group and has a step that holds the release signing key. For `httpx`, `cryptography`, `ziglang` and `cargo-zigbuild`, pull-request CI leaves a check out, and the README names the command to run first.
+- **Updates to the `build` group deserve care.** The unattended `prerelease` job installs that group and has a step that holds the release signing key. For `httpx`, `cryptography`, `ziglang` and `cargo-zigbuild`, pull-request CI leaves checks out. The README gives the steps, and installing the update comes before the check: the commands do not install Python packages, so on their own they would test the old version.
+- **Why those commands do not install it themselves.** `assemble-runtime` runs one of them just before it assembles the runtime archives. A task dependency would install the `dev` group in that job.
 - **Dependabot uses its own, newer `uv`.** If the pinned `uv` would lock something different, the drift check fails and a person runs `uv lock` on that branch.
 - **Accepted risk.** Two pull requests merged against the same `main` can land a combination that no CI run checked. The README says how to recover.
 - **A security-review pin is not supported yet.** The rules allow an exact pin that rests on a security review alone, but the test needs a named check. The first such pin will have to change the test.
