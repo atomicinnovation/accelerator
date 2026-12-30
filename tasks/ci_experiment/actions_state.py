@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 
 from .branches import ExperimentBranch
 from .gh import GhRunner, run_gh
+from .mac_vm_label import asks_for_a_mac_vm
 from .refusals import ChangeRequiredError, GhRequestFailedError
 from .run_plan import EXPERIMENT_WORKFLOW_PATH, ExperimentRunPlan, is_macos
 from .wall_clock import UtcDay
@@ -102,6 +103,10 @@ class JobRecord:
             labels=tuple(map(str, labels)),
             created_at=_moment(record, "created_at"),
         )
+
+    @property
+    def runs_on_a_github_machine(self) -> bool:
+        return not asks_for_a_mac_vm(self.labels)
 
     @property
     def runs_on_macos(self) -> bool:
@@ -291,7 +296,11 @@ def actions_state_of(records: ActionsRecords, now: datetime) -> ActionsState:
     for run in records.runs:
         if run.id == records.own_run_id:
             continue
-        jobs = tuple(job.listed() for job in records.jobs.get(run.id, ()))
+        jobs = tuple(
+            job.listed()
+            for job in records.jobs.get(run.id, ())
+            if job.runs_on_a_github_machine
+        )
         if run.is_experiment_run(records.repository):
             experiments.append(
                 ExperimentRun(

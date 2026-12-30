@@ -384,6 +384,24 @@ def test_a_jobs_os_comes_from_its_runner_labels(labels, on_macos):
     assert job.on_macos is on_macos
 
 
+@pytest.mark.parametrize("status", ["queued", "in_progress"])
+def test_a_mac_vm_job_takes_no_place_among_githubs_machines(status):
+    records = _records(
+        run_record(1, "in_progress", NOW),
+        jobs={
+            1: [
+                job_record(status, ["accelerator-mac-vm-1-unit"], NOW),
+                job_record("queued", ["ubuntu-latest"], NOW),
+            ]
+        },
+    )
+
+    (real_run,) = actions_state_of(records, NOW).real_runs
+
+    assert [job.on_macos for job in real_run.jobs] == [False]
+    assert real_run.in_progress
+
+
 def test_the_gates_own_run_is_not_a_sibling():
     records = _records(
         experiment_run_record(OWN_RUN, "in_progress", NOW),

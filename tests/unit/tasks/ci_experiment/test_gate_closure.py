@@ -31,6 +31,7 @@ EXPECTED_CLOSURE = {
     "gh",
     "guard",
     "job_token",
+    "mac_vm_label",
     "publishing",
     "refusals",
     "run_plan",
