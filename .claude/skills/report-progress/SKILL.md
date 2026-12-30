@@ -52,10 +52,13 @@ hand and never assembled by reading step reports, logs or diffs.
 
 - The first line is the run's flow state: **moving**, **slow** with what
   is in trouble, **halted** with what holds it, or **finished**, which
-  means that every item is settled or deferred.
+  means that every item is settled or deferred, and nothing is on hold or
+  waits for the user's decision.
+- `run needs you:` names a decision about the run itself.
 - Then one line per open item: its step, status, pull request and checks,
-  what it needs from the user and what blocks it, followed by what it
-  finished since the last report.
+  why it is on hold, what it needs from the user and what blocks it, followed
+  by what it finished since the last report. An item that is on hold has a line
+  even when it is settled or deferred.
 - An item is named by its work-item ID, or by its record key while it has
   none.
 - `settled:` lists items that landed or are done.

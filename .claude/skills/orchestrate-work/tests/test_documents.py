@@ -475,3 +475,55 @@ def test_a_repeated_draft_sync_goes_on_at_the_step_on_the_record():
     assert sent_back.index("`after_sync` to its `next`") < sent_back.index(
         "its `next` to `w1.1`"
     )
+
+
+def fenced_text(document):
+    return re.findall(r"^```\n(.*?)^```", document.read_text(), re.S | re.M)
+
+
+@pytest.mark.parametrize("script_name", ["run_state.py", "now.py"])
+def test_a_brief_names_a_script_by_a_path_its_reader_can_run(script_name):
+    briefs = "\n".join(fenced_text(BRIEFS))
+    bare = [
+        line
+        for line in briefs.splitlines()
+        if re.search(rf"(?<!<){re.escape(script_name)}", line)
+    ]
+
+    assert f"<{script_name}>" in briefs
+    assert bare == []
+
+
+@pytest.mark.parametrize("line", ["Item file:", "Default branch:"])
+def test_a_live_session_can_make_the_workspace_of_its_item(line):
+    brief = passage(BRIEFS, "## A live session", NEXT_HEADING)
+
+    assert line.lower() in brief
+    assert '<abs path or "create it">' in brief
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (BRIEFS, "## Unstacking an item"),
+        (LANDING_SKILL, "## Stage: update"),
+        (STEP_SKILL, "When the item's `stacked_on` names a merged base"),
+    ],
+    ids=["unstacking", "update", "step"],
+)
+def test_a_branch_is_pushed_before_its_pull_request_is_retargeted(
+    document, start
+):
+    steps = passage(document, start, NEXT_HEADING)
+
+    assert steps.index(
+        "push it by name"
+        if document != LANDING_SKILL
+        else ("push the branch by name")
+    ) < steps.index("retarget")
+
+
+def test_a_promotion_an_earlier_run_left_unfinished_is_accepted():
+    assert "`resumed`" in passage(
+        PIPELINE, "**W1.1 Sync draft.**", NEXT_PIPELINE_STEP
+    )

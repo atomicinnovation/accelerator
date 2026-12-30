@@ -138,7 +138,7 @@ session of its own, so the coordinator's context stays clean:
    the item's document paths, the authority block, and the paths of the
    step report and the result file.
 2. It prepares the command that starts the session in the item workspace
-   with that brief. Where the environment can open a session or a
+   with that brief, or in the main checkout when the item has no workspace yet. Where the environment can open a session or a
    terminal for the user (an IDE integration that starts an agent session
    or opens a terminal tab with a command ready to run; detect it from the
    session's tools and skills, never assume one), it opens it. Otherwise

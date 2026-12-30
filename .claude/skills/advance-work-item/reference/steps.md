@@ -43,8 +43,9 @@ to its end, even when the ID is already a tracker key.
    workspace, and commit it. It is the item's first commit.
 2. Run `/sync-work-items --target <draft ID>`. Never run it without the target:
    it would promote every draft in the workspace.
-3. Once it reports the draft `promoted` or `already-promoted`, record the
-   tracker key with `run_state.py set <run dir> items/<key>/work_item <tracker
+3. Once it reports the draft `promoted` or `already-promoted`, or `resumed`,
+   which completes a promotion that an earlier run left unfinished, record the
+   tracker key (for `resumed`, the `<new>` of its `<old>-><new>`) with `run_state.py set <run dir> items/<key>/work_item <tracker
    key>`. Commit the promotion: the move of the file, the references it rewrote
    and the tracker's sync record. Then, as the last act, name the branch at
    that commit `<tracker key>-<short kebab-case slug of the title>`, which
@@ -69,8 +70,10 @@ questions file gives, for each proposed item, its title, kind, purpose and
 dependencies and, for a follow-up, its trigger condition, who can unblock it and
 when it is expected: the coordinator schedules the item from that file.
 
-Once the user agrees, split with `/refine-work-item`. Set each follow-up's
-work-item status `blocked` with `/update-work-item`, and name the criterion it
+Once the user agrees, split with `/refine-work-item`. It derives an item's kind
+from its parent, and leaves `blocked_by` out of a draft. So set the agreed kind
+and dependencies of each item you split off with `/update-work-item`, and with it
+each follow-up's work-item status `blocked`. Name the criterion a follow-up
 verifies in the step report. Then move the file of each item you split off,
 unchanged, out of this workspace to `<run dir>/items/<this item's
 key>/split-off/` before you commit: it belongs on its own item's branch, not on

@@ -16,10 +16,14 @@
   request number, an `OWNER/NAME`) so they cannot be read as its options.
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
-- **One definition of a run item status.** `scripts/item_status.py` says what
-  a status means for the run: settled, deferred or closed. `run_state.py` and
-  `report-progress`'s `render_progress.py` both import it, the second from its
-  own location. Never keep a second set of statuses.
+- **One definition of what a record means.** `scripts/item_status.py` says what
+  an item's record means for the run: settled, deferred, closed, waited for, or
+  overtaken by its deferral. `run_state.py`, `recovery.py` and
+  `report-progress`'s `render_progress.py` all import it, the last from its own
+  location. Never keep a second set of statuses.
+- **A rule about the record belongs in a script.** `run_state.py tick`,
+  `continue` and `recover` decide what a record allows, in one write each, and
+  their tests cover every status. The documents say when to run them.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang

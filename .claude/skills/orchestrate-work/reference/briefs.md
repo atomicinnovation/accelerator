@@ -3,13 +3,15 @@
 Terms are defined in `glossary.md`. A brief is all a subagent knows:
 resolve every path to an absolute one and every placeholder to its value
 before sending. Keep briefs short: the skill the subagent loads carries the
-method; the brief carries only this run's facts.
+method; the brief carries only this run's facts. `<run_state.py>` and `<now.py>`
+stand for the absolute paths of those two scripts in `{skill dir}/scripts/`: a
+subagent that loads no skill of the run cannot find them by name.
 
 Every step brief (a work-item step, a live session, landing a pull
 request) carries this line:
 
 ```
-Run state: write only items/<key>/… with run_state.py, and append to the
+Run state: write only items/<key>/… with <run_state.py>, and append to the
 events log. Never change settings/ or any other part of the state file.
 ```
 
@@ -40,9 +42,9 @@ at least these five, and invite discussion:
 4. Options, each with its trade-offs, how big it is, and whether it reaches
    beyond this item.
 5. Recommendation, or recommendations, with the reason.
-Add anything else that helps the user decide. `run_state.py get <run dir>
-items` shows which items depend on this one, and `run_state.py get <run dir>
-waits` what it waits for.
+Add anything else that helps the user decide. `<run_state.py> get <run dir>
+items` shows which items depend on this one, and `<run_state.py> get <run dir>
+waits` what it waits for. Take every time from <now.py>.
 ```
 
 Every brief ends with:
@@ -79,20 +81,24 @@ Local files to copy into a new item workspace: <paths and modes>
 
 Written to `<run dir>/items/<key>/live/<step>-brief.md`; the command starts
 an agent session in the item workspace with `/advance-work-item live
-<brief path>`.
+<brief path>`. An item that has no workspace yet starts its session in the main
+checkout, and the session creates the workspace as its first act.
 
 ```
 Run /advance-work-item for one step, in live mode: the user is here.
 
 Run directory: <abs path>
 Item: <key>   Work item: <work_item, or "not created yet">
-Step: <step>   Item workspace: <abs path>
+Step: <step>   Item workspace: <abs path or "create it">
+Item file: <path, only when it is not on the default branch>
+Default branch: <name>
 Skill: <the step's skill>
 Documents: <the item's work item, research, plan paths>
 <the authority block, filled in>
 Step report: <run dir>/items/<key>/steps/<step>.md
 Result file: <run dir>/items/<key>/steps/<step>-result.md
 Commit and PR attribution: <the user's rule>
+Local files to copy into a new item workspace: <paths and modes>
 ```
 
 ## Landing a pull request
@@ -179,7 +185,7 @@ Write one question for the user. Change nothing but the file you write.
 Run directory: <abs path>
 Item: <key>   Work item: <work_item, or "not created yet">
 Decision: <what the user must decide, and what raised it>
-Read: the item's record (run_state.py get <run dir> items/<key>), its lines in
+Read: the item's record (<run_state.py> get <run dir> items/<key>), its lines in
 <run dir>/events.log, the work item at <abs path>, and <the pull request, plan
 section or step report the decision is about>.
 Template: <abs path of advance-work-item/templates/questions.md>
@@ -210,9 +216,10 @@ only what is left.
 1. Fetch. Move the item's own commits, and no others, onto the latest new base.
 2. Check that the branch holds no commit of the deferred item, and no old copy
    of a commit of the item below.
-3. If there is a pull request, retarget it to the new base with the host's CLI.
-4. Run the project's checks as CLAUDE.md says.
-5. If the branch was pushed before, push it by name.
+3. Run the project's checks as CLAUDE.md says.
+4. If the branch was pushed before, push it by name.
+5. If there is a pull request, only then retarget it to the new base with the
+   host's CLI: before the push it would show the deferred commits.
 6. If there is a pull request, run /describe-pr <n>; never write its description
    by hand.
 Write what you did to <run dir>/items/<key>/steps/unstacking.md.
@@ -249,7 +256,7 @@ and an open pull request of that branch first, and do only what is left.
 1. Fetch, and make the workspace from the latest default branch. Never work in
    the item workspace: its unfinished work must not come along.
 2. Copy the file, unchanged, to the work items directory there. If the item's
-   next step is W11 or later, take the file as it was before W11 changed it,
+   next step is W11 or later, update and repair included, take the file as it was before W11 changed it,
    from the VCS: the ticks and the status W11 sets say that the change is done,
    and it has not landed. If the default branch already holds the same text,
    stop: remove the workspace and return done with "pr: none". If the default
@@ -259,7 +266,7 @@ and an open pull request of that branch first, and do only what is left.
 4. Run /raise-pr <work_item> for that branch, based on the default branch. Its
    title and its description, which /describe-pr writes, say that the pull
    request adds or updates the work item, not that it implements it.
-5. Record the number with run_state.py set <run dir> items/<key>/deferral_pr
+5. Record the number with <run_state.py> set <run dir> items/<key>/deferral_pr
    <n>, never in the item's pr field.
 6. Check on the host that the pull request changes the work item's file and its
    own description, and no other file. Remove any other from the branch.
@@ -276,7 +283,7 @@ advance-work-item/templates/questions.md>, and return needs-user.
 
 ```
 You resume an interrupted step. Before acting, inspect: the item's record
-(run_state.py get <run dir> items/<key>), its step reports, its questions
+(<run_state.py> get <run dir> items/<key>), its step reports, its questions
 and answers files, and the item workspace's state through the session's
 VCS. Decide whether the step finished, partly finished or never started,
 and say which in the step report. Then continue it as the brief below says.
