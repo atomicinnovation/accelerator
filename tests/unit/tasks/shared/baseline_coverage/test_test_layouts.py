@@ -44,19 +44,19 @@ PYTEST_LANES = (
     "test:integration:pup",
 )
 PLAYWRIGHT_LANES = ("test:e2e:visualiser", "test:e2e:visualiser:docker")
+LIBTEST_LANES = ("test:unit:visualiser", "test:integration:visualiser")
 LANES_WITH_NO_KNOWN_LAYOUT = (
     "test:unit:design-automation",
     "test:integration:design-automation",
     "test:integration:fixture-size",
     "test:integration:measure",
-    "test:unit:visualiser",
-    "test:integration:visualiser",
 )
 DECIDED_LAYOUTS = {
     **dict.fromkeys(PYTEST_LANES, "pytest"),
     "test:unit:frontend": "Vitest",
     **dict.fromkeys(PLAYWRIGHT_LANES, "Playwright"),
     "test:unit:cli": "nextest",
+    **dict.fromkeys(LIBTEST_LANES, "libtest"),
     **dict.fromkeys(LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
 }
 
@@ -354,6 +354,107 @@ def test_a_lane_whose_identities_name_their_files_reads_no_tree():
         "test:unit:tasks", "tests/test_a.py::test_a", history
     ) == TestFile("tests/test_a.py")
     assert history.trees_asked == []
+
+
+@pytest.mark.parametrize("lane", LIBTEST_LANES)
+@pytest.mark.parametrize(
+    ("identity", "held", "file"),
+    [
+        (
+            "src/lib.rs activity_feed::tests::t",
+            ["src/lib.rs", "src/activity_feed.rs"],
+            "src/activity_feed.rs",
+        ),
+        (
+            "src/lib.rs activity_feed::tests::t",
+            ["src/lib.rs", "src/main.rs"],
+            "src/lib.rs",
+        ),
+        (
+            "src/lib.rs orchestration::state::tests::t",
+            ["src/lib.rs", "src/orchestration/mod.rs"],
+            "src/orchestration/mod.rs",
+        ),
+        (
+            "tests/api_docs.rs doc_fetch_rejects_path_escape",
+            ["src/lib.rs", "tests/api_docs.rs"],
+            "tests/api_docs.rs",
+        ),
+        (
+            "tests/api_docs.rs common::t",
+            ["tests/api_docs.rs", "tests/common/mod.rs"],
+            "tests/common/mod.rs",
+        ),
+    ],
+    ids=[
+        "a module of the library",
+        "the library's root",
+        "a module's directory",
+        "an integration test",
+        "a module of an integration test",
+    ],
+)
+def test_a_libtest_tests_file_is_the_deepest_module_file_the_tree_holds(
+    lane, identity, held, file
+):
+    history = _history_before_later(
+        {f"cli/visualiser/server/{path}": "" for path in held}
+    )
+
+    assert _lookup(lane, identity, history) == TestFile(
+        f"cli/visualiser/server/{file}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("identity", "reason"),
+    [
+        ("a_test_with_no_root", "it names no root file and test"),
+        ("src/lib.rs", "it names no root file and test"),
+        ("src/lib activity_feed::t", "'src/lib' is no Rust source file"),
+    ],
+    ids=["no root file", "no test", "a root file that is not Rust"],
+)
+def test_a_libtest_identity_that_does_not_fit(identity, reason):
+    lane = "test:unit:visualiser"
+
+    assert _lookup(lane, identity) == UnfitTestIdentity("libtest", lane, reason)
+
+
+def test_a_libtest_test_file_the_tree_does_not_hold_cannot_be_located():
+    lane = "test:unit:visualiser"
+
+    assert _lookup(lane, "src/lib.rs activity_feed::t") == TestFileNotLocatable(
+        "libtest",
+        lane,
+        "the parent tree holds none of cli/visualiser/server/src/lib.rs, "
+        "cli/visualiser/server/src/activity_feed.rs, "
+        "cli/visualiser/server/src/activity_feed/mod.rs",
+    )
+
+
+def test_a_commits_tree_is_read_once_for_all_its_rust_lanes():
+    history = _history_before_later(
+        {
+            **WORKSPACE,
+            "cli/launcher/src/lib.rs": "",
+            "cli/visualiser/server/src/lib.rs": "",
+        }
+    )
+    layouts = repository_test_layouts(history)
+
+    for lane, identity in (
+        (NEXTEST_LANE, "accelerator t"),
+        *((lane, "src/lib.rs t") for lane in LIBTEST_LANES),
+    ):
+        assert isinstance(
+            layouts.lookup(
+                reference(f"{lane}|ubuntu|{escaped_field(identity)}"), LATER
+            ),
+            TestFile,
+        )
+
+    assert history.trees_asked == [LATER]
 
 
 def test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests():

@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import ClassVar, Final, Protocol
 
@@ -17,6 +18,7 @@ from tasks.shared.ci_timing.baseline_inventory import CommitSha, TestReference
 from tasks.shared.ci_timing.runner_reports import PLAYWRIGHT_TITLE_SEPARATOR
 
 _FRONTEND: Final = "cli/visualiser/frontend/"
+_VISUALISER_SERVER: Final = "cli/visualiser/server"
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +183,11 @@ class IntegrationTestTarget:
         )
 
 
+def _modules_of(test_path: str) -> tuple[str, ...]:
+    *modules, _test = test_path.split("::")
+    return tuple(modules)
+
+
 type NextestTarget = LibraryTarget | BinaryTarget | IntegrationTestTarget
 
 
@@ -201,8 +208,7 @@ class NextestIdentity:
             return DoesNotFit(
                 f"{binary!r} is no library, binary or integration test"
             )
-        *modules, _test = test_path.split("::")
-        return cls(package, target, tuple(modules))
+        return cls(package, target, _modules_of(test_path))
 
     @staticmethod
     def _target(name: str) -> NextestTarget | None:
@@ -218,18 +224,30 @@ class NextestIdentity:
 
 
 @dataclass(frozen=True, slots=True)
-class NextestModulePath:
+class ParentWorkspaces:
     history: CommitHistory
-    name: str = "nextest"
-    _workspaces: dict[CommitSha, TreeWorkspace] = field(
+    _by_commit: dict[CommitSha, TreeWorkspace] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+
+    def before(self, commit: CommitSha) -> TreeWorkspace:
+        if commit not in self._by_commit:
+            self._by_commit[commit] = TreeWorkspace(
+                self.history.tree_before(commit)
+            )
+        return self._by_commit[commit]
+
+
+@dataclass(frozen=True, slots=True)
+class NextestModulePath:
+    workspaces: ParentWorkspaces
+    name: str = "nextest"
 
     def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer:
         parsed = NextestIdentity.parse(identity)
         if isinstance(parsed, DoesNotFit):
             return parsed
-        workspace = self._workspace_before(commit)
+        workspace = self.workspaces.before(commit)
         lookup = workspace.directory_of(parsed.package)
         match lookup:
             case WorkspaceUnreadable(reason=reason):
@@ -244,12 +262,41 @@ class NextestModulePath:
                     parsed.target.roots(crate), parsed.modules, workspace.tree
                 )
 
-    def _workspace_before(self, commit: CommitSha) -> TreeWorkspace:
-        if commit not in self._workspaces:
-            self._workspaces[commit] = TreeWorkspace(
-                self.history.tree_before(commit)
-            )
-        return self._workspaces[commit]
+
+@dataclass(frozen=True, slots=True)
+class LibtestIdentity:
+    root_file: PurePosixPath
+    modules: tuple[str, ...]
+
+    @classmethod
+    def parse(cls, identity: str) -> LibtestIdentity | DoesNotFit:
+        root_file, _, test_path = identity.partition(" ")
+        if not root_file or not test_path:
+            return DoesNotFit("it names no root file and test")
+        if not root_file.endswith(".rs"):
+            return DoesNotFit(f"{root_file!r} is no Rust source file")
+        return cls(PurePosixPath(root_file), _modules_of(test_path))
+
+    def root(self, crate: str) -> CrateRoot:
+        file = PurePosixPath(crate) / self.root_file
+        return CrateRoot(str(file), str(file.parent))
+
+
+@dataclass(frozen=True, slots=True)
+class LibtestModulePath:
+    workspaces: ParentWorkspaces
+    crate: str
+    name: str = "libtest"
+
+    def file_of(self, identity: str, commit: CommitSha) -> LayoutAnswer:
+        parsed = LibtestIdentity.parse(identity)
+        if isinstance(parsed, DoesNotFit):
+            return parsed
+        return _file_along_modules(
+            (parsed.root(self.crate),),
+            parsed.modules,
+            self.workspaces.before(commit).tree,
+        )
 
 
 def _file_along_modules(
@@ -301,9 +348,11 @@ _PLAYWRIGHT_LANES: Final = (
     "test:e2e:visualiser",
     "test:e2e:visualiser:docker",
 )
-_LANES_WITH_NO_KNOWN_LAYOUT: Final = (
+_LIBTEST_LANES: Final = (
     "test:unit:visualiser",
     "test:integration:visualiser",
+)
+_LANES_WITH_NO_KNOWN_LAYOUT: Final = (
     "test:unit:design-automation",
     "test:integration:design-automation",
     "test:integration:fixture-size",
@@ -312,13 +361,18 @@ _LANES_WITH_NO_KNOWN_LAYOUT: Final = (
 
 
 def repository_test_layouts(history: CommitHistory) -> TestLayouts:
+    workspaces = ParentWorkspaces(history)
     return TestLayouts(
         MappingProxyType(
             {
                 **dict.fromkeys(_PYTEST_LANES, PYTEST),
                 "test:unit:frontend": VITEST,
                 **dict.fromkeys(_PLAYWRIGHT_LANES, PLAYWRIGHT),
-                "test:unit:cli": NextestModulePath(history),
+                "test:unit:cli": NextestModulePath(workspaces),
+                **dict.fromkeys(
+                    _LIBTEST_LANES,
+                    LibtestModulePath(workspaces, crate=_VISUALISER_SERVER),
+                ),
                 **dict.fromkeys(_LANES_WITH_NO_KNOWN_LAYOUT, NoKnownLayout()),
             }
         )

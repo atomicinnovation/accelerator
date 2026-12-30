@@ -895,3 +895,44 @@ def test_a_nextest_record_whose_parents_workspace_is_unreadable_is_rejected(
         "reference's test file: the parent tree holds no cli/Cargo.toml; "
         "correct the record's commit, or the cli/ workspace it reads"
     )
+
+
+@pytest.mark.parametrize(
+    ("lane", "identity", "held"),
+    [
+        (
+            "test:unit:visualiser",
+            "src/lib.rs activity_feed::tests::t",
+            "cli/visualiser/server/src/activity_feed.rs",
+        ),
+        (
+            "test:integration:visualiser",
+            "tests/api_docs.rs t",
+            "cli/visualiser/server/tests/api_docs.rs",
+        ),
+    ],
+)
+def test_a_libtest_record_is_held_to_the_file_that_held_its_test(
+    repository, lane, identity, held
+):
+    root = "cli/visualiser/server/src/lib.rs"
+    baseline = repository.commit({root: "a", held: "a test"}, "baseline")
+    of_the_root = repository.commit({root: "b"}, "change the root")
+    of_the_test = repository.commit({held: "no test"}, "remove a test")
+    recorded = reference(f"{lane}|ubuntu|{escaped_field(identity)}")
+    run = pipeline_run(20, PR, of_the_test)
+
+    accepted = _judge(
+        repository, baseline, _recorded(of_the_test, recorded), run
+    )
+    rejected = _judge(
+        repository, baseline, _recorded(of_the_root, recorded), run
+    )
+
+    assert accepted.verdict is ACCEPTED, accepted.reason
+    assert rejected.verdict is REJECTED
+    assert rejected.broken.rule is NamedCommitRule.CHANGES_THE_TEST_FILE
+    assert rejected.reason == (
+        f"the recorded commit does not change {held}, the reference's test "
+        "file; record the commit that removed or renamed the test"
+    )

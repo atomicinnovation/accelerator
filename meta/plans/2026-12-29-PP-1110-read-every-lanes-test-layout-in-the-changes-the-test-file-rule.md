@@ -969,7 +969,7 @@ One more was raised during Phase 3 and settled before Phase 4:
   commit's parent, made once per commit however many of its references are
   looked up.
 - **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
-  `self._workspaces[commit] = TreeWorkspace(`
+  `self._by_commit[commit] = TreeWorkspace(`
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_nextest_record_at_a_commit_deleting_the_whole_crate_is_accepted`
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_commits_tree_and_workspace_are_read_once_for_all_its_tests`
@@ -1023,3 +1023,36 @@ One more was raised during Phase 3 and settled before Phase 4:
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_module_file_of_another_target_does_not_hold_the_test`
   - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_root_is_searched_when_the_tree_holds_none_of_them`
+
+### D14: Search from the root file a libtest identity names
+
+- **Decided in**: plan, as the coordinator decided Q2 on 2026-12-29
+- **Status**: active
+- **Alternatives**:
+  - leave the `cargo test` lanes with no known layout
+  - find the crate through the parent tree's manifests, as the nextest
+    layout does
+- **Why**: Cargo's `Running` line gives each target's root file, so the
+  identity already says where its modules sit; only the crate's own
+  directory is missing, and both lanes run one crate.
+- **Cost**: the crate's directory is a constant, so a record at a commit
+  whose parent held the visualiser's server elsewhere is rejected as not
+  locatable.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `LibtestModulePath(workspaces, crate=_VISUALISER_SERVER),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_libtest_tests_file_is_the_deepest_module_file_the_tree_holds`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_libtest_record_is_held_to_the_file_that_held_its_test`
+
+### D15: Share each commit's parent tree between the Rust layouts
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let each layout remember the trees it has read
+- **Why**: a commit that removes tests from both Rust runners' lanes has one
+  parent tree, and listing its paths is the lookup's only slow step.
+- **Cost**: the libtest layout holds a workspace of which it uses only the
+  tree; the workspace's manifests are not read until a package is looked up.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `workspaces = ParentWorkspaces(history)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_commits_tree_is_read_once_for_all_its_rust_lanes`

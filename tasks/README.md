@@ -1852,8 +1852,9 @@ The experiment ledger (default
 under its `## Gate changes` section, and the ordinary change records, under
 its `## Ordinary removals and renames` section. The checkout's history (default the
 working repository, or `--checkout`) is read through jj or git, read-only;
-for a record of a nextest reference, that includes the paths and `cli/`
-manifests of the recorded commit's first parent.
+for a record of a nextest or libtest reference, that includes the paths of
+the recorded commit's first parent, and for a nextest one its `cli/`
+manifests.
 
 **What counts.** A run of `main.yml` for `pull_request` or `push` counts for
 its pipeline when it qualifies and its commit contains the baseline commit. A
@@ -1935,17 +1936,22 @@ layout:
   particular to the target is its own: `src/bin/<name>/main.rs`, then
   `src/bin/<name>.rs`, then `src/main.rs`. A `path` set on a `[[bin]]` or
   `[[test]]`, and a `#[path]` module, are not followed.
+- The libtest layout, used by the visualiser's `cargo test` lanes, takes
+  the target's root file from `<root file> <test path>`, under
+  `cli/visualiser/server/`, and searches its modules in the first parent
+  of the recorded commit as the nextest layout does, reading no manifest.
 
-Every other lane has no known layout, and a record in one, or in a lane
-the table does not name, is rejected by "changes the test file" with a
-reason saying the lane has an unknown test layout. A record whose identity
-does not fit its lane's layout, such as a pytest identity with no `::`, a
-Playwright one with no title or a nextest one naming no crate of the
-workspace, is rejected by the same rule with a reason saying why it does
-not fit. A nextest record is also rejected by it when the test's file
-cannot be located, because the parent tree's workspace cannot be read or
-the tree holds none of the files the test could be in. Each lane's layout
-is decided in `tasks/shared/baseline_coverage/test_layouts.py`.
+Every other lane has no known layout, and a record in one, or in a lane the
+table does not name, is rejected by "changes the test file" with a reason
+saying the lane has an unknown test layout. A record whose identity does not
+fit its lane's layout, such as a pytest identity with no `::`, a Playwright
+one with no title, a nextest one naming no crate of the workspace or a
+libtest one naming no Rust source file, is rejected by the same rule with a
+reason saying why it does not fit. A nextest or libtest record is also
+rejected by it when the test's file cannot be located, because the tree
+holds none of the files the test could be in or, for a nextest one, the
+tree's workspace cannot be read. Each lane's layout is decided in
+`tasks/shared/baseline_coverage/test_layouts.py`.
 
 A gate change's author records, in the same change, every ordinary removal
 or rename the check lists as missing, and records a reference that a CI
