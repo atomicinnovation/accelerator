@@ -46,7 +46,7 @@ class Images:
         self._layout = layout
         self._tart = tart
         self._host = host
-        self._timing = timing or Timing()
+        self.timing = timing or Timing()
         self._now = now
         self.macos = macos or pinned("macos")
         self._opener = opener
@@ -73,7 +73,7 @@ class Images:
     ) -> Iterator[subprocess.Popen[bytes]]:
         try:
             network, watch = watched_network(
-                self._host, self._timing, lambda: self._tart.halt(name)
+                self._host, self.timing, lambda: self._tart.halt(name)
             )
         except RefusedError as error:
             raise ImageError(error.reason.value) from None
@@ -107,9 +107,7 @@ class Images:
             raise ImageError("there is no base VM")
         try:
             with self._running(BASE_VM) as process:
-                self._tart.wait_until_running(
-                    BASE_VM, self._timing.answer_limit
-                )
+                self._tart.wait_until_running(BASE_VM, self.timing.answer_limit)
                 self._shut_down(BASE_VM, process)
         except TartError:
             raise ImageError(
@@ -121,7 +119,7 @@ class Images:
     def _shut_down(self, name: str, process: subprocess.Popen[bytes]) -> None:
         self._tart.execute(name, ["/sbin/shutdown", "-h", "now"])
         try:
-            process.wait(min(_SHUT_DOWN_SECONDS, self._timing.answer_limit))
+            process.wait(min(_SHUT_DOWN_SECONDS, self.timing.answer_limit))
         except subprocess.TimeoutExpired:
             return
 
@@ -167,7 +165,7 @@ class Images:
             self._tart.clone(base.name, name)
             self._tart.give_a_jobs_size(name)
             with self._running(name) as process:
-                self._tart.wait_until_running(name, self._timing.answer_limit)
+                self._tart.wait_until_running(name, self.timing.answer_limit)
                 answer = self._tart.execute(
                     name,
                     [_APPLES_PYTHON, "-I", "-"],

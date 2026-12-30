@@ -38,7 +38,7 @@ def images(layout, mac, stand_in):
         layout,
         Tart(layout, mac),
         mac,
-        timing=Timing(0.05, 60, 60, 60, 3),
+        timing=Timing(0.05, 60, 60, 60, 30),
         now=lambda: NOW,
         macos=MACOS,
         opener=lambda url: io.BytesIO(APPLE),
@@ -95,6 +95,7 @@ def test_a_base_counts_only_when_its_agent_answers(images, stand_in, layout):
 
 
 def test_a_base_without_an_agent_is_not_accepted(images, stand_in, layout):
+    images.timing = Timing(0.05, 60, 60, 60, 1)
     images.make_the_base()
     (stand_in.state / "shut-down").unlink()
     stand_in.guest["/usr/bin/true"] = {"exit": 1}

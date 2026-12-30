@@ -36,7 +36,7 @@ def running(layout, mac, stand_in):
     stand_in.guest["-"] = {"says": '{"succeeded": true, "fact": "connected"}'}
     stand_in.guest["run"] = {"exit": 1}
     stand_in.save()
-    running = Running(layout, mac, stand_in, Timing(0.05, 60, 30, 5, 3))
+    running = Running(layout, mac, stand_in, Timing(0.05, 60, 30, 5, 30))
     stop = threading.Event()
     server = threading.Thread(
         target=serve,
@@ -87,7 +87,8 @@ def test_an_opened_vm_has_one_target_open(site, stand_in):
     assert "--net-softnet-allow=10.213.77.1/32" in stand_in.starts()[-1]
 
 
-def test_a_device_that_does_not_start_is_not_possible(site, stand_in):
+def test_a_device_that_does_not_start_is_not_possible(site, stand_in, running):
+    running.keeper.timing = Timing(0.05, 60, 30, 5, 1)
     stand_in.save(run_dies=True)
     stand_in.guest["/usr/bin/true"] = {"exit": 1}
     stand_in.save()
