@@ -1,0 +1,587 @@
+//! Asks the system's DNS daemon, through Apple's `dns_sd`, for a host's
+//! addresses.
+
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::io;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::os::fd::{AsRawFd, RawFd};
+use std::ptr;
+
+use tokio::io::unix::AsyncFd;
+use tokio::io::Interest;
+use tokio::time::{timeout, Duration};
+
+use super::answers::{Answer, Answers, Family, LookupFailure};
+
+const ANY_INTERFACE: u32 = 0;
+const IPV4_AND_IPV6: u32 = 0x1 | 0x2;
+
+const MORE_COMING: u32 = 0x1;
+const ADDED: u32 = 0x2;
+/// Without this flag the daemon says nothing about a name or a family that
+/// does not exist.
+const RETURN_INTERMEDIATES: u32 = 0x1000;
+
+const NO_ERROR: i32 = 0;
+const NO_SUCH_RECORD: i32 = -65554;
+
+/// How long an answer that promised more is held for them.
+///
+/// `dns_sd` drops some of what the daemon sends, such as each step of an
+/// alias, so what was promised may never reach the callback.
+const PROMISE_LIMIT: Duration = Duration::from_millis(100);
+
+#[repr(C)]
+struct Service {
+    _opaque: [u8; 0],
+}
+
+type AddressReply = unsafe extern "C" fn(
+    service: *mut Service,
+    flags: u32,
+    interface: u32,
+    error: i32,
+    host: *const c_char,
+    address: *const libc::sockaddr,
+    time_to_live: u32,
+    context: *mut c_void,
+);
+
+extern "C" {
+    fn DNSServiceGetAddrInfo(
+        service: *mut *mut Service,
+        flags: u32,
+        interface: u32,
+        protocols: u32,
+        host: *const c_char,
+        reply: AddressReply,
+        context: *mut c_void,
+    ) -> i32;
+    fn DNSServiceRefSockFD(service: *mut Service) -> c_int;
+    fn DNSServiceProcessResult(service: *mut Service) -> i32;
+    fn DNSServiceRefDeallocate(service: *mut Service);
+}
+
+pub struct Daemon(AsyncFd<Query>);
+
+impl Daemon {
+    /// Must run on a runtime with a reactor.
+    pub fn ask(host: &CStr) -> Result<Self, LookupFailure> {
+        let query = Query::start(host)?;
+        // SAFETY: the descriptor is the service's own socket. `dns_sd` keeps
+        // it open and unchanged until the service is deallocated, even after
+        // the daemon has gone. Only dropping the query deallocates it, and
+        // `AsyncFd` owns the query and deregisters before dropping it.
+        unsafe { AsyncFd::register_with_interest(query, Interest::READABLE) }
+            .map(Self)
+            .map_err(|error| LookupFailure::unavailable(&error))
+    }
+}
+
+impl Answers for Daemon {
+    async fn next_batch(&mut self) -> Result<Vec<Answer>, LookupFailure> {
+        loop {
+            let inbox = self.0.get_mut().inbox();
+            if let Some(batch) = inbox.take_batch() {
+                return batch;
+            }
+            let limit = if inbox.holds_answers() {
+                PROMISE_LIMIT
+            } else {
+                Duration::MAX
+            };
+            match timeout(limit, self.0.readable_mut()).await {
+                Ok(ready) => {
+                    let mut ready = ready
+                        .map_err(|error| LookupFailure::unavailable(&error))?;
+                    ready.get_inner_mut().read_answers();
+                    ready.clear_ready();
+                }
+                Err(_) => self.0.get_mut().inbox().more_coming = false,
+            }
+        }
+    }
+}
+
+/// One lookup in progress. It alone owns both pointers.
+struct Query {
+    service: *mut Service,
+    inbox: *mut Inbox,
+}
+
+// SAFETY: neither pointer is tied to a thread. `dns_sd` asks only that no two
+// threads use one service at once, and the inbox is plain data on the heap. The
+// callback runs only inside `DNSServiceProcessResult`, which needs
+// `&mut Query`, so moving the query moves every use of both.
+unsafe impl Send for Query {}
+
+impl Query {
+    fn start(host: &CStr) -> Result<Self, LookupFailure> {
+        let inbox = Box::into_raw(Box::<Inbox>::default());
+        let mut service = ptr::null_mut();
+        // SAFETY: `service` is writable and `host` is NUL-terminated, both for
+        // the length of the call. `deliver` has the signature the header
+        // declares. It is given `inbox`, which outlives the service: `drop`
+        // frees it only after deallocating the service.
+        let code = unsafe {
+            DNSServiceGetAddrInfo(
+                &raw mut service,
+                RETURN_INTERMEDIATES,
+                ANY_INTERFACE,
+                IPV4_AND_IPV6,
+                host.as_ptr(),
+                deliver,
+                inbox.cast(),
+            )
+        };
+        if code == NO_ERROR {
+            return Ok(Self { service, inbox });
+        }
+        // SAFETY: `inbox` came from `Box::into_raw` above, and a lookup that
+        // failed to start leaves no service that could still use it.
+        drop(unsafe { Box::from_raw(inbox) });
+        Err(Fault::Daemon(code).to_failure())
+    }
+
+    const fn inbox(&mut self) -> &mut Inbox {
+        // SAFETY: `inbox` came from `Box::into_raw` and is freed only by
+        // `drop`. The borrow of the query keeps the callback, the only other
+        // user of the inbox, from running while the reference lives.
+        unsafe { &mut *self.inbox }
+    }
+
+    /// Reads everything the daemon has sent, without waiting for more.
+    fn read_answers(&mut self) {
+        if let Err(fault) = self.drain() {
+            self.inbox().fault.get_or_insert(fault);
+        }
+    }
+
+    /// Stops at the first error: a service that has failed keeps reporting
+    /// its socket as readable, and must not be read again.
+    fn drain(&mut self) -> Result<(), Fault> {
+        while self.has_something_to_read()? {
+            // SAFETY: the service is live until `drop`. The callback this runs
+            // takes a reference to the inbox, and `&mut self` shows that no
+            // other exists.
+            let code = unsafe { DNSServiceProcessResult(self.service) };
+            if code != NO_ERROR {
+                return Err(Fault::Daemon(code));
+            }
+        }
+        Ok(())
+    }
+
+    /// Asked before every read, because the socket is a blocking one and a
+    /// wake-up can be false.
+    fn has_something_to_read(&self) -> Result<bool, Fault> {
+        let mut socket = libc::pollfd {
+            fd: self.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        loop {
+            // SAFETY: `socket` is one valid `pollfd`, writable for the call.
+            let ready = unsafe { libc::poll(&raw mut socket, 1, 0) };
+            if ready >= 0 {
+                return Ok(ready > 0);
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(Fault::Socket(error));
+            }
+        }
+    }
+}
+
+impl AsRawFd for Query {
+    fn as_raw_fd(&self) -> RawFd {
+        // SAFETY: the service is live until `drop`, and this only reads the
+        // descriptor it holds.
+        unsafe { DNSServiceRefSockFD(self.service) }
+    }
+}
+
+impl Drop for Query {
+    fn drop(&mut self) {
+        // SAFETY: both pointers are live and owned by this query alone, and
+        // `drop` runs once. The service goes first, so that nothing can call
+        // back into a freed inbox.
+        unsafe {
+            DNSServiceRefDeallocate(self.service);
+            drop(Box::from_raw(self.inbox));
+        }
+    }
+}
+
+/// What the callback has delivered and the lookup has not yet taken.
+#[derive(Default)]
+struct Inbox {
+    answers: Vec<Answer>,
+    more_coming: bool,
+    fault: Option<Fault>,
+}
+
+impl Inbox {
+    /// The answers first, then on every later call the fault that followed
+    /// them.
+    fn take_batch(&mut self) -> Option<Result<Vec<Answer>, LookupFailure>> {
+        if self.holds_answers() {
+            let settled = !self.more_coming || self.fault.is_some();
+            return settled.then(|| Ok(std::mem::take(&mut self.answers)));
+        }
+        self.fault.as_ref().map(|fault| Err(fault.to_failure()))
+    }
+
+    const fn holds_answers(&self) -> bool {
+        !self.answers.is_empty()
+    }
+}
+
+enum Fault {
+    Daemon(i32),
+    Socket(io::Error),
+}
+
+impl Fault {
+    fn to_failure(&self) -> LookupFailure {
+        match self {
+            Self::Daemon(code) => {
+                LookupFailure::unavailable(&format_args!("dns_sd error {code}"))
+            }
+            Self::Socket(error) => LookupFailure::unavailable(error),
+        }
+    }
+}
+
+/// Puts one answer in the inbox. It runs inside C, so it must not panic.
+///
+/// # Safety
+///
+/// `context` is a live [`Inbox`] that nothing else refers to during the call.
+/// With no error, or with [`NO_SUCH_RECORD`], `address` is as
+/// [`socket_address`] requires; `dns_sd` leaves it undefined otherwise.
+unsafe extern "C" fn deliver(
+    _service: *mut Service,
+    flags: u32,
+    _interface: u32,
+    error: i32,
+    _host: *const c_char,
+    address: *const libc::sockaddr,
+    _time_to_live: u32,
+    context: *mut c_void,
+) {
+    // SAFETY: the caller guarantees a live inbox with no other reference.
+    let inbox = unsafe { &mut *context.cast::<Inbox>() };
+    let address = match error {
+        // SAFETY: these are the codes for which the caller guarantees what
+        // `socket_address` requires.
+        NO_ERROR | NO_SUCH_RECORD => unsafe { socket_address(address) },
+        _ => None,
+    };
+    inbox.more_coming = flags & MORE_COMING != 0;
+    match (error, address) {
+        (NO_ERROR, Some(address)) if flags & ADDED != 0 => {
+            inbox.answers.push(Answer::Address(address));
+        }
+        (NO_ERROR, Some(address)) => {
+            inbox.answers.push(Answer::Withdrawn(address));
+        }
+        (NO_SUCH_RECORD, Some(address)) => {
+            inbox.answers.push(Answer::NoAddress(Family::of(address)));
+        }
+        (code, _) => {
+            inbox.fault.get_or_insert(Fault::Daemon(code));
+        }
+    }
+}
+
+/// A copy of the address, or `None` if it is null or of another family.
+///
+/// # Safety
+///
+/// `address` is null, or points at a whole socket address of the kind its
+/// family names. It need not be aligned.
+unsafe fn socket_address(address: *const libc::sockaddr) -> Option<SocketAddr> {
+    if address.is_null() {
+        return None;
+    }
+    // SAFETY: it is not null, so the caller guarantees a readable header, all
+    // of whose fields are single bytes.
+    let family = unsafe { (*address).sa_family };
+    match c_int::from(family) {
+        libc::AF_INET => {
+            // SAFETY: the family says that a whole `sockaddr_in` is there.
+            let ipv4 =
+                unsafe { address.cast::<libc::sockaddr_in>().read_unaligned() };
+            let ip = Ipv4Addr::from(u32::from_be(ipv4.sin_addr.s_addr));
+            Some(SocketAddrV4::new(ip, 0).into())
+        }
+        libc::AF_INET6 => {
+            // SAFETY: the family says that a whole `sockaddr_in6` is there.
+            let ipv6 = unsafe {
+                address.cast::<libc::sockaddr_in6>().read_unaligned()
+            };
+            let ip = Ipv6Addr::from(ipv6.sin6_addr.s6_addr);
+            Some(SocketAddrV6::new(ip, 0, 0, ipv6.sin6_scope_id).into())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use std::ffi::CString;
+    use std::future::Future;
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
+    use std::os::fd::AsRawFd as _;
+    use std::ptr;
+    use std::sync::mpsc::{channel, Receiver};
+    use std::thread;
+    use std::time::Duration;
+
+    use super::{
+        deliver, Answer, Answers as _, Daemon, Family, Fault, Inbox,
+        LookupFailure, Query, ADDED, MORE_COMING, NO_ERROR, NO_SUCH_RECORD,
+    };
+    use crate::system_resolver::answers::{gather, Patience};
+
+    const SERVICE_NOT_RUNNING: i32 = -65563;
+    const PROMPTLY: Duration = Duration::from_secs(1);
+
+    fn unregistered_host() -> CString {
+        let name =
+            format!("accelerator-{}-unregistered.local", std::process::id());
+        CString::new(name).unwrap()
+    }
+
+    /// Works on a thread of its own, so that a hang there fails the test here.
+    fn in_the_background<T: Send + 'static>(
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Receiver<T> {
+        let (done, outcome) = channel();
+        thread::spawn(move || done.send(work()));
+        outcome
+    }
+
+    fn on_a_runtime<T>(work: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(work)
+    }
+
+    fn ipv4(last: u8) -> SocketAddr {
+        (Ipv4Addr::new(198, 51, 100, last), 0).into()
+    }
+
+    fn link_local() -> SocketAddr {
+        let ip = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+        SocketAddrV6::new(ip, 0, 0, 7).into()
+    }
+
+    fn daemon_error(code: i32) -> LookupFailure {
+        LookupFailure::Unavailable(format!("dns_sd error {code}"))
+    }
+
+    impl Inbox {
+        fn receive(&mut self, flags: u32, error: i32, address: SocketAddr) {
+            match address {
+                SocketAddr::V4(address) => {
+                    let address = libc::sockaddr_in {
+                        sin_len: 16,
+                        sin_family: libc::AF_INET.try_into().unwrap(),
+                        sin_port: 0,
+                        sin_addr: libc::in_addr {
+                            s_addr: u32::from(*address.ip()).to_be(),
+                        },
+                        sin_zero: [0; 8],
+                    };
+                    self.receive_raw(flags, error, (&raw const address).cast());
+                }
+                SocketAddr::V6(address) => {
+                    let address = libc::sockaddr_in6 {
+                        sin6_len: 28,
+                        sin6_family: libc::AF_INET6.try_into().unwrap(),
+                        sin6_port: 0,
+                        sin6_flowinfo: 0,
+                        sin6_addr: libc::in6_addr {
+                            s6_addr: address.ip().octets(),
+                        },
+                        sin6_scope_id: address.scope_id(),
+                    };
+                    self.receive_raw(flags, error, (&raw const address).cast());
+                }
+            }
+        }
+
+        fn receive_raw(
+            &mut self,
+            flags: u32,
+            error: i32,
+            address: *const libc::sockaddr,
+        ) {
+            // SAFETY: the context is this inbox, borrowed for the call. Each
+            // test passes null or a live socket address, except beside an
+            // error that leaves the address undefined.
+            unsafe {
+                deliver(
+                    ptr::null_mut(),
+                    flags,
+                    0,
+                    error,
+                    ptr::null(),
+                    address,
+                    0,
+                    ptr::from_mut(self).cast(),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_false_wake_up_does_not_block() {
+        let mut query = Query::start(&unregistered_host()).unwrap();
+
+        in_the_background(move || query.read_answers())
+            .recv_timeout(PROMPTLY)
+            .expect("reading ended although nothing had been sent");
+    }
+
+    #[test]
+    fn a_daemon_that_goes_away_fails_the_lookup_at_once() {
+        let far_longer = Duration::from_secs(30);
+        let (asked, socket) = channel();
+        let lookup = in_the_background(move || {
+            on_a_runtime(async {
+                let daemon = Daemon::ask(&unregistered_host()).unwrap();
+                asked.send(daemon.0.get_ref().as_raw_fd()).unwrap();
+                gather(
+                    daemon,
+                    Patience {
+                        bound: far_longer,
+                        grace: far_longer,
+                    },
+                )
+                .await
+            })
+        });
+        let socket = socket.recv_timeout(far_longer).unwrap();
+        thread::sleep(Duration::from_millis(200));
+
+        // SAFETY: it takes no pointer, and the descriptor stays open while the
+        // lookup waits.
+        let shut = unsafe { libc::shutdown(socket, libc::SHUT_RDWR) };
+
+        assert_eq!(shut, 0);
+        assert_eq!(
+            lookup.recv_timeout(PROMPTLY).expect("the lookup ended"),
+            Err(daemon_error(SERVICE_NOT_RUNNING))
+        );
+    }
+
+    #[test]
+    fn an_answer_read_before_a_failure_is_delivered_first() {
+        let batches = in_the_background(|| {
+            on_a_runtime(async {
+                let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
+                let inbox = daemon.0.get_mut().inbox();
+                inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
+                inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
+                [daemon.next_batch().await, daemon.next_batch().await]
+            })
+        });
+
+        assert_eq!(
+            batches.recv_timeout(PROMPTLY).expect("both came at once"),
+            [
+                Ok(vec![Answer::Address(ipv4(1))]),
+                Err(daemon_error(SERVICE_NOT_RUNNING)),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_answer_that_promises_more_is_held_for_the_next() {
+        let mut inbox = Inbox::default();
+
+        inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
+        assert_eq!(inbox.take_batch(), None);
+
+        inbox.receive(ADDED, NO_ERROR, ipv4(2));
+        assert_eq!(
+            inbox.take_batch(),
+            Some(Ok(vec![Answer::Address(ipv4(1)), Answer::Address(ipv4(2))]))
+        );
+        assert_eq!(inbox.take_batch(), None);
+    }
+
+    #[test]
+    fn a_failure_releases_an_answer_held_for_more() {
+        let mut inbox = Inbox::default();
+
+        inbox.receive(ADDED | MORE_COMING, NO_ERROR, ipv4(1));
+        inbox.fault = Some(Fault::Daemon(SERVICE_NOT_RUNNING));
+
+        assert_eq!(
+            inbox.take_batch(),
+            Some(Ok(vec![Answer::Address(ipv4(1))]))
+        );
+    }
+
+    #[test]
+    fn an_answer_is_delivered_although_the_promised_next_never_comes() {
+        let batch = in_the_background(|| {
+            on_a_runtime(async {
+                let mut daemon = Daemon::ask(&unregistered_host()).unwrap();
+                daemon.0.get_mut().inbox().receive(
+                    ADDED | MORE_COMING,
+                    NO_ERROR,
+                    ipv4(1),
+                );
+                daemon.next_batch().await
+            })
+        });
+
+        assert_eq!(
+            batch.recv_timeout(PROMPTLY).expect("the answer came"),
+            Ok(vec![Answer::Address(ipv4(1))])
+        );
+    }
+
+    #[test]
+    fn the_callback_translates_each_kind_of_answer() {
+        for (flags, error, address, answer) in [
+            (ADDED, NO_ERROR, ipv4(1), Answer::Address(ipv4(1))),
+            (ADDED, NO_ERROR, link_local(), Answer::Address(link_local())),
+            (0, NO_ERROR, ipv4(1), Answer::Withdrawn(ipv4(1))),
+            (
+                ADDED,
+                NO_SUCH_RECORD,
+                (Ipv4Addr::UNSPECIFIED, 0).into(),
+                Answer::NoAddress(Family::Ipv4),
+            ),
+            (
+                ADDED,
+                NO_SUCH_RECORD,
+                (Ipv6Addr::UNSPECIFIED, 0).into(),
+                Answer::NoAddress(Family::Ipv6),
+            ),
+        ] {
+            let mut inbox = Inbox::default();
+            inbox.receive(flags, error, address);
+            assert_eq!(inbox.take_batch(), Some(Ok(vec![answer])));
+        }
+
+        let undefined = ptr::without_provenance(1);
+        for (error, address) in
+            [(NO_ERROR, ptr::null()), (SERVICE_NOT_RUNNING, undefined)]
+        {
+            let mut inbox = Inbox::default();
+            inbox.receive_raw(ADDED, error, address);
+            assert_eq!(inbox.take_batch(), Some(Err(daemon_error(error))));
+        }
+    }
+}

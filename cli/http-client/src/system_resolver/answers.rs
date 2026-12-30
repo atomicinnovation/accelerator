@@ -25,6 +25,10 @@ impl Family {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(test, target_os = "macos")),
+    expect(dead_code, reason = "only the macOS daemon gives an answer")
+)]
 pub enum Answer {
     Address(SocketAddr),
     Withdrawn(SocketAddr),

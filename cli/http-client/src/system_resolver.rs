@@ -1,6 +1,10 @@
 //! Looks hosts up through the system's own resolver.
 
 mod answers;
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod daemon;
+#[cfg(not(target_os = "macos"))]
 mod unsupported;
 
 use std::ffi::CString;
@@ -10,6 +14,9 @@ use std::time::Duration;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
 use answers::{gather, LookupFailure, Patience};
+#[cfg(target_os = "macos")]
+use daemon::Daemon;
+#[cfg(not(target_os = "macos"))]
 use unsupported::Daemon;
 
 /// Clearly below the shortest connect timeout a client sets, 10 s, so that a
@@ -24,8 +31,12 @@ pub struct SystemResolver {
     patience: Patience,
 }
 
-impl Default for SystemResolver {
-    fn default() -> Self {
+impl SystemResolver {
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no client installs the resolver yet")
+    )]
+    pub const fn production() -> Self {
         Self {
             patience: Patience {
                 bound: LOOKUP_BOUND,
@@ -111,7 +122,9 @@ mod tests {
         tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap()
-            .block_on(SystemResolver::default().resolve(host.parse().unwrap()))
+            .block_on(
+                SystemResolver::production().resolve(host.parse().unwrap()),
+            )
             .map(|addresses| {
                 addresses.map(|address| address.ip().to_string()).collect()
             })
@@ -186,5 +199,84 @@ mod tests {
         assert!(log.contains("DEBUG"), "{log}");
         assert!(log.contains("unsendable"), "{log}");
         assert!(log.contains("nul byte"), "{log}");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod daemon_tests {
+    use std::future::Future;
+    use std::net::Ipv4Addr;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use super::{look_up, LookupFailure, Patience, SystemResolver};
+
+    fn on_a_runtime<T>(work: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(work)
+    }
+
+    #[test]
+    fn an_unanswered_name_is_a_connection_failure_at_the_bound() {
+        let bound = Duration::from_secs(1);
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .tls_certs_only([])
+            .no_proxy()
+            .dns_resolver(Arc::new(SystemResolver {
+                patience: Patience {
+                    bound,
+                    grace: bound,
+                },
+            }))
+            .build()
+            .unwrap();
+        let url = format!(
+            "http://accelerator-{}-unanswered.local/",
+            std::process::id()
+        );
+
+        let (failure, took) = on_a_runtime(async {
+            let sent = Instant::now();
+            let failure = client.get(url).send().await.unwrap_err();
+            (failure, sent.elapsed())
+        });
+
+        assert!(failure.is_connect(), "{failure:?}");
+        assert!(!failure.is_timeout(), "{failure:?}");
+        assert!(
+            (bound..=bound + Duration::from_secs(1)).contains(&took),
+            "{took:?}"
+        );
+    }
+
+    #[test]
+    fn an_absent_name_is_reported_within_two_seconds() {
+        let started = Instant::now();
+
+        let found = on_a_runtime(look_up(
+            "accelerator-absent.invalid",
+            SystemResolver::production().patience,
+        ));
+
+        assert_eq!(found, Err(LookupFailure::NoAddress));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn an_absent_family_is_reported_within_one_second() {
+        let started = Instant::now();
+
+        let found = on_a_runtime(look_up(
+            "broadcasthost",
+            SystemResolver::production().patience,
+        ));
+
+        assert_eq!(found, Ok(vec![(Ipv4Addr::BROADCAST, 0).into()]));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

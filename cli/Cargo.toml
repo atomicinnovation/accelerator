@@ -166,8 +166,9 @@ serde-saphyr = "=0.0.29"
 # so the exact-pin discipline is not warranted here.
 tempfile = "3"
 rand = "0.9"
-# Two consumers: the process crate's sysconf/sysctl start-time reads, and the
-# visualiser server, which delegated its own copy of that read to it.
+# System calls std does not offer, such as the process crate's sysconf and
+# sysctl start-time reads, the launcher's account lookups, and the poll and
+# socket addresses of http-client's `dns_sd` binding.
 libc = "0.2"
 # macOS keeps ACLs out of a directory's mode bits, so the cache root's safety
 # walk reads them through this. Linux reads its ACL xattrs through rustix, since

@@ -521,15 +521,19 @@ cli/http-client/src/
 `#![deny(clippy::undocumented_unsafe_blocks)]`. Only `mod daemon` has
 `#[allow(unsafe_code)]`, so the compiler enforces "one module".
 
-Nothing but tests uses the resolver yet, so the module is declared as:
+Nothing but tests uses the resolver yet, so its constructor is declared as:
 
 ```rust
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no client installs the resolver yet")
 )]
-mod system_resolver;
+pub const fn production() -> Self
 ```
+
+One expectation on the whole module does not work: on macOS rustc reports it as
+unfulfilled. On Linux nothing but tests constructs an `Answer`, so that enum has
+an expectation of its own on every target but macOS.
 
 Dependencies: workspace `tokio`, and `libc` under
 `[target.'cfg(target_os = "macos")'.dependencies]`, and `tracing`.
@@ -678,7 +682,7 @@ What each part must get right:
 | `AsyncFd` needs a running reactor | `Daemon::ask` is called inside the future `resolve` returns, never in `resolve` itself. |
 | No panic may unwind into C | The callback only copies values into the inbox: no indexing, no `unwrap`, no formatting. It is `extern "C"`, so a panic that slipped through would abort rather than unwind. |
 | Absent names are never reported by default | The lookup starts with `kDNSServiceFlagsReturnIntermediates`, and asks for IPv4 and IPv6 explicitly. |
-| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `take_batch` returns answers once the last one came with the flag clear, or as soon as a failure is recorded, so a family's later addresses are not cut off. `gather` decides completeness by family. An answer still held at the bound is lost, which needs a daemon that stops between two writes. |
+| `kDNSServiceFlagsMoreComing` clearing does not mean the lookup is complete | It ends a batch only. `take_batch` returns answers once the last one came with the flag clear, or as soon as a failure is recorded, so a family's later addresses are not cut off. `gather` decides completeness by family. An answer is held for 100 ms at most: the library drops CNAME steps, so what the flag promised may never arrive. |
 | The callback's address can be null | A null address, or any error but "no such record", is a failure. The callback stores the daemon's code, and `take_batch` turns it into text. A lookup that a system policy denies does not come here: the published library drops that answer, so it ends at the bound. |
 | The callback's address is valid only during the call | It is copied by family with `read_unaligned`, keeping `sin6_scope_id`. |
 
@@ -726,6 +730,10 @@ thread, so that a hang fails the test:
 21. `an_answer_read_before_a_failure_is_delivered_first`, by putting both in the
     inbox. The failure follows without another wake-up. An answer that came with
     `kDNSServiceFlagsMoreComing` is held until the next one, or until a failure.
+    Three more tests cover that:
+    `an_answer_that_promises_more_is_held_for_the_next`,
+    `a_failure_releases_an_answer_held_for_more` and
+    `an_answer_is_delivered_although_the_promised_next_never_comes`.
 22. `the_callback_translates_each_kind_of_answer`: call it directly with an
     inbox and a constructed `sockaddr`. The cases are an IPv4 address, a
     link-local IPv6 address with a scope id, an address without the add flag,
@@ -796,7 +804,7 @@ impl HostLookup {
     fn installed_on(self, builder: ClientBuilder) -> ClientBuilder {
         match self {
             Self::SystemResolver => {
-                builder.dns_resolver(Arc::new(SystemResolver::default()))
+                builder.dns_resolver(Arc::new(SystemResolver::production()))
             }
             Self::HickoryDns => builder,
         }
@@ -814,10 +822,9 @@ HostLookup::for_this_target().installed_on(reqwest::ClientBuilder::new())
 The macOS resolver is not public. With a wrong predicate on Linux every lookup
 fails loudly through `unsupported.rs`; it does not fall back to hickory.
 
-The module's `expect(dead_code)` now fails to compile and is removed. On Linux
-nothing but tests constructs an `Answer`, so the lint still fires there. Give
-that enum `#[cfg_attr(not(any(test, target_os = "macos")), expect(dead_code,
-reason = "…"))]` and check the `check-cli` job.
+The `expect(dead_code)` on `SystemResolver::production` now fails to compile and
+is removed. The one on `Answer` stays, for the targets where nothing constructs
+one. Check the `check-cli` job.
 
 #### 2. Tests, in the order to write them
 
@@ -1524,3 +1531,69 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a stand-in module that no shipped client reaches.
 - **Enforced at**: `cli/http-client/src/system_resolver/unsupported.rs` — `LookupFailure::unavailable(&"this target has no dns_sd")`
 - **Pinned by**: `cli/http-client/src/system_resolver/unsupported.rs::asking_fails_and_says_why`
+
+### D21: Declare `dns_sd` by hand, in one module
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a third-party binding; `getaddrinfo` on a thread, which can
+  hold a client's teardown for seconds
+- **Why**: four functions are needed, and the compiler refuses `unsafe`
+  everywhere else in the crate.
+- **Cost**: the declarations are checked against Apple's header by eye.
+- **Enforced at**:
+  - `cli/http-client/src/lib.rs` — `#![deny(unsafe_code)]`
+  - `cli/http-client/src/system_resolver.rs` — `#[allow(unsafe_code)]`
+- **Pinned by**: none; the compiler enforces it
+
+### D22: Keep the daemon's socket blocking, and poll it before each read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: make the socket non-blocking
+- **Why**: Apple's library takes a message whose rest is late on a non-blocking
+  socket for a daemon that has gone.
+- **Cost**: a daemon that stops partway through a message blocks the runtime
+  thread. That risk is part of Q3, which is open with the user.
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `while self.has_something_to_read()? {`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::a_false_wake_up_does_not_block`
+
+### D23: Never read from a service that has failed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read until `poll` reports nothing
+- **Why**: `poll` goes on reporting the socket of a daemon that has gone, so
+  the loop would hold the runtime thread where no time limit could end it.
+- **Cost**: none known; a failed service never recovers.
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `return Err(Fault::Daemon(code));`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::a_daemon_that_goes_away_fails_the_lookup_at_once`
+
+### D24: Hold an answer that promises more for 100 ms at most
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: hold it until the next answer or a failure, as the plan had
+  it; never hold one, which can cut off a family's later addresses
+- **Why**: in Apple's published source an address that a CNAME step follows
+  carries the flag, and the library then drops that step. If the other family
+  stays silent, the address would be held until the lookup's bound and lost,
+  although the host can be reached.
+- **Cost**: such an answer comes 100 ms late, and a daemon that pauses for
+  longer between two answers has them delivered apart.
+- **Enforced at**: `cli/http-client/src/system_resolver/daemon.rs` — `const PROMISE_LIMIT: Duration = Duration::from_millis(100);`
+- **Pinned by**: `cli/http-client/src/system_resolver/daemon.rs::an_answer_is_delivered_although_the_promised_next_never_comes`
+
+### D25: Expect the dead code on the resolver's constructor, not its module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's one expectation on the whole module, which rustc
+  reports as unfulfilled on macOS; `allow(dead_code)`, which nothing would
+  remove once a client installs the resolver
+- **Why**: an unused constructor is the one item nothing else reaches, so the
+  expectation holds now and stops compiling when it is first called.
+- **Cost**: `Answer` needs an expectation of its own on targets other than
+  macOS, where nothing constructs one.
+- **Enforced at**: `cli/http-client/src/system_resolver.rs` — `expect(dead_code, reason = "no client installs the resolver yet")`
+- **Pinned by**: none; the compiler enforces it

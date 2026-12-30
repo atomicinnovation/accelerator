@@ -4,11 +4,10 @@
 //! A caller still names the roots its client trusts and sets its own deadlines
 //! and redirect policy.
 
+#![deny(unsafe_code)]
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 pub mod blocking;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no client installs the resolver yet")
-)]
 mod system_resolver;
 
 use std::ops::Deref;
