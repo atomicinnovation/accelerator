@@ -10,8 +10,8 @@ Ticks so far: {n}
 
 ## In flight
 
-{One line per subagent or watch still running: item, step, agent id or
-watch command, when it started. "None" if nothing is in flight.}
+{One line per item whose subagent or watch was stopped for this hand-over: item,
+step, how far it got. "None" if every one had ended by itself.}
 
 ## Waiting on the user
 

@@ -206,8 +206,8 @@ description, keeps the approval.
 `status` last, in one write (`{run-state} set {run dir} items/{item}/next L7
 items/{item}/status <status>`):
 
-1. When the approval is needed and `items/{item}/approved` is not set, write it
-   to the questions file as a question of class `checkpoint`, as "Decisions"
+1. When the approval is needed and `items/{item}/approved` is not `true`, write
+   it to the questions file as a question of class `checkpoint`, as "Decisions"
    says, with the links to the pull request and the review deck. Set
    `items/{item}/needs_user '"<one sentence>"'`, `items/{item}/questions
    '"<path>"'` and `status` `paused`. The outcome stays `done`, and the result

@@ -648,3 +648,68 @@ def test_the_journals_pull_request_is_repaired_without_an_item():
         "When the watch ends with failing checks",
         NEXT_HEADING,
     )
+
+
+def statements_of(document):
+    return [
+        on_one_line(statement)
+        for statement in re.split(
+            r"\n\s*\n|\n(?=\s*(?:\||- |\d+\. ))", document.read_text()
+        )
+    ]
+
+
+def test_a_question_that_ends_an_approval_ends_it_in_the_same_write():
+    ending = [
+        (str(document.relative_to(SKILLS)), statement)
+        for name in ORCHESTRATION_SKILLS
+        for document in sorted((SKILLS / name).rglob("*.md"))
+        for statement in statements_of(document)
+        if re.search(r"set [^.]*`open_decision`", statement)
+        and re.search(r"set [^.]*`approved`", statement)
+    ]
+
+    assert [document for document, _ in ending] == [
+        "orchestrate-work/SKILL.md",
+        "orchestrate-work/reference/involvement-levels.md",
+    ]
+    for _, statement in ending:
+        assert "unset `approved`" not in statement
+        assert re.search(
+            r"in one `set`, set [^.]*`open_decision`[^.]*`approved` to `false`",
+            statement,
+        )
+
+
+def test_a_change_of_level_reaches_both_its_fields_in_one_write():
+    approval = passage(
+        INVOLVEMENT_LEVELS, "**The approval of a pull request**", NEXT_HEADING
+    )
+
+    assert "change both, in one `set`, when the user changes" in approval
+
+
+def test_a_deferral_dropped_after_its_first_hold_is_taken_back():
+    request = passage(
+        SCHEDULING, "**When the user asks to defer an item**", r"\n\n"
+    )
+
+    assert "before step 3 has set any hold, unset it" in request
+    assert 'take the item back ("taking a deferred item back")' in request
+    assert "which of its dependents still depend on it" in request
+    assert "`on_hold`" not in request
+
+
+def test_no_agent_or_watch_of_a_session_outlives_its_hand_over():
+    hand_over = passage(RECOVERY, "\n## Hand-over", NEXT_HEADING)
+    resuming = passage(RECOVERY, "## After a restart", NEXT_HEADING)
+    in_flight = passage(HAND_OVER_TEMPLATE, "## In flight", NEXT_HEADING)
+
+    ended = "no subagent or watch of this session still runs"
+    assert hand_over.index(ended) < hand_over.index("tell the user")
+    assert "agent id" not in hand_over
+    assert "agent id" not in in_flight
+    assert "still running" not in in_flight
+    assert resuming.index("if the old session is still open") < resuming.index(
+        "run_state.py recover"
+    )

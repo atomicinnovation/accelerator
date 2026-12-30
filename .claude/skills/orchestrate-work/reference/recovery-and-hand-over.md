@@ -18,7 +18,9 @@ user starts the resumption with the same command.
 
 ## After a restart, a compaction or a hand-over
 
-Read only these, in this order:
+If the old session is still open, hand over there first ("Hand-over"), or have
+the user close it: a run has one session at a time. Then read only these, in
+this order:
 
 1. `run_state.py runs .accelerator/state/orchestration` to find the run,
    if the user did not name it.
@@ -32,7 +34,7 @@ Read only these, in this order:
    weight.
 
 Do not re-read step reports, logs or the conversation. After a restart or a
-hand-over, every subagent and watch of the old session is gone. After a
+hand-over, every subagent and watch of the old session has ended. After a
 compaction they may still be live: find those by the agent ids in
 `items/<key>/agent` and the background tasks the session still lists. Then,
 before the first tick:
@@ -138,13 +140,14 @@ reply. The tick prints `hand-over-due` once the weight reaches
 `settings/handover/ticks` (default 40). Claiming the run in the new
 session resets the weight.
 
-1. Wait for the subagents running now to return, or note their agent ids.
+1. Start no further step. Wait for each subagent to return, or stop it, and stop
+   each watch. Leave the item of a stopped one `running`: `recover` sees to it.
 2. Write `<run dir>/hand-over-<filename stamp>.md` from
    `{skill dir}/templates/hand-over.md`. Fill "Items added during the run" from
    the `added:` line of the report and the deferrals in the journal.
 3. Record the hand-over in the events log and the decision journal, then
    merge the journal PR (`journal-pr.md`), so the next session starts
    from a journal on the default branch.
-4. Tell the user, in two lines, that a fresh session continues the run
-   with `/orchestrate-work resume <run-id>`, and stop. Do not start new
-   work after writing the hand-over.
+4. Check that no subagent or watch of this session still runs. Then tell the
+   user, in two lines, that a fresh session continues the run with
+   `/orchestrate-work resume <run-id>`, and stop.

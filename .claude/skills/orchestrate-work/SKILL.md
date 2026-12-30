@@ -270,7 +270,7 @@ the watch options for the item in `items/<key>/watch`. Then:
    | 0, `ready to merge` | ready | Add a wait until the pull request is merged or closed, with the user as unblocker, set the item `blocked`, then ask the user to merge, by the decision protocol. The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first. |
    | 1, 2, 6 | checks failing, merge refused, changes requested | Dispatch `repair`. |
    | 3 | behind or in conflict with its base | Dispatch `update`. |
-   | 4 | closed | Set `open_decision` and the status `blocked` in one `set`, unset `approved`, and ask the user. |
+   | 4 | closed | In one `set`, set `open_decision`, the status `blocked` and `approved` to `false`, then ask the user. |
    | 5 | timed out | Report the item as slow and start the watch again. |
    | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
    | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |

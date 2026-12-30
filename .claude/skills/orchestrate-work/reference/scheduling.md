@@ -250,7 +250,10 @@ waits" says. Until then the run is not finished.
 **When the user asks to defer an item**, set its `open_decision` before you do
 or ask anything else. While one is set, the tick starts no watch of the item's
 pull request, and a watch that runs ends before it merges. If the user drops the
-deferral, unset it, and `on_hold` if that is set.
+deferral before step 3 has set any hold, unset it. Later than that, take the
+item back ("Taking a deferred item back"), and ask, as an open decision of this
+item, which of its dependents still depend on it. Those keep it in their
+`depends_on`, so none is watched before it has merged.
 
 **A step the deferral needs** is a `W1` or a `W1.1`, since the file cannot land
 without them, or a `W2` whose split the user has agreed to, since it makes the

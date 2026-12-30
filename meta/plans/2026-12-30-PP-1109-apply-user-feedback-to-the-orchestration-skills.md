@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T08:52:58+00:00"
+last_updated: "2026-12-30T10:48:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2476,3 +2476,38 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/scripts/item_status.py` — `STEPS_NO_DEPENDENCY_HOLDS = PREPARATION_STEPS | POST_LANDING_STEPS`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_landed_item_goes_on_whatever_became_of_its_dependency`
+
+### D71: Take back an item whose deferral is dropped late
+
+- **Decided in**: the response to the third review of PR #380
+- **Status**: active
+- **Alternatives**: unset every hold that the deferral set, the item's own last
+- **Why**: only the item's own hold was unset. Each item stacked on it stayed on
+  hold as `unstacking`, was moved off its branch, and could merge before it.
+  Unsetting every hold needs rules of its own for a pull request that already
+  lands the file, for a step that the deferral overtook and for an item held
+  for two deferrals. "Taking a deferred item back" already covers these.
+- **Cost**: the item's file is landed and its dependents are unstacked, although
+  the item stays in the run. The user is asked once which dependents still
+  depend on it.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/scheduling.md` — `deferral before step 3 has set any hold, unset it. Later than that, take the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_deferral_dropped_after_its_first_hold_is_taken_back`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_a_dependent_is_never_watched_beside_an_item_taken_back`
+
+### D72: End every agent and watch before a hand-over
+
+- **Decided in**: the response to the third review of PR #380
+- **Status**: active
+- **Alternatives**: hand over with work still running, and have the new session
+  find it by the agent ids; refuse the claim of a run with a running item
+- **Why**: the new session cannot see the old one's background work, so it gave
+  such an item a second agent. No script can tell a lost agent from one that
+  still works, and a claim after a crash finds items `running` rightly.
+- **Cost**: a hand-over waits for the running steps, or stops them and has them
+  resumed.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/reference/recovery-and-hand-over.md` — `4. Check that no subagent or watch of this session still runs. Then tell the`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_no_agent_or_watch_of_a_session_outlives_its_hand_over`

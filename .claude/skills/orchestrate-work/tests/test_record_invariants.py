@@ -53,6 +53,7 @@ BASES = (
     {"status": "running", "next": "L7", "pr": 1},
     {"status": "ready", "next": "W9.1"},
     {"status": "paused", "next": "L7", "pr": 1, "needs_user": "Merge?"},
+    {"status": "ready", "next": "L7", "pr": 1, "on_hold": "take-back"},
     {"status": "deferred", "next": "W5"},
     {"status": "deferred", "next": "L7", "pr": 1},
     {"status": "landed", "next": None, "pr": 1},
@@ -84,7 +85,7 @@ def approvals_of(record):
         yield DEMANDS_FOR_APPROVAL[0]
         return
     for (settings, fields), approved in product(
-        DEMANDS_FOR_APPROVAL, (None, True)
+        DEMANDS_FOR_APPROVAL, (None, False, True)
     ):
         yield settings, fields | present(approved=approved, pr=2)
 
@@ -390,3 +391,36 @@ def test_a_run_reported_as_finished_has_nothing_left_to_do(
         return not [line for line in lines if line != "check w1"]
 
     assert breaches(every_state, holds) == []
+
+
+def dropped_deferral(base, dependent):
+    at_its_watch = {"status": "ready", "next": "L7", "pr": 1}
+    return {
+        "items": {"base": at_its_watch | base, "a": at_its_watch | dependent},
+        "settings": {"involvement": {"run": 2}, "parallelism": {"items": 9}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("base", "dependent", "watched"),
+    [
+        (
+            {"on_hold": "take-back"},
+            {"stacked_on": "base", "on_hold": "unstacking"},
+            [],
+        ),
+        (
+            {"on_hold": "take-back"},
+            {"depends_on": ["base"]},
+            [],
+        ),
+        ({}, {"depends_on": ["base"]}, ["watch base"]),
+    ],
+    ids=["held", "unstacked", "taken-back"],
+)
+def test_a_dependent_is_never_watched_beside_an_item_taken_back(
+    run_state, base, dependent, watched
+):
+    lines = run_state.plan_tick(dropped_deferral(base, dependent), AT)
+
+    assert [line for line in lines if line.startswith("watch")] == watched
