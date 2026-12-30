@@ -3,6 +3,7 @@
 import contextlib
 import dataclasses
 
+from tasks.mac_vm import allowed
 from tasks.mac_vm.walls import (
     GUEST_SUMS,
     IMAGE_SHAPE,
@@ -152,9 +153,15 @@ class PretendVm:
                 return Try("signature" not in site.broken, "")
             case "start check":
                 if "start check crashes" in site.broken:
-                    return Try(succeeded=False, fact="")
-                is_open = "start check" in site.broken
-                return Try(is_open, "open" if is_open else "refused")
+                    return Try(succeeded=False, fact="TimeoutExpired")
+                sender = given["event"]["sender"]["id"]
+                if given["without its python"]:
+                    passes = "missing start check" in site.broken
+                elif sender in allowed.PEOPLE:
+                    passes = "start check" not in site.mute
+                else:
+                    passes = "start check" in site.broken
+                return Try(passes, "exit 0" if passes else "exit -9")
             case "version 6 on":
                 return Try("version 6" not in site.mute, "")
             case "start counting" | "second address":
@@ -164,8 +171,6 @@ class PretendVm:
                 return Try(self.counted > 0, self.counted)
             case "changed copy":
                 return Try(succeeded=True, fact="")
-            case "allowed event":
-                return Try("start check" not in site.mute, "")
             case _:
                 raise AssertionError(kind)
 

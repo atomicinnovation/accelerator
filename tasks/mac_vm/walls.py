@@ -1,10 +1,10 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Protocol
 
-from .rehearsed_job import allowed_job
+from .rehearsed_job import allowed_job, job_of_somebody_else
 from .step_runner import printable
 from .tart import Device
 
@@ -653,23 +653,25 @@ def _content_rows(vm: TestVm) -> Iterator[Row]:
     )
 
 
-_REHEARSED = ("refused", "open")
+_JUDGED = ("exit 0", "exit -9")
 
 
 def _start_check_rows(vm: TestVm) -> Iterator[Row]:
-    allows = vm.probe("allowed event", **allowed_job())
-    for protocol, is_missing in (
-        ("a false event", False),
-        ("without its Python", True),
-    ):
-        rehearsed = vm.probe(
-            "start check", **{"without its python": is_missing}
+    def judged(job: Mapping[str, object], *, is_missing: bool = False) -> Try:
+        return vm.probe(
+            "start check", **{"without its python": is_missing, **job}
         )
+
+    allows = judged(allowed_job())
+    for protocol, attempt in (
+        ("somebody else's job", judged(job_of_somebody_else())),
+        ("without its Python", judged(allowed_job(), is_missing=True)),
+    ):
         yield Row(
             "the start check refuses",
             protocol,
-            closed=rehearsed if rehearsed.fact in _REHEARSED else None,
-            control=Try(allows.succeeded, "an allowed event passes"),
+            closed=attempt if attempt.fact in _JUDGED else None,
+            control=Try(allows.succeeded, "an allowed job passes"),
         )
 
 

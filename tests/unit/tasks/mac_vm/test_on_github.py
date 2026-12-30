@@ -4,40 +4,80 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-import tasks.mac_vm
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.mac_vm.recorded import recorded, runner_environment
 from tests.unit.tasks.stub_gh import StubGh
 
-PACKAGE = Path(tasks.mac_vm.__file__).parent
-LAUNCHER = PACKAGE.parent / "mac_vm_on_github.py"
+LAUNCHER = REPO_ROOT / "tasks/mac_vm_on_github.py"
 OLDEST_PYTHON_OF_THE_RUNNERS = (3, 12)
 
 
-def _modules_reached_from(*names: str) -> set[Path]:
+def _names_imported_by(module: Path) -> Iterator[str]:
+    folder = module.parent.relative_to(REPO_ROOT)
+    package = ".".join(folder.parts)
+    for node in ast.walk(ast.parse(module.read_text())):
+        if isinstance(node, ast.ImportFrom):
+            start = package if node.level else ""
+            origin = ".".join(filter(None, (start, node.module)))
+            yield origin
+            yield from (f"{origin}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+
+
+def _files_of(name: str) -> Iterator[Path]:
+    """Name the module and the packages that its import runs, bar `tasks`."""
+    parts = name.split(".")
+    for length in range(2, len(parts) + 1):
+        place = REPO_ROOT.joinpath(*parts[:length])
+        yield place / "__init__.py"
+        yield place.with_suffix(".py")
+
+
+def _run_with(launcher: Path) -> set[Path]:
     reached: set[Path] = set()
-    pending = [PACKAGE / f"{name}.py" for name in names]
+    pending = [launcher]
     while pending:
         module = pending.pop()
-        if module in reached:
-            continue
-        reached.add(module)
-        for node in ast.walk(ast.parse(module.read_text())):
-            if isinstance(node, ast.ImportFrom) and node.level == 1:
-                named = (
-                    [node.module]
-                    if node.module
-                    else [alias.name for alias in node.names]
-                )
-                pending += [PACKAGE / f"{name}.py" for name in named]
+        if module not in reached and module.exists():
+            reached.add(module)
+            pending += [
+                file
+                for name in _names_imported_by(module)
+                if name.startswith("tasks.")
+                for file in _files_of(name)
+            ]
     return reached
 
 
-ON_GITHUB = sorted({LAUNCHER, *_modules_reached_from("choosing", "watching")})
+ON_GITHUB = sorted(_run_with(LAUNCHER))
+
+
+def test_every_module_that_the_choice_loads_is_checked():
+    loaded = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import runpy, sys\n"
+            f"start = runpy.run_path({str(LAUNCHER)!r})\n"
+            "start['_name_this_folder_without_its_build_tooling']()\n"
+            "start['main']('nothing')\n"
+            "print(*(m.__file__ for name, m in sys.modules.items()"
+            " if name.startswith('tasks.')), sep='\\n')",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+
+    assert {LAUNCHER, *map(Path, loaded)} == set(ON_GITHUB)
 
 
 @pytest.mark.parametrize("module", ON_GITHUB, ids=lambda path: path.name)

@@ -1,15 +1,17 @@
 import http.server
 import json
+import pwd
 import socket
 import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
-from tasks.mac_vm.guest import probe
+from tasks.mac_vm.guest import job, probe
 from tasks.mac_vm.guest_programs import probe_program
-from tasks.mac_vm.rehearsed_job import allowed_job
+from tasks.mac_vm.rehearsed_job import allowed_job, job_of_somebody_else
 from tasks.mac_vm.wall_site import LiveListener, address_to_bind
 from tests.unit.tasks.mac_vm.prepared_guest import PreparedGuest
 from tests.unit.tasks.mac_vm.stand_ins import only_on_a_mac
@@ -146,20 +148,43 @@ def test_a_changed_copy_differs_in_one_bit(tmp_path):
     assert len(copy.read_bytes()) == 3
 
 
-class TestTheAllowedEvent:
+class TestTheStartCheck:
     @pytest.fixture
     def guest(self, tmp_path, monkeypatch):
         guest = PreparedGuest(tmp_path)
+        python = tmp_path / "python/bin/python3"
+        python.parent.mkdir(parents=True)
+        python.symlink_to(sys.executable)
+        guest.python = str(python)
         guest.write_the_hook()
         monkeypatch.setattr(probe, "_GUEST", tmp_path)
         monkeypatch.setattr(probe, "_JOB_ACCOUNT", None)
         return guest
 
-    def _answer(self):
-        return probe.answer_to({"kind": "allowed event", **allowed_job()})
+    def _answer(self, job=None, *, without_its_python=False):
+        return probe.answer_to(
+            {
+                "kind": "start check",
+                "without its python": without_its_python,
+                **(job or allowed_job()),
+            }
+        )
 
-    def test_it_passes_the_real_start_check(self, guest):
+    def test_an_allowed_job_passes(self, guest):
         assert self._answer() == {"succeeded": True, "fact": "exit 0"}
+
+    def test_the_same_job_of_somebody_else_is_refused(self, guest):
+        assert self._answer(job_of_somebody_else()) == {
+            "succeeded": False,
+            "fact": "exit -9",
+        }
+
+    def test_the_allowed_job_is_refused_without_the_checks_python(self, guest):
+        assert self._answer(without_its_python=True) == {
+            "succeeded": False,
+            "fact": "exit -9",
+        }
+        assert self._answer()["succeeded"]
 
     def test_it_leaves_no_chosen_job_behind(self, guest):
         self._answer()
@@ -169,23 +194,45 @@ class TestTheAllowedEvent:
     @pytest.mark.parametrize(
         "missing", ["start_check.py", "mac_vm/start_check.py"]
     )
-    def test_it_does_not_pass_without_the_checks_code(self, guest, missing):
+    def test_no_job_passes_without_the_checks_code(self, guest, missing):
         (guest.folder / missing).unlink()
 
         assert not self._answer()["succeeded"]
 
-    def test_it_does_not_pass_a_check_that_refuses(self, guest):
-        (guest.folder / "start_check.py").write_text("print('no')")
-
-        assert self._answer() == {"succeeded": False, "fact": "exit -9"}
-
-    def test_it_does_not_pass_a_check_that_hangs(self, guest, monkeypatch):
+    def test_no_job_passes_a_check_that_hangs(self, guest, monkeypatch):
         monkeypatch.setattr(probe, "_START_CHECK_SECONDS", 0.5)
         (guest.folder / "start_check.py").write_text(
             "import time; time.sleep(60)"
         )
 
         assert not self._answer()["succeeded"]
+
+    def test_the_job_has_the_rights_of_the_keepers_rehearsal(
+        self, guest, monkeypatch
+    ):
+        rights = []
+
+        def noted(*command, user, group, extra_groups, **given):
+            rights.append((user, group, extra_groups))
+            raise FileNotFoundError
+
+        runner = SimpleNamespace(pw_gid=4711)
+        monkeypatch.setattr(pwd, "getpwnam", lambda account: runner)
+        monkeypatch.setattr(subprocess, "Popen", noted)
+        monkeypatch.setattr(probe, "_JOB_ACCOUNT", "runner")
+        self._answer()
+        with pytest.raises(FileNotFoundError):
+            job.rehearse_refusal(guest.folder, "runner")
+
+        assert rights == [("runner", 4711, [])] * 2
+
+
+def test_somebody_elses_job_differs_in_one_field():
+    allowed, changed = allowed_job(), job_of_somebody_else()
+
+    assert changed != allowed
+    changed["event"]["sender"] = allowed["event"]["sender"]
+    assert changed == allowed
 
 
 def test_every_probe_of_the_walls_is_known(monkeypatch):
@@ -225,19 +272,6 @@ def test_both_ends_of_a_link_local_try_name_their_card():
 
     assert probe._whole_address(given)[3] == loopback
     assert address_to_bind("fe80::1%lo0", 47123)[3] == loopback
-
-
-def test_an_ended_rehearsal_without_an_answer_is_told_apart(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(probe, "_GUEST", tmp_path)
-    (tmp_path / "python/bin").mkdir(parents=True)
-    (tmp_path / "python/bin/python3").symlink_to(sys.executable)
-    (tmp_path / "job.py").write_text("raise SystemExit('crashed')")
-
-    assert probe.answer_to(
-        {"kind": "start check", "without its python": False}
-    ) == {"succeeded": False, "fact": ""}
 
 
 def test_ipv6_gets_a_way_out_that_needs_no_answer_from_a_neighbour(

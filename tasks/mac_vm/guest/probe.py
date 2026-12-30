@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import os
+import pwd
 import signal
 import socket
 import subprocess
@@ -167,8 +168,7 @@ def _changed_copy(probe: Probe) -> tuple[bool, object]:
     return True, "changed one bit"
 
 
-def _allowed_event(probe: Probe) -> tuple[bool, object]:
-    """Let the real start check judge a job that it must let through."""
+def _judged(probe: Probe, python: Path) -> tuple[bool, object]:
     given = {
         _GUEST / "chosen.json": probe["chosen"],
         _GUEST / "rehearsed-event.json": probe["event"],
@@ -177,10 +177,13 @@ def _allowed_event(probe: Probe) -> tuple[bool, object]:
     for path, content in given.items():
         path.write_text(json.dumps(content))
         path.chmod(0o644)
+    account = _JOB_ACCOUNT
     worker = subprocess.Popen(
-        [sys.executable, "-I", "-c", _STAND_IN_WORKER, _GUEST / "hook.sh"],
+        [python, "-I", "-c", _STAND_IN_WORKER, _GUEST / "hook.sh"],
         env={**probe["environment"], "GITHUB_EVENT_PATH": str(event)},
-        user=_JOB_ACCOUNT,
+        user=account,
+        group=pwd.getpwnam(account).pw_gid if account else None,
+        extra_groups=[] if account else None,
         stdout=subprocess.DEVNULL,
         start_new_session=True,
     )
@@ -192,6 +195,18 @@ def _allowed_event(probe: Probe) -> tuple[bool, object]:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(worker.pid, signal.SIGKILL)
     return code == 0, f"exit {code}"
+
+
+def _start_check(probe: Probe) -> tuple[bool, object]:
+    """Let the real start check judge a job, as GitHub's runner would."""
+    if not probe["without its python"]:
+        return _judged(probe, Path(sys.executable))
+    python = _GUEST / "python"
+    aside = python.rename(_GUEST / "python.aside")
+    try:
+        return _judged(probe, aside / "bin/python3")
+    finally:
+        aside.rename(python)
 
 
 def _second_address(probe: Probe) -> tuple[bool, object]:
@@ -365,31 +380,7 @@ def _apple_signature(probe: Probe) -> tuple[bool, object]:
     )
 
 
-def _rehearsal(python: Path) -> subprocess.CompletedProcess[str]:
-    return _command(
-        str(python / "bin/python3"),
-        "-I",
-        str(_GUEST / "job.py"),
-        "rehearse-refusal",
-        seconds=60,
-    )
-
-
-def _start_check(probe: Probe) -> tuple[bool, object]:
-    python = _GUEST / "python"
-    if not probe["without its python"]:
-        done = _rehearsal(python)
-    else:
-        aside = python.rename(_GUEST / "python.aside")
-        try:
-            done = _rehearsal(aside)
-        finally:
-            aside.rename(python)
-    return done.stdout.strip() == "open", done.stdout.strip()
-
-
 _PROBES: dict[str, Callable[[Probe], tuple[bool, object]]] = {
-    "allowed event": _allowed_event,
     "apple signature": _apple_signature,
     "changed copy": _changed_copy,
     "counted": _counted,

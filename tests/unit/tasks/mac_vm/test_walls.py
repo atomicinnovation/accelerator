@@ -121,6 +121,7 @@ OTHER_WALLS = [
     ("tools", "the added tools"),
     ("signature", "Apple's signature"),
     ("start check", "the start check refuses"),
+    ("missing start check", "the start check refuses"),
     ("image sum", "the image's sum"),
 ]
 
@@ -370,6 +371,13 @@ def test_an_open_device_is_open_although_its_control_does_not_start(
 
     [row] = _rows(site, wall)
     assert row.verdict == Verdict.OPEN
+
+
+def test_each_row_of_the_start_check_changes_one_thing_of_an_allowed_job(site):
+    assert [row.protocol for row in _rows(site, "the start check")] == [
+        "somebody else's job",
+        "without its Python",
+    ]
 
 
 def test_a_start_check_that_crashes_has_refused_nothing(site):
