@@ -1307,6 +1307,11 @@ Outro
             ),
             ("- [x] Lists the\n  matching items", BoxState::Ticked, true),
             (
+                "- [x] Lists the\n  matching items\r\n",
+                BoxState::Ticked,
+                true,
+            ),
+            (
                 "- [ ] Lists the\n  matching items\n",
                 BoxState::Unticked,
                 false,
@@ -1337,6 +1342,24 @@ Outro
                 "{held:?}"
             );
         }
+    }
+
+    #[test]
+    fn every_criterion_the_follow_up_holds_is_reported() {
+        let refusal = move_between(
+            DOCUMENT,
+            "- [ ] Searches by author\n- [ ] Searches by title\n",
+            &moving(vec![number(1), number(4)]),
+        );
+
+        let Err(CriteriaRefusal::AlreadyHeld { criteria }) = refusal else {
+            unreachable!("{refusal:?}");
+        };
+        let pairs: Vec<_> = criteria
+            .iter()
+            .map(|pair| (pair.moved.number, pair.held.number))
+            .collect();
+        assert_eq!(pairs, [(1, 2), (4, 1)]);
     }
 
     #[test]

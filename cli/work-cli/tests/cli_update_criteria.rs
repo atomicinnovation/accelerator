@@ -194,6 +194,28 @@ fn ticks_and_unticks_apply_together_with_field_changes() -> Result<(), TestError
 }
 
 #[test]
+fn every_criterion_is_ticked_together_with_a_status_change(
+) -> Result<(), TestError> {
+    let item = Item::holding(&ITEM.replace("- Is fast\n", ""))?;
+
+    let output = item.update(
+        &json!({"tick": item.listed()?}),
+        &["--set", "status=done"],
+    )?;
+
+    assert!(output.status.success(), "{output:?}");
+    let boxes: Vec<_> = item
+        .listed()?
+        .iter()
+        .map(|criterion| criterion["box"].clone())
+        .collect();
+    assert_eq!(json!(boxes), json!(["ticked", "ticked", "ticked"]));
+    let changed = document::split(&fs::read_to_string(item.path())?)?;
+    assert!(changed.frontmatter.contains("status: \"done\""));
+    Ok(())
+}
+
+#[test]
 fn one_operation_that_is_refused_stops_every_other() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
@@ -742,6 +764,18 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             vec!["0002-later.md", "unterminated frontmatter"],
         ),
         (
+            "---\n- a\n---\n\n## Acceptance Criteria\n".to_owned(),
+            move_to(SIBLING, &second()),
+            1,
+            vec!["to work/0002-later.md", "frontmatter is not a mapping"],
+        ),
+        (
+            "---\ntitle: [a\n---\n\n## Acceptance Criteria\n".to_owned(),
+            move_to(SIBLING, &second()),
+            1,
+            vec!["to work/0002-later.md", "frontmatter"],
+        ),
+        (
             "## Acceptance Criteria\n\n- [ ] a\n".to_owned(),
             move_to(SIBLING, &second()),
             1,
@@ -770,6 +804,21 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
         pair.assert_hold(ITEM, &follow_up)?;
     }
     Ok(())
+}
+
+#[test]
+fn a_criterion_that_would_nest_in_the_follow_up_is_not_moved(
+) -> Result<(), TestError> {
+    let source = "## Acceptance Criteria\n\n- [ ] one\n\nProse.\n\n  \
+                  - [x] two\n";
+    let pair = Pair::holding(source, SIBLING, LATER)?;
+
+    let output = pair
+        .item
+        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+
+    assert_reported(&output, 1, &["E_CRITERION_MISPLACED", "2. [x] two"])?;
+    pair.assert_hold(source, LATER)
 }
 
 #[test]

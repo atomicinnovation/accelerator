@@ -152,6 +152,14 @@ fn a_nested_list_ends_the_text_and_its_boxes_do_not_count(
 }
 
 #[test]
+fn the_first_of_several_nested_blocks_ends_the_text() -> Result<(), TestError> {
+    assert_criteria(
+        "- [ ] one\n  - nested\n\n  between\n\n  ```\n  code\n  ```\n- two\n",
+        &[("one", UNTICKED), ("two", NO_BOX)],
+    )
+}
+
+#[test]
 fn a_list_that_is_the_whole_criterion_leaves_its_text_empty(
 ) -> Result<(), TestError> {
     assert_criteria("- - [x] nested\n- two\n", &[("", NO_BOX), ("two", NO_BOX)])
@@ -584,6 +592,21 @@ fn a_move_that_would_not_read_back_names_the_criterion_out_of_place() {
         };
         assert_eq!(criterion.text, text);
     }
+}
+
+#[test]
+fn a_criterion_that_stays_is_not_nested_by_the_removal_of_another() {
+    let refusal =
+        moved(&item("- a\n - b\n  - c\n"), &item("- z\n"), &[2], &[]);
+
+    let Err(CriteriaRefusal::Misplaced {
+        item: ItemRole::Source,
+        criterion: Some(criterion),
+    }) = &refusal
+    else {
+        unreachable!("{refusal:?}");
+    };
+    assert_eq!(criterion.text, "c");
 }
 
 #[test]

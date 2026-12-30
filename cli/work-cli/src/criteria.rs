@@ -398,17 +398,21 @@ mod tests {
     }
 
     #[test]
-    fn a_section_missing_from_the_follow_up_names_the_follow_up() {
-        let refusal = criteria_refusal(
-            &CriteriaRefusal::SectionMissing {
-                item: ItemRole::FollowUp,
-            },
-            Path::new("0001.md"),
-            Some(Path::new("0002.md")),
-        );
+    fn a_missing_section_names_the_item_that_lacks_it() {
+        for (item, named) in [
+            (ItemRole::Source, "0001.md has no"),
+            (ItemRole::FollowUp, "0002.md has no"),
+        ] {
+            let refusal = criteria_refusal(
+                &CriteriaRefusal::SectionMissing { item },
+                Path::new("0001.md"),
+                Some(Path::new("0002.md")),
+            );
 
-        assert!(refusal.message.contains("0002.md has no"), "{refusal:?}");
+            assert!(refusal.message.contains(named), "{refusal:?}");
+        }
     }
+
     fn numbered(
         number: usize,
         state: Option<BoxState>,
