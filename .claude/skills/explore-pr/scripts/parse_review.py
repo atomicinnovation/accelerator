@@ -2,7 +2,8 @@
 
 Usage: parse_review.py REVIEW_MD CHANGED_FILES OUT_JSON [--prefix R1]
 
-Each lens's comments merge into the inline comment they belong to, general
+Each lens's comments merge into the inline comment they belong to, the
+summary's General Findings and Additional Findings are read beside them, general
 findings are kept without a location, and the result is ordered by severity
 and numbered PREFIX-01, PREFIX-02, ... Findings that repeat one another are
 marked duplicateOf the first of them. CHANGED_FILES lists the PR's paths, one
@@ -20,12 +21,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wording import content_words, likeness, overlap
 
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "suggestion": 3}
-INLINE_HEADING = re.compile(r"`([^`]+)` — (.*)")
+SEVERITY = r"(critical|major|minor|suggestion)"
+SEVERITY_SIGNS = {"🔴": "critical", "🟡": "major", "🔵": "minor"}
+SIGN = f"(?P<sign>[{''.join(SEVERITY_SIGNS)}])"
+INLINE_HEADING = re.compile(r"`([^`]+)`(?:\s+[—-]\s+(.*))?$")
 SEVERITY_LINE = re.compile(
-    r"\*\*Severity\*\*: (\w+) \| \*\*Confidence\*\*: (\w+) \| "
+    r"\*\*Severity\*\*: (\w+) \| "
+    r"(?:\*\*Confidence\*\*: ([\w-]+) \| )?"
     r"\*\*Lens\*\*: ([^\n]+)"
 )
-SEVERITY = r"(critical|major|minor|suggestion)"
+SIGNED_TITLE = re.compile(
+    rf"\s*{SIGN} \*\*(?P<lenses>[^*]+)\*\*\s*[:—-]\s*(?P<title>[^\n]*)"
+)
+FIRST_SENTENCE = re.compile(r".+?[.!?](?=\s|$)|.+", re.DOTALL)
+SUMMARY_LIST = re.compile(
+    r"^### (?:General|Additional) Findings\n(.*?)(?=^#{1,3} |^---$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+SUMMARY_ENTRY = re.compile(
+    rf"^- {SIGN} (?P<text>.*(?:\n[ \t]+\S.*)*)", re.MULTILINE
+)
+PLACED_ENTRY = re.compile(r"`(?P<location>[^`]+)`(?: —|:| -)\s+(?P<said>.*)")
+LENS_LED_ENTRY = re.compile(
+    rf"\*\*(?P<lenses>[^*]+)\*\*(?: \({SEVERITY}\))?:?\s+(?P<said>.*)"
+)
+CLOSING_LENSES = re.compile(r"\s*\(([A-Za-z][A-Za-z ,/+-]*)\)$")
 LENS_COMMENT = re.compile(
     r"^- `(?P<location>[^`]+)`(?: \((?:RIGHT|LEFT)\))?"
     rf"(?:, {SEVERITY}/(\w+): | \({SEVERITY}, (\w+)\) — "
@@ -56,6 +76,10 @@ def lens_key(name: str) -> str:
     return name.strip().lower().replace(" ", "-")
 
 
+def lens_keys(names: str) -> list[str]:
+    return [lens_key(name) for name in re.split(r"[,/+]", names)]
+
+
 def expand(location: str, changed: list[str]) -> str:
     short = location.partition(":")[0]
     hits = [p for p in changed if p == short or p.endswith("/" + short)]
@@ -77,35 +101,112 @@ def section(text: str, start: str, end: str | None = None) -> str:
     return tail.split(end, 1)[0] if end else tail
 
 
+def severity_of(sign: str, words: str | None) -> str:
+    return words if words in SEVERITY_ORDER else SEVERITY_SIGNS[sign]
+
+
+def described_by_severity_line(title: str | None, body: str) -> dict | None:
+    line = SEVERITY_LINE.search(body)
+    return line and {
+        "title": title,
+        "severity": line[1],
+        "confidence": line[2],
+        "lenses": lens_keys(line[3]),
+        "body": SEVERITY_LINE.sub("", body),
+    }
+
+
+def described_by_sign(title: str | None, body: str) -> dict | None:
+    in_heading = SIGNED_TITLE.match(title or "")
+    signed = in_heading or SIGNED_TITLE.match(body)
+    if not signed:
+        return None
+    said = signed["title"].strip()
+    return {
+        "title": title if title and not in_heading else said,
+        "severity": severity_of(signed["sign"], said),
+        "confidence": None,
+        "lenses": lens_keys(signed["lenses"]),
+        "body": body if in_heading else body[signed.end() :],
+    }
+
+
+def titled(description: dict) -> dict:
+    """Name a comment after its first sentence when it has no title."""
+    body = description["body"].strip().removesuffix("---").strip()
+    title = description["title"]
+    if not title or title in SEVERITY_ORDER:
+        title = " ".join(FIRST_SENTENCE.match(body)[0].split()) if body else ""
+    return {**description, "title": title, "body": body}
+
+
 def inline_comments(text: str, changed: list[str]) -> list[dict]:
     part = section(text, "## Inline Comments", "## Per-Lens Results")
     comments = []
     for block in re.split(r"\n### ", "\n" + part)[1:]:
         heading, _, body = block.partition("\n")
         match = INLINE_HEADING.match(heading)
-        severity = SEVERITY_LINE.search(body)
-        if not match or not severity:
+        if not match:
             continue
         location, title = match.groups()
+        description = described_by_severity_line(
+            title, body
+        ) or described_by_sign(title, body)
+        if not description:
+            continue
+        description = titled(description)
         start, end = lines_of(location)
         comments.append(
             {
                 "file": expand(location, changed),
                 "start": start,
                 "end": end,
-                "title": TRAILING_LENSES.sub("", title),
-                "severity": severity[1],
-                "confidence": severity[2],
-                "lenses": [lens_key(x) for x in severity[3].split(",")],
-                "body": SEVERITY_LINE.sub("", body)
-                .strip()
-                .removesuffix("---")
-                .strip(),
+                **description,
+                "title": TRAILING_LENSES.sub("", description["title"]),
                 "kind": "inline",
                 "summary": None,
             }
         )
     return comments
+
+
+def lenses_and_severity(names: str) -> tuple[list[str], str | None]:
+    keys = lens_keys(names)
+    severity = next((key for key in keys if key in SEVERITY_ORDER), None)
+    return [key for key in keys if key not in SEVERITY_ORDER], severity
+
+
+def summary_entry(sign: str, text: str, changed: list[str]) -> dict:
+    said, location, lenses, severity = text, "", [], None
+    if led := LENS_LED_ENTRY.match(text):
+        said, severity = led["said"], led[2]
+        lenses = lens_keys(led["lenses"])
+    else:
+        if closing := CLOSING_LENSES.search(said):
+            lenses, severity = lenses_and_severity(closing[1])
+            said = said[: closing.start()]
+        if placed := PLACED_ENTRY.match(said):
+            location, said = placed["location"], placed["said"]
+    start, end = lines_of(location)
+    return {
+        "file": expand(location, changed) if location else None,
+        "start": start,
+        "end": end,
+        "severity": severity_of(sign, severity),
+        "confidence": None,
+        "lenses": lenses,
+        "summary": said,
+        "kind": "comment" if location else "general",
+        "merge_into": None,
+    }
+
+
+def summary_findings(text: str, changed: list[str]) -> list[dict]:
+    return [
+        summary_entry(entry["sign"], " ".join(entry["text"].split()), changed)
+        for listed in SUMMARY_LIST.findall(text)
+        for entry in SUMMARY_ENTRY.finditer(listed)
+    ]
 
 
 def merged_lens(raw: str, lens: str) -> str | None:
@@ -238,7 +339,10 @@ def parse(text: str, changed: list[str], prefix: str) -> list[dict]:
     """Return the review's findings, merged, ordered and numbered."""
     inlines = inline_comments(text, changed)
     result = list(inlines)
-    for finding in lens_findings(text, changed):
+    for finding in (
+        *summary_findings(text, changed),
+        *lens_findings(text, changed),
+    ):
         target = (
             merge_target(finding, inlines) if finding["merge_into"] else None
         )

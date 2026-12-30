@@ -1174,8 +1174,9 @@ and support code; `skim` is docs, lockfiles, generated or mechanical change.
 
 ## `findings.json`
 
-Produced by `scripts/parse_review.py` from a review-pr review. Any other source
-can be mapped to the same shape:
+Produced by `scripts/parse_review.py` from a review-pr review: its inline
+comments, the summary's General Findings and Additional Findings, and the
+per-lens lists. Any other source can be mapped to the same shape:
 
 ```jsonc
 { "id": "R1-06", "severity": "critical|major|minor|suggestion", "lenses": ["safety"],
