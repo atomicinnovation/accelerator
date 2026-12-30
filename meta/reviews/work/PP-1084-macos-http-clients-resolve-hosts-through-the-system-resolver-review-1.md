@@ -14,9 +14,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 1
+review_pass: 2
 tags: []
-last_updated: "2026-12-30T02:14:56+00:00"
+last_updated: "2026-12-30T02:16:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -719,3 +719,55 @@ and guard coverage.
   recreate. **Suggestion**: State the precondition (for example, at least one
   remote issue not yet synchronised), or define the pass as exit 0 with output
   that shows a response from Linear.
+
+## Re-Review (Pass 2) — 2026-12-30
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+
+- 🟡 **Clarity, Completeness, Dependency, Scope, Testability**: mechanism both
+  undecided and decided, and the `dns_sd` resolver without a requirement —
+  Resolved: the decision is recorded and the Requirements describe the resolver
+- 🟡 **Clarity, Testability**: hung daemon against the teardown requirement —
+  Resolved: the requirement covers lookups waiting for an answer, and the hung
+  daemon is a stated assumption and an open question with a default
+- 🔵 **Clarity, Completeness, Dependency, Testability**: stale PP-1081
+  statements and criterion numbers — Resolved
+- 🔵 **Clarity**: `cli/Cargo.toml` comment wording, bounded or unbounded
+  lookup, and zone terminology — Resolved
+- 🔵 **Dependency**: zig toolchain and sibling items — Resolved
+- 🔵 **Testability**: unreachable-daemon time limit and Linear precondition —
+  Resolved
+- 🔵 **Testability**: Linux observation left open — Partially resolved: the
+  observation must come from a lookup, but no record is named
+- 🔵 **Scope, Testability**: guard separable, and blind to macOS-only code —
+  Partially resolved: the blind spot is stated, and the split is conditional
+
+### New Issues Introduced
+
+- 🟡 **Clarity**: The "decorates" option contradicts the guard's ban on making
+  a builder
+- 🟡 **Testability**: Deferring the guard removes the only proof that all six
+  clients use the policy
+- 🔵 **Clarity, Scope**: Whether the guard is in scope depends on a planning
+  result
+- 🔵 **Clarity**: "Every reqwest client" is contradicted by the page fetcher;
+  "the user" and "Toby Clemson" both name the decision-maker
+- 🔵 **Clarity, Completeness**: `last_updated` predates the body
+- 🔵 **Completeness**: Probe findings have no retained source (suggestion)
+- 🔵 **Dependency**: The two checks that come before implementation, and the
+  follow-on work, are missing from the Dependencies
+- 🔵 **Scope**: No delivery sequence; the crate is named for a wider purpose;
+  the parent epic's themes do not mention DNS (suggestions)
+- 🔵 **Testability**: "Saw every construction site" has no defined check; no
+  check that the exemption is the only one; the teardown and lookup-bound
+  tests can pass without a waiting lookup; the denied-socket test names no
+  runner; the first criterion does not cover both client kinds
+
+### Assessment
+
+The two designs are gone and one major finding remains in each of clarity and
+testability, both about the guard. A fixture check with clippy settles them:
+its method and type bans together flag every rejected form, so the guard can
+stay in this item without a condition. Another pass is needed after the fixes.
