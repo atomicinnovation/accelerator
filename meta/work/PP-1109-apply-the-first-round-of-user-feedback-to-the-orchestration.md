@@ -16,6 +16,7 @@ tags: ["skills", "orchestration"]
 last_updated: "2026-12-29T22:17:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
+blocked_by: ["work-item:PP-1115"]
 ---
 # PP-1109: Apply the First Round of User Feedback to the Orchestration Skills
 
@@ -90,9 +91,12 @@ the skills' owner gave four pieces of feedback:
   - `W1` and "New work found on the way": `/create-work-item`;
   - `W2` splits and the follow-up item of "Long external waits":
     `/refine-work-item`;
-  - `W3`'s agreed stress-test changes, `W4`'s review fixes and its `ready`
-    work-item status, the follow-up's `blocked` and `ready` work-item status,
-    and `W11`'s criterion ticks and `done` work-item status:
+  - `W3`'s agreed stress-test changes, to any part of the item:
+    `/stress-test-work-item`;
+  - `W4`'s review fixes: `/review-work-item`;
+  - `W4`'s `ready` work-item status, the follow-up's `blocked` and `ready`
+    work-item status, the move of a criterion from a split item to its
+    follow-up at `W2`, and `W11`'s criterion ticks and `done` work-item status:
     `/update-work-item`; `W14`'s `done` is the run item status, set through
     `run_state.py`, and `steps.md` says so;
   - `W1.1` (below) and `W13`: `/sync-work-items`.
@@ -103,8 +107,8 @@ the skills' owner gave four pieces of feedback:
   `run_state.py`; where both change, as for the follow-up, the instruction names
   both. The rule is added to the coordinator's "Rules for the whole run"
   (section 7 of `orchestrate-work/SKILL.md`) and to the rules every brief in
-  `orchestrate-work/reference/briefs.md` carries. Skills that only read an item
-  (list, review, stress-test) are not affected.
+  `orchestrate-work/reference/briefs.md` carries. Skills that only read an item,
+  such as `/list-work-items`, are not affected.
 - **Tracker key before anything is named after the item.** The rule applies to
   an item whose ID starts `draft-`, whatever its `status` field says; such IDs
   exist only when `work.id_pattern` is `{tracker}` and a tracker integration is
@@ -244,7 +248,8 @@ the skills' owner gave four pieces of feedback:
 
 ### Out of scope
 
-- Changing the core work-item skills themselves.
+- Changing the core work-item skills themselves. PP-1115 adds the abilities that
+  the mapping needs.
 - Changing `create-decision-journal`'s template.
 - The result-block format (PP-1090) and the involvement setting for the core
   skills (PP-1092).
@@ -256,8 +261,9 @@ These criteria are checked by reading the skills' documents and running the
 scripts' tests; PP-1103 checks the same rules in a live run.
 
 - [ ] Given the five skills' documents, when the instructions for `W1`, `W1.1`,
-  `W2` splits, the changes `W3` and `W4` apply, the follow-up item of "Long
-  external waits", "New work found on the way", `W11`, `W13` and `W14` are read,
+  `W2` splits and the criterion `W2` moves to a follow-up item, the changes `W3`
+  and `W4` apply and the status `W4` sets, the follow-up item of "Long external
+  waits", "New work found on the way", `W11`, `W13` and `W14` are read,
   then each names the skill the Requirements map it to, and the follow-up's
   `blocked` and `ready` instructions name both `run_state.py` and
   `/update-work-item`; and section 7 of `orchestrate-work/SKILL.md` and the
@@ -384,7 +390,11 @@ None.
 
 ## Dependencies
 
-- Blocked by: none. PP-1102 (the skills as a first version) is merged.
+- Blocked by: PP-1115, for the last phase only: the skills that change an item's
+  text, and the full search after it. PP-1115 lets `/update-work-item` tick and
+  move acceptance criteria and `/stress-test-work-item` change any part of an
+  item. The earlier phases do not wait for it. PP-1102 (the skills as a first
+  version) is merged.
 - Blocks: PP-1103 (the end-to-end trial), which checks these rules in a live
   run.
 - Coordinates with: PP-1098 (skill-script gating hook, merged) also edited the
@@ -457,4 +467,5 @@ None.
   `.claude/skills/advance-work-item/`, `.claude/skills/land-pr/`,
   `.claude/skills/report-progress/`, `.claude/skills/create-decision-journal/`
 - Work-item skills: `/create-work-item`, `/update-work-item`,
-  `/refine-work-item`, `/sync-work-items`
+  `/refine-work-item`, `/stress-test-work-item`, `/review-work-item`,
+  `/sync-work-items`
