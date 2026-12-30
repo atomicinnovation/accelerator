@@ -570,3 +570,26 @@ def test_a_question_on_a_failed_item_is_still_shown(render, tmp_path):
     lines = summary(render, tmp_path, {"0042": record})
 
     assert lines[1] == "0042: W5 failed; needs you: Answer it or defer it?"
+
+
+def test_a_settled_item_with_an_undecided_proposal_keeps_the_run_open(
+    render, tmp_path
+):
+    record = item("done", proposals={"W9.1": "/run/a.md", "W5": "/run/b.md"})
+
+    lines = summary(render, tmp_path, {"0042": record})
+
+    assert lines[:2] == [
+        "run-1: halted (1 needs you: 0042)",
+        "0042: - done; needs you: items proposed at W5, W9.1",
+    ]
+
+
+def test_a_settled_item_with_unrecorded_split_items_keeps_the_run_open(
+    render, tmp_path
+):
+    record = item("landed", split_off="/run/items/0042/split-off")
+
+    lines = summary(render, tmp_path, {"0042": record})
+
+    assert lines[0] == "run-1: halted (1 with items to record: 0042)"

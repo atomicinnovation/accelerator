@@ -4,7 +4,8 @@
 Usage:
   run_state.py init RUN_DIR [--at ISO]
   run_state.py get RUN_DIR [PATH]
-  run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
+  run_state.py set RUN_DIR PATH VALUE [PATH VALUE]... [--as coordinator]
+                   [--at ISO]
   run_state.py unset RUN_DIR PATH... [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
   run_state.py continue RUN_DIR KEY --as coordinator [--released WAIT]
@@ -18,7 +19,7 @@ Usage:
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
 or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
-Several paths given to unset are removed in one write.
+Several changes given to one set or unset are made in one write.
 
 A step changes only items/; everything else in the state file belongs to
 the coordinator, which names itself with --as coordinator. Each change the
@@ -47,6 +48,7 @@ import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from itertools import batched
 from pathlib import Path
 
 from item_status import (
@@ -117,23 +119,43 @@ def update(
     patience: float = 10,
     by: str | None = None,
 ) -> bool:
-    _refuse_unless_coordinator(path, by)
+    return update_all(run_dir, {path: value}, at, patience, by)
+
+
+def update_all(
+    run_dir: Path,
+    values: dict[str, object],
+    at: str,
+    patience: float = 10,
+    by: str | None = None,
+) -> bool:
+    for path in values:
+        _refuse_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
-        *parents, last = _keys(path)
-        container = state
-        for key in parents:
-            container = container.setdefault(key, {})
-        unchanged = container.get(last, MISSING) == value
-        container[last] = value
-        if _is_setting(path):
+        changed = [
+            path for path, value in values.items() if _put(state, path, value)
+        ]
+        if any(_is_setting(path) for path in values):
             _record_settings_copy(run_dir, state["settings"])
-        if unchanged:
+        if not changed:
             return False
         _write(run_dir, state)
-        subject, field = _subject_of(path)
-        _append(run_dir, at, subject, f"set {field} = {_compact(value)}")
+        for path in changed:
+            subject, field = _subject_of(path)
+            value = _compact(values[path])
+            _append(run_dir, at, subject, f"set {field} = {value}")
         return True
+
+
+def _put(state: dict[str, object], path: str, value: object) -> bool:
+    *parents, last = _keys(path)
+    container = state
+    for key in parents:
+        container = container.setdefault(key, {})
+    unchanged = container.get(last, MISSING) == value
+    container[last] = value
+    return not unchanged
 
 
 def remove(
@@ -490,6 +512,13 @@ def _parse_value(text: str) -> object:
         return text
 
 
+def _parse_changes(arguments: Sequence[str]) -> dict[str, object]:
+    return {
+        path: _parse_value(value)
+        for path, value in batched(arguments, 2, strict=True)
+    }
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Orchestration run state.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -506,8 +535,9 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("--at")
-    commands.choices["set"].add_argument("path")
-    commands.choices["set"].add_argument("value")
+    commands.choices["set"].add_argument(
+        "changes", nargs="+", metavar="PATH VALUE"
+    )
     commands.choices["unset"].add_argument("paths", nargs="+")
     commands.choices["continue"].add_argument("key")
     commands.choices["continue"].add_argument("--released")
@@ -548,18 +578,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "claim" and not args.session:
         parser.error("no session id: pass --session")
+    if args.command == "set" and len(args.changes) % 2:
+        parser.error(f"no value for {args.changes[-1]}")
     at = getattr(args, "at", None) or (
         utc_now() if args.command not in {"get", "runs"} else ""
     )
     commands = {
         "init": lambda: initialise(args.run_dir, args.run_dir.name, at),
         "get": lambda: print(_compact(read(args.run_dir, args.path))),
-        "set": lambda: update(
-            args.run_dir,
-            args.path,
-            _parse_value(args.value),
-            at,
-            by=args.writer,
+        "set": lambda: update_all(
+            args.run_dir, _parse_changes(args.changes), at, by=args.writer
         ),
         "unset": lambda: remove(args.run_dir, args.paths, at, by=args.writer),
         "event": lambda: record_event(

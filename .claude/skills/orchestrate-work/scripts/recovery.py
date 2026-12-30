@@ -32,7 +32,7 @@ def recovery_of(
             lines.append(f"resume {key} {item['next']}")
         elif key not in live and _lacks_its_wait(item, state):
             lines.append(f"recheck {key}")
-        if item.get("paused_for"):
+        if item["status"] == "paused" and item.get("paused_for"):
             lines.append(f"live-session {key}")
         if item.get("open_decision") or waits_for_an_answer(item):
             lines.append(f"ask {key}")
@@ -59,6 +59,8 @@ def _correction(
         return "status", "landed"
     if step not in STEPS_NO_WAIT_STOPS and is_waited_for(item, state):
         return "status", "blocked"
+    if step == WATCH_STEP and item.get("open_decision"):
+        return "status", "blocked"
     if step == WATCH_STEP or is_overtaken_by_its_deferral(item):
         return "status", "ready"
     return None
@@ -77,9 +79,13 @@ def _needs_an_agent(item: dict[str, object]) -> bool:
 
 
 def _lacks_its_wait(item: dict[str, object], state: dict[str, object]) -> bool:
+    may_lack_its_wait = item.get(
+        "next"
+    ) in STEPS_NO_WAIT_STOPS or not is_waited_for(item, state)
     return (
         item["status"] == "blocked"
-        and not is_waited_for(item, state)
+        and may_lack_its_wait
+        and not item.get("open_decision")
         and not is_overtaken_by_its_deferral(item)
     )
 

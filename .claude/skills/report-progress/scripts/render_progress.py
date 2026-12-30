@@ -77,6 +77,8 @@ class Run:
             if not is_closed_for_this_run(item)
             or item.get("on_hold")
             or item.get("open_decision")
+            or item.get("proposals")
+            or item.get("split_off")
         }
 
     @property
@@ -118,6 +120,7 @@ def _is_in_hand(item: dict) -> bool:
 def _needs_the_user(item: dict) -> bool:
     return bool(
         item.get("open_decision")
+        or item.get("proposals")
         or item.get("paused_for")
         or waits_for_an_answer(item)
     )
@@ -129,6 +132,11 @@ def _trouble(run: Run) -> str:
         ("blocked", "blocked", lambda item: item["status"] == "blocked"),
         ("failed", "failed", lambda item: item["status"] == "failed"),
         ("on hold", "on hold", lambda item: item.get("on_hold")),
+        (
+            "with items to record",
+            "with items to record",
+            lambda item: item.get("split_off"),
+        ),
         ("with failing checks", "with failing checks", _has_failing_checks),
     )
     parts = ["the run needs you"] if run.open_decision else []
@@ -148,6 +156,11 @@ def _has_failing_checks(item: dict) -> bool:
     return str(item.get("checks", "")).startswith("failing")
 
 
+def _proposals(item: dict) -> str | None:
+    steps = sorted(item.get("proposals") or {})
+    return f"items proposed at {', '.join(steps)}" if steps else None
+
+
 def _open_questions(item: dict) -> list[str]:
     asked_by_a_step = (
         item["status"] != "running"
@@ -157,6 +170,7 @@ def _open_questions(item: dict) -> list[str]:
     questions = (
         item.get("needs_user") if asked_by_a_step else None,
         item.get("open_decision"),
+        _proposals(item),
     )
     return [question for question in questions if question]
 

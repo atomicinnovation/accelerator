@@ -1055,3 +1055,57 @@ def test_only_the_coordinator_continues_an_item(run_dir, run_state, capsys):
 
     assert "coordinator" in capsys.readouterr().err
     assert state_of(run_dir)["items"]["a"] == item("paused")
+
+
+def test_several_values_are_set_in_one_write(run_dir, run_state, monkeypatch):
+    record_items(run_state, run_dir, {"a": item("running", "W8")})
+    writes = []
+    write = run_state._write
+    monkeypatch.setattr(
+        run_state,
+        "_write",
+        lambda directory, state: (writes.append(1), write(directory, state)),
+    )
+
+    run_state.main(
+        [
+            "set",
+            str(run_dir),
+            "items/a/next",
+            "W9.1",
+            "items/a/status",
+            "paused",
+            "--at",
+            LATER,
+        ]
+    )
+
+    assert len(writes) == 1
+    assert state_of(run_dir)["items"]["a"] == item("paused", "W9.1")
+    assert events_of(run_dir)[-2:] == [
+        f'{LATER}\ta\tset next = "W9.1"',
+        f'{LATER}\ta\tset status = "paused"',
+    ]
+
+
+def test_a_path_without_its_value_changes_nothing(run_dir, run_state, capsys):
+    before = state_of(run_dir)
+
+    with pytest.raises(SystemExit):
+        run_state.main(["set", str(run_dir), "items/a/next", "W5", "items/b"])
+
+    assert "items/b" in capsys.readouterr().err
+    assert state_of(run_dir) == before
+
+
+def test_several_values_are_set_only_when_each_change_is_allowed(
+    run_dir, run_state
+):
+    before = state_of(run_dir)
+
+    with pytest.raises(SystemExit):
+        run_state.main(
+            ["set", str(run_dir), "items/a/next", "W5", "settings/scope", "all"]
+        )
+
+    assert state_of(run_dir) == before

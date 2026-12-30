@@ -276,3 +276,32 @@ def test_a_running_item_with_no_step_left_is_done(recover):
 
     assert recovered["a"] == item("done", None)
     assert lines == []
+
+
+def test_a_draft_blocked_by_the_tracker_is_checked_beside_its_other_wait(
+    recover,
+):
+    items = {"a": item("blocked", "W1.1")}
+
+    assert recover(items, waits=WAIT_FOR_A) == (items, ["recheck a"])
+
+
+@pytest.mark.parametrize("status", ["ready", "deferred"])
+def test_a_reason_for_a_pause_that_has_ended_is_no_live_session(
+    recover, status
+):
+    items = {"a": item(status, paused_for="live session")}
+
+    assert recover(items) == (items, [])
+
+
+@pytest.mark.parametrize("status", ["running", "blocked"])
+def test_a_closed_pull_request_the_user_was_asked_about_is_not_watched(
+    recover, status
+):
+    items = {"a": item(status, "L7", open_decision="Closed. Reopen or defer?")}
+
+    recovered, lines = recover(items)
+
+    assert recovered["a"]["status"] == "blocked"
+    assert lines == ["ask a"]
