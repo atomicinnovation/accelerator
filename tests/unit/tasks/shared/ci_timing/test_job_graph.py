@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -744,9 +745,10 @@ jobs:
         ) == WorkflowCriticalPath(path=self.NOT_REPORTED)
 
     def test_a_skipped_one_leaves_the_path_as_it_is(self):
-        record = self._record(
-            "pull_request", _skipped(4, "Run unit tests (Mac VM)", 1)
+        skipped = replace(
+            _skipped(4, "Run unit tests (Mac VM)", 1), labels=(MAC_VM_LABEL,)
         )
+        record = self._record("pull_request", skipped)
 
         assert isinstance(record, PullRequestCriticalPath)
         assert record.wall_to_ci_passed_seconds == Reported(value=32 * 60)

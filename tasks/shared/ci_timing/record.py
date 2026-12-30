@@ -312,12 +312,12 @@ class JobRecord(RecordModel):
         return self.execution_seconds not in _NOT_RUN
 
     @property
-    def runs_in_a_mac_vm(self) -> bool:
+    def asks_for_a_mac_vm(self) -> bool:
         return asks_for_a_mac_vm(self.runner_labels)
 
     @property
     def ran_in_a_mac_vm(self) -> bool:
-        return self.ran and self.runs_in_a_mac_vm
+        return self.ran and self.asks_for_a_mac_vm
 
     @property
     def completed(self) -> bool:

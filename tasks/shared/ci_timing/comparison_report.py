@@ -155,6 +155,7 @@ def _cause(entry: LeftOut) -> str:
         for each in (
             None if entry.figure == f"job:{entry.job}" else entry.job,
             None if entry.job_id is None else f"job {entry.job_id}",
+            entry.conclusion,
         )
         if each is not None
     ]

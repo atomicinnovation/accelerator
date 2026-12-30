@@ -22,6 +22,7 @@ from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
+    JobConclusion,
     JobRecord,
     NotReported,
     NotReportedReason,
@@ -41,6 +42,7 @@ class SetLeftOut:
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
     job_id: int | None = None
+    conclusion: JobConclusion | None = None
 
 
 def run_reference(record: CiRunRecord) -> str:
@@ -55,6 +57,9 @@ def mac_vm_jobs_left_out(record: CiRunRecord) -> Iterator[SetLeftOut]:
                 figure=None,
                 job=job.name,
                 reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+                conclusion=job.conclusion.value
+                if isinstance(job.conclusion, Reported)
+                else None,
             )
 
 
@@ -88,7 +93,7 @@ def compared_jobs(record: CiRunRecord) -> Iterator[JobRecord]:
     return (
         job
         for job in record.jobs
-        if not is_experiment_gate(job.name) and not job.runs_in_a_mac_vm
+        if not is_experiment_gate(job.name) and not job.asks_for_a_mac_vm
     )
 
 

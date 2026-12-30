@@ -9,6 +9,7 @@ from tasks.shared import mac_vm_label as shared_mac_vm_label
     [
         ("accelerator-mac-vm-51554964779-unit",),
         ("self-hosted", "accelerator-mac-vm-51554964779-unit"),
+        ("Accelerator-Mac-VM-51554964779-unit",),
     ],
 )
 def test_a_job_with_the_label_asks_for_a_mac_vm(labels):

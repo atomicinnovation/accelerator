@@ -213,6 +213,15 @@ def test_a_runs_on_that_resolves_to_no_labels_is_refused():
         _refuse(_copied_runs(pull_request_workflow=workflow))
 
 
+def test_a_mac_vm_job_with_the_name_of_a_baseline_job_changes_no_label():
+    jobs = [
+        mac_vm_job_record(E2E_MACOS) if job.name == E2E_MACOS else job
+        for job in _pull_request_jobs()
+    ]
+
+    _refuse(_copied_runs(pull_request_jobs=jobs))
+
+
 MAC_VM = "Run unit tests (Mac VM)"
 WORKFLOW_WITH_A_MAC_VM_JOB = f"""\
 {WORKFLOW}\

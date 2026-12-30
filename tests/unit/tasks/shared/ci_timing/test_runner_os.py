@@ -46,10 +46,10 @@ def test_other_labels_are_read_as_before():
     ],
 )
 def test_the_label_alone_makes_a_mac_vm_job(job):
-    assert job.runs_in_a_mac_vm
+    assert job.asks_for_a_mac_vm
 
 
 def test_a_job_named_like_a_mac_vm_job_on_macos_latest_is_none():
     job = job_record("Run unit tests (Mac VM)", labels=["macos-latest"])
 
-    assert not job.runs_in_a_mac_vm
+    assert not job.asks_for_a_mac_vm

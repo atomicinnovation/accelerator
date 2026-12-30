@@ -1013,24 +1013,10 @@ def _critical_path(
     )
 
 
-def _mac_vm_jobs(document: _Document, figures: PipelineFigures) -> None:
-    if not figures.mac_vm_jobs:
-        return
-    named = ", ".join(
-        f"{entry.run} {_cell(entry.job or '')}" for entry in figures.mac_vm_jobs
-    )
-    document.paragraph(
-        f"Jobs of {figures.pipeline} left out of every figure because they "
-        f"run in a VM on the maintainer's Mac: {len(figures.mac_vm_jobs)} "
-        f"({named})."
-    )
-
-
 def _figures(document: _Document, figures: Sequence[PipelineFigures]) -> None:
     document.heading(2, "Figures")
     for pipeline_figures in figures:
         pipeline = pipeline_figures.pipeline
-        _mac_vm_jobs(document, pipeline_figures)
         for stratum in pipeline_figures.strata:
             _stratum(document, pipeline, stratum)
             if stratum.stratum.os is OperatingSystem.MACOS:

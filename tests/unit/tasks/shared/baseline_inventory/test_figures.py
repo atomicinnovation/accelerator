@@ -29,7 +29,6 @@ from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
-    JobConclusion,
     JobRecord,
     MainCriticalPath,
     NotReported,
@@ -786,25 +785,7 @@ class TestAMacVmJob:
         )
 
     @pytest.mark.parametrize("cpus", [None, 3, 4])
-    def test_it_is_left_out_once_and_is_in_no_figure_or_queue(self, cpus):
-        without = self._figures()
-        with_it = self._figures(mac_vm_job_record(self.MAC_VM, cpus=cpus))
+    def test_it_is_in_no_figure_or_queue(self, cpus):
+        in_a_mac_vm = mac_vm_job_record(self.MAC_VM, cpus=cpus)
 
-        assert without.mac_vm_jobs == ()
-        assert with_it.mac_vm_jobs == (
-            SetLeftOut(
-                run="6/1",
-                figure=None,
-                job=self.MAC_VM,
-                reason=LeftOutReason.RUNS_IN_A_MAC_VM,
-            ),
-        )
-        assert with_it.strata == without.strata
-        assert with_it.critical_path == without.critical_path
-
-    def test_a_skipped_one_is_not_listed(self):
-        skipped = mac_vm_job_record(
-            self.MAC_VM, conclusion=JobConclusion.SKIPPED
-        )
-
-        assert self._figures(skipped).mac_vm_jobs == ()
+        assert self._figures(in_a_mac_vm) == self._figures()

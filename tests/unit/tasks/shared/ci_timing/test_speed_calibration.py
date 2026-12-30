@@ -214,6 +214,15 @@ class TestCalibrationRepetitions:
         assert left_out.repetition == 2
         assert left_out.reason is LeftOutReason.RUNS_IN_A_MAC_VM
 
+    def test_a_mac_vm_repetition_that_never_ran_is_not_listed(self):
+        skipped = mac_vm_job_record(
+            repetition_job(2).name, conclusion=JobConclusion.SKIPPED
+        )
+
+        repetitions = _repetitions([repetition_job(1), skipped], UBUNTU)
+
+        assert repetitions.left_out == ()
+
     def test_jobs_of_another_stratum_or_no_repetition_are_not_read(self):
         record = run_record(
             1000,

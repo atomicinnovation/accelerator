@@ -15,7 +15,11 @@ from tasks.shared.ci_timing.comparison import (
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnit
 from tasks.shared.ci_timing.left_out import LeftOutReason
-from tasks.shared.ci_timing.record import NotReportedReason, OperatingSystem
+from tasks.shared.ci_timing.record import (
+    JobConclusion,
+    NotReportedReason,
+    OperatingSystem,
+)
 from tasks.shared.ci_timing.speed_classes import (
     NearestSpan,
     NotCalibratedFor,
@@ -574,6 +578,7 @@ MAC_VM_LEFT_OUT = LeftOut(
     figure=None,
     job="Run unit tests (Mac VM)",
     reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+    conclusion=JobConclusion.SUCCESS,
 )
 
 
@@ -581,7 +586,9 @@ MAC_VM_LEFT_OUT = LeftOut(
     "example", [example_comparison, example_pooled_comparison]
 )
 def test_it_lists_and_counts_the_jobs_left_out_for_running_in_a_mac_vm(example):
-    another = MAC_VM_LEFT_OUT.model_copy(update={"run": "10/1"})
+    another = MAC_VM_LEFT_OUT.model_copy(
+        update={"run": "10/1", "conclusion": JobConclusion.FAILURE}
+    )
     lines = _report_lines(
         example().model_copy(update={"left_out": (MAC_VM_LEFT_OUT, another)})
     )
@@ -589,9 +596,9 @@ def test_it_lists_and_counts_the_jobs_left_out_for_running_in_a_mac_vm(example):
     left_out = lines.index("Left out:")
     assert lines[left_out + 1 : left_out + 4] == [
         "  candidate 9/1: the job runs in a VM on the maintainer's Mac "
-        "(Run unit tests (Mac VM))",
+        "(Run unit tests (Mac VM), success)",
         "  candidate 10/1: the job runs in a VM on the maintainer's Mac "
-        "(Run unit tests (Mac VM))",
+        "(Run unit tests (Mac VM), failure)",
         "Jobs left out because they run in a VM on the maintainer's Mac: 2",
     ]
 

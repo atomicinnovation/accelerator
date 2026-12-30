@@ -26,7 +26,6 @@ from tasks.shared.ci_timing.experiment_jobs import (
 )
 from tasks.shared.ci_timing.figure_gathering import (
     SetLeftOut,
-    mac_vm_jobs_left_out,
 )
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
@@ -101,7 +100,6 @@ class CriticalPathSection:
 class PipelineFigures:
     pipeline: Pipeline
     strata: tuple[StratumFigures, ...]
-    mac_vm_jobs: tuple[SetLeftOut, ...]
     critical_path: CriticalPathSection
 
 
@@ -258,11 +256,6 @@ def pipeline_figures(
         pipeline=pipeline,
         strata=tuple(
             _stratum_figures(stratum, its_runs) for stratum in INVENTORY_STRATA
-        ),
-        mac_vm_jobs=tuple(
-            left_out
-            for run in its_runs
-            for left_out in mac_vm_jobs_left_out(run)
         ),
         critical_path=_critical_path_section(its_runs),
     )

@@ -48,6 +48,7 @@ from tasks.shared.ci_timing.figures import (
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    JobConclusion,
     JobRecord,
     NotReportedReason,
     OperatingSystem,
@@ -124,6 +125,7 @@ class LeftOut(RecordModel):
     figure: str | None
     job: str | None
     job_id: int | None = Field(default=None, exclude_if=_absent)
+    conclusion: JobConclusion | None = Field(default=None, exclude_if=_absent)
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
     speed: SpeedLeftOut | None = None
@@ -517,6 +519,7 @@ def attached_to_arms(
             figure=None if entry.figure is None else str(entry.figure),
             job=entry.job,
             job_id=entry.job_id,
+            conclusion=entry.conclusion,
             reason=entry.reason,
             not_reported=entry.not_reported,
         )

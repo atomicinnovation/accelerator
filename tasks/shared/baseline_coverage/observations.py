@@ -205,7 +205,7 @@ class _RunReading:
             job
             for job in self.run.record.jobs
             if job.ran
-            and not job.runs_in_a_mac_vm
+            and not job.asks_for_a_mac_vm
             and (job.completed or not scheduled)
         )
 

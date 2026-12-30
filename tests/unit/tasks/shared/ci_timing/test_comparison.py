@@ -4386,13 +4386,18 @@ class TestAMacVmJob:
             **run_fields,
         )
 
-    def _left_out(self, job: str = MAC_VM) -> LeftOut:
+    def _left_out(
+        self,
+        job: str = MAC_VM,
+        conclusion: JobConclusion = JobConclusion.SUCCESS,
+    ) -> LeftOut:
         return LeftOut(
             arm=Arm.CANDIDATE,
             run=f"{CANDIDATE_RUNS + 5}/1",
             figure=None,
             job=job,
             reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+            conclusion=conclusion,
         )
 
     @pytest.mark.parametrize("name", [MAC_VM, INTEGRATION])
@@ -4424,7 +4429,7 @@ class TestAMacVmJob:
         assert with_it.spreads == without.spreads
         assert with_it.verdict == without.verdict
 
-    def test_its_failed_task_rejects_no_candidate(self, compare):
+    def test_its_failed_task_rejects_no_candidate_and_is_told(self, compare):
         failing = mac_vm_job_record(
             self.MAC_VM,
             conclusion=JobConclusion.FAILURE,
@@ -4438,6 +4443,9 @@ class TestAMacVmJob:
 
         assert comparison.failing_candidate_tasks == ()
         assert comparison.verdict is Verdict.WITHIN_NOISE
+        assert comparison.left_out == (
+            self._left_out(conclusion=JobConclusion.FAILURE),
+        )
 
     def test_it_is_left_out_of_a_run_that_does_not_qualify(self, compare):
         run = self._mac_vm_run(mac_vm_job_record(self.MAC_VM), qualifying=False)
@@ -4453,6 +4461,7 @@ class TestAMacVmJob:
             self._left_out().model_copy(
                 update={
                     "job": None,
+                    "conclusion": None,
                     "reason": LeftOutReason.RUN_DOES_NOT_QUALIFY,
                 }
             ),

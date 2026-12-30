@@ -8,6 +8,7 @@ from tasks.shared.ci_timing.figures import JobFigure
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    JobConclusion,
     NonQualifyingKind,
     NonQualifyingReason,
     NotReported,
@@ -96,6 +97,7 @@ def test_the_job_is_left_out_of_the_macos_figures(record):
             figure=None,
             job=MAC_VM,
             reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+            conclusion=JobConclusion.SUCCESS,
         )
         in figures.left_out
     )

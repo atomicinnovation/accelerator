@@ -62,7 +62,7 @@ def _unrun_jobs(
     record: CiRunRecord, workflow: str, venue: Venue
 ) -> Iterator[_Holding]:
     for unrun in jobs_not_run(record, workflow, venue):
-        if unrun.spec.runs_in_a_mac_vm:
+        if unrun.spec.runs_in_a_mac_vm(unrun.instance):
             continue
         os = unrun.spec.os_of(unrun.instance)
         for step in unrun.spec.steps:
@@ -79,8 +79,6 @@ def _unrun_steps(
     record: CiRunRecord, workflow: str, venue: Venue
 ) -> Iterator[_Holding]:
     for unrun in steps_not_run(record, workflow, venue):
-        if unrun.spec.runs_in_a_mac_vm:
-            continue
         os = unrun.spec.os_of(unrun.job.name)
         for subject in workflow_step_checks(unrun.step.command):
             yield _Holding(

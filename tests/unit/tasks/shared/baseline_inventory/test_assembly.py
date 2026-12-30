@@ -458,37 +458,6 @@ class TestTheAssembledInventory:
         )
 
 
-class TestTheIndexCountsMacVmJobs:
-    def _document(self, assembled, *mac_vm_jobs: SetLeftOut) -> str:
-        return _with_index(
-            assembled,
-            figures=tuple(
-                replace(figures, mac_vm_jobs=mac_vm_jobs)
-                if figures.pipeline is Pipeline.PULL_REQUEST
-                else figures
-                for figures in assembled.index.figures
-            ),
-        )
-
-    def test_one_line_counts_and_names_them(self, assembled):
-        in_a_mac_vm = SetLeftOut(
-            run=PULL_REQUEST_RUN,
-            figure=None,
-            job="Run unit tests (Mac VM)",
-            reason=LeftOutReason.RUNS_IN_A_MAC_VM,
-        )
-
-        assert (
-            "Jobs of pull request left out of every figure because they run "
-            "in a VM on the maintainer's Mac: 1 "
-            f"({PULL_REQUEST_RUN} Run unit tests (Mac VM))."
-        ) in self._document(assembled, in_a_mac_vm).splitlines()
-
-    def test_an_index_without_one_says_nothing(self, assembled, document):
-        assert self._document(assembled) == document
-        assert "maintainer's Mac" not in document
-
-
 class TestTheIndexLayout:
     def test_it_opens_with_both_format_versions_and_the_repository(
         self, document

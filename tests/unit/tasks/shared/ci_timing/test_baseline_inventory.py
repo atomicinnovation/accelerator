@@ -73,6 +73,7 @@ from tasks.shared.files import atomic_write_bytes
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
+    mac_vm_job_record,
     run_record,
     task_record,
     write_inventory,
@@ -691,6 +692,14 @@ class TestLaneReferencesOfARun:
                 value=frozenset({_reference("t", MACOS, "a")})
             ),
         }
+
+    def test_a_mac_vm_jobs_lanes_are_not_read(self):
+        ordinary = job_record("M", os=MACOS, lanes=[_lane("t", "a")])
+        in_a_mac_vm = mac_vm_job_record("V", lanes=[_lane("t", "a", "b")])
+
+        assert lane_references_of(
+            run_record(1, ordinary, in_a_mac_vm)
+        ) == lane_references_of(run_record(1, ordinary))
 
     def test_lanes_are_ordered_by_leaf_then_os_declaration(self):
         record = run_record(

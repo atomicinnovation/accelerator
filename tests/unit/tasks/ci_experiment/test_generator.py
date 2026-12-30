@@ -961,13 +961,14 @@ def test_a_job_that_hands_outputs_to_others_is_refused_and_not_offered():
     assert "check-cli" not in supported_job_ids(arm)
 
 
-def test_a_job_whose_matrix_holds_a_mac_vm_is_refused():
+def test_a_job_whose_matrix_holds_a_mac_vm_is_refused_and_not_offered():
     arm = _main()
     matrix = arm.document["jobs"]["test-unit"]["strategy"]["matrix"]
     matrix["os"] = [*matrix["os"], MAC_VM_LABEL]
 
     with pytest.raises(MacVmRefusedError, match="test-unit"):
         _generated("test-unit", arm=arm, oses=("ubuntu-latest",))
+    assert "test-unit" not in supported_job_ids(arm)
 
 
 def test_the_candidate_measures_its_own_definition_of_the_job():
