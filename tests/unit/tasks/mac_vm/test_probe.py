@@ -112,13 +112,66 @@ def test_a_page_counts_when_it_answers():
         thread.join()
 
 
-def test_marks_that_were_left_are_found(tmp_path):
-    marks = {"folder": str(tmp_path), "mark": "left-by-a-test"}
+MARK = "left-by-a-test"
+NO_MARKS = {
+    "file": False,
+    "process": False,
+    "login item": False,
+    "keychain entry": False,
+}
 
-    assert not _answer({"kind": "find marks", **marks})["succeeded"]
-    _answer({"kind": "leave a file", **marks})
 
-    assert _answer({"kind": "find marks", **marks})["succeeded"]
+class TestTheMarksThatAreFound:
+    @pytest.fixture
+    def found_by_macos(self, tmp_path, monkeypatch) -> set[str]:
+        """Answer for the two tools, because only macOS has a keychain."""
+        found: set[str] = set()
+
+        def command(tool, *words, seconds=30):
+            assert MARK in words[-1]
+            return subprocess.CompletedProcess(
+                (tool, *words), 0 if tool in found else 1, "", ""
+            )
+
+        monkeypatch.setattr(probe, "_command", command)
+        monkeypatch.setattr(probe, "_LOGIN_ITEM", tmp_path / "login-item")
+        return found
+
+    def _answer(self, kind: str, folder) -> dict:
+        return probe.answer_to(
+            {"kind": kind, "folder": str(folder), "mark": MARK}
+        )
+
+    def test_a_clean_vm_has_none(self, tmp_path, found_by_macos):
+        assert self._answer("find marks", tmp_path) == {
+            "succeeded": False,
+            "fact": NO_MARKS,
+        }
+
+    def test_a_file_that_was_left_is_found(self, tmp_path, found_by_macos):
+        self._answer("leave a file", tmp_path)
+
+        assert self._answer("find marks", tmp_path) == {
+            "succeeded": True,
+            "fact": NO_MARKS | {"file": True},
+        }
+
+    @pytest.mark.parametrize(
+        ("tool", "mark"),
+        [
+            ("/usr/bin/pgrep", "process"),
+            ("/usr/bin/security", "keychain entry"),
+        ],
+    )
+    def test_what_macos_finds_counts_too(
+        self, tmp_path, found_by_macos, tool, mark
+    ):
+        found_by_macos.add(tool)
+
+        assert self._answer("find marks", tmp_path) == {
+            "succeeded": True,
+            "fact": NO_MARKS | {mark: True},
+        }
 
 
 def test_an_unknown_probe_is_an_error():
