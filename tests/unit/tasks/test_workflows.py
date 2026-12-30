@@ -787,16 +787,25 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
 # --- Job token permissions ---------------------------------------------
 
 
+JOB_ALLOWED_THE_DEFAULT_TOKEN = "approve-release"
+
+
 def _installs_packages(job):
     return any(step.action == MISE_ACTION for step in job.steps)
 
 
-def _installing_jobs_holding_the_default_token(workflow):
+def _may_hold_the_default_token(job):
+    return job.id == JOB_ALLOWED_THE_DEFAULT_TOKEN and not _installs_packages(
+        job
+    )
+
+
+def _jobs_wrongly_holding_the_default_token(workflow):
     return [
         job.id
         for job in workflow.jobs.values()
-        if _installs_packages(job)
-        and job.effective_permissions.is_repository_default
+        if job.effective_permissions.is_repository_default
+        and not _may_hold_the_default_token(job)
     ]
 
 
@@ -806,27 +815,29 @@ def _main_workflow_without_permissions_on(job_name):
     return workflow
 
 
-def test_the_permissions_guard_names_an_installing_job_that_declares_none():
-    workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
+@pytest.mark.parametrize("job_name", [DOCS_BUILD_JOB, DOCS_DEPLOY_JOB])
+def test_the_permissions_guard_names_a_job_that_declares_none(job_name):
+    workflow = _main_workflow_without_permissions_on(job_name)
 
-    assert _installing_jobs_holding_the_default_token(workflow) == [
-        DOCS_BUILD_JOB
-    ]
+    assert _jobs_wrongly_holding_the_default_token(workflow) == [job_name]
 
 
-def test_the_permissions_guard_ignores_a_job_that_installs_nothing():
-    workflow = _main_workflow_without_permissions_on(DOCS_DEPLOY_JOB)
-
-    assert DOCS_DEPLOY_JOB not in _installing_jobs_holding_the_default_token(
-        workflow
+def test_the_permissions_guard_names_an_exempt_job_that_installs_packages():
+    workflow = Workflow.load(WORKFLOW.read_text())
+    workflow.document["jobs"][JOB_ALLOWED_THE_DEFAULT_TOKEN]["steps"].append(
+        {"uses": f"{MISE_ACTION}@v4"}
     )
+
+    assert _jobs_wrongly_holding_the_default_token(workflow) == [
+        JOB_ALLOWED_THE_DEFAULT_TOKEN
+    ]
 
 
 def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
     workflow = _main_workflow_without_permissions_on(DOCS_BUILD_JOB)
     workflow.document["permissions"] = {"contents": "read"}
 
-    assert _installing_jobs_holding_the_default_token(workflow) == []
+    assert _jobs_wrongly_holding_the_default_token(workflow) == []
 
 
 @pytest.mark.parametrize(
@@ -834,12 +845,12 @@ def test_the_permissions_guard_accepts_permissions_set_for_the_workflow():
     workflow_paths(REPO_ROOT / ".github/workflows"),
     ids=lambda path: path.name,
 )
-def test_every_job_that_installs_packages_declares_its_permissions(
+def test_every_job_but_the_release_approval_declares_its_permissions(
     workflow_path,
 ):
     workflow = Workflow.load(workflow_path.read_text())
 
-    assert _installing_jobs_holding_the_default_token(workflow) == []
+    assert _jobs_wrongly_holding_the_default_token(workflow) == []
 
 
 READ_ONLY_CHECKS = (

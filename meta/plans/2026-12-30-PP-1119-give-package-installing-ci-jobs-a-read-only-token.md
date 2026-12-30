@@ -237,19 +237,22 @@ def test_the_permissions_guard_names_an_installing_job_that_declares_none():
 
 #### Manual Verification:
 
-- [ ] On the pull request's CI run, `check-build-system`, `check-docs`,
+- [x] On the pull request's CI run, `check-build-system`, `check-docs`,
       `check-supply-chain` and `check-visualiser-frontend` succeed, and the
       "GITHUB_TOKEN Permissions" group in each log lists only
       `Contents: read` and `Metadata: read`
-- [ ] On the first push run on `main` after the merge, the logs of
-      `check-measure-harness` on `ubuntu-latest` and `macos-latest` list the
-      same two permissions, each job reaches its smoke-check step, and none
-      of their steps fails with a 401, a 403 or "Resource not accessible by
-      integration". If either job stops before that step, repeat the check on
-      the next push run
+- [ ] On the first push run on `main` after the merge, the logs of all five
+      jobs, `check-measure-harness` on both `ubuntu-latest` and
+      `macos-latest`, list the same two permissions, and none of their steps
+      fails with a 401, a 403 or "Resource not accessible by integration".
+      The other four jobs succeed, and `check-measure-harness` reaches its
+      smoke-check step on both systems. If a job stops earlier, repeat its
+      check on the next push run
 
-The harness check has to wait for the merge, because that job runs only on
-pushes to `main`. Read its logs rather than its result: it may fail without
+The pull request run does not cover everything the four jobs do on `main`.
+There, later steps can still read mise's copy of the token, and a job may
+install in full and save its cache. The harness check has to wait for the
+merge, because that job runs only on pushes to `main`. Read its logs rather than its result: it may fail without
 failing the run, and it fails today when the tree's own version is not
 published yet, which has nothing to do with the token.
 
@@ -263,7 +266,9 @@ that the narrower token is enough.
 ## Migration Notes
 
 If a job turns out to need more, add only the missing permission to that job.
-Do not remove its `permissions:` block.
+Do not remove its `permissions:` block. Take the job out of
+`READ_ONLY_CHECKS` in `tests/unit/tasks/test_workflows.py` in the same change,
+and add a test for its new permissions.
 
 ## References
 
@@ -300,7 +305,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D2: Treat a `jdx/mise-action` step as the sign that a job installs packages
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D3
 - **Alternatives**:
   - require every job to declare permissions, whatever it installs
   - look for install commands in each job's steps
@@ -309,3 +314,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a job that installs packages another way escapes the guard.
 - **Enforced at**: `tests/unit/tasks/test_workflows.py` — `return any(step.action == MISE_ACTION for step in job.steps)`
 - **Pinned by**: `tests/unit/tasks/test_workflows.py::test_the_permissions_guard_ignores_a_job_that_installs_nothing`
+
+### D3: Require every job but `approve-release` to declare its permissions
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Supersedes**: D2
+- **Alternatives**:
+  - keep looking only at jobs with a `jdx/mise-action` step
+  - exempt `approve-release` whatever it does
+- **Why**: a job that installs packages another way no longer escapes. The
+  named exception leaves `approve-release` as it is, and ends if that job
+  gains a `jdx/mise-action` step, so the guard is never weaker than before.
+- **Cost**: a new job that installs nothing must declare its permissions too.
+- **Enforced at**: `tests/unit/tasks/test_workflows.py` — `def _may_hold_the_default_token(job):`
+- **Pinned by**:
+  - `tests/unit/tasks/test_workflows.py::test_the_permissions_guard_names_a_job_that_declares_none`
+  - `tests/unit/tasks/test_workflows.py::test_the_permissions_guard_names_an_exempt_job_that_installs_packages`
+  - `tests/unit/tasks/test_workflows.py::test_every_job_but_the_release_approval_declares_its_permissions`
