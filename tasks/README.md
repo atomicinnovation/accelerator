@@ -12,13 +12,13 @@ crate.
 Each component has a `<component>:check` roll-up that folds that component's
 format + lint (+ type-check where applicable):
 
-| Component      | Roll-up              | Folds                                                                                      |
-|----------------|----------------------|--------------------------------------------------------------------------------------------|
-| Frontend       | `frontend:check`     | format + lint + types (Biome, tsc)                                                         |
-| Rust server    | `server:check`       | format + lint (rustfmt, clippy)                                                            |
-| Rust cli       | `cli:check`          | format + lint (rustfmt, workspace-wide clippy)                                             |
-| Python tooling | `build-system:check` | format + lint + types (ruff, pyrefly), plus workflow lint and the dispatch-coherence guard |
-| Shell          | `scripts:check`      | format + lint (shfmt, ShellCheck + bashisms)                                               |
+| Component      | Roll-up              | Folds                                                                                                           |
+|----------------|----------------------|-----------------------------------------------------------------------------------------------------------------|
+| Frontend       | `frontend:check`     | format + lint + types (Biome, tsc)                                                                              |
+| Rust server    | `server:check`       | format + lint (rustfmt, clippy)                                                                                 |
+| Rust cli       | `cli:check`          | format + lint (rustfmt, workspace-wide clippy)                                                                  |
+| Python tooling | `build-system:check` | format + lint + types (ruff, pyrefly), plus workflow lint, the dispatch-coherence guard and the `uv.lock` check |
+| Shell          | `scripts:check`      | format + lint (shfmt, ShellCheck + bashisms)                                                                    |
 
 `build-system` is the repo-root Python automation toolchain (this `tasks/`
 package + its tests) — unrelated to the `build:*` artifact namespace. Its task
@@ -3542,6 +3542,7 @@ locally with the mapped command:
 
 | CI job (`.github/workflows/main.yml`) | Local command                                                                                                                                                                        |
 |---------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `check-build-system`                  | `mise run build-system:check` (+ `scripts:check`)                                                                                                                                    |
 | `check-cli`                           | `mise run cli:check`                                                                                                                                                                 |
 | `check-supply-chain`                  | `mise run deny:check`                                                                                                                                                                |
 | `check-architecture`                  | `mise run pup:check` (+ `test:integration:pup`, `public-api:check`)                                                                                                                  |
