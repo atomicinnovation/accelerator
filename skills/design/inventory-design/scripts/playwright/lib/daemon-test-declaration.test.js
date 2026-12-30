@@ -120,6 +120,18 @@ describe('a declared daemon test', { concurrency: true }, () => {
     }
   });
 
+  test('is given time for its cold starts, up to their bound, on top of its own timeout', () => {
+    let registered;
+    const daemonTest = daemonTestsAgainst(
+      { ...AGAINST_THE_FAKE_BROWSER, coldStartBoundMs: 3000 },
+      { test: (_name, options) => { registered = options; } }
+    );
+
+    daemonTest('bounded', { timeout: 20000 }, async () => {});
+
+    assert.equal(registered.timeout, 23000);
+  });
+
   test('refuses, naming the test, to be declared without a timeout that leaves room to diagnose', () => {
     const daemonTest = daemonTestsAgainst(AGAINST_THE_FAKE_BROWSER, { test: () => {} });
 
