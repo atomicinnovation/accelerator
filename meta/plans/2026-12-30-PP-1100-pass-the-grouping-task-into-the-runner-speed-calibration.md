@@ -5,14 +5,14 @@ title: "Pass the Grouping Task into the Runner Speed Calibration Implementation 
 date: "2026-12-30T06:34:32+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1100"
 parent: "work-item:PP-1100"
 derived_from: ["codebase-research:2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration"]
 tags: ["build-system", "ci", "measurement"]
 revision: "e1c35400590f201b96613bb72ed149f3d37f6820"
 repository: "accelerator"
-last_updated: "2026-12-30T06:34:32+00:00"
+last_updated: "2026-12-30T06:40:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -132,7 +132,7 @@ STAND_IN_TASK = "build:stand-in"
 ```
 
 ```python
-def draw_the_stand_in_orders_in_reverse(
+def oppositely_ordered_draw(
     *, fast_all_core: float = 1.0, slow_all_core: float = 1.5
 ) -> list[JobRecord]:
     """Ten repetitions fast by the stand-in, then ten slow by it.
@@ -172,7 +172,7 @@ fails because `calibration_repetitions` takes no third argument:
 class TestTheGroupingTask:
     def test_the_groups_follow_the_chosen_tasks_figures(self):
         repetitions = _repetitions(
-            draw_the_stand_in_orders_in_reverse(), grouping_task=STAND_IN_TASK
+            oppositely_ordered_draw(), grouping_task=STAND_IN_TASK
         )
 
         result = calibrate(repetitions, None)
@@ -233,9 +233,7 @@ the entry says release-guard:
 
 ```python
     def test_the_entry_names_the_chosen_grouping_task(self):
-        result = _result(
-            draw_the_stand_in_orders_in_reverse(), grouping_task=STAND_IN_TASK
-        )
+        result = _result(oppositely_ordered_draw(), grouping_task=STAND_IN_TASK)
 
         entry = entry_of(result, UBUNTU, SLUG)
 
@@ -265,7 +263,7 @@ def _grouped_on_the_stand_in(jobs):
 
 
 def test_a_holding_report_names_only_the_chosen_grouping_task():
-    result = _grouped_on_the_stand_in(draw_the_stand_in_orders_in_reverse())
+    result = _grouped_on_the_stand_in(oppositely_ordered_draw())
     assert isinstance(result, Holds)
 
     report = calibration_report(SLUG, UBUNTU, [], result)
@@ -276,9 +274,7 @@ def test_a_holding_report_names_only_the_chosen_grouping_task():
 
 def test_a_failing_report_names_the_chosen_grouping_tasks_order():
     result = _grouped_on_the_stand_in(
-        draw_the_stand_in_orders_in_reverse(
-            fast_all_core=1.5, slow_all_core=1.0
-        )
+        oppositely_ordered_draw(fast_all_core=1.5, slow_all_core=1.0)
     )
     assert isinstance(result, Fails)
 
@@ -336,7 +332,15 @@ Copy `tasks/shared/ci_timing/runner_speed_calibration.toml` with `cp` to
 #### 2. The tests
 
 **File**: `tests/unit/tasks/shared/ci_timing/test_speed_classes.py`
-(import `REPO_ROOT` from `tasks.shared.paths`)
+(import `REPO_ROOT` from `tasks.shared.paths`). Put the helper beside
+`_job`, and the class at the end:
+
+```python
+def _single_core_job(seconds: float):
+    return _job().model_copy(
+        update={"runner_speed": runner_speed(single_core_seconds=seconds)}
+    )
+```
 
 ```python
 class TestTheUbuntuEntryGroupedOnReleaseGuard:
@@ -348,20 +352,8 @@ class TestTheUbuntuEntryGroupedOnReleaseGuard:
         )
 
     @pytest.fixture
-    def place(self, calibration_file):
-        classification = classification_for(UBUNTU, calibration_file)
-
-        def placed(single_core_seconds: float):
-            return classification.place(
-                job_record(
-                    "Run integration tests (ubuntu-latest)",
-                    os=OperatingSystem.UBUNTU,
-                    labels=("ubuntu-latest",),
-                    speed=runner_speed(single_core_seconds=single_core_seconds),
-                )
-            )
-
-        return placed
+    def classification(self, calibration_file):
+        return classification_for(UBUNTU, calibration_file)
 
     def test_it_records_release_guard_as_its_grouping_task(
         self, calibration_file
@@ -381,12 +373,16 @@ class TestTheUbuntuEntryGroupedOnReleaseGuard:
         ],
     )
     def test_a_figure_in_a_class_is_placed_there(
-        self, place, single_core_seconds, speed_class
+        self, classification, single_core_seconds, speed_class
     ):
-        assert place(single_core_seconds) == Placed(speed_class)
+        job = _single_core_job(single_core_seconds)
 
-    def test_a_figure_between_the_classes_is_placed_in_neither(self, place):
-        placement = place(0.0855)
+        assert classification.place(job) == Placed(speed_class)
+
+    def test_a_figure_between_the_classes_is_placed_in_neither(
+        self, classification
+    ):
+        placement = classification.place(_single_core_job(0.0855))
 
         assert isinstance(placement, LeftOutForSpeed)
         assert placement.speed.reason is SpeedLeftOutReason.UNCLASSIFIED
@@ -444,8 +440,11 @@ searches", before "Runner speed probe checks":
   come from the `test-integration` jobs of 40 CI runs on `ubuntu-latest`,
   created from 12:28 on 2026-12-28 to 23:33 on 2026-12-29 (UTC), after
   PP-1022 merged. Every checkout includes its merge commit, `d66ee540`.
-  Each run is given as run ID/attempt, under the class the calibration in
-  force places its job in:
+  They are not every run of that window: cancelled runs, runs not yet
+  finished and some failed runs of other branches are left out. More jobs
+  could only narrow the gaps, so they could not make a failing candidate
+  qualify. Each run was read at its latest attempt and is given as run
+  ID/attempt, under the class the calibration in force places its job in:
   - fast, 19 jobs, all warm: 52378081926/4, 52506185380/5,
     52395678104/2, 52608485948/1, 52367808740/1, 52524441079/1,
     52617357164/1, 52369219451/1, 52629585723/1, 52557103142/1,
@@ -482,26 +481,47 @@ searches", before "Runner speed probe checks":
   | `test:integration:visualiser` | 73.3–105.0 | 85.92–128.16 | −18.2% | 19 + 15, 0 + 3 | classes overlap; a group holds both |
   | `build:server:dev` | 31.74–76.87 | 44.99–106.97 | −41.5% | 15 + 15, 4 + 0, 0 + 3 | classes overlap; a group holds both |
 
-- **Outcome**: no candidate qualifies. PP-1022 removed the job's only long
-  compile, and the compiles that are left take 27 to 107 s beside other
-  work, so contention moves them about as much as runner speed does. The
-  user decided on 2026-12-30 to close the search on this record: the
-  committed classes stay, release-guard stays the grouping task, and no
-  calibration experiment runs. In 2,000 random draws of 20 of the 39 warm
-  jobs for each candidate, `build:cli:fixture-size` and release-guard held
-  17 times, `build:cli:dev` once and the others never, and a result that
-  does not hold is not written. The draws overlap, so they are a guide and
-  not a probability; no script for them is kept. The classes still fit:
-  every slow `build:cli:fixture-size` figure is above every fast one. Until
-  the follow-up lands, ubuntu has no working way to recalibrate
+- **Outcome**: no candidate qualifies. The two causes found:
+  - `build:cli:dev` and `build:server:dev` share cargo's debug build lock,
+    and whichever starts first wins it: server in 30 of the 37 jobs, cli
+    in 7. A slow runner whose `build:cli:dev` wins the lock beats a fast
+    one whose build loses it, and the 7 jobs are the two groups of 4 and 3
+    that split off for `build:server:dev`. Taking the later of the two
+    builds removes the race, but its class gap is still only 3.3%
+  - the other three are short compiles beside other work, so contention moves
+    them by about as much as runner speed does. PP-1022 removed the long
+    compile in release-guard, and no long compile is left in the job
+
+  No other task of the job qualifies either. `test:integration:deny`,
+  which builds nothing, orders the classes with a gap of 4.2%. A smaller
+  percentage in the rule does not help: for `build:cli:fixture-size` and
+  `test:integration:deny`, the two figures that order the classes, the
+  widest gap inside a class (10.6% and 6.8%) exceeds the class gap.
+
+  The user decided on 2026-12-30 to close the search on this record: the
+  committed classes stay and release-guard stays the grouping task. They
+  still fit: every slow `build:cli:fixture-size` figure is above every
+  fast one. The user also decided that no calibration experiment runs,
+  because its result would almost certainly not hold, and a result that
+  does not hold is not written. In 2,000 random draws of 20 of the 39 warm
+  jobs for each candidate, run through the shipped `calibrate`,
+  `build:cli:fixture-size` and release-guard held 17 times each,
+  `build:cli:dev` once and the others never. The draws overlap, so they
+  are a guide and not a probability. They also come from many commits,
+  where an experiment uses one, which may narrow the spread a little. No
+  script for the draws is kept. Until the follow-up lands, ubuntu has no
+  working way to recalibrate
 - **Reproduction**: each job's figures are in the "Appendix: the figures"
   of `meta/research/codebase/2026-12-29-PP-1100-grouping-figures-for-the-runner-speed-calibration.md`.
   The script that recomputes the table above from them, and its expected
   output, are the "Appendix: recomputing the five figures" of
   `meta/plans/2026-12-30-PP-1100-pass-the-grouping-task-into-the-runner-speed-calibration.md`.
-  It uses only the standard library. From the repository root, with the
-  script extracted to `<script.py>`: `python3 <script.py> <research
-  document>`. To read a run again, use `mise run measure:ci-run --
+  It uses only the standard library and no code of this repository, so it
+  runs at any revision that holds both documents. The research document
+  read has sha256
+  `0b2690a3d2f533fb5a585614b29665d88a74c2f82350241aceba126b23d2561c`.
+  From the repository root, with the script extracted to `<script.py>`:
+  `python3 <script.py> <research document>`. To read a run again, use `mise run measure:ci-run --
   <run-id>/<attempt>`; GitHub keeps the logs until about 2027-03-28
 - **Follow-up**: PP-1076, Make the runner-speed probe separate
   multi-core speed differences of a few percent, which takes over the
@@ -531,6 +551,9 @@ Decision 7 itself stays as it is.
 - [ ] `mise run test:unit:tasks --filter "experiment_ledger"` passes
 - [ ] The script's output matches the expected output, and the entry's
       table agrees with it
+- [ ] `shasum -a 256` of the research document gives the value in the
+      entry, checked last. If the document has changed since, run the
+      script again and update the value
 - [ ] The bare `mise run` exits 0
 - [ ] `jj diff --stat` over all three phases shows no change to
       `runner_speed_calibration.toml` or to any golden
