@@ -613,8 +613,8 @@ pub async fn gather(
   `io::Error`. reqwest's `is_timeout()` is true for any `io::Error` of kind
   `TimedOut` in the chain, and tokio's `Elapsed` converts to one. The tracker
   clients would then report a timed-out request.
-- Production patience is two named constants: `LOOKUP_BOUND`, 8 s, and
-  `SECOND_FAMILY_GRACE`, 2 s.
+- Production patience is three named constants: `LOOKUP_BOUND`, 8 s,
+  `SECOND_FAMILY_GRACE`, 2 s, and `PROMISE_LIMIT`, 100 ms (D27).
 
 #### 3. The binding
 
@@ -1674,14 +1674,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a query for one family says by itself which family is absent. The
   daemon already runs a request for both as two separate queries, each with its
   own search domains (`ClientRequests.c`, `GetAddrInfoClientRequestStart`), so
-  the answers are the same.
+  the answers are the same, but for the flag described under the cost.
 - **Cost**: a lookup holds two sockets and starts with two exchanges of a few
   milliseconds. A daemon that is slow to take a query can now hold the thread
   in each of two starts, which is within the risk the user accepted on
   2026-12-30 (UTC): one that hangs fails the first start, and no second
   follows. The callback still relies on its `context` beside an
   error: the same sentence covers it, but no other way to the inbox exists, and
-  the header describes it as the pointer that was passed.
+  the header describes it as the pointer that was passed. The "more coming" flag
+  beside an error is now ignored, because the header leaves it undefined there
+  too. An address that followed such an answer within 100 ms was returned
+  before, and is missed now if the other family has already answered. No probe
+  of the real daemon showed that flag beside "no such record".
 - **Enforced at**:
   - `cli/http-client/src/system_resolver/daemon.rs` — `pub struct Daemon([AsyncFd<Query>; 2]);`
   - `cli/http-client/src/system_resolver/daemon.rs` — `inbox.answers.push(Answer::NoAddress(inbox.family));`
