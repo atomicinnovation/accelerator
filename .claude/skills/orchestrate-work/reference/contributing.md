@@ -16,18 +16,28 @@
   request number, an `OWNER/NAME`) so they cannot be read as its options.
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
+- **One definition of a run item status.** `scripts/item_status.py` says what
+  a status means for the run: settled, deferred or closed. `run_state.py` and
+  `report-progress`'s `render_progress.py` both import it, the second from its
+  own location. Never keep a second set of statuses.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang
   (`#!/usr/bin/env python3`) and call it directly, so the direct-call
   `allowed-tools` rule matches.
-- **Run the script tests by hand before every commit that touches a
-  script.** No repository test lane covers skills under `.claude/skills/`;
-  CI runs only ruff over them. From the repository root:
+- **Run the tests by hand before every commit that touches a script or a
+  document of these skills.** Some tests check the documents. No repository
+  test lane covers skills under `.claude/skills/`; CI runs only ruff over
+  them. From the repository root:
 
   ```
   uv run pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
+  uv run pytest .claude/skills/report-progress/tests
   ```
+
+  The second command is needed too: only on its own does it show that
+  `render_progress.py` finds the shared module by itself. In the first, the
+  other suites have already put its folder on the path.
 
   The gap closes when these skills move into the plugin, whose test lanes
   should then cover them.

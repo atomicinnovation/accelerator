@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1109-orchestration-skills-user-f
 tags: ["skills", "orchestration", "work-items", "run-state"]
 revision: "a6464a40df289231cdbed9344c0ad6ef8029b958"
 repository: "accelerator"
-last_updated: "2026-12-30T03:38:45+00:00"
+last_updated: "2026-12-30T03:48:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -436,15 +436,15 @@ frontmatter description.
 
 #### Automated Verification
 
-- [ ] Each red test was seen to fail for the reason it names, then passes
-- [ ] No existing test was changed
-- [ ] The three check commands under "Implementation Approach" pass
-- [ ] `grep -n SETTLED .claude/skills/report-progress/scripts/render_progress.py`
+- [x] Each red test was seen to fail for the reason it names, then passes
+- [x] No existing test was changed
+- [x] The three check commands under "Implementation Approach" pass
+- [x] `grep -n SETTLED .claude/skills/report-progress/scripts/render_progress.py`
       prints nothing
 
 #### Manual Verification
 
-- [ ] The glossary's new entries agree with the item's Glossary criterion
+- [x] The glossary's new entries agree with the item's Glossary criterion
 
 ---
 
