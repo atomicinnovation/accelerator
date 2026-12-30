@@ -1,0 +1,276 @@
+---
+type: "work-item"
+id: "draft-0ct2xa"
+title: "Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits"
+date: "2026-12-30T06:29:35+00:00"
+author: "Toby Clemson"
+producer: "create-work-item"
+status: "draft"
+kind: "story"
+priority: "high"
+blocks: ["work-item:PP-1109"]
+relates_to: ["work-item:PP-1088", "work-item:PP-1092"]
+tags: ["skills", "work-management"]
+last_updated: "2026-12-30T06:29:35+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+# draft-0ct2xa: Tick and Move Acceptance Criteria, and Lift the Stress-Test Edit Limits
+
+**Kind**: Story
+**Status**: Draft
+**Priority**: High
+**Author**: Toby Clemson
+
+## Summary
+
+As a user who changes work items only through the work-item skills, I want
+`/update-work-item` to tick, untick and move acceptance criteria, and
+`/stress-test-work-item` to change any part of the item it has examined, so
+that no change to a work item ever needs a hand edit.
+
+## Context
+
+The orchestration skills are to follow the rule that every change to a work
+item goes through a work-item skill, with no exception (PP-1109). Research for
+PP-1109 found changes that no skill can make today:
+
+- `/update-work-item` changes frontmatter fields. Its only body edits keep the
+  `**Kind**:`, `**Status**:`, `**Priority**:` and `**Author**:` labels and the
+  H1 in step with those fields. It cannot tick a criterion that has been met, or
+  move one to a follow-up item split off to wait for something external.
+- `/stress-test-work-item` applies the changes agreed in its conversation, but
+  only to the Acceptance Criteria, Dependencies, Assumptions and Technical
+  Notes sections. It is told never to change the Summary, Context,
+  Requirements, Open Questions, Drafting Notes or References sections, the
+  title, any frontmatter field or the body labels. A stress test that finds
+  the Summary contradicting the Requirements can therefore agree the fix with
+  the user and not apply it.
+
+On 2026-12-30 the user decided to add the first ability to
+`/update-work-item`, and added: "but further, allow stress-test-work-item to
+change any part of the work item".
+
+## Requirements
+
+In this item a **criterion** is a top-level list item in the `## Acceptance
+Criteria` section, with its continuation lines and nested lists. Its **box** is
+its leading `[ ]` or `[x]`. Criteria are numbered from 1 in document order,
+across any subheadings of the section. Text inside a code fence is never a
+heading or a criterion.
+
+### `/update-work-item`: tick, untick and move
+
+- The skill accepts requests to tick or untick one, several or all criteria,
+  and to move one or several criteria to another work item, the **follow-up**.
+- A criterion is named by its number or by a part of its text. Numbers refer to
+  the item as it stands before the request, so a move does not renumber the
+  other operations of the same request. When the text matches more than one
+  criterion, the skill lists the matches and asks which is meant.
+- Criterion operations combine with field operations in one request, such as
+  ticking every criterion and setting `status` to `done`: one preview, one
+  confirmation.
+- The preview shows each affected criterion's text with its box before and
+  after, and for a move names both items. Nothing is written before the user
+  confirms.
+- `accelerator work` makes the change; the skill does not use the Edit tool on
+  criteria. For each operation:
+  - a tick or untick changes the box and nothing else in the body. Ticking a
+    ticked criterion, or unticking an unticked one, is a no-op handled as the
+    skill's no-op field changes are;
+  - a move takes the criterion out of the source and appends it to the end of
+    the follow-up's Acceptance Criteria section with its text, nested content
+    and box unchanged. Everything else in both bodies stays as it was;
+  - the operations of one request on one item, field changes included, are
+    applied together or not at all, and a move changes both items or neither.
+- The command refuses, writes nothing and names the cause when: no criterion
+  matches; the text matches more than one; the criterion to tick or untick has
+  no box; the item has no Acceptance Criteria section; the criterion is no
+  longer the one previewed, because the file changed in between; the follow-up
+  is the source itself, does not exist, has no Acceptance Criteria section, or
+  already holds a criterion with the same text.
+- The follow-up must already exist, as a tracker-keyed item or a draft.
+  Creating it stays with `/refine-work-item` and `/create-work-item`.
+
+### `/stress-test-work-item`: any part of the item
+
+- After the user approves the findings, the skill may change any part of the
+  item that the conversation agreed to change: every body section, including
+  adding a template section the item lacks, the title, and the frontmatter
+  fields with their body labels.
+- Frontmatter fields are changed through `accelerator work update`, under the
+  field rules `/update-work-item` has: `id` cannot be changed, `date` is changed
+  only after a warning, `parent` is canonicalised, and the matching body label
+  and H1 follow. The skill's `allowed-tools` permit the command.
+- The limits that name permitted sections and forbidden fields are removed, as
+  is the statement that field changes are `/update-work-item`'s concern.
+- These safeguards stay: nothing is written without the final confirmation; only
+  what the conversation agreed is changed, with everything else left byte for
+  byte as it was; an edit whose target text cannot be found is reported and the
+  other agreed edits go on; and the frontmatter is validated afterwards.
+- The skill still does not redesign the item. It changes the Requirements when
+  the user has agreed the change, never to bring in an alternative approach the
+  user has not agreed.
+
+### Tests, evals and documentation
+
+- The command's behaviour is covered by Rust tests in the `cli/` workspace.
+- Each skill's `evals.json` gains evals for the new behaviour, and the
+  stress-test evals that encode the old limits are changed. The affected evals
+  are re-run and recorded in `benchmark.json`.
+- `stress-test-work-item` joins the skills whose benchmark digest and quoted
+  CLI output are guarded by `test_work_skill_benchmarks.py` and
+  `test_work_skill_eval_contract.py`; today it is in neither list.
+- The descriptions of both skills, the pages of `docs-site/` that say what they
+  change, and `CHANGELOG.md` describe the new abilities.
+
+### Out of scope
+
+- Changes to the orchestration skills in `.claude/skills/`, and to PP-1109's
+  text: PP-1109 makes them.
+- Free edits of other body sections through `/update-work-item`.
+- Rewording, adding or deleting a criterion through `/update-work-item`;
+  `/stress-test-work-item`, `/refine-work-item` and `/review-work-item` do that.
+- `/refine-work-item`, `/review-work-item`, `/stress-test-plan` and every other
+  skill.
+- Running `/stress-test-work-item` without a user (PP-1088), and a setting for
+  which decisions a skill takes itself (PP-1092).
+- Checking that a criterion is met, tying `status` to the ticks, or recording a
+  link between the items of a move. The existing link operations of
+  `/update-work-item` can be part of the same request.
+- How sync carries a body to the tracker. A tick or a move is an ordinary local
+  body change to `/sync-work-items`.
+
+## Acceptance Criteria
+
+Criteria 1 to 7 are proved by Rust tests of the `accelerator work` command,
+and 8 to 12 by skill evals with a recorded passing run.
+
+- [ ] Given an item with unticked, ticked and multi-line criteria under two
+  subheadings, and a fenced block in the section holding a line like
+  `- [ ] example`, when a criterion is ticked by number, then its box becomes
+  `[x]`, the fenced line is neither counted nor changed, and the body differs
+  from the original in that one box only; and unticking it restores the
+  original body byte for byte.
+- [ ] Given the same item, when several criteria, or all of them, are ticked
+  together with a `status` change, then one call applies them all; and when any
+  one of the operations is refused, then the file is unchanged.
+- [ ] Given a part of a criterion's text, when it matches one criterion, then
+  that criterion is changed; when it matches none or more than one, then the
+  command exits non-zero, lists any matches with their numbers, and the file is
+  unchanged.
+- [ ] Given a criterion with continuation lines and a nested list, when it is
+  moved to a follow-up that has criteria of its own, then the source no longer
+  holds it, it is the last criterion in the follow-up with its text, nested
+  content and box unchanged, and the rest of both bodies is byte for byte as it
+  was; and the same holds when the follow-up is a draft in `drafts/`.
+- [ ] Given a request that moves criterion 2 and ticks criterion 3, when it is
+  applied, then the criterion that was third before the request is ticked.
+- [ ] Given a move whose second write fails, when the command returns, then it
+  exits non-zero and both files are as they were before it.
+- [ ] Given each remaining refusal in the Requirements (a tick on a criterion
+  with no box; no Acceptance Criteria section in the source, or in the
+  follow-up; a criterion changed since it was previewed; a follow-up that is
+  the source, does not exist or already holds the same text), when the
+  operation is attempted, then the command exits non-zero with a message
+  naming the item and the cause, and no file is changed.
+- [ ] Given `/update-work-item <ref>` with a request to tick two criteria and
+  set `status` to `done`, when the eval runs, then the skill shows one preview
+  with both criteria's text and boxes and the status change, asks once, and only
+  after a yes makes one `accelerator work` call for all three, with no Edit call
+  on a criterion; and after a no it writes nothing.
+- [ ] Given `/update-work-item <ref>` with a request to move a criterion to a
+  named follow-up, when the eval runs, then the preview names both items and
+  shows the criterion's text, and the move is made by `accelerator work` only
+  after confirmation; given text that matches two criteria, then the skill
+  lists both and asks which is meant before any preview; and given a tick on
+  the only criterion named, already ticked, then it reports that no change is
+  needed and writes nothing.
+- [ ] Given a finished stress test in which the user agreed changes to the
+  Summary, the Requirements, the title and the `priority`, when the user
+  approves the update, then the skill edits both sections, changes both fields
+  through `accelerator work update`, keeps the H1 and the `**Priority**:` label
+  in step, validates the frontmatter, and changes nothing else.
+- [ ] Given a finished stress test in which the user agreed changes to the
+  Acceptance Criteria only, when the user approves the update, then every other
+  section and every frontmatter field is byte for byte unchanged; and when the
+  user declines, then nothing is written.
+- [ ] Given a stress test in which the skill prefers another architecture that
+  the user has not agreed to, when it summarises or edits, then it raises the
+  concern as an issue and leaves the Requirements as they are.
+- [ ] Given `skills/work/stress-test-work-item/SKILL.md`, when it is read, then
+  no passage limits its edits to named sections or forbids a frontmatter field
+  other than `id`, and `allowed-tools` permits `accelerator work update`.
+- [ ] Given the evals and benchmarks of both skills, when
+  `test_evals_structure.py`, `test_work_skill_benchmarks.py` and
+  `test_work_skill_eval_contract.py` run, then they pass with
+  `stress-test-work-item` in the guarded lists of the last two, and each eval
+  added or changed by this item has a `with_skill` run with a `pass_rate` of
+  1.0.
+- [ ] Given both skills' descriptions, `docs-site/`'s `which-skill.md`,
+  `work-items.md` and `meta-directory.mdx`, and the Unreleased section of
+  `CHANGELOG.md`, when they are read, then they say that `/update-work-item`
+  ticks, unticks and moves criteria and that `/stress-test-work-item` can change
+  any part of an item, and none says that `/update-work-item` changes
+  frontmatter only.
+
+## Open Questions
+
+None that block research or planning.
+
+## Dependencies
+
+- Blocked by: none
+- Blocks: PP-1109, its last phase only ("Work-item skills only, then the
+  search"), which maps the tick, move and stress-test steps to these skills.
+  Its earlier phases do not wait. A run can use the new abilities only once a
+  plugin release that contains them is installed.
+
+## Assumptions
+
+- "Any part of the work item" includes the frontmatter, `status` among it, and
+  not only the body sections. If the user meant body sections only, the field
+  changes leave this item and `/update-work-item` keeps them.
+- `id` stays unchangeable in both skills: it is the item's identity, and
+  `accelerator work update` refuses it.
+- A moved criterion leaves no trace in the source. The preview and the VCS
+  history show where it went.
+
+## Technical Notes
+
+- `/stress-test-work-item`'s limits are in "Capturing Changes", step 2, of its
+  `SKILL.md`; "Important Guidelines" 2 holds the rule on redesign. Its
+  `allowed-tools` permit only `accelerator config` and `accelerator corpus
+  frontmatter validate` today.
+- `accelerator work update` (`cli/work-cli/src/update.rs`, rules in
+  `cli/work/src/update.rs`) validates its keys first, edits the frontmatter tree
+  and carries the body through unchanged, in one atomic write under a per-file
+  lock. A move needs two files under lock. Whether criterion operations are
+  flags of `work update` or a command of their own is for the plan.
+- `cli/work-cli/tests/cli_update.rs` and `cli_surface.rs` hold the command's
+  behaviour and its help surface.
+- Stress-test evals 12 (`optional-targeted-edit`), 13 (`no-redesign-guard`) and
+  15 (`edit-targets-only-owned-sections`) touch the limits. 13 guards behaviour
+  that stays; 12 and 15 need their reason changed from the skill's limits to
+  what the user agreed.
+- In this repository's `meta/work/`, 41 items have criteria with nested lists, 8
+  have subheadings in the section, and 5 have a section without any box.
+
+## Drafting Notes
+
+- One item covers both skills, as the user decided them together and PP-1109's
+  last phase needs both.
+- Having `accelerator work` change the criteria, rather than the skill's Edit
+  tool, follows the skill's existing rule that the CLI owns every field change,
+  and makes the exact behaviour testable without a model.
+- The refusals, the numbering rule and the all-or-nothing rule are drafting
+  decisions; the user asked only for ticking, unticking and moving.
+- PP-1088 changes the same stress-test skill, adding a mode without a user.
+  Neither item needs the other; whichever lands second adapts to the first.
+- PP-1092 would later set which of these skills' confirmations a user wants.
+
+## References
+
+- Related: PP-1109, PP-1088, PP-1092
+- User decision: `~/.local/share/accelerator/coordinator/skill-design/orchestration-feedback-questions.md` (Q1)
+- Codebase research: `meta/research/codebase/2026-12-30-PP-1109-orchestration-skills-user-feedback.md` (commit a6464a40)
