@@ -5,7 +5,6 @@ from pathlib import Path
 
 from tasks.mac_vm.guest import prepare
 from tasks.mac_vm.image import package_modules
-from tasks.mac_vm.start_hook import hook_text
 from tests.unit.tasks.mac_vm.recorded import (
     COMMIT,
     JOB,
@@ -13,6 +12,7 @@ from tests.unit.tasks.mac_vm.recorded import (
     recorded,
     runner_environment,
 )
+from tests.unit.tasks.mac_vm.safe_hook import new_worker_name, write_safe_hook
 
 _STEP_THAT_ALWAYS_RUNS = """\
 import subprocess, sys
@@ -65,9 +65,7 @@ class PreparedGuest:
             )
 
     def write_the_hook(self) -> Path:
-        hook = self.folder / "hook.sh"
-        hook.write_text(hook_text(self.folder, self.python, pause_seconds=0))
-        return hook
+        return write_safe_hook(self.folder, self.python, new_worker_name())
 
     @property
     def said(self) -> str:

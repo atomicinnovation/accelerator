@@ -1,14 +1,19 @@
+import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
 from tasks.mac_vm.guest import job
 from tasks.mac_vm.start_hook import PASSED_ON, hook_text
+from tests.unit.tasks.mac_vm.prepared_guest import PreparedGuest
+from tests.unit.tasks.mac_vm.safe_hook import new_worker_name, write_safe_hook
 
 ALLOWS = "print('allowed')"
 REFUSES = "print('the author is not on the list')"
@@ -26,13 +31,12 @@ class Guest:
     def __init__(self, folder):
         self.folder = folder
         self.python = sys.executable
+        self.worker = new_worker_name()
 
     def install(self, check: str | None) -> None:
         if check is not None:
             (self.folder / "start_check.py").write_text(check)
-        (self.folder / "hook.sh").write_text(
-            hook_text(self.folder, self.python, pause_seconds=0)
-        )
+        write_safe_hook(self.folder, self.python, self.worker)
 
     def run_a_job(self, **environ):
         worker = subprocess.Popen(
@@ -83,6 +87,70 @@ def test_anything_but_allowed_ends_the_worker(guest, check):
 
     assert guest.run_a_job() == -9
     assert not guest.a_step_ran
+
+
+@contextlib.contextmanager
+def _worker_elsewhere(folder, name):
+    program = folder / name
+    program.symlink_to(sys.executable)
+    worker = subprocess.Popen(
+        [program, "-I", "-S", "-c", "print(flush=True); input()"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+    )
+    worker.stdout.readline()
+    try:
+        yield worker
+    finally:
+        worker.kill()
+        worker.communicate()
+
+
+def test_a_refusal_ends_a_worker_that_did_not_start_the_hook_itself(guest):
+    guest.install(REFUSES)
+
+    with (
+        _worker_elsewhere(guest.folder, guest.worker) as worker,
+        _worker_elsewhere(guest.folder, new_worker_name()) as other,
+    ):
+        guest.run_a_job()
+
+        assert worker.wait(20) == -9
+        assert other.poll() is None
+
+
+GITHUBS_WORKER = "Runner.Worker"
+
+
+def test_the_hook_of_the_image_ends_githubs_worker(tmp_path):
+    text = hook_text(tmp_path, "/python")
+
+    assert f"/usr/bin/pkill -KILL -x {GITHUBS_WORKER}\n" in text
+
+
+def test_no_test_can_end_the_worker_of_the_machine_that_runs_it(
+    guest, tmp_path_factory
+):
+    guest.install(REFUSES)
+    prepared = PreparedGuest(tmp_path_factory.mktemp("prepared"))
+
+    for hook in (guest.folder / "hook.sh", prepared.write_the_hook()):
+        assert "/usr/bin/pkill -KILL -x tw-" in hook.read_text()
+        assert GITHUBS_WORKER not in hook.read_text()
+
+
+def test_every_hook_that_a_test_can_run_comes_from_one_place():
+    here = Path(__file__).parent
+    makers = {
+        module.name
+        for module in here.rglob("*.py")
+        if re.search(
+            r"^from .* import .*\bhook_text\b", module.read_text(), re.MULTILINE
+        )
+    }
+
+    assert makers == {"safe_hook.py", Path(__file__).name}
 
 
 def test_a_missing_python_ends_the_worker(guest):

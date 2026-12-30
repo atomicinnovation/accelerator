@@ -24,7 +24,7 @@ refuse() {{
   /bin/echo "This runner refuses the job: $1"
   /bin/sleep {pause}
   /bin/kill -KILL "$PPID"
-  /usr/bin/pkill -KILL -x Runner.Worker
+  /usr/bin/pkill -KILL -x {worker}
   while :; do /bin/sleep 60; done
 }}
 trap 'refuse "the start check was interrupted"' EXIT HUP INT TERM
@@ -39,8 +39,14 @@ refuse "${{answer:-the start check gave no answer}}"
 """
 
 
-def hook_text(folder: Path, python: str, pause_seconds: int = 2) -> str:
+def hook_text(
+    folder: Path,
+    python: str,
+    pause_seconds: int = 2,
+    worker: str = "Runner.Worker",
+) -> str:
     return _HOOK.format(
+        worker=worker,
         pause=pause_seconds,
         values=" \\\n".join(f'  {name}="${name}"' for name in PASSED_ON),
         python=python,
