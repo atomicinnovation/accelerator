@@ -10,7 +10,7 @@ from tests.unit.tasks.mac_vm.stand_ins import StandInMac, StandInTart
 @pytest.fixture
 def short_folder():
     # A socket's path may have only 104 bytes, and pytest's folders are longer.
-    with tempfile.TemporaryDirectory(prefix="ci-vm-", dir="/tmp") as folder:
+    with tempfile.TemporaryDirectory(prefix="ci-vm-") as folder:
         yield Path(folder)
 
 
