@@ -3252,7 +3252,10 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    are needed. A crate that cannot ride that loop needs its own staging task
    wired into **both** prepare tasks *and* a `mise.toml` leaf. That task must
    stage through `_stage_release_binary`, which scans the binary, and owes
-   `_assert_static_elf` explicitly for musl. **[release]**
+   `_assert_static_elf` explicitly for musl. Run the task in
+   `test_every_attached_binary_is_scanned`
+   (`tests/unit/tasks/test_build.py`) too, or that test reports the binary as
+   unscanned on the pull request. **[release]**
 9. **Update** all three `attest-build-provenance` blocks in
    `.github/workflows/main.yml`, identically, **only when** the release
    publishes an artefact that no existing `subject-path` glob matches — today, a

@@ -1,4 +1,5 @@
 import io
+import re
 import shutil
 import tarfile
 import time
@@ -34,6 +35,7 @@ from tasks.shared.paths import (
     CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_WORKSPACE_CARGO_TOML,
+    TREE_ARTEFACTS,
 )
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
@@ -1187,6 +1189,31 @@ class TestScanningReleaseBinaries:
 
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
+
+    def test_every_attached_binary_is_scanned(
+        self, cargo, staging_nothing, capsys
+    ):
+        from tasks.github import _release_uploads
+
+        accompanying = {".gz", ".json", ".minisig", ".sealed", ".sig", ".txt"}
+        attached = {
+            upload.name
+            for upload in _release_uploads(tree_tokens=TREE_ARTEFACTS)
+            if upload.suffix not in accompanying
+        }
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        scanned = set(
+            re.findall(
+                r"^test-loopback scan: (\S+) \(\S+\) carries no marker$",
+                capsys.readouterr().out,
+                re.MULTILINE,
+            )
+        )
+        assert attached
+        assert attached - scanned == set()
 
 
 _CANARY_TRIPLE = "aarch64-apple-darwin"

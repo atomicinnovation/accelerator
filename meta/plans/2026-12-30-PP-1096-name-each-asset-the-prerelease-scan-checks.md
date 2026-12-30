@@ -849,6 +849,20 @@ implementer's own entries start at D9.
 - **Enforced at**: this plan's phasing
 - **Pinned by**: nothing automated
 
+### D9: A unit test holds the scanned set to the upload set
+
+- **Decided in**: plan, from the user's D17 decision (2026-12-30, on Q3)
+- **Status**: active
+- **Alternatives**: compare the two sets only once, by hand, after merge
+- **Why**: a binary attached later but never scanned fails on its pull
+  request, and the failure names it. The omission that D1's cost describes is
+  now caught. An upload counts as a binary unless its suffix is known to be
+  something else, so a new kind of attachment fails until it is classified.
+- **Cost**: a future staging task must also be run in the test. Step 8 of the
+  registration checklist says so.
+- **Enforced at**: `tests/unit/tasks/test_build.py` — `def test_every_attached_binary_is_scanned(`
+- **Pinned by**: itself
+
 ## References
 
 - Work item: `meta/work/PP-1096-name-each-asset-the-prerelease-scan-checks-and-cover-the.md`
