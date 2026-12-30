@@ -306,7 +306,10 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
     const launchMs = 300;
     const coldStarts = [];
     await superviseDaemons(
-      supervisionAgainstTheFakeBrowser({ onColdStart: coldStart => coldStarts.push(coldStart) }),
+      supervisionAgainstTheFakeBrowser({
+        deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + launchMs,
+        onColdStart: coldStart => coldStarts.push(coldStart),
+      }),
       async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) });
         await daemon.send(WARM_UP);
@@ -321,13 +324,17 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
   });
 
   test('a command whose browser acquisition timed out reports no cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const budget = 500;
     const coldStarts = [];
     let answer;
     await superviseDaemons(
-      supervisionAgainstTheFakeBrowser({ onColdStart: coldStart => coldStarts.push(coldStart) }),
+      supervisionAgainstTheFakeBrowser({
+        deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + budget,
+        onColdStart: coldStart => coldStarts.push(coldStart),
+      }),
       async daemons => {
         const daemon = await daemons.startDaemon({
-          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: '500',
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
           FAKE_PLAYWRIGHT_LAUNCH_MS: '1500',
           FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
         });

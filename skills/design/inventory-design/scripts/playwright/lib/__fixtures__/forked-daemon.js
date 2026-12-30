@@ -10,10 +10,16 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from '../state.js';
-import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, eventually } from './test-timing.js';
+import {
+  BROWSER_THAT_EVALUATES_IN_NODE,
+  CONTENTION_ALLOWANCE_MS,
+  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
+  eventually,
+} from './test-timing.js';
 
 export const BUDGET_THAT_NEVER_RUNS_OUT = 120000;
 export const WALL_CLOCK_GRACE_MS = 2000;
+export const WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS = CONTENTION_ALLOWANCE_MS - WALL_CLOCK_GRACE_MS;
 
 const HANDOFF_FD = 4;
 const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
@@ -135,7 +141,7 @@ export async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, e
   try {
     const info = await eventually(
       () => readServerInfo(stateDir),
-      CONTENTION_ALLOWANCE_MS,
+      DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
       'server-info.json did not appear'
     );
     const readyAt = Date.now();

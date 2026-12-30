@@ -8,6 +8,7 @@ import {
   evaluation,
   EVALUATION_THAT_NEVER_SETTLES,
   WALL_CLOCK_GRACE_MS,
+  WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS,
   WARM_UP,
   withDaemon,
 } from './__fixtures__/forked-daemon.js';
@@ -111,7 +112,7 @@ describe('the record of the latest request', { concurrency: true }, () => {
   });
 
   test("the backstop's answer is the one recorded, and an operation that settles after it changes nothing", { timeout: 30000 }, async () => {
-    const wallClock = 1000;
+    const wallClock = WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS;
     const backstop = wallClock + WALL_CLOCK_GRACE_MS;
     const lateBy = 1500;
     await withDaemon(

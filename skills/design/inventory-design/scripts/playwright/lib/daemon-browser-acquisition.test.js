@@ -12,12 +12,13 @@ import {
   EVALUATION_THAT_NEVER_SETTLES,
   STATUS,
   WALL_CLOCK_GRACE_MS,
+  WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS,
   WARM_UP,
   withDaemon,
 } from './__fixtures__/forked-daemon.js';
 
 describe('a bounded browser acquisition', { concurrency: true }, () => {
-  const budget = 1000;
+  const budget = CONTENTION_ALLOWANCE_MS;
 
   test("a wedged page setup is answered as timed out in page setup, its browser closed, and the next command launches afresh", { timeout: 30000 }, async () => {
     await withDaemon(
@@ -82,7 +83,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test("an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record", { timeout: 30000 }, async () => {
-    const launchMs = 3000;
+    const launchMs = budget + 2000;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
@@ -112,8 +113,8 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh', { timeout: 30000 }, async () => {
-    const launchMs = 3000;
-    const wallClock = 1000;
+    const launchMs = budget + 2000;
+    const wallClock = WALL_CLOCK_SPARING_A_CONTENDED_COMMAND_MS;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
@@ -153,7 +154,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium', { timeout: 30000 }, async () => {
-    const loadMs = 2500;
+    const loadMs = budget + 1500;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
