@@ -1609,3 +1609,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_dependency_named_by_its_work_item_holds_its_dependant`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_base_named_by_its_work_item_releases_the_item_stacked_on_it`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_wait_on_a_deferred_item_named_by_its_work_item_is_silent`
+
+### D11: Show the work-item ID wherever the report names an item
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: show the record key beside the work-item ID
+- **Why**: the user knows an item by its tracker key; `new-1` means nothing
+  outside the run directory.
+- **Cost**: the report does not say under which key an item's files are kept.
+- **Enforced at**: `.claude/skills/report-progress/scripts/render_progress.py` — `return str(item.get("work_item") or key)`
+- **Pinned by**:
+  - `.claude/skills/report-progress/tests/test_render_progress.py::test_every_item_is_shown_by_its_work_item`
+  - `.claude/skills/report-progress/tests/test_render_progress.py::test_the_board_shows_an_item_by_its_work_item`

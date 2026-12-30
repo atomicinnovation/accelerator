@@ -77,6 +77,10 @@ def load_run(run_dir: Path) -> Run:
     return Run(state, events)
 
 
+def work_item_id(key: str, item: dict) -> str:
+    return str(item.get("work_item") or key)
+
+
 def flow_state(run: Run) -> str:
     open_items = {
         item_id: item
@@ -103,14 +107,16 @@ def _trouble(items: dict[str, dict]) -> str:
     parts = []
     for (singular, plural), statuses in groups:
         ids = sorted(
-            i for i, item in items.items() if item["status"] in statuses
+            work_item_id(key, item)
+            for key, item in items.items()
+            if item["status"] in statuses
         )
         if ids:
             label = singular if len(ids) == 1 else plural
             parts.append(f"{len(ids)} {label}: {', '.join(ids)}")
     failing = sorted(
-        i
-        for i, item in items.items()
+        work_item_id(key, item)
+        for key, item in items.items()
         if str(item.get("checks", "")).startswith("failing")
     )
     if failing:
@@ -120,8 +126,10 @@ def _trouble(items: dict[str, dict]) -> str:
     return "; ".join(parts)
 
 
-def item_line(item_id: str, item: dict) -> str:
-    name = f"{item_id} {item['title']}" if item.get("title") else item_id
+def item_line(key: str, item: dict) -> str:
+    name = work_item_id(key, item)
+    if item.get("title"):
+        name += f" {item['title']}"
     line = f"{name}: {item.get('next') or '-'} {item['status']}"
     if item.get("pr"):
         line += f", PR #{item['pr']} checks {item.get('checks', 'unknown')}"
@@ -154,31 +162,34 @@ def summarise(run: Run, since: str | None = None) -> list[str]:
     if waits:
         lines.append("waits:")
         lines.extend(
-            _wait_line(wait_id, wait) for wait_id, wait in sorted(waits.items())
+            _wait_line(wait_id, wait, run.items)
+            for wait_id, wait in sorted(waits.items())
         )
     return lines
 
 
 def _group_lines(items: dict[str, dict]) -> list[str]:
+    named = [(work_item_id(key, item), item) for key, item in items.items()]
     groups = {
-        "settled": [i for i, item in items.items() if is_settled(item)],
-        "deferred": [i for i, item in items.items() if is_deferred(item)],
+        "settled": [name for name, item in named if is_settled(item)],
+        "deferred": [name for name, item in named if is_deferred(item)],
         "added": [
-            f"{i} ({item['status']})"
-            for i, item in items.items()
+            f"{name} ({item['status']})"
+            for name, item in named
             if item.get("added")
         ],
     }
     return [
-        f"{name}: {', '.join(sorted(members))}"
-        for name, members in groups.items()
+        f"{group}: {', '.join(sorted(members))}"
+        for group, members in groups.items()
         if members
     ]
 
 
-def _wait_line(wait_id: str, wait: dict) -> str:
+def _wait_line(wait_id: str, wait: dict, items: dict[str, dict]) -> str:
+    waiting = wait.get("item", "run")
     return (
-        f"  {wait_id} ({wait.get('item', 'run')}): "
+        f"  {wait_id} ({work_item_id(waiting, items.get(waiting, {}))}): "
         f"{wait.get('waits_for', '?')}; "
         f"unblock: {wait.get('unblocker', '?')}; "
         f"you can: {wait.get('user_action', 'nothing')}; "
@@ -193,7 +204,7 @@ def board(run: Run) -> str:
     columns = []
     for status in statuses:
         cards = "".join(
-            f"<li><b>{html.escape(item_id)}</b> "
+            f"<li><b>{html.escape(work_item_id(item_id, item))}</b> "
             f"{html.escape(item.get('title', ''))}"
             f"<br>{html.escape(item_line(item_id, item))}</li>"
             for item_id, item in run.ordered_items()

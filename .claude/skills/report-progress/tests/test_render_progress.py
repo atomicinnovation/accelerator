@@ -346,3 +346,95 @@ def test_the_board_shows_deferred_items_in_their_own_column(render, tmp_path):
     page = render.board(render.load_run(run_dir))
 
     assert "<h2>deferred</h2><ul><li><b>0042</b>" in page
+
+
+def wait_on(name=None):
+    return {"waits_for": "a release", **({"item": name} if name else {})}
+
+
+def test_every_item_is_shown_by_its_work_item(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {
+            "new-1": item("blocked", "W5", work_item="PP-1201", order=1),
+            "new-2": item(
+                "running",
+                "L7",
+                work_item="PP-1202",
+                order=2,
+                pr=17,
+                checks="failing: lint",
+            ),
+            "new-3": item("landed", work_item="PP-1203"),
+            "new-4": item("deferred", "W5", work_item="PP-1204", added=True),
+        },
+        waits={"w1": wait_on("new-1")},
+        reporting={"last_report_at": LAST_REPORT},
+        events=[(LATE, "new-2", "L1 done: raised")],
+    )
+
+    assert lines == [
+        "run-1: slow (1 blocked: PP-1201; 1 with failing checks: PP-1202)",
+        "PP-1201: W5 blocked",
+        "PP-1202: L7 running, PR #17 checks failing: lint",
+        "  since last report: L1 done: raised",
+        "settled: PP-1203",
+        "deferred: PP-1204",
+        "added: PP-1204 (deferred)",
+        "waits:",
+        "  w1 (PP-1201): a release; unblock: ?; you can: nothing;"
+        " expected: unknown",
+    ]
+
+
+def test_the_board_shows_an_item_by_its_work_item(render, tmp_path):
+    items = {"new-1": item("running", "W5", work_item="PP-1201")}
+
+    page = render.board(render.load_run(make_run(tmp_path, items)))
+
+    assert "<b>PP-1201</b>" in page
+    assert "new-1" not in page
+
+
+def test_a_numeric_work_item_is_shown_in_groups_and_waits(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"new-1": item("landed", work_item=1235)},
+        waits={"w1": wait_on("new-1")},
+    )
+
+    assert "settled: 1235" in lines
+    assert lines[-1].startswith("  w1 (1235): ")
+
+
+def test_an_item_without_a_work_item_is_shown_by_its_key(render, tmp_path):
+    lines = summary(
+        render,
+        tmp_path,
+        {"new-1": item("blocked", "W1")},
+        waits={"w1": wait_on("new-1")},
+    )
+
+    assert lines[:2] == [
+        "run-1: halted (1 blocked: new-1)",
+        "new-1: W1 blocked",
+    ]
+    assert lines[-1].startswith("  w1 (new-1): ")
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"), [(None, "run"), ("PP-0900", "PP-0900")]
+)
+def test_a_wait_without_a_recorded_item_shows_the_name_it_holds(
+    render, tmp_path, name, shown
+):
+    lines = summary(
+        render,
+        tmp_path,
+        {"new-1": item("running", "W5", work_item="PP-1201")},
+        waits={"w1": wait_on(name)},
+    )
+
+    assert lines[-1].startswith(f"  w1 ({shown}): ")
