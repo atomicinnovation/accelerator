@@ -82,7 +82,7 @@ and `mise run build-system:check`
 ### Manual Testing Required:
 
 1. On the pull request:
-  - [ ] Its description lists every `uv.lock` difference with its reason
+  - [x] Its description lists every `uv.lock` difference with its reason
 2. In CI:
   - [ ] A branch with a drifted `pyproject.toml` fails `check-build-system`.
     This needs a throwaway branch, which is not authorised

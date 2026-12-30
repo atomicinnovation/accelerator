@@ -602,7 +602,7 @@ rules rest on review.
 
 #### Manual Verification:
 
-- [ ] The pull request description lists every `uv.lock` difference with its
+- [x] The pull request description lists every `uv.lock` difference with its
   reason (expected: the three removed packages and specifier metadata).
 - [x] The removal of `rich` is a commit of its own.
 

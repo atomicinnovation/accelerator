@@ -124,26 +124,26 @@ the convention documentation states this next to the rules.
 
 ## Acceptance Criteria
 
-- [ ] Given the repository's documentation, when a contributor looks up how to
+- [x] Given the repository's documentation, when a contributor looks up how to
   declare a Python build dependency, then one section states the five rules
   above, and `pyproject.toml` refers to it.
-- [ ] Given `pyproject.toml`, when each requirement in the `build` and `dev`
+- [x] Given `pyproject.toml`, when each requirement in the `build` and `dev`
   groups is read, then it is either `>=<floor>,<<ceiling>` with the ceiling at
   the next major (next minor for `0.x`), or an `==` pin whose recorded reason
   either names, by identifier, a test or lint lane that checks the package's
   exact behaviour (byte-for-byte output or an audited rule set) and says what
   it would detect if the version moved, or cites a security review that can be
   found from the reason.
-- [ ] Given each floor-and-ceiling requirement, when it is compared with
+- [x] Given each floor-and-ceiling requirement, when it is compared with
   `uv.lock` at the commit that lands this task, then its floor equals the
   full locked version of that package.
-- [ ] Given a package declared in both groups, when the declarations are
+- [x] Given a package declared in both groups, when the declarations are
   compared, then they are identical or the package appears once.
-- [ ] Given `pyproject.toml` and `uv.lock`, when the unit tests run, then a
+- [x] Given `pyproject.toml` and `uv.lock`, when the unit tests run, then a
   test fails if any requirement in either group has a floor other than its
   locked version, a ceiling other than the next major (next minor for `0.x`),
   or an `==` pin without a recorded reason.
-- [ ] Given the resolved package names and versions in `uv.lock` before and
+- [x] Given the resolved package names and versions in `uv.lock` before and
   after the change, when they are compared, then the only differences are that
   `rich`, `markdown-it-py` and `mdurl` are gone, and the pull request
   description lists them with the reason; the `[tool.uv]` table is unchanged
@@ -158,7 +158,7 @@ the convention documentation states this next to the rules.
   open version update at a time, one update per pull request, and waits seven
   days after a release before proposing it; and the configuration passes the
   tool's own validator.
-- [ ] Given the change, when `mise run` runs, then it exits 0.
+- [x] Given the change, when `mise run` runs, then it exits 0.
 
 ## Open Questions
 
