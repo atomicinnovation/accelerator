@@ -611,3 +611,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/github.py` — `def published_files(`
 - **Pinned by**:
   `tests/integration/tasks/test_github.py::TestBuilderSeams::test_published_files_hold_each_runtime_archive_with_its_sidecars`
+
+### D2: Hand the attest step a checksums file, not paths
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - literal paths in the workflow, compared by a test
+  - paths as a step output
+- **Why**: the attest action treats each path as a glob and reads the files
+  again. A checksums file has no glob and fixes the digests when the files are
+  checked. The output is written last, so a check that stops hands over nothing.
+- **Cost**: the release files are read once in our own code.
+- **Enforced at**:
+  - `tasks/attestation.py` — `SUBJECT_CHECKSUMS_OUTPUT = "subject-checksums"`
+  - `tasks/attestation.py` — `def checksums(self) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_attestation.py::test_the_checksums_file_has_one_line_for_each_published_file`
+  - `tests/unit/tasks/test_attestation.py::test_a_second_cut_in_the_same_folder_gets_its_own_digests`
