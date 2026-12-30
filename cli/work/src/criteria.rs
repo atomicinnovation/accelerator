@@ -20,6 +20,7 @@ impl BoxState {
     }
 }
 
+/// `state_offset` is the place of the mark, which is one byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TickBox {
     pub state: BoxState,
@@ -84,7 +85,9 @@ fn normalised(text: &str) -> String {
 }
 
 pub trait CriteriaReader {
-    /// `None` when the document has no Acceptance Criteria section.
+    /// The section with every offset counted in bytes from the start of
+    /// `document`. `None` when it has no Acceptance Criteria section, or its
+    /// frontmatter never closes.
     fn read(&self, document: &str) -> Option<CriteriaSection>;
 }
 
@@ -100,7 +103,7 @@ pub enum CriterionReference {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CriteriaRequest {
+pub struct BoxChanges {
     pub ticks: Vec<CriterionReference>,
     pub unticks: Vec<CriterionReference>,
 }
@@ -110,7 +113,7 @@ pub struct CriteriaRequest {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MoveRequest {
     pub moves: Vec<CriterionReference>,
-    pub changes: CriteriaRequest,
+    pub changes: BoxChanges,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +133,13 @@ pub struct NumberedCriterion {
     pub number: usize,
     pub text: String,
     pub state: Option<BoxState>,
+}
+
+/// A criterion as the item that holds it has it before the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemCriterion {
+    pub item: ItemRole,
+    pub criterion: NumberedCriterion,
 }
 
 /// A criterion to move, beside one the follow-up already has with its text.
@@ -157,22 +167,31 @@ pub enum CriteriaRefusal {
         previewed: NumberedCriterion,
         now: Option<NumberedCriterion>,
     },
-    Conflict {
+    /// Several criteria have the previewed text, and none its number.
+    NotAtItsNumber {
+        previewed: NumberedCriterion,
+        candidates: Vec<NumberedCriterion>,
+    },
+    TickedAndUnticked {
+        criterion: NumberedCriterion,
+    },
+    MovedAndMarked {
         criterion: NumberedCriterion,
     },
     NoBox {
         criterion: NumberedCriterion,
     },
-    MovedTwice {
+    MovedWithSameText {
         first: NumberedCriterion,
         second: NumberedCriterion,
     },
     AlreadyHeld {
         criteria: Vec<HeldCriterion>,
     },
+    /// `item` would not read back as expected after the change.
     Misplaced {
         item: ItemRole,
-        criterion: Option<NumberedCriterion>,
+        criterion: Option<ItemCriterion>,
     },
 }
 
@@ -182,10 +201,10 @@ impl CriteriaRefusal {
             Self::SectionMissing { .. } => 0,
             Self::NotFound { .. } => 1,
             Self::Ambiguous { .. } => 2,
-            Self::Changed { .. } => 3,
-            Self::Conflict { .. } => 4,
+            Self::Changed { .. } | Self::NotAtItsNumber { .. } => 3,
+            Self::TickedAndUnticked { .. } | Self::MovedAndMarked { .. } => 4,
             Self::NoBox { .. } => 5,
-            Self::MovedTwice { .. } => 6,
+            Self::MovedWithSameText { .. } => 6,
             Self::AlreadyHeld { .. } => 7,
             Self::Misplaced { .. } => 8,
         }
@@ -200,12 +219,12 @@ impl CriteriaRefusal {
 /// among those the request gives rise to.
 pub fn change_criteria(
     document: &str,
-    request: &CriteriaRequest,
+    request: &BoxChanges,
     reader: &dyn CriteriaReader,
 ) -> Result<String, CriteriaRefusal> {
     let mut source = EditedItem::read(ItemRole::Source, document, reader)?;
     let mut refusals = Vec::new();
-    let marks = marks(&source.section.numbered(), request, &mut refusals);
+    let marks = marks(&source.numbered(), request, &mut refusals);
     refuse_first(refusals)?;
 
     source.mark(marks);
@@ -228,7 +247,7 @@ pub fn move_criteria(
     let mut follow_up =
         EditedItem::read(ItemRole::FollowUp, &before.follow_up, reader)?;
 
-    let criteria = source.section.numbered();
+    let criteria = source.numbered();
     let mut refusals = Vec::new();
     let marks = marks(&criteria, &request.changes, &mut refusals);
     let moves = moves(&criteria, &request.moves, &mut refusals);
@@ -236,11 +255,11 @@ pub fn move_criteria(
         moves
             .iter()
             .filter(|index| marks.contains_key(index))
-            .map(|index| CriteriaRefusal::Conflict {
+            .map(|index| CriteriaRefusal::MovedAndMarked {
                 criterion: criteria[*index].clone(),
             }),
     );
-    refusals.extend(moved_twice(&criteria, &moves));
+    refusals.extend(moved_with_same_text(&criteria, &moves));
     refusals.extend(already_held(&source, &moves, &follow_up));
     refuse_first(refusals)?;
 
@@ -263,7 +282,7 @@ fn refuse_first(refusals: Vec<CriteriaRefusal>) -> Result<(), CriteriaRefusal> {
 /// The state each named criterion is to have, by its index.
 fn marks(
     criteria: &[NumberedCriterion],
-    request: &CriteriaRequest,
+    request: &BoxChanges,
     refusals: &mut Vec<CriteriaRefusal>,
 ) -> BTreeMap<usize, BoxState> {
     let named = request
@@ -282,7 +301,7 @@ fn marks(
             Ok(index) => {
                 let criterion = &criteria[index];
                 if marks.insert(index, state).is_some_and(|by| by != state) {
-                    refusals.push(CriteriaRefusal::Conflict {
+                    refusals.push(CriteriaRefusal::TickedAndUnticked {
                         criterion: criterion.clone(),
                     });
                 }
@@ -316,7 +335,7 @@ fn moves(
     moves
 }
 
-fn moved_twice(
+fn moved_with_same_text(
     criteria: &[NumberedCriterion],
     moves: &BTreeSet<usize>,
 ) -> Option<CriteriaRefusal> {
@@ -326,7 +345,7 @@ fn moved_twice(
         .map(|index| &criteria[*index])
         .find_map(|second| {
             by_text.insert(&second.text, second).map(|first| {
-                CriteriaRefusal::MovedTwice {
+                CriteriaRefusal::MovedWithSameText {
                     first: first.clone(),
                     second: second.clone(),
                 }
@@ -339,8 +358,8 @@ fn already_held(
     moves: &BTreeSet<usize>,
     follow_up: &EditedItem,
 ) -> Option<CriteriaRefusal> {
-    let to_move = source.section.numbered();
-    let present = follow_up.section.numbered();
+    let to_move = source.numbered();
+    let present = follow_up.numbered();
     let mut criteria = Vec::new();
     for &index in moves {
         for (held_index, held) in present.iter().enumerate() {
@@ -411,11 +430,22 @@ fn resolve_previewed(
         indices_where(criteria, |criterion| criterion.text == previewed.text);
     let at_number = previewed.number.checked_sub(1);
     let meant = match with_text.as_slice() {
+        [] => None,
         [index] => Some(*index),
-        several => several
-            .iter()
-            .copied()
-            .find(|index| Some(*index) == at_number),
+        several => {
+            let at_its_number =
+                several.iter().find(|index| Some(**index) == at_number);
+            let Some(index) = at_its_number else {
+                return Err(CriteriaRefusal::NotAtItsNumber {
+                    previewed,
+                    candidates: several
+                        .iter()
+                        .map(|index| criteria[*index].clone())
+                        .collect(),
+                });
+            };
+            Some(*index)
+        }
     };
     match meant {
         Some(index) if criteria[index].state == previewed.state => Ok(index),
@@ -446,11 +476,24 @@ fn indices_where(
 struct EditedItem {
     role: ItemRole,
     text: String,
-    section: CriteriaSection,
+    span: Range<usize>,
+    criteria: Vec<EditedCriterion>,
+}
+
+struct EditedCriterion {
+    before: ItemCriterion,
+    now: Criterion,
+}
+
+/// Where criteria are put in, and what goes around them.
+struct Gap {
+    replaced: Range<usize>,
+    before: String,
+    after: &'static str,
 }
 
 struct TakenCriterion {
-    criterion: Criterion,
+    criterion: EditedCriterion,
     lines: String,
 }
 
@@ -463,20 +506,41 @@ impl EditedItem {
         let section = reader
             .read(document)
             .ok_or(CriteriaRefusal::SectionMissing { item: role })?;
+        let criteria = section
+            .numbered()
+            .into_iter()
+            .zip(section.criteria)
+            .map(|(criterion, now)| EditedCriterion {
+                before: ItemCriterion {
+                    item: role,
+                    criterion,
+                },
+                now,
+            })
+            .collect();
         Ok(Self {
             role,
             text: document.to_owned(),
-            section,
+            span: section.span,
+            criteria,
         })
     }
 
+    /// The criteria as they were before any edit.
+    fn numbered(&self) -> Vec<NumberedCriterion> {
+        self.criteria
+            .iter()
+            .map(|criterion| criterion.before.criterion.clone())
+            .collect()
+    }
+
     fn lines_of(&self, index: usize) -> &str {
-        &self.text[self.section.criteria[index].span.clone()]
+        &self.text[self.criteria[index].now.span.clone()]
     }
 
     fn mark(&mut self, marks: BTreeMap<usize, BoxState>) {
         for (index, state) in marks {
-            if let Some(tick_box) = &mut self.section.criteria[index].tick_box {
+            if let Some(tick_box) = &mut self.criteria[index].now.tick_box {
                 if tick_box.state != state {
                     tick_box.state = state;
                     let at = tick_box.state_offset;
@@ -499,8 +563,8 @@ impl EditedItem {
     /// Takes one of the blank lines too when the criterion stood between two.
     fn take_out_one(&mut self, index: usize) -> TakenCriterion {
         let lines = self.lines_of(index).to_owned();
-        let criterion = self.section.criteria.remove(index);
-        let Range { start, mut end } = criterion.span;
+        let criterion = self.criteria.remove(index);
+        let Range { start, mut end } = criterion.now.span;
         let line_before = self.text[..start].split_inclusive('\n').next_back();
         let line_after = self.text[end..].split_inclusive('\n').next();
         if let (Some(before), Some(after)) = (line_before, line_after) {
@@ -510,56 +574,94 @@ impl EditedItem {
         }
         self.text.replace_range(start..end, "");
         let removed = end - start;
-        for later in &mut self.section.criteria[index..] {
-            *later = later.starting_at(later.span.start - removed);
+        for EditedCriterion { now, .. } in &mut self.criteria[index..] {
+            *now = now.starting_at(now.span.start - removed);
         }
-        self.section.span.end -= removed;
+        self.span.end -= removed;
         TakenCriterion { criterion, lines }
+    }
+
+    /// The ending of the section's heading, or of the document's first line
+    /// when the heading has none. An edit of the frontmatter can leave the
+    /// two different.
+    fn line_ending(&self) -> &'static str {
+        let is_ended = |line: &&str| line.ends_with('\n');
+        let heading = self.text[self.span.start..].split_inclusive('\n');
+        let first = self.text.split_inclusive('\n');
+        heading.take(1).chain(first.take(1)).find(is_ended).map_or(
+            "\n",
+            |line| {
+                if line.ends_with("\r\n") {
+                    "\r\n"
+                } else {
+                    "\n"
+                }
+            },
+        )
     }
 
     /// Puts `taken` directly after the last criterion, or a blank line after
     /// the section's content when it has none.
     fn append(&mut self, taken: Vec<TakenCriterion>) {
-        let newline = line_ending_of(&self.text);
-        let section = self.section.span.clone();
-        let is_first = self.section.criteria.is_empty();
-        let at = self.section.criteria.last().map_or_else(
-            || {
-                section.start
-                    + length_without_blank_end(&self.text[section.clone()])
-            },
-            |last| last.span.end,
-        );
-        let mut added = String::new();
-        if !self.text[..at].ends_with('\n') {
-            added.push_str(newline);
-            if let Some(last) = self.section.criteria.last_mut() {
-                last.span.end += newline.len();
-            }
-        }
-        if is_first {
-            added.push_str(newline);
-        }
-        for TakenCriterion { criterion, lines } in taken {
-            let mut criterion = criterion.starting_at(at + added.len());
+        let newline = self.line_ending();
+        let Gap {
+            replaced,
+            before,
+            after,
+        } = self.gap_after_the_last(newline);
+        let mut added = before;
+        for TakenCriterion {
+            mut criterion,
+            lines,
+        } in taken
+        {
+            criterion.now =
+                criterion.now.starting_at(replaced.start + added.len());
             added.push_str(&lines);
             if !lines.ends_with('\n') {
                 added.push_str(newline);
-                criterion.span.end += newline.len();
+                criterion.now.span.end += newline.len();
             }
-            self.section.criteria.push(criterion);
+            self.criteria.push(criterion);
         }
-        let ends_the_file = section.end == self.text.len();
-        if is_first && !ends_the_file && at == section.end {
-            added.push_str(newline);
-        }
-        let replaced = if is_first && ends_the_file {
-            at..section.end
-        } else {
-            at..at
-        };
-        self.section.span.end = section.end - replaced.len() + added.len();
+        added.push_str(after);
+        self.span.end = self.span.end - replaced.len() + added.len();
         self.text.replace_range(replaced, &added);
+    }
+
+    fn gap_after_the_last(&mut self, newline: &'static str) -> Gap {
+        let Some(EditedCriterion { now: last, .. }) = self.criteria.last_mut()
+        else {
+            return self.gap_for_the_first(newline);
+        };
+        let at = last.span.end;
+        let mut before = String::new();
+        if !self.text[..at].ends_with('\n') {
+            before.push_str(newline);
+            last.span.end += newline.len();
+        }
+        Gap {
+            replaced: at..at,
+            before,
+            after: "",
+        }
+    }
+
+    fn gap_for_the_first(&self, newline: &'static str) -> Gap {
+        let Range { start, end } = self.span;
+        let content = length_without_blank_end(&self.text[start..end]);
+        let at = start + content;
+        let ends_its_line = self.text[..at].ends_with('\n');
+        let ends_the_file = end == self.text.len();
+        Gap {
+            replaced: at..if ends_the_file { end } else { at },
+            before: newline.repeat(if ends_its_line { 1 } else { 2 }),
+            after: if at == end && !ends_the_file {
+                newline
+            } else {
+                ""
+            },
+        }
     }
 
     fn read_back(
@@ -571,15 +673,12 @@ impl EditedItem {
             criterion,
         };
         let found = reader.read(&self.text).ok_or_else(|| misplaced(None))?;
-        if let Some(index) =
-            first_out_of_place(&self.section.criteria, &found.criteria)
+        if let Some(index) = first_out_of_place(&self.criteria, &found.criteria)
         {
-            return Err(misplaced(
-                self.section.numbered().into_iter().nth(index),
-            ));
+            return Err(misplaced(Some(self.criteria[index].before.clone())));
         }
-        if found.span == self.section.span
-            && found.criteria.len() == self.section.criteria.len()
+        if found.span == self.span
+            && found.criteria.len() == self.criteria.len()
         {
             Ok(self.text)
         } else {
@@ -591,19 +690,19 @@ impl EditedItem {
 /// The criterion that was read as part of another, or else the first that
 /// was read differently.
 fn first_out_of_place(
-    expected: &[Criterion],
+    expected: &[EditedCriterion],
     found: &[Criterion],
 ) -> Option<usize> {
-    let is_absorbed = |criterion: &Criterion| {
+    let is_absorbed = |criterion: &EditedCriterion| {
         found
             .iter()
-            .all(|found| found.span.start != criterion.span.start)
+            .all(|found| found.span.start != criterion.now.span.start)
     };
     expected.iter().position(is_absorbed).or_else(|| {
         (0..expected.len()).find(|&index| {
             !found
                 .get(index)
-                .is_some_and(|found| found.is_read_as(&expected[index]))
+                .is_some_and(|found| found.is_read_as(&expected[index].now))
         })
     })
 }
@@ -612,7 +711,9 @@ const fn is_blank(line: &str) -> bool {
     line.trim_ascii().is_empty()
 }
 
-fn length_without_blank_end(text: &str) -> usize {
+/// The length of `text` up to the blank lines that end it.
+#[must_use]
+pub fn length_without_blank_end(text: &str) -> usize {
     let blank_end: usize = text
         .split_inclusive('\n')
         .rev()
@@ -620,15 +721,6 @@ fn length_without_blank_end(text: &str) -> usize {
         .map(str::len)
         .sum();
     text.len() - blank_end
-}
-
-fn line_ending_of(document: &str) -> &'static str {
-    let first_line = document.split_inclusive('\n').next();
-    if first_line.is_some_and(|line| line.ends_with("\r\n")) {
-        "\r\n"
-    } else {
-        "\n"
-    }
 }
 
 fn without_line_ending(lines: &str) -> &str {
@@ -769,11 +861,7 @@ Outro
         ticks: Vec<CriterionReference>,
         unticks: Vec<CriterionReference>,
     ) -> Result<String, CriteriaRefusal> {
-        change_criteria(
-            document,
-            &CriteriaRequest { ticks, unticks },
-            &LineReader,
-        )
+        change_criteria(document, &BoxChanges { ticks, unticks }, &LineReader)
     }
 
     fn with_first_ticked() -> String {
@@ -925,9 +1013,12 @@ Outro
         );
         assert_eq!(
             tick(twins, same(3)),
-            Err(CriteriaRefusal::Changed {
+            Err(CriteriaRefusal::NotAtItsNumber {
                 previewed: numbered(3, "Same", Some(BoxState::Unticked)),
-                now: Some(numbered(3, "Other", Some(BoxState::Unticked))),
+                candidates: vec![
+                    numbered(1, "Same", Some(BoxState::Unticked)),
+                    numbered(2, "Same", Some(BoxState::Unticked)),
+                ],
             })
         );
     }
@@ -985,7 +1076,7 @@ Outro
     fn ticking_and_unticking_one_criterion_conflicts() {
         assert_eq!(
             change(DOCUMENT, vec![number(1)], vec![matching("title")]),
-            Err(CriteriaRefusal::Conflict {
+            Err(CriteriaRefusal::TickedAndUnticked {
                 criterion: numbered(
                     1,
                     "Searches by title",
@@ -1080,7 +1171,7 @@ Outro
         ));
         assert!(matches!(
             change(DOCUMENT, vec![number(3)], vec![number(3)]),
-            Err(CriteriaRefusal::Conflict { .. })
+            Err(CriteriaRefusal::TickedAndUnticked { .. })
         ));
     }
 
@@ -1089,7 +1180,7 @@ Outro
     ) -> Result<String, CriteriaRefusal> {
         change_criteria(
             DOCUMENT,
-            &CriteriaRequest {
+            &BoxChanges {
                 ticks: vec![number(1)],
                 unticks: Vec::new(),
             },
@@ -1105,7 +1196,10 @@ Outro
     ) -> Result<String, CriteriaRefusal> {
         Err(CriteriaRefusal::Misplaced {
             item: ItemRole::Source,
-            criterion,
+            criterion: criterion.map(|criterion| ItemCriterion {
+                item: ItemRole::Source,
+                criterion,
+            }),
         })
     }
 
@@ -1185,7 +1279,7 @@ Outro
     fn moving(moves: Vec<CriterionReference>) -> MoveRequest {
         MoveRequest {
             moves,
-            changes: CriteriaRequest::default(),
+            changes: BoxChanges::default(),
         }
     }
 
@@ -1234,7 +1328,7 @@ Outro
             FOLLOW_UP,
             &MoveRequest {
                 moves: vec![number(1)],
-                changes: CriteriaRequest {
+                changes: BoxChanges {
                     ticks: vec![number(4)],
                     unticks: vec![number(2)],
                 },
@@ -1254,11 +1348,11 @@ Outro
         let already_ticked =
             numbered(2, "Lists the matching items", Some(BoxState::Ticked));
         for changes in [
-            CriteriaRequest {
+            BoxChanges {
                 ticks: vec![number(2)],
                 unticks: Vec::new(),
             },
-            CriteriaRequest {
+            BoxChanges {
                 ticks: Vec::new(),
                 unticks: vec![matching("matching")],
             },
@@ -1270,7 +1364,7 @@ Outro
 
             assert_eq!(
                 move_between(DOCUMENT, FOLLOW_UP, &request),
-                Err(CriteriaRefusal::Conflict {
+                Err(CriteriaRefusal::MovedAndMarked {
                     criterion: already_ticked.clone()
                 })
             );
@@ -1287,7 +1381,7 @@ Outro
                 FOLLOW_UP,
                 &moving(vec![number(2), number(3), number(1)])
             ),
-            Err(CriteriaRefusal::MovedTwice {
+            Err(CriteriaRefusal::MovedWithSameText {
                 first: numbered(1, "Same", Some(BoxState::Unticked)),
                 second: numbered(2, "Same", Some(BoxState::Ticked)),
             })
@@ -1380,7 +1474,7 @@ Outro
     fn a_refused_move_is_reported_in_the_order_of_the_refusals() {
         let request = |moves, ticks| MoveRequest {
             moves,
-            changes: CriteriaRequest {
+            changes: BoxChanges {
                 ticks,
                 unticks: Vec::new(),
             },
@@ -1407,7 +1501,7 @@ Outro
         ));
         assert!(matches!(
             move_between(source, holding_both, &request(twins(), Vec::new())),
-            Err(CriteriaRefusal::MovedTwice { .. })
+            Err(CriteriaRefusal::MovedWithSameText { .. })
         ));
         assert!(matches!(
             move_between(

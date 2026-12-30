@@ -3,10 +3,10 @@
 
 use work::criteria::change_criteria;
 use work::criteria::move_criteria;
+use work::criteria::BoxChanges;
 use work::criteria::BoxState;
 use work::criteria::CriteriaReader as _;
 use work::criteria::CriteriaRefusal;
-use work::criteria::CriteriaRequest;
 use work::criteria::CriteriaSection;
 use work::criteria::CriterionReference;
 use work::criteria::ItemDocuments;
@@ -343,7 +343,7 @@ fn ticking_then_unticking_restores_every_byte() -> Result<(), TestError> {
          \n### Searching\n\n- [ ] one\n  - [ ] nested\n\n\n### Listing\r\n\n\
          ```\n- [ ] example\n```\n  * [ ] two\n    wrapped\n\n## Next\n\n\
          - [ ] other";
-    let request = |ticks, unticks| CriteriaRequest { ticks, unticks };
+    let request = |ticks, unticks| BoxChanges { ticks, unticks };
     let second = || vec![CriterionReference::Number(2)];
     let refused = |refusal| format!("{refusal:?}");
 
@@ -386,7 +386,7 @@ fn moved(
         },
         &MoveRequest {
             moves: numbers(moves),
-            changes: CriteriaRequest {
+            changes: BoxChanges {
                 ticks: numbers(ticks),
                 unticks: Vec::new(),
             },
@@ -563,6 +563,30 @@ fn moved_lines_keep_their_endings_and_added_ones_take_the_follow_ups() {
 }
 
 #[test]
+fn added_lines_take_the_ending_of_the_section_not_of_the_frontmatter() {
+    let body = |section: &str| section.replace('\n', "\r\n");
+    let head = "---\nid: \"0002\"\n---\n";
+
+    assert_moved(
+        &item("- a\n- b"),
+        &format!("{head}{}", body("## Acceptance Criteria\n\n## Next\n")),
+        &[2],
+        &item("- a\n"),
+        &format!(
+            "{head}{}",
+            body("## Acceptance Criteria\n\n- b\n\n## Next\n")
+        ),
+    );
+    assert_moved(
+        &item("- a\n- b\n"),
+        &format!("{}## Acceptance Criteria", body(head)),
+        &[2],
+        &item("- a\n"),
+        &format!("{}\r\n\r\n- b\n", body(head) + "## Acceptance Criteria"),
+    );
+}
+
+#[test]
 fn an_ordered_criterion_moves_after_a_bullet_list() {
     assert_moved(
         &item("1. a\n2. b\n3. c\n"),
@@ -590,7 +614,8 @@ fn a_move_that_would_not_read_back_names_the_criterion_out_of_place() {
         else {
             unreachable!("{source:?} gave {refusal:?}");
         };
-        assert_eq!(criterion.text, text);
+        assert_eq!(criterion.item, ItemRole::Source);
+        assert_eq!(criterion.criterion.text, text);
     }
 }
 
@@ -605,7 +630,11 @@ fn a_criterion_that_stays_is_not_nested_by_the_removal_of_another() {
     else {
         unreachable!("{refusal:?}");
     };
-    assert_eq!(criterion.text, "c");
+    assert_eq!(criterion.item, ItemRole::Source);
+    assert_eq!(
+        (criterion.criterion.number, &*criterion.criterion.text),
+        (3, "c")
+    );
 }
 
 #[test]

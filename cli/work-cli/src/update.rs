@@ -25,7 +25,7 @@ use document::Yaml;
 use tracker::TrackerError;
 use work::criteria::change_criteria;
 use work::criteria::move_criteria;
-use work::criteria::CriteriaRequest;
+use work::criteria::BoxChanges;
 use work::criteria::ItemDocuments;
 use work::criteria::MoveRequest;
 use work::sync::PushOrigin;
@@ -587,7 +587,7 @@ fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
 
 fn change_in_place(
     args: &UpdateArgs,
-    request: &CriteriaRequest,
+    request: &BoxChanges,
 ) -> Result<(), TryRunError> {
     let path = &args.path;
     refuse_link(path)?;

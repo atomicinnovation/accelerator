@@ -6,6 +6,7 @@ use std::ops::Range;
 use document::markdown::events;
 use document::markdown::MarkdownEvent;
 use document::markdown::MarkdownTag;
+use work::criteria::length_without_blank_end;
 use work::criteria::BoxState;
 use work::criteria::CriteriaReader;
 use work::criteria::CriteriaSection;
@@ -223,15 +224,4 @@ fn marker_length(item: &str) -> usize {
         .trim_start_matches([' ', '\t'])
         .trim_start_matches(|digit: char| digit.is_ascii_digit());
     item.len() - marker.len() + 1
-}
-
-fn length_without_blank_end(item: &str) -> usize {
-    item.split_inclusive('\n')
-        .scan(0, |end, line| {
-            *end += line.len();
-            Some((*end, line))
-        })
-        .filter(|(_, line)| !line.trim_ascii().is_empty())
-        .last()
-        .map_or(0, |(end, _)| end)
 }

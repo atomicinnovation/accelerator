@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::Map;
 use serde_json::Value;
+use work::criteria::BoxChanges;
 use work::criteria::BoxState;
-use work::criteria::CriteriaRequest;
 use work::criteria::CriterionReference;
 use work::criteria::MoveRequest;
 
@@ -16,7 +16,7 @@ use crate::distinct_keys;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestedChange {
-    InPlace(CriteriaRequest),
+    InPlace(BoxChanges),
     Move { to: PathBuf, request: MoveRequest },
 }
 
@@ -39,7 +39,7 @@ fn parse(text: &str) -> Result<RequestedChange, String> {
     {
         return Err(format!("unknown key '{unknown}'"));
     }
-    let changes = CriteriaRequest {
+    let changes = BoxChanges {
         ticks: references(operations.get("tick"), "tick", "tick")?,
         unticks: references(operations.get("untick"), "untick", "untick")?,
     };
@@ -56,7 +56,7 @@ fn parse(text: &str) -> Result<RequestedChange, String> {
 
 fn requested_move(
     requested: &Value,
-    changes: CriteriaRequest,
+    changes: BoxChanges,
 ) -> Result<RequestedChange, String> {
     let Value::Object(fields) = requested else {
         return Err("'move' is not a JSON object".to_owned());
@@ -207,7 +207,7 @@ mod tests {
                     ]
                 }"#
             ),
-            Ok(RequestedChange::InPlace(CriteriaRequest {
+            Ok(RequestedChange::InPlace(BoxChanges {
                 ticks: vec![
                     CriterionReference::Number(3),
                     CriterionReference::Matching("part".to_owned()),
@@ -252,7 +252,7 @@ mod tests {
                         CriterionReference::Number(3),
                         CriterionReference::Matching("part".to_owned()),
                     ],
-                    changes: CriteriaRequest {
+                    changes: BoxChanges {
                         ticks: Vec::new(),
                         unticks: vec![CriterionReference::Number(1)],
                     },

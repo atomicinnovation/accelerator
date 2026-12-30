@@ -372,12 +372,22 @@ fn each_refusal_names_the_item_the_cause_and_the_remedy(
                 "untick": [{"matching": "by title"}]
             }),
             1,
-            vec!["E_CRITERION_CONFLICT", "Searches by title", "two requests"],
+            vec![
+                "E_CRITERION_CONFLICT",
+                "both ticks and unticks",
+                "Searches by title",
+                "Drop one of the two",
+            ],
         ),
         (
             json!({"untick": [{"number": 3}]}),
             1,
-            vec!["E_CRITERION_NO_BOX", "3. Is fast", "Leave it out"],
+            vec![
+                "E_CRITERION_NO_BOX",
+                "3. Is fast",
+                "Leave it out",
+                "put `[ ]` after its list marker",
+            ],
         ),
         (
             json!({"tick": [{"number": 0}]}),
@@ -727,7 +737,8 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             vec![
                 "E_CRITERION_CONFLICT",
                 "2. [x] Lists the matching items",
-                "two requests",
+                "Tick or untick it first, list the criteria again, then \
+                 move it",
             ],
         ),
         (
@@ -755,24 +766,6 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
                 "Lists the matching items",
                 "0002-later.md",
             ],
-        ),
-        (
-            LATER.replace("title: Later\n---\n", "title: Later\n"),
-            move_to(SIBLING, &second()),
-            1,
-            vec!["0002-later.md", "unterminated frontmatter"],
-        ),
-        (
-            "---\n- a\n---\n\n## Acceptance Criteria\n".to_owned(),
-            move_to(SIBLING, &second()),
-            1,
-            vec!["to work/0002-later.md", "frontmatter is not a mapping"],
-        ),
-        (
-            "---\ntitle: [a\n---\n\n## Acceptance Criteria\n".to_owned(),
-            move_to(SIBLING, &second()),
-            1,
-            vec!["to work/0002-later.md", "frontmatter"],
         ),
         (
             "## Acceptance Criteria\n\n- [ ] a\n".to_owned(),
@@ -806,18 +799,90 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_criterion_that_would_nest_in_the_follow_up_is_not_moved(
+fn a_follow_up_with_broken_frontmatter_is_named_and_kept(
 ) -> Result<(), TestError> {
-    let source = "## Acceptance Criteria\n\n- [ ] one\n\nProse.\n\n  \
-                  - [x] two\n";
-    let pair = Pair::holding(source, SIBLING, LATER)?;
+    for (frontmatter, problem) in [
+        ("---\ntitle: Later\n", "unterminated frontmatter"),
+        ("---\n- a\n---\n", "frontmatter is not a mapping"),
+        ("---\ntitle: [a\n---\n", "frontmatter"),
+    ] {
+        let follow_up = format!("{frontmatter}\n## Acceptance Criteria\n");
+        let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
 
-    let output = pair
-        .item
-        .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
+        let output = pair
+            .item
+            .update(&move_to(SIBLING, &json!([{"number": 2}])), &[])?;
 
-    assert_reported(&output, 1, &["E_CRITERION_MISPLACED", "2. [x] two"])?;
-    pair.assert_hold(source, LATER)
+        assert_reported(&output, 1, &["to work/0002-later.md", problem])?;
+        pair.assert_hold(ITEM, &follow_up)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_criterion_out_of_place_is_named_as_the_unchanged_files_hold_it(
+) -> Result<(), TestError> {
+    for (section, moved, parts) in [
+        (
+            "- [ ] one\n- [ ] two\n\nProse.\n\n  - [x] three\n",
+            3,
+            [
+                "criterion \"3. [x] three\" of work/0001-search.md",
+                "in work/0002-later.md",
+                "indentation",
+            ],
+        ),
+        (
+            "Prose.\n1. [ ] one\n2. [ ] two\n",
+            1,
+            [
+                "criterion \"2. [ ] two\" of work/0001-search.md",
+                "in work/0001-search.md",
+                "a missing blank line",
+            ],
+        ),
+    ] {
+        let source = format!("## Acceptance Criteria\n\n{section}");
+        let pair = Pair::holding(&source, SIBLING, LATER)?;
+
+        let output = pair
+            .item
+            .update(&move_to(SIBLING, &json!([{"number": moved}])), &[])?;
+
+        assert_reported(
+            &output,
+            1,
+            &[&["E_CRITERION_MISPLACED"], &parts[..]].concat(),
+        )?;
+        pair.assert_hold(&source, LATER)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_listed_text_now_at_several_other_numbers_is_not_guessed(
+) -> Result<(), TestError> {
+    let content = "## Acceptance Criteria\n\n- [ ] Same\n- [x] Same\n";
+    let item = Item::holding(content)?;
+
+    let output = item.update(
+        &json!({
+            "tick": [{"number": 3, "text": "Same", "box": "unticked"}]
+        }),
+        &[],
+    )?;
+
+    item.assert_refused(
+        &output,
+        4,
+        &[
+            "E_CRITERION_CHANGED",
+            "\"3. [ ] Same\" of work/0001-search.md",
+            "no longer at that number",
+            "\n    1. [ ] Same\n    2. [x] Same\n",
+            "preview again",
+        ],
+    )
 }
 
 #[test]

@@ -11,6 +11,7 @@ use work::criteria::CriteriaReader as _;
 use work::criteria::CriteriaRefusal;
 use work::criteria::CriterionReference;
 use work::criteria::HeldCriterion;
+use work::criteria::ItemCriterion;
 use work::criteria::ItemRole;
 use work::criteria::NumberedCriterion;
 use work_adapters::criteria::MarkdownCriteria;
@@ -124,11 +125,7 @@ pub fn criteria_refusal(
             "E_CRITERION_AMBIGUOUS: {} criteria of {item} contain \
              \"{matching}\". Name the one meant by its number:\n    {}",
             candidates.len(),
-            candidates
-                .iter()
-                .map(described)
-                .collect::<Vec<_>>()
-                .join("\n    ")
+            listed(candidates)
         )),
         CriteriaRefusal::Changed { previewed, now } => {
             let now = now.as_ref().map_or_else(
@@ -145,18 +142,38 @@ pub fn criteria_refusal(
                 code: exit_codes::UNRESOLVED,
             }
         }
-        CriteriaRefusal::Conflict { criterion } => failed(&format!(
-            "E_CRITERION_CONFLICT: the request names criterion \"{}\" of \
-             {item} for more than one of 'tick', 'untick' and 'move'. Drop \
-             one of the two, or make two requests.",
+        CriteriaRefusal::NotAtItsNumber {
+            previewed,
+            candidates,
+        } => Refusal {
+            message: format!(
+                "Error: E_CRITERION_CHANGED: criterion \"{}\" of {item} is no \
+                 longer at that number, and several have its text:\n    {}\n\
+                 List the criteria with {list_again} and preview again.",
+                described(previewed),
+                listed(candidates)
+            ),
+            code: exit_codes::UNRESOLVED,
+        },
+        CriteriaRefusal::TickedAndUnticked { criterion } => failed(&format!(
+            "E_CRITERION_CONFLICT: the request both ticks and unticks \
+             criterion \"{}\" of {item}. Drop one of the two.",
+            described(criterion)
+        )),
+        CriteriaRefusal::MovedAndMarked { criterion } => failed(&format!(
+            "E_CRITERION_CONFLICT: the request moves criterion \"{}\" of \
+             {item} and also ticks or unticks it. Tick or untick it first, \
+             list the criteria again, then move it.",
             described(criterion)
         )),
         CriteriaRefusal::NoBox { criterion } => failed(&format!(
             "E_CRITERION_NO_BOX: criterion \"{}\" of {item} has no box to \
-             tick or untick. Leave it out of the request.",
+             tick or untick. Leave it out of the request, or put `[ ]` \
+             after its list marker.",
             described(criterion)
         )),
-        CriteriaRefusal::MovedTwice { first, second } => duplicate(&format!(
+        CriteriaRefusal::MovedWithSameText { first, second } => {
+            duplicate(&format!(
             "criteria {} and {} of {item} have the same text, \"{}\", and {} \
              can take only one of them. Move one, and leave the other out of \
              the request.",
@@ -164,23 +181,43 @@ pub fn criteria_refusal(
             second.number,
             first.text,
             item_at(ItemRole::FollowUp).display()
-        )),
+        ))
+        }
         CriteriaRefusal::AlreadyHeld { criteria } => {
             already_held(criteria, source, item_at(ItemRole::FollowUp))
         }
-        CriteriaRefusal::Misplaced { item, criterion } => {
-            let misread = criterion.as_ref().map_or_else(
-                || "the criteria".to_owned(),
-                |criterion| format!("criterion \"{}\"", described(criterion)),
-            );
-            failed(&format!(
-                "E_CRITERION_MISPLACED: {misread} of {} would not read back \
-                 as expected after the change. Check its indentation, and \
-                 look above it for a code fence that is not closed.",
-                item_at(*item).display()
-            ))
-        }
+        CriteriaRefusal::Misplaced { item, criterion } => misplaced(
+            item_at(*item),
+            criterion.as_ref().map(|ItemCriterion { item, criterion }| {
+                (item_at(*item), criterion)
+            }),
+        ),
     }
+}
+
+/// `criterion` comes with the file that holds it now, where its own lines are
+/// to be corrected.
+fn misplaced(
+    edited: &Path,
+    criterion: Option<(&Path, &NumberedCriterion)>,
+) -> Refusal {
+    let edited = edited.display();
+    let (misread, indentation) = criterion.map_or_else(
+        || ("the criteria".to_owned(), "their indentation".to_owned()),
+        |(holder, criterion)| {
+            let holder = holder.display();
+            (
+                format!("criterion \"{}\" of {holder}", described(criterion)),
+                format!("its indentation in {holder}"),
+            )
+        },
+    );
+    failed(&format!(
+        "E_CRITERION_MISPLACED: after the change, {misread} would not read \
+         back as expected in {edited}. Check {indentation}, and look above \
+         its place in {edited} for a code fence that is not closed or a \
+         missing blank line."
+    ))
 }
 
 fn duplicate(cause: &str) -> Refusal {
@@ -228,6 +265,14 @@ fn already_held(
         source.display(),
         cases.join("\n    ")
     ))
+}
+
+fn listed(criteria: &[NumberedCriterion]) -> String {
+    criteria
+        .iter()
+        .map(described)
+        .collect::<Vec<_>>()
+        .join("\n    ")
 }
 
 fn described(criterion: &NumberedCriterion) -> String {
@@ -389,7 +434,10 @@ mod tests {
         let Refusal { message, code } = criteria_refusal(
             &CriteriaRefusal::Misplaced {
                 item: ItemRole::Source,
-                criterion: Some(criterion),
+                criterion: Some(ItemCriterion {
+                    item: ItemRole::Source,
+                    criterion,
+                }),
             },
             Path::new("work/0001.md"),
             None,
@@ -448,7 +496,7 @@ mod tests {
     #[test]
     fn two_moved_criteria_with_one_text_are_named_by_number() {
         assert_duplicate(
-            &CriteriaRefusal::MovedTwice {
+            &CriteriaRefusal::MovedWithSameText {
                 first: numbered(2, Some(BoxState::Unticked), "Same"),
                 second: numbered(5, Some(BoxState::Ticked), "Same"),
             },
