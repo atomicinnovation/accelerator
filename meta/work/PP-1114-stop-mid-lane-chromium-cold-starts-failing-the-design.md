@@ -196,18 +196,13 @@ Out of scope:
   acceptance criteria hold whichever is chosen. If the choice changes test
   isolation (a shared browser), the item is re-scoped before planning
   continues.
-- Does PP-1022's next macOS experiment now wait on this item (see
-  Dependencies)? The project owner, who made the 2026-12-27 decision,
-  confirms; until then Blocks stays "possibly".
 
 ## Dependencies
 
 - Blocked by: none.
-- Blocks: possibly PP-1022's next macOS CI experiment. On 2026-12-27 the
-  project owner decided that experiment waits until PP-1080's flake is fixed on
-  `main`; these mid-lane failures are the mode of that flake that still
-  recurs. Whether the gate now passes to this item is for the project
-  owner to confirm (Open Questions).
+- Blocks: none. On 2026-12-30 the coordinator decided that this item does
+  not block PP-1022, which needs only prereleases and has no macOS CI
+  experiment left to run.
 - Related:
   - PP-1080, which added the supervisor, the phase diagnosis and the
     warm-up. Its post-merge check classifies `cold-start` failures as first
