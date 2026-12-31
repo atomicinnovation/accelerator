@@ -2789,3 +2789,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_a_refused_comparison_is_told_from_a_dropped_commit`
   - `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_any_other_failure_says_nothing_about_the_commits`
+
+### D13: The coordinator names the approved commit, and the script checks it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: take the commit from the questions file alone
+- **Why**: a wrong copy is refused, and so is an answer to a question that was
+  replaced meanwhile. Only the last round of the file counts.
+- **Cost**: the coordinator copies one commit ID.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `if commit != _commit_asked_about(item):`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_commit_that_the_last_question_does_not_name_is_not_approved`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_the_last_round_of_the_questions_is_the_one_answered`

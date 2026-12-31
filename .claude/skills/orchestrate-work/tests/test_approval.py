@@ -1,0 +1,141 @@
+import json
+
+import pytest
+
+A, B, C, D = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+AT = "2026-03-04T05:06:07+00:00"
+LATER = "2026-03-04T06:06:07+00:00"
+
+
+class Run:
+    def __init__(self, module, run_dir, capsys):
+        self.module = module
+        self.dir = run_dir
+        self.capsys = capsys
+
+    def record(self, **fields):
+        item = {"status": "paused", "next": "L7", "pr": 17, "level": 3}
+        item["questions"] = str(self.dir / "question.md")
+        self.save(item | fields)
+
+    def save(self, item):
+        state = {"settings": {}, "items": {"a": item}}
+        (self.dir / "state.json").write_text(json.dumps(state))
+
+    @property
+    def item(self):
+        return json.loads((self.dir / "state.json").read_text())["items"]["a"]
+
+    def ask(self, text):
+        (self.dir / "question.md").write_text(text)
+
+    def __call__(self, command, *arguments, key="a"):
+        status = self.module.main([command, str(self.dir), key, *arguments])
+        return status, self.capsys.readouterr()
+
+    def answer(self, commit, at=AT):
+        return self("give", commit, "--as", "coordinator", "--at", at)
+
+    def give(self, commit=A):
+        self.ask(f"Asked: {AT}\nCommit: {commit}\n")
+        status, said = self.answer(commit)
+        assert status == 0
+        return said.out.strip()
+
+
+@pytest.fixture
+def approval(script):
+    for name in ("item_status", "run_state"):
+        script(name)
+    return script("approval")
+
+
+@pytest.fixture
+def run(approval, tmp_path, capsys):
+    run = Run(approval, tmp_path, capsys)
+    run.record()
+    return run
+
+
+def test_an_approval_holds_the_commit_that_the_question_named(run):
+    assert run.give(A) == f"approved {A}"
+
+    assert run.item["approved"] == {"commit": A, "seen": A, "at": AT}
+
+
+def test_a_new_approval_ends_the_lapse_that_its_question_was_about(run):
+    run.record(lapsed_approval={"seen": C})
+
+    run.give(A)
+
+    assert "lapsed_approval" not in run.item
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Asked: now\n",
+        "Commit: abc123\n",
+        f"Commit: {A}\nCommit: {B}\n",
+        f"Asked: 1\nCommit: {A}\nAsked: 2\nCommit: {B}\n",
+        f"Asked: 1\nCommit: {A}\nAsked: 2\n",
+    ],
+    ids=["none", "shortened", "two", "an-earlier-round", "a-later-round"],
+)
+def test_a_commit_that_the_last_question_does_not_name_is_not_approved(
+    run, text
+):
+    run.ask(text)
+
+    status, said = run.answer(A)
+
+    assert status == 1
+    assert "nothing changed: the last question in" in said.err
+    assert "approved" not in run.item
+
+
+def test_the_last_round_of_the_questions_is_the_one_answered(run):
+    run.ask(f"Asked: 1\nCommit: {A}\n\nAsked: 2\nCommit: {B}\n")
+
+    run.answer(B)
+
+    assert run.item["approved"]["seen"] == B
+
+
+@pytest.mark.parametrize("missing", ["questions", "pr"])
+def test_an_item_without_a_question_or_a_pull_request_gets_none(run, missing):
+    run.ask(f"Commit: {A}\n")
+    run.save({k: v for k, v in run.item.items() if k != missing})
+
+    status, said = run.answer(A)
+
+    assert status == 1
+    assert "no question or pull request" in said.err
+    assert "approved" not in run.item
+
+
+def test_a_question_that_cannot_be_read_gives_no_approval(run):
+    assert run.answer(A)[0] == 1
+    assert "approved" not in run.item
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [(A,), (A[:7], "--as", "coordinator")],
+    ids=["by-nobody", "short-commit"],
+)
+def test_an_approval_given_wrongly_is_refused(run, arguments):
+    run.ask(f"Commit: {A}\n")
+
+    with pytest.raises(SystemExit) as refusal:
+        run("give", *arguments)
+
+    assert refusal.value.code == 2
+    assert "approved" not in run.item
+
+
+def test_only_an_item_of_the_run_is_approved(run):
+    with pytest.raises(SystemExit) as refusal:
+        run("give", A, "--as", "coordinator", "--at", AT, key="b")
+
+    assert refusal.value.code == 2
