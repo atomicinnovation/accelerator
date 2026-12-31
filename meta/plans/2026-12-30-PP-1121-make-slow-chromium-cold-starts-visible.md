@@ -705,3 +705,71 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
   `const PRINTED_STDERR_END_CHARS = 8000;`
 - **Pinned by**: `lib/supervised-daemon.test.js::with only its start and its end when it is longer`
+
+### D5: Read the browser's processes once, when the failure is decided
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - two readings, to see whether CPU time grows
+  - a reading outside the cold start too
+- **Why**: a starved launch gains so little CPU time that a second reading
+  would not show it, and waiting for one would delay the failure. Reading
+  after the decision cannot change which failure is reported.
+- **Cost**: one instant can catch a slow browser asleep. The 500 ms limit ends
+  a slow `ps` with SIGKILL, which a `ps` stuck inside the kernel would not
+  obey.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+  `browserProcesses: phase === PHASES.COLD_START && !this.#closure`
+- **Pinned by**:
+  - `lib/supervised-daemon-browser-processes.test.js::read once, with a limit of 500 ms`
+  - `lib/supervised-daemon-browser-processes.test.js::or why they could not be read, with the failure it would have been without them`
+
+### D6: Print Chromium's process type, and no other argument
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - no type, as the plan had it, which leaves several lines with one name
+  - whole command lines, which can hold a secret
+- **Why**: the type tells the GPU process from the network service. A second
+  `ps` asks for the command lines of the browser's own processes alone, so the
+  command line of no other process is read. Both share the one 500 ms.
+- **Cost**: a second `ps` in a failure. If it fails, the lines say `type
+  unknown` and the rest stands.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
+  `function chromiumTypesOf(`
+- **Pinned by**:
+  - `lib/browser-processes.test.js::are described from what ps prints on macOS, without their arguments or any other process`
+  - `lib/browser-processes.test.js::are described without their types when reading the types uses up the limit`
+
+### D7: Name each state in words, and show the elapsed time
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the bare letters, as the plan had it; a verdict of slow or
+  stuck, which one reading cannot support
+- **Why**: the state is what tells slow from stuck, so a reader should not need
+  the manual of `ps`. CPU time means little without the time it was used in.
+- **Cost**: longer lines.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
+  `R: 'running or ready to run',`
+- **Pinned by**: `lib/browser-processes.test.js::are described from what ps prints on Linux`
+
+### D8: Test both forms of `ps` with recorded output
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the real `ps` alone, as the plan had it
+- **Why**: each system then checks the other's form. The recordings are of
+  Chromium launches that never heard Playwright, on macOS and in a Linux
+  container with procps 4.0.4, cut short and with made-up neighbours added.
+  Two cases still run the system's own `ps`.
+- **Cost**: a recording can grow old.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/lib/browser-processes.test.js` —
+  `const ON_LINUX = {`
+- **Pinned by**: `lib/browser-processes.test.js::are read by this system's own ps`

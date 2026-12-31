@@ -3399,7 +3399,22 @@ was launching Chromium, it says how far the launch got:
 - `<launched>` followed by Chromium's own messages or `<process did exit>`: the
   launch went wrong, and how;
 - `<launched>` followed by silence: Chromium started and has not answered. A
-  healthy Chromium is silent too, so this may be slow or stuck.
+  healthy Chromium is silent too, so read `browser processes` above the log.
+
+`browser processes` lists what the daemon had started, read once with `ps` when
+a `cold-start` failure was decided:
+
+- Slow: a process is `R` (running or ready to run), or `D` on Linux or `U` on
+  macOS (waiting for a disk). It would go on if it could.
+- Stuck, most likely: every process is `S` or `I` (asleep). Little CPU time does
+  not tell the two apart, but far more than a healthy start's, about 0.2 s on
+  macOS and 2 s in an emulated Linux container, means it works or spins.
+
+It is one instant, so a slow browser can be caught asleep. Linux shows the
+state of a process's main thread, and whole seconds of CPU time. `none` means
+that the daemon had no browser process. The reading is given up after 500 ms,
+and then the line says so. No command line is printed, only Chromium's
+`--type`.
 
 The log comes from the one daemon the failure is about. If that daemon had
 launched a browser before, the earlier launch comes first. Only the supervisor

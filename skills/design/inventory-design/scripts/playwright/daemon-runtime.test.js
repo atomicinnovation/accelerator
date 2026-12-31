@@ -15,6 +15,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { descendantsOf, readProcessTable } from './browser-processes.js';
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
 import { declaredPlaywrightVersion, requireNode, requirePinnedNodeVersion, requireRuntime } from './runtime-preflight.js';
 
@@ -594,12 +595,14 @@ daemonTest('a cold start that fails mid-launch carries the browser launch log an
     daemon.send({ protocol: 1, command: 'navigate', url: INTERNAL_URL, ...authFor(INTERNAL_URL) })
   );
   await launchedOrEnded(daemon, pending);
+  const browserPids = descendantsOf(daemon.pid, readProcessTable({ limitMs: 5000 })).map(({ pid }) => pid);
   daemon.kill('SIGKILL');
 
   const { phase, message } = await pending;
   assert.equal(phase, 'cold-start', message);
   assert.match(message, /^ {2}\d{4}-\d\d-\d\dT[\d:.]+Z pw:browser <launching> /m);
   assert.match(message, /^ {2}\d{4}-\d\d-\d\dT[\d:.]+Z pw:browser <launched> pid=\d+$/m);
+  assert.deepEqual(browserPids, [Number(/<launched> pid=(\d+)$/m.exec(message)[1])]);
   for (const secret of [environmentSecret, TEST_TOKEN, BEARER]) {
     assert.ok(!message.includes(secret), 'the evidence carries a secret');
   }
