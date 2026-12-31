@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1074", "work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-27T04:20:00+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -126,7 +126,7 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] For every daemon test, when a phase is made to hang, then the
+- [x] For every daemon test, when a phase is made to hang, then the
       test fails before its `node --test` timeout naming that phase: a
       daemon that never listens gives start-up, a browser launch that
       never returns gives cold start, a command that never returns
@@ -134,6 +134,12 @@ Out of scope:
       withholds gives reply. When the daemon stops during the wait,
       the failure output contains its `server-stopped.json`. The
       existing daemon tests pass with their assertions unchanged.
+      *Evidence (2026-12-31):* `supervised-daemon-phases.test.js` has a case for
+      a hang in each of the four phases, and one that finds the stop record in
+      the diagnosis of a daemon that stopped. They pass in `main` run
+      52837570202 (Linux 163562673704, macOS 163577202268). Pull request #350
+      moved every daemon test to the supervised declaration with its assertions
+      unchanged, and all 39 pass in each job listed under the last criterion.
 - [ ] The phase each of the two failed tests waited on, and its cause,
       are recorded on this item, with evidence from run 52048879165,
       from a reproduction showing the same symptom, or from a later
@@ -151,14 +157,20 @@ Out of scope:
       durations under contention from at least 10 runs, each one
       completing, and the new budget exceeds the largest by at least
       5 s.
-- [ ] `mise run` exits 0.
-- [ ] Post-merge, recorded later, as a check that supports rather than
+- [x] `mise run` exits 0.
+      *Evidence (2026-12-31):* it exited 0 for #350 and #351. For #354 three
+      tests of the local DNS resolver failed, on `main` as well. PP-1107's plan
+      records an exit of 0 on code that holds all three pull requests.
+- [x] Post-merge, recorded later, as a check that supports rather than
       proves the fix: the next 20 macOS `test-integration` jobs after
       merge (pull requests, `main` or CI experiments) show no failure
       of a daemon test, neither a timeout nor Requirement 1's named
       phase, other than a failure whose phase matches a cause handed to
       another item, which is listed and not counted; the runs checked
       are listed on this item.
+      *Evidence (2026-12-31):* the first 20 finished jobs of pull requests and
+      `main` after #354 merged passed. Each printed the warm-up line and passed
+      all 39 daemon tests. See "The post-merge check" under Technical Notes.
 
 ## Open Questions
 
@@ -209,6 +221,45 @@ Out of scope:
   the page as an ARIA snapshot`, `duration_ms: 30012.634917`,
   `location: …/test-run.js:158:1`, `failureType:
   'testTimeoutFailure'`; totals `tests 39`, `pass 37`, `cancelled 2`.
+
+### The post-merge check
+
+Pull request #354 merged on 2026-12-28 at 00:56 UTC. These are the next 20
+macOS `test-integration` jobs of pull requests and `main`, in the order in
+which they started. All passed.
+
+| # | Run | Job |
+|---|---|---|
+| 1 | 52205617859 | 161437311202 |
+| 2 | 52217693601 | 161476059901 |
+| 3 | 52219631873 | 161482343004 |
+| 4 | 52225498939 | 161501046760 |
+| 5 | 52227536253 (`main`) | 161507531038 |
+| 6 | 52229706807 | 161514697896 |
+| 7 | 52238986961 (`main`) | 161543864176 |
+| 8 | 52281758795 | 161683609453 |
+| 9 | 52288254054 | 161705073709 |
+| 10 | 52295065038 (`main`), attempt 2 | 161739139097 |
+| 11 | 52356925128, attempt 2 | 161954648059 |
+| 12 | 52367808740 (`main`) | 161975899611 |
+| 13 | 52368933037 | 161979899146 |
+| 14 | 52357375576, attempt 4 | 161988804655 |
+| 15 | 52378081926 | 162011238015 |
+| 16 | 52395678104 | 162071352091 |
+| 17 | 52395031255 (`main`) | 162068940131 |
+| 18 | 52405734124, attempt 2 | 162115672402 |
+| 19 | 52413245303 (`main`) | 162130231235 |
+| 20 | 52498020914 | 162412778100 |
+
+- The CI experiment `release-guard-canary-macos-3` ran ten more such jobs
+  between numbers 7 and 8. All ten passed too, so counting them changes
+  nothing.
+- Three jobs in the window were cancelled and are not counted: 161679144468,
+  161978031137 and 162407968834. None shows a failed daemon test.
+- PP-1022's pull request #358, which changed release-guard's builds, merged
+  inside the window, on 2026-12-28 at 12:28 UTC.
+- The next failure came after the window, in run 52506185380. It is a cold
+  start in the middle of the lane, which PP-1114 owns.
 
 ## Drafting Notes
 
