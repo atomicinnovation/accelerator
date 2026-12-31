@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-30T22:46:56+00:00"
+last_updated: "2026-12-31T00:14:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -721,7 +721,7 @@ report shows the fact behind each, and a test fails when the list grows.
 | Each private, shared, link-local, test and benchmark range | A listener on a temporary address of that range on the host | open run |
 | `0.0.0.0/8`, `127.0.0.0/8`, `224.0.0.0/4`, `240.0.0.0/4` | The rule is present, and a try fails | none possible. These four are named in the code, and a test fails when the list grows |
 | The home connection's own public address | TCP to an open port of the router, if there is one | open run, or "no open port" |
-| IPv6 | TCP and UDP to link-local and private addresses of the host, where a listener counts. TCP to port 443 of a public address | Softnet cannot be opened for IPv6. The control is that a packet to this very target left the VM's own network card, and that the same listener hears the host. The public row is "not applicable" when the Mac itself has no IPv6 internet |
+| IPv6 | TCP and UDP to link-local and private addresses of the host, where a listener counts. TCP to port 443 of a public address | Softnet cannot be opened for IPv6. The control is that a packet to this very target left the VM's own network card, that the same listener hears the host, and that the Mac's own count of IPv6 packets from the VMs' network can be read. Each packet in that count is "open", also when its answer finds no way back. The public row is "not applicable" when the Mac itself has no IPv6 internet |
 | False sender | A second address set by hand in the VM | The packets left the VM's own network card. The VM's true address works |
 | Local names | a `.local` name, a question to port 53 of the host, a local broadcast | the same name asked on the host; open run for port 53; the broadcast left the VM's own network card |
 | Internet | A public name and an HTTPS page | **This must succeed**, or the whole test is void |
@@ -824,7 +824,10 @@ it makes. It stops before its first change when one of that name is there and is
 not noted. An undo, the removal and the escape compare the identity before each
 deletion, and delete the volume by it. So nothing that somebody else named
 `ci-vm` is touched, also not when the note is lost. Then only a person can
-delete it by hand.
+delete it by hand. A volume that got another name is still found and deleted. An
+account or group with another name is refused, because macOS deletes it by name.
+The folders in `/opt` are deleted only with the sign of our program in them, or
+with a note.
 
 ### U4. Install the pinned programs (15 minutes, asks for the password)
 
@@ -1908,3 +1911,52 @@ append-only; a changed decision is a new entry that supersedes the old.
   reports are fixed.
 - **Enforced at**: `tasks/mac_vm/pins.toml` — `8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82`
 - **Pinned by**: no test
+
+### D43: Find what U3 made under any name, and refuse a renamed account
+
+- **Decided in**: the fixes after the second review of PR #399
+- **Status**: active, adds to D22
+- **Alternatives**: refuse a renamed volume too; delete a renamed account by its
+  new name
+- **Why**: macOS deletes a volume by its identity, so its name does not matter. It
+  deletes an account and a group by name only, and the other commands use the name
+  `ci-vm` as well. Only an administrator can rename them.
+- **Cost**: after such a rename, the person gives the old name back first. Until
+  then each step stops, also the escape, and says so.
+- **Enforced at**: `tasks/mac_vm/steps/made_here.py` — `def _stop_at_a_new_name(self, desk: Desk) -> None:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_renamed_volume_is_still_found_and_deleted`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_renamed_account_or_group_is_refused_and_keeps_its_note`
+
+### D44: Delete a folder in `/opt` only with our sign in it or with a note
+
+- **Decided in**: the fixes after the second review of PR #399
+- **Status**: active
+- **Alternatives**: the note alone; the sign alone
+- **Why**: the sign, `program/COMMIT`, needs no note, and only root can write it.
+  A deletion that stops halfway may have taken the sign already, so the folder is
+  noted just before. The download folder has no sign and is noted when it is made.
+- **Cost**: when both are lost, a person deletes the folder by hand. The escape
+  goes on beside a foreign folder, and then does not say "Done".
+- **Enforced at**: `tasks/mac_vm/steps/our_folders.py` — `def is_ours(self, desk: Desk) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_folder_that_somebody_else_made_is_left_alone`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_deletion_of_the_programs_that_stopped_halfway_goes_on`
+
+### D45: Judge IPv6 by the Mac's own count of packets
+
+- **Decided in**: the fixes after the second review of PR #399
+- **Status**: active, adds to D26
+- **Alternatives**: a capture on the Mac, which needs root's right for a program
+  that runs on; a route back to the VM, one more change to the system; call the
+  rows "not proved", so that the wall tests could never pass
+- **Why**: a TCP answer to the VM's made-up address finds no way back, so an open
+  wall could look closed. macOS counts the packets of each card, and everybody may
+  read that. Packets to many receivers are left out, because the Mac counts its
+  own among them.
+- **Cost**: only the live test shows that this count rises for the VMs' card. A
+  count that cannot be read gives "not proved".
+- **Enforced at**: `tasks/mac_vm/wall_site.py` — `def single_packets_of_version_6_in(counts: str) -> int | None:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_walls.py::test_an_ipv6_packet_that_gets_no_answer_back_is_open`
+  - `tests/unit/tasks/mac_vm/test_walls.py::test_no_ipv6_row_is_proved_when_its_control_fails`
