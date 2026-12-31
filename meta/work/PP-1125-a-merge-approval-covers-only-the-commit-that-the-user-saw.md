@@ -257,39 +257,39 @@ behaviour in a live run. A is the approved commit and B a later head.
 
 The guard:
 
-- [ ] Given an approval question that names A, when the user approves after the
+- [x] Given an approval question that names A, when the user approves after the
   head has moved to B, then `approved` holds A's full ID and the time, also when
   the forge gives no diff; any `lapsed_approval` is gone, and the watch does not
   merge B.
-- [ ] Given an item that requires an approval, with A approved and all checks
+- [x] Given an item that requires an approval, with A approved and all checks
   passed, when the watch polls and the head is A, then it merges with A as the
   commit to match. When the head is any other commit, also one with the same
   diff as A, then it does not call the merge, prints one line that names both
   commits, and exits with 9, with and without `--merge`.
-- [ ] Given a watch that waits, when the head or the recorded commit changes so
+- [x] Given a watch that waits, when the head or the recorded commit changes so
   that the two differ, then the next poll ends it with 9 and no merge. When the
   approval is removed or replaced by `true`, it ends with 8 and no merge. Both
   also hold when the record changes between the poll and the merge.
-- [ ] Given that the head moves from A to B after the last check, when the forge
+- [x] Given that the head moves from A to B after the last check, when the forge
   refuses the merge of A, then nothing is merged, and the watch exits with 9 and
   names both commits. When the forge refuses and the head is still A or cannot
   be read, it exits with 2.
-- [ ] Given a watch that ended with 9, when the lapse is recorded, then
+- [x] Given a watch that ended with 9, when the lapse is recorded, then
   `approved` is gone, `lapsed_approval` holds A, its time, any fingerprint, B
   and the reason "the head is not the approved commit", the item is `ready`, and
   the next tick prints `approval <key>` and not `watch <key>`. This also holds
   after `run_state.py recover`.
-- [ ] Given a run that was interrupted after status 9 and before that write,
+- [x] Given a run that was interrupted after status 9 and before that write,
   when `run_state.py recover` and the tick run, then at most one more watch
   starts, and it exits with 9 without a merge.
-- [ ] Given a record whose `approved` is `true`, empty, a shortened commit ID,
+- [x] Given a record whose `approved` is `true`, empty, a shortened commit ID,
   or a commit without a time, when the tick, `recover` and the watch read it,
   then none of them fails, the tick prints `approval <key>`, and the watch exits
   with 8 without a merge.
-- [ ] Given an item for which no approval is required, when its head changes
+- [x] Given an item for which no approval is required, when its head changes
   during the watch, then the watch goes on with the new head, merges it when its
   checks pass, gives it as the commit to match, and never exits with 9.
-- [ ] Given `test_record_invariants.py`, when it runs, then it covers `approved`
+- [x] Given `test_record_invariants.py`, when it runs, then it covers `approved`
   as absent, `true`, and a commit with and without a fingerprint. It shows for
   every record that, when an approval is required, the tick prints `watch <key>`
   only for the last two, and that an item with a `lapsed_approval` always has
@@ -297,45 +297,45 @@ The guard:
 
 The carry-over:
 
-- [ ] Given A approved and B pushed by the run, when the command runs for B and
+- [x] Given A approved and B pushed by the run, when the command runs for B and
   the diffs differ only in line numbers, heading text, object IDs or a rename's
   `similarity index`, then `approved` covers B and still names A as the commit
   that the user saw, with the time of their answer. The watch merges B without a
   question.
-- [ ] Given A approved and B pushed by the run, when only the content of the
+- [x] Given A approved and B pushed by the run, when only the content of the
   active tracker's sync record differs, then `approved` covers B in the same
   way: when both diffs hold the file, and when only one of them does. Without a
   configured tracker, the command works and leaves no file out.
-- [ ] Given A approved and B pushed by the run, when the diffs differ in any of
+- [x] Given A approved and B pushed by the run, when the diffs differ in any of
   these, then the command records a lapse that names the file, `approved` is
   gone, and once the item is `ready` the next tick prints `approval <key>`: an
   added or removed line, white space alone, an unchanged line beside a change, a
   mode or path, the description file, another tracker's sync record, or a
   deletion, rename or mode change of the active tracker's sync record.
-- [ ] Given an approval that was carried over from A to B, when a push from
+- [x] Given an approval that was carried over from A to B, when a push from
   outside brings C and the lapse is recorded, then `lapsed_approval` names A as
   the commit that the user saw, its time, B and C.
-- [ ] Given that A's or B's diff holds a binary file, is refused or cut short,
+- [x] Given that A's or B's diff holds a binary file, is refused or cut short,
   or belongs to a commit that the forge does not know, or that `approved` holds
   no fingerprint for any cause, when the command runs, then it records a lapse
   whose reason is that the diffs cannot be compared, even if nothing changed.
   Before that, the watch merges A as for any approval.
-- [ ] Given A approved, when the command names B and the head is a third commit,
+- [x] Given A approved, when the command names B and the head is a third commit,
   then it records a lapse with the reason that the commit is not the head. When
   the run started from another commit than A, then it records a lapse with that
   reason, even if the diff is the same. When the head is still A after a few
   reads within a minute, then the command fails, says so, and the record is as
   it was. Given no approval, when the command runs, then `approved` and any
   `lapsed_approval` are as they were.
-- [ ] Given no connection to the forge, a rate limit or a server error, when the
+- [x] Given no connection to the forge, a rate limit or a server error, when the
   command runs, then it fails, and the record is as it was.
-- [ ] Given a run that was interrupted after it pushed B and before the command,
+- [x] Given a run that was interrupted after it pushed B and before the command,
   when the run goes on, then B is not merged before the command or a new
   approval covers it.
 
 The texts:
 
-- [ ] Given `/land-pr`, when it is read, then:
+- [x] Given `/land-pr`, when it is read, then:
   - the update stage runs the command after its push, and ends with the approval
     question when the command records a lapse;
   - the approval is unset before a conflict in the item's own code or documents
@@ -345,16 +345,16 @@ The texts:
   - the command runs after the push of a sync commit that the run makes, only
     the sync record may change in that commit, and any other changed file ends
     the approval.
-- [ ] Given the instructions for the approval question, when they are read, then
+- [x] Given the instructions for the approval question, when they are read, then
   every such question names its commit; a question after a lapse gives each
   point listed under "What the user is told", and says what is left out when the
   forge has dropped the approved commit; a question for `approved: true` says
   that the earlier approval named no commit; and a withdrawal by the run leads
   to the question asked today.
-- [ ] Given the documents listed under "The texts", when they are read, then
+- [x] Given the documents listed under "The texts", when they are read, then
   none of them gives `approved: true` as a valid approval, each says what "The
   texts" lists for it, and each list of the watch's exit statuses includes 9.
-- [ ] Given the change, when `mise run check` and the skills' tests run as
+- [x] Given the change, when `mise run check` and the skills' tests run as
   `orchestrate-work/reference/contributing.md` says, then both pass.
 
 ## Open Questions
