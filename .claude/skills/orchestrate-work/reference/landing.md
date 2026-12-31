@@ -25,15 +25,16 @@ chose PR review, and again each time it has lapsed or was withdrawn.
    checkpoint is due after a landing stage. "The approval" in `/land-pr` says
    what ends it.
 3. **When the user withdraws an approval**, or asks you not to merge one pull
-   request yet, first stop the item's watch, if one runs. Then run `{skill
-   dir}/scripts/approval.py withdraw {run dir} <key> '<reason>' --open-decision
-   '<what the user must decide>' --as coordinator`, which does both in one
-   write. Start no watch of this item until it has succeeded. Tell the user if
-   the pull request has merged meanwhile. When the command exits with 1, another
-   process is changing the record: run it again. A watch cannot merge during
-   that time either. A lock ends with the process that holds it, also when that
-   process is killed, so there is no lock file to delete. If it still fails after
-   a minute, a process hangs: tell the user, and keep the watch stopped.
+   request yet, run `{skill dir}/scripts/approval.py withdraw {run dir} <key>
+   '<reason>' --by user --open-decision '<what the user must decide>' --as
+   coordinator`. While the watch merges, the command waits, up to 70 seconds.
+   Only after that, stop the item's watch if it still runs: a watch that is
+   stopped during its merge does not stop the merge. Then look at the pull
+   request on GitHub, and tell the user whether it has merged. When the command
+   exits with 1, the approval still stands and a merge may be happening: look at
+   the pull request at once, tell the user what you see, and run the command
+   again. A lock ends with the last process that holds it, so there is no lock
+   file to delete.
 
 **A sync commit** that the project's rules ask for comes between the approval
 and the watch, and holds nothing but the tracker's sync record. The item is
@@ -56,7 +57,7 @@ For 0, the watch's last line picks the row: the user may have merged.
 | 0, `ready to merge` | ready | Add a wait until the pull request is merged or closed, with the user as unblocker, set the item `blocked`, then ask the user to merge, by the decision protocol. When the item needs an approval, name the approved commit as the only one that was checked. The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first. |
 | 1, 2, 6 | checks failing, merge refused, changes requested | Dispatch `repair`. |
 | 3 | behind or in conflict with its base | Dispatch `update`. |
-| 4 | closed | Withdraw the approval with `--open-decision`, as in step 3 above, then set the status `blocked` and ask the user. |
+| 4 | closed | Run `approval.py withdraw`, as in step 3 above, but with `--by closing --open-decision '<what the user must decide>'` and with who closed it as the reason, if GitHub names them. Then set the status `blocked` and ask the user. |
 | 5 | timed out | Report the item as slow and start the watch again. |
 | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
 | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |

@@ -43,8 +43,10 @@ before the first tick:
    `work_item` to the record key on every record that has none, unless its key
    is run-local; move a question of your own from `needs_user` to
    `open_decision`; and set `next` to `repair` on an item that is `failed` at
-   `L7`. Stop each watch that still runs, since it keeps the rules it started
-   with, and do not name its item as `--live` below. An `approved: true` names
+   `L7`. Stop each watch that still runs: end the watches that run from an older
+   checkout before you use these scripts. An older watch keeps the rules it
+   started with, and it does not see the lock of the new scripts. Do not name
+   its item as `--live` below. An `approved: true` names
    no commit and is no approval: the next tick replaces it and asks the user
    once more. A question for an approval that has no `Commit:` line is void,
    with any answer to it: have it prepared and ask again.

@@ -331,23 +331,26 @@ def test_an_approval_is_ended_only_by_its_script():
     assert documents_mentioning("`approved` to `false`") == []
 
 
-def test_the_user_takes_an_approval_back_after_the_watch_has_stopped():
+def test_the_watch_is_stopped_only_after_the_user_took_the_approval_back():
     rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
 
     assert_in_order(
         rule,
-        "stop the item's watch",
         "`{skill dir}/scripts/approval.py withdraw {run dir} <key> '<reason>' "
-        "--open-decision '<what the user must decide>' --as coordinator`",
-        "start no watch of this item until it has succeeded",
-        "tell the user if the pull request has merged",
+        "--by user --open-decision '<what the user must decide>' --as "
+        "coordinator`",
+        "only after that, stop the item's watch",
+        "look at the pull request on github",
+        "tell the user",
+        "when the command exits with 1",
+        "a merge may be happening",
     )
 
 
 def test_a_held_record_is_never_freed_by_hand():
     rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
 
-    assert "a lock ends with the process that holds it" in rule
+    assert "a lock ends with the last process that holds it" in rule
     assert "there is no lock file to delete" in rule
 
 
@@ -854,6 +857,15 @@ def test_a_promotion_an_earlier_run_left_unfinished_is_accepted():
     )
 
 
+def test_older_watches_end_before_the_new_scripts_are_used():
+    older = passage(RECOVERY, "1. **In a run opened under", r"\n2\. ")
+
+    assert (
+        "end the watches that run from an older checkout before you use these "
+        "scripts"
+    ) in older
+
+
 def test_a_recovery_takes_only_an_approval_that_its_script_recorded():
     asking = passage(RECOVERY, "- **`ask <key>`**", r"\n\s+- \*\*")
 
@@ -940,7 +952,7 @@ def test_a_question_that_ends_an_approval_ends_it_in_the_same_write():
 
     assert ending == []
     closed = passage(LANDING, "| 4 | closed |", r"\n")
-    assert_in_order(closed, "withdraw", "--open-decision", "`blocked`")
+    assert_in_order(closed, "--by closing --open-decision", "`blocked`")
 
 
 def test_a_change_of_level_reaches_both_its_fields_in_one_write():

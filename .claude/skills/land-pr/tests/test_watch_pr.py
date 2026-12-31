@@ -85,7 +85,7 @@ class FakeGitHub:
     def base_busy(self, base):
         return self.busy.pop(0) if self.busy else False
 
-    def merge(self, pr, method, head):
+    def merge(self, pr, method, head, lock):
         self.merges.append((pr, method, head))
         return self.merge_result
 
@@ -708,9 +708,9 @@ def test_a_merge_already_requested_is_watched_to_its_end(
     watch, watch_pr, record
 ):
     class UserWhoDecidesTooLate(FakeGitHub):
-        def merge(self, pr, method, head):
+        def merge(self, pr, method, head, lock):
             record(open_decision="Defer it?")
-            return super().merge(pr, method, head)
+            return super().merge(pr, method, head, lock)
 
     ready = view([check("build")])
     github = UserWhoDecidesTooLate([ready, ready, view(state="MERGED")])
@@ -948,15 +948,18 @@ def test_a_refusal_never_blames_the_head_when_no_approval_is_needed(
 
 def test_github_is_told_to_merge_no_other_commit(watch_pr, monkeypatch):
     commands = []
+    limits = []
 
-    def run(command, **_):
+    def run(command, timeout, **_):
         commands.append(command)
+        limits.append(timeout)
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(watch_pr.subprocess, "run", run)
 
-    watch_pr.GitHub("o/r").merge("17", "squash", APPROVED)
+    watch_pr.GitHub("o/r").merge("17", "squash", APPROVED, None)
 
+    assert limits == [60]
     assert commands == [
         [
             "gh",
@@ -1000,9 +1003,9 @@ def test_nobody_can_change_the_record_while_the_watch_merges(
     seen = []
 
     class GitHubThatLooksAtTheRecord(FakeGitHub):
-        def merge(self, pr, method, head):
+        def merge(self, pr, method, head, lock):
             seen.append(is_held(run_dir))
-            return super().merge(pr, method, head)
+            return super().merge(pr, method, head, lock)
 
     github = GitHubThatLooksAtTheRecord(
         [ready_at(APPROVED), view(state="MERGED")]
@@ -1047,3 +1050,87 @@ def test_a_merge_of_another_commit_by_somebody_else_is_named(
             "merged",
         ],
     )
+
+
+class GitHubThatNeverAnswersTheMerge(FakeGitHub):
+    def merge(self, pr, method, head, lock):
+        super().merge(pr, method, head, lock)
+        raise subprocess.TimeoutExpired("gh", 60)
+
+
+def test_a_merge_without_an_answer_is_looked_up_before_anything_is_said(
+    watch, watch_pr, approved_record
+):
+    github = GitHubThatNeverAnswersTheMerge(
+        [ready_at(APPROVED), view(state="MERGED", head=APPROVED)]
+    )
+
+    status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert (status, lines) == (watch_pr.MERGED, ["merged"])
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_merge_without_an_answer_leaves_the_watch_running(
+    watch, watch_pr, approved_record, readable
+):
+    class GitHub(GitHubThatNeverAnswersTheMerge):
+        def merge(self, pr, method, head, lock):
+            self.outages = 0 if readable else 1
+            super().merge(pr, method, head, lock)
+
+    github = GitHub(
+        [
+            ready_at(APPROVED),
+            *([ready_at(APPROVED)] if readable else []),
+            view(state="MERGED", head=APPROVED),
+        ]
+    )
+
+    status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    state = "is still open" if readable else "cannot be read"
+    assert (status, lines) == (
+        watch_pr.MERGED,
+        [
+            "GitHub did not answer the merge in time, and the pull request "
+            f"{state}: it may still merge",
+            "merged",
+        ],
+    )
+
+
+@MERGE_OR_NOT
+@pytest.mark.parametrize("held_back", [True, False])
+def test_nothing_is_reported_while_the_record_is_held(
+    watch_pr, approved_record, merging, held_back, capsys
+):
+    run_dir = approved_record()
+
+    class UserWhoDecidesLast(FakeGitHub):
+        def required_checks(self, base):
+            if held_back:
+                approved_record(None)
+            return super().required_checks(base)
+
+    seen = []
+
+    def stamp():
+        seen.append(is_held(run_dir))
+        return "now"
+
+    watch_pr.main(
+        [
+            "17",
+            *watch_of_an_approved_item(run_dir, merging),
+            "--events",
+            str(run_dir / "events.log"),
+            "--interval",
+            "0",
+        ],
+        github=UserWhoDecidesLast([ready_at(APPROVED), view(state="MERGED")]),
+        stamp=stamp,
+    )
+
+    assert seen
+    assert not any(seen)

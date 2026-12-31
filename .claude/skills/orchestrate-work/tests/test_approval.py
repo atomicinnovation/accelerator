@@ -1281,21 +1281,49 @@ def test_a_question_after_a_withdrawal_by_the_run_says_what_changed(run):
     ]
 
 
+BY_THE_USER = (
+    *("--by", "user", "--open-decision", "Merge?"),
+    *("--as", "coordinator"),
+)
+
+
 def test_the_users_own_withdrawal_opens_a_decision_in_the_same_write(run):
     run.give()
 
-    withdraw(run, "wait", "--open-decision", "Merge?", "--as", "coordinator")
+    withdraw(run, "wait", *BY_THE_USER)
 
     assert run.item["open_decision"] == "Merge?"
     assert run.item["lapsed_approval"]["withdrawn_by"] == "the user"
     assert "- You then took that approval back." in asked(run)
 
 
-def test_only_the_coordinator_opens_a_decision_with_a_withdrawal(run):
+def test_a_closed_pull_request_is_not_taken_for_the_users_withdrawal(run):
+    run.give()
+
+    withdraw(
+        run,
+        "closed by ann",
+        *("--by", "closing", "--open-decision", "Go on?"),
+        *("--as", "coordinator"),
+    )
+
+    lines = asked(run)
+    assert run.item["lapsed_approval"]["withdrawn_by"] == "the closing"
+    assert (
+        "- Somebody closed the pull request, and that ended your approval: "
+        "`closed by ann`."
+    ) in lines
+    assert not any("You then took" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    "option", [("--open-decision", "?"), ("--by", "user"), ("--by", "closing")]
+)
+def test_only_the_coordinator_speaks_for_others_in_a_withdrawal(run, option):
     run.give()
 
     with pytest.raises(SystemExit):
-        run("withdraw", "wait", "--open-decision", "Merge?")
+        run("withdraw", "wait", *option)
 
     assert "approved" in run.item
 
@@ -1303,10 +1331,10 @@ def test_only_the_coordinator_opens_a_decision_with_a_withdrawal(run):
 def test_a_question_that_is_still_open_ends_with_the_users_withdrawal(run):
     run.ask(f"Asked: {AT}\nCommit: {A}\n")
 
-    said = withdraw(run, "wait", "--open-decision", "?", "--as", "coordinator")
+    said = withdraw(run, "wait", *BY_THE_USER)
 
     assert said == "no approval"
-    assert run.item["open_decision"] == "?"
+    assert run.item["open_decision"] == "Merge?"
     assert run.answer(A)[0] == 1
 
 
@@ -1343,3 +1371,45 @@ def test_an_ended_approval_is_given_again_only_for_a_new_question(run, ending):
 
     run.save(run.item | {"questions": str(run.dir / "question.md")})
     assert run.answer(A)[0] == 0
+
+
+def test_a_withdrawal_that_cannot_be_written_warns_of_a_merge(run, monkeypatch):
+    run.give()
+    before = run.item
+    monkeypatch.setattr(run.module, "PATIENCE_OF_A_WITHDRAWAL", 0.01)
+
+    with sys.modules["run_state"].locked(run.dir, 1):
+        status, said = run("withdraw", "wait", "--at", LATER)
+
+    assert (status, said.out) == (1, "")
+    assert said.err.strip() == (
+        "nothing changed: the record is in use, and a merge may be happening "
+        "now. Look at pull request 17 on GitHub before you tell the "
+        "user anything"
+    )
+    assert run.item == before
+
+
+def test_a_withdrawal_waits_longer_than_a_merge_may_take(run):
+    assert run.module.PATIENCE_OF_A_WITHDRAWAL > 60
+
+
+@pytest.mark.parametrize("approved_before", [True, False])
+def test_a_withdrawal_while_an_approval_is_recorded_wins(run, approved_before):
+    if approved_before:
+        run.give()
+    run.ask(f"Asked: {AT}\nCommit: {A}\n")
+    read = run.forge.pull_request
+
+    def pull_request(number):
+        withdraw(run, "wait", *BY_THE_USER)
+        return read(number)
+
+    run.forge.pull_request = pull_request
+
+    status, said = run.answer(A)
+
+    assert status == 1
+    assert "the question or the approval changed meanwhile" in said.err
+    assert "approved" not in run.item
+    assert ("lapsed_approval" in run.item) == approved_before

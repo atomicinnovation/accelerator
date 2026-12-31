@@ -6,7 +6,8 @@ Usage:
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
   approval.py withdraw RUN_DIR KEY REASON [--at ISO]
-                       [--open-decision TEXT --as coordinator]
+                       [--by run|user|closing] [--open-decision TEXT]
+                       [--as coordinator]
   approval.py carry-over RUN_DIR KEY COMMIT --from COMMIT [--at ISO]
   approval.py status RUN_DIR KEY
 
@@ -24,8 +25,10 @@ lapse ends the approval that LINE, the last line of the watch, is about, and
 sets the watched item ready.
 
 withdraw ends the approval before the run changes the pull request, for REASON.
-With --open-decision it is the user who takes the approval back, and the item
-gets that open decision in the same write.
+--by user says that the user takes the approval back, and --by closing that
+somebody closed the pull request. With --open-decision, the item gets that open
+decision in the same write. Only the coordinator uses these three. While the
+watch merges, withdraw waits. When it fails, a merge may be happening.
 
 An approval that lapsed or was withdrawn is kept for the next question. It can
 be given again only after the item has a new questions file on its record.
@@ -55,6 +58,7 @@ from approval_question import (
     NO_COMPARISON,
     NOT_THE_APPROVED_COMMIT,
     NOT_THE_HEAD,
+    THE_CLOSING,
     THE_USER,
     question_about,
     quoted,
@@ -77,6 +81,9 @@ from now import utc_now
 from run_state import COORDINATOR, UnknownItemError, amend_item, read
 
 THE_RUN = "the run"
+WITHDRAWN_BY = {"run": THE_RUN, "user": THE_USER, "closing": THE_CLOSING}
+WHAT_AN_ANSWER_DEPENDS_ON = ("questions", "pr", "approved", "lapsed_approval")
+PATIENCE_OF_A_WITHDRAWAL = 70.0
 ROUND_START = re.compile(r"^Asked:", re.MULTILINE)
 COMMIT_LINE = re.compile(r"^Commit: (\S+)$", re.MULTILINE)
 TRIES_OF_A_NEW_APPROVAL = 3
@@ -97,9 +104,16 @@ def give(landing: Landing, commit: str, at: str) -> str:
     approval = {"commit": commit, "seen": commit, "at": at}
     approval |= _approved_diff(landing, item["pr"], commit)
 
-    def approved(item: Item) -> Item:
-        item.pop("lapsed_approval", None)
-        return item | {"approved": approval}
+    def approved(present: Item) -> Item:
+        if any(
+            present.get(field) != item.get(field)
+            for field in WHAT_AN_ANSWER_DEPENDS_ON
+        ):
+            raise NothingChangedError(
+                "the question or the approval changed meanwhile"
+            )
+        present.pop("lapsed_approval", None)
+        return present | {"approved": approval}
 
     amend_item(landing.run_dir, landing.key, approved, at)
     if "without_diff" in approval:
@@ -168,13 +182,17 @@ def _without_approval(item: Item, **ending: object) -> Item:
 
 
 def withdraw(
-    landing: Landing, reason: str, open_decision: str | None, at: str
+    landing: Landing,
+    reason: str,
+    withdrawn_by: str,
+    open_decision: str | None,
+    at: str,
 ) -> str:
     def withdrawn(item: Item) -> Item:
         if approval_of(item):
             item = _without_approval(
                 item,
-                withdrawn_by=THE_USER if open_decision else THE_RUN,
+                withdrawn_by=withdrawn_by,
                 reason=reason,
             )
         if open_decision:
@@ -182,7 +200,20 @@ def withdraw(
             item["open_decision"] = open_decision
         return item
 
-    before, _ = amend_item(landing.run_dir, landing.key, withdrawn, at)
+    try:
+        before, _ = amend_item(
+            landing.run_dir,
+            landing.key,
+            withdrawn,
+            at,
+            PATIENCE_OF_A_WITHDRAWAL,
+        )
+    except TimeoutError as held:
+        raise NothingChangedError(
+            "the record is in use, and a merge may be happening now. "
+            f"Look at pull request {_item(landing).get('pr')} on GitHub "
+            "before you tell the user anything"
+        ) from held
     approval = approval_of(before)
     return f"withdrawn: {approval['commit']}" if approval else "no approval"
 
@@ -286,6 +317,9 @@ def _parser() -> argparse.ArgumentParser:
         commands.choices[name].add_argument("commit", type=_commit_id)
     commands.choices["lapse"].add_argument("line")
     commands.choices["withdraw"].add_argument("reason")
+    commands.choices["withdraw"].add_argument(
+        "--by", choices=WITHDRAWN_BY, default="run"
+    )
     commands.choices["withdraw"].add_argument("--open-decision")
     commands.choices["withdraw"].add_argument(
         "--as", dest="writer", choices=[COORDINATOR]
@@ -312,8 +346,15 @@ def main(
 ) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command == "withdraw" and args.open_decision and not args.writer:
-        parser.error(f"only the user takes it back: pass --as {COORDINATOR}")
+    if (
+        args.command == "withdraw"
+        and (args.open_decision or args.by != "run")
+        and not args.writer
+    ):
+        parser.error(
+            "only the coordinator speaks for others or opens a decision: "
+            f"pass --as {COORDINATOR}"
+        )
     landing = Landing(args.run_dir, args.key, forge or GitHub(), tracker, wait)
     commands = {
         "question": lambda: "\n".join(
@@ -322,7 +363,11 @@ def main(
         "give": lambda: give(landing, args.commit, args.at or utc_now()),
         "lapse": lambda: lapse(landing, args.line, args.at or utc_now()),
         "withdraw": lambda: withdraw(
-            landing, args.reason, args.open_decision, args.at or utc_now()
+            landing,
+            args.reason,
+            WITHDRAWN_BY[args.by],
+            args.open_decision,
+            args.at or utc_now(),
         ),
         "carry-over": lambda: carry_over(
             landing, args.commit, args.start, args.at or utc_now()

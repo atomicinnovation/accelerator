@@ -47,7 +47,7 @@ class Forge:
     def required_checks(self, base):
         return set()
 
-    def merge(self, pr, method, head):
+    def merge(self, pr, method, head, lock):
         if head != self.head:
             return False, "head changed"
         self.merged = head

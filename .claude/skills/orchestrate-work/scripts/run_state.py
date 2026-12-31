@@ -550,11 +550,11 @@ def _one_field(text: str) -> str:
 
 
 @contextmanager
-def locked(run_dir: Path, patience: float) -> Iterator[None]:
+def locked(run_dir: Path, patience: float) -> Iterator[int]:
     directory = os.open(run_dir, os.O_RDONLY)
     try:
         _take(directory, patience)
-        yield
+        yield directory
     finally:
         os.close(directory)
 

@@ -14,6 +14,7 @@ ANOTHER_START = "the run did not start from the approved commit"
 DIFFERENT_DIFF = "the diff differs"
 NO_COMPARISON = "the diffs cannot be compared"
 THE_USER = "the user"
+THE_CLOSING = "the closing"
 COMMITS_LISTED = 20
 FILES_LISTED = 30
 LETTERS_QUOTED = 200
@@ -93,6 +94,11 @@ def _how_the_approval_ended(ended: dict[str, object], newest: str) -> list[str]:
         )
     if ended.get("withdrawn_by") == THE_USER:
         lines.append("- You then took that approval back.")
+    elif ended.get("withdrawn_by") == THE_CLOSING:
+        lines.append(
+            "- Somebody closed the pull request, and that ended your "
+            f"approval: {quoted(ended['reason'])}."
+        )
     elif "withdrawn_by" in ended:
         lines.append(
             "- This run ended that approval itself before it changed the pull "

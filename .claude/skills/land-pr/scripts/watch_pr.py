@@ -23,7 +23,8 @@ each poll and again just before it merges or says that the pull request is
 ready, and ends once that record no longer allows the merge. When the item
 needs the user's approval, only the approved commit is merged. The record is
 locked from that last reading until GitHub has answered, so a withdrawal comes
-either before the reading or after the answer.
+either before the reading or after the answer. The merge command holds the
+lock too, also when the watch is stopped before GitHub has answered.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
@@ -215,7 +216,9 @@ class GitHub:
         )
         return any(run["status"] in BUSY_RUN_STATES for run in runs)
 
-    def merge(self, pr: str, method: str, head: str) -> tuple[bool, str]:
+    def merge(
+        self, pr: str, method: str, head: str, lock: int | None
+    ) -> tuple[bool, str]:
         result = subprocess.run(
             [
                 "gh",
@@ -231,6 +234,7 @@ class GitHub:
             text=True,
             check=False,
             timeout=SECONDS_TO_MERGE,
+            pass_fds=[] if lock is None else [lock],
         )
         return result.returncode == 0, result.stderr.strip()
 
@@ -289,6 +293,12 @@ class Permission:
     withheld_because: str | None = None
     approved_commit: str | None = None
 
+    def allows(self, head: str) -> bool:
+        return not self.withheld_because and self.approved_commit in {
+            None,
+            head,
+        }
+
 
 def permission_from(run_dir: Path, key: str, merging: bool) -> Permission:
     state = json.loads((run_dir / "state.json").read_text())
@@ -346,7 +356,7 @@ class Watch:
                 return TIMED_OUT
             self.clock.sleep(self.args.interval)
 
-    def poll(self) -> int | None:
+    def poll(self) -> int | Judgement | None:
         try:
             pr = self.github.view(self.args.pr)
         except OSError as error:
@@ -493,7 +503,7 @@ class Watch:
             return None
         return Judgement.MERGEABLE
 
-    def merge_when_allowed(self, pr: dict) -> int | None:
+    def merge_when_allowed(self, pr: dict) -> int | Judgement | None:
         if self.merge_requested:
             return None
         base = pr["baseRefName"]
@@ -505,24 +515,42 @@ class Watch:
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
         try:
-            with self.record_held_still():
+            with self.record_held_still() as lock:
                 permission = self.permission()
-                refusal = self.refusal_of(permission, pr["headRefOid"])
-                if refusal is not None:
-                    return refusal
-                if not self.args.merge:
-                    self.reporter.say("ready to merge")
-                    return READY
                 commit = permission.approved_commit or pr["headRefOid"]
-                merged, message = self.github.merge(
-                    self.args.pr, self.args.method, commit
-                )
+                if self.args.merge and permission.allows(pr["headRefOid"]):
+                    merged, message = self.github.merge(
+                        self.args.pr, self.args.method, commit, lock
+                    )
         except TimeoutError as held:
             self.reporter.say(f"waiting: {held}")
             return None
+        except subprocess.TimeoutExpired:
+            return self.after_a_merge_without_an_answer()
+        refusal = self.refusal_of(permission, pr["headRefOid"])
+        if refusal is not None:
+            return refusal
+        if not self.args.merge:
+            self.reporter.say("ready to merge")
+            return READY
         return self.after_merging(permission, commit, merged, message)
 
-    def record_held_still(self) -> AbstractContextManager[None]:
+    def after_a_merge_without_an_answer(self) -> int | Judgement | None:
+        state = "is still open"
+        try:
+            pr = self.github.view(self.args.pr)
+        except OSError:
+            state = "cannot be read"
+        else:
+            if pr["state"] != "OPEN":
+                return self.judge(pr)
+        self.reporter.say(
+            "GitHub did not answer the merge in time, and the pull request "
+            f"{state}: it may still merge"
+        )
+        return None
+
+    def record_held_still(self) -> AbstractContextManager[int | None]:
         if not self.args.run:
             return nullcontext()
         return locked(self.args.run, PATIENCE_WITH_THE_RECORD)
