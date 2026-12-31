@@ -19,6 +19,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
     RunEvent,
 )
+from tasks.shared.yaml_documents import load_yaml
 
 REQUIRED_CHECKS_GATE_NAME = "CI passed"
 PRERELEASE_JOB_KEY = "prerelease"
@@ -276,7 +277,7 @@ class Workflow:
 
     @classmethod
     def parse(cls, text: str) -> Self:
-        document = yaml.safe_load(text)
+        document = load_yaml(text)
         triggers = document.get(True) or {}
         return cls(
             triggers=frozenset(
@@ -353,7 +354,7 @@ def read_workflow_file(path: Path) -> Workflow:
             f"{path} cannot be read as a workflow: {error.strerror}"
         ) from error
     try:
-        document = yaml.safe_load(text)
+        document = load_yaml(text)
     except yaml.YAMLError as error:
         raise UnreadableWorkflowFileError(
             f"{path} is not YAML: {error}"

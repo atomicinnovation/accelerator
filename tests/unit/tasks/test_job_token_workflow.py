@@ -3,7 +3,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
@@ -24,6 +23,7 @@ from tasks.ci_experiment.job_token import (
 from tasks.ci_experiment.run_plan import RepetitionRange
 from tasks.ci_experiment.workflow import MISE_ACTION, Step, Workflow
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.job_token_rules import (
     OFF_MAIN_AFTER_A_FAILED_INSTALL,
     OFF_MAIN_AFTER_AN_INSTALL,
@@ -63,7 +63,7 @@ type Mutation = Callable[[Document], None]
 
 
 def _load(path: Path) -> Document:
-    return yaml.safe_load(path.read_text())
+    return load_yaml(path.read_text())
 
 
 def _is_mise_action(step: dict) -> bool:

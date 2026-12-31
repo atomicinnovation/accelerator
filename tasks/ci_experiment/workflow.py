@@ -4,6 +4,8 @@ from typing import Any, Self, override
 
 import yaml
 
+from .yaml_documents import load_yaml
+
 RUST_CACHE_ACTION = "Swatinem/rust-cache"
 MISE_ACTION = "jdx/mise-action"
 CHECKOUT_ACTION = "actions/checkout"
@@ -132,7 +134,7 @@ class Workflow:
     @classmethod
     def load(cls, text: str) -> Self:
         try:
-            loaded = yaml.safe_load(text)
+            loaded = load_yaml(text)
         except yaml.YAMLError as error:
             raise UnreadableWorkflowError(str(error)) from error
         if not isinstance(loaded, dict):

@@ -7,6 +7,7 @@ import yaml
 
 from tasks.shared.ci_log_contract import RUNNER_SPEED_COMMAND
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.cpu_count_report_rules import (
     HOST_TASK_FORM,
     workflows_held_to_the_cpu_count_report,
@@ -38,11 +39,11 @@ PROBE_STEP = {
 
 @pytest.fixture
 def wf() -> dict:
-    return yaml.safe_load(MAIN_WORKFLOW.read_text())
+    return load_yaml(MAIN_WORKFLOW.read_text())
 
 
 def _load(path: Path) -> dict:
-    return yaml.safe_load(path.read_text())
+    return load_yaml(path.read_text())
 
 
 def _held_workflows() -> list[Path]:

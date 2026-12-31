@@ -5,7 +5,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_actions import CACHE_ACTIONS, is_cache_step
@@ -50,6 +49,7 @@ from tasks.ci_experiment.workflow import (
     Workflow,
 )
 from tasks.shared.ci_log_contract import RUNNER_SPEED_COMMAND
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.cpu_count_report_rules import (
     REPORT_STEP_NAME,
     is_ci_experiment_workflow,
@@ -838,7 +838,7 @@ _GENERATED_TEXTS = _every_generated_text()
     ids=[name for name, _ in _GENERATED_TEXTS],
 )
 def test_every_generated_workflow_holds_to_the_cpu_count_report(text):
-    document = yaml.safe_load(text)
+    document = load_yaml(text)
     reporting_steps = {
         step.get("name")
         for job in document["jobs"].values()
@@ -859,7 +859,7 @@ def test_every_generated_workflow_holds_to_the_cpu_count_report(text):
     ids=[name for name, _ in _GENERATED_TEXTS],
 )
 def test_every_generated_workflow_probes_its_runner_after_its_cpu_counts(text):
-    document = yaml.safe_load(text)
+    document = load_yaml(text)
     (job_id,) = (job for job in document["jobs"] if job != GATE_JOB_ID)
 
     assert jobs_without_a_runner_speed_probe(document) == []
