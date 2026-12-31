@@ -464,14 +464,16 @@ main thread and whole seconds only, and that a reading is given up after
 
 #### Automated Verification
 
-- [ ] Before steps 1 and 4 turn green, the new tests fail for want of the
-      module and of the evidence
+- [x] Before steps 1 and 4 turn green, the new tests fail for want of the
+      module and of the evidence. The three cases without a reading are guards,
+      so they passed before and after, and so did the runtime case's new check.
 - [ ] `mise run test:unit:design-automation` passes, on macOS here and on
-      Linux in the pull request's CI
-- [ ] `mise run test:integration:design-automation` passes, and its output
-      holds no `browser processes` line
-- [ ] `mise run check` exits 0
-- [ ] `jj diff --stat` for the phase lists no `run.js` and no non-test module
+      Linux in the pull request's CI. On macOS: 287 cases. On Linux so far only
+      the two new suites, in a container; the pull request's CI has yet to run.
+- [x] `mise run test:integration:design-automation` passes, and its output
+      holds no `browser processes` line: 40 cases, no such line
+- [x] `mise run check` exits 0
+- [x] `jj diff --stat` for the phase lists no `run.js` and no non-test module
       directly in `lib/`
 
 ---
