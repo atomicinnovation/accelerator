@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1109", "work-item:PP-1103"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/407"
 pr_number: 407
 tags: ["skills", "orchestration", "land-pr", "approval"]
-revision: "96a7291dc159e5e74337fd0e13c79c59fef92545"
+revision: "38ac0cd3537b6c35a05d3fd2a3e53958afbf021a"
 repository: "accelerator"
-last_updated: "2026-12-31T16:29:39+00:00"
+last_updated: "2026-12-31T16:56:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -43,11 +43,14 @@ plugin changes.
 
 - **`watch_pr.py`** ends with the new exit status 9 when the head is not the
   approved commit. It gives GitHub the approved commit as the one to match, so a
-  push between the last check and the merge is refused too.
+  push between the last check and the merge is refused too. It merges only while
+  it holds the run's record, so a withdrawal cannot be lost in between.
 - **`approval.py`** is the only writer of an approval. Its commands:
   - `question` prints what the user is told, with the commit in question.
   - `give` records the approval of that commit.
   - `lapse` ends an approval after status 9.
+  - `withdraw` ends it before the run changes the pull request itself, or when
+    the user takes it back.
   - `carry-over` moves it to a commit that the run pushed, if the diff is the
     same.
   - `status` says whether an approval is needed.
@@ -56,8 +59,13 @@ plugin changes.
   changes is left out, such as line numbers, and the content of the tracker's
   sync record. A diff that cannot be compared, for example one with a binary file,
   leads to a question.
+- **The question to the user** is in plain, short sentences. It names the version
+  that they approved, why that approval ended, each new commit and each changed
+  file, and whether anybody has reviewed the new part.
 - **`run_state.py`**: a tick replaces an old `approved: true`, so the user is
-  asked once more, and a watch that an older version started ends.
+  asked once more, and a watch that an older version started ends. `set` refuses
+  every hand-written approval. The lock now ends with its process, so none can
+  be left behind.
 - **The documents** say the same as the scripts. The coordinator's rules about
   landing are now in `orchestrate-work/reference/landing.md`.
 - **`meta/` and the Linear sync record**: the work item, research, plan, reviews
@@ -67,20 +75,22 @@ plugin changes.
 
 - Work item:
   `meta/work/PP-1125-a-merge-approval-covers-only-the-commit-that-the-user-saw.md`
-- Plan, with a log of 38 decisions:
+- Plan, with a log of 43 decisions:
   `meta/plans/2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw.md`
 - Validation:
   `meta/validations/2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw-validation.md`
+- Review: `meta/reviews/prs/407-review-1.md`
 
 ## Testing
 
-- [x] The skills' tests: 836 pass. CI does not run them
+- [x] The skills' tests: 883 pass. CI does not run them
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0
 - [x] `question` and `give` ran against the merged #396 and only read from
       GitHub. With the base from before the merge, the recorded diff names the
       same 35 files as GitHub
 - [x] The whole way with a stand-in for `gh`: approval, outside push, lapse, new
-      question and approval, rebase, carry-over, merge
+      question and approval, rebase, carry-over, a repair by the run, merge
+- [x] Without `--match-head-commit`, the new test of the merge command fails
 - [ ] A person reads the question after a lapse and finds it clear
 - [ ] Phase 5 of the plan: the full rehearsal, fourteen cases
 - [ ] This pull request's CI
@@ -89,6 +99,11 @@ plugin changes.
 
 - **Where to start:** `merge_when_allowed` in `watch_pr.py`, then `carry_over`
   in `approval.py`. These two decide what can be merged.
+- **The review found four larger gaps**, all closed here: no test on the merge
+  flag, approvals that a step could write by hand, a withdrawal that a left-over
+  lock could stop, and a question that said nothing after a repair.
+- **The work item changed with the review**: a withdrawn approval is now kept for
+  the next question. Its Linear copy does not have this yet.
 - **The validation found two faults in the question**, both fixed here. It
   failed when the program `accelerator` could not be started. After a lapse, it did not
   say when the run's own last commit is not known.
