@@ -2776,3 +2776,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more way to write a record beside `set` and `unset`.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `def amend_item(`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_is_amended_in_one_change_and_each_field_is_logged`
+
+### D12: A comparison that GitHub refuses is told apart from an outage
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every failure as a commit that GitHub no longer has
+- **Why**: 404, 406 and 422 say something about the commits. Any other failure
+  says nothing about them, and the next try can succeed.
+- **Cost**: three statuses are listed by hand.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_forge.py` — `REFUSALS_OF_A_COMPARISON = {NOT_FOUND, 406, 422}`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_a_refused_comparison_is_told_from_a_dropped_commit`
+  - `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_any_other_failure_says_nothing_about_the_commits`
