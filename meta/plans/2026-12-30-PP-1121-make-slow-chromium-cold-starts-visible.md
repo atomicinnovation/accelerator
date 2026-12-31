@@ -789,3 +789,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
   `const UNINTERRUPTIBLE = `
 - **Pinned by**: `lib/browser-processes.test.js::say no more than ps does of the state U`
+
+### D10: Kill a wedged browser from the process ids alone
+
+- **Decided in**: review of the code
+- **Status**: active
+- **Alternatives**: one table for the evidence and for the kill
+- **Why**: a `ps` that refuses a display column, as BusyBox refuses `state`,
+  would leave the wedged browser running without a word.
+- **Cost**: two lists of columns.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
+  `export function readProcessAncestry(`
+- **Pinned by**: `lib/supervised-daemon.test.js::takes its browser's processes with it`

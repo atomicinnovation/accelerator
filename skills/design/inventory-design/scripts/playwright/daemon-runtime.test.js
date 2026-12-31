@@ -15,7 +15,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { descendantsOf, readProcessTable } from './browser-processes.js';
+import { descendantsOf, readProcessAncestry } from './browser-processes.js';
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
 import { declaredPlaywrightVersion, requireNode, requirePinnedNodeVersion, requireRuntime } from './runtime-preflight.js';
 
@@ -595,7 +595,7 @@ daemonTest('a cold start that fails mid-launch carries the browser launch log an
     daemon.send({ protocol: 1, command: 'navigate', url: INTERNAL_URL, ...authFor(INTERNAL_URL) })
   );
   await launchedOrEnded(daemon, pending);
-  const browserPids = descendantsOf(daemon.pid, readProcessTable({ limitMs: 5000 })).map(({ pid }) => pid);
+  const browserPids = descendantsOf(daemon.pid, readProcessAncestry({ limitMs: 5000 })).map(({ pid }) => pid);
   daemon.kill('SIGKILL');
 
   const { phase, message } = await pending;

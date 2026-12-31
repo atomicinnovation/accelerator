@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
-const COLUMNS = ['pid=', 'ppid=', 'pgid=', 'state=', 'time=', 'etime=', 'ucomm='].join(',');
+const ANCESTRY_COLUMNS = 'pid=,ppid=,pgid=';
+const COLUMNS = `${ANCESTRY_COLUMNS},state=,time=,etime=,ucomm=`;
 const UNINTERRUPTIBLE = 'in an uninterruptible wait, often for a disk';
 const STATES = {
   R: 'running or ready to run',
@@ -33,7 +34,14 @@ function processOn(line) {
   return { pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), state, cpuTime, elapsed, name: name.join(' ') };
 }
 
-export function readProcessTable({ ps = 'ps', limitMs } = {}) {
+export function readProcessAncestry({ limitMs } = {}) {
+  return linesOf('ps', ['-A', '-o', ANCESTRY_COLUMNS], limitMs).map(line => {
+    const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
+    return { pid, ppid, pgid };
+  });
+}
+
+function readProcessTable({ ps, limitMs }) {
   return linesOf(ps, ['-A', '-o', COLUMNS], limitMs).map(processOn);
 }
 

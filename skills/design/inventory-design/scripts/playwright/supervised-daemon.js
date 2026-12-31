@@ -5,7 +5,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { describeBrowserProcesses, descendantsOf, readBrowserProcessesOf, readProcessTable } from './browser-processes.js';
+import { describeBrowserProcesses, descendantsOf, readBrowserProcessesOf, readProcessAncestry } from './browser-processes.js';
 import { DaemonDeadline } from './daemon-deadline.js';
 import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
@@ -101,9 +101,9 @@ function freshTmpDir(prefix) {
   return realpathSync(mkdtempSync(resolve(tmpdir(), prefix)));
 }
 
-function processTableOrNone() {
+function processAncestryOrNone() {
   try {
-    return readProcessTable();
+    return readProcessAncestry();
   } catch {
     return [];
   }
@@ -178,7 +178,7 @@ class ForkedDaemon {
   }
 
   #killWithItsBrowser() {
-    const descendants = descendantsOf(this.pid, processTableOrNone());
+    const descendants = descendantsOf(this.pid, processAncestryOrNone());
     this.#child.kill('SIGKILL');
     for (const { pid, pgid } of descendants) {
       killOutright(pgid === pid ? -pid : pid);
