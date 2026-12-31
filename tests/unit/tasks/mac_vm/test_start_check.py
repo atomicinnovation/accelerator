@@ -65,7 +65,15 @@ def test_without_a_chosen_job_every_job_is_refused(guest, chosen):
 
 
 @pytest.mark.parametrize(
-    "text", ["no file", "{", "[" * 100_000, "null", "[]", '"allowed"']
+    "text",
+    [
+        "no file",
+        "{",
+        pytest.param("[" * 100_000, id="nested too deep"),
+        "null",
+        "[]",
+        '"allowed"',
+    ],
 )
 def test_an_event_that_cannot_be_read_is_refused(guest, text):
     guest.event_text = text
