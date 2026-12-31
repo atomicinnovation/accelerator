@@ -707,9 +707,11 @@ description comes last, because its file is a commit.
 
 #### Manual Verification
 
-- [ ] Read-only, against a real open pull request and a scratch run folder:
+- [x] Read-only, against a real open pull request and a scratch run folder:
       `question` and `give` print its head, and the parts file names its files.
-      Neither command writes to GitHub
+      Neither command writes to GitHub. Done on #396, which had merged: its diff
+      against `main` is empty by now, so the parts file was made with the base
+      set to the commit that `main` was at before the merge
 
 ---
 
