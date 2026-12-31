@@ -43,7 +43,7 @@ case "$2" in
     printf '{"pid":%s,"start_time":null,"start_time_source":"writer-unavailable"}' $$ > "$4/server-info.json.tmp"
     mv "$4/server-info.json.tmp" "$4/server-info.json"
     exec sleep 300 ;;
-  *) exit 0 ;;
+  *) echo "NODE_OPTIONS=${NODE_OPTIONS-unset}" ;;
 esac
 "#;
 
@@ -561,6 +561,25 @@ fn a_driver_without_a_library_it_needs_downgrades_with_that_reason(
     assert_eq!(
         downgrade_line(&output).as_deref(),
         Some(r#"{"error":"downgrade","reason":"runtime-libraries-missing"}"#)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_client_does_not_obey_options_meant_for_the_user_s_node(
+) -> Result<(), TestError> {
+    runtime_or_skip!();
+    let runtime = Runtime::new()?;
+    runtime.fake_launcher(&[])?;
+
+    let output = runtime
+        .cold(&[("NODE_OPTIONS", Path::new("--no-such-option-any-more"))])?;
+    let mut daemon = runtime.daemon(&output)?;
+    daemon.terminate()?;
+
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "NODE_OPTIONS=unset\n"
     );
     Ok(())
 }

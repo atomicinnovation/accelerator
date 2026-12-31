@@ -51,7 +51,7 @@ const OWNER_ONLY_UMASK: libc::mode_t = 0o077;
 /// vars, so `ACCELERATOR_BROWSER_AUTH_HEADER` and `ACCELERATOR_BROWSER_LOCATION`
 /// never reach the daemon's `/proc/<pid>/environ`. The daemon reads no
 /// environment for auth — the client injects both per request into the loopback
-/// body — so this asymmetry is deliberate: `ExecClient` keeps the full
+/// body — so this asymmetry is deliberate: `ExecClient` keeps the caller's
 /// environment (it must read both to inject them), the daemon does not.
 const DAEMON_ENV_ALLOWLIST: &[&str] = &[
     "PATH",
@@ -359,6 +359,8 @@ impl design::executor::ports::RunClient for ExecClient {
         let mut command = Command::new(&self.program);
         command.args(&self.leading_arguments);
         command.args(arguments);
+        // Meant for the user's own Node: ours may refuse to start with them.
+        command.env_remove("NODE_OPTIONS");
         for (name, value) in &self.environment {
             command.env(name, value);
         }
