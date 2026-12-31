@@ -35,7 +35,7 @@ def question_about(
         )
         if not lapsed or lapsed["commit"] != pushed:
             lines += _new_commits(landing, pushed, pull_request)
-    if not pushed and not lapsed:
+    if not pushed:
         lines.append(
             "- It is not known which commit the run pushed last. The head can "
             "hold commits from somebody else."

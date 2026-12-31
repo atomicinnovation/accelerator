@@ -3126,3 +3126,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_has_a_sync_commit_made_before_the_watch`
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_sync_commit_is_followed_by_the_carry_over`
+
+### D38: A question after a lapse also says that the run's own commit is not known
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: the plan's listing, which says so only when no approval has
+  lapsed
+- **Why**: the work item asks for it in every approval question. After a lapse
+  the head is most likely to hold a commit from somebody else.
+- **Cost**: one more line when no step report names the run's own commit.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if not pushed:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_after_a_lapse_says_it_too`

@@ -854,14 +854,19 @@ def test_a_first_question_says_that_the_head_came_from_outside(run):
     ]
 
 
+NOBODY_KNOWS_THE_RUNS_COMMIT = (
+    "- It is not known which commit the run pushed last. The head can "
+    "hold commits from somebody else."
+)
+
+
 def test_a_question_says_when_nobody_knows_what_the_run_pushed(run):
-    assert asked(run) == [
-        f"Commit: {A}",
-        (
-            "- It is not known which commit the run pushed last. The head can "
-            "hold commits from somebody else."
-        ),
-    ]
+    assert asked(run) == [f"Commit: {A}", NOBODY_KNOWS_THE_RUNS_COMMIT]
+
+
+def test_a_question_after_a_lapse_says_it_too(lapsed_run):
+    assert NOBODY_KNOWS_THE_RUNS_COMMIT in asked(lapsed_run)
+    assert NOBODY_KNOWS_THE_RUNS_COMMIT not in asked(lapsed_run, "--pushed", C)
 
 
 def test_a_question_waits_for_the_commit_that_the_run_pushed(run):
@@ -935,6 +940,7 @@ def test_a_question_after_a_lapse_says_what_the_approval_does_not_cover(
     assert asked(lapsed_run) == [
         f"Commit: {B}",
         OUTSIDE_TEXT,
+        NOBODY_KNOWS_THE_RUNS_COMMIT,
         "- Nothing was merged.",
         f"- You saw and approved {A} at {AT}.",
         f"- The run then moved your approval to {C}, which had the same diff.",
