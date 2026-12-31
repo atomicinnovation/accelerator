@@ -3404,11 +3404,13 @@ was launching Chromium, it says how far the launch got:
 `browser processes` lists what the daemon had started, read once with `ps` when
 a `cold-start` failure was decided:
 
-- Slow: a process is `R` (running or ready to run), or `D` on Linux or `U` on
-  macOS (waiting for a disk). It would go on if it could.
+- Slow: a process is `R` (running or ready to run). It would go on if it could.
 - Stuck, most likely: every process is `S` or `I` (asleep). Little CPU time does
   not tell the two apart, but far more than a healthy start's, about 0.2 s on
   macOS and 2 s in an emulated Linux container, means it works or spins.
+- Not settled: a process is `D` on Linux or `U` on macOS, an uninterruptible
+  wait. It is often for a disk, which would be slow, but a browser stuck in the
+  kernel looks the same.
 
 It is one instant, so a slow browser can be caught asleep. Linux shows the
 state of a process's main thread, and whole seconds of CPU time. `none` means

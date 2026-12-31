@@ -775,3 +775,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/lib/browser-processes.test.js` —
   `const ON_LINUX = {`
 - **Pinned by**: `lib/browser-processes.test.js::are read by this system's own ps`
+
+### D9: Leave an uninterruptible wait unsettled
+
+- **Decided in**: review of the code
+- **Status**: active; changes what Phase 2 says about `D` and `U`
+- **Alternatives**: read it as a wait for a disk, and so as slow, as the plan
+  did
+- **Why**: `ps` says only that the wait cannot be interrupted. A browser stuck
+  inside the kernel looks the same as one that waits for a disk.
+- **Cost**: such a reading does not tell slow from stuck.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
+  `const UNINTERRUPTIBLE = `
+- **Pinned by**: `lib/browser-processes.test.js::say no more than ps does of the state U`

@@ -128,7 +128,7 @@ _EXPECTED_DESIGN_AUTOMATION_SUITES = 25
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
-_EXPECTED_DESIGN_AUTOMATION_CASES = 287
+_EXPECTED_DESIGN_AUTOMATION_CASES = 289
 
 
 def _starting_every_suite_at_once(suites: Sequence[Path]) -> str:

@@ -85,6 +85,18 @@ describe("the processes of a daemon's browser", { concurrency: true }, () => {
     ]);
   });
 
+  for (const state of ['D', 'U']) {
+    test(`say no more than ps does of the state ${state}`, () => {
+      const [, line] = describedFrom({
+        daemon: 1,
+        table: `      1       0       1 S 00:00:00       00:04 node\n     11       1       1 ${state} 00:00:00       00:04 chrome-headless`,
+        commandLines: '     11 /cache/browser/chrome-headless-shell --headless',
+      });
+
+      assert.match(line, new RegExp(`^ {2}11 {2}${state} \\(in an uninterruptible wait, often for a disk\\) `));
+    });
+  }
+
   test('are none when the daemon has started nothing', () => {
     assert.deepEqual(describedFrom({ ...ON_MACOS, daemon: 22435 }), ['browser processes: none']);
   });

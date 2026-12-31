@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 
 const COLUMNS = ['pid=', 'ppid=', 'pgid=', 'state=', 'time=', 'etime=', 'ucomm='].join(',');
+const UNINTERRUPTIBLE = 'in an uninterruptible wait, often for a disk';
 const STATES = {
   R: 'running or ready to run',
   S: 'asleep',
   I: 'asleep',
-  D: 'waiting for a disk',
-  U: 'waiting for a disk',
+  D: UNINTERRUPTIBLE,
+  U: UNINTERRUPTIBLE,
   T: 'stopped',
   Z: 'ended',
 };
