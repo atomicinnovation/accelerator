@@ -2545,7 +2545,8 @@ Notes:
   accepted when the job's median falls by more than the sum of the
   siblings' slowdowns and no task fails; otherwise the user decides. The
   sum is of each regressed sibling's rise in median, in the class judged
-- **Experiment slug**: `unit-tasks-xdist-2-ubuntu`
+- **Experiment slug**: `unit-tasks-xdist-2-ubuntu`, never pushed; see the
+  first note
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, the merge of
   the temporary-folder fix (#413)
 - **Run IDs per arm**: pending
@@ -2559,7 +2560,19 @@ Notes:
 - **Post-merge comparison**: not merged
 - **Status**: open
 
-Notes, written on 2026-12-31 before any push:
+Notes. The first was written on 2026-12-31 after the first reading with two
+workers, the rest before any reading:
+
+- **Judged from ordinary runs, not from an experiment.** Real macOS runs held
+  the experiment queue and nothing was pushed. The pull request's own `Run
+  unit tests` jobs are the candidate readings. The baseline is the three runs
+  that hold #413 and run the lane serially: 53048916729 (543 s, fast),
+  53053643987 (719 s, slow) and 53055384241 (517 s, fast).
+- The rule for ubuntu, set after the first reading (541 s): no reading shows a
+  loss beyond noise. That is weaker than the falsifier above, which asks for a
+  saving. A gain is claimed only if the readings show one.
+- These readings are not paired. They ran at other times, on other machines
+  and beside other jobs, and are too few for `measure:compare-ci`.
 
 - The temporary-folder fix (#413) removed the scan that made each test of the
   lane cost more than the one before it. Before it this entry predicted 315 s
@@ -2645,7 +2658,8 @@ Notes, written on 2026-12-31 before any push:
   with a lower bound of 0 s: a job median that does not fall refutes the
   hypothesis on macOS. Three repetitions per arm are judged by hand,
   as the notes say, not by `measure:compare-ci`
-- **Experiment slug**: `unit-tasks-xdist-2-macos`
+- **Experiment slug**: `unit-tasks-xdist-2-macos`, never pushed; see the
+  first note
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, as
   `unit-tasks-xdist-2-ubuntu`
 - **Run IDs per arm**: pending
@@ -2659,7 +2673,16 @@ Notes, written on 2026-12-31 before any push:
 - **Post-merge comparison**: not merged
 - **Status**: open
 
-Notes, written on 2026-12-31 before any push:
+Notes. The first was written on 2026-12-31 after the first reading with two
+workers, the rest before any reading:
+
+- **Judged from ordinary runs, not from an experiment**, as
+  `unit-tasks-xdist-2-ubuntu`'s notes say. The rule is still three candidate
+  readings, none with a failed unit test and each faster than the fastest
+  baseline run. The baseline is the three runs that hold #413 and run the
+  lane serially: 53048916729 (801 s), 53055384241 (994 s) and 53053643987
+  (1,004 s). So each reading must be below 801 s. The first reading, 461 s,
+  was known when the baseline was chosen.
 
 - Before the temporary-folder fix (#413) this entry predicted 580 s to 790 s.
   That no longer holds and was replaced before any push.

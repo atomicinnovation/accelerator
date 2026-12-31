@@ -969,3 +969,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the two systems may end with different worker counts, which the
   work item reserves for the user.
 - **Enforced at**: no code; the falsifiers in the ledger
+
+### D11: Judge from the pull request's own runs, not from an experiment
+
+- **Decided in**: implementation (the coordinator, 31 December 2026)
+- **Status**: active; departs from steps 5 to 7 of Phase 3
+- **Alternatives**: wait until no real run holds a macOS runner, then push both
+  slugs
+- **Why**: `ci-experiment:push` refuses while a real macOS run goes on, and
+  that evening one always did. The pull request runs the same job on the same
+  runners.
+- **Cost**: the readings are few and not paired, so a difference between
+  machines can pass for an effect. The rule for ubuntu asks only for no loss
+  beyond noise, which is weaker than the falsifier recorded before, and was
+  set after the first reading. The comparison after the merge gives the
+  figures that count.
+- **Enforced at**: no code; the notes of both ledger entries

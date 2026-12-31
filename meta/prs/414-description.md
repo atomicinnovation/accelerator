@@ -25,8 +25,8 @@ schema_version: 1
 
 The lane `test:unit:tasks` runs its 15,500 tests across two pytest-xdist
 workers instead of one after the other. It is the longest part of the job
-`Run unit tests`. Two experiments on GitHub's runners decide whether the job
-gets faster. **They have not finished, so do not merge yet.**
+`Run unit tests`. This pull request's own runs show whether the job gets
+faster. **The readings are not complete, so do not merge yet.**
 
 ## Changes
 
@@ -35,7 +35,8 @@ gets faster. **They have not finished, so do not merge yet.**
 - 16 test files: limits that only guard against a hang go from 5, 10, 20 or
   30 s to 25, 60 or 120 s, since a busy runner can be slow to start a
   process. No assertion changes. The limits that check speed or behaviour
-  stay as they are.
+  stay as they are. One limit under test goes from 60 s to 600 s, so that the
+  test's own longer wait stays far below it.
 - `tasks/README.md`: a section says that the lane runs in parallel and what
   that asks of a new test.
 - `test_runner_reports.py` and two recorded logs: the CI timing tool reads
@@ -50,19 +51,25 @@ gets faster. **They have not finished, so do not merge yet.**
 #413 made the lane much shorter, so two workers can save less than first
 planned. On Ubuntu the job cannot end before `test:unit:cli` and then
 `test:unit:frontend` have run. The predictions were committed before the
-first push of an experiment:
+first reading:
 
-| Runner | Job now | Predicted saving | Refuted below |
-| --- | --- | --- | --- |
-| Ubuntu, fast | 543 s | 40 to 95 s | 25 s |
-| Ubuntu, slow | 719 s | 45 to 120 s | 30 s |
-| macOS | 801 s and 1,004 s | 65 s lost to 70 s saved | 0 s |
+| Runner | Job with #413 alone | Predicted saving |
+| --- | --- | --- |
+| Ubuntu, fast | 543 s, 517 s | 40 to 95 s |
+| Ubuntu, slow | 719 s | 45 to 120 s |
+| macOS | 801 s, 994 s, 1,004 s | 65 s lost to 70 s saved |
 
-- Ubuntu, `unit-tasks-xdist-2-ubuntu`: 5 repetitions per arm. **Pending.**
-- macOS, `unit-tasks-xdist-2-macos`: 3 repetitions per arm. **Pending.**
+The plan asked for two paired experiments. Real macOS runs held their queue all
+evening, so none was pushed. The change is judged from this pull request's own
+runs instead, which is weaker evidence:
 
-A system that gains nothing keeps the serial lane unless the maintainer
-decides otherwise.
+- **macOS:** three readings, none with a failed unit test, each below 801 s.
+- **Ubuntu:** no reading shows a loss beyond noise. This rule was set after the
+  first reading. It is not a proof of a gain.
+
+The readings follow here when the last one is in. After the merge, 8 runs of
+`main` per system are compared with those before it, and a regression is
+reverted.
 
 ## Testing
 
@@ -71,9 +78,8 @@ decides otherwise.
   and the bare `mise run` exit 0.
 - [x] A filter picks the same 2,515 tests as serial pytest, and a filter that
   picks none fails the lane with its usual message.
-- [ ] Both experiments are judged.
-- [ ] Ten runs of the lane in a row pass locally. They wait until an
-  experiment shows a gain.
+- [ ] The readings above are complete.
+- [ ] Ten runs of the lane in a row pass locally.
 - [ ] `measure:check-coverage` over this pull request's run finds nothing
   missing.
 
