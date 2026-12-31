@@ -1128,3 +1128,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a changed file in a restored tree is not noticed by the lane. The
   archives that the lane builds do not have this gap.
 - **Enforced at**: nothing; this is a choice not to act.
+
+### D11: Treat a broken pipe at the handoff as the child's end, not as a fault
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - read the log and classify it inside the spawner
+  - make the child wait until the identity has been written
+- **Why**: a driver without a library ends before the write. The cause is in its
+  log, and the launch sequence is the one place that reads it.
+- **Cost**: the spawner can return the identity of a child that has ended, so
+  its caller must ask.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),`
+- **Pinned by**:
+  `cli/design-adapters/src/process.rs::a_handoff_to_a_child_that_has_ended_is_no_failure`
