@@ -720,6 +720,44 @@ def test_the_time_limit_goes_on_while_the_mac_sleeps(running):
     running.finish()
 
 
+def test_a_sleep_while_the_runner_starts_counts_for_the_time_limit(
+    running, monkeypatch
+):
+    asleep = [0.0]
+    running.keeper.clock = lambda: time.monotonic() + asleep[0]
+    begin = Tart.begin_in_guest
+
+    def begin_and_sleep(*given):
+        runner = begin(*given)
+        asleep[0] = 3600
+        return runner
+
+    monkeypatch.setattr(Tart, "begin_in_guest", begin_and_sleep)
+    channel = _start(running)
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    running.finish()
+
+
+def test_a_sleep_right_after_ready_counts_for_the_limit_of_a_test_copy(
+    running, monkeypatch
+):
+    asleep = [0.0]
+    running.keeper.clock = lambda: time.monotonic() + asleep[0]
+    say = Channel.answer
+
+    def say_and_sleep(channel, answer):
+        say(channel, answer)
+        asleep[0] = 3600
+
+    monkeypatch.setattr(Channel, "answer", say_and_sleep)
+    channel = running.ask({"ask": "test copy", "number": 1})
+    assert channel.read_answer(20).word == Word.READY
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    running.finish()
+
+
 @only_on_a_mac
 def test_the_keepers_clock_is_the_one_that_counts_sleep(running):
     now = time.clock_gettime(time.CLOCK_MONOTONIC)

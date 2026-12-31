@@ -325,10 +325,9 @@ class Keeper:
             vm.name, self.timing.network_limit, vm.process
         )
         if isinstance(request, TestCopyRequest):
+            deadline = self.clock() + (request.limit or self.timing.job_limit)
             channel.answer(Answer(Word.READY, warning))
-            return self._probe_until_the_client_leaves(
-                vm, channel, request.limit or self.timing.job_limit
-            )
+            return self._probe_until_the_client_leaves(vm, channel, deadline)
         self._require_a_start_check_that_refuses(vm.name)
         self._in_guest(vm.name, "choose", request.chosen())
         channel.answer(Answer(Word.READY, warning))
@@ -338,6 +337,7 @@ class Keeper:
             )
         except ChannelError:
             return Answer(Word.ENDED, Reason.NO_CONFIGURATION)
+        deadline = self.clock() + self.timing.job_limit
         runner = self._tart.begin_in_guest(
             vm.name,
             [GUEST_PYTHON, "-I", _GUEST_JOB, "run"],
@@ -345,7 +345,7 @@ class Keeper:
         )
         channel.answer(Answer(Word.STARTED))
         try:
-            return self._watch_the_job(runner, vm, channel)
+            return self._watch_the_job(runner, vm, channel, deadline)
         finally:
             runner.kill()
             runner.wait()
@@ -371,9 +371,12 @@ class Keeper:
         return None
 
     def _watch_the_job(
-        self, runner: subprocess.Popen[bytes], vm: RunningVm, channel: Channel
+        self,
+        runner: subprocess.Popen[bytes],
+        vm: RunningVm,
+        channel: Channel,
+        deadline: float,
     ) -> Answer:
-        deadline = self.clock() + self.timing.job_limit
         while True:
             if reason := self._reason_to_end(vm):
                 return Answer(Word.ENDED, reason)
@@ -388,9 +391,8 @@ class Keeper:
             time.sleep(min(1, self.timing.look_every))
 
     def _probe_until_the_client_leaves(
-        self, vm: RunningVm, channel: Channel, limit: float
+        self, vm: RunningVm, channel: Channel, deadline: float
     ) -> Answer:
-        deadline = self.clock() + limit
         while True:
             if self.clock() > deadline:
                 return Answer(Word.ENDED, Reason.TOO_LONG)
