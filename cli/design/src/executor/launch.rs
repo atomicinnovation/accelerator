@@ -144,8 +144,9 @@ impl<'ports> Launcher<'ports> {
                 LauncherError::DaemonStartTimeout { bootstrap_log }
             }
         };
+        let failure = self.classify_start_failure(failure);
         self.lock.release();
-        Err(self.classify_start_failure(failure))
+        Err(failure)
     }
 
     /// A daemon that never became ready is either a host the loader diagnosed —
@@ -324,7 +325,7 @@ mod tests {
     struct RecordingLock {
         outcome: LockOutcome,
         acquired: Cell<usize>,
-        released: Cell<usize>,
+        released: Rc<Cell<usize>>,
     }
 
     impl RecordingLock {
@@ -332,14 +333,14 @@ mod tests {
             Self {
                 outcome: LockOutcome::Acquired,
                 acquired: Cell::new(0),
-                released: Cell::new(0),
+                released: Rc::new(Cell::new(0)),
             }
         }
         fn held() -> Self {
             Self {
                 outcome: LockOutcome::HeldByAnother,
                 acquired: Cell::new(0),
-                released: Cell::new(0),
+                released: Rc::new(Cell::new(0)),
             }
         }
     }
@@ -377,10 +378,13 @@ mod tests {
     /// the classification runs over injected fixtures rather than a real log.
     struct FakeDiagnostics {
         lines: Vec<String>,
+        lock_releases: Rc<Cell<usize>>,
+        read_after_release: Cell<bool>,
     }
 
     impl BootstrapDiagnostics for FakeDiagnostics {
         fn read_log(&self) -> Vec<String> {
+            self.read_after_release.set(self.lock_releases.get() > 0);
             self.lines.clone()
         }
     }
@@ -430,6 +434,7 @@ mod tests {
             observed: ObservedDaemon,
             lock: RecordingLock,
         ) -> Self {
+            let lock_releases = Rc::clone(&lock.released);
             Self {
                 clock: TickingClock { now: Cell::new(0) },
                 probe: FixedProbe(observed),
@@ -443,7 +448,11 @@ mod tests {
                     signalled: RefCell::new(Vec::new()),
                     child_ended: false,
                 },
-                diagnostics: FakeDiagnostics { lines: Vec::new() },
+                diagnostics: FakeDiagnostics {
+                    lines: Vec::new(),
+                    lock_releases,
+                    read_after_release: Cell::new(false),
+                },
             }
         }
 
@@ -802,6 +811,24 @@ mod tests {
             }
         );
         Ok(())
+    }
+
+    /// The next launcher empties the log as soon as it holds the lock.
+    #[test]
+    fn a_failed_start_is_classified_before_the_lock_is_released() {
+        let never_ready = Harness::new(
+            vec![RecordedState::None],
+            ObservedDaemon::Absent,
+            RecordingLock::free(),
+        );
+        for harness in [Harness::whose_daemon_ends_as_it_starts(), never_ready]
+        {
+            let (outcome, _) = run(&harness);
+
+            assert!(matches!(outcome, Err(LaunchFailure::Envelope(_))));
+            assert!(!harness.diagnostics.read_after_release.get());
+            assert_eq!(harness.lock.released.get(), 1);
+        }
     }
 
     #[test]
