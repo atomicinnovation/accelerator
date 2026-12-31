@@ -344,6 +344,33 @@ def test_a_running_vm_is_stopped_when_the_network_changes(
     assert stand_in.vms == ["image-1"]
 
 
+@pytest.mark.parametrize("program", ["run", "exec"])
+def test_the_cause_is_named_although_the_vm_ended_at_the_same_moment(
+    running, mac, monkeypatch, program
+):
+    look, begin = subprocess.Popen.poll, Tart.begin_in_guest
+    changes = iter([VPN_ROUTE])
+
+    def look_while_the_vm_is_stopped(process):
+        if process.args[1] == program and (change := next(changes, None)):
+            mac.routes += change
+            process.wait(20)
+        return look(process)
+
+    def begin_and_watch(*given):
+        runner = begin(*given)
+        monkeypatch.setattr(
+            subprocess.Popen, "poll", look_while_the_vm_is_stopped
+        )
+        return runner
+
+    monkeypatch.setattr(Tart, "begin_in_guest", begin_and_watch)
+    channel = _start(running)
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.VPN_IS_UP)
+    running.finish()
+
+
 def test_one_failed_read_of_the_public_address_is_forgiven(
     running, mac, stand_in
 ):

@@ -360,11 +360,13 @@ class Keeper:
             raise RefusedError(Reason.START_CHECK_IS_OPEN)
 
     def _reason_to_end(self, vm: RunningVm) -> Reason | None:
+        # Whoever stops a VM names the cause first, so the end is read first.
+        has_ended = vm.process.poll() is not None
         if vm.watch.reason:
             return vm.watch.reason
         if self._stopping.is_set():
             return Reason.KEEPER_STOPPED
-        if vm.process.poll() is not None:
+        if has_ended:
             return Reason.VM_FAILED
         if self._host.free_bytes(DISK) < _LEAST_FREE_WHILE_A_VM_RUNS:
             return Reason.DISK_RAN_LOW
@@ -378,11 +380,11 @@ class Keeper:
         deadline: float,
     ) -> Answer:
         while True:
+            result = runner.poll()
             if reason := self._reason_to_end(vm):
                 return Answer(Word.ENDED, reason)
-            if runner.poll() is not None:
-                failed = runner.returncode != 0
-                reason = Reason.VM_FAILED if failed else Reason.NONE
+            if result is not None:
+                reason = Reason.VM_FAILED if result else Reason.NONE
                 return Answer(Word.ENDED, reason)
             if channel.is_closed():
                 return Answer(Word.ENDED, Reason.CLIENT_LEFT)
