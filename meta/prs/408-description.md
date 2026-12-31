@@ -14,7 +14,7 @@ pr_number: 408
 tags: ["security", "node", "design-tools"]
 revision: "fc7bf3fb34b3313c4700ac4b6c6a80ef68eb0740"
 repository: "accelerator"
-last_updated: "2026-12-31T17:51:46+00:00"
+last_updated: "2026-12-31T18:11:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -39,12 +39,17 @@ The design skills drive a browser through a Node that we ship. This pull request
 |--------|--------|-----|
 | macOS 13.5 or later; Linux with glibc 2.28 and `libatomic` | Works | Works |
 | Linux without `libatomic` | Works | A `hybrid` crawl prints a notice that names `libatomic`, and reads only the source code. A `runtime` crawl stops with the reason. On Debian and Ubuntu, `apt-get install libatomic1` helps, then Claude Code in a new terminal |
-| macOS before 13.5 | The browser needs 13.0 | Node is built for 13.5. If it cannot start: "The daemon ended as it started", with the log's name. Nobody has tried this on a real 13.0 to 13.4 |
+| macOS before 13.5 | The browser needs 13.0 | Node is built for 13.5. If it cannot start, a `hybrid` crawl prints the general notice, then the executor's message, `The daemon ended as it started. Check <log> for details.`, and reads only the source code. A `runtime` crawl stops with that message. The message does not name macOS. Nobody has tried this on a real 13.0 to 13.4 |
+
+A browser daemon that still runs during the update keeps the old Node until it has been idle for 10 minutes. A crawl stops its daemon at its end, so there is seldom one.
+
+The public documentation site changes only with a stable release. Until then, users of a prerelease find the new limits only in the repository's changelog.
 
 ## Changes
 
 - **The pins** (`pins.toml`, and the example manifest that must agree): the Node version, its date and the four driver digests. The browser archives do not change.
-- **The executor** (`cli/design`, `cli/design-adapters`) notices that the driver has ended, and reads its log at once. Before, a driver without a library gave an internal error in 58 of 60 runs. An end for an unknown reason gives the new error `daemon-ended-at-start`.
+- **The executor** (`cli/design`, `cli/design-adapters`) notices that the driver has ended, and reads its log at once. Before, a driver without a library gave an internal error in 58 of 60 runs. An end for an unknown reason gives the new error `daemon-ended-at-start`. The bundled Node's client no longer receives the user's `NODE_OPTIONS`, because an option for another Node can stop it.
+- **The skill** (`inventory-design`, step 5) now repeats the executor's own message for every failure that has no notice of its own.
 - **The notice** for a missing library names `libatomic` as an example.
 - **Documentation**: four pages and the changelog state the limits. "Design Convergence" no longer asks for a Node of the user's own. `RELEASING.md` says to assemble from empty folders, because a leftover older Node would be taken without a warning.
 
@@ -81,12 +86,13 @@ The driver archives were assembled twice, from empty folders and new downloads. 
 | Linux arm64 | `8e9643e5c2c385536f8fbe8714b9cf5ed76361eef2b6f3b7208356f2b5e20ebc` |
 | Linux x64 | `1a368e5bf9892fc26a4805df6109c9b01832e4d0c30db40aef7d3550f05b12b4` |
 
-**All of these assemblies ran on one Mac.** CI builds the Linux x64 archive again on this pull request, and the macOS arm64 one on `main`. For macOS x64 and Linux arm64, an assembly on another machine before the merge would be the first independent one.
+**These assemblies ran on one Mac**, and so did the reviewer's, which gives the same eight digests. CI is a second machine for Linux x64: it built the same driver on this pull request. For the other three platforms, the build on `main` is the first on another machine. A wrong pin stops the release there and ships nothing.
 
 ## Context
 
 - Work item: `meta/work/PP-1132-update-the-vendored-node-to-26-15-1.md`
-- Plan, phases 2 and 3, and Decision Log D11 to D17: `meta/plans/2026-12-30-PP-1132-update-the-vendored-node-to-26-15-1.md`
+- Plan, phases 2 and 3, and Decision Log D11 to D20: `meta/plans/2026-12-30-PP-1132-update-the-vendored-node-to-26-15-1.md`
+- Review: `meta/reviews/prs/408-review-1.md`
 - Validation: `meta/validations/2026-12-30-PP-1132-update-the-vendored-node-to-26-15-1-validation.md`
 
 ## Testing
@@ -98,18 +104,18 @@ Proved by the author's agent, on a Mac with an arm64 processor:
 - [x] In a Debian image that has `libatomic`, the same command exits 0 with `"node":"v26.15.1"`.
 - [x] A simulated macOS loader error gives `daemon-ended-at-start` within the start limit.
 - [x] Node's licence in each driver equals the one in Node's archive.
-- [x] `mise run fix` and `mise run check` exit 0 on this version. The bare `mise run` exited 0 before the last rebase. That rebase changed only texts and the sync record, and two comments were wrapped after it.
+- [x] With the review's findings corrected, `mise run fix`, `mise run check` and the bare `mise run` exit 0.
 
-To be proved by this pull request's CI:
+Proved by this pull request's CI:
 
-- [ ] The lane builds the Linux x64 driver, which equals its pin, and passes with none skipped.
+- [x] On Linux x64 the lane got `digest-mismatch`, built both archives, both equal to their pins, and passed 39 of 39 tests, none skipped ([run 53011992321](https://github.com/atomicinnovation/accelerator/actions/runs/53011992321), before the review's corrections).
 
 To be proved only on `main` and by the first prerelease:
 
 - [ ] The lane on macOS arm64.
 - [ ] `smoke-runtime` on all four platforms. This is the first start of Node 26 on macOS x64.
 - [ ] "Prepare prerelease" accepts all eight archives, and the release's manifest names the four new digests.
-- [ ] With that prerelease installed and an empty cache, `accelerator cache ensure driver browser` exits 0, `accelerator design executor ping` gives `v26.15.1`, and a `navigate` to a local page works.
+- [ ] With that prerelease installed and an empty cache, `accelerator cache ensure driver browser` exits 0. In a repository where no daemon runs, `accelerator design executor ping` gives `v26.15.1`, and a `navigate` to a local page works.
 
 To be done by a person on the day of the merge:
 
@@ -118,5 +124,5 @@ To be done by a person on the day of the merge:
 ## Notes for Reviewers
 
 - **Where to look first:** `launch` and `await_start` in `cli/design/src/executor/launch.rs`, and `has_ended` and `hand_over` in `cli/design-adapters/src/process.rs`. A child that has ended is never signalled, because its number may belong to another process by then.
-- **How to go back:** revert the two commits "Ship Node 26.15.1 with the design crawl's driver" and "State what the design crawl's runtime needs from the system". The rest can stay; the notice then still names `libatomic` as an example. The 25 flaws are back then. If a prerelease fails because of the new driver, revert at once: until then, every later prerelease and stable release is blocked. Do not delete a bad release before the revert has merged. The plan's "If the prerelease fails" has the details.
+- **How to go back:** revert the two commits "Ship Node 26.15.1 with the design crawl's driver" and "State what the design crawl's runtime needs from the system". The rest can stay; the notice then still names `libatomic` as an example. The 25 flaws are back then. If a prerelease fails because of the new driver, revert at once: until then, every later prerelease and stable release is blocked. Do not delete a bad release before the revert has merged. After a stable release, keep the published changelog section and add a new entry. The plan's "If the prerelease fails" has the details.
 - **A red macOS lane on `main` need not come from this change.** On 31 December it failed there once with the old Node, because Chromium took longer than 32 seconds to start (run 53002326841).
