@@ -572,8 +572,8 @@ which a stage left `ready` without a question is not paused.
 
 #### Automated Verification
 
-- [ ] The three suites pass, and the report's suite alone
-- [ ] `mise run check` passes
+- [x] The three suites pass, 667 tests, and the report's suite alone, 70
+- [x] `mise run check` passes: it exits with 0
 
 #### Manual Verification
 
