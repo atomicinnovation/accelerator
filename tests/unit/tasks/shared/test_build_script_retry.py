@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from invoke import Exit, Result, UnexpectedExit
 
-from tasks.shared import build_script_retry
+from tasks.shared import workflow_annotations
 from tasks.shared.build_script_evidence import (
     BuildScriptEvidence,
     FileEvidence,
@@ -236,7 +236,7 @@ def test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry(
     def refuse(*_):
         raise PermissionError("annotations file is read-only")
 
-    monkeypatch.setattr(build_script_retry, "annotate", refuse)
+    monkeypatch.setattr(workflow_annotations, "annotate", refuse)
     context = RecordingContext.replaying(UNEXECUTABLE, SUCCEEDED)
 
     result = retrying(context, examination)

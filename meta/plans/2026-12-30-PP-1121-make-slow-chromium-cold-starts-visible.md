@@ -815,3 +815,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
   `return !this.#closure && !this.#options.signal?.aborted;`
 - **Pinned by**: `lib/supervised-daemon-browser-processes.test.js::when the test is aborted, because nobody sees that failure`
+
+### D12: Report an annotation that cannot be written, in one shared place
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let the error end the task, as `annotate` does
+  - a second copy of the `try` in the dev build's retry
+- **Why**: a warning that fails nothing must not fail the lane when the
+  runner's disk refuses it.
+- **Cost**: a lost annotation shows only in the step's log.
+- **Enforced at**: `tasks/shared/workflow_annotations.py` —
+  `def annotate_or_report(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_workflow_annotations.py::test_an_annotation_that_cannot_be_written_is_reported_on_stderr`
