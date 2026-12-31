@@ -11,10 +11,10 @@
 //! everything the daemon's own error module produces, which carries `protocol`
 //! and `retryable` too.
 //!
-//! The `category` does **not** determine the exit code. `another-launcher-running`
-//! and `daemon-start-timeout` are both `usage`/`bootstrap` yet exit 1, because
-//! both are outcomes the tool evaluated and rejected rather than malformed
-//! invocations — the exit-2-means-usage rule the other subcommands follow does
+//! The `category` does **not** determine the exit code.
+//! `another-launcher-running`, `daemon-start-timeout` and
+//! `daemon-ended-at-start` are `usage`/`bootstrap` yet exit 1, because all are
+//! outcomes the tool evaluated and rejected rather than malformed invocations — the exit-2-means-usage rule the other subcommands follow does
 //! not hold here, and the table below records that rather than leaving it
 //! inferred. A host that cannot run the vendored runtime is not an envelope at
 //! all: it is a downgrade the executor renders separately.
@@ -30,6 +30,8 @@ pub enum LauncherError {
     AnotherLauncherRunning,
     /// The daemon did not publish its record within the poll window.
     DaemonStartTimeout { bootstrap_log: String },
+    /// The daemon ended before it published its record.
+    DaemonEndedAtStart { bootstrap_log: String },
 }
 
 impl LauncherError {
@@ -40,6 +42,7 @@ impl LauncherError {
             Self::NoRepo => "no-repo",
             Self::AnotherLauncherRunning => "another-launcher-running",
             Self::DaemonStartTimeout { .. } => "daemon-start-timeout",
+            Self::DaemonEndedAtStart { .. } => "daemon-ended-at-start",
         }
     }
 
@@ -48,7 +51,8 @@ impl LauncherError {
     pub const fn category(&self) -> &'static str {
         match self {
             Self::NoRepo | Self::AnotherLauncherRunning => "usage",
-            Self::DaemonStartTimeout { .. } => "bootstrap",
+            Self::DaemonStartTimeout { .. }
+            | Self::DaemonEndedAtStart { .. } => "bootstrap",
         }
     }
 
@@ -56,7 +60,9 @@ impl LauncherError {
     #[must_use]
     pub const fn exit_code(&self) -> u8 {
         match self {
-            Self::AnotherLauncherRunning | Self::DaemonStartTimeout { .. } => 1,
+            Self::AnotherLauncherRunning
+            | Self::DaemonStartTimeout { .. }
+            | Self::DaemonEndedAtStart { .. } => 1,
             Self::NoRepo => 2,
         }
     }
@@ -75,6 +81,10 @@ impl LauncherError {
             }
             Self::DaemonStartTimeout { bootstrap_log } => format!(
                 "Daemon did not start within 30s. Check {bootstrap_log} for \
+                 details."
+            ),
+            Self::DaemonEndedAtStart { bootstrap_log } => format!(
+                "The daemon ended as it started. Check {bootstrap_log} for \
                  details."
             ),
         }
@@ -109,11 +119,14 @@ fn escape(raw: &str) -> String {
 mod tests {
     use super::LauncherError;
 
-    fn every_error() -> [LauncherError; 3] {
+    fn every_error() -> [LauncherError; 4] {
         [
             LauncherError::NoRepo,
             LauncherError::AnotherLauncherRunning,
             LauncherError::DaemonStartTimeout {
+                bootstrap_log: "/state/server.bootstrap.log".to_owned(),
+            },
+            LauncherError::DaemonEndedAtStart {
                 bootstrap_log: "/state/server.bootstrap.log".to_owned(),
             },
         ]
@@ -137,6 +150,13 @@ mod tests {
             .render(),
             r#"{"error":"daemon-start-timeout","message":"Daemon did not start within 30s. Check /state/server.bootstrap.log for details.","category":"bootstrap"}"#
         );
+        assert_eq!(
+            LauncherError::DaemonEndedAtStart {
+                bootstrap_log: "/state/server.bootstrap.log".to_owned()
+            }
+            .render(),
+            r#"{"error":"daemon-ended-at-start","message":"The daemon ended as it started. Check /state/server.bootstrap.log for details.","category":"bootstrap"}"#
+        );
     }
 
     /// No `protocol`, no `retryable` — unlike everything the daemon produces.
@@ -155,7 +175,7 @@ mod tests {
     }
 
     /// The table the module docs describe, asserted rather than inferred —
-    /// two envelopes exit 1, not 2.
+    /// three envelopes exit 1, not 2.
     #[test]
     fn the_category_does_not_determine_the_exit_code() {
         assert_eq!(LauncherError::NoRepo.category(), "usage");
@@ -163,11 +183,16 @@ mod tests {
         assert_eq!(LauncherError::AnotherLauncherRunning.category(), "usage");
         assert_eq!(LauncherError::AnotherLauncherRunning.exit_code(), 1);
 
+        let bootstrap_log = "/log".to_owned();
         let timeout = LauncherError::DaemonStartTimeout {
-            bootstrap_log: "/log".to_owned(),
+            bootstrap_log: bootstrap_log.clone(),
         };
         assert_eq!(timeout.category(), "bootstrap");
         assert_eq!(timeout.exit_code(), 1);
+
+        let ended = LauncherError::DaemonEndedAtStart { bootstrap_log };
+        assert_eq!(ended.category(), "bootstrap");
+        assert_eq!(ended.exit_code(), 1);
     }
 
     #[test]
@@ -185,7 +210,7 @@ mod tests {
             every_error().iter().map(LauncherError::code).collect();
         codes.sort_unstable();
         codes.dedup();
-        assert_eq!(codes.len(), 3);
+        assert_eq!(codes.len(), 4);
         assert!(codes.iter().all(|code| code
             .chars()
             .all(|c| c.is_ascii_lowercase() || c == '-')));

@@ -1162,3 +1162,36 @@ append-only; a changed decision is a new entry that supersedes the old.
   `let already_reaped = reaped == -1`
 - **Pinned by**:
   `cli/design-adapters/src/process.rs::a_child_has_ended_only_once_it_ends_and_from_then_on`
+
+### D13: Give an unexplained end a code of its own, and do not guess its cause
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reuse `daemon-start-timeout`, whose text says that 30 seconds passed
+  - recognise the macOS loader's lines and downgrade with a new reason
+- **Why**: only the two conditions that the Linux loader names have a remedy we
+  know. For anything else the log holds the cause, so the text names the log.
+- **Cost**: a user on macOS 13.0 to 13.4 finds the macOS version in the log and
+  the documentation, not in the message.
+- **Enforced at**: `cli/design/src/executor/launch.rs` —
+  `Start::Ended => LauncherError::DaemonEndedAtStart { bootstrap_log },`
+- **Pinned by**:
+  - `cli/design/src/executor/launch.rs::a_daemon_that_ended_for_an_unknown_reason_is_reported_with_its_log`
+  - `cli/design-cli/tests/executor_runtime.rs::a_driver_the_macos_loader_refuses_is_reported_within_the_start_limit`
+
+### D14: In each poll, look for the record, then the child's end, then the clock
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask first whether the child has ended
+- **Why**: a published record means a good start, as today, whatever happens to
+  the daemon next. An end is more exact than a timeout, so it comes before the
+  clock.
+- **Cost**: a daemon that publishes and then ends at once is handed to the
+  client, which reports a refused connection. This is so today too.
+- **Enforced at**: `cli/design/src/executor/launch.rs` —
+  `if self.control.has_ended(pid) {`
+- **Pinned by**:
+  - `cli/design/src/executor/launch.rs::a_daemon_that_published_its_record_is_ready_even_if_it_then_ended`
+  - `cli/design/src/executor/launch.rs::a_daemon_that_ended_is_classified_at_once_and_never_signalled`

@@ -47,7 +47,7 @@ pub struct Launcher<'ports> {
     /// Reads the failed daemon's bootstrap log so a spawn that never became
     /// ready can be classified into a host-condition downgrade.
     pub diagnostics: &'ports dyn BootstrapDiagnostics,
-    /// The path named by the timeout envelope, resolved through the path port
+    /// The path named by the start-failure envelopes, resolved through the path port
     /// rather than recomputed, so the envelope is byte-identical from any
     /// working directory.
     pub bootstrap_log: String,
@@ -70,6 +70,12 @@ impl From<kernel::Error> for LaunchFailure {
     fn from(error: kernel::Error) -> Self {
         Self::Failed(error)
     }
+}
+
+enum Start {
+    Ready,
+    Ended,
+    TimedOut,
 }
 
 impl<'ports> Launcher<'ports> {
@@ -125,22 +131,29 @@ impl<'ports> Launcher<'ports> {
                 return Err(LaunchFailure::Failed(error));
             }
         };
-        if let Err(timeout) = self.await_readiness() {
-            self.control.terminate(identity.pid);
-            self.lock.release();
-            return Err(self.classify_start_failure(timeout));
-        }
-
+        let bootstrap_log = self.bootstrap_log.clone();
+        let failure = match self.await_start(identity.pid) {
+            Start::Ready => {
+                self.lock.release();
+                return Self::hand_over(arguments, client);
+            }
+            // Not signalled: its pid may belong to another process by now.
+            Start::Ended => LauncherError::DaemonEndedAtStart { bootstrap_log },
+            Start::TimedOut => {
+                self.control.terminate(identity.pid);
+                LauncherError::DaemonStartTimeout { bootstrap_log }
+            }
+        };
         self.lock.release();
-        Self::hand_over(arguments, client)
+        Err(self.classify_start_failure(failure))
     }
 
     /// A daemon that never became ready is either a host the loader diagnosed —
     /// too-old glibc or a missing shared library, read from the bootstrap log —
-    /// or a generic timeout the caller already handles. Only the two the loader
-    /// names become downgrades; anything else keeps the timeout envelope, so an
+    /// or a failure the caller already handles. Only the two the loader names
+    /// become downgrades; anything else keeps `failure`'s envelope, so an
     /// unrecognised failure is not guessed into a host condition.
-    fn classify_start_failure(&self, timeout: LauncherError) -> LaunchFailure {
+    fn classify_start_failure(&self, failure: LauncherError) -> LaunchFailure {
         let lines = self.diagnostics.read_log();
         let borrowed: Vec<&str> = lines.iter().map(String::as_str).collect();
         match classify_bootstrap_log(&borrowed).reason {
@@ -148,7 +161,7 @@ impl<'ports> Launcher<'ports> {
             | DowngradeReason::RuntimeLibrariesMissing) => {
                 LaunchFailure::Downgrade(reason)
             }
-            _ => LaunchFailure::Envelope(timeout),
+            _ => LaunchFailure::Envelope(failure),
         }
     }
 
@@ -164,23 +177,25 @@ impl<'ports> Launcher<'ports> {
         reuse::evaluate(recorded, observed)
     }
 
-    /// Polls until the daemon's record appears or the deadline passes.
+    /// Polls until the daemon's record appears, the daemon ends or the deadline
+    /// passes.
     ///
     /// The deadline is arithmetic over an injected clock, so a timeout test
     /// costs no real time.
-    fn await_readiness(&self) -> Result<(), LauncherError> {
+    fn await_start(&self, pid: i32) -> Start {
         let deadline = self.clock.now_seconds() + START_TIMEOUT_SECONDS;
         loop {
             if matches!(
                 self.state.read(),
                 crate::executor::RecordedState::Daemon(_)
             ) {
-                return Ok(());
+                return Start::Ready;
+            }
+            if self.control.has_ended(pid) {
+                return Start::Ended;
             }
             if self.clock.now_seconds() >= deadline {
-                return Err(LauncherError::DaemonStartTimeout {
-                    bootstrap_log: self.bootstrap_log.clone(),
-                });
+                return Start::TimedOut;
             }
             self.clock.sleep_poll_interval();
         }
@@ -372,6 +387,7 @@ mod tests {
 
     struct RecordingControl {
         signalled: RefCell<Vec<i32>>,
+        child_ended: bool,
     }
 
     impl ProcessControl for RecordingControl {
@@ -380,7 +396,7 @@ mod tests {
         }
 
         fn has_ended(&self, _pid: i32) -> bool {
-            false
+            self.child_ended
         }
     }
 
@@ -425,6 +441,7 @@ mod tests {
                 },
                 control: RecordingControl {
                     signalled: RefCell::new(Vec::new()),
+                    child_ended: false,
                 },
                 diagnostics: FakeDiagnostics { lines: Vec::new() },
             }
@@ -456,6 +473,16 @@ mod tests {
         fn spawn_not_found(mut self) -> Self {
             self.spawner.not_found = true;
             self
+        }
+
+        fn whose_daemon_ends_as_it_starts() -> Self {
+            let mut harness = Self::new(
+                vec![RecordedState::None],
+                ObservedDaemon::Absent,
+                RecordingLock::free(),
+            );
+            harness.control.child_ended = true;
+            harness
         }
 
         fn with_bootstrap_lines(mut self, lines: &[&str]) -> Self {
@@ -735,6 +762,59 @@ mod tests {
             ));
         };
         Ok(())
+    }
+
+    #[test]
+    fn a_daemon_that_ended_is_classified_at_once_and_never_signalled(
+    ) -> Result<(), String> {
+        let harness = Harness::whose_daemon_ends_as_it_starts()
+            .with_bootstrap_lines(&[
+                "/cache/node: error while loading shared libraries: \
+                 libatomic.so.1: cannot open shared object file: No such file",
+            ]);
+
+        let (outcome, ran) = run(&harness);
+        let Err(LaunchFailure::Downgrade(reason)) = outcome else {
+            return Err(format!("expected a downgrade, got {outcome:?}"));
+        };
+        assert_eq!(reason, DowngradeReason::RuntimeLibrariesMissing);
+        assert_eq!(harness.clock.now_seconds(), 0, "it waited");
+        assert!(harness.control.signalled.borrow().is_empty());
+        assert_eq!(harness.lock.released.get(), 1);
+        assert!(!ran, "the client must not be reached");
+        Ok(())
+    }
+
+    #[test]
+    fn a_daemon_that_ended_for_an_unknown_reason_is_reported_with_its_log(
+    ) -> Result<(), String> {
+        let harness = Harness::whose_daemon_ends_as_it_starts()
+            .with_bootstrap_lines(&["dyld[1]: Symbol not found: _something"]);
+
+        let (outcome, _) = run(&harness);
+        let Err(LaunchFailure::Envelope(error)) = outcome else {
+            return Err(format!("expected an envelope, got {outcome:?}"));
+        };
+        assert_eq!(
+            error,
+            LauncherError::DaemonEndedAtStart {
+                bootstrap_log: "/state/server.bootstrap.log".to_owned()
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_daemon_that_published_its_record_is_ready_even_if_it_then_ended() {
+        let mut harness = Harness::new(
+            vec![RecordedState::None, RecordedState::None, live_record()],
+            matching(),
+            RecordingLock::free(),
+        );
+        harness.control.child_ended = true;
+
+        let (_, ran) = run(&harness);
+        assert!(ran, "the client must be reached");
     }
 
     /// A browser change is served by a daemon of its own: the previous

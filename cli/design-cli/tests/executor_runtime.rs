@@ -33,6 +33,9 @@ const WARM_HANDOVER: &str =
 /// it; under a fully loaded instrumented suite that takes seconds.
 const RELEASE_BOUND: Duration = Duration::from_secs(60);
 
+/// The start limit of 30 seconds, and some room for a busy machine.
+const START_BOUND: Duration = Duration::from_secs(35);
+
 const STUB_NODE: &str = r#"#!/bin/sh
 case "$2" in
   daemon)
@@ -79,6 +82,18 @@ impl Runtime {
         let node = runtime.driver_tree().join("node");
         fs::write(&node, STUB_NODE)?;
         fs::set_permissions(&node, fs::Permissions::from_mode(0o755))?;
+        Ok(runtime)
+    }
+
+    fn whose_driver_ends_at_once(
+        loader_error: &str,
+    ) -> Result<Self, TestError> {
+        let runtime = Self::new()?;
+        runtime.fake_launcher(&[])?;
+        fs::write(
+            runtime.driver_tree().join("node"),
+            format!("#!/bin/sh\necho '{loader_error}' >&2\nexit 127\n"),
+        )?;
         Ok(runtime)
     }
 
@@ -528,5 +543,42 @@ fn a_failed_second_ensure_is_classified_as_any_failed_ensure(
     assert_eq!(downgrade_line(&output), downgrade_line(&expected));
     assert!(first_failure.marker_reason()?.is_some());
     assert_eq!(runtime.marker_reason()?, first_failure.marker_reason()?);
+    Ok(())
+}
+
+#[test]
+fn a_driver_without_a_library_it_needs_downgrades_with_that_reason(
+) -> Result<(), TestError> {
+    runtime_or_skip!();
+    let runtime = Runtime::whose_driver_ends_at_once(
+        "node: error while loading shared libraries: libatomic.so.1: \
+         cannot open shared object file: No such file or directory",
+    )?;
+
+    let output = runtime.cold(&[])?;
+
+    assert_eq!(output.status.code(), Some(3), "{}", stderr_of(&output));
+    assert_eq!(
+        downgrade_line(&output).as_deref(),
+        Some(r#"{"error":"downgrade","reason":"runtime-libraries-missing"}"#)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_driver_the_macos_loader_refuses_is_reported_within_the_start_limit(
+) -> Result<(), TestError> {
+    runtime_or_skip!();
+    let runtime = Runtime::whose_driver_ends_at_once(
+        "dyld[1]: Symbol not found: _something (built for macOS 13.5)",
+    )?;
+    let started = Instant::now();
+
+    let output = runtime.cold(&[])?;
+
+    let stderr = stderr_of(&output);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("daemon-ended-at-start"), "{stderr}");
+    assert!(started.elapsed() < START_BOUND);
     Ok(())
 }
