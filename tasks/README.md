@@ -171,6 +171,19 @@ Running a test runner directly is a last resort, for diagnosis. For `cli/`,
 `cargo nextest run` directly still passes: with nothing handed over, each
 test builds its fixtures privately and logs nothing.
 
+### Parallel pytest lanes
+
+`test:unit:tasks` runs its tests across 2 pytest-xdist workers (`-n 2`, set in
+its command in `tasks/test/unit.py` and pinned by
+`tests/unit/tasks/test_pytest_lanes.py`), and `test:integration:dev` across
+`-n auto`. A test in either lane runs in a worker process beside others and in
+no fixed order, so it keeps its state under `tmp_path` or behind
+`monkeypatch`, binds no fixed port, and reads no other test's output. A wait
+that only guards against a hang is long, 60 s as a rule, since a busy runner
+can be slow to start a process. The unit lane's count is fixed, not `auto`, so
+a developer's many-core machine runs the same distribution as the 3- and 4-CPU
+runners.
+
 ### Task freshness
 
 A task that declares `sources` and `outputs` in `mise.toml` is skipped when

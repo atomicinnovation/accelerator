@@ -87,7 +87,7 @@ def build_system(context: Context, filter_: str | None = None) -> None:
     """Run the pytest unit tests for the invoke tasks."""
     run_pytest_lane(
         context,
-        "uv run --frozen pytest tests/unit/tasks -v"
+        "uv run --frozen pytest tests/unit/tasks -n 2 -v"
         " -o tmp_path_retention_policy=failed",
         mise_task="test:unit:tasks",
         filter_=filter_,
