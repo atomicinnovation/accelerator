@@ -2838,3 +2838,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more command to run at the end of a landing stage.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `return "approval not needed"`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_the_status_says_whether_the_user_must_be_asked`
+
+### D17: The script prints what the user is told, as finished lines
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list the points in prose, for each of the two writers of the
+  question
+- **Why**: every point is then tested, and both writers give the same. The lines
+  say for which commit the run can vouch, or that nobody knows it.
+- **Cost**: the wording of a question is in code.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `def question_about(`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_first_question_says_that_the_head_came_from_outside`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_says_when_nobody_knows_what_the_run_pushed`
+
+### D18: Text from outside is one short line in code style
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: print names and subjects as GitHub gives them
+- **Why**: whoever pushes chooses these texts, and an agent reads them.
+- **Cost**: a long subject is cut, and its back quotes become single quotes.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `def quoted(text: str) -> str:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_text_from_outside_is_one_short_quoted_line`

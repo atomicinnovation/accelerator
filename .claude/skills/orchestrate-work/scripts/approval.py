@@ -2,9 +2,14 @@
 """Record what a user's approval of an item's pull request covers.
 
 Usage:
+  approval.py question RUN_DIR KEY [--pushed COMMIT]
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
   approval.py status RUN_DIR KEY
+
+question prints what an approval question must give: the line that names its
+commit, and what the user must know about it. --pushed names the commit that
+the run pushed last. It writes nothing.
 
 give records the user's approval of COMMIT, whatever the head is by now. The
 last round of the item's questions file must name the same commit.
@@ -21,9 +26,13 @@ and the line printed says why; 2 the command was given wrongly.
 import argparse
 import re
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from approval_forge import GitHub
+from approval_question import question_about
+from approved_diff import Landing
 from item_status import (
     ANOTHER_HEAD,
     WATCH_STEP,
@@ -45,8 +54,8 @@ class NothingChangedError(Exception):
     pass
 
 
-def give(run_dir: Path, key: str, commit: str, at: str) -> str:
-    item = _item(run_dir, key)
+def give(landing: Landing, commit: str, at: str) -> str:
+    item = _item(landing)
     if commit != _commit_asked_about(item):
         raise NothingChangedError(
             f"the last question in {item['questions']} is not about {commit}"
@@ -56,7 +65,7 @@ def give(run_dir: Path, key: str, commit: str, at: str) -> str:
         item.pop("lapsed_approval", None)
         return item | {"approved": {"commit": commit, "seen": commit, "at": at}}
 
-    amend_item(run_dir, key, approved, at)
+    amend_item(landing.run_dir, landing.key, approved, at)
     return f"approved {commit}"
 
 
@@ -69,7 +78,7 @@ def _commit_asked_about(item: Item) -> str | None:
     return named[0] if len(named) == 1 else None
 
 
-def lapse(run_dir: Path, key: str, line: str, at: str) -> str:
+def lapse(landing: Landing, line: str, at: str) -> str:
     ending = ANOTHER_HEAD.format(r"(\w+)", r"(\w+)")
     named = re.fullmatch(rf"(?:PR #\d+ )?{ending}", line)
     if not named or not all(is_commit_id(commit) for commit in named.groups()):
@@ -86,7 +95,7 @@ def lapse(run_dir: Path, key: str, line: str, at: str) -> str:
             item["status"] = "ready"
         return item
 
-    before, after = amend_item(run_dir, key, lapsed, at)
+    before, after = amend_item(landing.run_dir, landing.key, lapsed, at)
     if approval_of(after):
         return f"approved {after['approved']['commit']}"
     if approval_of(before):
@@ -99,19 +108,20 @@ def _without_approval(item: Item, **lapse: object) -> Item:
     return item | {"lapsed_approval": approval | lapse}
 
 
-def status(run_dir: Path, key: str) -> str:
-    item = _item(run_dir, key)
-    if not requires_approval(key, item, read(run_dir, "settings")):
+def status(landing: Landing) -> str:
+    item = _item(landing)
+    settings = read(landing.run_dir, "settings")
+    if not requires_approval(landing.key, item, settings):
         return "approval not needed"
     approval = approval_of(item)
     return f"approved {approval['commit']}" if approval else "approval needed"
 
 
-def _item(run_dir: Path, key: str) -> Item:
-    items = read(run_dir, "items")
-    if key not in items:
-        raise UnknownItemError(f"no item has the key {key}")
-    return items[key]
+def _item(landing: Landing) -> Item:
+    items = read(landing.run_dir, "items")
+    if landing.key not in items:
+        raise UnknownItemError(f"no item has the key {landing.key}")
+    return items[landing.key]
 
 
 def _commit_id(text: str) -> str:
@@ -123,7 +133,7 @@ def _commit_id(text: str) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Approvals of a run.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("give", "lapse", "status"):
+    for name in ("question", "give", "lapse", "status"):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("key")
@@ -134,20 +144,25 @@ def _parser() -> argparse.ArgumentParser:
             "--as", dest="writer", choices=[COORDINATOR], required=True
         )
         commands.choices[name].add_argument("--at")
+    commands.choices["question"].add_argument("--pushed", type=_commit_id)
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    forge: GitHub | None = None,
+    wait: Callable[[float], None] = time.sleep,
+) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    landing = Landing(args.run_dir, args.key, forge or GitHub(), wait)
     commands = {
-        "give": lambda: give(
-            args.run_dir, args.key, args.commit, args.at or utc_now()
+        "question": lambda: "\n".join(
+            question_about(landing, _item(landing), args.pushed)
         ),
-        "lapse": lambda: lapse(
-            args.run_dir, args.key, args.line, args.at or utc_now()
-        ),
-        "status": lambda: status(args.run_dir, args.key),
+        "give": lambda: give(landing, args.commit, args.at or utc_now()),
+        "lapse": lambda: lapse(landing, args.line, args.at or utc_now()),
+        "status": lambda: status(landing),
     }
     try:
         print(commands[args.command]())
