@@ -14,7 +14,7 @@ pr_number: 407
 tags: ["skills", "orchestration", "land-pr", "approval"]
 revision: "38ac0cd3537b6c35a05d3fd2a3e53958afbf021a"
 repository: "accelerator"
-last_updated: "2026-12-31T16:56:39+00:00"
+last_updated: "2026-12-31T17:30:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -103,7 +103,7 @@ plugin changes.
   flag, approvals that a step could write by hand, a withdrawal that a left-over
   lock could stop, and a question that said nothing after a repair.
 - **The work item changed with the review**: a withdrawn approval is now kept for
-  the next question. Its Linear copy does not have this yet.
+  the next question.
 - **The validation found two faults in the question**, both fixed here. It
   failed when the program `accelerator` could not be started. After a lapse, it did not
   say when the run's own last commit is not known.
