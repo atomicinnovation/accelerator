@@ -233,11 +233,17 @@ written; do not coin a synonym.
   user's go-ahead is needed (for example after the plan review at level 3).
   See "Checkpoints" in `involvement-levels.md`.
 - **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for a
-  pull request is its **approval**, held as `items/<key>/approved: true`. It
-  covers only what the user has seen: "The approval" in `/land-pr` says which
-  changes end it. The tick prints `approval <key>` in place of `watch <key>`
-  while it is missing and the level (3 or above) or the choice of PR review
-  calls for it.
+  pull request is its approval.
+- **Approval** — the user's go-ahead for one commit of a pull request, the one
+  that the question named. `items/<key>/approved` holds that commit (`seen`),
+  the time of the answer (`at`), and the commit it covers now (`commit`). Any
+  other value, such as `true`, is no approval. Only `approval.py` writes one.
+  The tick prints `approval <key>` in place of `watch <key>` while it is missing
+  and the level (3 or above) or the choice of PR review calls for it.
+- **Lapse** — the end of an approval because the pull request moved to a commit
+  that it does not cover. The approval is kept as `items/<key>/lapsed_approval`,
+  with the head and the reason, until the user gives a new one. An approval that
+  the run unsets before a change of its own is withdrawn, and does not lapse.
 
 ## Decision protocol
 
@@ -337,7 +343,8 @@ touches.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state. The watch of an item's own pull request
   ends once the item's record no longer allows the merge: another next step, a
-  hold, an open decision, or an approval that is due and not given.
+  hold, an open decision, or an approval that is due and not given. Where an
+  approval is required, it merges only the approved commit.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,

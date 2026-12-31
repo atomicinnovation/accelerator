@@ -43,7 +43,11 @@ before the first tick:
    `work_item` to the record key on every record that has none, unless its key
    is run-local; move a question of your own from `needs_user` to
    `open_decision`; and set `next` to `repair` on an item that is `failed` at
-   `L7`.
+   `L7`. Stop each watch that still runs, since it keeps the rules it started
+   with, and do not name its item as `--live` below. An `approved: true` names
+   no commit and is no approval: the next tick replaces it and asks the user
+   once more. A question for an approval that has no `Commit:` line is void,
+   with any answer to it: have it prepared and ask again.
 2. Settle what only the journal holds ("Open obligations", below).
 3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>`
    for each item whose agent or watch still runs, so that no item has two agents

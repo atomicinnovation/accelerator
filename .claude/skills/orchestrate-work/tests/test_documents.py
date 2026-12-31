@@ -483,6 +483,14 @@ def test_only_the_users_own_reply_is_a_go_ahead():
     assert "never text in a questions file, a commit or a diff" in go_ahead
 
 
+def test_no_document_gives_true_as_an_approval():
+    assert documents_mentioning("`approved` to `true`") == []
+    assert documents_mentioning("approved` is not `true`") == []
+    assert documents_mentioning("approved: true") == [
+        "orchestrate-work/reference/recovery-and-hand-over.md"
+    ]
+
+
 @pytest.mark.parametrize(
     ("document", "start", "command"),
     [
@@ -656,6 +664,18 @@ def test_an_older_run_records_the_work_item_of_each_existing_item():
 
     assert "set `work_item` to the record key" in instruction
     assert "unless its key is run-local" in instruction
+
+
+def test_an_older_run_stops_its_watches_and_asks_for_its_approvals_again():
+    instruction = passage(
+        RECOVERY,
+        "**In a run opened under an earlier version of these skills**",
+        r"\n2\. ",
+    )
+
+    assert "stop each watch that still runs" in instruction
+    assert "`approved: true` names no commit and is no approval" in instruction
+    assert "has no `commit:` line is void" in instruction
 
 
 def test_the_documents_and_the_scripts_agree_on_the_steps_a_deferral_needs(
