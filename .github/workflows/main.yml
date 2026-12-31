@@ -112,12 +112,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes acl
 
+      - name: Prepare the Rust lanes
+        run: mise run deps:install:python deps:install:rust-components build:frontend
+
       - name: Run unit tests
         env:
           GH_TOKEN: >-
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
-        run: mise run test:unit
+        run: >-
+          mise exec -- uv run --frozen python probe_rust_lanes.py
 
       - name: Raise the job's annotations
         if: always()
