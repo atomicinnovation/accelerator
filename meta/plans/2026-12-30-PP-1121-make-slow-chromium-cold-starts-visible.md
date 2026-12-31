@@ -280,14 +280,17 @@ pages print to their console.
 
 #### Automated Verification
 
-- [ ] Before step 4, the changed unit tests and the new runtime test fail for
-      want of the log
-- [ ] `mise run test:unit:design-automation` passes
-- [ ] `mise run test:integration:design-automation` passes, and its output
-      holds no `pw:browser` line
-- [ ] `mise run test:unit:tasks --filter design_automation` passes
-- [ ] `mise run check` exits 0
-- [ ] `jj diff --stat` for the phase lists no `run.js` and no non-test module
+- [x] Before step 4, the changed unit tests and the new runtime test fail for
+      want of the log. Seen: four unit cases, and the runtime case with
+      `ColdStartOutlastedItsBound`, "began launching Chromium 31453ms ago" and
+      no stderr, as on `main` on 2026-12-31. The assertion that a passing test
+      stays silent is a guard, so it passed before and after.
+- [x] `mise run test:unit:design-automation` passes: 269 cases
+- [x] `mise run test:integration:design-automation` passes, and its output
+      holds no `pw:browser` line: 40 cases, no such line
+- [x] `mise run test:unit:tasks --filter design_automation` passes
+- [x] `mise run check` exits 0
+- [x] `jj diff --stat` for the phase lists no `run.js` and no non-test module
       directly in `lib/`
 
 ---
