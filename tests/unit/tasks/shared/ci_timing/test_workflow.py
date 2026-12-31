@@ -8,7 +8,6 @@ with no matrix values, because the jobs were skipped.
 """
 
 import pytest
-import yaml
 
 from tasks.shared.ci_timing.errors import UnmappedJobError
 from tasks.shared.ci_timing.job_log import POST_STEP_OPENING
@@ -25,6 +24,7 @@ from tasks.shared.ci_timing.workflow import (
     Workflow,
     job_instances,
 )
+from tasks.shared.yaml_documents import load_yaml
 
 WORKFLOW = """\
 name: Main
@@ -137,7 +137,7 @@ def test_an_api_job_name_maps_to_its_workflow_job(workflow, api_name, key):
 
 
 def _instances_of(key: str) -> tuple[JobInstance, ...]:
-    return job_instances(key, yaml.safe_load(WORKFLOW)["jobs"][key])
+    return job_instances(key, load_yaml(WORKFLOW)["jobs"][key])
 
 
 @pytest.mark.parametrize(

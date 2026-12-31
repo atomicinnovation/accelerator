@@ -11,7 +11,6 @@ lines.
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tasks.shared.build_measurement.timeline import StampedLine
 from tasks.shared.ci_timing.lanes import (
@@ -29,6 +28,7 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.ci_timing.runner_reports import libtest_blocks
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.mise_task_graph import task_graph, tasks_reached_by
 from tests.unit.tasks.shared.ci_timing.doubles import runner_output
 
@@ -50,7 +50,7 @@ def _lane(task: str, texts: list[str]) -> LaneRecord:
 
 def _test_leaves_reached_by(workflow: Path) -> set[str]:
     graph = task_graph()
-    jobs = yaml.safe_load(workflow.read_text())["jobs"].values()
+    jobs = load_yaml(workflow.read_text())["jobs"].values()
     reached = set().union(*(tasks_reached_by(job) for job in jobs))
     return {
         task

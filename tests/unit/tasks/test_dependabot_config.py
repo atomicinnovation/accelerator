@@ -1,16 +1,16 @@
 import pytest
-import yaml
 
 from tasks.shared.paths import REPO_ROOT
 from tasks.shared.python_requirements import (
     PackageVersion,
     UnsupportedPackageVersionError,
 )
+from tasks.shared.yaml_documents import load_yaml
 
 
 @pytest.fixture(scope="module")
 def configuration():
-    return yaml.safe_load((REPO_ROOT / ".github/dependabot.yml").read_text())
+    return load_yaml((REPO_ROOT / ".github/dependabot.yml").read_text())
 
 
 @pytest.fixture(scope="module")

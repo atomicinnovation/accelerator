@@ -29,13 +29,13 @@ import tomllib
 from pathlib import Path
 
 import pytest
-import yaml
 
 import tasks
 from tasks import measure
 from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.ci_timing.workflow import job_instances
+from tasks.shared.yaml_documents import load_yaml
 from tasks.test.runtime_trees import BUILT_ARCHIVES, LAUNCHER_CACHE
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.minisign_lock_rules import minisign_lock_findings
@@ -161,7 +161,7 @@ def _references_secret(step):
 
 @pytest.fixture
 def wf():
-    return yaml.safe_load(WORKFLOW.read_text())
+    return load_yaml(WORKFLOW.read_text())
 
 
 # --- Release signing secret scope + attestation coverage ---------------
@@ -680,7 +680,7 @@ _PINNED_ACTION = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 
 
 def _workflow_uses(path):
-    workflow = yaml.safe_load(path.read_text())
+    workflow = load_yaml(path.read_text())
     for job_name, step in _all_steps(workflow["jobs"]):
         if "uses" in step:
             yield job_name, step["uses"]
@@ -696,7 +696,7 @@ def _mise_floor():
     ids=lambda path: path.name,
 )
 def test_every_mise_action_installs_the_mise_floor(workflow_path):
-    workflow = yaml.safe_load(workflow_path.read_text())
+    workflow = load_yaml(workflow_path.read_text())
     versions = [
         (step.get("with") or {}).get("version")
         for _, step in _all_steps(workflow["jobs"])
@@ -1056,7 +1056,7 @@ def _ci_timing_offences(workflow, reached, body_of):
     ids=lambda path: path.name,
 )
 def test_no_workflow_reaches_a_ci_timing_task(workflow_path):
-    workflow = yaml.safe_load(workflow_path.read_text())
+    workflow = load_yaml(workflow_path.read_text())
 
     assert not _ci_timing_offences(workflow, tasks_reached_by, invoke_body)
 
@@ -1161,7 +1161,7 @@ def _workflow_running(*runs):
     ids=lambda path: path.name,
 )
 def test_no_workflow_runs_a_measure_task(workflow_path):
-    workflow = yaml.safe_load(workflow_path.read_text())
+    workflow = load_yaml(workflow_path.read_text())
 
     assert not _measure_task_offences(workflow, task_graph().closure)
 
