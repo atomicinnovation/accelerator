@@ -14,7 +14,7 @@ parent: "work-item:PP-1024"
 blocked_by: ["work-item:PP-1107", "work-item:PP-1114"]
 relates_to: ["work-item:PP-1080"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-30T07:03:43+00:00"
+last_updated: "2026-12-31T18:00:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -128,34 +128,34 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given the real playwright-core and a browser executable that starts but
+- [x] Given the real playwright-core and a browser executable that starts but
       never answers, when the wait on the daemon fails after Playwright has
       launched it, then the failure names `cold-start` and its daemon stderr
       holds the `<launching>` line and the `<launched> pid=<n>` line, each
       starting with an ISO 8601 UTC time.
-- [ ] Given a launch that has begun and never finishes, when it outlasts the
+- [x] Given a launch that has begun and never finishes, when it outlasts the
       cold-start bound, then the failure that says so carries the launch log's
       `<launching>` line in its daemon stderr. A fake Playwright that writes
       the line may stand in for the real one here, and the same holds for the
       warm-up.
-- [ ] Given a cold start that never finishes, with a browser process that waits
+- [x] Given a cold start that never finishes, with a browser process that waits
       and a helper process that has used more than 1 s of CPU time, when the
       wait on the daemon fails, then the failure lists both by process id,
       each with a state, and shows at least 1 s of CPU time for the helper and
       less than 1 s for the browser. The test passes on macOS and on Linux. A
       fake Playwright may start the processes; a test against the real one
       finds the `<launched>` process id among the daemon's processes.
-- [ ] Given a cold start that fails before a browser process exists, or whose
+- [x] Given a cold start that fails before a browser process exists, or whose
       processes cannot be read, when the failure is reported, then it says
       which of the two it was, and its kind and phase are those it has
       without the reading.
-- [ ] Given a cold start that fails, when its supervision has ended, then the
+- [x] Given a cold start that fails, when its supervision has ended, then the
       processes were read exactly once, with a limit of 500 ms. A reading that
       outlasts its limit is given up.
-- [ ] Given a cold start that finishes, a command that fails after its cold
+- [x] Given a cold start that finishes, a command that fails after its cold
       start, or a test body that ends while a cold start still runs, when the
       supervision has ended, then the processes were never read.
-- [ ] Given a daemon test that passes, when it ends, then no `pw:browser`
+- [x] Given a daemon test that passes, when it ends, then no `pw:browser`
       line appears in the lane's output.
 - [ ] The setting that turns the log on names `pw:browser` alone and is made
       only in the supervisor. `run.js` and the non-test modules in `lib/` are
