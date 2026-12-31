@@ -47,8 +47,8 @@ pub struct Launcher<'ports> {
     /// Reads the failed daemon's bootstrap log so a spawn that never became
     /// ready can be classified into a host-condition downgrade.
     pub diagnostics: &'ports dyn BootstrapDiagnostics,
-    /// The path named by the start-failure envelopes, resolved through the path port
-    /// rather than recomputed, so the envelope is byte-identical from any
+    /// The path named by the start-failure envelopes, resolved through the path
+    /// port rather than recomputed, so the envelope is byte-identical from any
     /// working directory.
     pub bootstrap_log: String,
 }

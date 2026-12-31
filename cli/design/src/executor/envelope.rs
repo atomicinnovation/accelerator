@@ -14,10 +14,11 @@
 //! The `category` does **not** determine the exit code.
 //! `another-launcher-running`, `daemon-start-timeout` and
 //! `daemon-ended-at-start` are `usage`/`bootstrap` yet exit 1, because all are
-//! outcomes the tool evaluated and rejected rather than malformed invocations — the exit-2-means-usage rule the other subcommands follow does
-//! not hold here, and the table below records that rather than leaving it
-//! inferred. A host that cannot run the vendored runtime is not an envelope at
-//! all: it is a downgrade the executor renders separately.
+//! outcomes the tool evaluated and rejected rather than malformed invocations —
+//! the exit-2-means-usage rule the other subcommands follow does not hold here,
+//! and the table below records that rather than leaving it inferred. A host that
+//! cannot run the vendored runtime is not an envelope at all: it is a downgrade
+//! the executor renders separately.
 
 use std::fmt;
 
