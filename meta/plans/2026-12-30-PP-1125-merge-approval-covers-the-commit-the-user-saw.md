@@ -2901,3 +2901,60 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_approval_is_recorded_by_its_script_before_its_item_continues`
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_go_ahead_that_was_not_recorded_is_void`
+
+### D22: A diff is compared by its files, without what a rebase alone changes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - compare the two diffs as text
+  - leave out the unchanged lines or the white space too
+- **Why**: a rebase changes line numbers, the heading text after them, object
+  IDs and the likeness that git calculates for a rename. Everything else is part
+  of what the user saw.
+- **Cost**: a base that changes a line beside the item's own change ends the
+  approval. A change that moves to another place with the same lines around it
+  does not.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/diff_fingerprint.py` — `def fingerprint_of(diff: bytes) -> Fingerprint:`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_what_a_rebase_alone_changes_is_no_difference`
+  - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_every_other_change_is_a_difference_in_its_file`
+  - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_the_likeness_of_a_rename_is_no_difference`
+
+### D23: A file that shows no content must prove that it has none to show
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's listing, which refuses only a file whose object
+  IDs do not look like those of an empty one
+- **Why**: that check takes a filled file for an empty one when its ID ends in
+  0. It also accepts a name alone, and a rename whose content changed but is not
+  shown. Two such versions could not be told apart. Now only a new or deleted
+  empty file, a mode change and a rename of unchanged content may have no hunk.
+- **Cost**: another way of GitHub to leave content out costs a question.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/diff_fingerprint.py` — `def _has_no_content_to_show(header: list[bytes]) -> bool:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_a_diff_that_cannot_be_compared_is_refused`
+
+### D24: A path that the diff holds twice cannot be compared
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: join the two parts
+- **Why**: git writes this when a file becomes a link. It is rare, and a
+  question is the safe answer.
+- **Cost**: such a pull request is asked about again after every rebase.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/diff_fingerprint.py` — `raise IncomparableError(f"the diff holds {path} twice")`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_a_diff_that_cannot_be_compared_is_refused`
+
+### D25: Only the content of the sync record is left out of a comparison
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the file out whatever happens to it
+- **Why**: the user reviews no line of that content. Its deletion, a rename or
+  another mode is a change that somebody made on purpose.
+- **Cost**: none.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/diff_fingerprint.py` — `or part["shape"] not in CONTENT_SHAPES`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_the_content_of_the_sync_record_can_be_left_out`
+  - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_any_other_change_of_the_sync_record_counts`
