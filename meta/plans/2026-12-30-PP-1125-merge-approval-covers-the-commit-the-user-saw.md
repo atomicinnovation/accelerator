@@ -699,11 +699,11 @@ description comes last, because its file is a commit.
 
 #### Automated Verification
 
-- [ ] The three suites pass, and the report's suite alone
-- [ ] `mise run check` passes
-- [ ] No text mode where the forge is read:
+- [x] The three suites pass, 834 tests, and the report's suite alone, 70
+- [x] `mise run check` passes: it exits with 0
+- [x] No text mode where the forge is read:
       `grep -n 'text=True' .claude/skills/orchestrate-work/scripts/approval_forge.py`
-      finds nothing
+      finds nothing: it exits with 1
 
 #### Manual Verification
 
