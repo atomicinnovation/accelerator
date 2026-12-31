@@ -12,6 +12,8 @@ import zipfile
 
 import pytest
 
+from tasks.github import published_files
+from tasks.shared.targets import ALIASES
 from tasks.shared.vendor.assemble import extract_zip
 
 
@@ -456,6 +458,30 @@ def test_assemble_tree_artifacts_produces_archives_and_attestations(tmp_path):
         archive = tmp_path / "dist" / f"accelerator-{name}-linux-x64.tar.gz"
         assert archive.exists()
         assert archive.with_name(archive.name + ".sealed").exists()
+
+
+@pytest.mark.parametrize("platform", ALIASES)
+def test_assembly_writes_only_files_that_a_release_publishes(
+    tmp_path, platform
+):
+    from tasks.shared.vendor.assemble import assemble_tree_artifacts
+
+    node_tar, pw_tar, chromium_zip = _miniature_inputs(tmp_path)
+    assemble_tree_artifacts(
+        playwright_tarball=pw_tar,
+        node_tarball=node_tar,
+        chromium_archive=chromium_zip,
+        platform=platform,
+        staging_dir=tmp_path / "staging",
+        dist_dir=tmp_path / "dist",
+        spec_builder=_mini_spec_builder(tmp_path),
+        run_smoke=False,
+        pins_path=_chromium_pins(tmp_path / "pins.toml"),
+    )
+
+    written = {entry.name for entry in (tmp_path / "dist").iterdir()}
+    assert written
+    assert written - {path.name for path in published_files()} == set()
 
 
 def test_assembly_refuses_a_chromium_revision_playwright_does_not_pin(

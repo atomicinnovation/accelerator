@@ -2,6 +2,7 @@ import json
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
 from tasks.ci_experiment.workflow import MISE_ACTION, Job, Step, Workflow
 from tasks.shared.baseline_inventory.workflow_jobs import workflow_jobs
 from tests.unit.tasks.mise_platforms import MisePlatform
@@ -27,6 +28,7 @@ PLATFORM_OF_RUNNER_LABEL: Mapping[str, MisePlatform] = {
     "ubuntu-24.04-arm": MisePlatform.LINUX_ARM64,
     "macos-latest": MisePlatform.MACOS_ARM64,
     "macos-15-intel": MisePlatform.MACOS_X64,
+    MAC_VM_LABEL_PREFIX: MisePlatform.MACOS_ARM64,
 }
 
 
@@ -60,7 +62,11 @@ def _runner_labels_by_job(workflow: Workflow) -> dict[str, list[str]]:
             {
                 label
                 for instance in job.instance_names
-                for label in job.labels_of(instance)
+                for label in (
+                    [MAC_VM_LABEL_PREFIX]
+                    if job.runs_in_a_mac_vm(instance)
+                    else job.labels_of(instance)
+                )
             }
         )
         for job in workflow_jobs(workflow.dump())

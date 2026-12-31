@@ -25,6 +25,7 @@ from tasks.shared.ci_timing.workflow import (
     Workflow,
     WorkflowJob,
 )
+from tasks.shared.mac_vm_label import asks_for_a_mac_vm
 
 _SUCCESS = "success"
 _TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
@@ -32,6 +33,7 @@ _TARGET_DID_NOT_RUN = NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN)
 _PATH_JOB_DID_NOT_SUCCEED = NotReported(
     reason=NotReportedReason.PATH_JOB_DID_NOT_SUCCEED
 )
+_RUNS_IN_A_MAC_VM = NotReported(reason=NotReportedReason.RUNS_IN_A_MAC_VM)
 
 
 def _seconds(start: datetime | None, end: datetime | None) -> float:
@@ -138,6 +140,13 @@ class JobGraph:
         return next(
             (graph_job.job for graph_job in self._jobs if matches(graph_job)),
             None,
+        )
+
+    @property
+    def ran_a_job_in_a_mac_vm(self) -> bool:
+        return any(
+            graph_job.job.ran and asks_for_a_mac_vm(graph_job.job.labels)
+            for graph_job in self._jobs
         )
 
     def gate(self) -> ApiJob | None:
@@ -285,9 +294,33 @@ def _main_path(
     )
 
 
+def _reporting_nothing(critical_path: RunCriticalPath) -> RunCriticalPath:
+    match critical_path:
+        case PullRequestCriticalPath():
+            return PullRequestCriticalPath(
+                path=_RUNS_IN_A_MAC_VM,
+                wall_to_ci_passed_seconds=_RUNS_IN_A_MAC_VM,
+            )
+        case MainCriticalPath():
+            return MainCriticalPath(
+                path=_RUNS_IN_A_MAC_VM,
+                wall_to_gate_seconds=_RUNS_IN_A_MAC_VM,
+                wall_to_prerelease_seconds=_RUNS_IN_A_MAC_VM,
+            )
+        case WorkflowCriticalPath():
+            return WorkflowCriticalPath(path=_RUNS_IN_A_MAC_VM)
+
+
 def critical_path_record(
     graph: JobGraph, attempt: RunAttempt
 ) -> RunCriticalPath:
+    critical_path = _critical_path(graph, attempt)
+    if graph.ran_a_job_in_a_mac_vm:
+        return _reporting_nothing(critical_path)
+    return critical_path
+
+
+def _critical_path(graph: JobGraph, attempt: RunAttempt) -> RunCriticalPath:
     walls = _Walls(attempt)
     event = api_value(RunEvent, "event", attempt.event)
     if event is RunEvent.PULL_REQUEST and (gate := graph.gate()) is not None:

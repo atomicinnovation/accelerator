@@ -18,6 +18,7 @@ from tasks.ci_experiment.generator import (
     PROBE_RUNNER_SPEED,
     CpuCountsNotReportedError,
     JobTokenNotWithdrawnError,
+    MacVmRefusedError,
     PublishingJobRefusedError,
     RunnerSpeedNotProbedError,
     TimeoutSetByTheJobError,
@@ -101,10 +102,12 @@ PUBLISHER_REACHED = {
     "deploy-docs": "release",
 }
 STRUCTURAL_REASON = {
+    "choose-mac": "outputs",
     "ci-passed": "needs",
     "assemble-runtime": "artifact",
     "smoke-runtime": "needs",
 }
+MAC_VM_JOBS = {"test-unit-mac-vm"}
 
 
 MAIN_DOCUMENT = Workflow.load(MAIN_TEXT).document
@@ -167,7 +170,10 @@ def test_the_supported_jobs_are_those_with_no_upstream_or_hand_off():
 
 def test_every_main_job_is_classified():
     classified = (
-        SUPPORTED_JOBS | set(PUBLISHER_REACHED) | set(STRUCTURAL_REASON)
+        SUPPORTED_JOBS
+        | set(PUBLISHER_REACHED)
+        | set(STRUCTURAL_REASON)
+        | MAC_VM_JOBS
     )
 
     assert set(_main().jobs) == classified
@@ -908,6 +914,61 @@ def test_an_os_the_job_does_not_run_on_is_refused_naming_its_oses():
     assert "check-cli" in str(refused.value)
     assert "macos-latest" in str(refused.value)
     assert "ubuntu-latest" in str(refused.value)
+
+
+MAC_VM_LABEL = "accelerator-mac-vm-51554964779-unit"
+
+
+@pytest.mark.parametrize("job_id", sorted(MAC_VM_JOBS))
+def test_mains_own_mac_vm_job_is_refused(job_id):
+    with pytest.raises(MacVmRefusedError, match=job_id):
+        _generated(job_id, oses=("ubuntu-latest",))
+
+
+def test_an_experiment_that_asks_for_a_mac_vm_is_refused():
+    with pytest.raises(MacVmRefusedError) as refused:
+        _generated("test-unit", oses=("ubuntu-latest", MAC_VM_LABEL))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert f"the runner {MAC_VM_LABEL}," in str(refused.value)
+    assert "a VM on the maintainer's Mac" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "runs_on",
+    [
+        "accelerator-mac-vm-${{ github.run_id }}-unit",
+        ["self-hosted", MAC_VM_LABEL],
+        {"group": "macs", "labels": [MAC_VM_LABEL]},
+        {"labels": MAC_VM_LABEL},
+    ],
+)
+def test_a_job_that_runs_in_a_mac_vm_is_refused_and_not_offered(runs_on):
+    arm = _main()
+    arm.document["jobs"]["check-cli"]["runs-on"] = runs_on
+
+    with pytest.raises(MacVmRefusedError, match="check-cli"):
+        _generated("check-cli", arm=arm, oses=("ubuntu-latest",))
+    assert "check-cli" not in supported_job_ids(arm)
+
+
+def test_a_job_that_hands_outputs_to_others_is_refused_and_not_offered():
+    arm = _main()
+    arm.document["jobs"]["check-cli"]["outputs"] = {"unit": "github"}
+
+    with pytest.raises(UnsupportedJobError, match="check-cli hands off output"):
+        _generated("check-cli", arm=arm)
+    assert "check-cli" not in supported_job_ids(arm)
+
+
+def test_a_job_whose_matrix_holds_a_mac_vm_is_refused_and_not_offered():
+    arm = _main()
+    matrix = arm.document["jobs"]["test-unit"]["strategy"]["matrix"]
+    matrix["os"] = [*matrix["os"], MAC_VM_LABEL]
+
+    with pytest.raises(MacVmRefusedError, match="test-unit"):
+        _generated("test-unit", arm=arm, oses=("ubuntu-latest",))
+    assert "test-unit" not in supported_job_ids(arm)
 
 
 def test_the_candidate_measures_its_own_definition_of_the_job():

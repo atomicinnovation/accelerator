@@ -271,10 +271,10 @@ def _tree_artifact_uploads(
     return uploads
 
 
-def _release_uploads(
+def published_files(
     tokens: Iterable[str] = DISPATCHED_SUBBINARIES,
     debug_dirs: Mapping[str, Path] = DEBUG_ARCHIVE_DIRS,
-    tree_tokens: Iterable[str] = (),
+    tree_tokens: Iterable[str] = TREE_ARTEFACTS,
 ) -> list[Path]:
     uploads: list[Path] = []
     for _triple, platform in TARGETS:
@@ -289,8 +289,7 @@ def _release_uploads(
     uploads.append(RELEASE_MANIFEST)
     uploads.append(RELEASE_MANIFEST_SIG)
     # Unsigned: the notice is not a trust anchor, so it carries no `.minisig`
-    # and no _release_reverifies() entry. SLSA provenance covers it via the
-    # dist/release/accelerator-* attest glob.
+    # and no _release_reverifies() entry.
     uploads.append(ATTRIBUTION_ARTEFACT_STAGED)
     uploads.extend(_subbinary_uploads(tokens))
     uploads.extend(_tree_artifact_uploads(tree_tokens))
@@ -443,7 +442,7 @@ def upload_and_verify_release(context: Context, version: str) -> None:
     tree_tokens = tuple(
         json.loads(RELEASE_MANIFEST.read_text()).get("artifacts", {})
     )
-    uploads = _release_uploads(tokens, tree_tokens=tree_tokens)
+    uploads = published_files(tokens, tree_tokens=tree_tokens)
     missing = [p for p in uploads if not p.exists()]
     if missing:
         raise FileNotFoundError(

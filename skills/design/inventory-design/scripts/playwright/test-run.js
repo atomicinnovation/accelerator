@@ -10,13 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
-import { requireRuntime } from './runtime-preflight.js';
+import { requireNode, requireRuntime } from './runtime-preflight.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = resolve(__dir, '__fixtures__');
 const TEST_TOKEN = 'runjstokenrunjstokenrunjstoken00';
 
 const daemonTest = daemonTestsAgainst({
+  resolveNode: requireNode,
   resolveRuntime: requireRuntime,
   token: TEST_TOKEN,
   startUpMs: 6000,
@@ -56,6 +57,7 @@ daemonTest('ping: exits 0 with ok: true and chromium path, < 500ms', { timeout: 
   const res = await daemon.send({ protocol: 1, command: 'ping' });
   const elapsed = Date.now() - t0;
   assert.equal(res.ok, true);
+  assert.equal(daemon.node, requireNode());
   assert.ok(typeof res.node === 'string');
   assert.ok(typeof res.chromium === 'string');
   assert.ok(existsSync(res.chromium), `chromium binary should exist at ${res.chromium}`);

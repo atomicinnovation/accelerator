@@ -17,7 +17,10 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     scenario_choices,
 )
 from tests.unit.tasks.shared.baseline_inventory.set_records import run
-from tests.unit.tasks.shared.ci_timing.doubles import job_record
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    job_record,
+    mac_vm_job_record,
+)
 
 WORKFLOW = """\
 name: Main
@@ -208,3 +211,46 @@ def test_a_runs_on_that_resolves_to_no_labels_is_refused():
 
     with pytest.raises(UnresolvableRunnerLabelsError, match="'prerelease'"):
         _refuse(_copied_runs(pull_request_workflow=workflow))
+
+
+def test_a_mac_vm_job_with_the_name_of_a_baseline_job_changes_no_label():
+    jobs = [
+        mac_vm_job_record(E2E_MACOS) if job.name == E2E_MACOS else job
+        for job in _pull_request_jobs()
+    ]
+
+    _refuse(_copied_runs(pull_request_jobs=jobs))
+
+
+MAC_VM = "Run unit tests (Mac VM)"
+WORKFLOW_WITH_A_MAC_VM_JOB = f"""\
+{WORKFLOW}\
+  unit-mac-vm:
+    name: {MAC_VM}
+    runs-on: accelerator-mac-vm-${{{{ github.run_id }}}}-unit
+    steps: []
+"""
+
+
+@pytest.mark.parametrize(
+    ("main_workflow", "pull_request_workflow"),
+    [
+        (WORKFLOW, WORKFLOW_WITH_A_MAC_VM_JOB),
+        (WORKFLOW_WITH_A_MAC_VM_JOB, WORKFLOW),
+        (WORKFLOW_WITH_A_MAC_VM_JOB, WORKFLOW_WITH_A_MAC_VM_JOB),
+    ],
+    ids=["old baseline", "old run", "both new"],
+)
+def test_a_mac_vm_job_keeps_old_and_new_runs_comparable(
+    main_workflow, pull_request_workflow
+):
+    _refuse(
+        _copied_runs(
+            main_workflow=main_workflow,
+            pull_request_workflow=pull_request_workflow,
+            pull_request_jobs=(
+                *_pull_request_jobs(),
+                mac_vm_job_record(MAC_VM),
+            ),
+        )
+    )

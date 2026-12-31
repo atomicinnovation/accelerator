@@ -202,6 +202,8 @@ def _runs_on(job: Mapping[str, Any]) -> str | tuple[str, ...]:
     runs_on = job.get("runs-on") or ()
     if isinstance(runs_on, str):
         return runs_on
+    if isinstance(runs_on, Mapping):
+        return _runs_on({"runs-on": runs_on.get("labels")})
     return tuple(str(label) for label in runs_on)
 
 

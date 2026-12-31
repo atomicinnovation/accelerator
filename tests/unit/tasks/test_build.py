@@ -14,6 +14,7 @@ import pytest
 from invoke import Context, Result, UnexpectedExit
 
 import tasks.build as tb
+from tasks.attestation import StagedRelease
 from tasks.build import (
     VersionCoherenceError,
     _assert_no_e2e_insecure,
@@ -36,7 +37,6 @@ from tasks.shared.paths import (
     CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_WORKSPACE_CARGO_TOML,
-    TREE_ARTEFACTS,
 )
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
@@ -830,19 +830,14 @@ class TestFixtureSizeFloor:
         overlap = set(tb._CLI_FIXTURE_BINARIES) & set(tb._CLI_RELEASE_BINARIES)
         assert not overlap, f"fixture binaries staged as product: {overlap}"
 
-    def test_no_fixture_binary_carries_the_attested_prefix(self) -> None:
-        # dist/release/accelerator-* is provenance-attested by a glob.
-        for name in tb._CLI_FIXTURE_BINARIES:
-            assert not name.startswith("accelerator-"), name
-
     def test_no_fixture_binary_is_a_release_upload(self) -> None:
-        # The direct assertion, not just the constants: _release_uploads()
+        # The direct assertion, not just the constants: published_files()
         # enumerates assets explicitly rather than globbing, so nothing would be
         # published today — but these binaries print absolute repository paths
         # and must stay one deliberate decision away from being product.
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
-        names = {path.name for path in _release_uploads()}
+        names = {path.name for path in published_files()}
         for fixture in tb._CLI_FIXTURE_BINARIES:
             assert not any(fixture in name for name in names), (
                 f"{fixture} is enumerated as a release upload"
@@ -850,11 +845,11 @@ class TestFixtureSizeFloor:
 
     def test_the_attribution_artefact_is_a_release_upload(self) -> None:
         # The positive counterpart to the negative guard above: a dropped
-        # append in _release_uploads() would let the release ship with no
+        # append in published_files() would let the release ship with no
         # discharge for the notice-and-attribution licences it carries.
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
-        names = {path.name for path in _release_uploads()}
+        names = {path.name for path in published_files()}
         assert "accelerator-third-party-notices.txt" in names
 
 
@@ -1215,6 +1210,24 @@ class TestScanningReleaseBinaries:
 
         assert sorted(staged) == sorted(set(staged))
 
+    def test_the_cross_compiles_stage_only_what_the_release_check_allows(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        release = StagedRelease.in_checkout()
+        allowed = {
+            path.name for path in (*release.published, *release.verify_programs)
+        }
+        staged = set()
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda _, asset: staged.add(asset.name)
+        )
+
+        tb.server_cross_compile(cargo)
+        tb.cli_cross_compile(cargo)
+
+        assert staged
+        assert staged - allowed == set()
+
     def test_the_server_cross_compile_names_each_server_before_staging_it(
         self, cargo, staging_nothing, monkeypatch
     ):
@@ -1258,12 +1271,12 @@ class TestScanningReleaseBinaries:
     def test_every_attached_binary_is_scanned(
         self, cargo, staging_nothing, capsys
     ):
-        from tasks.github import _release_uploads
+        from tasks.github import published_files
 
         accompanying = {".gz", ".json", ".minisig", ".sealed", ".sig", ".txt"}
         attached = {
             upload.name
-            for upload in _release_uploads(tree_tokens=TREE_ARTEFACTS)
+            for upload in published_files()
             if upload.suffix not in accompanying
         }
 

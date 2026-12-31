@@ -8,6 +8,7 @@ from typing import Self
 
 from tasks.build import shipped_cli_cross_compile
 from tasks.ci_experiment.job_token import MAIN_ONLY_JOB_TOKEN
+from tasks.ci_experiment.mac_vm_label import asks_for_a_mac_vm
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
 from tasks.shared.targets import TARGETS
@@ -56,8 +57,8 @@ HANDED_KEY_INPUTS = {
     "shared-key": "ACCELERATOR_RUST_CACHE_SHARED_KEY",
 }
 CACHE_PINS_COMMAND = (
-    "uv run --frozen --only-group build python -m tasks.shared.cache_pins "
-    '"$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
+    "mise exec -- uv run --frozen --only-group build "
+    'python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
 )
 JOB_ANNOTATIONS = f'"$RUNNER_TEMP/{ANNOTATIONS_FILE_NAME}"'
 RAISE_JOB_ANNOTATIONS_COMMAND = (
@@ -129,6 +130,10 @@ class Rule(StrEnum):
     ANNOTATIONS_NOT_RAISED = (
         "a job running the cargo guard or another task that annotates does "
         "not end with an always() step printing the job's annotations"
+    )
+    CARGO_CACHE_IN_A_MAC_VM = (
+        "a job in a VM on the maintainer's Mac has a cargo cache step or a "
+        "right on caches"
     )
 
 
@@ -206,6 +211,7 @@ def rust_cache_findings(
         *_checkout_findings(workflow),
         *(finding for job in jobs for finding in _job_token_findings(job)),
         *_annotation_findings(workflow, jobs),
+        *_mac_vm_findings(workflow),
         *_signing_secret_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
@@ -334,6 +340,25 @@ def _may_delete_caches(job: Mapping) -> bool:
     return isinstance(permissions, Mapping) and (
         permissions.get("actions") == "write"
     )
+
+
+def _runs_in_a_mac_vm(job: Mapping) -> bool:
+    return asks_for_a_mac_vm((str(job.get("runs-on")),))
+
+
+def _mac_vm_findings(workflow: Mapping) -> Iterator[Finding]:
+    for name, job in workflow["jobs"].items():
+        if not _runs_in_a_mac_vm(job):
+            continue
+        if index_of_step_using(job, RUST_CACHE_ACTION_USES_PREFIX) is not None:
+            yield Finding(
+                Rule.CARGO_CACHE_IN_A_MAC_VM, f"{name}: restores a cargo cache"
+            )
+        permissions = job.get("permissions")
+        if not isinstance(permissions, Mapping) or "actions" in permissions:
+            yield Finding(
+                Rule.CARGO_CACHE_IN_A_MAC_VM, f"{name}: may touch caches"
+            )
 
 
 def _checkout_findings(workflow: Mapping) -> Iterator[Finding]:
@@ -501,7 +526,8 @@ def _is_named_exception(
     return all(
         set(pins) <= repository.pinned_tools(job)
         for job, definition in workflow["jobs"].items()
-        if setting.setter in tasks_reached_by(definition)
+        if not _runs_in_a_mac_vm(definition)
+        and setting.setter in tasks_reached_by(definition)
     )
 
 

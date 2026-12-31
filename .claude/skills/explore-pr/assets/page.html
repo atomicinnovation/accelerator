@@ -452,18 +452,19 @@ details[open] > summary { margin-bottom: 8px; }
 .count-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .pinned-by { display: grid; gap: 2px; justify-items: start; min-width: 0; flex-basis: 100%; }
 .filters-toggle { display: none; }
-.view :is([id^="passage-"], [id^="dec-"], [id^="abs-"], [id^="inv-"], [id^="risk-"], [id^="f-"], [id^="l-"]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
+.view [id] { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + 16px); }
+.view :is(.filters ~ [id], .filters ~ * [id]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
 
 /* Verdict marks */
-.mark { display: inline-block; position: relative; flex: none; box-sizing: border-box; width: 1em; height: 1em; margin-right: .35em; border-radius: 50%; border: 1.5px solid var(--ink-3); background: transparent; vertical-align: calc(var(--cap-centre) - .5em); }
-.mark::after { content: attr(data-glyph); position: absolute; inset: 0; display: grid; place-items: center; font: 700 .6em/1 var(--f-body); color: var(--panel); }
-.mark:not([data-tone]) { display: none; }
-.mark[data-tone="ok"] { background: var(--ok); border-color: var(--ok); }
-.mark[data-tone="warn"] { background: var(--warn); border-color: var(--warn); }
-.mark[data-tone="bad"] { background: var(--bad); border-color: var(--bad); }
-.mark[data-tone="info"] { background: var(--info); border-color: var(--info); }
-.mark[data-tone="none"] { background: var(--none); border-color: var(--none); }
-.rail a .mark { margin-right: 0; }
+.verdict-mark { display: inline-block; position: relative; flex: none; box-sizing: border-box; width: 1em; height: 1em; margin-right: .35em; border-radius: 50%; border: 1.5px solid var(--ink-3); background: transparent; vertical-align: calc(var(--cap-centre) - .5em); }
+.verdict-mark::after { content: attr(data-glyph); position: absolute; inset: 0; display: grid; place-items: center; font: 700 .6em/1 var(--f-body); color: var(--panel); }
+.verdict-mark:not([data-tone]) { display: none; }
+.verdict-mark[data-tone="ok"] { background: var(--ok); border-color: var(--ok); }
+.verdict-mark[data-tone="warn"] { background: var(--warn); border-color: var(--warn); }
+.verdict-mark[data-tone="bad"] { background: var(--bad); border-color: var(--bad); }
+.verdict-mark[data-tone="info"] { background: var(--info); border-color: var(--info); }
+.verdict-mark[data-tone="none"] { background: var(--none); border-color: var(--none); }
+.rail a .verdict-mark { margin-right: 0; }
 
 /* Peeks */
 .peek { display: grid; gap: 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 12px; min-width: 0; text-align: left; font-size: 15px; white-space: normal; }
@@ -1368,9 +1369,9 @@ function refreshControls() {
   refreshMarks(recorded);
   refreshCoverage(recorded);
 }
-const markSlot = target => (target ? `<span class="mark" data-mark-of="${esc(target)}"></span>` : '');
+const markSlot = target => (target ? `<span class="verdict-mark" data-mark-of="${esc(target)}"></span>` : '');
 function refreshMarks(recorded = recordedClaims(), scope = document) {
-  $$('.mark[data-mark-of]', scope).forEach(slot => {
+  $$('.verdict-mark[data-mark-of]', scope).forEach(slot => {
     const mark = VerdictMarks.of(slot.dataset.markOf, Store.get(slot.dataset.markOf), readVia(slot.dataset.markOf, recorded));
     if (!mark || (slot.dataset.tone === mark.tone && slot.title === mark.said)) return;
     slot.dataset.tone = mark.tone;
@@ -3236,7 +3237,7 @@ function mergedVerdict(conflict) {
   return `<div class="small" data-merged-verdict="${esc(id)}"><code>${esc(id)}</code> ${said} before it was merged here${conflict.note ? `: ${esc(conflict.note)}` : '.'}</div>`;
 }
 const checkAwaited = chapter => `<div class="verdict-box" aria-busy="true"><div class="row"><span class="eyebrow">Code-reading pass</span>${skeleton('skeleton-chip')}</div><div class="row small" data-awaits-check="${esc(chapter.id)}"><span class="muted">Re-checked in</span> ${awaitedChapterLink(chapter)}</div></div>`;
-const findingMeta = f => ({ label: `${f.id} (${f.severity}) ${f.summary}`, where: f.file ? `${f.file}:${f.start}` : null });
+const findingMeta = f => ({ label: `${f.id} (${f.severity}) ${f.summary}`, where: f.file ? f.file + (f.start ? `:${f.start}` : '') : null });
 function findingRow(f, fc) {
   if (!f) return '';
   fc = fc || C.findingCheck[f.id];
@@ -5049,7 +5050,7 @@ function casesNote(passage, view) {
   if (view === TOUR_VIEW) return familySummaryHtml(passage);
   return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked</div>`;
 }
-function marked(textNode, from, to, className) {
+function wrapTextNode(textNode, from, to, className) {
   const middle = textNode.splitText(from);
   middle.splitText(to - from);
   const mark = document.createElement('span');
@@ -5066,7 +5067,7 @@ function markCaseLine(cell, differs) {
     differs.filter(([, from, to]) => from < end && to > start).map(([, from, to]) => [Math.max(from, start) - start, Math.min(to, end) - start])
       .forEach(([from, to]) => { if (from > at) cuts.push([at, from, 'family-dim']); cuts.push([from, to, 'family-diff']); at = to; });
     if (at < node.data.length) cuts.push([at, node.data.length, 'family-dim']);
-    cuts.reverse().forEach(([from, to, className]) => marked(node, from, to, className));
+    cuts.reverse().forEach(([from, to, className]) => wrapTextNode(node, from, to, className));
   });
 }
 function markFamilies(scope) {

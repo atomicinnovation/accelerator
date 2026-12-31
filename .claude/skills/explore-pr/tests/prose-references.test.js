@@ -18,9 +18,9 @@ const CHAPTERS = [
   },
 ];
 const link = html => ProseReferences.link(html, CHAPTERS);
-const PASSAGE = '<a class="ref" href="#tour-claims/passage-claims-s1"><span class="mark" data-mark-of="passage:claims-s1"></span>2.1 Claim before lookup</a>';
-const CHAPTER = '<a class="ref" href="#tour-claims"><span class="mark" data-mark-of="chapter:claims"></span>Version claims</a>';
-const IDENTITY = '<a class="ref" href="#tour-identity"><span class="mark" data-mark-of="chapter:identity"></span>Launcher identity</a>';
+const PASSAGE = '<a class="ref" href="#tour-claims/passage-claims-s1"><span class="verdict-mark" data-mark-of="passage:claims-s1"></span>2.1 Claim before lookup</a>';
+const CHAPTER = '<a class="ref" href="#tour-claims"><span class="verdict-mark" data-mark-of="chapter:claims"></span>Version claims</a>';
+const IDENTITY = '<a class="ref" href="#tour-identity"><span class="verdict-mark" data-mark-of="chapter:identity"></span>Launcher identity</a>';
 
 test('a passage id in code becomes a link to the passage, named by its number and title and marked with its verdict', () => {
   assert.equal(link('See <code>claims-s1</code> first.'), `See ${PASSAGE} first.`);
@@ -90,7 +90,7 @@ const DECLARED = [
   { id: 'claims-i1', kind: 'invariant', label: 'A claim <holds>' },
 ];
 const linkDeclared = (html, except) => ProseReferences.link(html, CHAPTERS, DECLARED, except);
-const DECISION = '<a class="ref" href="#decisions/dec-d-root" data-peek="decision:d-root"><span class="mark" data-mark-of="design:d-root"></span>Keep one root</a>';
+const DECISION = '<a class="ref" href="#decisions/dec-d-root" data-peek="decision:d-root"><span class="verdict-mark" data-mark-of="design:d-root"></span>Keep one root</a>';
 
 test('a declared decision id in code becomes a link that peeks at its entry, named by what was decided and marked with its verdict', () => {
   assert.equal(linkDeclared('As <code>d-root</code> says.'), `As ${DECISION} says.`);
@@ -102,11 +102,11 @@ test('a declared decision id written bare becomes the same link', () => {
 
 test('an abstraction and an invariant peek at their own catalogue entries', () => {
   assert.equal(linkDeclared('<code>a-store</code>'), '<a class="ref" href="#abstractions/abs-a-store" data-peek="abstraction:a-store">Store</a>');
-  assert.equal(linkDeclared('see claims-i1'), 'see <a class="ref" href="#invariants/inv-claims-i1" data-peek="invariant:claims-i1"><span class="mark" data-mark-of="inv:claims-i1"></span>A claim &lt;holds&gt;</a>');
+  assert.equal(linkDeclared('see claims-i1'), 'see <a class="ref" href="#invariants/inv-claims-i1" data-peek="invariant:claims-i1"><span class="verdict-mark" data-mark-of="inv:claims-i1"></span>A claim &lt;holds&gt;</a>');
 });
 
 test('an abstraction takes no verdict, so its link carries no mark', () => {
-  assert.doesNotMatch(linkDeclared('<code>a-store</code>'), /class="mark"/);
+  assert.doesNotMatch(linkDeclared('<code>a-store</code>'), /class="verdict-mark"/);
 });
 
 test('an entry whose id needs escaping in an address keeps it escaped', () => {

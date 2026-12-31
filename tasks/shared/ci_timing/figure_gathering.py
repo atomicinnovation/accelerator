@@ -22,6 +22,7 @@ from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
+    JobConclusion,
     JobRecord,
     NotReported,
     NotReportedReason,
@@ -41,10 +42,25 @@ class SetLeftOut:
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
     job_id: int | None = None
+    conclusion: JobConclusion | None = None
 
 
 def run_reference(record: CiRunRecord) -> str:
     return record.reference
+
+
+def mac_vm_jobs_left_out(record: CiRunRecord) -> Iterator[SetLeftOut]:
+    for job in record.jobs:
+        if job.ran_in_a_mac_vm:
+            yield SetLeftOut(
+                run=run_reference(record),
+                figure=None,
+                job=job.name,
+                reason=LeftOutReason.RUNS_IN_A_MAC_VM,
+                conclusion=job.conclusion.value
+                if isinstance(job.conclusion, Reported)
+                else None,
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +90,11 @@ def figure_job(job: JobRecord) -> str:
 
 
 def compared_jobs(record: CiRunRecord) -> Iterator[JobRecord]:
-    return (job for job in record.jobs if not is_experiment_gate(job.name))
+    return (
+        job
+        for job in record.jobs
+        if not is_experiment_gate(job.name) and not job.asks_for_a_mac_vm
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +264,7 @@ class Gathering:
     ) -> list[ComparedRun]:
         compared = []
         for record in records:
+            self.left_out.extend(mac_vm_jobs_left_out(record))
             if qualifying_only and not record.qualification.qualifying:
                 self.leave_out(record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
                 for job in self._set_aside_jobs_of(record):

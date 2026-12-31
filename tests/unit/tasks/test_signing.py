@@ -12,9 +12,14 @@ from unittest.mock import MagicMock
 import pytest
 from invoke import Context
 
-from tasks import signing
+from tasks import manifest, signing
+from tasks.github import published_files
 from tasks.shared.errors import SigningError
-from tasks.shared.paths import DISPATCHED_SUBBINARIES, subbinary_asset_path
+from tasks.shared.paths import (
+    DISPATCHED_SUBBINARIES,
+    RELEASE_MANIFEST,
+    subbinary_asset_path,
+)
 from tasks.shared.targets import TARGETS
 from tasks.signing import (
     SECRET_KEY_ENV,
@@ -190,6 +195,55 @@ class TestSignStagedBinaries:
         mocker.patch.object(signing, "sign_file")
         with pytest.raises(SigningError, match="not found"):
             signing.sign_staged_binaries(tmp_path / "key.sec")
+
+
+class TestSigningAndPublishing:
+    """The signing tasks and the upload keep separate lists of files."""
+
+    @pytest.fixture
+    def signed(self, tmp_path: Path, monkeypatch) -> dict[Path, Path]:
+        signed: dict[Path, Path] = {}
+
+        def record(_key: Path, target: Path, signature: Path) -> None:
+            signed[target] = signature
+
+        monkeypatch.setattr(Path, "exists", lambda _: True)
+        monkeypatch.setattr(signing, "sign_file", record)
+        monkeypatch.setattr(
+            signing,
+            "_reverify_sealed",
+            lambda archive: archive.with_name(archive.name + ".sealed"),
+        )
+        monkeypatch.setattr(manifest, "sign_file", record)
+        for untested in (
+            "atomic_write_text",
+            "validate_dispatch_coherence",
+            "validate_version_coherence",
+        ):
+            monkeypatch.setattr(manifest, untested, lambda *_, **__: None)
+
+        key = tmp_path / "key.sec"
+        signing.sign_staged_binaries(key)
+        signing.sign_tree_artifacts(key)
+        manifest.emit_manifest(RELEASE_MANIFEST, "1.20.0", {}, key)
+        return signed
+
+    def test_every_signed_file_and_its_signature_is_published(self, signed):
+        unpublished = {*signed, *signed.values()} - set(published_files())
+
+        assert signed
+        assert unpublished == set()
+
+    def test_every_published_signature_is_made_by_the_signing_tasks(
+        self, signed
+    ):
+        signatures = {
+            path
+            for path in published_files()
+            if path.suffix in {".minisig", ".sig"}
+        }
+
+        assert signatures == set(signed.values())
 
 
 # ── resolve_secret_key() ──────────────────────────────────────────────

@@ -687,7 +687,7 @@ const PEEK_PROBE = `(async () => {
   const box = pop.getBoundingClientRect();
   const popoverInView = box.top >= 0 && box.bottom <= innerHeight + 1 && box.left >= 0 && box.right <= innerWidth + 1;
   pop.querySelector('button[data-v="question"]').click(); await settle();
-  const marks = [...document.querySelectorAll('.mark[data-mark-of="' + CSS.escape(target) + '"]')];
+  const marks = [...document.querySelectorAll('.verdict-mark[data-mark-of="' + CSS.escape(target) + '"]')];
   const markFollows = marks.length > 1 && marks.every(mark => mark.dataset.tone === 'warn');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
   const escapeCloses = !document.querySelector('.peek.peek-pop:not([hidden])');
@@ -881,21 +881,21 @@ const MARKS_PROBE = `(async () => {
   };
   const glyphs = document.createElement('canvas').getContext('2d');
   const capHeightOf = element => { glyphs.font = getComputedStyle(element).font; return glyphs.measureText('H').actualBoundingBoxAscent; };
-  const measureOnTheLine = (view, state) => document.querySelectorAll('#main .mark[data-tone], #main .new-here').forEach(element => {
+  const measureOnTheLine = (view, state) => document.querySelectorAll('#main .verdict-mark[data-tone], #main .new-here').forEach(element => {
     const box = element.getBoundingClientRect();
     if (!box.height) return;
     const text = element.parentElement, textSize = parseFloat(getComputedStyle(text).fontSize);
     const capsCentre = baselineBeside(element) - capHeightOf(text) / 2;
     const offset = (box.top + box.bottom) / 2 - capsCentre;
-    if (Math.abs(offset) > BASELINE_TOLERANCE || box.height > textSize + SIZE_TOLERANCE || (element.matches('.mark') && box.height < textSize - SIZE_TOLERANCE)) {
+    if (Math.abs(offset) > BASELINE_TOLERANCE || box.height > textSize + SIZE_TOLERANCE || (element.matches('.verdict-mark') && box.height < textSize - SIZE_TOLERANCE)) {
       offTheLine.push(view + ' ' + state + ' ' + (element.dataset.markOf || 'new here') + ' ' + offset.toFixed(1) + 'px');
     }
   });
   for (const view of views) {
     location.hash = view; await settle();
-    document.querySelectorAll('.mark[data-mark-of]').forEach(mark => { if (!mark.dataset.tone) unfilled.push(view + ' ' + mark.dataset.markOf); });
+    document.querySelectorAll('.verdict-mark[data-mark-of]').forEach(mark => { if (!mark.dataset.tone) unfilled.push(view + ' ' + mark.dataset.markOf); });
     measureOnTheLine(view, 'open');
-    const targets = [...new Set([...document.querySelectorAll('#main .mark[data-mark-of]')].map(mark => mark.dataset.markOf))];
+    const targets = [...new Set([...document.querySelectorAll('#main .verdict-mark[data-mark-of]')].map(mark => mark.dataset.markOf))];
     const kept = targets.map(target => [target, api.store.get(target).status || '']);
     targets.forEach(target => {
       const kind = KIND_OF_TARGET[target.slice(0, target.indexOf(':'))];
@@ -905,15 +905,15 @@ const MARKS_PROBE = `(async () => {
     measureOnTheLine(view, 'filled');
     kept.forEach(([target, status]) => api.store.put(target, KIND_OF_TARGET[target.slice(0, target.indexOf(':'))], { status }, {}));
     await settle();
-    document.querySelectorAll(ACTIONABLE).forEach(link => { if (!link.querySelector('.mark[data-tone]')) unmarked.push(view + ' ' + link.getAttribute('href')); });
+    document.querySelectorAll(ACTIONABLE).forEach(link => { if (!link.querySelector('.verdict-mark[data-tone]')) unmarked.push(view + ' ' + link.getAttribute('href')); });
   }
   location.hash = 'readiness'; await settle();
   const MARKED_GATES = ['design', 'findings', 'invariants', 'ledger', 'chapters', 'accepted-risks'];
   const outstanding = [...document.querySelectorAll('#gates [data-gate]')].filter(gate => MARKED_GATES.includes(gate.dataset.gate))
     .flatMap(gate => [...gate.querySelectorAll('li:not(.muted)')])
     .filter(item => !item.querySelector('a[data-being-written]'));
-  const outstandingLinked = outstanding.every(item => !!item.querySelector('a .mark[data-tone]'));
-  const railMarked = [...document.querySelectorAll('#rail a.sub:not(.pending)')].every(link => !!link.querySelector('.mark[data-tone]'));
+  const outstandingLinked = outstanding.every(item => !!item.querySelector('a .verdict-mark[data-tone]'));
+  const railMarked = [...document.querySelectorAll('#rail a.sub:not(.pending)')].every(link => !!link.querySelector('.verdict-mark[data-tone]'));
   return { unfilled: unfilled.slice(0, 10), unmarked: unmarked.slice(0, 10), offTheLine: offTheLine.slice(0, 10), outstandingLinked, outstandingCount: outstanding.length, railMarked };
 })()`;
 
@@ -1140,7 +1140,7 @@ const CATALOGUE_PROBE = `(async () => {
   location.hash = 'decisions'; await settle();
   control().querySelector('button[data-v="question"]').click(); await settle();
   location.hash = 'tour-' + chapter.id; await settle();
-  const mark = document.querySelector('#passage-' + CSS.escape(firstPassage) + ' .carries .mark[data-mark-of="' + CSS.escape(target) + '"]');
+  const mark = document.querySelector('#passage-' + CSS.escape(firstPassage) + ' .carries .verdict-mark[data-mark-of="' + CSS.escape(target) + '"]');
   const verdictTravels = !!mark && mark.dataset.tone === 'warn';
   api.store.put(target, 'design', { status: '' }, {});
   return { counted, verdictTravels };
@@ -2294,7 +2294,7 @@ const PINS_PROBE = `(async () => {
   const opensTestsPart = !!map && !!map.previousElementSibling && map.previousElementSibling.matches('.part-head');
   const listed = rows.length === expected.length && rows.every((row, k) => row.dataset.pin === expected[k].id);
   const takesAVerdict = row => !!window.VerdictMarks.targetOf(row.kind, row.id);
-  const marked = listed && rows.every((row, k) => !takesAVerdict(expected[k]) || !!row.querySelector('a[data-peek] .mark[data-mark-of="' + CSS.escape(window.VerdictMarks.targetOf(expected[k].kind, expected[k].id)) + '"]'));
+  const marked = listed && rows.every((row, k) => !takesAVerdict(expected[k]) || !!row.querySelector('a[data-peek] .verdict-mark[data-mark-of="' + CSS.escape(window.VerdictMarks.targetOf(expected[k].kind, expected[k].id)) + '"]'));
   const unpinned = expected.filter(row => !row.pinned).map(row => row.id);
   const flagged = rows.filter(row => row.classList.contains('unpinned')).map(row => row.dataset.pin);
   const unpinnedFlagged = JSON.stringify(flagged) === JSON.stringify(unpinned);

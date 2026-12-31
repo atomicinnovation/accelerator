@@ -9,6 +9,7 @@ predicate flag fails here rather than leaving every SLSA test green.
 
 import base64
 import hashlib
+import subprocess
 
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
@@ -106,7 +107,7 @@ def test_the_slsa_argv_is_pinned(tmp_path):
 
     def runner(argv):
         captured["argv"] = argv
-        return 0
+        return subprocess.CompletedProcess(argv, 0, stderr="")
 
     verify_slsa(
         tarball=tarball,
@@ -132,13 +133,16 @@ def test_a_failing_slsa_check_fails_the_release(tmp_path):
     tarball.write_bytes(b"x")
     bundle = tmp_path / "b.json"
     bundle.write_text("{}")
-    with pytest.raises(ValueError, match="SLSA"):
+    unreachable = "dial tcp: lookup tuf-repo-cdn.sigstore.dev: no such host"
+    with pytest.raises(ValueError, match=f"SLSA.*{unreachable}"):
         verify_slsa(
             tarball=tarball,
             bundle=bundle,
             identity_regexp="^https://github.com/microsoft/playwright/",
             oidc_issuer="https://token.actions.githubusercontent.com",
-            runner=lambda _argv: 1,
+            runner=lambda argv: subprocess.CompletedProcess(
+                argv, 1, stderr=f"Error: {unreachable}\n"
+            ),
         )
 
 

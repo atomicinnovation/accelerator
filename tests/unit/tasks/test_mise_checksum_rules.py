@@ -52,6 +52,7 @@ def _assert_only_finding(workflows: Workflows, start: str) -> None:
     ("file_name", "job_id", "platform"),
     [
         (MAIN, "release", MisePlatform.MACOS_ARM64),
+        (MAIN, "test-unit-mac-vm", MisePlatform.MACOS_ARM64),
         (MAIN, "check-cli", MisePlatform.LINUX_X64),
         (PIN_GUARD, "guard-pins", MisePlatform.LINUX_X64),
     ],

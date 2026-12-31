@@ -124,13 +124,16 @@ class ForkedDaemon {
   #client = null;
   #stopping = false;
 
-  constructor({ stateDir, env, handOffIdentity }) {
+  constructor({ stateDir, node, env, handOffIdentity }) {
     this.stateDir = stateDir;
     this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
+      execPath: node,
+      execArgv: [],
       env: { ...env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(IDENTITY_FD) },
       stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
     });
     this.pid = this.#child.pid;
+    this.node = this.#child.spawnfile;
     this.#child.stderr.on('data', chunk => {
       this.#stderr += chunk;
     });
@@ -256,6 +259,7 @@ class DaemonSupervision {
     onColdStart = () => {},
     startUpMs = 10000,
     tmpPrefix = 'supervised-daemon-',
+    resolveNode,
     resolveRuntime = () => ({}),
     baseEnv = () => ({}),
     handOffIdentity = (pipe, pid) => pipe.end(`${pid}\n1700000000\np\n${token}\n`),
@@ -269,6 +273,7 @@ class DaemonSupervision {
       onColdStart,
       startUpMs,
       tmpPrefix,
+      resolveNode,
       resolveRuntime,
       baseEnv,
       handOffIdentity,
@@ -408,11 +413,12 @@ class DaemonSupervision {
   }
 
   async #startDaemon(env = {}) {
-    const { resolveRuntime, baseEnv, handOffIdentity } = this.#options;
+    const { resolveNode, resolveRuntime, baseEnv, handOffIdentity } = this.#options;
     const stateDir = this.#claimTmpDir();
     const daemon = new ForkedDaemon({
       stateDir,
-      env: { ...process.env, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
+      node: resolveNode(),
+      env: { ...process.env, NODE_OPTIONS: undefined, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
       handOffIdentity,
     });
     this.#daemons.add(daemon);
@@ -423,6 +429,7 @@ class DaemonSupervision {
       info,
       stateDir,
       pid: daemon.pid,
+      node: daemon.node,
       send: command => this.#send(daemon, command),
       stderr: daemon.stderr,
       kill: signalName => daemon.signal(signalName),

@@ -35,8 +35,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 # Injected in tests so the argv is pinned without a real `cosign`; production
-# passes a subprocess runner. Returns the process exit code.
-type SlsaRunner = Callable[[list[str]], int]
+# passes a subprocess runner.
+type SlsaRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 # The SLSA provenance predicate npm's attestation bundle carries.
 SLSA_PREDICATE_TYPE = "https://slsa.dev/provenance/v1"
@@ -174,12 +174,16 @@ def verify_slsa(
         predicate_type,
         str(tarball),
     ]
-    if run(argv) != 0:
-        raise ValueError("SLSA provenance verification failed")
+    verification = run(argv)
+    if verification.returncode != 0:
+        raise ValueError(
+            "SLSA provenance verification failed: "
+            f"{verification.stderr.strip()}"
+        )
 
 
-def _run_cosign(argv: list[str]) -> int:
-    return subprocess.run(argv, check=False, capture_output=True).returncode
+def _run_cosign(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, check=False, capture_output=True, text=True)
 
 
 def _sha512_file(path: Path) -> bytes:

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from tasks.shared.baseline_inventory.checks import baseline_checks
@@ -354,3 +356,49 @@ def test_a_job_not_run_beside_one_that_ran_its_check_is_not_listed(tmp_path):
         "Check measurement harness (ubuntu-latest)",
     )
     assert check.not_run == ()
+
+
+class TestAMacVmJob:
+    NAME = "Run unit tests (Mac VM)"
+    WORKFLOW = f"""\
+{MAIN_WORKFLOW}\
+  test-unit-mac-vm:
+    name: {NAME}
+    runs-on: accelerator-mac-vm-${{{{ github.run_id }}}}-unit
+    steps:
+      - name: Only in the Mac VM
+        run: mise run mac-vm:only
+      - name: Skipped in the Mac VM
+        run: mise run mac-vm:skipped
+"""
+
+    def _job(self, *, ran: bool) -> SavedJob:
+        return SavedJob(
+            8,
+            self.NAME,
+            labels=("accelerator-mac-vm-21-unit",),
+            ran=ran,
+            steps=(
+                SavedStep(
+                    "Only in the Mac VM",
+                    command="mise run mac-vm:only",
+                    tasks=(SavedTask("mac-vm:only"),),
+                ),
+                SavedStep("Skipped in the Mac VM", ran=False),
+            )
+            if ran
+            else (),
+        )
+
+    @pytest.mark.parametrize("ran", [True, False])
+    def test_it_gives_no_check(self, tmp_path, checks, ran):
+        run = pull_request_run(workflow=self.WORKFLOW)
+        run = replace(run, jobs=(*run.jobs, self._job(ran=ran)))
+
+        with_it = baseline_checks(
+            check_sources(
+                tmp_path, pull_request=run, main_workflow=self.WORKFLOW
+            )
+        )
+
+        assert _by_key(with_it) == checks

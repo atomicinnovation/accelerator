@@ -62,6 +62,7 @@ export async function followingTest(resolveRuntime) {
       deadlineMs: FOLLOWING_TEST_DEADLINE_MS,
       token: TEST_TOKEN,
       tmpPrefix: 'browser-warm-up-',
+      resolveNode: () => process.execPath,
       resolveRuntime,
       onColdStart: paid => {
         coldStart = paid;

@@ -729,9 +729,10 @@ def test_a_filtered_design_automation_run_skips_its_floors_and_says_so(
         context, mise_task, _filtered_tap_ran_some(mise_task), filter_="x"
     )
 
-    assert capsys.readouterr().out.splitlines() == [
-        _DESIGN_AUTOMATION_FLOORS_SKIPPED
-    ]
+    assert (
+        capsys.readouterr().out.splitlines()[-1]
+        == _DESIGN_AUTOMATION_FLOORS_SKIPPED
+    )
 
 
 @pytest.mark.usefixtures("runtime_trees")

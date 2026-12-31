@@ -1,0 +1,41 @@
+[
+  {
+    "id": 57604036940,
+    "before": "ed8fa4708f6a827e6fef2338780f20f73098f198",
+    "after": "0000000000000000000000000000000000000000",
+    "ref": "refs/heads/pp-1133-macos-tests-on-main",
+    "timestamp": "2026-12-30T18:00:02Z",
+    "activity_type": "branch_deletion",
+    "actor": {
+      "login": "a-person",
+      "id": 16415,
+      "type": "User"
+    }
+  },
+  {
+    "id": 57594480708,
+    "before": "e5591026dc19b5f7df9a606ee75d0a18beee083a",
+    "after": "ed8fa4708f6a827e6fef2338780f20f73098f198",
+    "ref": "refs/heads/pp-1133-macos-tests-on-main",
+    "timestamp": "2026-12-30T16:59:42Z",
+    "activity_type": "push",
+    "actor": {
+      "login": "a-person",
+      "id": 16415,
+      "type": "User"
+    }
+  },
+  {
+    "id": 57594309867,
+    "before": "0000000000000000000000000000000000000000",
+    "after": "e5591026dc19b5f7df9a606ee75d0a18beee083a",
+    "ref": "refs/heads/pp-1133-macos-tests-on-main",
+    "timestamp": "2026-12-30T16:58:36Z",
+    "activity_type": "branch_creation",
+    "actor": {
+      "login": "a-person",
+      "id": 16415,
+      "type": "User"
+    }
+  }
+]

@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -16,6 +16,7 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
 import {
   atLeast,
   CASE_TIMEOUT_MS,
@@ -41,6 +42,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
     try {
       await assert.rejects(
         warmUpBrowser({
+          resolveNode: () => process.execPath,
           resolveRuntime: () => ({ ACCELERATOR_PLAYWRIGHT_NS_ROOT: withoutPlaywright }),
           deadlineMs: WARM_UP_DEADLINE_MS,
         }),
@@ -63,6 +65,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
     try {
       await assert.rejects(
         warmUpBrowser({
+          resolveNode: () => process.execPath,
           resolveRuntime: fakeBrowserRuntime({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
           deadlineMs,
         }),
@@ -94,7 +97,11 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
 describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {
   test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
     await onARunnerThatPaysOnlyItsLoad(async resolveRuntime => {
-      const warmUp = await warmUpBrowser({ resolveRuntime, deadlineMs: WARM_UP_DEADLINE_MS });
+      const warmUp = await warmUpBrowser({
+        resolveNode: () => process.execPath,
+        resolveRuntime,
+        deadlineMs: WARM_UP_DEADLINE_MS,
+      });
       const following = await followingTest(resolveRuntime);
 
       assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
@@ -115,6 +122,7 @@ describe('a runner whose first launch only just outlasts a contended fast one', 
           deadlineMs: WARM_UP_DEADLINE_MS,
           token: TEST_TOKEN,
           tmpPrefix: 'browser-warm-up-',
+          resolveNode: () => process.execPath,
           resolveRuntime,
           onColdStart: coldStart => coldStarts.push(coldStart),
         },
@@ -151,12 +159,20 @@ describe('the warm-up report', () => {
   });
 });
 
+function driverTreeIn(scratch) {
+  const path = resolve(scratch, 'driver');
+  mkdirSync(path);
+  symlinkSync(resolve(BROWSER_THAT_EVALUATES_IN_NODE, 'node_modules'), resolve(path, 'node_modules'));
+  return { path, node: nodeThatRecordsItsLaunches(path) };
+}
+
 async function runTheEntryPoint(scratch, { browserTree, env = {} }) {
+  const driverTree = driverTreeIn(scratch);
   const pidLog = resolve(scratch, 'pids');
   const entryPoint = spawn(process.execPath, [WARM_UP_ENTRY_POINT], {
     env: {
       ...process.env,
-      ACCELERATOR_TREE_DRIVER: BROWSER_THAT_EVALUATES_IN_NODE,
+      ACCELERATOR_TREE_DRIVER: driverTree.path,
       ACCELERATOR_TREE_BROWSER: browserTree,
       FAKE_PLAYWRIGHT_PID_LOG: pidLog,
       ...env,
@@ -171,11 +187,16 @@ async function runTheEntryPoint(scratch, { browserTree, env = {} }) {
     output += chunk;
   });
   const exitCode = await new Promise(settle => entryPoint.once('close', code => settle(code)));
-  return { exitCode, output, daemons: daemonsThatLoadedTheFake(pidLog) };
+  return {
+    exitCode,
+    output,
+    daemons: daemonsThatLoadedTheFake(pidLog),
+    launchesOfTheDriverNode: driverTree.node.firstArguments().length,
+  };
 }
 
 describe('the lane\'s warm-up entry point', { concurrency: true }, () => {
-  test('warms up against the runtime trees, prints its cold start, exits 0 and leaves no daemon', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('warms up on the Node and browser of the runtime trees, prints its cold start, exits 0 and leaves no daemon', { timeout: CASE_TIMEOUT_MS }, async () => {
     const scratch = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
     const browserTree = resolve(scratch, 'browser');
     const markerDir = resolve(scratch, 'markers');
@@ -200,6 +221,7 @@ describe('the lane\'s warm-up entry point', { concurrency: true }, () => {
       assert.ok(atLeast(launchMs, ENTRY_POINT_FIRST_LAUNCH_MS), run.output);
       assert.equal(totalMs, loadMs + launchMs + pageSetupMs, run.output);
       assert.equal(daemons.length, 1, run.output);
+      assert.equal(run.launchesOfTheDriverNode, 1, run.output);
       assert.deepEqual(daemons.filter(isAlive), []);
     } finally {
       killSurvivors(daemons);

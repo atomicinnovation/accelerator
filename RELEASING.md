@@ -20,13 +20,16 @@ test  →  prerelease  →  release  (requires `release` Environment approval)
 
 ## Release flow
 
-Each job follows a **prepare → sign → attest → finalise** structure. The
+Each job follows a **prepare → sign → check → attest → finalise** structure. The
 signing step is scoped so `ACCELERATOR_RELEASE_SECRET_KEY` is in the environment
 only there — never during the `cargo zigbuild` compile, which runs untrusted
-transitive build scripts. The `actions/attest-build-provenance@v2` step then
-interleaves between build/sign and publish, so the CI jobs call
-`prerelease:prepare`, `prerelease:sign`, let the workflow attest, then call
-`prerelease:finalise` (and the `release:*` equivalents).
+transitive build scripts. `attestation:check-published-files` then compares the
+staged files with `published_files()` in `tasks/github.py`, the list that the
+upload uses, and writes their checksums. The
+`actions/attest-build-provenance@v2` step attests exactly the names and digests
+in that file. So the CI jobs call `prerelease:prepare`, `prerelease:sign` and
+the check, let the workflow attest, then call `prerelease:finalise` (and the
+`release:*` equivalents).
 
 The local-dev convenience tasks (`mise run prerelease`, `mise run release`)
 skip attestation and **must never run in CI**. A `_refuse_under_ci` guard at
@@ -35,12 +38,13 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 
 ### Prerelease job
 
-| Workflow step              | mise task             | Python function                      |
-|----------------------------|-----------------------|--------------------------------------|
-| `Prepare prerelease`       | `prerelease:prepare`  | `tasks.release.prerelease_prepare`   |
-| `Sign prerelease`          | `prerelease:sign`     | `tasks.release.prerelease_sign`      |
-| `Attest binary provenance` | (workflow action)     | `actions/attest-build-provenance@v2` |
-| `Finalise prerelease`      | `prerelease:finalise` | `tasks.release.prerelease_finalise`  |
+| Workflow step               | mise task                           | Python function                           |
+|-----------------------------|-------------------------------------|-------------------------------------------|
+| `Prepare prerelease`        | `prerelease:prepare`                | `tasks.release.prerelease_prepare`        |
+| `Sign prerelease`           | `prerelease:sign`                   | `tasks.release.prerelease_sign`           |
+| `Check the published files` | `attestation:check-published-files` | `tasks.attestation.check_published_files` |
+| `Attest binary provenance`  | (workflow action)                   | `actions/attest-build-provenance@v2`      |
+| `Finalise prerelease`       | `prerelease:finalise`               | `tasks.release.prerelease_finalise`       |
 
 `prerelease_prepare` steps:
 1. Configures git identity and pulls `main`
@@ -62,25 +66,31 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 7. Emits and signs `manifest.json` → `manifest.minisig` under one materialised
    key; fails closed if the secret is absent
 
+`check_published_files`, before anything is attested or published:
+8. Refuses an unlisted entry in `dist/release/`, a listed file that is missing
+   or not a regular file, and a manifest that omits a runtime archive
+
 `prerelease_finalise` steps (shared `_publish` helper in `tasks/release.py`):
-8. Asserts no build artifact or secret leaked outside `dist/release/`
-9. Commits the version bump, tags `v{version}`, pushes
-10. Creates a draft GitHub release (`tasks/github.py → create_release`)
-11. Uploads every release asset, re-verifies each, publishes once
+9. Asserts no build artifact or secret leaked outside `dist/release/`
+10. Commits the version bump, tags `v{version}`, pushes
+11. Creates a draft GitHub release (`tasks/github.py → create_release`)
+12. Uploads every release asset, re-verifies each, publishes once
     (`upload_and_verify_release`)
 
 ### Release job (stable)
 
-| Workflow step                          | mise task             | Python function                      |
-|----------------------------------------|-----------------------|--------------------------------------|
-| `Prepare stable release`               | `release:prepare`     | `tasks.release.release_prepare`      |
-| `Sign stable release`                  | `release:sign`        | `tasks.release.release_sign`         |
-| `Attest stable binary provenance`      | (workflow action)     | `actions/attest-build-provenance@v2` |
-| `Finalise stable release`              | `release:finalise`    | `tasks.release.release_finalise`     |
-| `Prepare post-stable prerelease`       | `prerelease:prepare`  | `tasks.release.prerelease_prepare`   |
-| `Sign post-stable prerelease`          | `prerelease:sign`     | `tasks.release.prerelease_sign`      |
-| `Attest post-stable binary provenance` | (workflow action)     | `actions/attest-build-provenance@v2` |
-| `Finalise post-stable prerelease`      | `prerelease:finalise` | `tasks.release.prerelease_finalise`  |
+| Workflow step                           | mise task                           | Python function                           |
+|-----------------------------------------|-------------------------------------|-------------------------------------------|
+| `Prepare stable release`                | `release:prepare`                   | `tasks.release.release_prepare`           |
+| `Sign stable release`                   | `release:sign`                      | `tasks.release.release_sign`              |
+| `Check the stable published files`      | `attestation:check-published-files` | `tasks.attestation.check_published_files` |
+| `Attest stable binary provenance`       | (workflow action)                   | `actions/attest-build-provenance@v2`      |
+| `Finalise stable release`               | `release:finalise`                  | `tasks.release.release_finalise`          |
+| `Prepare post-stable prerelease`        | `prerelease:prepare`                | `tasks.release.prerelease_prepare`        |
+| `Sign post-stable prerelease`           | `prerelease:sign`                   | `tasks.release.prerelease_sign`           |
+| `Check the post-stable published files` | `attestation:check-published-files` | `tasks.attestation.check_published_files` |
+| `Attest post-stable binary provenance`  | (workflow action)                   | `actions/attest-build-provenance@v2`      |
+| `Finalise post-stable prerelease`       | `prerelease:finalise`               | `tasks.release.prerelease_finalise`       |
 
 `release_prepare` additionally:
 - Promotes the version (`1.2.3-pre.N` → `1.2.3`)
@@ -147,8 +157,51 @@ a final version whose tag exists. If one of the three checks refused and the
 refusal was transient, the next push to `main` cuts the same prerelease. If it
 recurs, remove the refusing check as above before any prerelease can be cut.
 If the marker scan refused, keep the scan and follow its paragraph above.
-`build-docs` and the Pages deploy need the release job, so they were skipped:
-build and deploy the stable release's documentation by hand.
+`build-docs` and the Pages deploy need the release job, so they were skipped.
+Nothing else deploys the documentation, so the site keeps the previous version
+until the next stable release.
+
+### If the check of the published files refuses
+
+The check runs before the first step that commits, tags, pushes or creates a
+release, so the cut that it refuses leaves nothing behind. Its message names
+every path. Find out what put a file there before you change anything, and never
+make a refusal go away by adding the file to an exception.
+
+| Refused cut | What users have | What to do |
+|-------------|-----------------|------------|
+| Prerelease | The previous prerelease. This run's stable release cannot start | Correct the cause and merge. That push cuts the same version. Approve no waiting run until the cause is known: older runs do not depend on this job |
+| Stable release | The previous stable release. The post-stable prerelease and the docs deployment are skipped | Correct the cause and merge, and wait until that push's prerelease has succeeded. Then approve that newer run |
+| Post-stable prerelease | The new stable release, complete | Do not re-run the job: the stable tag exists. Correct the cause and merge. That push cuts the prerelease. Approve no waiting run before it has succeeded. The documentation site keeps the previous version until the next stable release, because nothing else deploys it |
+
+- **Re-run a refused stable job only if** no other stable release was published
+  since the refusal, and the newest `main` has cut a prerelease successfully. A
+  re-run releases whatever version `main` holds then, without a new approval.
+  Use "Re-run failed jobs", never "Re-run all jobs", which also cuts a
+  prerelease.
+- **A re-run takes only some corrections.** It takes one to the list, the check
+  or signing, because those steps run the newest `main`'s tasks. It takes none
+  to the build or to `main.yml`, and it downloads the same runtime artifacts
+  again. Those need a new run.
+- **One refusal is harmless.** If a change to the published set merges after a
+  run's commit and before its job pulls, the job stages the old set and the
+  check expects the new one. The next push cuts the prerelease. For a stable
+  release, approve a run that started after that change. A sub-binary retired
+  during the stable cut has the same effect on the post-stable check, which
+  then names the files that the stable cut left behind.
+- **If the attest step itself fails**, nothing was published, but an attestation
+  may exist. It does no harm. After a passing fault of GitHub's service, re-run
+  the failed prerelease job, or a stable job under the conditions above. Never
+  re-run once the stable tag exists.
+
+To undo the check, restore the attest and download steps in `main.yml`, their
+workflow tests and this text, but keep the `attestation:check-published-files`
+task. Runs that wait for approval keep their own workflow and run the newest
+tasks, so their check step would fail without it. Remove the task when no such
+run is waiting.
+
+A run that was already waiting when the check was introduced keeps its workflow,
+which has no check. To release with the check, approve a newer run.
 
 ## Release signing key lifecycle
 
@@ -491,6 +544,7 @@ not the shim bytes — is what the drift guard compares.
 | File                   | Responsibility                                                                                  |
 |------------------------|-------------------------------------------------------------------------------------------------|
 | `tasks/release.py`     | Orchestration tasks; `_refuse_under_ci` guard; `_sign`; `_publish`                              |
+| `tasks/attestation.py` | `check_published_files`, which hands the attest step its checksums                              |
 | `tasks/github.py`      | `create_release`, `upload_and_verify_release`, `download_and_verify`                            |
 | `tasks/build.py`       | `server_cross_compile`, `cli_cross_compile`, `create_debug_archives`, `validate_version_coherence` |
 | `tasks/signing.py`     | `sign_file`, `resolve_secret_key`, `sign_staged_binaries`, `keys.generate`                      |
@@ -553,8 +607,9 @@ and its pushed tag advanced while the release stays draft. Two recovery paths:
 
 - *Forward-fix the preserved draft* — after fixing the cause, re-run only the
   upload/verify against the **same preserved tag** (uploads are `--clobber`
-  idempotent). Re-running the whole workflow instead re-bumps `pre.N` and cuts a
-  new release, orphaning the draft + tag.
+  idempotent). Upload only files that `gh attestation verify` accepts, or
+  abandon the draft. Re-running the whole workflow instead re-bumps `pre.N` and
+  cuts a new release, orphaning the draft + tag.
 - *Abandon it* — `gh release delete v<ver> --cleanup-tag --yes`, then reconcile
   the already-pushed version-bump commit (it persists on `main` and must be
   rolled forward or reverted; it does not disappear with the draft).

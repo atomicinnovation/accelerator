@@ -510,7 +510,7 @@ def step_attributions(job: JobRecord) -> tuple[StepAttribution, ...]:
 
 
 def check_keys_of(job: JobRecord) -> tuple[CheckKey, ...]:
-    if not job.ran:
+    if not job.ran or job.asks_for_a_mac_vm:
         return ()
     os = _runner_os(job)
     subjects: list[MiseTaskCheck | StepCommandCheck] = [
@@ -567,7 +567,7 @@ def lane_references_of(
 ) -> Mapping[LaneKey, Reading[frozenset[TestReference]]]:
     lanes: dict[LaneKey, LaneReferences] = {}
     for job in record.jobs:
-        if not job.ran:
+        if not job.ran or job.asks_for_a_mac_vm:
             continue
         if isinstance(job.lanes, NotReported):
             raise JobLanesNotReportedError(

@@ -14,6 +14,7 @@ from tasks.shared.ci_timing.errors import (
 )
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.files import atomic_write_text
+from tasks.shared.mac_vm_label import asks_for_a_mac_vm
 
 RECORD_NAME = "record.json"
 CI_RUN_RECORD_VERSION: Final = 3
@@ -38,6 +39,7 @@ class NotReportedReason(StrEnum):
         "checksum"
     )
     NO_OS_LABEL = "no runner label names an operating system"
+    RUNS_IN_A_MAC_VM = "a job runs in a VM on the maintainer's Mac"
     STEP_DID_NOT_RUN = "the step did not run"
     GITHUB_SUPPLIED_STEP = "GitHub supplies the step; the workflow has none"
     NO_WORKFLOW_STEP = "no step of the workflow job matches the step"
@@ -310,6 +312,14 @@ class JobRecord(RecordModel):
         return self.execution_seconds not in _NOT_RUN
 
     @property
+    def asks_for_a_mac_vm(self) -> bool:
+        return asks_for_a_mac_vm(self.runner_labels)
+
+    @property
+    def ran_in_a_mac_vm(self) -> bool:
+        return self.ran and self.asks_for_a_mac_vm
+
+    @property
     def completed(self) -> bool:
         return self.conclusion in _COMPLETED_CONCLUSIONS
 
@@ -355,6 +365,7 @@ class NonQualifyingKind(StrEnum):
     REQUIRED_JOB_DID_NOT_COMPLETE = "a required job did not complete"
     MACOS_JOB_OFF_THREE_CPUS = "a macos job ran on a runner without 3 CPUs"
     MACOS_CPU_COUNT_NOT_REPORTED = "a macos job ran with no reported CPU count"
+    JOB_RAN_IN_A_MAC_VM = "a job ran in a VM on the maintainer's Mac"
     NO_REQUIRED_CHECKS_GATE = "no required-checks gate"
     AWAITING_APPROVAL = "an environment approval is still pending"
 

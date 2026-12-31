@@ -24,7 +24,9 @@ from tasks.shared.ci_timing.experiment_jobs import (
     is_experiment_gate,
     repetition_figure,
 )
-from tasks.shared.ci_timing.figure_gathering import SetLeftOut
+from tasks.shared.ci_timing.figure_gathering import (
+    SetLeftOut,
+)
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     Figure,

@@ -64,9 +64,9 @@ bin/.tmp-*
 bin/trees/
 
 # Release-only symbolication archives: `build:debug-archives` writes them into
-# the committed skill tree so the provenance glob covers them, and the release
-# job attaches them to the GitHub release. They are never in manifest.json and
-# never fetched by the launcher, so nothing in the plugin package needs them.
+# the committed skill tree, and the release job attaches them to the GitHub
+# release. They are never in manifest.json and never fetched by the launcher, so
+# nothing in the plugin package needs them.
 # The `**/` is load-bearing: a mid-string separator anchors a pattern to this
 # file's own directory, so the bare `bin/` form matched only `<root>/bin/` and
 # never the skill tree the archives are actually written into.

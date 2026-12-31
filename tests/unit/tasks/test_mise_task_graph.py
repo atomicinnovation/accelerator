@@ -17,6 +17,12 @@ def test_a_run_line_with_extra_arguments_resolves_to_its_task_module():
     assert invoke_module("test:unit:cli") == "tasks.test.cli"
 
 
+def test_the_check_of_the_published_files_is_a_mise_task():
+    task = "attestation:check-published-files"
+
+    assert invoke_module(task) == "tasks.attestation"
+
+
 def test_a_module_holds_the_tasks_whose_bodies_it_defines():
     assert tasks_in_module("tasks.release") >= {
         "prerelease:prepare",

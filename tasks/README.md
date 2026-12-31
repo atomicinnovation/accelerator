@@ -1003,6 +1003,32 @@ do not re-run it: see "If a prepare-time check refuses" in
 To empty the cargo cache, a maintainer deletes the two jobs' `v0-rust-…`
 entries on `main` by hand. The next build is then cold.
 
+### The job's identity
+
+`prerelease`, `release` and `deploy-docs` hold the permission
+`id-token: write`. With it a job can ask GitHub for a token that proves which
+job it is. Only the attestation and Pages actions need that.
+
+`[env]` in `mise.toml` removes the two variables that a program needs to ask.
+So every `mise run` and `mise exec` starts without them, whatever tool it runs:
+cargo, npm, rustup, uv or Python. That table is the one place that names them.
+A step's `env:` cannot do this, because GitHub sets both after it reads that
+block.
+
+In a job with the permission, every command of a `run` step must therefore be
+`mise run <task>`, `mise exec -- <command>` or one of a few plain shell
+commands. `test_job_identity.py` fails on anything else, and also runs the real
+mise to see that the variables are gone. It also refuses
+`working-directory`, `defaults` and every `MISE_` variable but
+`MISE_GITHUB_TOKEN` there, because mise may then not read our `[env]`. Do not
+add a program to `PLAIN_SHELL_COMMANDS` in `job_identity_rules.py` if it can
+start another one.
+
+This limits what our tasks are handed. It does not cover actions, which GitHub
+hands the variables directly, or what an action starts. It also does not
+replace a separate job for the build, because GitHub gives the permission to
+the whole job.
+
 ### Locking the tools
 
 The committed `mise.lock` hash-pins the tools in `[tools]`, except `rust` and
@@ -3240,9 +3266,11 @@ release for an existing tag.
    commit (`git rev-parse 'vX.Y.Z^{commit}'`), never to `main`'s head, which
    may be the merge finalise made. Create the release with
    `gh release create vX.Y.Z --verify-tag --draft --generate-notes`, or reuse
-   the draft finalise kept, upload the run's signed assets, verify every
-   asset against the signed manifest, and only then publish it with
-   `gh release edit vX.Y.Z --draft=false`.
+   the draft finalise kept, and upload the run's signed assets. Verify every
+   asset against the signed manifest and with `gh attestation verify`, which
+   also covers the assets that the manifest does not list. Only then publish
+   it with `gh release edit vX.Y.Z --draft=false`. If an asset fails, abandon
+   the draft as `RELEASING.md` describes.
 
 A failed `release:finalise` also skips the post-stable prerelease in the
 same job. The next push to `main` cuts it, so it needs no recovery.
@@ -3283,11 +3311,11 @@ bare `mise run`, cannot finish. There is no non-atomic fallback: the
 build fails closed rather than let a reader see `dist/` partly written.
 
 `test:integration:design-automation` needs the vendored Playwright driver and
-Chromium trees pinned in `pins.toml`. On a cold
-`cli/target/design-automation-cache/`, after a fresh clone, a `cargo clean` or
-a pin bump, the lane downloads them (~325 MB) from the artefact host, so
-`test:integration` and the bare `mise run` need the network that first time.
-CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
+Chromium pinned in `pins.toml`. After a fresh clone, a `cargo clean` or a pin
+bump, the lane downloads them, about 140 MB to 170 MB, so `test:integration`
+and the bare `mise run` need the network that first time. A pin that no release
+has needs more servers and tools; see
+[The runtime the lane tests](#the-runtime-the-lane-tests).
 
 ### The design-automation unit lane
 
@@ -3380,6 +3408,59 @@ complete (see above); the suites run on a cold browser`; the lane still runs
 the suites, and only they decide it. After that notice, each suite's first
 browser test may make the runner's first launch itself, and fails in
 `cold-start` if that outlasts the bound.
+
+#### The runtime the lane tests
+
+The lane takes its driver and browser from the first of these that has them,
+and prints which one it was, `design-automation: runtime from …`:
+
+1. The folders in `ACCELERATOR_TREE_DRIVER` and `ACCELERATOR_TREE_BROWSER`, if
+   both are set and exist. Nothing compares these with the pins.
+2. Archives that an earlier run built and kept in
+   `cli/target/design-automation-archives`, if both equal their digests in
+   `pins.toml`. The lane compares them at every run, and prints both digests
+   of one that differs. It keeps using them after a release has the same
+   archives, so it then no longer tests the launcher's download.
+3. The launcher, which downloads them from the release with this tree's version
+   and keeps them in `cli/target/design-automation-cache`.
+4. Its own build, only when the launcher answers `digest-mismatch`, which is
+   its answer to a pin that no release has yet. The lane then builds both
+   archives for its own platform with the code the release uses, refuses them
+   unless both equal their pins, and keeps them for the next run.
+
+Anything else fails the lane: another answer of the launcher, a publisher's
+signature that does not verify, or a digest that differs. The lane never skips.
+
+A build needs `gpg`, which `mise` does not install, and `cosign`, which it does.
+It needs nodejs.org, the npm registry, Sigstore and Playwright's download
+server, and about 1 GB of disk in `cli/target` while it runs. It takes about a
+minute on a developer's machine, and two to five on a hosted runner. The
+launcher also answers `digest-mismatch` for a damaged download of a good
+release, so read its text, which the lane prints, before a build surprises you.
+
+A digest that differs means that the pin is wrong, or that the build is not
+reproducible on this machine. Follow "Refreshing the anchors" in `RELEASING.md`,
+and change the pin only when an assembly made independently, on another machine,
+gives the same digest. One build that differs is no reason to change it.
+
+Every daemon the lane starts, the warm-up's included, runs on the `node` in the
+driver, never on the test runner's Node from `mise.toml`. The `ping` tests check
+which `node` was started, and compare its version with `node.version` in
+`pins.toml` and the version of `playwright-core` with the one in `package.json`.
+The warm-up, the suites and their daemons get no GitHub token.
+
+CI keeps both folders in one `actions/cache` entry keyed on `pins.toml`. A pull
+request has no macOS integration job (see
+[Test jobs and their systems](#test-jobs-and-their-systems)), so a new macOS pin
+is first built in CI on `main`. Before the merge of a pin change, run the lane
+on a Mac. The lane never builds for macOS x64 or Linux arm64: compare those
+digests with an independent assembly before the merge, because CI first compares
+them in `prerelease:prepare` on `main`.
+
+To make the lane ask the launcher again, delete
+`cli/target/design-automation-archives`. A run that was killed can leave a
+`cli/target/design-automation-work-*` folder, which is safe to delete when no
+lane is running.
 
 ### Opt-in research lanes
 
@@ -3578,16 +3659,13 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    see the rest of a separate task's wiring: one left out of a prepare task
    surfaces only in the release job, and nothing catches a missing
    `_assert_static_elf`. **[PR]**
-9. **Update** all three `attest-build-provenance` blocks in
-   `.github/workflows/main.yml`, identically, **only when** the release
-   publishes an artefact that no existing `subject-path` glob matches — today, a
-   symbolication archive written into a committed `bin/` tree (point 12). The
-   condition is about the published *artefact*, not the sub-binary: the
-   sub-binary is always staged in `dist/release/`, which
-   `dist/release/accelerator-*` covers — but `manifest.json` and
-   `manifest.minisig` live there too and were matched by nothing until they were
-   added explicitly, which is why the rule is stated this way. **[PR]** — a test
-   derives the expected coverage from `_release_uploads()`.
+9. **Add** the file to `published_files()` (`tasks/github.py`) when the release
+   publishes something that is neither the sub-binary, its signature nor its
+   debug archive. The upload and the attestation both read that list, so the
+   workflow needs no change. `attestation:check-published-files` stops a
+   release if `dist/release/` holds an unlisted file or a listed file is
+   missing. **No action when** the release publishes only those three: points 1
+   and 12 put them on the list. **[release]**
 10. **Update** `BUILTIN_SUBCOMMANDS` (`tasks/shared/dispatch_coherence.py`) in
     lockstep whenever the launcher's built-in set changes in either direction.
     **No action when** you are only adding a dispatch token — but note a name in
@@ -3607,11 +3685,11 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
     sub-binary ships a symbolication archive, and update the registry pin in
     `tests/unit/tasks/shared/test_paths.py`. The value must be a `bin/`
     directory — `.gitignore`'s rule is `**/bin/*.debug.tar.gz`, so an archive
-    written elsewhere would be committed by the release path's `git add .`. This
-    is what triggers point 9's obligation. **No action when** the sub-binary
-    ships no symbolication archive — omitting an entry silently ships no archive
-    and nothing catches it, though the shape of an entry you *do* add is checked
-    by `_debug_archive_targets`. **[author]**
+    written elsewhere would be committed by the release path's `git add .`. The
+    entry also puts the archive on point 9's list. **No action when** the
+    sub-binary ships no symbolication archive — omitting an entry silently
+    ships no archive and nothing catches it, though the shape of an entry you
+    *do* add is checked by `_debug_archive_targets`. **[author]**
 13. **Extend** `cli/deny.toml` when the new crate's dependency graph needs a
     licence or advisory exception, with a comment giving the justification. **No
     action when** `mise run deny:check` is already green. **[PR]**

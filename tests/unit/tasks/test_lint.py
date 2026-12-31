@@ -1,4 +1,3 @@
-import shlex
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -173,8 +172,11 @@ class TestBashismsScanner:
 class TestActionlintTask:
     def test_lints_every_workflow_by_discovery(self, ctx):
         workflows.actionlint(ctx)
-        ignore = shlex.quote(workflows._QUEUE_SCHEMA_LAG)
-        assert _command(ctx) == f"actionlint -ignore {ignore}"
+        assert _command(ctx) == (
+            "actionlint"
+            """ -ignore 'unexpected key "queue" for "concurrency" section'"""
+            """ -ignore 'unexpected key "cache-mode" for "job" section'"""
+        )
 
     def test_raises_on_findings(self, ctx):
         ctx.run.return_value = MagicMock(exited=1)

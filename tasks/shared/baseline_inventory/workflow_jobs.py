@@ -15,6 +15,7 @@ from tasks.shared.ci_timing.workflow import (
     WorkflowJob,
     WorkflowStep,
 )
+from tasks.shared.mac_vm_label import MAC_VM_LABEL_PREFIX, asks_for_a_mac_vm
 
 _MATRIX_OS = re.compile(r"^\$\{\{\s*matrix\.os\s*\}\}$")
 _MATRIX_OS_SUBSTITUTED = re.compile(
@@ -22,6 +23,31 @@ _MATRIX_OS_SUBSTITUTED = re.compile(
     r"'(?P<substitute>[^']+)'\s*\|\|\s*matrix\.os\s*\}\}$"
 )
 _EXPRESSION = "${{"
+_MAC_VM_LABEL_OF_THE_RUN = re.compile(
+    rf"^{re.escape(MAC_VM_LABEL_PREFIX)}"
+    r"\$\{\{\s*github\.run_id\s*\}\}-[a-z0-9-]+$",
+    re.IGNORECASE,
+)
+
+
+def _is_a_mac_vm_label(label: str) -> bool:
+    if _EXPRESSION in label:
+        return _MAC_VM_LABEL_OF_THE_RUN.match(label) is not None
+    return asks_for_a_mac_vm((label,))
+
+
+def _resolved(label: str, combination: Mapping[str, Any]) -> str:
+    os = combination.get("os")
+    if os is None:
+        return label
+    if _MATRIX_OS.match(label):
+        return str(os)
+    substituted = _MATRIX_OS_SUBSTITUTED.match(label)
+    if substituted is None:
+        return label
+    return (
+        substituted["substitute"] if str(os) == substituted["os"] else str(os)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +72,10 @@ class WorkflowJobSpec:
     def instance_names(self) -> tuple[str, ...]:
         return tuple(instance.name for instance in self.instances)
 
+    def runs_in_a_mac_vm(self, instance: str) -> bool:
+        labels = self._labels(self._combination_of(instance))
+        return any(map(_is_a_mac_vm_label, labels))
+
     def os_of(self, instance: str) -> OperatingSystem:
         combination = self._combination_of(instance)
         labels = self._labels(combination)
@@ -60,33 +90,16 @@ class WorkflowJobSpec:
 
     def labels_of(self, instance: str) -> tuple[str, ...]:
         combination = self._combination_of(instance)
-        if isinstance(self.runs_on, str):
-            return (self._resolved_label(self.runs_on, combination),)
-        return tuple(
-            self._resolved_label(str(label), combination)
-            for label in self.runs_on
-        )
-
-    def _resolved_label(
-        self, runs_on: str, combination: Mapping[str, Any]
-    ) -> str:
-        if _EXPRESSION not in runs_on:
-            return runs_on
-        os = combination.get("os")
-        if os is not None and _MATRIX_OS.match(runs_on):
-            return str(os)
-        if os is not None and (
-            substituted := _MATRIX_OS_SUBSTITUTED.match(runs_on)
-        ):
-            if str(os) == substituted["os"]:
-                return substituted["substitute"]
-            return str(os)
-        raise UnresolvableRunnerLabelsError(
-            f"job {self.key!r} takes its runner labels from runs-on "
-            f"{runs_on!r}, which resolves to no labels for its combination "
-            f"{dict(combination)}; raise a bug for the inventory to "
-            f"resolve it"
-        )
+        labels = self._labels(combination)
+        for label in labels:
+            if _EXPRESSION in label:
+                raise UnresolvableRunnerLabelsError(
+                    f"job {self.key!r} takes its runner labels from runs-on "
+                    f"{label!r}, which resolves to no labels for its "
+                    f"combination {dict(combination)}; raise a bug for the "
+                    f"inventory to resolve it"
+                )
+        return labels
 
     def _combination_of(self, instance: str) -> Mapping[str, Any]:
         for candidate in self.instances:
@@ -96,11 +109,11 @@ class WorkflowJobSpec:
         raise ValueError(message)
 
     def _labels(self, combination: Mapping[str, Any]) -> tuple[str, ...]:
-        if isinstance(self.runs_on, str):
-            if _MATRIX_OS.match(self.runs_on) and "os" in combination:
-                return (str(combination["os"]),)
-            return (self.runs_on,)
-        return tuple(str(label) for label in self.runs_on)
+        """Leave each expression that does not resolve as it is written."""
+        listed = (
+            (self.runs_on,) if isinstance(self.runs_on, str) else self.runs_on
+        )
+        return tuple(_resolved(str(label), combination) for label in listed)
 
 
 def _step_spec(step: WorkflowStep) -> WorkflowStepSpec:

@@ -73,14 +73,12 @@ CHROMIUM_LICENSE = REPO_ROOT / "licenses" / "chromium.LICENSE"
 ATTRIBUTION_ARTEFACT = (
     REPO_ROOT / "licenses" / "accelerator-third-party-notices.txt"
 )
-# The committed notice staged flat into dist/release/ for the upload set; the
-# `accelerator-` prefix keeps it inside the existing provenance attest glob.
 ATTRIBUTION_ARTEFACT_STAGED = (
     RELEASE_STAGING / "accelerator-third-party-notices.txt"
 )
 # Sub-binaries shipping a symbolication archive, and the committed tree each is
-# staged into so the provenance glob covers it. Every value must be a `bin/`
-# directory — `.gitignore`'s archive rule is `**/bin/*.debug.tar.gz`.
+# staged into. Every value must be a `bin/` directory — `.gitignore`'s archive
+# rule is `**/bin/*.debug.tar.gz`.
 DEBUG_ARCHIVE_DIRS: Mapping[str, Path] = MappingProxyType(
     {"visualiser": BIN_DIR}
 )
@@ -140,8 +138,7 @@ def tree_artifact_asset_path(
 ) -> Path:
     """Resolve the published archive for a tree artifact.
 
-    Flat in the staging directory and `.tar.gz`, because the provenance attest
-    globs do not cross `/` — for the browser tree on linux-x64,
+    Flat in the staging directory — for the browser tree on linux-x64,
     `accelerator-browser-linux-x64.tar.gz`.
     """
     return staging_dir / f"accelerator-{name}-{platform}.tar.gz"

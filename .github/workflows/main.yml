@@ -83,7 +83,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -111,6 +111,109 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes acl
+
+      - name: Run unit tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
+        run: mise run test:unit
+
+      - name: Raise the job's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
+
+  # A trial beside the job above. Until ACCELERATOR_MAC_VM_UNTIL is set, no job
+  # asks for the maintainer's Mac.
+  choose-mac:
+    name: Choose the macOS machines
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 5
+    outputs:
+      unit: ${{ steps.choose.outputs.unit }}
+    steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+
+      # The choice never runs the pull request's own code.
+      - name: Checkout main
+        if: >-
+          github.event_name == 'pull_request'
+          && vars.ACCELERATOR_MAC_VM_UNTIL != ''
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Choose the machines
+        id: choose
+        if: >-
+          github.event_name == 'pull_request'
+          && vars.ACCELERATOR_MAC_VM_UNTIL != ''
+        env:
+          ACCELERATOR_MAC_VM_UNTIL: ${{ vars.ACCELERATOR_MAC_VM_UNTIL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I tasks/mac_vm_on_github.py choose
+
+  test-unit-mac-vm:
+    name: Run unit tests (Mac VM)
+    needs: choose-mac
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == 'main'
+      && github.run_attempt == 1
+      && needs.choose-mac.outputs.unit == 'mac'
+    runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+    continue-on-error: true
+    timeout-minutes: 60
+    # A pull request's own earlier runs can fill any cache that it could read.
+    cache-mode: none
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          version: "2026.10.8"
+          sha256: >-
+            ${{ fromJSON(env.PINNED_MISE_SHA256)[format('{0}-{1}',
+            runner.os, runner.arch)]
+            || 'no-checksum-is-pinned-for-this-runner' }}
+          install: true
+          cache: false
+          experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Run unit tests
         env:
@@ -183,7 +286,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -212,13 +315,14 @@ jobs:
           echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
-      # The design-automation lane's vendored driver and browser trees are a
-      # ~325 MB download from the artefact host and not Cargo artefacts, so
-      # rust-cache is not relied on to keep them.
+      # The design-automation lane's vendored runtime is not a Cargo artefact,
+      # so rust-cache is not relied on to keep it.
       - name: Cache the design-automation runtime trees
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cli/target/design-automation-cache
+          path: |
+            cli/target/design-automation-cache
+            cli/target/design-automation-archives
           key: design-automation-trees-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
 
       # test:integration:research runs the research guard's verdicts under
@@ -293,7 +397,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -369,7 +473,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -502,7 +606,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -591,7 +695,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -726,7 +830,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -831,7 +935,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -1279,7 +1383,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -1308,11 +1412,28 @@ jobs:
       # guard). prerelease:prepare then gates each against pins.ASSEMBLED_SHA256
       # from this job's own clean checkout.
       # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
-      - name: Download assembled runtime
+      - name: Download darwin-arm64 runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: accelerator-runtime-*
-          merge-multiple: true
+          name: accelerator-runtime-darwin-arm64
+          path: dist/release
+
+      - name: Download darwin-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-darwin-x64
+          path: dist/release
+
+      - name: Download linux-arm64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-arm64
+          path: dist/release
+
+      - name: Download linux-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-x64
           path: dist/release
 
       - name: Prepare prerelease
@@ -1331,14 +1452,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
+      - name: Check the published files
+        id: published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.published-files.outputs.subject-checksums }}
 
       # A GitHub App token lives 60 minutes; the cross-compile above routinely
       # outlives it, so the checkout token is dead by now. Mint a fresh one
@@ -1474,7 +1596,7 @@ jobs:
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
-          uv run --frozen --only-group build
+          mise exec -- uv run --frozen --only-group build
           python -m tasks.shared.cache_pins "$GITHUB_JOB"
           >> "$GITHUB_OUTPUT"
 
@@ -1503,19 +1625,35 @@ jobs:
       # release:prepare and re-signed here — the release job holds the key, the
       # upstream job never did.
       # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
-      - name: Download assembled runtime
+      - name: Download darwin-arm64 runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: accelerator-runtime-*
-          merge-multiple: true
+          name: accelerator-runtime-darwin-arm64
+          path: dist/release
+
+      - name: Download darwin-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-darwin-x64
+          path: dist/release
+
+      - name: Download linux-arm64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-arm64
+          path: dist/release
+
+      - name: Download linux-x64 runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-linux-x64
           path: dist/release
 
       # The steps below stay INSIDE this locked, approved job on purpose: the
-      # post-stable prerelease re-cut (prepare/attest/finalise, last three
-      # steps) must run after the stable push and within the same
-      # accelerator-release window so no concurrent pipeline can bump/push
-      # between the two cuts (version monotonicity). Do not hoist it into a
-      # separate job.
+      # post-stable prerelease re-cut (its prepare to finalise steps) must run
+      # after the stable push and within the same accelerator-release window so
+      # no concurrent pipeline can bump/push between the two cuts (version
+      # monotonicity). Do not hoist it into a separate job.
       - name: Prepare stable release
         env:
           GH_TOKEN: >-
@@ -1529,14 +1667,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run release:sign
 
+      - name: Check the stable published files
+        id: stable-published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest stable binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.stable-published-files.outputs.subject-checksums }}
 
       # Fresh token for the push: the checkout token expired during the
       # cross-compile above (a GitHub App token lives 60 minutes).
@@ -1566,14 +1705,15 @@ jobs:
           MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
+      - name: Check the post-stable published files
+        id: post-stable-published-files
+        run: mise run attestation:check-published-files
+
       - name: Attest post-stable binary provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
-          subject-path: |
-            skills/visualisation/visualise/bin/accelerator-visualiser-*
-            dist/release/accelerator-*
-            dist/release/manifest.json
-            dist/release/manifest.minisig
+          subject-checksums: >-
+            ${{ steps.post-stable-published-files.outputs.subject-checksums }}
 
       # The post-stable prepare above cross-compiled again, so mint another
       # fresh token for this second push (a GitHub App token lives 60 minutes).

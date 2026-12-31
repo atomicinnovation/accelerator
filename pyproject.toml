@@ -103,6 +103,9 @@ allowed-confusables = ["×"]
 # noise on test code, and the test tree deliberately has no __init__.py (pytest
 # importlib mode) so implicit-namespace-package never applies.
 "tests/**" = ["S", "ANN", "D", "PLR2004", "SLF001", "PT", "INP001"]
+# This package also runs on its own, from a copy under another name, so its
+# modules cannot name each other from the root.
+"tasks/mac_vm/steps/**" = ["TID252"]
 
 [tool.ruff.format]
 # Defaults (double quotes, space indent); line-length inherited from [tool.ruff].

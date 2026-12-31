@@ -36,6 +36,7 @@ from tasks import measure
 from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.ci_timing.workflow import job_instances
+from tasks.test.runtime_trees import BUILT_ARCHIVES, LAUNCHER_CACHE
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.minisign_lock_rules import minisign_lock_findings
 from tests.unit.tasks.mise_checksum_rules import mise_checksum_findings
@@ -45,6 +46,10 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_named_by_step,
     tasks_reached_by,
     tasks_run_by,
+)
+from tests.unit.tasks.release_attestation_rules import (
+    attesting_elsewhere_findings,
+    release_attestation_findings,
 )
 from tests.unit.tasks.release_cache_rules import release_cache_findings
 from tests.unit.tasks.tool_lock_rules import unchecked_tool_findings
@@ -220,23 +225,6 @@ def _is_attest(step):
     )
 
 
-def _subject_paths(step):
-    subject = step.get("with", {}).get("subject-path", "")
-    return frozenset(
-        line.strip() for line in subject.splitlines() if line.strip()
-    )
-
-
-def _glob_matches(path: str, pattern: str) -> bool:
-    # @actions/glob semantics, not fnmatch's: `*` does not cross `/`, so a
-    # nested staging tree cannot be matched by a top-level glob.
-    expression = "".join(
-        "[^/]*" if part == "*" else re.escape(part)
-        for part in re.split(r"(\*)", pattern)
-    )
-    return re.fullmatch(expression, path) is not None
-
-
 def _indices(steps, predicate):
     return [i for i, step in enumerate(steps) if predicate(step)]
 
@@ -264,50 +252,14 @@ def test_every_signing_step_is_attested_before_it_publishes(wf):
             assert sign < attest < finalise, job_name
 
 
-def test_every_attest_block_declares_the_same_subjects(wf):
-    subjects = {
-        _subject_paths(step)
-        for _job, step in _all_steps(wf["jobs"])
-        if _is_attest(step)
-    }
-    assert len(subjects) == 1, "the attest blocks have drifted apart"
+def test_the_release_jobs_attest_only_what_the_check_hands_over():
+    main = repository_workflows()["main.yml"]
+
+    assert release_attestation_findings(main) == []
 
 
-def test_attest_globs_cover_every_published_asset(wf):
-    from tasks.github import _release_uploads
-    from tasks.shared.paths import TREE_ARTEFACTS
-
-    # Include the tree artifacts and their sidecars, flat in dist/release/, so
-    # the check proves the accelerator-* glob covers them rather than assuming
-    # the flat naming does.
-    published = [
-        path.relative_to(REPO_ROOT).as_posix()
-        for path in _release_uploads(tree_tokens=TREE_ARTEFACTS)
-    ]
-    assert any(".tar.gz" in path for path in published), (
-        "tree archives absent from the publish set — the derivation broke"
-    )
-    for _job, step in _all_steps(wf["jobs"]):
-        if not _is_attest(step):
-            continue
-        patterns = _subject_paths(step)
-        for path in published:
-            assert any(_glob_matches(path, p) for p in patterns), (
-                f"{path} is published but matched by no subject-path glob"
-            )
-
-
-def test_the_attribution_artefact_is_published_and_attested(wf):
-    # Presence in the published set; the per-path glob loop above then proves
-    # the accelerator-* attest glob covers it, so a dropped append fails here
-    # rather than shipping an unattested, unlisted notice.
-    from tasks.github import _release_uploads
-    from tasks.shared.paths import TREE_ARTEFACTS
-
-    published = [
-        path.name for path in _release_uploads(tree_tokens=TREE_ARTEFACTS)
-    ]
-    assert "accelerator-third-party-notices.txt" in published
+def test_only_the_release_jobs_can_attest():
+    assert attesting_elsewhere_findings(repository_workflows()) == []
 
 
 def test_workflow_topology_invariants_hold(wf):
@@ -804,7 +756,10 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     cache = job["steps"][_step_index(job, _RUNTIME_TREE_CACHE)]
 
     assert _step_action(cache) == "actions/cache"
-    assert cache["with"]["path"] == "cli/target/design-automation-cache"
+    assert [REPO_ROOT / path for path in cache["with"]["path"].split()] == [
+        LAUNCHER_CACHE,
+        BUILT_ARCHIVES,
+    ]
     assert "hashFiles('pins.toml')" in cache["with"]["key"]
     assert "runner.os" in cache["with"]["key"]
     assert _step_index(job, _RUNTIME_TREE_CACHE) < _step_index(

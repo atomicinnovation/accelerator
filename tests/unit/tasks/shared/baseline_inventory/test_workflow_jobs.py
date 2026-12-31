@@ -74,6 +74,50 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
     steps: []
+  unit-mac-vm:
+    name: Run unit tests (Mac VM)
+    runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+    steps: []
+  unit-in-capitals:
+    runs-on: Accelerator-Mac-VM-${{ github.run_id }}-Unit
+    steps: []
+  unit-literal-mac-vm:
+    runs-on: accelerator-mac-vm-7-unit
+    steps: []
+  unit-listed-mac-vm:
+    runs-on: [self-hosted, accelerator-mac-vm-7-unit]
+    steps: []
+  unit-grouped-mac-vm:
+    runs-on:
+      group: macs
+      labels: [accelerator-mac-vm-7-unit]
+    steps: []
+  unit-grouped-by-one-label:
+    runs-on:
+      labels: accelerator-mac-vm-7-unit
+    steps: []
+  unit-over-a-matrix:
+    strategy:
+      matrix:
+        os: [macos-latest, accelerator-mac-vm-7-unit]
+    runs-on: ${{ matrix.os }}
+    steps: []
+  unit-over-a-substituted-matrix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && 'accelerator-mac-vm-7-unit'
+      || matrix.os }}
+    steps: []
+  grouped-ubuntu:
+    runs-on:
+      group: large
+      labels: ubuntu-latest
+    steps: []
+  other-mac-vm:
+    runs-on: accelerator-mac-vm-${{ github.sha }}-unit
+    steps: []
   self-hosted:
     runs-on: self-hosted
     steps: []
@@ -178,6 +222,12 @@ def test_each_step_is_read_with_its_name_condition_and_command(jobs):
             "Check measurement harness (macos-latest)",
             OperatingSystem.MACOS,
         ),
+        (
+            "test-e2e",
+            "Run E2E tests (ubuntu-latest)",
+            OperatingSystem.UBUNTU,
+        ),
+        ("test-e2e", "Run E2E tests (macos-latest)", OperatingSystem.MACOS),
     ],
 )
 def test_an_instances_os_is_read_from_its_runs_on(jobs, key, instance, os):
@@ -187,7 +237,6 @@ def test_an_instances_os_is_read_from_its_runs_on(jobs, key, instance, os):
 @pytest.mark.parametrize(
     ("key", "instance"),
     [
-        ("test-e2e", "Run E2E tests (ubuntu-latest)"),
         ("self-hosted", "self-hosted"),
         ("no-os-axis", "no-os-axis (dev)"),
     ],
@@ -258,3 +307,34 @@ def test_an_instance_the_job_lacks_has_no_labels(jobs):
 def test_an_os_is_read_as_before_from_a_runs_on_with_no_labels(jobs):
     with pytest.raises(UnreadableRunnerOsError, match="'by-runner-axis'"):
         jobs["by-runner-axis"].os_of("by-runner-axis (ubuntu-latest)")
+
+
+def test_an_instance_runs_in_a_mac_vm_by_its_own_labels(jobs):
+    assert [
+        instance
+        for job in jobs.values()
+        for instance in job.instance_names
+        if job.runs_in_a_mac_vm(instance)
+    ] == [
+        "Run unit tests (Mac VM)",
+        "unit-in-capitals",
+        "unit-literal-mac-vm",
+        "unit-listed-mac-vm",
+        "unit-grouped-mac-vm",
+        "unit-grouped-by-one-label",
+        "unit-over-a-matrix (accelerator-mac-vm-7-unit)",
+        "unit-over-a-substituted-matrix (macos-latest)",
+    ]
+
+
+def test_an_os_is_read_from_the_labels_beside_a_group(jobs):
+    os = jobs["grouped-ubuntu"].os_of("grouped-ubuntu")
+
+    assert os is OperatingSystem.UBUNTU
+
+
+def test_any_other_expression_in_the_mac_vm_label_is_still_refused(jobs):
+    with pytest.raises(UnresolvableRunnerLabelsError, match=r"github\.sha"):
+        jobs["other-mac-vm"].labels_of("other-mac-vm")
+    with pytest.raises(UnreadableRunnerOsError, match="'other-mac-vm'"):
+        jobs["other-mac-vm"].os_of("other-mac-vm")

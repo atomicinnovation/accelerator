@@ -9,13 +9,15 @@
 // visible failure.
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const DRIVER_TREE_VAR = 'ACCELERATOR_TREE_DRIVER';
 const BROWSER_TREE_VAR = 'ACCELERATOR_TREE_BROWSER';
 const PLAYWRIGHT_CORE_ENTRY = 'node_modules/playwright-core/index.mjs';
 const CHROMIUM_SHELL = 'chrome-headless-shell';
+const DRIVER_NODE = 'node';
+const PINNED_NODE_VAR = 'ACCELERATOR_PINNED_NODE';
 
 function requireTree(variable, member) {
   const tree = process.env[variable];
@@ -33,6 +35,25 @@ function requireTree(variable, member) {
       'this lane does not skip.'
   );
   return resolve(tree, member);
+}
+
+export function requirePinnedNodeVersion() {
+  const version = process.env[PINNED_NODE_VAR];
+  assert.ok(
+    version,
+    `${PINNED_NODE_VAR} is not set. Run this suite through ` +
+      '`mise run test:integration:design-automation`.'
+  );
+  return `v${version}`;
+}
+
+export function declaredPlaywrightVersion() {
+  const manifest = resolve(import.meta.dirname, 'package.json');
+  return JSON.parse(readFileSync(manifest, 'utf8')).dependencies.playwright;
+}
+
+export function requireNode() {
+  return requireTree(DRIVER_TREE_VAR, DRIVER_NODE);
 }
 
 // The environment the executor gives the daemon: the driver tree as the root

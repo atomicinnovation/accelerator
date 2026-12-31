@@ -21,7 +21,7 @@
   const hrefTo = (view, item) => escapeHtml('#' + ItemAddresses.to(view, item));
   function markSlot(kind, id) {
     const target = VerdictMarks.targetOf(kind, id);
-    return target ? `<span class="mark" data-mark-of="${escapeHtml(target)}"></span>` : '';
+    return target ? `<span class="verdict-mark" data-mark-of="${escapeHtml(target)}"></span>` : '';
   }
 
   function entryLinks(declared, except) {

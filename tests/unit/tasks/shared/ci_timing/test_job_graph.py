@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,7 +17,11 @@ from tasks.shared.ci_timing.record import (
     WorkflowCriticalPath,
 )
 from tasks.shared.ci_timing.workflow import Workflow
-from tests.unit.tasks.shared.ci_timing.doubles import api_job, api_step
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    MAC_VM_LABEL,
+    api_job,
+    api_step,
+)
 
 RUN_CREATED = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
 TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
@@ -39,11 +44,13 @@ def _job(
     completed: float,
     run_attempt: int = 1,
     conclusion: str = "success",
+    labels: Sequence[str] = ("ubuntu-latest",),
 ) -> ApiJob:
     return ApiJob.from_api(
         api_job(
             job_id,
             name,
+            labels=labels,
             run_attempt=run_attempt,
             conclusion=conclusion,
             created_at=_stamp(created),
@@ -680,3 +687,68 @@ class TestTheProbeStep:
 
         assert path.jobs == ("b", "gate")
         assert path.execution_seconds == (20 + 1) * 60
+
+
+class TestARunWithAMacVmJob:
+    NOT_REPORTED = NotReported(reason=NotReportedReason.RUNS_IN_A_MAC_VM)
+    WORKFLOW = """\
+on: push
+jobs:
+  check: {name: Check cli, runs-on: ubuntu-latest}
+  unit-mac-vm:
+    name: Run unit tests (Mac VM)
+    runs-on: accelerator-mac-vm-${{ github.run_id }}-unit
+  ci-passed: {name: CI passed, runs-on: ubuntu-latest, needs: check}
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: [check, ci-passed]
+"""
+
+    def _record(self, event: str, mac_vm_job: ApiJob, workflow: str = WORKFLOW):
+        jobs = [
+            _job(1, "Check cli", started=1, completed=30),
+            _job(2, "CI passed", created=30, started=31, completed=32),
+            _job(3, "Create prerelease", created=32, started=33, completed=40),
+            mac_vm_job,
+        ]
+        return critical_path_record(
+            _graph(workflow, jobs), _attempt(event=event)
+        )
+
+    def _mac_vm_job(self) -> ApiJob:
+        return _job(
+            4,
+            "Run unit tests (Mac VM)",
+            started=1,
+            completed=60,
+            labels=[MAC_VM_LABEL],
+        )
+
+    def test_a_pull_request_run_reports_no_path_and_no_total_time(self):
+        assert self._record(
+            "pull_request", self._mac_vm_job()
+        ) == PullRequestCriticalPath(
+            path=self.NOT_REPORTED, wall_to_ci_passed_seconds=self.NOT_REPORTED
+        )
+
+    def test_a_main_run_reports_no_path_and_no_total_time(self):
+        assert self._record("push", self._mac_vm_job()) == MainCriticalPath(
+            path=self.NOT_REPORTED,
+            wall_to_gate_seconds=self.NOT_REPORTED,
+            wall_to_prerelease_seconds=self.NOT_REPORTED,
+        )
+
+    def test_another_workflows_run_reports_no_path(self):
+        assert self._record(
+            "workflow_dispatch", self._mac_vm_job()
+        ) == WorkflowCriticalPath(path=self.NOT_REPORTED)
+
+    def test_a_skipped_one_leaves_the_path_as_it_is(self):
+        skipped = replace(
+            _skipped(4, "Run unit tests (Mac VM)", 1), labels=(MAC_VM_LABEL,)
+        )
+        record = self._record("pull_request", skipped)
+
+        assert isinstance(record, PullRequestCriticalPath)
+        assert record.wall_to_ci_passed_seconds == Reported(value=32 * 60)

@@ -25,6 +25,7 @@ def _instance_labels(workflow_text: str) -> _InstanceLabels:
         instance: job.labels_of(instance)
         for job in workflow_jobs(workflow_text)
         for instance in job.instance_names
+        if not job.runs_in_a_mac_vm(instance)
     }
 
 
@@ -55,6 +56,8 @@ def _refuse_changed_recorded_labels(
     baseline: _InstanceLabels,
 ) -> None:
     for job in record.jobs:
+        if job.asks_for_a_mac_vm:
+            continue
         expected = baseline.get(job.name)
         if job.ran and expected is not None and job.runner_labels != expected:
             raise RunnerLabelsChangedError(

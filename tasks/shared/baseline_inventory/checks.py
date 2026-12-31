@@ -62,6 +62,8 @@ def _unrun_jobs(
     record: CiRunRecord, workflow: str, venue: Venue
 ) -> Iterator[_Holding]:
     for unrun in jobs_not_run(record, workflow, venue):
+        if unrun.spec.runs_in_a_mac_vm(unrun.instance):
+            continue
         os = unrun.spec.os_of(unrun.instance)
         for step in unrun.spec.steps:
             for subject in workflow_step_checks(step.command):

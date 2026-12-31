@@ -1,0 +1,35 @@
+[tart]
+version = "2.43.0"
+url = "https://github.com/openai/tart/releases/download/2.43.0/tart.tar.gz"
+sha256 = "5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411"
+published_in = "https://github.com/openai/tart/releases/download/2.43.0/tart_2.43.0_checksums.txt"
+
+[softnet]
+version = "0.26.0"
+url = "https://github.com/openai/softnet/releases/download/0.26.0/softnet.tar.gz"
+sha256 = "8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82"
+published_in = "https://github.com/openai/softnet/releases/download/0.26.0/softnet_0.26.0_checksums.txt"
+
+[python]
+version = "3.14.11+20261215"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only.tar.gz"
+sha256 = "1484d8e95022ead98930a7adb668a33f318c23e99ac148b416d8b9c31f37fcd9"
+published_in = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/SHA256SUMS"
+
+[guest-agent]
+version = "0.16.0"
+url = "https://github.com/openai/tart-guest-agent/releases/download/v0.16.0/tart-guest-agent-darwin-all.tar.gz"
+sha256 = "eba1075696c9ef92fd9da6a7d66e2fcaf999f12ea313d83630dea994cfbc459d"
+published_in = "https://github.com/openai/tart-guest-agent/releases/download/v0.16.0/tart-guest-agent_0.16.0_checksums.txt"
+
+[runner]
+version = "2.339.1"
+url = "https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-osx-arm64-2.339.1.tar.gz"
+sha256 = "7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962"
+published_in = "https://github.com/actions/runner/releases/tag/v2.339.1"
+
+[macos]
+version = "26.6.2_25G83"
+url = "https://updates.cdn-apple.com/2026SummerFCS/fullrestores/140-75212/A2A24B94-1FC1-45A3-93F7-C51B02AF1F4D/UniversalMac_26.6.2_25G83_Restore.ipsw"
+sha256 = "885503b7f4b06609e9a512f2befd40f59730640a3f1233e3892d60affdd51c95"
+published_in = "the header x-amz-meta-digest-sha256 that Apple's server sends with the image"
