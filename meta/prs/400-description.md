@@ -14,7 +14,7 @@ pr_number: 400
 tags: ["build-system", "design-automation", "ci", "node", "security"]
 revision: "9702ccc38beb0010130c2cbdc64006386870dd12"
 repository: "accelerator"
-last_updated: "2026-12-30T23:22:15+00:00"
+last_updated: "2026-12-31T00:19:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -27,9 +27,9 @@ The integration lane for our browser tools takes Node and Chromium from a publis
 
 ## Changes
 
-- **The lane builds what no release has** (`tasks/test/runtime_trees.py`, new). It looks for its runtime in this order: the two `ACCELERATOR_TREE_*` folders, archives that an earlier run built, the launcher, and its own build. It builds only when the launcher answers `digest-mismatch`. Any other answer, a publisher's signature that does not verify, or a digest that differs from the pin fails the lane. It never skips.
-- **The release's own assembly code does the build** (`tasks/shared/vendor/platform_archives.py`, new). It is taken out of the two `vendor:` tasks, which still handle all four platforms as before.
-- **The lane's daemons run on the driver's own Node.** Until now they ran on the Node of the test runner, so the lane did not test the Node we ship. The first `ping` test compares the version with `node.version` in `pins.toml`.
+- **The lane builds what no release has** (`tasks/test/runtime_trees.py`, new). It looks for its runtime in this order: the two `ACCELERATOR_TREE_*` folders, archives that an earlier run built, the launcher, and its own build. It builds only when the launcher answers `digest-mismatch`. Any other answer, a publisher's signature that does not verify, or a digest that differs from the pin fails the lane, with the reason and the server's address where there is one. It never skips.
+- **The release's own assembly code does the build** (`tasks/shared/vendor/platform_archives.py`, new). It is taken out of the two `vendor:` tasks, which still handle all four platforms as before. A refused provenance check now quotes `cosign`'s own message, in a release too.
+- **The lane's daemons run on the driver's own Node.** Until now they ran on the Node of the test runner, so the lane did not test the Node we ship. The `ping` tests check which `node` was started, and compare its version and that of `playwright-core` with the declared ones. `NODE_OPTIONS` and the job's GitHub token no longer reach these daemons.
 - **CI keeps the built archives** (`.github/workflows/main.yml`), in the cache entry that already holds the launcher's trees. Every run compares them with the pins again.
 - **Documentation** (`tasks/README.md`): the order above, what a build needs, and how to delete kept archives.
 
@@ -38,12 +38,13 @@ The integration lane for our browser tools takes Node and Chromium from a publis
 ## Context
 
 - Work item: `meta/work/PP-1132-update-the-vendored-node-to-26-15-1.md`
-- Plan and Decision Log (D1 to D7): `meta/plans/2026-12-30-PP-1132-update-the-vendored-node-to-26-15-1.md`, phase 1
+- Plan and Decision Log (D1 to D10): `meta/plans/2026-12-30-PP-1132-update-the-vendored-node-to-26-15-1.md`, phase 1
 
 ## Testing
 
-- [x] On this branch rebased onto `main` with #379 merged, `mise run fix` changes nothing, and `mise run check` and the bare `mise run` exit 0. Only the README and documents under `meta/` changed after the full run.
-- [x] On a Mac, with a script that answers `digest-mismatch` in the launcher's place and nothing kept, the lane built both archives, both equal to today's pins, and passed 39 of 39 tests. The next run used the kept archives, without a call of the launcher, and passed 39 of 39. These runs, and the three below, were made before the last rebase.
+- [x] On this branch, on top of #402 and #401 and with the review's findings fixed, `mise run fix` and `mise run check` exit 0.
+- [ ] The bare `mise run` exits 0 on the same code. It passed before the review.
+- [x] On a Mac, with a script that answers `digest-mismatch` in the launcher's place and nothing kept, the lane built both archives, both equal to today's pins, and passed 39 of 39 tests. The next run used the kept archives, without a call of the launcher, and passed 39 of 39. These runs, and the three below, were made before the review.
 - [x] With zeros as the driver's pin, the lane fails, names both digests and keeps nothing.
 - [x] With a script that answers `unreachable` and nothing kept, the lane fails with the launcher's text and builds nothing.
 - [x] With the test runner on Node 24.21.0, `ping` still gives the driver's 22.23.4.
@@ -72,8 +73,7 @@ The macOS job of the first attempt got no machine, so it was run again once. The
 
 ## Notes for Reviewers
 
-- **"Check documentation site" can fail, and not because of this change.** `docs:audit:check` reports a new advisory for `js-yaml`, GHSA-2xrw-5p2q-h55j. The same job passed on this pull request an hour before.
-
+- **This pull request merges as part of a common stack**, above #402 and #401.
 - **Where to look first:** `available_runtime_trees` and `BuiltArchives` in `tasks/test/runtime_trees.py`. They decide what the lane trusts. The digest check is `assert_matches_pin`, the one the release makes before it signs.
 - **A wrong macOS pin shows only on `main`.** Pull requests have no macOS integration job since #395. Such a pin stops the next prerelease but ships nothing. For a change of a pin, run the lane on a Mac before the merge. A cold build takes about 2 minutes on the hosted Linux runner and nearly 5 on the hosted macOS one.
 - **A damaged download of a good release also gives `digest-mismatch`.** The lane then builds too. It prints the launcher's text first (D5).
