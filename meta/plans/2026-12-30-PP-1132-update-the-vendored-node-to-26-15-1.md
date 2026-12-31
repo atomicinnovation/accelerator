@@ -759,29 +759,66 @@ stay as they are. Phase 4 follows the version that is chosen.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "pins or manifest or trust_anchors"`
-- [ ] `mise run test:integration:design-automation` passes with none skipped. It
+- [x] `mise run test:unit:tasks --filter "pins or manifest or trust_anchors"`
+- [x] `mise run test:integration:design-automation` passes with none skipped. It
       builds the driver, and the `ping` test shows that the daemons run on Node
       26.15.1
-- [ ] The two assemblies give equal digests, equal to `pins.toml`
-- [ ] `keys/` does not change
-- [ ] `mise run vendor:guard-pins`, without `--open-issues`, reports nothing for
+- [x] The two assemblies give equal digests, equal to `pins.toml`
+- [x] `keys/` does not change
+- [x] `mise run vendor:guard-pins`, without `--open-issues`, reports nothing for
       Node. It reads GitHub's issues and writes nothing
-- [ ] `mise run docs:check`, `mise run check` and the bare `mise run` exit 0
+- [x] `mise run docs:check`, `mise run check` and the bare `mise run` exit 0
 - [ ] In CI, both `test-integration` jobs pass with none skipped
+
+Results of 2026-12-31, on macOS arm64: 265 tests of the pins, the manifest and
+the trust anchors passed, and 265 cases of the unit lane. The launcher answered
+`digest-mismatch`, the lane built both archives, and its 39 tests passed, none
+skipped.
+
+`mise run vendor:assemble-tree-artifacts` ran twice, each time from empty
+folders and new downloads. Both runs gave the four driver digests of the table
+in "Key Discoveries", and today's four browser digests. Node's signed list and
+its four archives, all signed with key
+`890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4`:
+
+| Node archive | SHA-256 |
+|--------------|---------|
+| `darwin-arm64` | `61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515` |
+| `darwin-x64` | `e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32` |
+| `linux-arm64` | `445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5` |
+| `linux-x64` | `1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd` |
+
+**The guard proves less than this plan says.** It reports nothing for Node, but
+today it also finds nothing for 22.23.4. On 30 December at 17:36 UTC, after it
+had opened issue #392, the feed's owners took its update back (their pull
+request 1608). With the feed of commit `0ddbd80a`, from before that, the guard's
+matcher finds the same 25 for 22.23.4, and none for 26.15.1. So a clean daily
+run after the merge is no proof while the feed has its old contents.
+
+On 2026-12-31 the newest 26.x was 26.15.1, of 17 December. The newest
+announcement was the one of that day, about CVE-2026-143945, which names 26.15.1
+as its correction.
 
 #### Manual Verification
 
 - [ ] The announcements were read on the day of the merge, with the date and the
       newest one recorded
-- [ ] The container's result from phase 2 is repeated with the assembled driver
-- [ ] The built documentation shows the four limits
-- [ ] The diff of `pins.toml` has only `node.version`, `node.bumped` and the
+- [x] The container's result from phase 2 is repeated with the assembled driver
+- [x] The built documentation shows the four limits
+- [x] The diff of `pins.toml` has only `node.version`, `node.bumped` and the
       four driver digests
 - [ ] The pull request names macOS 13.5 and `libatomic`
 - [ ] The digests for macOS x64 and Linux arm64 equal those of an assembly that
       the pull request's author did not make. For 26.15.1, the table in "Key
       Discoveries" is one. For any other version, the reviewer assembles once
+
+**The container, on 2026-12-31**, on arm64, without a network, with the driver
+of the second assembly:
+
+| Image | `libatomic` | Runs | Answer |
+|-------|-------------|------|--------|
+| `ubuntu:24.04` | No | 60 of 60 | Exit 3, `runtime-libraries-missing`; the log names `libatomic.so.1` |
+| `uv:python3.14-bookworm` | Yes | 1 | Exit 0, `"node":"v26.15.1"` |
 
 ### Who may approve a release
 
