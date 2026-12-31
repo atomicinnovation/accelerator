@@ -316,7 +316,7 @@ _DESIGN_AUTOMATION_RUNTIME_SUITES = (
 # mirroring the unit lane: `node --test` reports a vanished suite or an
 # early-returning test body as passing, so this floor and the bare-return guard
 # are what catch them.
-_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 39
+_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 40
 
 
 _BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"

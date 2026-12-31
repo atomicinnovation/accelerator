@@ -357,6 +357,31 @@ describe('a supervised daemon runs on the Node its suite names', () => {
   });
 });
 
+describe("a supervised daemon logs its browser's launch to its stderr", () => {
+  test('whatever the environment asks Playwright to log', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const elsewhere = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-debug-'));
+    const inherited = { DEBUG: process.env.DEBUG, DEBUG_FILE: process.env.DEBUG_FILE };
+    Object.assign(process.env, { DEBUG: 'pw:protocol', DEBUG_FILE: resolve(elsewhere, 'debug.log') });
+    try {
+      await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon();
+        await daemon.send(WARM_UP);
+        await eventually(
+          () => daemon.stderr().includes('pw:browser <launching>'),
+          CONTENTION_ALLOWANCE_MS,
+          "the browser's launch was not logged"
+        );
+      });
+    } finally {
+      for (const [variable, value] of Object.entries(inherited)) {
+        if (value === undefined) delete process.env[variable];
+        else process.env[variable] = value;
+      }
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('a supervised command reports the cold start it paid', { concurrency: true }, () => {
   test('a cold command reports one cold start, and a warm one none', { timeout: CASE_TIMEOUT_MS }, async () => {
     const launchMs = 300;

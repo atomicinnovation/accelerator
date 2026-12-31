@@ -3390,6 +3390,23 @@ honour SIGTERM within 5 s is SIGKILLed together with the processes it started,
 so a wedged Chromium does not outlive it, and one whose test process dies stops
 itself.
 
+That stderr includes Playwright's own log of the browser launch, each line
+starting with the UTC time it was written. For a failure in `cold-start` that
+was launching Chromium, it says how far the launch got:
+
+- no `<launching>` line: Playwright had not got as far as starting Chromium;
+- `<launching>` alone: the process was never created;
+- `<launched>` followed by Chromium's own messages or `<process did exit>`: the
+  launch went wrong, and how;
+- `<launched>` followed by silence: Chromium started and has not answered. A
+  healthy Chromium is silent too, so this may be slow or stuck.
+
+The log comes from the one daemon the failure is about. If that daemon had
+launched a browser before, the earlier launch comes first. Only the supervisor
+turns the log on, not the daemon a real crawl runs, because the log repeats
+what pages print to their console. It asks for `pw:browser` alone:
+`pw:protocol` would record the auth header.
+
 Before the suites start, filtered or not, the lane warms the browser up once:
 `run-browser-warm-up.js` starts one supervised daemon and opens a blank page,
 so Chromium's first launch on the runner, and that launch's page setup, use up

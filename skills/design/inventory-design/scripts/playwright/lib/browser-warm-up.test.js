@@ -72,6 +72,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
         failure => {
           assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
           assert.equal(failure.phase, PHASES.COLD_START);
+          assert.match(failure.message, /daemon stderr:\n {2}\S+Z pw:browser <launching> /);
           return true;
         }
       );

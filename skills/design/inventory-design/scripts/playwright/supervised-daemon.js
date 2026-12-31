@@ -14,6 +14,7 @@ const RUN_JS = resolve(import.meta.dirname, 'run.js');
 const IDENTITY_FD = 4;
 const START_UP_POLL_MS = 25;
 const SIGKILL_GRACE_MS = 5000;
+const BROWSER_LAUNCH_LOG_TO_STDERR = { DEBUG: 'pw:browser', DEBUG_FILE: undefined };
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -418,7 +419,14 @@ class DaemonSupervision {
     const daemon = new ForkedDaemon({
       stateDir,
       node: resolveNode(),
-      env: { ...process.env, NODE_OPTIONS: undefined, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
+      env: {
+        ...process.env,
+        NODE_OPTIONS: undefined,
+        ...BROWSER_LAUNCH_LOG_TO_STDERR,
+        ...resolveRuntime(),
+        ...baseEnv(stateDir),
+        ...env,
+      },
       handOffIdentity,
     });
     this.#daemons.add(daemon);

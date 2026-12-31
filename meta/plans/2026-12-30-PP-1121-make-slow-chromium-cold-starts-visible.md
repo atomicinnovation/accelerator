@@ -622,3 +622,66 @@ in review, rebase and check the line references and the runtime case total.
 - The supervisor's deadline and bound:
   `meta/plans/2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline.md`
 - Similar annotation: `tasks/shared/build_script_retry.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Turn the launch log on through the daemon's environment
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the `logger` launch option, which Playwright marks as deprecated
+  - Chromium's own verbose log, a launch argument in the shipped daemon
+- **Why**: the supervisor already keeps the daemon's stderr, so a failure
+  carries the log and the shipped daemon does not change. The log comes after
+  the inherited environment, so a developer's `DEBUG` cannot bring in
+  `pw:protocol`, which records the auth header.
+- **Cost**: a failure after the cold start carries the log too.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+  `const BROWSER_LAUNCH_LOG_TO_STDERR = {`
+- **Pinned by**:
+  - `lib/supervised-daemon.test.js::whatever the environment asks Playwright to log`
+  - `daemon-runtime.test.js::a cold start that fails mid-launch carries the browser launch log and no secret`
+
+### D2: Drop an inherited `DEBUG_FILE`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave it, as the plan did, since CI does not set it
+- **Why**: with `DEBUG_FILE` set, Playwright 1.64.1 writes its log to that file
+  and nothing to stderr, so the evidence would say that Chromium was never
+  launched.
+- **Cost**: a developer cannot send a supervised daemon's log to a file from
+  the shell. A test still can, through `startDaemon`.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+  `DEBUG_FILE: undefined`
+- **Pinned by**:
+  `lib/supervised-daemon.test.js::whatever the environment asks Playwright to log`
+
+### D3: Fit Phase 1 to `main` as it is now
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: follow the plan's figures, taken on PR #379's branch
+- **Why**: `main` has since gained the final form of #379, and #395, #400 and
+  #404. The phase still holds: the environment is built in the same place, and
+  the log does not depend on the Node a daemon runs on. What differs:
+  - the warm-up case already allows for a contended start, so its deadline
+    stays as it is;
+  - the runtime lane goes from 39 to 40 cases, and the unit lane starts from
+    265;
+  - one more unit case starts two daemons and holds the evidence to the log of
+    the one that hangs;
+  - the runtime case also checks that no value of the environment, no daemon
+    token and no auth header is in the evidence.
+- **Cost**: one more unit case of 12 s, beside others as long.
+- **Enforced at**:
+  - `tasks/test/integration.py` — `_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 40`
+- **Pinned by**:
+  `lib/supervised-daemon-cold-start.test.js::a cold start that never finishes carries the launch log of its own daemon alone`
