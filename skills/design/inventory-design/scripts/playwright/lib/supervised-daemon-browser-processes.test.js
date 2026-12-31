@@ -190,6 +190,24 @@ describe('the processes of a browser are not read', { concurrency: true }, () =>
     }
   });
 
+  test('when the test is aborted, because nobody sees that failure', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const { readings, readBrowserProcesses } = recordingReadings();
+    const aborting = new AbortController();
+    const { failure } = await supervisedRejection(
+      supervisionAgainstTheFakeBrowser({ readBrowserProcesses, signal: aborting.signal }),
+      async daemons => {
+        const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
+        const pending = daemon.send(WARM_UP);
+        await Promise.race([pending, launchLogged(daemon)]);
+        aborting.abort();
+        await pending;
+      }
+    );
+
+    assert.equal(failure.phase, PHASES.COLD_START, failure.message);
+    assert.deepEqual(readings, []);
+  });
+
   test('when the test ends with a cold start still running', { timeout: CASE_TIMEOUT_MS }, async () => {
     const { readings, readBrowserProcesses } = recordingReadings();
     let abandoned;

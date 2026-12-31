@@ -723,7 +723,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   obey.
 - **Enforced at**:
   `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
-  `browserProcesses: phase === PHASES.COLD_START && !this.#closure`
+  `browserProcesses: phase === PHASES.COLD_START && this.#failureIsSeen()`
 - **Pinned by**:
   - `lib/supervised-daemon-browser-processes.test.js::read once, with a limit of 500 ms`
   - `lib/supervised-daemon-browser-processes.test.js::or why they could not be read, with the failure it would have been without them`
@@ -802,3 +802,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/browser-processes.js` —
   `export function readProcessAncestry(`
 - **Pinned by**: `lib/supervised-daemon.test.js::takes its browser's processes with it`
+
+### D11: Read no processes once the test is aborted
+
+- **Decided in**: review of the code
+- **Status**: active
+- **Alternatives**: read them for every failure before the supervision ends
+- **Why**: when `node --test` ends a test at its own timeout, it reports that
+  timeout, and nobody sees the supervisor's failure.
+- **Cost**: none known.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+  `return !this.#closure && !this.#options.signal?.aborted;`
+- **Pinned by**: `lib/supervised-daemon-browser-processes.test.js::when the test is aborted, because nobody sees that failure`

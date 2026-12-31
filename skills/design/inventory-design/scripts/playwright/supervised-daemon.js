@@ -396,10 +396,14 @@ class DaemonSupervision {
       evidence: {
         wait: describeWait({ phase, record, requestId, pid: daemon.pid, now: Date.now() }),
         serverStopped: readServerStopped(daemon.stateDir),
-        browserProcesses: phase === PHASES.COLD_START && !this.#closure ? this.#browserProcessesOf(daemon) : null,
+        browserProcesses: phase === PHASES.COLD_START && this.#failureIsSeen() ? this.#browserProcessesOf(daemon) : null,
         stderr: daemon.stderr(),
       },
     };
+  }
+
+  #failureIsSeen() {
+    return !this.#closure && !this.#options.signal?.aborted;
   }
 
   #browserProcessesOf(daemon) {
