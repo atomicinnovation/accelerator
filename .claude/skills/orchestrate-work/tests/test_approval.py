@@ -42,6 +42,10 @@ class Run:
         assert status == 0
         return said.out.strip()
 
+    def lapse(self, head, approved):
+        line = f"head {head} is not the approved commit {approved}"
+        return self("lapse", line, "--as", "coordinator", "--at", LATER)
+
 
 @pytest.fixture
 def approval(script):
@@ -139,3 +143,100 @@ def test_only_an_item_of_the_run_is_approved(run):
         run("give", A, "--as", "coordinator", "--at", AT, key="b")
 
     assert refusal.value.code == 2
+
+
+def test_a_lapse_keeps_what_the_next_question_needs(run):
+    run.give()
+    run.save(run.item | {"status": "running"})
+
+    status, said = run.lapse(B, A)
+
+    lapsed = "the head is not the approved commit"
+    assert (status, said.out.strip()) == (0, f"lapsed: {lapsed}")
+    assert "approved" not in run.item
+    assert run.item["status"] == "ready"
+    assert run.item["lapsed_approval"] == {
+        "commit": A,
+        "seen": A,
+        "at": AT,
+        "head": B,
+        "reason": lapsed,
+    }
+
+
+def test_a_lapse_recorded_twice_changes_nothing_more(run):
+    run.give()
+    run.save(run.item | {"status": "running"})
+    run.lapse(B, A)
+    once = run.item
+
+    _, said = run.lapse(B, A)
+
+    assert said.out.strip() == "no approval"
+    assert run.item == once
+
+
+def test_a_lapse_leaves_an_approval_of_another_commit(run):
+    run.give()
+    run.save(run.item | {"status": "running"})
+    held = run.item["approved"]
+
+    _, said = run.lapse(C, B)
+
+    assert said.out.strip() == f"approved {A}"
+    assert run.item["approved"] == held
+    assert run.item["status"] == "ready"
+
+
+def test_a_lapse_can_name_the_last_line_as_the_events_log_holds_it(run):
+    run.give()
+
+    line = f"PR #17 head {B} is not the approved commit {A}"
+    status, _ = run("lapse", line, "--as", "coordinator", "--at", LATER)
+
+    assert status == 0
+    assert "approved" not in run.item
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "merged",
+        f"head {B[:7]} is not the approved commit {A}",
+        f"head {B} is not the approved commit {A}\nmerged",
+        f"head {B} is not the approved commit {A} yet",
+    ],
+    ids=["another-ending", "short-commit", "two-lines", "more-text"],
+)
+def test_no_other_line_ends_an_approval(run, line):
+    run.give()
+
+    status, said = run("lapse", line, "--as", "coordinator", "--at", LATER)
+
+    assert status == 1
+    assert "nothing changed: not the last line of such a watch" in said.err
+    assert "approved" in run.item
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"status": "paused"}, {"status": "running", "next": "repair"}],
+    ids=["paused", "at-another-step"],
+)
+def test_a_lapse_leaves_an_item_that_is_not_watched_where_it_is(run, record):
+    run.give()
+    run.save(run.item | record)
+
+    run.lapse(B, A)
+
+    assert run.item["status"] == record["status"]
+    assert "approved" not in run.item
+
+
+def test_only_the_coordinator_ends_an_approval(run):
+    run.give()
+
+    with pytest.raises(SystemExit):
+        run("lapse", f"head {B} is not the approved commit {A}")
+
+    assert "approved" in run.item

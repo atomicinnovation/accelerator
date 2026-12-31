@@ -2802,3 +2802,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_commit_that_the_last_question_does_not_name_is_not_approved`
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_the_last_round_of_the_questions_is_the_one_answered`
+
+### D14: A lapse is recorded from the watch's last line, given whole
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the two commit IDs as arguments
+- **Why**: nobody has to pick the right one of two IDs. An approval that moved
+  to another commit since the watch ended stays.
+- **Cost**: the script reads the form of a line that the watch prints. Both take
+  it from `item_status.py`.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/approval.py` — `named = re.fullmatch(`
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `ANOTHER_HEAD = `
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_no_other_line_ends_an_approval`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_lapse_leaves_an_approval_of_another_commit`
+
+### D15: A lapse frees only an item that is still being watched
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: set the item `ready` in every case
+- **Why**: the user may have deferred or paused the item since the watch ended.
+- **Cost**: none.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `if item["status"] == "running" and item.get("next") == WATCH_STEP:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_lapse_leaves_an_item_that_is_not_watched_where_it_is`

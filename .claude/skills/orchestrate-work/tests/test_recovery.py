@@ -395,3 +395,15 @@ def test_a_recovery_waits_for_a_step_that_is_writing(run_dir, run_state):
 
     with pytest.raises(TimeoutError):
         run_state.recover(run_dir, AT, patience=0.05)
+
+
+@pytest.mark.parametrize("status", ["ready", "running"])
+def test_a_lapsed_approval_is_asked_for_after_a_recovery(
+    recover, run_state, status
+):
+    lapsed = APPROVAL | {"head": "b" * 40, "reason": "another head"}
+    items = {"a": item(status, "L7", pr=12, level=3, lapsed_approval=lapsed)}
+
+    recovered, _ = recover(items)
+
+    assert run_state.plan_tick({"items": recovered}, AT) == ["approval a"]
