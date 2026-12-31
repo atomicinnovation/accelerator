@@ -2863,7 +2863,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: whoever pushes chooses these texts, and an agent reads them.
 - **Cost**: a long subject is cut, and its back quotes become single quotes.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `def quoted(text: str) -> str:`
-- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_text_from_outside_is_one_short_quoted_line`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_text_from_outside_is_one_line_that_shows_each_cut`
 
 ### D19: Only the head can stop an approval question
 
@@ -2872,7 +2872,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: fail when any fact cannot be read
 - **Why**: a lasting error would mean that the user is never asked.
 - **Cost**: a question can lack its list of commits. It then says so and why.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `return [f"- The new commits are left out: {quoted(str(cause))}."]`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `return [f"- The new commits are missing here: {quoted(str(cause))}."]`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_comparison_that_fails_never_stops_the_question`
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_without_the_head_fails`
@@ -2886,7 +2886,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: most often the run's own commit is the approved one, and the user
   would read each commit and link twice.
 - **Cost**: one more condition.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if not lapsed or lapsed["commit"] != pushed:`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if pushed and pushed != head and not (ended and ended["commit"] == pushed):`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_lists_the_new_commits_once`
 
 ### D21: The landing rules leave the form of an approval to its script
@@ -3042,7 +3042,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   get better, and a doubt means that the user is asked.
 - **Cost**: a pull request with a binary file never keeps its approval over a
   rebase.
-- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `end(commit, f"{NO_COMPARISON} ({cause})")`
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `end(commit, NO_COMPARISON, cause=str(cause))`
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_diff_that_cannot_be_compared_ends_the_approval`
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_outage_ends_no_approval`
@@ -3063,7 +3063,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D33: The question compares the files with the same code as the carry-over
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D43
 - **Alternatives**: show the files that the lapse recorded
 - **Why**: the question is about the head of its own moment, which can be a
   later one. One comparison also means that the two never differ. A lapse from
@@ -3110,7 +3110,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   approval, also when the diff comes out the same. `/land-pr` already says so
   for its own rebase, and this is the same rebase in another skill.
 - **Cost**: one more sentence in the skill.
-- **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `no rebase. Before you resolve a conflict in the item's own code or documents,`
+- **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `from that branch needs no rebase. Before you resolve a conflict in the item's`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_step_that_leaves_a_merged_base_carries_the_approval_over`
 
 ### D37: A sync commit is made while its item is running
@@ -3140,3 +3140,69 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more line when no step report names the run's own commit.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if not pushed:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_after_a_lapse_says_it_too`
+
+### D39: The record's lock is held by a process, not by a file
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**:
+  - keep the lock folder, and tell the coordinator when to delete it
+  - a mark beside the record, written before the lock is taken
+- **Why**: The system frees such a lock when its process ends, also when it is
+  killed. So no lock can be left behind, and nobody has to judge whether one is
+  stale.
+- **Cost**: Scripts of an older checkout do not see this lock.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_lock_ends_with_the_process_that_held_it`
+
+### D40: The watch merges only while it holds the record
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**: read the record without the lock just before the merge
+- **Why**: A withdrawal then comes before the watch's last reading or after
+  GitHub has answered. While somebody else holds the record, the watch waits and
+  merges nothing.
+- **Cost**: another writer waits while GitHub answers, or fails after ten seconds
+  and tries again.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `with self.record_held_still():`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_watch_pr.py::test_nobody_can_change_the_record_while_the_watch_merges`
+
+### D41: No approval and no lower level is written by hand
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**: leave it to the texts
+- **Why**: A confused or misled agent could otherwise leave an approval that
+  nobody gave, or lower the level so that none is needed. Only false can be set
+  for an approval, and only the coordinator changes a level.
+- **Cost**: An agent that edits the file itself is not stopped.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `def _refuse_changes_of_what_the_user_decides(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_no_approval_is_written_by_hand`
+
+### D42: A withdrawn approval is kept like a lapsed one
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Alternatives**:
+  - unset it, and ask as if there had been none
+  - a second field beside lapsed_approval
+- **Why**: The user who approved an earlier version must be told what changed
+  since, also when the run made the change. One field means one question for
+  both. The item's questions file is taken off its record at the same time, so
+  an old question cannot give the approval again.
+- **Cost**: The field's name also covers withdrawals.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `def withdraw(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_ended_approval_is_given_again_only_for_a_new_question`
+
+### D43: The question names every changed file, the sync record too
+
+- **Decided in**: review of the pull request
+- **Status**: active
+- **Supersedes**: D33
+- **Alternatives**: leave the sync record out, and say so
+- **Why**: Leaving it out serves the decision about a carry-over. The user
+  should see each file that changed. The question then needs no tracker either.
+- **Cost**: A sync commit shows as one more file.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `paths = landing.paths_that_differ(ended, pull_request)`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_names_the_sync_record_like_any_changed_file`

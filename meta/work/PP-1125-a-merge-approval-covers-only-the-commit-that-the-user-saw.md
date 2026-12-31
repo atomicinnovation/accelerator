@@ -123,9 +123,12 @@ the run makes would then cost the user a question.
   - After an interruption between status 9 and this write, the approval is still
     in the record, and the tick may start the watch once more. That watch also
     ends with 9 and merges nothing.
-  - When the run withdraws an approval for a change of its own, no approval
-    lapses. It unsets `approved`, and the question is the one asked today, which
-    now also names its commit.
+  - When the run withdraws an approval for a change of its own, or the user
+    takes it back, no approval lapses. A script moves it to `lapsed_approval` as
+    well, with who withdrew it and why. The next question names it, what changed
+    since, and that nobody has reviewed the new part.
+  - After a lapse or a withdrawal, only a question that was asked since can lead
+    to a new approval.
 - **Records of older runs.** `approved: true` is no approval, so the user is
   asked once more for each such pull request. No commit is guessed for it. A
   tick replaces `true` with a text that says so. A watch that an older version
@@ -156,8 +159,8 @@ the run makes would then cost the user a question.
   is not the head or is not known, and lists what came after it. Text from a
   commit or a file name is quoted, since whoever pushed wrote it.
 - **Descriptions.** A commit that changes the pull request's description file is
-  a new commit like any other. Before the run makes one, it unsets `approved`,
-  as for the item's own documents. One from outside the run ends the watch with
+  a new commit like any other. Before the run makes one, it withdraws the
+  approval, as for the item's own documents. One from outside the run ends the watch with
   9. This replaces the present rule that a new description keeps the approval.
 
 ### The carry-over
@@ -209,10 +212,10 @@ the run makes would then cost the user a question.
   The coordinator makes it, or has it made, when the project's rules ask for it,
   and `/land-pr` says that the command runs after it. A sync commit from outside
   the run needs a new approval.
-- **Conflicts during a rebase.** The present rule stands: the run unsets
-  `approved` before it resolves a conflict in the item's own code or documents,
-  and asks again, even if the diff comes out the same. A conflict in a
-  machine-managed state file that `merge_state_file.py` merges does not unset
+- **Conflicts during a rebase.** The present rule stands: the run withdraws
+  the approval before it resolves a conflict in the item's own code or
+  documents, and asks again, even if the diff comes out the same. A conflict in
+  a machine-managed state file that `merge_state_file.py` merges does not end
   it. The command then decides, and leaves only the sync record out of the
   comparison.
 - **No new description while an approval stands.** After a rebase or a sync
@@ -338,7 +341,7 @@ The texts:
 - [x] Given `/land-pr`, when it is read, then:
   - the update stage runs the command after its push, and ends with the approval
     question when the command records a lapse;
-  - the approval is unset before a conflict in the item's own code or documents
+  - the approval is withdrawn before a conflict in the item's own code or documents
     is resolved, but not before `merge_state_file.py` merges a state file;
   - a description is not written again after a rebase or a sync commit that kept
     the approval;
@@ -349,8 +352,8 @@ The texts:
   every such question names its commit; a question after a lapse gives each
   point listed under "What the user is told", and says what is left out when the
   forge has dropped the approved commit; a question for `approved: true` says
-  that the earlier approval named no commit; and a withdrawal by the run leads
-  to the question asked today.
+  that the earlier approval named no commit; and a question after a withdrawal
+  names the earlier approval, who withdrew it and what changed since.
 - [x] Given the documents listed under "The texts", when they are read, then
   none of them gives `approved: true` as a valid approval, each says what "The
   texts" lists for it, and each list of the watch's exit statuses includes 9.
