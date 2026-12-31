@@ -2719,3 +2719,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more read of a local file.
 - **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `refusal = self.refusal_of(permission, pr["headRefOid"])`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_watch_pr.py::test_the_approval_is_read_again_as_the_last_act_of_the_watch`
+
+### D8: A refused merge is explained by the head, not by GitHub's text
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: look for "Head branch was modified" in the refusal
+- **Why**: that text is not documented, and it can change without notice.
+- **Cost**: one more question to GitHub after a refusal. A head that cannot be
+  read, or an old answer, leaves the refusal as it is.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `refusal = self.refusal_of(permission, self.present_head() or commit)`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_refused_merge_is_explained_by_a_head_that_moved`
+  - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_refusal_that_no_other_head_explains_stays_a_refusal`

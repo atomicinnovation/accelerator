@@ -884,3 +884,59 @@ def test_the_approval_is_read_again_as_the_last_act_of_the_watch(
 
     assert (ended, lines) == (getattr(watch_pr, status), [line])
     assert github.merges == []
+
+
+HEAD_WAS_MODIFIED = (False, "Head branch was modified. Review and try again")
+
+
+def test_a_refused_merge_is_explained_by_a_head_that_moved(
+    watch, watch_pr, approved_record
+):
+    github = FakeGitHub(
+        [ready_at(APPROVED), ready_at(OUTSIDE)], merge_result=HEAD_WAS_MODIFIED
+    )
+
+    status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert (status, lines) == (
+        watch_pr.NOT_THE_APPROVED_COMMIT,
+        [ANOTHER_HEAD],
+    )
+    assert github.merges == [("17", "merge", APPROVED)]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [None, OSError("network down"), ValueError("no JSON"), KeyError("head")],
+    ids=["not-moved", "unreachable", "no-json", "no-head"],
+)
+def test_a_refusal_that_no_other_head_explains_stays_a_refusal(
+    watch, watch_pr, approved_record, fault
+):
+    class GitHubThatFailsAfterTheMerge(FakeGitHub):
+        def view(self, pr):
+            if self.merges and fault:
+                raise fault
+            return super().view(pr)
+
+    github = GitHubThatFailsAfterTheMerge(
+        [ready_at(APPROVED)], merge_result=HEAD_WAS_MODIFIED
+    )
+
+    status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert status == watch_pr.MERGE_REFUSED
+    assert lines == [f"merge refused: {HEAD_WAS_MODIFIED[1]}"]
+
+
+def test_a_refusal_never_blames_the_head_when_no_approval_is_needed(
+    watch, watch_pr, record
+):
+    run_dir = record(level=2, approved=APPROVAL)
+    github = FakeGitHub(
+        [ready_at(APPROVED), ready_at(OUTSIDE)], merge_result=HEAD_WAS_MODIFIED
+    )
+
+    status, _ = watch(github, *watch_of_an_item(run_dir))
+
+    assert status == watch_pr.MERGE_REFUSED

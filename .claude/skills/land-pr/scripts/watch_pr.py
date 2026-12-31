@@ -476,17 +476,30 @@ class Watch:
         if not self.args.merge:
             self.reporter.say("ready to merge")
             return READY
-        commit = permission.approved_commit or pr["headRefOid"]
+        return self.merge(
+            permission, permission.approved_commit or pr["headRefOid"]
+        )
+
+    def merge(self, permission: Permission, commit: str) -> int | None:
         merged, message = self.github.merge(
             self.args.pr, self.args.method, commit
         )
-        if not merged:
-            reason = message.splitlines()[0] if message else "no reason given"
-            self.reporter.say(f"merge refused: {reason}")
-            return MERGE_REFUSED
-        self.merge_requested = True
-        self.reporter.say("merge requested")
-        return None
+        if merged:
+            self.merge_requested = True
+            self.reporter.say("merge requested")
+            return None
+        refusal = self.refusal_of(permission, self.present_head() or commit)
+        if refusal is not None:
+            return refusal
+        reason = message.splitlines()[0] if message else "no reason given"
+        self.reporter.say(f"merge refused: {reason}")
+        return MERGE_REFUSED
+
+    def present_head(self) -> str | None:
+        try:
+            return self.github.view(self.args.pr)["headRefOid"]
+        except OSError, ValueError, LookupError:
+            return None
 
 
 def _pull_request_number(text: str) -> str:
