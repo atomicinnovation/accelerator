@@ -45,7 +45,7 @@ import re
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from itertools import batched
@@ -226,6 +226,31 @@ def continue_item(
         _append(run_dir, at, key, f"set status = {_compact(item['status'])}")
         for field in answered:
             _append(run_dir, at, "run", f"removed items/{key}/{field}")
+
+
+def amend_item(
+    run_dir: Path,
+    key: str,
+    amend: Callable[[dict[str, object]], dict[str, object]],
+    at: str,
+    patience: float = 10,
+) -> tuple[dict[str, object], dict[str, object]]:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        _refuse_unknown_items([key], state)
+        before = state["items"][key]
+        after = amend(dict(before))
+        if after == before:
+            return before, after
+        state["items"][key] = after
+        _write(run_dir, state)
+        for field, value in after.items():
+            if before.get(field, MISSING) != value:
+                _append(run_dir, at, key, f"set {field} = {_compact(value)}")
+        for field in before:
+            if field not in after:
+                _append(run_dir, at, "run", f"removed items/{key}/{field}")
+        return before, after
 
 
 def _status_when_continued(

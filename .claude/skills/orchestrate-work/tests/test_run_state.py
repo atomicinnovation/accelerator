@@ -1288,3 +1288,53 @@ def test_several_values_are_set_only_when_each_change_is_allowed(
         )
 
     assert state_of(run_dir) == before
+
+
+def test_an_item_is_amended_in_one_change_and_each_field_is_logged(
+    run_dir, run_state
+):
+    before = item(old=1)
+    run_state.update(run_dir, "items/a", before, AT)
+
+    def amend(record):
+        del record["old"]
+        return record | {"status": "paused", "new": {"b": 2}}
+
+    amended = run_state.amend_item(run_dir, "a", amend, LATER)
+
+    after = {"status": "paused", "next": "W5", "new": {"b": 2}}
+    assert state_of(run_dir)["items"]["a"] == after
+    assert amended == (before, after)
+    assert events_of(run_dir)[1:] == [
+        f'{LATER}\ta\tset status = "paused"',
+        f'{LATER}\ta\tset new = {{"b":2}}',
+        f"{LATER}\trun\tremoved items/a/old",
+    ]
+
+
+def test_an_amendment_that_changes_nothing_records_nothing(run_dir, run_state):
+    run_state.update(run_dir, "items/a", item(), AT)
+
+    run_state.amend_item(run_dir, "a", dict, LATER)
+
+    assert len(events_of(run_dir)) == 1
+
+
+def test_an_amendment_that_is_refused_leaves_the_item_as_it_was(
+    run_dir, run_state
+):
+    run_state.update(run_dir, "items/a", item(), AT)
+
+    def refuse(record):
+        record["status"] = "paused"
+        raise PermissionError
+
+    with pytest.raises(PermissionError):
+        run_state.amend_item(run_dir, "a", refuse, LATER)
+
+    assert state_of(run_dir)["items"]["a"] == item()
+
+
+def test_only_an_item_of_the_run_is_amended(run_dir, run_state):
+    with pytest.raises(run_state.UnknownItemError):
+        run_state.amend_item(run_dir, "b", dict, AT)

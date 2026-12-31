@@ -2764,3 +2764,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   required.
 - **Enforced at**: `.claude/skills/orchestrate-work/tests/test_record_invariants.py` — `*product([AN_APPROVAL_IS_REQUIRED], WITHOUT_A_VALID_APPROVAL),`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_no_watch_starts_while_the_merge_must_wait`
+
+### D11: An item's record is changed by one function under one lock
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: set a field with one command and remove another with a
+  second
+- **Why**: an approval and its lapse replace each other. An interruption between
+  two writes would leave both, or neither.
+- **Cost**: one more way to write a record beside `set` and `unset`.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `def amend_item(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_is_amended_in_one_change_and_each_field_is_logged`
