@@ -467,10 +467,12 @@ and one with a commit, and only the first changes.
 
 #### Automated Verification
 
-- [ ] The three suites pass
-- [ ] `test_record_invariants.py` takes under 25 seconds
-- [ ] `grep -n 'is True' .claude/skills/orchestrate-work/scripts/item_status.py`
-      finds nothing
+- [x] The three suites pass: 576 tests, and the report's suite alone 70
+- [x] `test_record_invariants.py` takes under 25 seconds: 12.2 seconds, 11.5 of
+      them processor time, over 201,600 states. On a machine with three times
+      more work than processors it was seen to take up to 40
+- [x] `grep -n 'is True' .claude/skills/orchestrate-work/scripts/item_status.py`
+      finds nothing: it exits with 1
 
 ---
 
