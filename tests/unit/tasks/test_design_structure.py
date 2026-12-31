@@ -314,3 +314,10 @@ def test_design_eval_and_protocol_references_resolve() -> None:
             assert reason not in body, (
                 f"{path.name} names retired downgrade reason {reason}"
             )
+
+
+def test_a_failed_ping_passes_on_what_the_executor_said() -> None:
+    confirm = _read(INVENTORY).split("### 5. Confirm the Runtime")[1]
+    confirm = " ".join(confirm.split("### 6.")[0].split())
+    other_failures = confirm.split("**Any other error or non-zero exit**")[1]
+    assert "print the `message`" in other_failures
