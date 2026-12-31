@@ -12,7 +12,7 @@
 //! bound, so freeing disk or reconnecting is not stranded past the next crawl.
 //! A host-condition failure — the runtime materialised but the host cannot run
 //! it — is keyed to the resolved tree's digest instead, so a *successful*
-//! materialisation does not clear it; only `cache repair` or a digest change
+//! materialisation does not clear it; only a new session or a digest change
 //! does. Every marker is session-scoped for suppression, so a marker an
 //! untrusted repository committed cannot suppress this session's findings.
 
@@ -68,8 +68,8 @@ pub const fn cleared_by_successful_ensure(marker: &Marker) -> bool {
 /// Whether a downgrade reason is a host condition keyed to the tree digest.
 ///
 /// These arise only *after* a fetch — the bundled runtime materialised but the
-/// host cannot run it — and are expensive to re-attempt (a full spawn plus the
-/// readiness timeout), so a marker for one outlives a successful materialisation.
+/// host cannot run it — so a marker for one outlives a successful
+/// materialisation.
 #[must_use]
 pub const fn is_host_condition(reason: DowngradeReason) -> bool {
     matches!(

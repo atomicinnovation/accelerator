@@ -13,7 +13,7 @@ from tasks.test import integration, runtime_trees
 
 _EXECUTABLES = {"driver": "node", "browser": "chrome-headless-shell"}
 _SOUND_RUNTIME = {"driver": "driver\n", "browser": "browser\n"}
-_PASSING_SUITES = Result(stdout="# pass 39\n# fail 0\n# skipped 0\n")
+_PASSING_SUITES = Result(stdout="# pass 40\n# fail 0\n# skipped 0\n")
 _WARMED_UP = Result(stdout="")
 _WRONG_DIGEST = "0" * 64
 _VERIFIED = "verified-inputs"

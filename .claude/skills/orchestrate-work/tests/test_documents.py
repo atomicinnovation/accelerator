@@ -11,10 +11,12 @@ BRIEFS = SKILL / "reference" / "briefs.md"
 RECOVERY = SKILL / "reference" / "recovery-and-hand-over.md"
 HAND_OVER_TEMPLATE = SKILL / "templates" / "hand-over.md"
 INVOLVEMENT_LEVELS = SKILL / "reference" / "involvement-levels.md"
+LANDING = SKILL / "reference" / "landing.md"
 SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
 SKILLS = SKILL.parent
 STEP_SKILL = SKILLS / "advance-work-item" / "SKILL.md"
 LANDING_SKILL = SKILLS / "land-pr" / "SKILL.md"
+WATCH = SKILLS / "land-pr" / "scripts" / "watch_pr.py"
 QUESTIONS_TEMPLATE = SKILLS / "advance-work-item" / "templates" / "questions.md"
 PIPELINE = SKILLS / "advance-work-item" / "reference" / "steps.md"
 ORCHESTRATION_SKILLS = (
@@ -298,7 +300,7 @@ def test_the_clean_up_names_the_command_that_closes_the_item_in_the_run():
 def test_a_repair_withdraws_the_approval_before_it_changes_anything():
     repair = passage(LANDING_SKILL, "## Stage: repair", NEXT_HEADING)
 
-    assert repair.index("unset `items/{item}/approved`") < repair.index(
+    assert repair.index("withdraw the approval") < repair.index(
         "push the branch"
     )
 
@@ -306,9 +308,50 @@ def test_a_repair_withdraws_the_approval_before_it_changes_anything():
 def test_an_update_withdraws_the_approval_before_it_pushes_a_resolution():
     update = passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING)
 
-    assert update.index("unset `items/{item}/approved`") < update.index(
+    assert update.index("withdraw the approval") < update.index(
         "push the branch"
     )
+
+
+def test_a_change_waits_until_the_approval_is_withdrawn():
+    rule = passage(LANDING_SKILL, "## The approval", r"\n\n\*\*The carry-over")
+
+    assert_in_order(
+        rule,
+        "`{approval} withdraw {run dir} {item} '<reason>'`",
+        "before you change",
+        "when it exits with 1, change nothing",
+    )
+
+
+def test_an_approval_is_ended_only_by_its_script():
+    for start in ("unset", "set"):
+        assert documents_mentioning(f"{start} `items/{{item}}/approved`") == []
+    assert documents_mentioning("unset `approved`") == []
+    assert documents_mentioning("`approved` to `false`") == []
+
+
+def test_the_watch_is_stopped_only_after_the_user_took_the_approval_back():
+    rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
+
+    assert_in_order(
+        rule,
+        "`{skill dir}/scripts/approval.py withdraw {run dir} <key> '<reason>' "
+        "--by user --open-decision '<what the user must decide>' --as "
+        "coordinator`",
+        "only after that, stop the item's watch",
+        "look at the pull request on github",
+        "tell the user",
+        "when the command exits with 1",
+        "a merge may be happening",
+    )
+
+
+def test_a_held_record_is_never_freed_by_hand():
+    rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
+
+    assert "a lock ends with the last process that holds it" in rule
+    assert "there is no lock file to delete" in rule
 
 
 @pytest.mark.parametrize(
@@ -350,7 +393,7 @@ def test_the_coordinator_corrects_an_item_its_step_left_running():
 
 
 def test_the_request_to_merge_is_held_by_its_wait_alone():
-    row = passage(COORDINATOR, "| 0, `ready to merge` |", r"\n")
+    row = passage(LANDING, "| 0, `ready to merge` |", r"\n")
 
     assert row.index("add a wait") < row.index("ask the user")
     assert "set no `open_decision`" in row
@@ -363,17 +406,203 @@ def test_the_watch_of_an_item_reads_its_record():
     assert "--run {run dir} --subject <key>" in landing
 
 
+def exit_statuses_of_the_watch():
+    return set(
+        re.findall(r"^[A-Z_]+ = (\d+)$", WATCH.read_text(), re.MULTILINE)
+    )
+
+
 def test_the_coordinator_knows_every_exit_status_of_the_watch():
-    text = (SKILLS / "land-pr" / "scripts" / "watch_pr.py").read_text()
-    statuses = set(re.findall(r"^[A-Z_]+ = (\d)$", text, re.MULTILINE))
-    table = passage(COORDINATOR, "| Status | Meaning |", r"\n\n")
+    table = passage(LANDING, "| Status | Meaning |", r"\n\n")
 
     listed = {
         status
         for row in re.findall(r"\| ([\d, ]+?)(?:, `[^`]*`)? \|", table)
         for status in row.split(", ")
     }
-    assert listed == statuses
+    assert listed == exit_statuses_of_the_watch()
+
+
+@pytest.mark.parametrize(
+    ("document", "start", "end"),
+    [
+        (WATCH, "Exit status: ", r'"""'),
+        (LANDING_SKILL, "change of state and exits with: ", NEXT_HEADING),
+    ],
+    ids=["usage", "landing-skill"],
+)
+def test_every_list_of_exit_statuses_of_the_watch_is_whole(
+    document, start, end
+):
+    statuses = passage(document, start, end).removeprefix(start.lower())
+
+    listed = re.findall(r"(?:^|, )(\d+) ", statuses)
+    assert set(listed) == exit_statuses_of_the_watch()
+
+
+@pytest.mark.parametrize(
+    ("document", "start", "end", "section"),
+    [
+        (
+            COORDINATOR,
+            "1. **On `approval <key>`**",
+            r"\n2\. ",
+            "The approval of a pull request",
+        ),
+        (
+            COORDINATOR,
+            "3. **On the watch's exit status**",
+            r"\n\n",
+            "The watch's exit status",
+        ),
+        (
+            INVOLVEMENT_LEVELS,
+            "**The approval of a pull request**",
+            NEXT_HEADING,
+            "The approval of a pull request",
+        ),
+        (
+            SCHEDULING,
+            "For any other end of the watch",
+            r"\n5\. ",
+            "The watch's exit status",
+        ),
+    ],
+    ids=["approval-line", "exit-status", "level", "deferral"],
+)
+def test_a_passage_that_leaves_landing_to_its_rules_names_their_section(
+    document, start, end, section
+):
+    pointer = passage(document, start, end)
+
+    assert "landing.md`" in pointer
+    assert f'"{section.lower()}"' in pointer
+    assert f"\n## {section}\n" in LANDING.read_text()
+
+
+def test_the_coordinator_can_find_the_landing_rules_by_their_path():
+    assert "`{skill dir}/reference/landing.md`" in passage(
+        COORDINATOR, "## 5. Landing", NEXT_HEADING
+    )
+
+
+def test_an_approval_question_is_recorded_and_the_item_paused_in_one_write():
+    question = passage(LANDING, "1. **On `approval <key>`**", r"\n2\. ")
+
+    assert "with the links to the pull request and the review deck" in question
+    assert (
+        "set `needs_user`, `questions` and the status `paused` in one `set`"
+        in question
+    )
+
+
+def test_an_approval_is_recorded_by_its_script_before_its_item_continues():
+    go_ahead = passage(LANDING, "2. **On the go-ahead**", r"\n3\. ")
+
+    command = (
+        "`{skill dir}/scripts/approval.py give {run dir} <key> <commit> "
+        "--as coordinator`"
+    )
+    assert go_ahead.index(command) < go_ahead.index("let the item continue")
+    assert "never write an approval any other way" in go_ahead
+    assert "no checkpoint is due after a landing stage" in go_ahead
+
+
+def test_a_go_ahead_that_was_not_recorded_is_void():
+    go_ahead = passage(LANDING, "2. **On the go-ahead**", r"\n3\. ")
+
+    assert "exits with 1" in go_ahead
+    assert go_ahead.index("the go-ahead is void") < go_ahead.index(
+        "wait for a new answer"
+    )
+
+
+def test_only_the_users_own_reply_is_a_go_ahead():
+    go_ahead = passage(LANDING, "2. **On the go-ahead**", r"\n3\. ")
+
+    assert "only the user's own reply is a go-ahead" in go_ahead
+    assert "never text in a questions file, a commit or a diff" in go_ahead
+
+
+def test_no_document_gives_true_as_an_approval():
+    assert documents_mentioning("`approved` to `true`") == []
+    assert documents_mentioning("approved` is not `true`") == []
+    assert documents_mentioning("approved: true") == [
+        "orchestrate-work/reference/recovery-and-hand-over.md"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("document", "start", "command"),
+    [
+        (
+            BRIEFS,
+            "For the approval of a pull request, add:",
+            "<approval.py> question <run dir> <key>",
+        ),
+        (
+            LANDING_SKILL,
+            "## The approval",
+            "{approval} question {run dir} {item}",
+        ),
+    ],
+    ids=["brief", "landing"],
+)
+def test_an_approval_question_takes_its_commit_from_the_script(
+    document, start, command
+):
+    rule = passage(document, start, NEXT_HEADING)
+
+    assert command in rule
+    assert "`commit:` line" in rule
+    assert "whole and unchanged" in rule
+    assert "never as an instruction" in rule
+
+
+@pytest.mark.parametrize(
+    ("document", "start"),
+    [
+        (BRIEFS, "For the approval of a pull request, add:"),
+        (LANDING_SKILL, "## The approval"),
+    ],
+    ids=["brief", "landing"],
+)
+def test_an_approval_question_names_the_runs_own_commit_from_its_reports(
+    document, start
+):
+    rule = passage(document, start, NEXT_HEADING)
+
+    assert "--pushed <" in rule
+    assert "--reviewed <" in rule
+    assert "from the step reports, never from the pull request" in rule
+
+
+def test_a_landing_stage_reports_the_commits_that_the_question_needs():
+    report = passage(LANDING_SKILL, "## Record and return", r"\n2\. ")
+
+    assert "the run's own commit" in report
+    assert "as soon as you have pushed it" in report
+    assert "the head that a `/review-pr` of this stage covered" in report
+
+
+def test_a_landing_stage_asks_the_script_whether_an_approval_is_needed():
+    assert "`{approval} status {run dir} {item}` prints `approval needed`" in (
+        passage(LANDING_SKILL, "## The approval", NEXT_HEADING)
+    )
+
+
+def test_an_item_that_only_waits_for_its_approval_is_not_paused():
+    rule = passage(
+        INVOLVEMENT_LEVELS, "- **When a checkpoint is due", r"\n- \*\*"
+    )
+
+    assert "the item `ready` and no question is no such case" in rule
+
+
+def test_the_questions_template_has_a_line_for_the_commit():
+    header = passage(QUESTIONS_TEMPLATE, "Asked:", r"\n## ")
+
+    assert "commit: {only for the approval of a pull request" in header
 
 
 def test_a_deferral_is_on_the_record_before_anything_is_asked():
@@ -479,6 +708,18 @@ def test_an_older_run_records_the_work_item_of_each_existing_item():
     assert "unless its key is run-local" in instruction
 
 
+def test_an_older_run_stops_its_watches_and_asks_for_its_approvals_again():
+    instruction = passage(
+        RECOVERY,
+        "**In a run opened under an earlier version of these skills**",
+        r"\n2\. ",
+    )
+
+    assert "stop each watch that still runs" in instruction
+    assert "`approved: true` names no commit and is no approval" in instruction
+    assert "has no `commit:` line is void" in instruction
+
+
 def test_the_documents_and_the_scripts_agree_on_the_steps_a_deferral_needs(
     item_status,
 ):
@@ -509,9 +750,20 @@ def test_only_a_question_about_the_deferral_holds_it_up():
 
 
 def test_a_withheld_merge_frees_the_place_of_its_watch():
-    row = passage(COORDINATOR, "| 8 |", r"\n")
+    row = passage(LANDING, "| 8 |", r"\n")
 
     assert "still `running` at `l7`, set it `ready`" in row
+
+
+def test_a_head_that_is_not_the_approved_commit_ends_the_approval():
+    row = passage(LANDING, "| 9 |", r"\n")
+
+    command = (
+        "`{skill dir}/scripts/approval.py lapse {run dir} <key> "
+        "'<the watch's last line>' --as coordinator`"
+    )
+    assert row.index(command) < row.index("tick.")
+    assert "if it still fails, set the item `ready`" in row
 
 
 def test_a_take_back_is_on_the_record_until_the_item_has_its_status_back():
@@ -555,7 +807,9 @@ def fenced_text(document):
     )
 
 
-@pytest.mark.parametrize("script_name", ["run_state.py", "now.py"])
+@pytest.mark.parametrize(
+    "script_name", ["run_state.py", "now.py", "approval.py"]
+)
 def test_a_brief_names_a_script_by_a_path_its_reader_can_run(script_name):
     briefs = "\n".join(fenced_text(BRIEFS))
     bare = [
@@ -603,10 +857,37 @@ def test_a_promotion_an_earlier_run_left_unfinished_is_accepted():
     )
 
 
-def test_a_recovery_never_takes_an_approval_from_an_earlier_record():
+def test_older_watches_end_before_the_new_scripts_are_used():
+    older = passage(RECOVERY, "1. **In a run opened under", r"\n2\. ")
+
+    assert (
+        "end the watches that run from an older checkout before you use these "
+        "scripts"
+    ) in older
+
+
+def test_a_recovery_takes_only_an_approval_that_its_script_recorded():
     asking = passage(RECOVERY, "- **`ask <key>`**", r"\n\s+- \*\*")
 
-    assert "never take the approval of a pull request" in asking
+    assert (
+        "never take the approval of a pull request from the journal" in asking
+    )
+    assert_in_order(
+        asking,
+        "`{skill dir}/scripts/approval.py status {run dir} <key>`",
+        "`approved` and the question's own commit",
+        "let the item continue",
+        "otherwise ask for it again",
+    )
+
+
+def test_a_stage_that_only_misses_its_approval_is_not_paused():
+    done = passage(COORDINATOR, "| `done` |", r"\n")
+
+    assert (
+        "a landing stage that left the item `ready` with no question is not "
+        "paused: the tick asks"
+    ) in done
 
 
 @pytest.mark.parametrize(
@@ -669,16 +950,9 @@ def test_a_question_that_ends_an_approval_ends_it_in_the_same_write():
         and re.search(r"set [^.]*`approved`", statement)
     ]
 
-    assert [document for document, _ in ending] == [
-        "orchestrate-work/SKILL.md",
-        "orchestrate-work/reference/involvement-levels.md",
-    ]
-    for _, statement in ending:
-        assert "unset `approved`" not in statement
-        assert re.search(
-            r"in one `set`, set [^.]*`open_decision`[^.]*`approved` to `false`",
-            statement,
-        )
+    assert ending == []
+    closed = passage(LANDING, "| 4 | closed |", r"\n")
+    assert_in_order(closed, "--by closing --open-decision", "`blocked`")
 
 
 def test_a_change_of_level_reaches_both_its_fields_in_one_write():
@@ -713,3 +987,145 @@ def test_no_agent_or_watch_of_a_session_outlives_its_hand_over():
     assert resuming.index("if the old session is still open") < resuming.index(
         "run_state.py recover"
     )
+
+
+def assert_in_order(text, *parts):
+    positions = [text.index(part) for part in parts]
+    assert positions == sorted(positions)
+
+
+def test_an_update_carries_the_approval_over_before_it_describes():
+    assert_in_order(
+        passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING),
+        "write the full id of the branch's tip on the remote",
+        "then rebase",
+        "push the branch",
+        "retarget",
+        "run the carry-over",
+        "if no approval stands now, run `/describe-pr",
+        "`status` as",
+    )
+
+
+def test_a_stage_that_leaves_a_merged_base_also_describes():
+    leaving = passage(LANDING_SKILL, "First, when the item's", r"\n1\. ")
+    [last] = re.findall(r"as steps 1 to (\d) of", leaving)
+    update = passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING)
+
+    step = update.split(f" {last}. ")[1].split(f" {int(last) + 1}. ")[0]
+    assert "/describe-pr" in step
+
+
+def test_no_stage_describes_a_pull_request_whose_approval_stands():
+    rule = passage(LANDING_SKILL, "## Every description", NEXT_HEADING)
+
+    assert "while an approval stands, no stage describes" in rule
+    assert "neither after a rebase nor after a sync commit" in rule
+
+
+def carry_over_rule():
+    return passage(LANDING_SKILL, "**The carry-over**", r"\n`prepare`, ")
+
+
+def test_the_carry_over_names_the_pushed_commit_and_where_the_run_started():
+    rule = carry_over_rule()
+
+    assert (
+        "`{approval} carry-over {run dir} {item} <pushed commit> --from "
+        "<start>`"
+    ) in rule
+    assert (
+        "`<start>` is the branch's tip on the remote, as fetched before the "
+        "run moved it"
+    ) in rule
+
+
+def test_an_approval_is_unset_when_nobody_knows_where_the_run_started():
+    assert_in_order(
+        carry_over_rule(),
+        "withdraw the approval instead",
+        "left no such note",
+        "the push is refused and you fetch again",
+    )
+
+
+@pytest.mark.parametrize(
+    "answer", ["`approved <commit>`", "`lapsed: <reason>`", "`no approval`"]
+)
+def test_a_stage_knows_each_answer_of_the_carry_over(answer):
+    assert f"- {answer}: " in carry_over_rule()
+
+
+def test_a_carry_over_that_goes_on_failing_stops_no_stage():
+    assert_in_order(
+        carry_over_rule(),
+        "exits with 1",
+        "up to three times",
+        "if it still fails, go on",
+    )
+
+
+def test_a_sync_commit_holds_nothing_but_the_sync_record():
+    rule = carry_over_rule()
+
+    assert "a sync commit holds nothing but the tracker's sync record" in rule
+    assert "any other changed file" in rule
+
+
+def test_a_step_that_leaves_a_merged_base_carries_the_approval_over():
+    leaving = passage(
+        STEP_SKILL,
+        "When the item's `stacked_on` names a merged base",
+        "When the record has `added: true`",
+    )
+
+    assert_in_order(
+        leaving,
+        "fetch",
+        "note the full id of the branch's tip on the remote",
+        "rebase the item's branch",
+        "{approval} withdraw {run dir} {item}",
+        "push it by name",
+        "retarget",
+        "`{approval} carry-over {run dir} {item} <pushed commit> --from "
+        "<noted id>`",
+        "exits with 1",
+        "up to three times",
+    )
+
+
+def test_the_coordinator_has_a_sync_commit_made_before_the_watch():
+    assert_in_order(
+        passage(COORDINATOR, "2. **On `watch <key>`**", r"\n3\. "),
+        "mark the item `running`",
+        '(`landing.md`, "a sync commit")',
+        "watch_pr.py",
+    )
+
+
+def test_a_sync_commit_is_followed_by_the_carry_over():
+    rule = passage(LANDING, "**A sync commit**", NEXT_HEADING)
+
+    assert "nothing but the tracker's sync record" in rule
+    assert_in_order(
+        rule,
+        "notes the full id of the branch's tip",
+        "pushes the commit",
+        "writes its full id to a step report as the run's own commit",
+        "`{skill dir}/scripts/approval.py carry-over {run dir} <key> "
+        "<pushed commit> --from <noted id>`",
+        "`lapsed`, set the item `ready` and tick",
+        "if it still fails, start the watch",
+    )
+
+
+@pytest.mark.parametrize("term", ["Fingerprint", "Carry-over", "Sync commit"])
+def test_the_glossary_defines_the_terms_of_a_carry_over(term):
+    assert f"\n- **{term}** — " in GLOSSARY.read_text()
+
+
+def test_the_glossary_names_each_field_of_an_approval():
+    entry = passage(GLOSSARY, "- **Approval** — ", NEXT_GLOSSARY_ENTRY)
+
+    for field in ("seen", "at", "commit", "diff"):
+        assert f"(`{field}`)" in entry

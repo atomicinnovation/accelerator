@@ -1,5 +1,8 @@
 """What a run item's record means for the run."""
 
+import re
+from datetime import datetime
+
 SETTLED = frozenset({"landed", "done"})
 DEFERRED = "deferred"
 WATCH_STEP = "L7"
@@ -11,6 +14,8 @@ DEFERRAL_HOLDS = frozenset({"deferral", "take-back"})
 STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
+ANOTHER_HEAD = "head {} is not the approved commit {}"
+COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def is_settled(item: dict[str, object]) -> bool:
@@ -141,16 +146,52 @@ def is_stuck(item: dict[str, object], state: dict[str, object]) -> bool:
     )
 
 
-def awaits_approval(
+def is_commit_id(value: object) -> bool:
+    return isinstance(value, str) and bool(COMMIT_ID.fullmatch(value))
+
+
+def _is_time(value: object) -> bool:
+    try:
+        datetime.fromisoformat(value)
+    except TypeError, ValueError:
+        return False
+    return True
+
+
+def approval_of(item: dict[str, object]) -> dict[str, object] | None:
+    approval = item.get("approved")
+    if (
+        isinstance(approval, dict)
+        and is_commit_id(approval.get("commit"))
+        and is_commit_id(approval.get("seen"))
+        and _is_time(approval.get("at"))
+    ):
+        return approval
+    return None
+
+
+def requires_approval(
     key: str, item: dict[str, object], settings: dict[str, object]
 ) -> bool:
-    if item.get("approved") is True:
-        return False
     involvement = settings.get("involvement", {})
     level = item.get("level") or involvement.get("items", {}).get(
         key, involvement.get("run", HIGHEST_LEVEL)
     )
     return bool(settings.get("pr_review")) or level >= APPROVAL_LEVEL
+
+
+def awaits_approval(
+    key: str, item: dict[str, object], settings: dict[str, object]
+) -> bool:
+    return approval_of(item) is None and requires_approval(key, item, settings)
+
+
+def commit_to_merge(
+    key: str, item: dict[str, object], settings: dict[str, object]
+) -> str | None:
+    if not requires_approval(key, item, settings):
+        return None
+    return approval_of(item)["commit"]
 
 
 def what_ends_the_watch(

@@ -51,9 +51,7 @@ fn read_identity_into(destination: &Path) -> String {
 /// Prefixes a stub body with the handoff read the real daemon always performs.
 ///
 /// A stub that exits without draining the descriptor can close the read end
-/// before the launcher's write lands, and the launcher then sees `EPIPE` — a
-/// race in the fixture, not in the port. Reading first is also what the child
-/// under test actually does.
+/// before the launcher's write lands, so the handoff would go untested.
 fn after_reading_the_identity(body: &str) -> String {
     format!("{}\n{body}", read_identity_into(Path::new("/dev/null")))
 }

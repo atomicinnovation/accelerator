@@ -161,7 +161,10 @@ and probes it. Interpret the outcome:
     notice (see below) and record it in `Crawl Notes`. Then skip to Step 7.
   - If provisional mode was `runtime`: hard-fail with the reason and stop.
 - **Any other error or non-zero exit** → treat as `executor-ping-failed` and
-  apply the same hybrid/runtime handling.
+  apply the same hybrid/runtime handling. When stderr holds a JSON error, also
+  print the `message` it carries, as it stands: after the downgrade notice and
+  in `Crawl Notes` for `hybrid`, or as the reason you stop for `runtime`. It
+  can name the log that holds the cause.
 
 **Downgrade notice**: run: 
 ```

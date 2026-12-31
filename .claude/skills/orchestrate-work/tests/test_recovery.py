@@ -3,6 +3,8 @@ import json
 import pytest
 
 AT = "2026-03-04T05:06:07+00:00"
+COMMIT = "a" * 40
+APPROVAL = {"commit": COMMIT, "seen": COMMIT, "at": AT}
 WAIT_FOR_A = {"w1": {"item": "a"}}
 
 
@@ -25,7 +27,10 @@ def item(status, step="W5", **fields):
 @pytest.fixture
 def recover(run_dir, run_state, capsys):
     def run(items, *options, waits=None):
-        run_state.update(run_dir, "items", items, AT)
+        state = json.loads((run_dir / "state.json").read_text())
+        (run_dir / "state.json").write_text(
+            json.dumps(state | {"items": items})
+        )
         run_state.update(run_dir, "waits", waits or {}, AT, by="coordinator")
         run_state.main(
             ["recover", str(run_dir), "--as", "coordinator", *options]
@@ -40,7 +45,7 @@ def recover(run_dir, run_state, capsys):
 def test_an_interrupted_landing_stage_gets_an_agent_and_no_watch(
     recover, run_state, stage
 ):
-    items = {"a": item("running", stage, pr=12, level=3, approved=True)}
+    items = {"a": item("running", stage, pr=12, level=3, approved=APPROVAL)}
 
     recovered, lines = recover(items)
 
@@ -50,8 +55,12 @@ def test_an_interrupted_landing_stage_gets_an_agent_and_no_watch(
 
 @pytest.mark.parametrize(
     ("approval", "line"),
-    [({"approved": True}, "watch a"), ({}, "approval a")],
-    ids=["approved", "unapproved"],
+    [
+        ({"approved": APPROVAL}, "watch a"),
+        ({"approved": True}, "approval a"),
+        ({}, "approval a"),
+    ],
+    ids=["approved", "approved-without-a-commit", "unapproved"],
 )
 def test_an_interrupted_watch_goes_back_through_the_approval(
     recover, run_state, approval, line
@@ -385,7 +394,17 @@ def test_a_recovery_corrects_every_record_in_one_write(
 
 
 def test_a_recovery_waits_for_a_step_that_is_writing(run_dir, run_state):
-    (run_dir / ".lock").mkdir()
-
-    with pytest.raises(TimeoutError):
+    with run_state.locked(run_dir, 1), pytest.raises(TimeoutError):
         run_state.recover(run_dir, AT, patience=0.05)
+
+
+@pytest.mark.parametrize("status", ["ready", "running"])
+def test_a_lapsed_approval_is_asked_for_after_a_recovery(
+    recover, run_state, status
+):
+    lapsed = APPROVAL | {"head": "b" * 40, "reason": "another head"}
+    items = {"a": item(status, "L7", pr=12, level=3, lapsed_approval=lapsed)}
+
+    recovered, _ = recover(items)
+
+    assert run_state.plan_tick({"items": recovered}, AT) == ["approval a"]

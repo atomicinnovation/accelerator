@@ -17,10 +17,11 @@
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
 - **One definition of what a record means.** `scripts/item_status.py` says what
-  an item's record means for the run: settled, deferred, closed, waited for, or
-  overtaken by its deferral. `run_state.py`, `recovery.py` and
-  `report-progress`'s `render_progress.py` all import it, the last from its own
-  location. Never keep a second set of statuses.
+  an item's record means for the run: settled, deferred, closed, waited for,
+  approved, or overtaken by its deferral. `run_state.py`, `recovery.py` and
+  `approval.py` import it, and so do `watch_pr.py` of `/land-pr` and
+  `render_progress.py` of `/report-progress`, each from its own location. Never
+  keep a second set of statuses.
 - **A rule about the record belongs in a script.** `run_state.py tick`,
   `continue` and `recover` decide what a record allows, in one write each, and
   their tests cover every status. The documents say when to run them.
@@ -34,9 +35,15 @@
      from `tick` or `recover`, a wait, a question, or a dependency that can
      still land.
   3. No watch starts or goes on while the item is on hold, a decision about it
-     is open, an approval is due, or its next step is another one.
+     is open, an approval is due, or its next step is another one. No watch
+     merges a head that is not the approved commit, where one is required:
+     `test_watch_pr.py` tests that, since no record holds the head.
   4. A wait or a question ends with its cause: each is recorded in one place,
-     and what ends it removes that record.
+     and what ends it removes that record. A new approval removes the
+     `lapsed_approval` that its question was about.
+  6. Who withdraws an approval never does so in vain: the watch merges only while
+     it holds the record's lock, so the withdrawal comes before its last reading
+     or after GitHub has answered.
   5. The report says `moving` only when something moves, and `finished` only
      when nothing is left to do.
 

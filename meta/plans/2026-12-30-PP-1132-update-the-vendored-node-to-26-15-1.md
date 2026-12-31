@@ -634,15 +634,21 @@ reasons last for the terminal session.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter "package(design) |
+- [x] `mise run test:unit:cli --filter "package(design) |
       package(design-adapters) | package(accelerator-design)"`
-- [ ] `mise run public-api:check`. `mise run public-api:update` writes the new
+- [x] `mise run public-api:check`. `mise run public-api:update` writes the new
       method and variant into the fixture; read its diff
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
+
+Results of 2026-12-31, on macOS arm64: 361 tests of the three packages passed.
+In one of the runs, on a machine with a load of 106, the older test
+`the_child_s_streams_are_redirected_to_the_bootstrap_log` read the log between
+its child's two lines and failed. The bare `mise run` exits 0, with 9308 tests
+of the CLI and 39 of the runtime lane, none of those 39 skipped.
 
 #### Manual Verification
 
-- [ ] In a plain `ubuntu:24.04` container, 60 runs of `accelerator-design
+- [x] In a plain `ubuntu:24.04` container, 60 runs of `accelerator-design
       executor ping` with a Node 26.15.1 driver all exit 3 with
       `runtime-libraries-missing`, and the log names `libatomic.so.1`. With Node
       22.23.4 it exits 0
@@ -655,6 +661,18 @@ each run, delete the repository's `.accelerator` folder in the container.
 Otherwise the first result is recorded, and the other 59 runs repeat it. An
 empty executable file named `chrome-headless-shell` is enough as the browser,
 because `ping` does not start it. The container needs no network.
+
+**Result of 2026-12-31**, in `ubuntu:24.04` on arm64, without a network and with
+no `libatomic`:
+
+| Driver | Runs | Answer | Log |
+|--------|------|--------|-----|
+| Node 26.15.1 | 60 of 60, in 1 second in all | Exit 3, `{"error":"downgrade","reason":"runtime-libraries-missing"}` | `/t/driver26/node: error while loading shared libraries: libatomic.so.1: cannot open shared object file: No such file or directory` |
+| Node 22.23.4 | 1 | Exit 0, `"node":"v22.23.4"` | |
+
+Both drivers were assembled from the verified publishers' files. The one with
+Node 26.15.1 has the digest of the table in "Key Discoveries", and the one with
+Node 22.23.4 equals its pin.
 
 ## Phase 3: Ship Node 26.15.1 (pull request 2)
 
@@ -701,8 +719,8 @@ The `sha256` lines are the only change to the example manifest.
 
 #### 2. The notice and the documentation (commit 4)
 
-The notice's expected text first, then the notice: "is missing" becomes "is
-missing, for example libatomic".
+The notice needs no change here: it names libatomic since phase 2 (see D15 in
+the [Decision Log](#decision-log)).
 
 **File**: `docs-site/src/content/docs/design.md`, "Runtime and cache":
 
@@ -741,29 +759,71 @@ stay as they are. Phase 4 follows the version that is chosen.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "pins or manifest or trust_anchors"`
-- [ ] `mise run test:integration:design-automation` passes with none skipped. It
+- [x] `mise run test:unit:tasks --filter "pins or manifest or trust_anchors"`
+- [x] `mise run test:integration:design-automation` passes with none skipped. It
       builds the driver, and the `ping` test shows that the daemons run on Node
       26.15.1
-- [ ] The two assemblies give equal digests, equal to `pins.toml`
-- [ ] `keys/` does not change
-- [ ] `mise run vendor:guard-pins`, without `--open-issues`, reports nothing for
+- [x] The two assemblies give equal digests, equal to `pins.toml`
+- [x] `keys/` does not change
+- [x] `mise run vendor:guard-pins`, without `--open-issues`, reports nothing for
       Node. It reads GitHub's issues and writes nothing
-- [ ] `mise run docs:check`, `mise run check` and the bare `mise run` exit 0
+- [x] `mise run docs:check`, `mise run check` and the bare `mise run` exit 0
 - [ ] In CI, both `test-integration` jobs pass with none skipped
+
+Results of 2026-12-31, on macOS arm64: 265 tests of the pins, the manifest and
+the trust anchors passed, and 265 cases of the unit lane. The launcher answered
+`digest-mismatch`, the lane built both archives, and its 39 tests passed, none
+skipped.
+
+`mise run vendor:assemble-tree-artifacts` ran twice, each time from empty
+folders and new downloads. Both runs gave the four driver digests of the table
+in "Key Discoveries", and today's four browser digests. Node's signed list and
+its four archives, all signed with key
+`890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4`:
+
+| Node archive | SHA-256 |
+|--------------|---------|
+| `darwin-arm64` | `61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515` |
+| `darwin-x64` | `e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32` |
+| `linux-arm64` | `445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5` |
+| `linux-x64` | `1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd` |
+
+**The guard proves less than this plan says.** It reports nothing for Node, but
+today it also finds nothing for 22.23.4. On 30 December at 17:36 UTC, after it
+had opened issue #392, the feed's owners took its update back (their pull
+request 1608). With the feed of commit `0ddbd80a`, from before that, the guard's
+matcher finds the same 25 for 22.23.4, and none for 26.15.1. So a clean daily
+run after the merge is no proof while the feed has its old contents.
+
+**In CI, on Linux x64**, the lane of pull request #408 got `digest-mismatch`,
+built both archives, both equal to their pins, and passed 39 of 39, none skipped
+(run 53011992321). The macOS job runs only on `main`, so the criterion stays
+open.
+
+On 2026-12-31 the newest 26.x was 26.15.1, of 17 December. The newest
+announcement was the one of that day, about CVE-2026-143945, which names 26.15.1
+as its correction.
 
 #### Manual Verification
 
 - [ ] The announcements were read on the day of the merge, with the date and the
       newest one recorded
-- [ ] The container's result from phase 2 is repeated with the assembled driver
-- [ ] The built documentation shows the four limits
-- [ ] The diff of `pins.toml` has only `node.version`, `node.bumped` and the
+- [x] The container's result from phase 2 is repeated with the assembled driver
+- [x] The built documentation shows the four limits
+- [x] The diff of `pins.toml` has only `node.version`, `node.bumped` and the
       four driver digests
 - [ ] The pull request names macOS 13.5 and `libatomic`
 - [ ] The digests for macOS x64 and Linux arm64 equal those of an assembly that
       the pull request's author did not make. For 26.15.1, the table in "Key
       Discoveries" is one. For any other version, the reviewer assembles once
+
+**The container, on 2026-12-31**, on arm64, without a network, with the driver
+of the second assembly:
+
+| Image | `libatomic` | Runs | Answer |
+|-------|-------------|------|--------|
+| `ubuntu:24.04` | No | 60 of 60 | Exit 3, `runtime-libraries-missing`; the log names `libatomic.so.1` |
+| `uv:python3.14-bookworm` | Yes | 1 | Exit 0, `"node":"v26.15.1"` |
 
 ### Who may approve a release
 
@@ -788,8 +848,9 @@ No pull request runs these jobs. The person who merges reads, in this order:
 5. With that prerelease installed, and an empty cache folder in
    `ACCELERATOR_CACHE_DIR`: `accelerator cache ensure driver browser` exits 0,
    and the `node` in the printed driver folder reports `v26.15.1`.
-6. `accelerator design executor ping` gives `"node":"v26.15.1"`, and one
-   `navigate` to a local page works.
+6. In a repository where no daemon runs, such as a new one, `accelerator design
+   executor ping` gives `"node":"v26.15.1"`, and one `navigate` to a local page
+   works. A daemon from before the update would answer with the old Node.
 7. The next `main` run: the lane restores its cache, and prints "archives that
    an earlier run of this lane built".
 
@@ -1127,4 +1188,172 @@ append-only; a changed decision is a new entry that supersedes the old.
   in its own scope.
 - **Cost**: a changed file in a restored tree is not noticed by the lane. The
   archives that the lane builds do not have this gap.
+- **Enforced at**: nothing; this is a choice not to act.
+
+### D11: Treat a broken pipe at the handoff as the child's end, not as a fault
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - read the log and classify it inside the spawner
+  - make the child wait until the identity has been written
+- **Why**: a driver without a library ends before the write. The cause is in its
+  log, and the launch sequence is the one place that reads it.
+- **Cost**: the spawner can return the identity of a child that has ended, so
+  its caller must ask.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),`
+- **Pinned by**:
+  `cli/design-adapters/src/process.rs::a_handoff_to_a_child_that_has_ended_is_no_failure`
+
+### D12: Ask the system for the child's exit, and count a reaped child as ended
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `kill(pid, 0)`, as the reuse check does: it still finds a child that has
+    ended, until someone reaps it
+  - carry the `Child` through the ports instead of its number
+- **Why**: only `waitpid` tells a parent that its own child has ended. The child
+  is gone after the first answer, or at once where the caller ignores `SIGCHLD`,
+  and "no such child" then means that it has ended.
+- **Cost**: the answer is right only for a child of this process, so the port's
+  text says so.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `let already_reaped = reaped == -1`
+- **Pinned by**:
+  `cli/design-adapters/src/process.rs::a_child_has_ended_only_once_it_ends_and_from_then_on`
+
+### D13: Give an unexplained end a code of its own, and do not guess its cause
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reuse `daemon-start-timeout`, whose text says that 30 seconds passed
+  - recognise the macOS loader's lines and downgrade with a new reason
+- **Why**: only the two conditions that the Linux loader names have a remedy we
+  know. For anything else the log holds the cause, so the text names the log.
+- **Cost**: a user on macOS 13.0 to 13.4 finds the macOS version in the log and
+  the documentation, not in the message.
+- **Enforced at**: `cli/design/src/executor/launch.rs` —
+  `Start::Ended => LauncherError::DaemonEndedAtStart { bootstrap_log },`
+- **Pinned by**:
+  - `cli/design/src/executor/launch.rs::a_daemon_that_ended_for_an_unknown_reason_is_reported_with_its_log`
+  - `cli/design-cli/tests/executor_runtime.rs::a_driver_the_macos_loader_refuses_is_reported_within_the_start_limit`
+
+### D14: In each poll, look for the record, then the child's end, then the clock
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ask first whether the child has ended
+- **Why**: a published record means a good start, as today, whatever happens to
+  the daemon next. An end is more exact than a timeout, so it comes before the
+  clock.
+- **Cost**: a daemon that publishes and then ends at once is handed to the
+  client, which reports a refused connection. This is so today too.
+- **Enforced at**: `cli/design/src/executor/launch.rs` —
+  `if self.control.has_ended(pid) {`
+- **Pinned by**:
+  - `cli/design/src/executor/launch.rs::a_daemon_that_published_its_record_is_ready_even_if_it_then_ended`
+  - `cli/design/src/executor/launch.rs::a_daemon_that_ended_is_classified_at_once_and_never_signalled`
+
+### D15: Name `libatomic` in the notice already in this phase
+
+- **Decided in**: implementation, after the coordinator asked that the message
+  name what is missing
+- **Status**: active; changes the plan, which adds the example in phase 3
+- **Alternatives**:
+  - add the example with the new pins, as the plan says
+  - carry the library that the loader names from the log into the executor's
+    answer and the notice
+- **Why**: the old notice speaks of a "named library" and names none. Both
+  phases go in one pull request, so no user sees the text without the Node that
+  needs the library.
+- **Cost**: the notice is a fixed text. For any other library, only the driver's
+  log has the exact name. If phase 3 alone is reverted, the example names a
+  library that the old Node does not need.
+- **Enforced at**: `cli/design/src/runtime/downgrade.rs` —
+  `is missing, for example libatomic)`
+- **Pinned by**:
+  `cli/design/tests/downgrade_goldens.rs::every_reason_reproduces_its_golden_byte_for_byte`
+
+### D16: Take Node 26.15.1, the newest 26 on the day of the change
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: Node 24.24.0, which does not need `libatomic`, or 22.24.0,
+  which keeps both of the old limits
+- **Why**: it has the longest support, and no announcement up to 17 December
+  2026 names a flaw in it. The user accepted macOS 13.5 and `libatomic`.
+- **Cost**: a user on macOS 13.0 to 13.4, or on Linux without `libatomic`, loses
+  the browser crawl.
+- **Enforced at**: `pins.toml` — `version = "26.15.1"`
+- **Pinned by**:
+  `tests/unit/tasks/test_tree_artifact_pins.py::test_manifest_fixture_digests_are_the_pinned_ones`
+
+### D17: Name the limits wherever requirements are stated, and explain them once
+
+- **Decided in**: implementation
+- **Status**: active; adds two pages to those that the plan names
+- **Alternatives**: change only `design.md` and `internals.md`, as the plan says
+- **Why**: "Getting Started" said only "macOS or Linux", and "Design
+  Convergence" still asked for a Node 20 of the user's own and named a cache
+  folder that is gone. How to install `libatomic` stays in one place, and the
+  other pages link to it.
+- **Cost**: a change of a limit now touches four pages and the changelog.
+- **Enforced at**:
+  - `docs-site/src/content/docs/design.md` —
+    `The bundled runtime needs macOS 13.5 or later`
+  - `docs-site/src/content/docs/internals.md` —
+    `no glibc floor. The browser that the design skills drive needs more`
+  - `docs-site/src/content/docs/getting-started.mdx` —
+    `The design skills' browser needs macOS 13.5 or later`
+  - `docs-site/src/content/docs/skills/design-convergence.md` —
+    `They need **macOS 13.5 or later**`
+
+### D18: Give the client everything the user has set except `NODE_OPTIONS`
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - give the client an allowlist, as the daemon has
+  - leave the variable, as before
+- **Why**: Node refuses to start with an option that it does not accept there,
+  and the lists of 22 and 26 differ. The client reads the login values from its
+  environment, so an allowlist would have to grow with each of them.
+- **Cost**: nobody can tune the bundled Node's client through this variable.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `command.env_remove("NODE_OPTIONS");`
+- **Pinned by**:
+  `cli/design-cli/tests/executor_runtime.rs::the_client_does_not_obey_options_meant_for_the_user_s_node`
+
+### D19: Let the skill repeat the executor's message for any other failure
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - give `daemon-ended-at-start` a reason and a notice of its own
+  - only say in the changelog that `executor ping` shows the message
+- **Why**: the message names the log, and the general notice does not. It needs
+  no new reason, and it helps with every other failure too.
+- **Cost**: it is an instruction to a model. A test holds the text, not what the
+  model does with it.
+- **Enforced at**: `skills/design/inventory-design/SKILL.md` —
+  `can name the log that holds the cause.`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_structure.py::test_a_failed_ping_passes_on_what_the_executor_said`
+
+### D20: Let a daemon from before an update run until it is idle
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - record the driver in the daemon's state, end a daemon of another driver and
+    start anew
+  - give each driver a state folder of its own, as each browser has
+- **Why**: a crawl stops its daemon at its end, so few are left, and an idle one
+  ends after 10 minutes. The executor never signals a recorded daemon, because
+  its number may belong to another process by then.
+- **Cost**: a crawl right after an update can still run on the old Node. On a
+  Linux without `libatomic` its client then fails without the notice.
 - **Enforced at**: nothing; this is a choice not to act.
