@@ -1247,3 +1247,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `pins.toml` — `version = "26.15.1"`
 - **Pinned by**:
   `tests/unit/tasks/test_tree_artifact_pins.py::test_manifest_fixture_digests_are_the_pinned_ones`
+
+### D17: Name the limits wherever requirements are stated, and explain them once
+
+- **Decided in**: implementation
+- **Status**: active; adds two pages to those that the plan names
+- **Alternatives**: change only `design.md` and `internals.md`, as the plan says
+- **Why**: "Getting Started" said only "macOS or Linux", and "Design
+  Convergence" still asked for a Node 20 of the user's own and named a cache
+  folder that is gone. How to install `libatomic` stays in one place, and the
+  other pages link to it.
+- **Cost**: a change of a limit now touches four pages and the changelog.
+- **Enforced at**:
+  - `docs-site/src/content/docs/design.md` —
+    `The bundled runtime needs macOS 13.5 or later`
+  - `docs-site/src/content/docs/internals.md` —
+    `no glibc floor. The browser that the design skills drive needs more`
+  - `docs-site/src/content/docs/getting-started.mdx` —
+    `The design skills' browser needs macOS 13.5 or later`
+  - `docs-site/src/content/docs/skills/design-convergence.md` —
+    `They need **macOS 13.5 or later**`

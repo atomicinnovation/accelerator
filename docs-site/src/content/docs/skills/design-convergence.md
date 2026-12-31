@@ -41,10 +41,13 @@ The three-step flow, end to end:
 ## Runtime requirements
 
 The `runtime` and `hybrid` crawler modes drive Playwright's Chromium
-through a local executor daemon. They need **Node ≥ 20**, macOS or
-Linux, and ~500 MB of disk for the first-run Chromium install (cached
-per machine under `~/.cache/accelerator/playwright/`). The `code` mode
-needs none of this. If bootstrap fails in `hybrid` mode the skill falls
+through a local executor daemon, on a runtime that Accelerator
+downloads at the first crawl. They need **macOS 13.5 or later**, or
+**Linux with glibc 2.28 or later and `libatomic`**, and ~500 MB of disk,
+but no Node of your own. See
+[Runtime and cache](../design.md#runtime-and-cache) for how to install
+`libatomic` and how to manage the download. The `code` mode needs none
+of this. If the runtime cannot start in `hybrid` mode the skill falls
 back to a `code`-only crawl with a printed notice.
 
 Authenticated crawls, security considerations (auth headers, screenshot

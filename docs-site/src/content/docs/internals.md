@@ -165,9 +165,12 @@ directly and re-run the link after each upgrade.
 
 **Supported platforms**: macOS or Linux (including WSL) on x86-64 or arm64. The
 CLI refuses anything else, so Git Bash, Cygwin, armv7, riscv64 and ppc64le are
-out of scope. The Linux artifacts are statically linked (musl), so there is no
-glibc floor. Under WSL the plugin data directory must sit on the Linux
-filesystem — a `/mnt/<drive>` DrvFs path cannot hold symlinks.
+out of scope. The CLI's Linux artifacts are statically linked (musl), so it has
+no glibc floor. The browser that the design skills drive needs more: macOS 13.5
+or later, or glibc 2.28 and `libatomic` on Linux. See
+[Runtime and cache](design.md#runtime-and-cache). Under WSL the plugin data
+directory must sit on the Linux filesystem — a `/mnt/<drive>` DrvFs path cannot
+hold symlinks.
 
 ### Setting it up
 
