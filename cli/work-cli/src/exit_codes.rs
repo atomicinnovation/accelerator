@@ -175,8 +175,9 @@
 //! refusal: the listing is `[]`.
 //!
 //! `work update --checklists` prints `Error: <code>: <what>. <remedy>` for the
-//! refusals below, changing nothing but where the last two say otherwise. The
-//! first item at fault is reported, in the order that the request names them.
+//! refusals below, changing nothing but where the last three say otherwise.
+//! The first item at fault is reported, in the order that the request names
+//! them.
 //! A file that cannot be read, locked or, for a tick, written, broken
 //! frontmatter and a bad field change exit `1` with a plain message and no
 //! code, as they do without `--checklists`:
@@ -211,6 +212,9 @@
 //! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and a work item could
 //!   not be put back. The message names each one left changed and what it
 //!   holds; the move itself never leaves a checklist item in neither.
+//! - `4` — `E_MOVE_SAVED_OVER`: such a program saved over a finished move, so
+//!   that the follow-up lacks moved items, whose lines are printed, or the
+//!   source holds them again. Both are left so.
 //!
 //! Every command that reads the ID scheme (`create`, `create-batch`,
 //! `id next`, `id check`, `resolve`, `list`, `promote`, `rekey` and `sync`)

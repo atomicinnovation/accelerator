@@ -107,6 +107,7 @@ fn moved(
         },
         &MarkdownSections,
     )
+    .map(|moved| moved.after)
 }
 
 fn assert_moved(
@@ -392,6 +393,7 @@ fn moved_to(
         },
         &MarkdownSections,
     )
+    .map(|moved| moved.after)
 }
 
 fn documents(source: &str, follow_up: &str) -> WorkItemDocuments {

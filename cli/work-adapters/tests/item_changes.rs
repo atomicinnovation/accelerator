@@ -5,10 +5,14 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 
 use corpus::lock::ExclusiveLock;
 use corpus::lock::HeldLock;
 use corpus::lock::LockName;
+use corpus::scan::FileReader;
 use corpus::AtomicWrite;
 use corpus::StoreError;
 use corpus_adapters::FileCorpusStore;
@@ -129,7 +133,19 @@ impl Items {
             meddling,
             written: RefCell::new(Vec::new()),
         };
-        let result = write_move(
+        let result = self.write_move_through(&RealFs, &store);
+        Outcome {
+            result,
+            written: store.written.into_inner(),
+        }
+    }
+
+    fn write_move_through(
+        &self,
+        reader: &dyn FileReader,
+        writer: &dyn AtomicWrite,
+    ) -> Result<(), MoveFailure> {
+        write_move(
             &Move {
                 source: ItemChange {
                     path: &self.source(),
@@ -141,15 +157,22 @@ impl Items {
                     original: FOLLOW_UP,
                     content: FOLLOW_UP_AFTER,
                 },
+                items: &[CRITERION.to_owned()],
             },
             &[HeldLock::new(()), HeldLock::new(())],
-            &RealFs,
-            &store,
-        );
-        Outcome {
-            result,
-            written: store.written.into_inner(),
-        }
+            reader,
+            writer,
+        )
+    }
+
+    fn move_then(
+        &self,
+        meddle: impl Fn(&Self) -> std::io::Result<()> + 'static,
+    ) -> Outcome {
+        let meddling: Meddling = Box::new(move |items| {
+            let _ = meddle(items);
+        });
+        self.write_move(Vec::new(), Some((1, meddling)))
     }
 
     fn assert_holds(&self, source: Option<&str>, follow_up: &str) {
@@ -503,6 +526,214 @@ fn a_follow_up_changed_together_with_the_source_is_left_alone(
 
     assert_eq!(outcome.result, Err(MoveFailure::FollowUpChanged));
     items.assert_holds(Some(SAVED), EDITED);
+    Ok(())
+}
+
+fn saved_over(
+    missing: &[&str],
+    is_back_in_source: bool,
+) -> Result<(), MoveFailure> {
+    Err(MoveFailure::SavedOver {
+        missing: missing.iter().map(|item| (*item).to_owned()).collect(),
+        is_back_in_source,
+    })
+}
+
+#[test]
+fn an_item_gone_from_the_follow_up_after_the_move_is_given_in_full(
+) -> Result<(), TestError> {
+    let ticked = FOLLOW_UP_AFTER.replace("[ ] moved", "[x] moved");
+    let lengthened = FOLLOW_UP_AFTER.replace("moved", "moved on");
+    for follow_up in [FOLLOW_UP, "", &ticked, &lengthened] {
+        let items = Items::new()?;
+        let saved = follow_up.to_owned();
+
+        let outcome =
+            items.move_then(move |items| fs::write(items.follow_up(), &saved));
+
+        assert_eq!(outcome.result, saved_over(&[CRITERION], false));
+        assert_eq!(outcome.written, [items.follow_up(), items.source()]);
+        assert_eq!(fs::read_to_string(items.source())?, SOURCE_AFTER);
+        assert_eq!(fs::read_to_string(items.follow_up())?, follow_up);
+    }
+
+    for hide in [
+        |items: &Items| fs::remove_file(items.follow_up()),
+        |items: &Items| fs::write(items.follow_up(), [0xff, 0xfe]),
+    ] {
+        let items = Items::new()?;
+
+        let outcome = items.move_then(hide);
+
+        assert_eq!(outcome.result, saved_over(&[CRITERION], false));
+        assert_eq!(outcome.written, [items.follow_up(), items.source()]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_save_after_the_move_that_keeps_the_item_is_no_failure(
+) -> Result<(), TestError> {
+    for follow_up in [
+        format!("# Edited\n\n{FOLLOW_UP_AFTER}- [ ] added\n"),
+        FOLLOW_UP_AFTER.replace('\n', "\r\n"),
+        FOLLOW_UP_AFTER.trim_end().to_owned(),
+    ] {
+        let items = Items::new()?;
+        let source = format!("{SOURCE_AFTER}- [ ] added\n");
+
+        let outcome = items.move_then(move |items| {
+            fs::write(items.follow_up(), &follow_up)?;
+            fs::write(items.source(), &source)
+        });
+
+        assert_eq!(outcome.result, Ok(()));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_item_back_in_the_source_after_the_move_is_reported(
+) -> Result<(), TestError> {
+    let items = Items::new()?;
+
+    let outcome = items.move_then(|items| fs::write(items.source(), SAVED));
+
+    assert_eq!(outcome.result, saved_over(&[], true));
+    items.assert_holds(Some(SAVED), FOLLOW_UP_AFTER);
+
+    let items = Items::new()?;
+
+    let outcome = items.move_then(|items| {
+        fs::write(items.source(), SAVED)?;
+        fs::write(items.follow_up(), EDITED.replace("moved", "other"))
+    });
+
+    assert_eq!(outcome.result, saved_over(&[CRITERION], true));
+    Ok(())
+}
+
+#[test]
+fn a_copy_elsewhere_in_the_follow_up_does_not_stand_for_the_moved_item(
+) -> Result<(), TestError> {
+    let items = Items::new()?;
+    let original = format!("# One\n{CRITERION}# Two\n");
+    let content = format!("{original}{CRITERION}");
+    fs::write(items.follow_up(), &original)?;
+    let saved = original.clone();
+    let store = Store {
+        items: &items,
+        faults: Vec::new(),
+        meddling: Some((
+            1,
+            Box::new(move |items| {
+                let _ = fs::write(items.follow_up(), &saved);
+            }),
+        )),
+        written: RefCell::new(Vec::new()),
+    };
+
+    let result = write_move(
+        &Move {
+            source: ItemChange {
+                path: &items.source(),
+                original: SOURCE,
+                content: SOURCE_AFTER,
+            },
+            follow_up: ItemChange {
+                path: &items.follow_up(),
+                original: &original,
+                content: &content,
+            },
+            items: &[CRITERION.to_owned()],
+        },
+        &[HeldLock::new(()), HeldLock::new(())],
+        &RealFs,
+        &store,
+    );
+
+    assert_eq!(result, saved_over(&[CRITERION], false));
+    Ok(())
+}
+
+/// Lets the other program save an old follow-up while the source is written.
+struct RacingStore<'a> {
+    items: &'a Items,
+    start: mpsc::Sender<()>,
+    is_saved: &'a AtomicBool,
+    waits_for_the_save: bool,
+}
+
+impl AtomicWrite for RacingStore<'_> {
+    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+        if path == self.items.source() {
+            let _ = self.start.send(());
+            while self.waits_for_the_save
+                && !self.is_saved.load(Ordering::SeqCst)
+            {
+                std::thread::yield_now();
+            }
+        }
+        self.items.store().write(path, bytes)
+    }
+}
+
+/// Notes whether the save had ended when the follow-up was last read.
+struct NotingReader<'a> {
+    follow_up: PathBuf,
+    is_saved: &'a AtomicBool,
+    was_saved_before_the_last_read: RefCell<bool>,
+}
+
+impl FileReader for NotingReader<'_> {
+    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
+        if path == self.follow_up {
+            *self.was_saved_before_the_last_read.borrow_mut() =
+                self.is_saved.load(Ordering::SeqCst);
+        }
+        RealFs.read(path)
+    }
+}
+
+#[test]
+fn no_item_is_lost_in_silence_to_a_save_that_the_last_read_can_see(
+) -> Result<(), TestError> {
+    for round in 0..60 {
+        let waits_for_the_save = round % 2 == 0;
+        let items = Items::new()?;
+        let is_saved = AtomicBool::new(false);
+        let (start, started) = mpsc::channel();
+        let store = RacingStore {
+            items: &items,
+            start,
+            is_saved: &is_saved,
+            waits_for_the_save,
+        };
+        let reader = NotingReader {
+            follow_up: items.follow_up(),
+            is_saved: &is_saved,
+            was_saved_before_the_last_read: RefCell::new(false),
+        };
+
+        let (follow_up, saved) = (items.follow_up(), &is_saved);
+        let result = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                if started.recv().is_ok() {
+                    let _ = fs::write(&follow_up, FOLLOW_UP);
+                }
+                saved.store(true, Ordering::SeqCst);
+            });
+            items.write_move_through(&reader, &store)
+        });
+
+        assert_eq!(fs::read_to_string(items.source())?, SOURCE_AFTER);
+        assert_eq!(fs::read_to_string(items.follow_up())?, FOLLOW_UP);
+        if waits_for_the_save
+            || reader.was_saved_before_the_last_read.into_inner()
+        {
+            assert_eq!(result, saved_over(&[CRITERION], false), "{round}");
+        }
+    }
     Ok(())
 }
 

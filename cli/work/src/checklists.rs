@@ -82,6 +82,13 @@ pub struct WorkItemDocuments {
     pub follow_up: String,
 }
 
+/// `items` holds the lines of each moved item, in the order of the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedItems {
+    pub after: WorkItemDocuments,
+    pub items: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkItemRole {
     Source,
@@ -220,7 +227,7 @@ pub fn move_items(
     before: &WorkItemDocuments,
     request: &MoveRequest,
     reader: &dyn SectionReader,
-) -> Result<WorkItemDocuments, ChecklistRefusal> {
+) -> Result<MovedItems, ChecklistRefusal> {
     let mut source =
         EditedDocument::read(WorkItemRole::Source, &before.source, reader)?;
     let mut follow_up = EditedDocument::read(
@@ -246,10 +253,14 @@ pub fn move_items(
 
     source.mark(marks);
     let taken = source.take_out(&moves);
+    let items = taken.iter().map(|taken| taken.lines.clone()).collect();
     follow_up.append(target, taken);
-    Ok(WorkItemDocuments {
-        source: source.read_back(reader)?,
-        follow_up: follow_up.read_back(reader)?,
+    Ok(MovedItems {
+        after: WorkItemDocuments {
+            source: source.read_back(reader)?,
+            follow_up: follow_up.read_back(reader)?,
+        },
+        items,
     })
 }
 
@@ -1672,6 +1683,7 @@ Outro
             request,
             &LineReader,
         )
+        .map(|moved| moved.after)
     }
 
     fn moving(moves: Vec<ItemReference>) -> MoveRequest {
@@ -1701,6 +1713,26 @@ Outro
                 })
             );
         }
+    }
+
+    #[test]
+    fn the_lines_of_each_moved_item_are_given() {
+        let moved = move_items(
+            &WorkItemDocuments {
+                source: DOCUMENT.to_owned(),
+                follow_up: FOLLOW_UP.to_owned(),
+            },
+            &moving(vec![number(4), number(2)]),
+            &LineReader,
+        );
+
+        assert_eq!(
+            moved.map(|moved| moved.items),
+            Ok(vec![
+                "- [x] Lists the\n  matching items\n".to_owned(),
+                "- [ ] Searches by author\n".to_owned(),
+            ])
+        );
     }
 
     #[test]

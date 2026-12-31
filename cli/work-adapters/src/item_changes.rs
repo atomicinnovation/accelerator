@@ -19,6 +19,8 @@ pub struct ItemChange<'a> {
 pub struct Move<'a> {
     pub source: ItemChange<'a>,
     pub follow_up: ItemChange<'a>,
+    /// The lines of each moved item.
+    pub items: &'a [String],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +60,15 @@ pub enum MoveFailure {
     /// Another program changed or removed the follow-up, which is left as
     /// found. The move did not change the source.
     FollowUpChanged,
+    /// Another program saved over a work item that the move had written. Both
+    /// are left as found.
+    SavedOver {
+        /// The lines of each moved item that the follow-up does not hold as
+        /// the move wrote them.
+        missing: Vec<String>,
+        /// Whether the source holds a moved item again.
+        is_back_in_source: bool,
+    },
 }
 
 impl ItemChange<'_> {
@@ -140,7 +151,8 @@ fn canonical(path: &Path) -> Result<PathBuf, StoreError> {
 /// leaves its checklist items in both work items, never in neither.
 ///
 /// A program that takes no lock may save either work item meanwhile, so each
-/// is read again just before a write that would overwrite its save.
+/// is read again just before a write that would overwrite its save, and both
+/// once more after the last write.
 ///
 /// # Errors
 ///
@@ -152,7 +164,9 @@ pub fn write_move(
     reader: &dyn FileReader,
     writer: &dyn AtomicWrite,
 ) -> Result<(), MoveFailure> {
-    let Move { source, follow_up } = change;
+    let Move {
+        source, follow_up, ..
+    } = change;
     let undo = |cause, written: &[_]| undo(cause, written, reader, writer);
     if source.found(reader).is_some() {
         return Err(undo(MoveObstacle::SourceChanged, &[]));
@@ -175,7 +189,49 @@ pub fn write_move(
             &[source, follow_up],
         ));
     }
-    Ok(())
+    look_for_a_later_save(change, reader)
+}
+
+/// Puts nothing back: another program is saving these files just now, and a
+/// further write could replace one more of its saves.
+fn look_for_a_later_save(
+    change: &Move<'_>,
+    reader: &dyn FileReader,
+) -> Result<(), MoveFailure> {
+    let Move {
+        source,
+        follow_up,
+        items,
+    } = change;
+    let now = |path| reader.read(path).ok().flatten().unwrap_or_default();
+    let source_now = now(source.path);
+    let follow_up_now = now(follow_up.path);
+    let is_back_in_source = items.iter().any(|item| {
+        copies_of(item, &source_now) > copies_of(item, source.content)
+    });
+    let missing: Vec<_> = items
+        .iter()
+        .filter(|item| {
+            copies_of(item, &follow_up_now) < copies_of(item, follow_up.content)
+        })
+        .cloned()
+        .collect();
+    if missing.is_empty() && !is_back_in_source {
+        return Ok(());
+    }
+    Err(MoveFailure::SavedOver {
+        missing,
+        is_back_in_source,
+    })
+}
+
+/// How often the lines of `item` stand in `text`, whatever ends each line.
+fn copies_of(item: &str, text: &str) -> usize {
+    let item: Vec<_> = item.lines().collect();
+    let text: Vec<_> = text.lines().collect();
+    text.windows(item.len().max(1))
+        .filter(|lines| *lines == item)
+        .count()
 }
 
 /// Stops at the first work item that cannot be put back. Were the source left

@@ -536,11 +536,11 @@ fn move_to_follow_up(
         source: source_before,
         follow_up: read_follow_up(source, follow_up)?,
     };
-    let after =
+    let moved =
         move_items(&before, request, &MarkdownSections).map_err(|refusal| {
             checklist_refusal(&refusal, source, Some(follow_up))
         })?;
-    let source_after = fields.over(after.source)?;
+    let source_after = fields.over(moved.after.source)?;
     write_move(
         &Move {
             source: ItemChange {
@@ -551,8 +551,9 @@ fn move_to_follow_up(
             follow_up: ItemChange {
                 path: follow_up,
                 original: &before.follow_up,
-                content: &after.follow_up,
+                content: &moved.after.follow_up,
             },
+            items: &moved.items,
         },
         &locks,
         &RealFs,

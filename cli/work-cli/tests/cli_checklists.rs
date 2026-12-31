@@ -194,7 +194,7 @@ fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError
 #[test]
 fn a_section_that_is_not_there_is_met_with_the_references_that_are(
 ) -> Result<(), TestError> {
-    for reference in ["filters", "Filter", "", "release/", "null"] {
+    for reference in ["filters", "", "release/", "null"] {
         assert_eq!(
             refused(TWO_FILTERS, &["--section", reference])?,
             format!(
@@ -242,9 +242,20 @@ fn a_reference_that_fits_several_sections_is_refused_with_each_in_full(
              \n    search/release/filter (line 11)",
         ),
         (
+            TWO_FILTERS,
+            "Filter",
+            "\n    search/requirements/filter (line 5)\
+             \n    search/release/filter (line 11)",
+        ),
+        (
             "---\nid: 1\n---\n# Same\n\n- [ ] a\n\n# Same\n\n- [ ] b\n",
             "same",
             "\n    same (line 4)\n    same (line 8)",
+        ),
+        (
+            "## Checks\n\n- [ ] a\n\n## Checks\n\n- [ ] b\n",
+            "Checks",
+            "\n    checks (line 1)\n    checks (line 5)",
         ),
         (
             "## Parity\n\n- [ ] a\n\n# Release\n\n## Parity\n\n- [ ] b\n",
@@ -256,9 +267,10 @@ fn a_reference_that_fits_several_sections_is_refused_with_each_in_full(
             refused(content, &["--section", reference])?,
             format!(
                 "Error: E_SECTION_AMBIGUOUS: '{reference}' fits several \
-                 sections of 0001.md:{listed}\nUse one that stands \
-                 here once and is not the end of another. To name a section \
-                 by any of the rest, first rename its heading.\n"
+                 sections of 0001.md, because its heading stands there more \
+                 than once:{listed}\nUse one that stands here once and is \
+                 not the end of another. To name a section by any of the \
+                 rest, one of those headings must be renamed first.\n"
             )
         );
     }

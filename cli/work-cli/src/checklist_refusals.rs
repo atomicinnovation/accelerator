@@ -484,7 +484,49 @@ pub fn move_failure(
             source = source.display(),
             follow_up = follow_up.display()
         )),
+        MoveFailure::SavedOver {
+            missing,
+            is_back_in_source,
+        } => saved_over(missing, *is_back_in_source, source, follow_up),
     }
+}
+
+/// The lines of the missing items come last and as they are, to be copied.
+fn saved_over(
+    missing: &[String],
+    is_back_in_source: bool,
+    source: &Path,
+    follow_up: &Path,
+) -> Refusal {
+    let (source, follow_up) = (source.display(), follow_up.display());
+    let mut message =
+        "E_MOVE_SAVED_OVER: another program changed or removed a \
+                       work item just after the move had written it. Nothing \
+                       was put back."
+            .to_owned();
+    if is_back_in_source {
+        message.push_str(&format!(
+            " {source} holds moved items again, so other changes to it may be \
+             gone too. Delete there each one that {follow_up} holds, and make \
+             those changes again."
+        ));
+    }
+    if !missing.is_empty() {
+        message.push_str(&format!(
+            " {follow_up} does not hold the items below as they were moved to \
+             it from {source}. Add each one that neither file holds in \
+             another form."
+        ));
+    }
+    for item in missing {
+        message.push('\n');
+        message.push_str(without_line_ending(item));
+    }
+    for_a_person(&message)
+}
+
+fn without_line_ending(lines: &str) -> &str {
+    lines.trim_end_matches(['\r', '\n'])
 }
 
 fn restore_incomplete(
@@ -859,10 +901,12 @@ mod tests {
                 exit_codes::ERROR,
                 &format!(
                     "Error: E_SECTION_AMBIGUOUS: 'speed' fits several \
-                     sections of {path}:\n    one/speed (line 1)\
+                     sections of {path}, because its heading stands there \
+                     more than once:\n    one/speed (line 1)\
                      \n    two/speed (line 3)\nUse one that stands here \
                      once and is not the end of another. To name a section by \
-                     any of the rest, first rename its heading."
+                     any of the rest, one of those headings must be renamed \
+                     first."
                 ),
             );
         }
@@ -1177,5 +1221,53 @@ mod tests {
              checklists with `accelerator work checklists 0001.md` and run \
              the move again.",
         );
+    }
+
+    #[test]
+    fn items_saved_over_after_the_move_are_given_as_they_were_written() {
+        assert_move_failure(
+            &MoveFailure::SavedOver {
+                missing: vec![
+                    "- [x] Lists the\n  matching items\n".to_owned(),
+                    "- Is fast".to_owned(),
+                ],
+                is_back_in_source: false,
+            },
+            exit_codes::UNRESOLVED,
+            "Error: E_MOVE_SAVED_OVER: another program changed or removed a \
+             work item just after the move had written it. Nothing was put \
+             back. drafts/later.md does not hold the items below as they \
+             were moved to it from 0001.md. Add each one that neither file \
+             holds in another form.\n\
+             - [x] Lists the\n  matching items\n- Is fast",
+        );
+    }
+
+    #[test]
+    fn items_back_in_the_source_after_the_move_are_to_be_looked_for() {
+        let cause = "Error: E_MOVE_SAVED_OVER: another program changed or \
+                     removed a work item just after the move had written it. \
+                     Nothing was put back. 0001.md holds moved items again, \
+                     so other changes to it may be gone too. Delete there \
+                     each one that drafts/later.md holds, and make those \
+                     changes again.";
+        for (missing, rest) in [
+            (Vec::new(), ""),
+            (
+                vec!["- Is fast\n".to_owned()],
+                " drafts/later.md does not hold the items below as they were \
+                 moved to it from 0001.md. Add each one that neither file \
+                 holds in another form.\n- Is fast",
+            ),
+        ] {
+            assert_move_failure(
+                &MoveFailure::SavedOver {
+                    missing,
+                    is_back_in_source: true,
+                },
+                exit_codes::UNRESOLVED,
+                &format!("{cause}{rest}"),
+            );
+        }
     }
 }

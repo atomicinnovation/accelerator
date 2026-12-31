@@ -429,7 +429,10 @@ pub struct UpdateArgs {
     /// can be left in both files, but the move never takes it from both; the
     /// message, or that of the next attempt, says what each file holds. A move
     /// also stops when it finds that another program has saved either file since
-    /// it began, and keeps that save.
+    /// it began, and keeps that save. In the short gap between that check and
+    /// the write, a save by another program can still be lost, or can take a
+    /// moved item out of `path`, which the move then reports with the text of
+    /// the item.
     ///
     /// Neither file may be named by a symbolic link to it. A link to its
     /// directory is followed.

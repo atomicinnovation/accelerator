@@ -463,8 +463,11 @@
   it is cut short or cannot be undone, an item can be left in both work items,
   but the move never takes it from both, and the command or the next attempt
   says so. A move also stops when it finds that another program has saved either
-  file since it began, and keeps that save. A work item named by a symbolic link
-  to its file is refused; a linked directory is followed.
+  file since it began, and keeps that save. In the short gap between that check
+  and the write, a save by another program can still be lost, or can take a
+  moved item out of the follow-up, which the move then reports with the text of
+  the item. A work item named by a symbolic link to its file is refused; a
+  linked directory is followed.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an

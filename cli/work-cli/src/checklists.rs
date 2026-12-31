@@ -137,9 +137,11 @@ pub fn section_ambiguous(
         format!("{} (line {})", candidate.reference, candidate.line)
     });
     failed(&format!(
-        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n\
+        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}, \
+         because its heading stands there more than once:{}\n\
          Use one that stands here once and is not the end of another. To name \
-         a section by any of the rest, first rename its heading.",
+         a section by any of the rest, one of those headings must be renamed \
+         first.",
         item.display(),
         indented(lines)
     ))

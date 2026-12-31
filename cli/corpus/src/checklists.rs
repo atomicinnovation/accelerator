@@ -205,23 +205,31 @@ impl Sections {
     ///
     /// # Errors
     ///
-    /// A [`SectionProblem`] when it fits none, or several.
+    /// A [`SectionProblem`] when it fits none, or several. One that fits
+    /// several only in kebab case is ambiguous too.
     pub fn find(
         &self,
         reference: &SectionReference,
     ) -> Result<usize, SectionProblem> {
         let fitted = self.fitted_by(reference);
         match fitted.as_slice() {
-            [] => Err(SectionProblem::NotFound {
-                known: self.references(),
-            }),
+            [] => Err(self.not_found(reference)),
             [(index, _)] => Ok(*index),
-            _ => Err(SectionProblem::Ambiguous {
-                candidates: fitted
-                    .into_iter()
-                    .map(|(_, candidate)| candidate)
-                    .collect(),
-            }),
+            _ => Err(ambiguous(fitted)),
+        }
+    }
+
+    fn not_found(&self, reference: &SectionReference) -> SectionProblem {
+        let meant = reference
+            .in_kebab_case()
+            .map(|reference| self.fitted_by(&reference))
+            .unwrap_or_default();
+        if meant.len() > 1 {
+            ambiguous(meant)
+        } else {
+            SectionProblem::NotFound {
+                known: self.references(),
+            }
         }
     }
 
@@ -243,6 +251,15 @@ impl Sections {
                 })
             })
             .collect()
+    }
+}
+
+fn ambiguous(fitted: Vec<(usize, SectionCandidate)>) -> SectionProblem {
+    SectionProblem::Ambiguous {
+        candidates: fitted
+            .into_iter()
+            .map(|(_, candidate)| candidate)
+            .collect(),
     }
 }
 
@@ -475,6 +492,29 @@ mod tests {
                 ]
             })
         );
+    }
+
+    #[test]
+    fn the_text_of_a_heading_that_stands_twice_fits_both_sections() {
+        let sections = sections(&[
+            &["Title"],
+            &["Title", "Checks"],
+            &["Title", "Release", "Checks"],
+            &["Title", "Release"],
+        ]);
+
+        for reference in ["Checks", "checks"] {
+            assert_eq!(
+                find(&sections, reference),
+                Err(SectionProblem::Ambiguous {
+                    candidates: vec![
+                        candidate("title/checks", 2),
+                        candidate("title/release/checks", 3),
+                    ]
+                }),
+                "{reference}"
+            );
+        }
     }
 
     #[test]

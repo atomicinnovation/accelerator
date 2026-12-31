@@ -147,6 +147,17 @@ pub fn work::checklists::MoveRequest::eq(&self, other: &work::checklists::MoveRe
 impl core::fmt::Debug for work::checklists::MoveRequest
 pub fn work::checklists::MoveRequest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::checklists::MoveRequest
+pub struct work::checklists::MovedItems
+pub work::checklists::MovedItems::after: work::checklists::WorkItemDocuments
+pub work::checklists::MovedItems::items: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for work::checklists::MovedItems
+pub fn work::checklists::MovedItems::clone(&self) -> work::checklists::MovedItems
+impl core::cmp::Eq for work::checklists::MovedItems
+impl core::cmp::PartialEq for work::checklists::MovedItems
+pub fn work::checklists::MovedItems::eq(&self, other: &work::checklists::MovedItems) -> bool
+impl core::fmt::Debug for work::checklists::MovedItems
+pub fn work::checklists::MovedItems::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::checklists::MovedItems
 pub struct work::checklists::NumberedItem
 pub work::checklists::NumberedItem::number: usize
 pub work::checklists::NumberedItem::section: work::checklists::SectionName
@@ -183,7 +194,7 @@ impl core::fmt::Debug for work::checklists::WorkItemDocuments
 pub fn work::checklists::WorkItemDocuments::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::checklists::WorkItemDocuments
 pub fn work::checklists::change_checklists(document: &str, request: &work::checklists::BoxChanges, reader: &dyn corpus::checklists::SectionReader) -> core::result::Result<alloc::string::String, work::checklists::ChecklistRefusal>
-pub fn work::checklists::move_items(before: &work::checklists::WorkItemDocuments, request: &work::checklists::MoveRequest, reader: &dyn corpus::checklists::SectionReader) -> core::result::Result<work::checklists::WorkItemDocuments, work::checklists::ChecklistRefusal>
+pub fn work::checklists::move_items(before: &work::checklists::WorkItemDocuments, request: &work::checklists::MoveRequest, reader: &dyn corpus::checklists::SectionReader) -> core::result::Result<work::checklists::MovedItems, work::checklists::ChecklistRefusal>
 pub mod work::convergence
 pub struct work::convergence::OffPatternItem
 pub work::convergence::OffPatternItem::id: alloc::string::String
