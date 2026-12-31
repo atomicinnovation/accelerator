@@ -14,7 +14,7 @@ pr_number: 409
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
 revision: "633edc89775a154992321ee32fca2a0fb7e2dbe4"
 repository: "accelerator"
-last_updated: "2026-12-31T18:23:33+00:00"
+last_updated: "2026-12-31T19:04:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,6 +22,10 @@ schema_version: 1
 # [PP-1121] Show why a Chromium cold start hung in a failed daemon test
 
 ## Summary
+
+**This is the top of four stacked pull requests: #410, #407, #408 and this
+one.** They merge together through this one, which holds the commits of all four
+and whose base is `main`. Its list of changed files therefore shows all four.
 
 When a design-automation daemon test fails during its Chromium cold start, the
 failure now prints Playwright's launch log and the state of the browser's

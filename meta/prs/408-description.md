@@ -14,7 +14,7 @@ pr_number: 408
 tags: ["security", "node", "design-tools"]
 revision: "fc7bf3fb34b3313c4700ac4b6c6a80ef68eb0740"
 repository: "accelerator"
-last_updated: "2026-12-31T18:11:56+00:00"
+last_updated: "2026-12-31T19:04:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,6 +22,8 @@ schema_version: 1
 # [PP-1132] Ship Node 26.15.1 with the design crawl's browser driver
 
 ## Summary
+
+**This is the third of four stacked pull requests: #410, #407, this one and #409.** They merge together through the top one, #409, which holds the commits of all four and whose base is `main`. Do not merge this one by itself.
 
 **New minimums for the design skills' browser: macOS 13.5, and the `libatomic` library on Linux.** The user has accepted both. Small container images often lack `libatomic`.
 

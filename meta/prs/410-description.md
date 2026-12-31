@@ -1,19 +1,19 @@
 ---
 type: "pr-description"
-id: "NNN"
+id: "410"
 title: "[PP-1129] Count the Mac VM keeper's time limit from before the job starts"
 date: "2026-12-31T18:25:00+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
-status: "draft"
+status: "complete"
 work_item_id: "PP-1129"
 parent: "work-item:PP-1129"
-pr_url: "https://github.com/atomicinnovation/accelerator/pull/NNN"
-pr_number: null
+pr_url: "https://github.com/atomicinnovation/accelerator/pull/410"
+pr_number: 410
 tags: ["ci", "macos", "tests", "reliability"]
-revision: "2349a7d6"
+revision: "2349a7d63f8480dbee25bd84f8463024ff5e13c0"
 repository: "accelerator"
-last_updated: "2026-12-31T18:25:00+00:00"
+last_updated: "2026-12-31T19:04:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -21,6 +21,10 @@ schema_version: 1
 # [PP-1129] Count the Mac VM keeper's time limit from before the job starts
 
 ## Summary
+
+**This is the lowest of four stacked pull requests: this one, #407, #408 and
+#409.** They merge together through the top one, #409, which holds the commits
+of all four and whose base is `main`. Do not merge this one by itself.
 
 `test_the_time_limit_goes_on_while_the_mac_sleeps` failed once on a hosted macOS
 machine (run 53009047902) with "no answer in time". It then

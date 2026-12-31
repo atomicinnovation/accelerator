@@ -14,7 +14,7 @@ pr_number: 407
 tags: ["skills", "orchestration", "land-pr", "approval"]
 revision: "38ac0cd3537b6c35a05d3fd2a3e53958afbf021a"
 repository: "accelerator"
-last_updated: "2026-12-31T17:48:15+00:00"
+last_updated: "2026-12-31T19:04:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,6 +22,10 @@ schema_version: 1
 # [PP-1125] Merge only the commit that the user approved
 
 ## Summary
+
+**This is the second of four stacked pull requests: #410, this one, #408 and
+#409.** They merge together through the top one, #409, which holds the commits
+of all four and whose base is `main`. Do not merge this one by itself.
 
 In an orchestration run, the user approves an item's pull request, and a watch
 merges it when its checks pass. Until now the approval was just `true`. When
