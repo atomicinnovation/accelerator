@@ -7,19 +7,19 @@ title: "Make each unit test of the tasks cost the same however many ran before i
 date: "2026-12-31T22:03:45+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1106"]
 tags: ["performance", "testing", "build-system"]
-last_updated: "2026-12-31T22:03:45+00:00"
+last_updated: "2026-12-31T22:29:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1141: Make each unit test of the tasks cost the same however many ran before it
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -54,8 +54,8 @@ faults found with it: a slow YAML loader and a test name of 100,000 characters.
 ## Requirements
 
 - Create the `RUNNER_TEMP` and `XDG_STATE_HOME` folders of each test in a parent
-  of their own, without a scan. They stay private to each test, to each pytest-xdist worker
-  and to each lane that runs at the same time.
+  of their own, without a scan. They stay private to each test, to each
+  pytest-xdist worker and to each lane that runs at the same time.
 - Remove the `tmp_path` folder of a test that passed as soon as it ends, and the
   `<name>current` link beside every folder. Keep the folder of a test whose body
   failed. Do this in this lane only.
@@ -71,29 +71,30 @@ any other change to what the tests do.
 
 ## Acceptance Criteria
 
-- [ ] Given the lane before and after the change, when its tests are collected,
+- [x] Given the lane before and after the change, when its tests are collected,
   then no existing id is gone or changed except the one renamed id, and every
   new id belongs to a test added by this change.
-- [ ] Given the change, when the lane runs serially, then the cheapest tenth of
+- [x] Given the change, when the lane runs serially, then the cheapest tenth of
   its last 500 tests take at most twice as long as the cheapest tenth of its
   first 500.
-- [ ] Given the lane measured once before and once after on the same Mac, then
+- [x] Given the lane measured once before and once after on the same Mac, then
   its time falls by at least a third, and both times are recorded with the
   machine's load.
-- [ ] Given the change, when the lane runs with `-n 2`, then every test passes.
-- [ ] Given the change, when the other pytest lanes run, then their commands are
+- [x] Given the change, when the lane runs with `-n 2`, then every test passes.
+- [x] Given the change, when the other pytest lanes run, then their commands are
   the same as before.
-- [ ] Given a test whose body fails, when it ends, then its `tmp_path` folder is still
-  there; given one that passes, then its folder is gone.
-- [ ] Given every YAML file under `.github/` and `tests/`, when both loaders
+- [x] Given a test whose body fails, when it ends, then its `tmp_path`
+  folder is still there; given one that passes, then its folder is gone.
+- [x] Given every YAML file under `.github/` and `tests/`, when both loaders
   read it, then the results are equal.
-- [ ] Given PyYAML without its C extension, when a workflow is read, then the
+- [x] Given PyYAML without its C extension, when a workflow is read, then the
   Python loader reads it, shown by a test.
-- [ ] Given the change, when `mise run fix`, `mise run check` and the bare
+- [x] Given the change, when `mise run fix`, `mise run check` and the bare
   `mise run` run, then each exits 0 and `mise run fix` changes nothing.
 - [ ] Given the first three `main` runs after the merge and the last three
   before it, when the median time of the lane on hosted Ubuntu and on hosted
-  macOS is compared, then it is at least 150 s shorter on Ubuntu and 200 s shorter on macOS.
+  macOS is compared, then it is at least 150 s shorter on Ubuntu and 200 s
+  shorter on macOS.
 
 ## Open Questions
 
@@ -111,12 +112,33 @@ any other change to what the tests do.
 
 ## Technical Notes
 
-- Before the change, on a 16-core Mac at a load of 6 to 16: 15,518 tests passed
-  and 1 was skipped in 704.5 s. The cheapest tenth of the first 500 tests took
-  1.2 ms each, and of the last 500 tests 36.3 ms each.
+- One run each on the same 16-core Mac, serial unless the table says otherwise.
+  The load is the machine's at the start and at the end:
+
+  | Run | Tests passed | Time | Cheapest tenth, first 500 tests | Last 500 | Load |
+  | --- | --- | --- | --- | --- | --- |
+  | Before | 15,518 | 704.5 s | 1.2 ms | 36.3 ms | 14 to 16 |
+  | After | 15,529 | 319.0 s | 0.7 ms | 0.7 ms | 22 to 6 |
+  | After, `-n 2` | 15,529 | 327.6 s | 0.9 ms | 0.8 ms | 7 to 13 |
+
+  One test is skipped in every run. The change adds 11 tests. The run with two
+  workers shows that the tests stay apart. Its load rose to about 20 on the way,
+  so its time says little about what two workers gain.
+- Both loaders gave the same result for all 22 YAML files under `.github/` and
+  `tests/`. They differ in one known case: libyaml accepts a tab after a colon,
+  as YAML does, and the Python loader refuses it.
 - `tmp_path_retention_policy=failed` makes pytest remove a passed test's folder
   at once. Its `<name>current` link stays, up to one for each of the lane's
-  7,267 distinct folder names, so the setting alone does not end the growth.
+  7,267 distinct folder names, so the setting alone does not end the growth. An
+  override of `tmp_path` in the lane's `conftest.py` removes the link.
+- The setting is part of this lane's command, not of `pyproject.toml`: other
+  lanes start servers and builds in their folders, and it was not checked that
+  none of them needs a folder after its test. A bare `pytest tests/unit/tasks`
+  therefore keeps the folders.
+- The loader sits in `tasks/ci_experiment/`, because the experiment gate runs
+  from a copy of that package alone.
+- 48 other tests have a parameter id of more than 200 characters. The longest
+  whole name has 4,050. They stay as they are.
 - pytest keeps the folder of a test whose body fails. It removes the folder of
   a test whose set-up fails, which is accepted.
 
