@@ -27,7 +27,10 @@ def item(status, step="W5", **fields):
 @pytest.fixture
 def recover(run_dir, run_state, capsys):
     def run(items, *options, waits=None):
-        run_state.update(run_dir, "items", items, AT)
+        state = json.loads((run_dir / "state.json").read_text())
+        (run_dir / "state.json").write_text(
+            json.dumps(state | {"items": items})
+        )
         run_state.update(run_dir, "waits", waits or {}, AT, by="coordinator")
         run_state.main(
             ["recover", str(run_dir), "--as", "coordinator", *options]
@@ -391,9 +394,7 @@ def test_a_recovery_corrects_every_record_in_one_write(
 
 
 def test_a_recovery_waits_for_a_step_that_is_writing(run_dir, run_state):
-    (run_dir / ".lock").mkdir()
-
-    with pytest.raises(TimeoutError):
+    with run_state.locked(run_dir, 1), pytest.raises(TimeoutError):
         run_state.recover(run_dir, AT, patience=0.05)
 
 

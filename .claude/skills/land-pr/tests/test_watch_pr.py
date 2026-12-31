@@ -1,4 +1,8 @@
+import fcntl
 import json
+import os
+import subprocess
+from contextlib import contextmanager
 
 import pytest
 
@@ -940,3 +944,106 @@ def test_a_refusal_never_blames_the_head_when_no_approval_is_needed(
     status, _ = watch(github, *watch_of_an_item(run_dir))
 
     assert status == watch_pr.MERGE_REFUSED
+
+
+def test_github_is_told_to_merge_no_other_commit(watch_pr, monkeypatch):
+    commands = []
+
+    def run(command, **_):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(watch_pr.subprocess, "run", run)
+
+    watch_pr.GitHub("o/r").merge("17", "squash", APPROVED)
+
+    assert commands == [
+        [
+            "gh",
+            "pr",
+            "merge",
+            "17",
+            "--squash",
+            "--match-head-commit",
+            APPROVED,
+            "--repo",
+            "o/r",
+        ]
+    ]
+
+
+@contextmanager
+def held(run_dir):
+    holder = os.open(run_dir, os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        os.close(holder)
+
+
+def is_held(run_dir):
+    other = os.open(run_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(other)
+    return False
+
+
+def test_nobody_can_change_the_record_while_the_watch_merges(
+    watch, watch_pr, approved_record
+):
+    run_dir = approved_record()
+    seen = []
+
+    class GitHubThatLooksAtTheRecord(FakeGitHub):
+        def merge(self, pr, method, head):
+            seen.append(is_held(run_dir))
+            return super().merge(pr, method, head)
+
+    github = GitHubThatLooksAtTheRecord(
+        [ready_at(APPROVED), view(state="MERGED")]
+    )
+
+    status, _ = watch(github, *watch_of_an_approved_item(run_dir))
+
+    assert status == watch_pr.MERGED
+    assert seen == [True]
+    assert not is_held(run_dir)
+
+
+def test_a_watch_never_merges_while_somebody_else_holds_the_record(
+    watch, watch_pr, approved_record, monkeypatch
+):
+    monkeypatch.setattr(watch_pr, "PATIENCE_WITH_THE_RECORD", 0.01)
+    run_dir = approved_record()
+    github = FakeGitHub([ready_at(APPROVED)])
+
+    with held(run_dir):
+        status, lines = watch(github, *watch_of_an_approved_item(run_dir))
+
+    assert status == watch_pr.TIMED_OUT
+    assert lines[0] == "waiting: another process is changing the run's record"
+    assert github.merges == []
+
+
+def test_a_merge_of_another_commit_by_somebody_else_is_named(
+    watch, watch_pr, approved_record
+):
+    merged_elsewhere = view(state="MERGED", head=OUTSIDE)
+
+    status, lines = watch(
+        FakeGitHub([merged_elsewhere]),
+        *watch_of_an_approved_item(approved_record()),
+    )
+
+    assert (status, lines) == (
+        watch_pr.MERGED,
+        [
+            f"somebody merged {OUTSIDE}, not the approved commit {APPROVED}",
+            "merged",
+        ],
+    )

@@ -88,7 +88,11 @@ class Landing:
         question.write_text(f"Asked: {AT}\nCommit: {A}\n")
         item = {"status": "ready", "next": "L7", "pr": 17, "level": 3}
         self.run_state.update(
-            self.dir, "items/a", item | {"questions": str(question)}, AT
+            self.dir,
+            "items/a",
+            item | {"questions": str(question)},
+            AT,
+            by="coordinator",
         )
         self.command("give", A, "--as", "coordinator")
 

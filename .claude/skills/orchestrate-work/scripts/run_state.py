@@ -21,7 +21,9 @@ or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
 Several changes given to one set or unset are made in one write.
 
-A step changes only items/; everything else in the state file belongs to
+Only `false` can be set for items/KEY/approved: approval.py gives, moves and
+withdraws an approval. A step changes only items/, and no item's level there;
+everything else in the state file belongs to
 the coordinator, which names itself with --as coordinator. Each change the
 coordinator makes under settings/ is copied to settings.lock.json. A tick
 whose settings differ from that copy halts the run and names the settings
@@ -39,6 +41,8 @@ split-off KEY or proposals KEY.
 """
 
 import argparse
+import copy
+import fcntl
 import json
 import os
 import re
@@ -74,7 +78,6 @@ STATE = "state.json"
 SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
-LOCK = ".lock"
 UPDATE_STAGE = "update"
 NO_COMMIT = "an approval that named no commit"
 ENDED_BY_CONTINUING = ("needs_user", "paused_for")
@@ -138,8 +141,13 @@ def update_all(
 ) -> bool:
     for path in values:
         _refuse_unless_coordinator(path, by)
-    with _locked(run_dir, patience):
-        return _change(run_dir, _load(run_dir), values, at)
+    with locked(run_dir, patience):
+        state = _load(run_dir)
+        wanted = copy.deepcopy(state)
+        for path, value in values.items():
+            _put(wanted, path, value)
+        _refuse_changes_of_what_the_user_decides(state, wanted, by)
+        return _change(run_dir, state, values, at)
 
 
 def _change(
@@ -180,9 +188,11 @@ def remove(
     paths = [paths] if isinstance(paths, str) else paths
     for path in paths:
         _refuse_unless_coordinator(path, by)
-    with _locked(run_dir, patience):
+    with locked(run_dir, patience):
         state = _load(run_dir)
+        before = copy.deepcopy(state)
         removed = [path for path in paths if _drop(state, path)]
+        _refuse_changes_of_what_the_user_decides(before, state, by)
         if any(_is_setting(path) for path in paths):
             _record_settings_copy(run_dir, state["settings"])
         if not removed:
@@ -208,7 +218,7 @@ def continue_item(
     released: str | None = None,
     patience: float = 10,
 ) -> None:
-    with _locked(run_dir, patience):
+    with locked(run_dir, patience):
         state = _load(run_dir)
         _refuse_unknown_items([key], state)
         item = state["items"][key]
@@ -235,7 +245,7 @@ def amend_item(
     at: str,
     patience: float = 10,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    with _locked(run_dir, patience):
+    with locked(run_dir, patience):
         state = _load(run_dir)
         _refuse_unknown_items([key], state)
         before = state["items"][key]
@@ -342,7 +352,7 @@ def _journal_rollover_due(state: dict[str, object], now: str) -> bool:
 def _retire_approvals_that_name_no_commit(
     run_dir: Path, now: str, patience: float = 10
 ) -> None:
-    with _locked(run_dir, patience):
+    with locked(run_dir, patience):
         state = _load(run_dir)
         unnamed = {
             f"items/{key}/approved": NO_COMMIT
@@ -379,7 +389,7 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
 def recover(
     run_dir: Path, now: str, live: Sequence[str] = (), patience: float = 10
 ) -> list[str]:
-    with _locked(run_dir, patience):
+    with locked(run_dir, patience):
         state = _load(run_dir)
         _refuse_unknown_items(live, state)
         changes, lines = recovery_of(state, live)
@@ -464,6 +474,23 @@ def _refuse_unless_coordinator(path: str, by: str | None) -> None:
         _require_coordinator(f"changes {path}", by)
 
 
+def _refuse_changes_of_what_the_user_decides(
+    before: dict[str, object], after: dict[str, object], by: str | None
+) -> None:
+    for key, item in after["items"].items():
+        earlier = before["items"].get(key, {})
+        approval = item.get("approved", False)
+        if approval is not False and approval != earlier.get(
+            "approved", MISSING
+        ):
+            raise PermissionError(
+                "only approval.py give writes an approval, and only false "
+                f"can be set by hand: items/{key}/approved"
+            )
+        if item.get("level") != earlier.get("level"):
+            _require_coordinator(f"changes items/{key}/level", by)
+
+
 def _require_coordinator(action: str, by: str | None) -> None:
     if by != COORDINATOR:
         raise PermissionError(
@@ -523,21 +550,28 @@ def _one_field(text: str) -> str:
 
 
 @contextmanager
-def _locked(run_dir: Path, patience: float) -> Iterator[None]:
-    lock = run_dir / LOCK
+def locked(run_dir: Path, patience: float) -> Iterator[None]:
+    directory = os.open(run_dir, os.O_RDONLY)
+    try:
+        _take(directory, patience)
+        yield
+    finally:
+        os.close(directory)
+
+
+def _take(directory: int, patience: float) -> None:
     deadline = time.monotonic() + patience
     while True:
         try:
-            lock.mkdir()
-            break
-        except FileExistsError:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
             if time.monotonic() > deadline:
-                raise TimeoutError(f"{lock} is held") from None
+                raise TimeoutError(
+                    "another process is changing the run's record"
+                ) from None
             time.sleep(0.02)
-    try:
-        yield
-    finally:
-        lock.rmdir()
+        else:
+            return
 
 
 def _parse_value(text: str) -> object:

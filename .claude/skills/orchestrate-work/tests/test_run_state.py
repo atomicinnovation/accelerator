@@ -1,4 +1,8 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +22,11 @@ def run_dir(tmp_path, run_state):
     directory = tmp_path / "orchestration" / "run-1"
     run_state.initialise(directory, "run-1", AT)
     return directory
+
+
+def write_items(run_dir, items):
+    state = state_of(run_dir) | {"items": items}
+    (run_dir / "state.json").write_text(json.dumps(state))
 
 
 def state_of(run_dir):
@@ -155,19 +164,19 @@ def test_a_tick_halts_on_settings_that_differ_from_the_copy(run_dir, run_state):
     assert state_of(run_dir)["ticks"] == 0
 
 
-def at_their_watches(run_dir, run_state):
+def at_their_watches(run_dir):
     watched = item(status="running", step="L7", pr=12)
     items = {
         "a": watched | {"approved": True},
         "b": watched | {"approved": APPROVAL},
         "c": watched,
     }
-    run_state.update(run_dir, "items", items, AT)
+    write_items(run_dir, items)
     return items
 
 
 def test_a_tick_replaces_an_approval_that_names_no_commit(run_dir, run_state):
-    items = at_their_watches(run_dir, run_state)
+    items = at_their_watches(run_dir)
 
     run_state.tick(run_dir, AT)
 
@@ -176,7 +185,7 @@ def test_a_tick_replaces_an_approval_that_names_no_commit(run_dir, run_state):
 
 
 def test_a_halted_tick_leaves_every_approval_as_it_is(run_dir, run_state):
-    items = at_their_watches(run_dir, run_state)
+    items = at_their_watches(run_dir)
     tamper(run_dir, {"merge_authority": True})
 
     run_state.tick(run_dir, AT)
@@ -305,12 +314,99 @@ def test_an_event_cannot_add_a_line_of_its_own(run_dir, run_state):
 
 
 def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
-    (run_dir / ".lock").mkdir()
-
-    with pytest.raises(TimeoutError):
+    with run_state.locked(run_dir, 1), pytest.raises(TimeoutError):
         run_state.update(
             run_dir, "items/0042/status", "ready", AT, patience=0.05
         )
+
+
+def test_an_item_is_amended_only_under_the_lock(run_dir, run_state):
+    run_state.update(run_dir, "items/a", item(), AT)
+    before = state_of(run_dir)
+
+    with run_state.locked(run_dir, 1), pytest.raises(TimeoutError):
+        run_state.amend_item(
+            run_dir, "a", lambda each: each | {"pr": 17}, AT, patience=0.05
+        )
+
+    assert state_of(run_dir) == before
+
+
+def test_a_lock_ends_with_the_process_that_held_it(run_dir, run_state):
+    holder = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os, pathlib, sys\n"
+            "from run_state import locked\n"
+            "locked(pathlib.Path(sys.argv[1]), 1).__enter__()\n"
+            "os.kill(os.getpid(), 9)\n",
+            str(run_dir),
+        ],
+        env=os.environ | {"PYTHONPATH": str(Path(run_state.__file__).parent)},
+        check=False,
+    )
+    assert holder.returncode == -9
+
+    run_state.update(run_dir, "items/a", item(), AT, patience=0.05)
+
+    assert "a" in state_of(run_dir)["items"]
+
+
+APPROVALS_BY_HAND = [APPROVAL, True, "yes", None]
+
+
+@pytest.mark.parametrize("by", [None, "coordinator"])
+@pytest.mark.parametrize("value", APPROVALS_BY_HAND)
+def test_no_approval_is_written_by_hand(run_dir, run_state, value, by):
+    run_state.update(run_dir, "items/a", item(), AT)
+    before = state_of(run_dir)
+
+    for path, written in [
+        ("items/a/approved", value),
+        ("items/a", item(approved=value)),
+        ("items", {"a": item(approved=value)}),
+    ]:
+        with pytest.raises(PermissionError, match=r"approval\.py give"):
+            run_state.update(run_dir, path, written, AT, by=by)
+
+    assert state_of(run_dir) == before
+
+
+def test_no_part_of_an_approval_is_changed_by_hand(run_dir, run_state):
+    write_items(run_dir, {"a": item(approved=APPROVAL)})
+    before = state_of(run_dir)
+
+    with pytest.raises(PermissionError):
+        run_state.update(run_dir, "items/a/approved/commit", "b" * 40, AT)
+
+    assert state_of(run_dir) == before
+
+
+def test_an_approval_can_be_ended_and_left_alone_by_hand(run_dir, run_state):
+    write_items(run_dir, {"a": item(approved=APPROVAL)})
+
+    run_state.update(run_dir, "items/a", item("running", approved=APPROVAL), AT)
+    run_state.update(run_dir, "items/a", item(approved=False), AT)
+
+    assert state_of(run_dir)["items"]["a"] == item(approved=False)
+
+
+def test_only_the_coordinator_changes_the_level_of_an_item(run_dir, run_state):
+    run_state.update(run_dir, "items/a", item(level=3), AT, by="coordinator")
+
+    for path, value in [
+        ("items/a/level", 1),
+        ("items/a", item(level=1)),
+        ("items/a", item()),
+    ]:
+        with pytest.raises(PermissionError, match="--as coordinator"):
+            run_state.update(run_dir, path, value, AT)
+    with pytest.raises(PermissionError, match="--as coordinator"):
+        run_state.remove(run_dir, "items/a/level", AT)
+
+    run_state.update(run_dir, "items/a/level", 1, AT, by="coordinator")
+    assert state_of(run_dir)["items"]["a"]["level"] == 1
 
 
 INVOLVEMENT = {"parallelism": {"items": 2}, "involvement": {"run": 2}}
