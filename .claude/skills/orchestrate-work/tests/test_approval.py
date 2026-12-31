@@ -952,7 +952,7 @@ def test_a_question_after_a_lapse_says_what_the_approval_does_not_cover(
 def test_a_question_says_nothing_of_a_move_that_did_not_happen(run):
     run.give(A)
     run.lapse(B, A)
-    run.forge.heads = [B]
+    run.push(B, a_file("a.py", "newer"))
 
     lines = asked(run)
 
