@@ -2828,3 +2828,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `if item["status"] == "running" and item.get("next") == WATCH_STEP:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_lapse_leaves_an_item_that_is_not_watched_where_it_is`
+
+### D16: A script says whether an approval is needed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: describe in prose how to read the record
+- **Why**: the rule then stands in `item_status.py` alone.
+- **Cost**: one more command to run at the end of a landing stage.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `return "approval not needed"`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_the_status_says_whether_the_user_must_be_asked`

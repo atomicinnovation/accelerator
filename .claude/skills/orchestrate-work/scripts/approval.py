@@ -4,12 +4,15 @@
 Usage:
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
+  approval.py status RUN_DIR KEY
 
 give records the user's approval of COMMIT, whatever the head is by now. The
 last round of the item's questions file must name the same commit.
 
 lapse ends the approval that LINE, the last line of the watch, is about, and
 sets the watched item ready.
+
+status prints `approved COMMIT`, `approval needed` or `approval not needed`.
 
 Exit status: 0 done, and the line printed says what; 1 nothing was changed,
 and the line printed says why; 2 the command was given wrongly.
@@ -26,6 +29,7 @@ from item_status import (
     WATCH_STEP,
     approval_of,
     is_commit_id,
+    requires_approval,
 )
 from now import utc_now
 from run_state import COORDINATOR, UnknownItemError, amend_item, read
@@ -95,6 +99,14 @@ def _without_approval(item: Item, **lapse: object) -> Item:
     return item | {"lapsed_approval": approval | lapse}
 
 
+def status(run_dir: Path, key: str) -> str:
+    item = _item(run_dir, key)
+    if not requires_approval(key, item, read(run_dir, "settings")):
+        return "approval not needed"
+    approval = approval_of(item)
+    return f"approved {approval['commit']}" if approval else "approval needed"
+
+
 def _item(run_dir: Path, key: str) -> Item:
     items = read(run_dir, "items")
     if key not in items:
@@ -111,7 +123,7 @@ def _commit_id(text: str) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Approvals of a run.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("give", "lapse"):
+    for name in ("give", "lapse", "status"):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("key")
@@ -128,10 +140,14 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    at = args.at or utc_now()
     commands = {
-        "give": lambda: give(args.run_dir, args.key, args.commit, at),
-        "lapse": lambda: lapse(args.run_dir, args.key, args.line, at),
+        "give": lambda: give(
+            args.run_dir, args.key, args.commit, args.at or utc_now()
+        ),
+        "lapse": lambda: lapse(
+            args.run_dir, args.key, args.line, args.at or utc_now()
+        ),
+        "status": lambda: status(args.run_dir, args.key),
     }
     try:
         print(commands[args.command]())

@@ -240,3 +240,36 @@ def test_only_the_coordinator_ends_an_approval(run):
         run("lapse", f"head {B} is not the approved commit {A}")
 
     assert "approved" in run.item
+
+
+@pytest.mark.parametrize(
+    ("fields", "answer"),
+    [
+        ({}, "approval needed"),
+        ({"approved": True}, "approval needed"),
+        ({"level": 2}, "approval not needed"),
+        (
+            {"level": 2, "approved": {"commit": A, "seen": A, "at": AT}},
+            "approval not needed",
+        ),
+    ],
+    ids=["none", "true", "level-2", "level-2-approved"],
+)
+def test_the_status_says_whether_the_user_must_be_asked(run, fields, answer):
+    run.record(**fields)
+
+    status, said = run("status")
+
+    assert (status, said.out.strip()) == (0, answer)
+
+
+def test_the_status_names_the_approved_commit(run):
+    run.give()
+
+    assert run("status")[1].out.strip() == f"approved {A}"
+
+
+def test_reading_the_status_asks_for_no_time(run, approval, monkeypatch):
+    monkeypatch.setattr(approval, "utc_now", lambda: pytest.fail("asked"))
+
+    assert run("status")[0] == 0
