@@ -1,4 +1,4 @@
-import yaml
+from tasks.shared.yaml_documents import load_yaml
 
 RUN_BY_A_CI_EXPERIMENT_PUSH = [
     "on: {push: {branches: [ci-experiment/**]}}",
@@ -57,4 +57,4 @@ EVERY_TRIGGER_SHAPE = [
 
 
 def workflow_with_triggers(shape: str) -> dict:
-    return {**(yaml.safe_load(shape) or {}), "jobs": {}}
+    return {**(load_yaml(shape) or {}), "jobs": {}}

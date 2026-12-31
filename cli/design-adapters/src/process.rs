@@ -51,7 +51,7 @@ const OWNER_ONLY_UMASK: libc::mode_t = 0o077;
 /// vars, so `ACCELERATOR_BROWSER_AUTH_HEADER` and `ACCELERATOR_BROWSER_LOCATION`
 /// never reach the daemon's `/proc/<pid>/environ`. The daemon reads no
 /// environment for auth — the client injects both per request into the loopback
-/// body — so this asymmetry is deliberate: `ExecClient` keeps the full
+/// body — so this asymmetry is deliberate: `ExecClient` keeps the caller's
 /// environment (it must read both to inject them), the daemon does not.
 const DAEMON_ENV_ALLOWLIST: &[&str] = &[
     "PATH",
@@ -135,6 +135,16 @@ impl ProcessControl for HostControl {
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     }
+
+    fn has_ended(&self, pid: i32) -> bool {
+        let mut status = 0;
+        let reaped =
+            unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
+        let already_reaped = reaped == -1
+            && std::io::Error::last_os_error().raw_os_error()
+                == Some(libc::ECHILD);
+        reaped == pid || already_reaped
+    }
 }
 
 /// Everything the daemon spawn needs.
@@ -150,7 +160,7 @@ pub struct DaemonSpawner {
 impl Spawner for DaemonSpawner {
     fn spawn(&self) -> Result<Identity, SpawnError> {
         let log = self.prepare_bootstrap_log()?;
-        let (read_end, mut write_end) = identity_pipe()?;
+        let (read_end, write_end) = identity_pipe()?;
 
         let mut command = Command::new(&self.program);
         command.args(&self.arguments);
@@ -218,11 +228,7 @@ impl Spawner for DaemonSpawner {
             ),
             token: generate_token(),
         };
-        write_end
-            .write_all(identity.render().as_bytes())
-            .map_err(failed("write the identity handoff"))?;
-        write_end.flush().map_err(failed("flush the handoff"))?;
-        drop(write_end);
+        hand_over(&identity, write_end)?;
 
         Ok(identity)
     }
@@ -246,6 +252,18 @@ impl DaemonSpawner {
         log.set_permissions(std::fs::Permissions::from_mode(0o600))
             .map_err(failed("restrict the bootstrap log"))?;
         Ok(log)
+    }
+}
+
+/// A broken pipe means that the child has ended. The launch sequence learns
+/// that from the child itself, and then reads its log for the cause.
+fn hand_over(
+    identity: &Identity,
+    mut write_end: File,
+) -> Result<(), kernel::Error> {
+    match write_end.write_all(identity.render().as_bytes()) {
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        written => written.map_err(failed("write the identity handoff")),
     }
 }
 
@@ -341,6 +359,8 @@ impl design::executor::ports::RunClient for ExecClient {
         let mut command = Command::new(&self.program);
         command.args(&self.leading_arguments);
         command.args(arguments);
+        // Meant for the user's own Node: ours may refuse to start with them.
+        command.env_remove("NODE_OPTIONS");
         for (name, value) in &self.environment {
             command.env(name, value);
         }
@@ -378,17 +398,72 @@ impl BootstrapDiagnostics for BootstrapLog {
 #[allow(clippy::expect_used)]
 mod tests {
     use std::ffi::OsString;
+    use std::fs::File;
+    use std::process::Command;
+    use std::process::Stdio;
+    use std::time::Duration;
+    use std::time::Instant;
 
+    use design::executor::ports::ProcessControl as _;
     use design::executor::ports::ProcessProbe as _;
 
     use super::daemon_environment;
     use super::generate_token;
+    use super::hand_over;
     use super::identity_pipe;
     use super::inherit_as;
     use super::is_alive;
+    use super::HostControl;
     use super::HostProbe;
     use design::executor::daemon_identity::ObservedDaemon;
     use design::executor::daemon_identity::ObservedStartTime;
+    use design::executor::daemon_identity::RecordedStartTime;
+    use design::executor::handoff::Identity;
+
+    #[test]
+    fn a_handoff_to_a_child_that_has_ended_is_no_failure() {
+        let (read_end, write_end) = identity_pipe().expect("pipe");
+        drop(read_end);
+        let identity = Identity {
+            pid: 1,
+            start_time: RecordedStartTime::WriterUnavailable,
+            token: "t".to_owned(),
+        };
+
+        hand_over(&identity, write_end).expect("handoff");
+    }
+
+    #[test]
+    fn a_handoff_that_fails_for_another_reason_is_a_failure() {
+        let unwritable = File::open("/dev/null").expect("open");
+        let identity = Identity {
+            pid: 1,
+            start_time: RecordedStartTime::WriterUnavailable,
+            token: "t".to_owned(),
+        };
+
+        assert!(hand_over(&identity, unwritable).is_err());
+    }
+
+    #[test]
+    fn a_child_has_ended_only_once_it_ends_and_from_then_on() {
+        let mut child = Command::new("/bin/cat")
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let pid = i32::try_from(child.id()).expect("pid");
+
+        assert!(!HostControl.has_ended(pid), "it still runs");
+
+        drop(child.stdin.take());
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !HostControl.has_ended(pid) {
+            assert!(Instant::now() < deadline, "the child never ended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(HostControl.has_ended(pid), "it has ended for good");
+        let _ = child.wait();
+    }
 
     fn close_on_exec(fd: libc::c_int) -> bool {
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };

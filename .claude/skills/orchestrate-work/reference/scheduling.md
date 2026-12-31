@@ -354,8 +354,9 @@ so its file would be lost with its workspace. Take these in order:
    or a base that moved, dispatch the same brief again, with the number and the
    watch's last line. Never use `/land-pr update` or `repair` here: both set the
    item `ready` for its watch, and the run could then merge the item the user
-   deferred. For any other end of the watch, do as for an item (SKILL.md,
-   section 5), but ask the user in place of setting the item's status.
+   deferred. For any other end of the watch, do as for an item (`landing.md`,
+   "The watch's exit status"), but ask the user in place of setting the item's
+   status.
 5. When it has merged, name it in a journal entry, and remove the workspace it
    was made in. The file is landed.
 
@@ -368,7 +369,8 @@ commits. Take them one at a time, from the lowest up:
    as an open decision of that item.
 2. If its `stacked_on` names the deferred item, unset that field: it is now
    stacked on nothing. Every other item keeps it.
-3. Unset `approved`, since the user has not seen the new branch.
+3. Run `approval.py withdraw <run dir> <key> 'moved off a deferred item'`, since
+   the user has not seen the new branch.
 4. Unset `on_hold`, unless its reason is `take-back`.
 5. Act on what waited for the end of the hold: an answer or a go-ahead that the
    user gave meanwhile, or the diagnosis of a `failed` step. The branch is new,

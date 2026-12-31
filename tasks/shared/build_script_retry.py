@@ -21,7 +21,7 @@ from tasks.shared.unexecutable_build_script import UnexecutableBuildScript
 from tasks.shared.workflow_annotations import (
     Annotation,
     Severity,
-    annotate,
+    annotate_or_report,
     annotations_file,
 )
 
@@ -84,18 +84,11 @@ def _evidence_or_why_it_is_missing(
 def _annotate(
     severity: Severity, title: str, script: UnexecutableBuildScript
 ) -> None:
-    try:
-        annotate(
-            Annotation(
-                severity,
-                title,
-                f"the build script of {script.package}: {script.path}",
-            ),
-            annotations_file(os.environ),
-        )
-    except OSError as error:
-        print(
-            f'could not write the annotation "{title}": {error}',
-            file=sys.stderr,
-            flush=True,
-        )
+    annotate_or_report(
+        Annotation(
+            severity,
+            title,
+            f"the build script of {script.package}: {script.path}",
+        ),
+        annotations_file(os.environ),
+    )

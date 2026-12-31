@@ -1,6 +1,6 @@
 import pytest
-import yaml
 
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION_USES_PREFIX,
     RUST_CACHE_ACTION_USES_PREFIX,
@@ -67,7 +67,7 @@ def test_a_step_is_found_by_its_id():
     ],
 )
 def test_push_branches_are_read_from_every_trigger_shape(text, branches):
-    assert push_branches_of(yaml.safe_load(text)) == branches
+    assert push_branches_of(load_yaml(text)) == branches
 
 
 def test_workflow_paths_include_both_extensions(tmp_path):

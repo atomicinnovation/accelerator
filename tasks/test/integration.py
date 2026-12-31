@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from invoke import Context, Exit, task
@@ -11,6 +12,10 @@ from tasks.shared.paths import (
     CLI_TARGET_DIR,
 )
 from tasks.shared.vendor import pins
+from tasks.shared.workflow_annotations import (
+    annotate_or_report,
+    annotations_file,
+)
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
 from tasks.test.filters import (
     LIBTEST_INTEGRATION_FILTER_HELP,
@@ -27,6 +32,7 @@ from tasks.test.filters import (
     selection_from,
 )
 
+from .cold_starts import slow_cold_starts_warning
 from .design_automation import (
     PLAYWRIGHT_DIR,
     refuse_filtered_run_that_ran_nothing,
@@ -316,7 +322,7 @@ _DESIGN_AUTOMATION_RUNTIME_SUITES = (
 # mirroring the unit lane: `node --test` reports a vanished suite or an
 # early-returning test body as passing, so this floor and the bare-return guard
 # are what catch them.
-_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 39
+_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 40
 
 
 _BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"
@@ -400,6 +406,8 @@ def _run_runtime_suites(
         pty=False,
         env=lane_environment,
     )
+    if not selection.is_filtered:
+        _warn_of_slow_cold_starts(result.stdout)
     counts = tap_counts(result.stdout)
     if counts["fail"]:
         raise Exit(
@@ -426,3 +434,9 @@ def _run_runtime_suites(
             f"executed runtime cases, got {counts['pass']}",
             code=1,
         )
+
+
+def _warn_of_slow_cold_starts(tap: str) -> None:
+    warning = slow_cold_starts_warning(tap)
+    if warning is not None:
+        annotate_or_report(warning, annotations_file(os.environ))

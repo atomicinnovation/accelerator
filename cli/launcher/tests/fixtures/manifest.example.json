@@ -62,28 +62,28 @@
       "description": "Vendored Node runtime and playwright-core driver bundle",
       "platforms": {
         "darwin-arm64": {
-          "sha256": "545e85fa4d1fda32afef09bbc8612b76fcbeaf31c09d5de61f1792143cb26f4f",
+          "sha256": "e30457d5044fb9460919df3e84d5ac41794348c7e6ee79bc4da35b24c8985710",
           "signature": "untrusted comment: signature from accelerator release key\nRWTexampleSignatureBytesBase64Placeholder0000000000000000000000==\ntrusted comment: timestamp:0\tfile:accelerator-driver-darwin-arm64.tar.gz\thashed\nAAAAexampleGlobalSignatureBase64Placeholder000000000000000000==\n",
           "archive_size": 41943040,
           "uncompressed_size": 121634816,
           "entry_count": 492
         },
         "darwin-x64": {
-          "sha256": "00b1421c2c1a26c3e623afe4ae2d74243879319d8f109366fa63dfa2fb8c5951",
+          "sha256": "1bb46ab471fe034f4e405029a0e4e6d9b75af4b157c87fbe55625b1a99b42157",
           "signature": "untrusted comment: signature from accelerator release key\nRWTexampleSignatureBytesBase64Placeholder0000000000000000000000==\ntrusted comment: timestamp:0\tfile:accelerator-driver-darwin-x64.tar.gz\thashed\nAAAAexampleGlobalSignatureBase64Placeholder000000000000000000==\n",
           "archive_size": 41943040,
           "uncompressed_size": 121634816,
           "entry_count": 492
         },
         "linux-arm64": {
-          "sha256": "ad0df1c70f396bb82b1bd4077ea2512d9434f90f8d781018f8a9d5fd241a3d31",
+          "sha256": "8e9643e5c2c385536f8fbe8714b9cf5ed76361eef2b6f3b7208356f2b5e20ebc",
           "signature": "untrusted comment: signature from accelerator release key\nRWTexampleSignatureBytesBase64Placeholder0000000000000000000000==\ntrusted comment: timestamp:0\tfile:accelerator-driver-linux-arm64.tar.gz\thashed\nAAAAexampleGlobalSignatureBase64Placeholder000000000000000000==\n",
           "archive_size": 41943040,
           "uncompressed_size": 121634816,
           "entry_count": 492
         },
         "linux-x64": {
-          "sha256": "45c9a760f1c50e6de5ec2ea49e18e105023f64e8db6b2af4e2eaeae0ba9762d9",
+          "sha256": "1a368e5bf9892fc26a4805df6109c9b01832e4d0c30db40aef7d3550f05b12b4",
           "signature": "untrusted comment: signature from accelerator release key\nRWTexampleSignatureBytesBase64Placeholder0000000000000000000000==\ntrusted comment: timestamp:0\tfile:accelerator-driver-linux-x64.tar.gz\thashed\nAAAAexampleGlobalSignatureBase64Placeholder000000000000000000==\n",
           "archive_size": 41943040,
           "uncompressed_size": 121634816,

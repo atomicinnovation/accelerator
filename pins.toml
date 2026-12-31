@@ -15,10 +15,10 @@ linux-arm64 = "4b9dd95fac7a7fae7a92ec2d7df320936696ddc71825f91a149c2fb27aadefca"
 linux-x64 = "a74c5a0f879b0813578f429d95b02ffc72649f54cd4bb4d35ccde5ec7edd9bef"
 
 [assembled_sha256.driver]
-darwin-arm64 = "545e85fa4d1fda32afef09bbc8612b76fcbeaf31c09d5de61f1792143cb26f4f"
-darwin-x64 = "00b1421c2c1a26c3e623afe4ae2d74243879319d8f109366fa63dfa2fb8c5951"
-linux-arm64 = "ad0df1c70f396bb82b1bd4077ea2512d9434f90f8d781018f8a9d5fd241a3d31"
-linux-x64 = "45c9a760f1c50e6de5ec2ea49e18e105023f64e8db6b2af4e2eaeae0ba9762d9"
+darwin-arm64 = "e30457d5044fb9460919df3e84d5ac41794348c7e6ee79bc4da35b24c8985710"
+darwin-x64 = "1bb46ab471fe034f4e405029a0e4e6d9b75af4b157c87fbe55625b1a99b42157"
+linux-arm64 = "8e9643e5c2c385536f8fbe8714b9cf5ed76361eef2b6f3b7208356f2b5e20ebc"
+linux-x64 = "1a368e5bf9892fc26a4805df6109c9b01832e4d0c30db40aef7d3550f05b12b4"
 
 # The playwright-core version itself is declared in the vendored package.json.
 [playwright-core]
@@ -44,8 +44,8 @@ linux-arm64 = "81ab9d4d3c301dc5fdfb6c541b9e6632b16fc819a6a854460f40a76fe2b2c476"
 linux-x64 = "c3e50596aef52c58f8fda3c6b3411c33d34c88b177b3ed1c2243359fd3b8ba20"
 
 [node]
-version = "22.23.4"
-bumped = 2026-11-09
+version = "26.15.1"
+bumped = 2026-12-31
 
 [keyring]
 bumped = 2026-11-09

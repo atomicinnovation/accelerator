@@ -14,7 +14,7 @@ from tests.unit.tasks.design_automation_lane_runs import (
     warm_up_run,
 )
 
-_TAP = "# pass 39\n# fail 0\n# skipped 0\n"
+_TAP = "# pass 40\n# fail 0\n# skipped 0\n"
 _WARMED_UP = Result(stdout="design-automation: Chromium warm-up: cold start\n")
 _WARM_UP_FAILED = Result(stdout="", exited=1)
 _COLD_SUITES_NOTICE = (
@@ -203,7 +203,7 @@ def test_the_browser_warms_up_before_the_suites_against_the_same_trees(
 
 
 _PASSING_SUITES = Result(stdout=_TAP)
-_FAILING_SUITES = Result(stdout="# pass 38\n# fail 1\n# skipped 0\n")
+_FAILING_SUITES = Result(stdout="# pass 39\n# fail 1\n# skipped 0\n")
 
 
 @pytest.mark.parametrize(
@@ -284,10 +284,10 @@ def test_a_lane_one_case_short_of_the_suites_fails(context, monkeypatch, trees):
     _exported(monkeypatch, trees)
     context.run.side_effect = [
         _WARMED_UP,
-        Result(stdout="# pass 38\n# fail 0\n# skipped 0\n"),
+        Result(stdout="# pass 39\n# fail 0\n# skipped 0\n"),
     ]
 
-    with pytest.raises(Exit, match="expected at least 39"):
+    with pytest.raises(Exit, match="expected at least 40"):
         integration.design_automation(context)
 
 

@@ -10,10 +10,12 @@
 // silent pass — the pattern this suite exists to stop reproducing.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
+import { descendantsOf, readProcessAncestry } from './browser-processes.js';
 import { daemonTestsAgainst } from './daemon-test-declaration.js';
 import { declaredPlaywrightVersion, requireNode, requirePinnedNodeVersion, requireRuntime } from './runtime-preflight.js';
 
@@ -556,4 +558,52 @@ daemonTest('a refused origin is still blocked with the auth-header route install
   });
   assert.equal(res.error, 'navigation-refused', JSON.stringify(res));
   assert.equal(res.details.classification, 'link-local');
+});
+
+const BROWSER_THAT_NEVER_ANSWERS = '#!/bin/sh\nexec cat <&3 >/dev/null\n';
+
+function failureOf(command) {
+  return command.then(
+    answer => assert.fail(`the daemon answered ${JSON.stringify(answer)}`),
+    failure => failure
+  );
+}
+
+async function launchedOrEnded(daemon, command) {
+  let ended = false;
+  const markEnded = () => {
+    ended = true;
+  };
+  command.then(markEnded, markEnded);
+  while (!ended && !daemon.stderr().includes('<launched>')) {
+    await sleep(25);
+  }
+}
+
+daemonTest('a cold start that fails mid-launch carries the browser launch log and no secret', { timeout: 30000 }, async daemons => {
+  const environmentSecret = 'environmentsecretenvironmentsecr';
+  const scratch = await daemons.tmpDir();
+  const browser = resolve(scratch, 'browser');
+  writeFileSync(browser, BROWSER_THAT_NEVER_ANSWERS, { mode: 0o755 });
+  const daemon = await daemons.startDaemon({
+    ACCELERATOR_DESIGN_BROWSER_EXECUTABLE: browser,
+    TMPDIR: scratch,
+    SECRET_IN_THE_ENVIRONMENT: environmentSecret,
+  });
+
+  const pending = failureOf(
+    daemon.send({ protocol: 1, command: 'navigate', url: INTERNAL_URL, ...authFor(INTERNAL_URL) })
+  );
+  await launchedOrEnded(daemon, pending);
+  const browserPids = descendantsOf(daemon.pid, readProcessAncestry({ limitMs: 5000 })).map(({ pid }) => pid);
+  daemon.kill('SIGKILL');
+
+  const { phase, message } = await pending;
+  assert.equal(phase, 'cold-start', message);
+  assert.match(message, /^ {2}\d{4}-\d\d-\d\dT[\d:.]+Z pw:browser <launching> /m);
+  assert.match(message, /^ {2}\d{4}-\d\d-\d\dT[\d:.]+Z pw:browser <launched> pid=\d+$/m);
+  assert.deepEqual(browserPids, [Number(/<launched> pid=(\d+)$/m.exec(message)[1])]);
+  for (const secret of [environmentSecret, TEST_TOKEN, BEARER]) {
+    assert.ok(!message.includes(secret), 'the evidence carries a secret');
+  }
 });

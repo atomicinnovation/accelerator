@@ -4,11 +4,10 @@ import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-import yaml
-
 from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
 from tasks.ci_experiment.workflow import CHECKOUT_ACTION, MISE_ACTION, Step
 from tasks.mac_vm import allowed
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.workflow_model import steps_of, workflow_paths
 
 GITHUBS_LABELS = re.compile(
@@ -169,6 +168,6 @@ def mac_vm_findings(file: str, workflow: Mapping) -> list[Finding]:
 
 def workflows_in(directory: Path) -> dict[str, Mapping]:
     return {
-        path.name: yaml.safe_load(path.read_text())
+        path.name: load_yaml(path.read_text())
         for path in workflow_paths(directory)
     }

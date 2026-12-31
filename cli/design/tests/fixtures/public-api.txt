@@ -174,6 +174,8 @@ impl core::marker::StructuralPartialEq for design::executor::daemon_identity::Re
 pub mod design::executor::envelope
 pub enum design::executor::envelope::LauncherError
 pub design::executor::envelope::LauncherError::AnotherLauncherRunning
+pub design::executor::envelope::LauncherError::DaemonEndedAtStart
+pub design::executor::envelope::LauncherError::DaemonEndedAtStart::bootstrap_log: alloc::string::String
 pub design::executor::envelope::LauncherError::DaemonStartTimeout
 pub design::executor::envelope::LauncherError::DaemonStartTimeout::bootstrap_log: alloc::string::String
 pub design::executor::envelope::LauncherError::NoRepo
@@ -300,6 +302,7 @@ pub trait design::executor::ports::PathResolution
 pub fn design::executor::ports::PathResolution::bootstrap_log(&self) -> core::result::Result<std::path::PathBuf, kernel::Error>
 pub fn design::executor::ports::PathResolution::plugin_root(&self) -> core::result::Result<std::path::PathBuf, kernel::Error>
 pub trait design::executor::ports::ProcessControl
+pub fn design::executor::ports::ProcessControl::has_ended(&self, pid: i32) -> bool
 pub fn design::executor::ports::ProcessControl::terminate(&self, pid: i32)
 pub trait design::executor::ports::ProcessProbe
 pub fn design::executor::ports::ProcessProbe::observe(&self, pid: i32) -> design::executor::daemon_identity::ObservedDaemon
@@ -342,6 +345,8 @@ pub fn design::executor::daemon_browser::DaemonBrowser::hash<__H: core::hash::Ha
 impl core::marker::StructuralPartialEq for design::executor::daemon_browser::DaemonBrowser
 pub enum design::executor::LauncherError
 pub design::executor::LauncherError::AnotherLauncherRunning
+pub design::executor::LauncherError::DaemonEndedAtStart
+pub design::executor::LauncherError::DaemonEndedAtStart::bootstrap_log: alloc::string::String
 pub design::executor::LauncherError::DaemonStartTimeout
 pub design::executor::LauncherError::DaemonStartTimeout::bootstrap_log: alloc::string::String
 pub design::executor::LauncherError::NoRepo

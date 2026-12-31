@@ -233,11 +233,32 @@ written; do not coin a synonym.
   user's go-ahead is needed (for example after the plan review at level 3).
   See "Checkpoints" in `involvement-levels.md`.
 - **Go-ahead** — the user's decision that ends a checkpoint. The go-ahead for a
-  pull request is its **approval**, held as `items/<key>/approved: true`. It
-  covers only what the user has seen: "The approval" in `/land-pr` says which
-  changes end it. The tick prints `approval <key>` in place of `watch <key>`
-  while it is missing and the level (3 or above) or the choice of PR review
-  calls for it.
+  pull request is its approval.
+- **Approval** — the user's go-ahead for one commit of a pull request, the one
+  that the question named. `items/<key>/approved` holds that commit (`seen`),
+  the time of the answer (`at`), the commit it covers now (`commit`) and the
+  digest of the diff's fingerprint (`diff`), or why there is none
+  (`without_diff`). Any other value, such as `true`, is no approval. Only
+  `approval.py` writes one. The tick prints `approval <key>` in place of
+  `watch <key>` while it is missing and the level (3 or above) or the choice of
+  PR review calls for it.
+- **Fingerprint** — what a pull request's diff changes, without what a rebase
+  alone changes. Its parts, one for each file, are in
+  `<run directory>/items/<key>/approved-diffs/`.
+- **Carry-over** — `approval.py carry-over`, which moves an approval to a commit
+  that the run itself has pushed, when the pull request's diff is still the
+  approved one.
+- **Lapse** — the end of an approval because the pull request moved to a commit
+  that it does not cover. The approval is kept as `items/<key>/lapsed_approval`,
+  with the head and the reason, until the user gives a new one.
+- **Withdrawal** — `approval.py withdraw`, which ends an approval before the run
+  changes the pull request itself, when the user takes it back, or when somebody
+  closes the pull request. It does not lapse then, but it is kept in the same
+  `lapsed_approval`, with who or what ended it (`withdrawn_by`) and the reason,
+  so that the next question can name it. After a lapse or a withdrawal, only a
+  question that was asked since can lead to a new approval.
+- **Sync commit** — a commit that only brings the tracker's sync record up to
+  date.
 
 ## Decision protocol
 
@@ -337,7 +358,8 @@ touches.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state. The watch of an item's own pull request
   ends once the item's record no longer allows the merge: another next step, a
-  hold, an open decision, or an approval that is due and not given.
+  hold, an open decision, or an approval that is due and not given. Where an
+  approval is required, it merges only the approved commit.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,

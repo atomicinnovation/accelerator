@@ -3,7 +3,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tasks.shared.cache_pins import (
     CARGO_ABOUT,
@@ -28,6 +27,7 @@ from tasks.shared.cache_pins import (
     pin_fragment,
 )
 from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
 
 WORKFLOW = REPO_ROOT / ".github/workflows/main.yml"
@@ -160,7 +160,7 @@ def test_comments_key_order_and_layout_leave_the_manifest_hash_unchanged(
 
 
 def _rust_cache_jobs() -> dict[str, dict]:
-    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    jobs = load_yaml(WORKFLOW.read_text())["jobs"]
     return {
         name: job
         for name, job in jobs.items()

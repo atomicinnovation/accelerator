@@ -43,7 +43,13 @@ before the first tick:
    `work_item` to the record key on every record that has none, unless its key
    is run-local; move a question of your own from `needs_user` to
    `open_decision`; and set `next` to `repair` on an item that is `failed` at
-   `L7`.
+   `L7`. Stop each watch that still runs: end the watches that run from an older
+   checkout before you use these scripts. An older watch keeps the rules it
+   started with, and it does not see the lock of the new scripts. Do not name
+   its item as `--live` below. An `approved: true` names
+   no commit and is no approval: the next tick replaces it and asks the user
+   once more. A question for an approval that has no `Commit:` line is void,
+   with any answer to it: have it prepared and ask again.
 2. Settle what only the journal holds ("Open obligations", below).
 3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>`
    for each item whose agent or watch still runs, so that no item has two agents
@@ -58,9 +64,11 @@ before the first tick:
      when it is newer than the question's `Asked:` line. In the answers file it
      also names the same round; in the journal it is about the same decision.
      Then act on it as if the user had just given it. Otherwise put the question
-     to the user again, or have one prepared when there is none on file. Never
-     take the approval of a pull request from an earlier record: always ask for
-     it again, since the pull request may have changed after the user gave it.
+     to the user again, or have one prepared when there is none on file. For the
+     approval of a pull request, run `{skill dir}/scripts/approval.py status
+     {run dir} <key>`. When it prints `approved` and the question's own commit,
+     the answer is recorded: let the item continue. Otherwise ask for it again.
+     Never take the approval of a pull request from the journal or a file.
      When the same item also has a `resume` line, settle the question first, and
      dispatch one agent.
    - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its

@@ -1,9 +1,9 @@
 import tomllib
 
 import pytest
-import yaml
 
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 
 WORKFLOW = REPO_ROOT / ".github/workflows/runtime-pin-guard.yml"
 GUARD_JOB = "guard-pins"
@@ -11,7 +11,7 @@ GUARD_JOB = "guard-pins"
 
 @pytest.fixture(scope="module")
 def workflow():
-    return yaml.safe_load(WORKFLOW.read_text())
+    return load_yaml(WORKFLOW.read_text())
 
 
 @pytest.fixture(scope="module")

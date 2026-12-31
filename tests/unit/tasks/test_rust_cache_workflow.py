@@ -8,7 +8,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tasks.build import shipped_cli_cross_compile
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS
@@ -18,6 +17,7 @@ from tasks.shared.cargo_cache_guard import (
 )
 from tasks.shared.paths import REPO_ROOT, cli_member_manifests
 from tasks.shared.targets import TARGETS
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
 from tests.unit.tasks.module_syntax import syntax_tree
 from tests.unit.tasks.rust_cache_rules import (
@@ -51,7 +51,7 @@ type Breakage = Callable[[Workflow, Repository, Path], Broken]
 
 @pytest.fixture
 def wf() -> Workflow:
-    return yaml.safe_load(WORKFLOW.read_text())
+    return load_yaml(WORKFLOW.read_text())
 
 
 @pytest.fixture

@@ -1,6 +1,8 @@
 import ast
 import os
+import tempfile
 from collections import Counter
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
 from tests.unit.tasks.module_syntax import forget_per_source_memos
+from tests.unit.tasks.numbered_folders import link_beside
 from tests.unit.tasks.stub_gh import StubGh
 
 
@@ -35,9 +38,28 @@ def shared_fixture_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("ACCELERATOR_SHARED_FIXTURES_FAIL", raising=False)
 
 
+@pytest.fixture
+def tmp_path(tmp_path: Path) -> Iterator[Path]:
+    """Remove the link pytest never does, so later tests need not scan it."""
+    yield tmp_path
+    link_beside(tmp_path).unlink(missing_ok=True)
+
+
+@pytest.fixture(scope="session")
+def new_folder(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Callable[[str], Path]:
+    """Make a folder without a scan of the folders made before it.
+
+    `tmp_path_factory.mktemp` lists all of them to number the next one.
+    """
+    parent = tmp_path_factory.mktemp("unnumbered")
+    return lambda name: Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent))
+
+
 @pytest.fixture(autouse=True)
 def outside_a_ci_cache_job(
-    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    new_folder: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Keep every unit test off the real Actions cache and its job token."""
     for variable in (
@@ -47,7 +69,7 @@ def outside_a_ci_cache_job(
         "GH_TOKEN",
     ):
         monkeypatch.delenv(variable, raising=False)
-    runner_temp = tmp_path_factory.mktemp("runner-temp")
+    runner_temp = new_folder("runner-temp")
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(runner_temp / "summary"))
     cargo_metadata.resolved_dependencies.cache_clear()

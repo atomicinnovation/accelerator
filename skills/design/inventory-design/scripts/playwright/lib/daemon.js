@@ -198,6 +198,7 @@ export async function startDaemon({ stateDir }) {
     if (shutdownInitiated) return;
     shutdownInitiated = true;
     const shutdownBeganAt = Date.now();
+    const sinceLastActivityMs = Math.floor(performance.now() - lastActivity.atMonotonicMs);
 
     disarmIdleTimer();
 
@@ -206,6 +207,7 @@ export async function startDaemon({ stateDir }) {
         ...extra,
         shutdown_began_at_ms: shutdownBeganAt,
         last_activity_at_ms: lastActivity.atEpochMs,
+        since_last_activity_ms: sinceLastActivityMs,
         idle_ms: IDLE_MS,
         requests_in_flight: requestsInFlight,
       });
@@ -228,8 +230,8 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Idle timer ------------------------------------------------------
 
-  // The epoch stamp is only for the stop record; the idle budget is measured on
-  // the monotonic clock, so a step in the system clock cannot stretch it.
+  // The epoch stamp is only for the stop record; durations are measured on the
+  // monotonic clock, so a correction to the system clock cannot change them.
   function recordActivity() {
     lastActivity = { atEpochMs: Date.now(), atMonotonicMs: performance.now() };
   }

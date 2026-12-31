@@ -44,7 +44,8 @@ _LANES = {
     ),
     "test:unit:tasks": (
         unit.build_system,
-        "uv run --frozen pytest tests/unit/tasks -v",
+        "uv run --frozen pytest tests/unit/tasks -v"
+        " -o tmp_path_retention_policy=failed",
     ),
     "test:unit:frontend-licenses": (
         unit.frontend_licenses,

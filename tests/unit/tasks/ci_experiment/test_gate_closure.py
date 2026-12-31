@@ -37,6 +37,7 @@ EXPECTED_CLOSURE = {
     "run_plan",
     "wall_clock",
     "workflow",
+    "yaml_documents",
 }
 ALLOWED_THIRD_PARTY = {"yaml"}
 

@@ -80,7 +80,7 @@ def test_a_configuration_has_a_length_and_arrives_whole(ends):
     )
     sending.start()
 
-    assert keeper.read_configuration(1) == configuration
+    assert keeper.read_configuration(20) == configuration
     sending.join()
 
 

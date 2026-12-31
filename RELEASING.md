@@ -320,9 +320,11 @@ publisher keys change only when their publishers rotate them.
    release of a maintained Node LTS line that `playwright-core`'s `engines`
    range accepts. It need not follow the Node major Playwright's own images use;
    when you hold it on an older line, say why in the PR.
-3. **Assemble once locally to obtain the digests.** With the keys and Chromium/Node
-   pins in place, run the assembly and read the sha256 of each produced archive
-   under `dist/release/`:
+3. **Assemble once locally to obtain the digests.** Start without the folders
+   `dist/vendor-inputs` and `dist/release`: move them away if they exist, because
+   the assembly can take the files of an older version that it finds there. With
+   the keys and Chromium/Node pins in place, run the assembly and read the sha256
+   of each produced archive under `dist/release/`:
 
    ```bash
    mise run vendor:verify-upstream-inputs

@@ -51,9 +51,7 @@ fn read_identity_into(destination: &Path) -> String {
 /// Prefixes a stub body with the handoff read the real daemon always performs.
 ///
 /// A stub that exits without draining the descriptor can close the read end
-/// before the launcher's write lands, and the launcher then sees `EPIPE` — a
-/// race in the fixture, not in the port. Reading first is also what the child
-/// under test actually does.
+/// before the launcher's write lands, so the handoff would go untested.
 fn after_reading_the_identity(body: &str) -> String {
     format!("{}\n{body}", read_identity_into(Path::new("/dev/null")))
 }
@@ -83,16 +81,27 @@ fn spawner(stub: &Path, log: &Path) -> DaemonSpawner {
 /// intermittent "never received content" failures. The wait stays bounded so a
 /// child that genuinely never writes still fails rather than hanging forever.
 fn await_content(path: &Path) -> Result<String, TestError> {
+    await_content_where(path, |body| !body.trim().is_empty())
+}
+
+fn await_content_where(
+    path: &Path,
+    is_complete: impl Fn(&str) -> bool,
+) -> Result<String, TestError> {
     let deadline = Instant::now() + Duration::from_secs(60);
+    let mut body = String::new();
     while Instant::now() < deadline {
-        if let Ok(body) = fs::read_to_string(path) {
-            if !body.trim().is_empty() {
-                return Ok(body);
-            }
+        body = fs::read_to_string(path).unwrap_or_default();
+        if is_complete(&body) {
+            return Ok(body);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    Err(format!("{} never received content", path.display()).into())
+    Err(format!(
+        "{} never received its content, but held {body:?}",
+        path.display()
+    )
+    .into())
 }
 
 /// `nohup … & disown` made the daemon SIGHUP-immune and reparented. `setsid`
@@ -139,9 +148,9 @@ fn the_child_s_streams_are_redirected_to_the_bootstrap_log(
 
     spawner(&stub, &log).spawn()?;
 
-    let captured = await_content(&log)?;
+    let captured =
+        await_content_where(&log, |body| body.contains("err-marker"))?;
     assert!(captured.contains("out-marker"), "{captured}");
-    assert!(captured.contains("err-marker"), "{captured}");
     Ok(())
 }
 

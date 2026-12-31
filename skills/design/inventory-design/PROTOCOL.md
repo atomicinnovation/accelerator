@@ -647,10 +647,11 @@ output, the single-flight materialisation waiter, or the spawn errno.
 | `cache-unwritable`            | pre-fetch cache-root check | the cache root cannot be written                                   | fix permissions on the cache root and retry    |
 | `executor-ping-failed`        | executor liveness probe    | the daemon started but the liveness probe failed                   | run `accelerator design executor ping` to diagnose |
 
-`glibc-too-old` and `runtime-libraries-missing` are host properties keyed to the
-resolved tree's digest: a successful materialisation does not clear them, only
-`accelerator cache repair` or a digest change does. `materialisation-in-progress`
-is deliberately not sticky — it retries on the next invocation.
+`glibc-too-old` and `runtime-libraries-missing` are host properties, recorded for
+the terminal session and the resolved tree. Neither a successful materialisation
+nor `accelerator cache repair` clears them: the executor tries again only in a
+new terminal session or with another tree. `materialisation-in-progress` is
+deliberately not sticky — it retries on the next invocation.
 
 SKILL.md reads the reason from the executor's own output and passes it verbatim
 to `accelerator design notify-downgrade --reason <enum>`.
@@ -709,6 +710,7 @@ previous daemon's record before it spawns a new one, and never reads it.
 | `stopped_at`           | When the record was written, as ISO 8601, for people reading it. |
 | `shutdown_began_at_ms` | When shutdown began, in epoch milliseconds. |
 | `last_activity_at_ms`  | The daemon's last activity, in epoch milliseconds: when its last accepted request ended (answered, or its client or connection gone), or when it started listening if no request has ended. |
+| `since_last_activity_ms` | How long the daemon had been without activity when shutdown began, in whole milliseconds on the monotonic clock. The two stamps above come from the system clock, which the operating system may correct in between, so the difference between them can be shorter or longer than this. |
 | `idle_ms`              | The idle budget it ran with (`ACCELERATOR_PLAYWRIGHT_IDLE_MS`), a duration in milliseconds. |
 | `requests_in_flight`   | How many accepted requests were in flight when shutdown began. For `wall-clock` it includes the command that overran its budget, which is answered as shutdown begins, so it is at least 1. |
 | `op`, `wall_clock_ms`  | For `wall-clock` only: the operation that ran past its budget, and that budget. |

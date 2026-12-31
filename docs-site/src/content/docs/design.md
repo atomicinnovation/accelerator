@@ -204,6 +204,12 @@ signing key — so a design crawl needs **no system Node** and no `npm install`.
 The old `ensure-playwright.sh` bootstrap, its lockhash cache namespace and the
 `Node >= 20` prerequisite are gone.
 
+The bundled runtime needs macOS 13.5 or later; we recommend macOS 14 or later.
+On Linux it needs glibc 2.28 or later and the `libatomic` library, which small
+container images often lack. On Debian and Ubuntu, `apt-get install libatomic1`
+installs it. Then restart Claude Code in a new terminal. Without the runtime, a
+`hybrid` crawl reads only the source code, and a `runtime` crawl stops.
+
 The runtime is materialised on demand and cached per plugin version. The
 `accelerator cache` verbs manage it:
 
@@ -216,9 +222,12 @@ The runtime is materialised on demand and cached per plugin version. The
 
 When the runtime cannot start, the executor downgrades to the code-only crawler
 and names one of the reasons `notify-downgrade` renders.
-`runtime-libraries-missing` and `glibc-too-old` are host properties: a re-fetch
-will not fix them, so they persist until `accelerator cache repair` or a host
-change.
+`runtime-libraries-missing` and `glibc-too-old` are host properties: neither a
+re-fetch nor `accelerator cache repair` fixes them. The executor remembers them
+for the terminal session, so after you change the host, restart Claude Code in a
+new terminal. After any other failed start the executor exits 1 with
+`daemon-ended-at-start` or `daemon-start-timeout`, and its message names the log
+that holds the cause.
 
 ### The browser hatch
 

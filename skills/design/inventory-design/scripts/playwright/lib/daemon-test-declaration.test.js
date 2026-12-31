@@ -69,6 +69,7 @@ describe('a declared daemon test', { concurrency: true }, () => {
       const cold = reportOf(tap, 'a cold command');
       assert.match(cold.verdict, /^ok/, tap);
       assert.match(cold.report, /^# cold start \d+ms \(playwright-core load \d+ms, launch \d+ms, page setup \d+ms\)$/m, tap);
+      assert.doesNotMatch(cold.report, /pw:browser|browser processes/, tap);
 
       const wedged = reportOf(tap, 'a daemon whose browser never finishes closing');
       assert.match(wedged.verdict, /^ok/, tap);

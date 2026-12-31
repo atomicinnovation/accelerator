@@ -1,12 +1,11 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-import yaml
-
 from tasks.ci_experiment.branches import run_by_experiment_pushes
 from tasks.ci_experiment.measured_setup import has_its_tools_installed_by_mise
 from tasks.ci_experiment.workflow import Step
 from tasks.shared.ci_log_contract import LOGICAL_CPUS
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.mise_task_graph import tasks_run_by_step
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION_USES_PREFIX,
@@ -104,6 +103,6 @@ def workflows_held_to_the_cpu_count_report(directory: Path) -> list[Path]:
     experiments = [
         path
         for path in workflow_paths(directory)
-        if is_ci_experiment_workflow(yaml.safe_load(path.read_text()))
+        if is_ci_experiment_workflow(load_yaml(path.read_text()))
     ]
     return [directory / MAIN_WORKFLOW_FILENAME, *experiments]

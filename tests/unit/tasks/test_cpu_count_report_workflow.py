@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.yaml_documents import load_yaml
 from tests.unit.tasks.ci_experiment_trigger_shapes import (
     NOT_RUN_BY_A_CI_EXPERIMENT_PUSH,
     RUN_BY_A_CI_EXPERIMENT_PUSH,
@@ -54,7 +55,7 @@ def _in_check_cli(build: Callable[[Steps], None]) -> Breakage:
 
 @pytest.fixture
 def wf() -> dict:
-    return yaml.safe_load(MAIN_WORKFLOW.read_text())
+    return load_yaml(MAIN_WORKFLOW.read_text())
 
 
 def _held_workflows() -> list[Path]:
@@ -62,7 +63,7 @@ def _held_workflows() -> list[Path]:
 
 
 def _load(path: Path) -> dict:
-    return yaml.safe_load(path.read_text())
+    return load_yaml(path.read_text())
 
 
 def _report_index(jobs: Jobs, job: str) -> int:
@@ -79,12 +80,12 @@ def _report_step(jobs: Jobs, job: str) -> dict:
 
 @pytest.mark.parametrize("triggers", RUN_BY_A_CI_EXPERIMENT_PUSH)
 def test_a_workflow_a_ci_experiment_push_would_run_is_held(triggers):
-    assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is True
+    assert is_ci_experiment_workflow(load_yaml(triggers)) is True
 
 
 @pytest.mark.parametrize("triggers", NOT_RUN_BY_A_CI_EXPERIMENT_PUSH)
 def test_a_workflow_no_ci_experiment_push_would_run_is_not_held(triggers):
-    assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is False
+    assert is_ci_experiment_workflow(load_yaml(triggers)) is False
 
 
 @pytest.mark.parametrize("path", _held_workflows(), ids=lambda path: path.name)

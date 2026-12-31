@@ -325,10 +325,9 @@ class Keeper:
             vm.name, self.timing.network_limit, vm.process
         )
         if isinstance(request, TestCopyRequest):
+            deadline = self.clock() + (request.limit or self.timing.job_limit)
             channel.answer(Answer(Word.READY, warning))
-            return self._probe_until_the_client_leaves(
-                vm, channel, request.limit or self.timing.job_limit
-            )
+            return self._probe_until_the_client_leaves(vm, channel, deadline)
         self._require_a_start_check_that_refuses(vm.name)
         self._in_guest(vm.name, "choose", request.chosen())
         channel.answer(Answer(Word.READY, warning))
@@ -338,6 +337,7 @@ class Keeper:
             )
         except ChannelError:
             return Answer(Word.ENDED, Reason.NO_CONFIGURATION)
+        deadline = self.clock() + self.timing.job_limit
         runner = self._tart.begin_in_guest(
             vm.name,
             [GUEST_PYTHON, "-I", _GUEST_JOB, "run"],
@@ -345,7 +345,7 @@ class Keeper:
         )
         channel.answer(Answer(Word.STARTED))
         try:
-            return self._watch_the_job(runner, vm, channel)
+            return self._watch_the_job(runner, vm, channel, deadline)
         finally:
             runner.kill()
             runner.wait()
@@ -360,26 +360,31 @@ class Keeper:
             raise RefusedError(Reason.START_CHECK_IS_OPEN)
 
     def _reason_to_end(self, vm: RunningVm) -> Reason | None:
+        # Whoever stops a VM names the cause first, so the end is read first.
+        has_ended = vm.process.poll() is not None
         if vm.watch.reason:
             return vm.watch.reason
         if self._stopping.is_set():
             return Reason.KEEPER_STOPPED
-        if vm.process.poll() is not None:
+        if has_ended:
             return Reason.VM_FAILED
         if self._host.free_bytes(DISK) < _LEAST_FREE_WHILE_A_VM_RUNS:
             return Reason.DISK_RAN_LOW
         return None
 
     def _watch_the_job(
-        self, runner: subprocess.Popen[bytes], vm: RunningVm, channel: Channel
+        self,
+        runner: subprocess.Popen[bytes],
+        vm: RunningVm,
+        channel: Channel,
+        deadline: float,
     ) -> Answer:
-        deadline = self.clock() + self.timing.job_limit
         while True:
+            result = runner.poll()
             if reason := self._reason_to_end(vm):
                 return Answer(Word.ENDED, reason)
-            if runner.poll() is not None:
-                failed = runner.returncode != 0
-                reason = Reason.VM_FAILED if failed else Reason.NONE
+            if result is not None:
+                reason = Reason.VM_FAILED if result else Reason.NONE
                 return Answer(Word.ENDED, reason)
             if channel.is_closed():
                 return Answer(Word.ENDED, Reason.CLIENT_LEFT)
@@ -388,9 +393,8 @@ class Keeper:
             time.sleep(min(1, self.timing.look_every))
 
     def _probe_until_the_client_leaves(
-        self, vm: RunningVm, channel: Channel, limit: float
+        self, vm: RunningVm, channel: Channel, deadline: float
     ) -> Answer:
-        deadline = self.clock() + limit
         while True:
             if self.clock() > deadline:
                 return Answer(Word.ENDED, Reason.TOO_LONG)

@@ -1,11 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
+import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from '../supervised-daemon.js';
 import {
   CONTENTION_ALLOWANCE_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
@@ -55,6 +55,42 @@ function fakeBrowserLog() {
     lines: () => (existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
+}
+
+const WEDGED_CASE_TIMEOUT_MS = DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS;
+
+async function assertAWedgedDaemonTakesItsBrowserWithIt() {
+  const pids = [];
+  const log = fakeBrowserLog();
+  const browserPids = () =>
+    log.lines()
+      .map(line => line.match(/^browser(?:-helper)?-pid (\d+)$/))
+      .filter(Boolean)
+      .map(([, pid]) => Number(pid));
+  try {
+    const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const daemon = await daemons.startDaemon({
+        ...log.env,
+        FAKE_PLAYWRIGHT_BROWSER_PROCESS: '1',
+        FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1',
+      });
+      pids.push(daemon.pid);
+      await daemon.send(WARM_UP);
+      await eventually(() => browserPids().length === 2, CONTENTION_ALLOWANCE_MS, "the browser's processes did not start");
+      await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+    });
+
+    assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+    await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
+    await eventually(
+      () => !browserPids().some(isAlive),
+      CONTENTION_ALLOWANCE_MS,
+      `the browser's processes ${browserPids().filter(isAlive).join(', ')} outlived the daemon`
+    );
+  } finally {
+    killSurvivors([...pids, ...browserPids()]);
+    log.remove();
+  }
 }
 
 describe('a supervision settles on time and leaves no daemon behind', { concurrency: true }, () => {
@@ -288,37 +324,28 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test("a daemon wedged in its shutdown takes its browser's processes with it when it is killed", { timeout: DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS }, async () => {
-    const pids = [];
-    const log = fakeBrowserLog();
-    const browserPids = () =>
-      log.lines()
-        .map(line => line.match(/^browser(?:-helper)?-pid (\d+)$/))
-        .filter(Boolean)
-        .map(([, pid]) => Number(pid));
-    try {
-      const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
-        const daemon = await daemons.startDaemon({
-          ...log.env,
-          FAKE_PLAYWRIGHT_BROWSER_PROCESS: '1',
-          FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1',
-        });
-        pids.push(daemon.pid);
-        await daemon.send(WARM_UP);
-        await eventually(() => browserPids().length === 2, CONTENTION_ALLOWANCE_MS, "the browser's processes did not start");
-        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
-      });
+  test(
+    "a daemon wedged in its shutdown takes its browser's processes with it when it is killed",
+    { timeout: WEDGED_CASE_TIMEOUT_MS },
+    assertAWedgedDaemonTakesItsBrowserWithIt
+  );
+});
 
-      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
-      await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
-      await eventually(
-        () => !browserPids().some(isAlive),
-        CONTENTION_ALLOWANCE_MS,
-        `the browser's processes ${browserPids().filter(isAlive).join(', ')} outlived the daemon`
-      );
+describe('a wedged daemon killed where ps knows no process state', () => {
+  test("takes its browser's processes with it", { timeout: WEDGED_CASE_TIMEOUT_MS }, async () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-ps-'));
+    const inherited = process.env.PATH;
+    writeFileSync(
+      resolve(dir, 'ps'),
+      `#!/bin/sh\ncase "$*" in *state=*) exit 1 ;; esac\nPATH='${inherited}' exec ps "$@"\n`,
+      { mode: 0o755 }
+    );
+    process.env.PATH = `${dir}:${inherited}`;
+    try {
+      await assertAWedgedDaemonTakesItsBrowserWithIt();
     } finally {
-      killSurvivors([...pids, ...browserPids()]);
-      log.remove();
+      process.env.PATH = inherited;
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -354,6 +381,51 @@ describe('a supervised daemon runs on the Node its suite names', () => {
     } finally {
       process.execArgv.pop();
     }
+  });
+});
+
+describe("a supervised daemon logs its browser's launch to its stderr", () => {
+  test('whatever the environment asks Playwright to log', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const elsewhere = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-debug-'));
+    const inherited = { DEBUG: process.env.DEBUG, DEBUG_FILE: process.env.DEBUG_FILE };
+    Object.assign(process.env, { DEBUG: 'pw:protocol', DEBUG_FILE: resolve(elsewhere, 'debug.log') });
+    try {
+      await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon();
+        await daemon.send(WARM_UP);
+        await eventually(
+          () => daemon.stderr().includes('pw:browser <launching>'),
+          CONTENTION_ALLOWANCE_MS,
+          "the browser's launch was not logged"
+        );
+      });
+    } finally {
+      for (const [variable, value] of Object.entries(inherited)) {
+        if (value === undefined) delete process.env[variable];
+        else process.env[variable] = value;
+      }
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a failure prints its daemon's stderr", () => {
+  function failureCarrying(stderr) {
+    return new DaemonSupervisionFailure('failed', {
+      evidence: { wait: 'waiting', serverStopped: null, stderr },
+    });
+  }
+
+  test('whole, up to its longest', () => {
+    const longest = 'x'.repeat(16000);
+
+    assert.ok(failureCarrying(longest).message.endsWith(`daemon stderr:\n  ${longest}`));
+  });
+
+  test('with only its start and its end when it is longer', () => {
+    const { message } = failureCarrying(`<launching>${'x'.repeat(16000)}<launched>`);
+
+    assert.match(message, /\n {2}<launching>x+\n {2}\[21 characters left out\]\n {2}x+<launched>$/);
   });
 });
 

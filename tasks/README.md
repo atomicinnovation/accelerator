@@ -3390,6 +3390,41 @@ honour SIGTERM within 5 s is SIGKILLed together with the processes it started,
 so a wedged Chromium does not outlive it, and one whose test process dies stops
 itself.
 
+That stderr includes Playwright's own log of the browser launch, each line
+starting with the UTC time it was written. For a failure in `cold-start` that
+was launching Chromium, it says how far the launch got:
+
+- no `<launching>` line: Playwright had not got as far as starting Chromium;
+- `<launching>` alone: the process was never created;
+- `<launched>` followed by Chromium's own messages or `<process did exit>`: the
+  launch went wrong, and how;
+- `<launched>` followed by silence: Chromium started and has not answered. A
+  healthy Chromium is silent too, so read `browser processes` above the log.
+
+`browser processes` lists what the daemon had started, read once with `ps` when
+a `cold-start` failure was decided:
+
+- Slow: a process is `R` (running or ready to run). It would go on if it could.
+- Stuck, most likely: every process is `S` or `I` (asleep). Little CPU time does
+  not tell the two apart, but far more than a healthy start's, about 0.2 s on
+  macOS and 2 s in an emulated Linux container, means it works or spins.
+- Not settled: a process is `D` on Linux or `U` on macOS, an uninterruptible
+  wait. It is often for a disk, which would be slow, but a browser stuck in the
+  kernel looks the same.
+
+It is one instant, so a slow browser can be caught asleep. Linux shows the
+state of a process's main thread, and whole seconds of CPU time. `none` means
+that the daemon had no browser process. The reading is given up after 500 ms,
+and then the line says so. The list holds no command line, only Chromium's
+`--type`.
+
+The log comes from the one daemon the failure is about. If that daemon had
+launched a browser before, the earlier launch comes first. Only the supervisor
+turns the log on, not the daemon a real crawl runs, because the log repeats
+what pages print to their console. It asks for `pw:browser` alone:
+`pw:protocol` would record the auth header. A failure prints at most the first
+and the last 8000 characters of the stderr, and says how many it left out.
+
 Before the suites start, filtered or not, the lane warms the browser up once:
 `run-browser-warm-up.js` starts one supervised daemon and opens a blank page,
 so Chromium's first launch on the runner, and that launch's page setup, use up
@@ -3408,6 +3443,14 @@ complete (see above); the suites run on a cold browser`; the lane still runs
 the suites, and only they decide it. After that notice, each suite's first
 browser test may make the runner's first launch itself, and fails in
 `cold-start` if that outlasts the bound.
+
+A test tolerates a slow cold start, so the lane says when they are all slow. An
+unfiltered run whose median finished cold start is above
+`SLOW_MEDIAN_COLD_START_MS`, 10 s, in `tasks/test/cold_starts.py`, raises one
+warning annotation on the CI job, or on stderr outside CI. It gives the median,
+the number of cold starts and the threshold, and it fails nothing. The warm-up
+does not count. Over the 32 macOS jobs that set the threshold, the median of a
+job was 1.9 to 4.4 s.
 
 #### The runtime the lane tests
 

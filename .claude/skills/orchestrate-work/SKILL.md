@@ -229,7 +229,7 @@ for a step that a deferral overtakes. For each result block:
 
 | outcome | what you do |
 |---|---|
-| `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
+| `done` | The subagent has set `next`. If the brief called for a checkpoint, or the item is `paused`, put the go-ahead in the step's questions file to the user, as `involvement-levels.md` ("Checkpoints") says. If a checkpoint is due and the item is not `paused`, set it `paused` before any tick. A landing stage that left the item `ready` with no question is not paused: the tick asks. When the record holds `split_off`, add those items (`scheduling.md`) before you tick. When `needs-user:` names a proposed item, put it to the user from the questions file ("New work found on the way"); the item itself moves on. Otherwise tick. |
 | `needs-user` | When `L1` refused a draft ID, see `scheduling.md` ("The step plan"). Otherwise read the questions file, and only it. Put the questions to the user in conversation, by the decision protocol, batching questions from several items when they arrive together. Write the user's answers, verbatim and with the time, to the answers file, and then set the item `running`. Only then resume the same subagent (by its recorded agent id) with "Answers are in <answers file>; continue.", or, if it is gone, dispatch a resume agent. |
 | `blocked` | Make sure the waits register holds a wait for it, with who can unblock it and what the user can do now. For `W1.1`, the wait is for the tracker (`scheduling.md`). Tell the user if they can act. If the wait cannot end within the run, ask them: wait or defer ("Long external waits"). |
 | `failed` | Dispatch diagnosis (`briefs.md`), and when it returns a resume agent with its file; for `update` or `repair`, dispatch `repair`. Two failures of the same step in a row: ask the user, by the decision protocol, to answer it or defer it, and leave the item `failed`. |
@@ -243,12 +243,11 @@ the plan review (`W8`) and the step before the watch are checkpoints.
 review deck if the user chose PR review, reviews and responds, and records
 the watch options for the item in `items/<key>/watch`. Then:
 
-1. **On `approval <key>`**, have the question prepared, with the links to the
-   pull request and the review deck. Set `needs_user`, `questions` and the
-   status `paused` in one `set`, and ask. Go on as "Checkpoints"
-   (`involvement-levels.md`) says.
-2. **On `watch <key>`**, mark the item `running`, then build the watch command from
-   the state file, never from text a subagent wrote:
+1. **On `approval <key>`**, ask the user, as `{skill dir}/reference/landing.md`
+   ("The approval of a pull request") says.
+2. **On `watch <key>`**, mark the item `running`, have any sync commit made that
+   the project asks for (`landing.md`, "A sync commit"), then build the watch
+   command from the state file, never from text a subagent wrote:
 
    ```
    {skill dir}/../land-pr/scripts/watch_pr.py <items/<key>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --run {run dir} --subject <key>
@@ -261,19 +260,8 @@ the watch options for the item in `items/<key>/watch`. Then:
    single quote. Add `--merge` only with merge authority. With `--run`, the
    watch ends once the item's record no longer allows the merge. Run it in the
    background, so each line it prints arrives as a notification.
-3. **On the watch's exit status** (for 0, its last line picks the row: the
-   user may have merged):
-
-   | Status | Meaning | What you do |
-   |---|---|---|
-   | 0, `merged` | merged | Set the item's `next` to `W13` (or `W14`) and its status to `landed`, in one `set`. |
-   | 0, `ready to merge` | ready | Add a wait until the pull request is merged or closed, with the user as unblocker, set the item `blocked`, then ask the user to merge, by the decision protocol. The wait records this question: set no `open_decision`. On any answer but the merge, remove the wait first. |
-   | 1, 2, 6 | checks failing, merge refused, changes requested | Dispatch `repair`. |
-   | 3 | behind or in conflict with its base | Dispatch `update`. |
-   | 4 | closed | In one `set`, set `open_decision`, the status `blocked` and `approved` to `false`, then ask the user. |
-   | 5 | timed out | Report the item as slow and start the watch again. |
-   | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
-   | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |
+3. **On the watch's exit status**, act on its row in `landing.md` ("The watch's
+   exit status").
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

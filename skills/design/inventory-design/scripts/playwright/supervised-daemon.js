@@ -1,19 +1,23 @@
-import { execFileSync, fork } from 'node:child_process';
+import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+import { describeBrowserProcesses, descendantsOf, readBrowserProcessesOf, readProcessAncestry } from './browser-processes.js';
 import { DaemonDeadline } from './daemon-deadline.js';
 import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
-import { coldStartOf, coldStartSpentBy, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
+import { coldStartOf, coldStartSpentBy, describeWait, PHASES, phaseAwaited } from './request-phase-diagnosis.js';
 
 const RUN_JS = resolve(import.meta.dirname, 'run.js');
 const IDENTITY_FD = 4;
 const START_UP_POLL_MS = 25;
 const SIGKILL_GRACE_MS = 5000;
+const BROWSER_LAUNCH_LOG_TO_STDERR = { DEBUG: 'pw:browser', DEBUG_FILE: undefined };
+const PRINTED_STDERR_END_CHARS = 8000;
+const BROWSER_PROCESSES_READING_MS = 500;
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -24,14 +28,25 @@ export class DaemonSupervisionFailure extends Error {
   }
 }
 
+function withoutItsMiddle(stderr) {
+  const leftOut = stderr.length - 2 * PRINTED_STDERR_END_CHARS;
+  if (leftOut <= 0) return stderr;
+  return [
+    stderr.slice(0, PRINTED_STDERR_END_CHARS),
+    `[${leftOut} characters left out]`,
+    stderr.slice(-PRINTED_STDERR_END_CHARS),
+  ].join('\n');
+}
+
 function renderFailure(headline, evidence) {
   if (!evidence) return headline;
   const lines = [
     `${headline}:`,
     evidence.wait,
     `${SERVER_STOPPED_FILE}: ${evidence.serverStopped ?? 'none'}`,
+    ...(evidence.browserProcesses ?? []),
   ];
-  const stderr = evidence.stderr.trimEnd();
+  const stderr = withoutItsMiddle(evidence.stderr.trimEnd());
   if (stderr) {
     lines.push('daemon stderr:', ...stderr.split('\n').map(line => `  ${line}`));
   }
@@ -86,29 +101,12 @@ function freshTmpDir(prefix) {
   return realpathSync(mkdtempSync(resolve(tmpdir(), prefix)));
 }
 
-function processTable() {
+function processAncestryOrNone() {
   try {
-    return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
-      .trim()
-      .split('\n')
-      .map(line => {
-        const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
-        return { pid, ppid, pgid };
-      });
+    return readProcessAncestry();
   } catch {
     return [];
   }
-}
-
-function descendantsOf(ancestor, table) {
-  const descendants = [];
-  let generation = [ancestor];
-  while (generation.length > 0) {
-    const children = table.filter(entry => generation.includes(entry.ppid));
-    descendants.push(...children);
-    generation = children.map(child => child.pid);
-  }
-  return descendants;
 }
 
 function killOutright(target) {
@@ -180,7 +178,7 @@ class ForkedDaemon {
   }
 
   #killWithItsBrowser() {
-    const descendants = descendantsOf(this.pid, processTable());
+    const descendants = descendantsOf(this.pid, processAncestryOrNone());
     this.#child.kill('SIGKILL');
     for (const { pid, pgid } of descendants) {
       killOutright(pgid === pid ? -pid : pid);
@@ -264,6 +262,7 @@ class DaemonSupervision {
     baseEnv = () => ({}),
     handOffIdentity = (pipe, pid) => pipe.end(`${pid}\n1700000000\np\n${token}\n`),
     routeTo = info => info.url,
+    readBrowserProcesses = readBrowserProcessesOf,
   }) {
     this.#options = {
       token,
@@ -278,6 +277,7 @@ class DaemonSupervision {
       baseEnv,
       handOffIdentity,
       routeTo,
+      readBrowserProcesses,
     };
   }
 
@@ -396,9 +396,24 @@ class DaemonSupervision {
       evidence: {
         wait: describeWait({ phase, record, requestId, pid: daemon.pid, now: Date.now() }),
         serverStopped: readServerStopped(daemon.stateDir),
+        browserProcesses: phase === PHASES.COLD_START && this.#failureIsSeen() ? this.#browserProcessesOf(daemon) : null,
         stderr: daemon.stderr(),
       },
     };
+  }
+
+  #failureIsSeen() {
+    return !this.#closure && !this.#options.signal?.aborted;
+  }
+
+  #browserProcessesOf(daemon) {
+    try {
+      return describeBrowserProcesses(
+        this.#options.readBrowserProcesses(daemon.pid, { limitMs: BROWSER_PROCESSES_READING_MS })
+      );
+    } catch (error) {
+      return [`browser processes: could not be read (${error.message})`];
+    }
   }
 
   async #tmpDir() {
@@ -418,7 +433,14 @@ class DaemonSupervision {
     const daemon = new ForkedDaemon({
       stateDir,
       node: resolveNode(),
-      env: { ...process.env, NODE_OPTIONS: undefined, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
+      env: {
+        ...process.env,
+        NODE_OPTIONS: undefined,
+        ...BROWSER_LAUNCH_LOG_TO_STDERR,
+        ...resolveRuntime(),
+        ...baseEnv(stateDir),
+        ...env,
+      },
       handOffIdentity,
     });
     this.#daemons.add(daemon);

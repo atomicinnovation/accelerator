@@ -5,6 +5,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -344,6 +345,33 @@ def test_a_running_vm_is_stopped_when_the_network_changes(
     assert stand_in.vms == ["image-1"]
 
 
+@pytest.mark.parametrize("program", ["run", "exec"])
+def test_the_cause_is_named_although_the_vm_ended_at_the_same_moment(
+    running, mac, monkeypatch, program
+):
+    look, begin = subprocess.Popen.poll, Tart.begin_in_guest
+    changes = iter([VPN_ROUTE])
+
+    def look_while_the_vm_is_stopped(process):
+        if process.args[1] == program and (change := next(changes, None)):
+            mac.routes += change
+            process.wait(20)
+        return look(process)
+
+    def begin_and_watch(*given):
+        runner = begin(*given)
+        monkeypatch.setattr(
+            subprocess.Popen, "poll", look_while_the_vm_is_stopped
+        )
+        return runner
+
+    monkeypatch.setattr(Tart, "begin_in_guest", begin_and_watch)
+    channel = _start(running)
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.VPN_IS_UP)
+    running.finish()
+
+
 def test_one_failed_read_of_the_public_address_is_forgiven(
     running, mac, stand_in
 ):
@@ -359,7 +387,7 @@ def test_one_failed_read_of_the_public_address_is_forgiven(
         return "8.8.4.4"
 
     mac.public_address = one_failure
-    while len(reads) < 4:
+    while len(reads) < 4 and stand_in.is_running("job-1"):
         time.sleep(0.02)
 
     assert stand_in.is_running("job-1")
@@ -377,7 +405,18 @@ def test_a_second_vm_does_not_stop_the_first(running, mac, stand_in):
     )
     test = running.ask({"ask": "test copy", "number": 2})
     assert test.read_answer(20).word == Word.READY
-    time.sleep(0.3)
+    looks = Counter()
+    network = mac.network
+
+    def counted():
+        looks[threading.get_ident()] += 1
+        return network()
+
+    mac.network = counted
+    while stand_in.is_running("job-1") and (
+        len(looks) < 2 or min(looks.values()) < 3
+    ):
+        time.sleep(0.01)
 
     assert stand_in.is_running("job-1")
     test.connection.close()
@@ -720,6 +759,44 @@ def test_the_time_limit_goes_on_while_the_mac_sleeps(running):
     running.finish()
 
 
+def test_a_sleep_while_the_runner_starts_counts_for_the_time_limit(
+    running, monkeypatch
+):
+    asleep = [0.0]
+    running.keeper.clock = lambda: time.monotonic() + asleep[0]
+    begin = Tart.begin_in_guest
+
+    def begin_and_sleep(*given):
+        runner = begin(*given)
+        asleep[0] = 3600
+        return runner
+
+    monkeypatch.setattr(Tart, "begin_in_guest", begin_and_sleep)
+    channel = _start(running)
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    running.finish()
+
+
+def test_a_sleep_right_after_ready_counts_for_the_limit_of_a_test_copy(
+    running, monkeypatch
+):
+    asleep = [0.0]
+    running.keeper.clock = lambda: time.monotonic() + asleep[0]
+    say = Channel.answer
+
+    def say_and_sleep(channel, answer):
+        say(channel, answer)
+        asleep[0] = 3600
+
+    monkeypatch.setattr(Channel, "answer", say_and_sleep)
+    channel = running.ask({"ask": "test copy", "number": 1})
+    assert channel.read_answer(20).word == Word.READY
+
+    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    running.finish()
+
+
 @only_on_a_mac
 def test_the_keepers_clock_is_the_one_that_counts_sleep(running):
     now = time.clock_gettime(time.CLOCK_MONOTONIC)
@@ -736,14 +813,15 @@ def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
     running.finish()
 
 
-@pytest.mark.parametrize("sent", [b"", b"nonsense\n"])
+@pytest.mark.parametrize(("sent", "limit"), [(None, 0.3), (b"nonsense\n", 60)])
 def test_a_client_without_a_configuration_gets_no_runner(
-    running, stand_in, sent
+    running, stand_in, sent, limit
 ):
-    running.keeper.timing = Timing(0.05, 60, 30, 0.3, 10)
+    running.keeper.timing = Timing(0.05, 60, 30, limit, 10)
     channel = running.ask(JOB)
     channel.read_answer(20)
-    channel.connection.sendall(sent)
+    if sent:
+        channel.connection.sendall(sent)
 
     assert channel.read_answer(20) == Answer(
         Word.ENDED, Reason.NO_CONFIGURATION

@@ -205,6 +205,30 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
         afterMs >= BOUND_MS - TIMER_GRANULARITY_MS && afterMs < DEADLINE_MS + BOUND_MS - TIMER_GRANULARITY_MS,
         `the cold start failed after ${afterMs}ms`
       );
+      assert.match(failure.message, /daemon stderr:\n {2}\S+Z pw:browser <launching> /);
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
+  test('a cold start that never finishes carries the launch log of its own daemon alone', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    try {
+      const { failure } = await supervisedRejection(
+        supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }),
+        async daemons => {
+          const healthy = await daemons.startDaemon({ ACCELERATOR_DESIGN_BROWSER_EXECUTABLE: '/healthy/chromium' });
+          const hung = await daemons.startDaemon({
+            ...LAUNCH_THAT_NEVER_RETURNS,
+            ACCELERATOR_DESIGN_BROWSER_EXECUTABLE: '/hung/chromium',
+          });
+          pids.push(healthy.pid, hung.pid);
+          await Promise.all([hung.send(WARM_UP), healthy.send(WARM_UP)]);
+        }
+      );
+
+      assert.equal(failure.phase, PHASES.COLD_START, failure.message);
+      assert.deepEqual(failure.message.match(/(?<=<launching> ).*/g), ['/hung/chromium'], failure.message);
     } finally {
       killSurvivors(pids);
     }
