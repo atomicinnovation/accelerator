@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1114", "work-item:PP-1080"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/409"
 pr_number: 409
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
-revision: "44badb24d44faac54b9883a14f246609ce377c0d"
+revision: "633edc89775a154992321ee32fca2a0fb7e2dbe4"
 repository: "accelerator"
-last_updated: "2026-12-31T18:04:16+00:00"
+last_updated: "2026-12-31T18:23:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -74,7 +74,8 @@ daemon stderr:
   the daemon's stderr.
 - **Browser processes**: `browser-processes.js` reads them with `ps`, once,
   after the failure has been decided. The reading is given up after 500 ms. If
-  it fails or is late, one line says so and the failure is the same.
+  it fails or is late, one line says so and the failure is the same. An aborted
+  test reads nothing, because nobody sees its failure.
 - **Privacy**: the process list shows the failing daemon's own browser only, and
   no argument except Chromium's `--type`. The launch log does show Chromium's
   command line, which holds no daemon token or auth header. A test checks that
@@ -87,6 +88,8 @@ The daemon that a real crawl runs is unchanged.
 
 - It is one reading, so a slow browser can be caught asleep. "All asleep" means
   most likely stuck, not certainly.
+- An uninterruptible wait (`D` on Linux, `U` on macOS) does not settle it: it is
+  often for a disk, but a browser stuck in the kernel looks the same.
 - Linux shows the state of a process's main thread, and whole seconds of CPU
   time.
 - It shows that Chromium waits, not what it waits for.
@@ -105,14 +108,14 @@ caught this hang, because one slow start does not move a median.
 
 ## Testing
 
-- [x] Unit lane on macOS: 287 cases
+- [x] Unit lane on macOS: 291 cases
 - [x] Runtime lane on macOS, with the real Playwright: 40 cases, and a passing
       run prints neither the log nor the processes
 - [x] The two new suites for the processes on Linux, in a local container
-- [x] The bare `mise run` exits 0 before the last commits, which change only one
-      sentence of `tasks/README.md` and records; `mise run check` exits 0 after
-      them
-- [ ] The whole unit lane on Linux: this pull request's Ubuntu unit job
+- [x] The bare `mise run` and `mise run check` exit 0
+- [x] The unit lane on Linux at `016083ca`: 287 cases in
+      [the Ubuntu unit job](https://github.com/atomicinnovation/accelerator/actions/runs/53013703628/job/164149550543)
+- [ ] The four cases added after that, on Linux: the next Ubuntu unit job
 
 ## Notes for Reviewers
 
