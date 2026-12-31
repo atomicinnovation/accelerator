@@ -143,11 +143,11 @@ A section "The job's identity" beside "The release jobs' caches".
 
 #### Automated Verification
 
-- [ ] The new tests fail before each change and pass after it
-- [ ] `mise run test:unit:tasks` passes
-- [ ] `mise run check` passes
-- [ ] `mise run` passes
-- [ ] The diff of `main.yml` touches no permission and no attestation step
+- [x] The new tests fail before each change and pass after it
+- [x] `mise run test:unit:tasks` passes
+- [x] `mise run check` passes
+- [x] `mise run` passes
+- [x] The diff of `main.yml` touches no permission and no attestation step
 
 #### Manual Verification
 
