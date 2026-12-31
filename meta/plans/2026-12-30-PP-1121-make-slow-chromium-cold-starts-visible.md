@@ -5,14 +5,14 @@ title: "Make Slow Chromium Cold Starts Visible Implementation Plan"
 date: "2026-12-30T07:08:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1121"
 parent: "work-item:PP-1121"
 blocked_by: ["plan:2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline"]
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
 revision: "a579a5588422484c17276c533ff3601db1ad7ced"
 repository: "accelerator"
-last_updated: "2026-12-30T07:42:08+00:00"
+last_updated: "2026-12-31T20:37:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -576,18 +576,20 @@ the threshold.
 
 #### Automated Verification
 
-- [ ] The new tests fail before step 2 and pass after it:
-      `mise run test:unit:tasks --filter cold_starts`
-- [ ] `mise run test:unit:tasks` passes, including the guard that a job whose
-      task annotates prints the annotations
-- [ ] `mise run test:integration:design-automation` passes and raises no
-      warning on an ordinary machine
-- [ ] The bare `mise run` exits 0
+- [x] The new tests fail before step 2 and pass after it:
+      `mise run test:unit:tasks --filter cold_starts`. Seen: seven of the 13
+      fail before the lane calls the new code; the other six are guards
+- [x] `mise run test:unit:tasks` passes, including the guard that a job whose
+      task annotates prints the annotations: 15518 cases
+- [x] `mise run test:integration:design-automation` passes and raises no
+      warning on an ordinary machine: 40 cases, a median of 176 ms
+- [x] The bare `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] The pull request's macOS and Ubuntu `Run integration tests` jobs pass,
-      with no cold-start warning unless their logs show a median above 10 s
+      with no cold-start warning unless their logs show a median above 10 s.
+      A pull request has no macOS job, so that one runs after the merge
 
 ---
 
