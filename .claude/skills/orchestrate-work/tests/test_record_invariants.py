@@ -48,12 +48,14 @@ VALID_APPROVALS = (WITHOUT_FINGERPRINT, WITH_FINGERPRINT)
 LAPSED = WITH_FINGERPRINT | {"head": "b" * 40, "reason": "another head"}
 APPROVALS = (
     {},
+    {"approved": WITHOUT_FINGERPRINT},
+    {"approved": WITH_FINGERPRINT},
+)
+WITHOUT_A_VALID_APPROVAL = (
     {"lapsed_approval": LAPSED},
     {"approved": False},
     {"approved": True},
     {"approved": WITHOUT_FINGERPRINT | {"commit": COMMIT[:7]}},
-    {"approved": WITHOUT_FINGERPRINT},
-    {"approved": WITH_FINGERPRINT},
 )
 DEMANDS_FOR_APPROVAL = (
     ({"involvement": {"run": 2}}, {}),
@@ -61,6 +63,7 @@ DEMANDS_FOR_APPROVAL = (
     ({"involvement": {"run": 2}}, {"level": 3}),
     ({"involvement": {"run": 1}, "pr_review": True}, {}),
 )
+AN_APPROVAL_IS_REQUIRED = DEMANDS_FOR_APPROVAL[1]
 BASES = (
     None,
     {"status": "running", "next": "W9.1"},
@@ -98,8 +101,9 @@ def approvals_of(record):
     if record["next"] != "L7":
         yield DEMANDS_FOR_APPROVAL[0]
         return
-    for (settings, fields), approval in product(
-        DEMANDS_FOR_APPROVAL, APPROVALS
+    for (settings, fields), approval in (
+        *product(DEMANDS_FOR_APPROVAL, APPROVALS),
+        *product([AN_APPROVAL_IS_REQUIRED], WITHOUT_A_VALID_APPROVAL),
     ):
         yield settings, fields | approval | {"pr": 2}
 

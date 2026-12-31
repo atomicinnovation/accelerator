@@ -2748,3 +2748,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_tick_replaces_an_approval_that_names_no_commit`
   - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_halted_tick_leaves_every_approval_as_it_is`
+
+### D10: Values that are no approval meet one demand in the generated states
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pair every form with every demand, which is the plan's first
+  choice
+- **Why**: all pairs took between 22 and 40 seconds on a busy machine, and the
+  plan accepts 25. It names this reduction for that case. An absent approval and
+  the two valid ones still meet every demand.
+- **Cost**: no generated state holds `true` or a lapsed approval where none is
+  required.
+- **Enforced at**: `.claude/skills/orchestrate-work/tests/test_record_invariants.py` — `*product([AN_APPROVAL_IS_REQUIRED], WITHOUT_A_VALID_APPROVAL),`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_no_watch_starts_while_the_merge_must_wait`
