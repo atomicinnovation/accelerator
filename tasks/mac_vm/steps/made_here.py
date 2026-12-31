@@ -10,19 +10,20 @@ from .facts import ACCOUNT, VOLUME
 _NOTE = "u3"
 
 
-def _records_in(folder: str) -> Callable[[Desk], frozenset[str]]:
-    def identities(desk: Desk) -> frozenset[str]:
+type _NameOfEach = dict[str, str]
+
+
+def _records_in(folder: str) -> Callable[[Desk], _NameOfEach]:
+    def names(desk: Desk) -> _NameOfEach:
         listed = desk.mac.ask(
             ["/usr/bin/dscl", ".", "-list", folder, "GeneratedUID"]
         )
         rows = [line.split() for line in listed.text.splitlines()]
         if not listed.worked or not rows:
             raise StepStoppedError(f"the list {folder} cannot be read")
-        return frozenset(
-            row[-1] for row in rows if row and row[0].casefold() == ACCOUNT
-        )
+        return {row[-1]: row[0] for row in rows if row}
 
-    return identities
+    return names
 
 
 def identity_at_the_mount_point(desk: Desk) -> str | None:
@@ -36,43 +37,50 @@ def identity_at_the_mount_point(desk: Desk) -> str | None:
     return str(info.get("VolumeUUID", "a volume without an identity"))
 
 
-def _volumes(desk: Desk) -> frozenset[str]:
+def _volumes(desk: Desk) -> _NameOfEach:
     listed = desk.mac.ask(["/usr/sbin/diskutil", "apfs", "list", "-plist"])
     try:
         containers = plistlib.loads(listed.text.encode())["Containers"]
     except (KeyError, ValueError, plistlib.InvalidFileException) as error:
         raise StepStoppedError("the list of volumes cannot be read") from error
-    named = {
-        str(volume["APFSVolumeUUID"])
+    names = {
+        str(volume["APFSVolumeUUID"]): str(volume["Name"])
         for container in containers
         for volume in container["Volumes"]
-        if volume["Name"].casefold() == ACCOUNT
     }
     mounted = identity_at_the_mount_point(desk)
-    return frozenset(named | {mounted} if mounted else named)
+    return names | ({mounted: ACCOUNT} if mounted else {})
 
 
 @dataclass(frozen=True)
 class Made:
     kind: str
-    found: Callable[[Desk], frozenset[str]]
+    name_of_each: Callable[[Desk], _NameOfEach]
+    is_deleted_by_name: bool = True
 
     def _noted(self, desk: Desk) -> str | None:
         return desk.notes.read(_NOTE).get(self.kind)
 
-    def is_there(self, desk: Desk) -> bool:
-        return bool(self.found(desk))
+    def _named(self, desk: Desk) -> list[str]:
+        return [
+            identity
+            for identity, name in self.name_of_each(desk).items()
+            if name.casefold() == ACCOUNT
+        ]
 
     def is_ours(self, desk: Desk) -> bool:
-        return self._noted(desk) in self.found(desk)
+        return self._noted(desk) in self.name_of_each(desk)
+
+    def is_there(self, desk: Desk) -> bool:
+        return self.is_ours(desk) or bool(self._named(desk))
 
     def is_not_ours(self, desk: Desk) -> bool:
         return not self.is_ours(desk)
 
     def note(self, desk: Desk) -> None:
-        found = self.found(desk)
-        if len(found) == 1:
-            [identity] = found
+        named = self._named(desk)
+        if len(named) == 1:
+            [identity] = named
             notes = desk.notes.read(_NOTE)
             desk.notes.write(_NOTE, {**notes, self.kind: identity})
 
@@ -82,6 +90,16 @@ class Made:
                 f"there is a {self.kind} named {ACCOUNT} that these steps did "
                 "not make, or whose note is lost. It is left as it is. If you "
                 "know that nobody needs it, delete it by hand first"
+            )
+        self._stop_at_a_new_name(desk)
+
+    def _stop_at_a_new_name(self, desk: Desk) -> None:
+        name = self.name_of_each(desk).get(self._noted(desk) or "", ACCOUNT)
+        if self.is_deleted_by_name and name.casefold() != ACCOUNT:
+            raise NotOursError(
+                f"the {self.kind} that these steps made now has the name "
+                f"{name}, and macOS deletes it by its name only. Give it the "
+                f"name {ACCOUNT} back first"
             )
 
     def identity(self, desk: Desk) -> str:
@@ -95,6 +113,7 @@ class Made:
 
     def _name(self, desk: Desk) -> str:
         self.identity(desk)
+        self._stop_at_a_new_name(desk)
         return ACCOUNT
 
     @property
@@ -111,7 +130,7 @@ class Made:
 
 GROUP_MADE = Made("group", _records_in("/Groups"))
 ACCOUNT_MADE = Made("account", _records_in("/Users"))
-VOLUME_MADE = Made("volume", _volumes)
+VOLUME_MADE = Made("volume", _volumes, is_deleted_by_name=False)
 ALL_MADE = (GROUP_MADE, ACCOUNT_MADE, VOLUME_MADE)
 
 

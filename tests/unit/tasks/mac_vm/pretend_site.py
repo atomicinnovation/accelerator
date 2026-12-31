@@ -72,6 +72,8 @@ class PretendVm:
         if "IPv6 one way" in site.broken and kind == "udp":
             for listener in listeners:
                 listener.arrived += 1
+        if "IPv6 without a way back" in site.broken:
+            site.packets_of_version_6 += 1
         if "IPv6 refuses" in site.broken:
             return Try(succeeded=False, fact="ConnectionRefusedError")
         if "IPv6" not in site.broken:
@@ -201,6 +203,7 @@ class PretendSite:
         self.filters: list[list[str]] = []
         self.version_6_addresses = [LINK_LOCAL, PRIVATE_6]
         self.has_version_6_internet = True
+        self.packets_of_version_6 = 100
         self.broken: set[str] = set()
         self.mute: set[str] = set()
         self.listeners: dict[str, list[PretendListener]] = {}
@@ -258,6 +261,12 @@ class PretendSite:
     def own_version_6_addresses(self):
         assert self.running, "the VM's own network is there only while it runs"
         return self.version_6_addresses
+
+    def packets_of_version_6_from_the_vm(self):
+        assert self.running, "the VM's own network is there only while it runs"
+        if "the host's count" in self.mute:
+            return None
+        return self.packets_of_version_6
 
     def reaches(self, address, port):
         if address in {LINK_LOCAL.on_the_host, PRIVATE_6.on_the_host}:

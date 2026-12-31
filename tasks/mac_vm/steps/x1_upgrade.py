@@ -10,6 +10,12 @@ from ..step_runner import (
 )
 from . import facts
 from .facts import LEAVING, OLD_ROOT, ROOT
+from .our_folders import (
+    LEAVING_PROGRAMS,
+    OLD_PROGRAMS,
+    PROGRAMS,
+    look_at,
+)
 from .u3_account_and_volume import SIGN_OUT
 from .u7_wall_tests import STEP as WALL_TESTS
 
@@ -37,7 +43,11 @@ def _stop_until_the_walls_hold(desk: Desk) -> None:
 
 def _delete_what_leaves() -> tuple[Part, ...]:
     # A half-deleted program must not have a name from which it can come back.
-    return (SIGN_OUT, facts.delete_folder(LEAVING))
+    return (
+        look_at(LEAVING_PROGRAMS),
+        SIGN_OUT,
+        *LEAVING_PROGRAMS.delete(),
+    )
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
@@ -49,6 +59,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
                 "checks that the walls hold with the new program",
                 _stop_until_the_walls_hold,
             ),
+            look_at(OLD_PROGRAMS),
             sudo("/bin/mv", OLD_ROOT, LEAVING),
             *_delete_what_leaves(),
             Explain(
@@ -56,7 +67,11 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
                 "/opt/ci-vm/program/ci-vm image prune"
             ),
         )
-    return (STOP_THE_KEEPER, sudo("/bin/mv", ROOT, OLD_ROOT))
+    return (
+        look_at(PROGRAMS),
+        STOP_THE_KEEPER,
+        sudo("/bin/mv", ROOT, OLD_ROOT),
+    )
 
 
 def _undo(desk: Desk) -> tuple[Part, ...]:
@@ -70,10 +85,8 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
                 is_whole(desk) or facts.account_is_signed_out(desk)
             ),
         ),
-        sudo(
-            *("/bin/rm", "-rf", ROOT),
-            unless=lambda desk: is_whole(desk) or not desk.mac.exists(ROOT),
-        ),
+        look_at(PROGRAMS, OLD_PROGRAMS),
+        *PROGRAMS.delete(unless=is_whole),
         sudo("/bin/mv", OLD_ROOT, ROOT, unless=is_whole),
         Explain(
             "In the account ci-vm, run: /opt/ci-vm/program/ci-vm keeper install"

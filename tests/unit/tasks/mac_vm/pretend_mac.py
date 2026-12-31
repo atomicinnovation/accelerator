@@ -40,6 +40,7 @@ class PretendMac:
             for path in ("/Groups/staff", "/Groups/admin", "/Users/tester")
         }
         self.volumes: dict[str, Volume] = {}
+        self.hidden: dict[str, Entry] = {}
         self.excluded: set[str] = set()
         self.aliases: set[str] = set()
         self.settings: dict[str, object] = {}
@@ -100,6 +101,15 @@ class PretendMac:
         if mounted:
             self.add(f"/Volumes/{name}", owner=owner)
         return identity
+
+    def rename_the_volume(self, name, *, mounted=True):
+        [volume] = self.volumes.values()
+        for path in self._under(f"/Volumes/{volume.name}"):
+            renamed = path.replace(volume.name, name, 1)
+            self.files[renamed] = self.files.pop(path)
+        volume.name = name
+        if not mounted:
+            self.unmount(name)
 
     def make_account(self, name="ci-vm", groups=("staff",)):
         self.users[name] = set(groups)

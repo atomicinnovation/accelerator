@@ -20,6 +20,7 @@ from .made_here import (
     forget_what_is_gone,
     stop_at_a_namesake,
 )
+from .our_folders import ALL_OF_THE_PROGRAMS
 from .u3_account_and_volume import (
     IS_GONE,
     delete_the_account,
@@ -102,6 +103,12 @@ def _show_files_elsewhere(desk: Desk) -> None:
         desk.console.say("  That did not work in full, and the step goes on.")
 
 
+def _name_the_folders_that_stay(desk: Desk) -> None:
+    for folder in ALL_OF_THE_PROGRAMS:
+        if folder.is_foreign(desk):
+            desk.console.say(f"  {folder.path} is not ours, so it stays.")
+
+
 def _forget_the_notes(desk: Desk) -> None:
     forget_what_is_gone(desk)
     for key in ("u7", "u8", "addresses"):
@@ -139,12 +146,13 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         ),
         *delete_the_volume(may_fail=True),
         *(
-            sudo(
-                *("/bin/rm", "-rf", root),
-                unless=facts.is_missing(root),
-                may_fail=True,
-            )
-            for root in (ROOT, OLD_ROOT, LEAVING)
+            part
+            for folder in ALL_OF_THE_PROGRAMS
+            for part in folder.delete(may_fail=True)
+        ),
+        Do(
+            "names each folder that is not ours and stays",
+            _name_the_folders_that_stay,
         ),
         Do(
             "shows files that the account left elsewhere",

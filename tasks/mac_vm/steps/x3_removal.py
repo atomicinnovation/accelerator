@@ -11,6 +11,13 @@ from ..step_runner import (
 from . import facts
 from .facts import LEAVING, OLD_ROOT, ROOT
 from .made_here import forget_what_is_gone, stop_at_a_namesake
+from .our_folders import (
+    ALL_OF_THE_PROGRAMS,
+    ARRIVED,
+    LEAVING_PROGRAMS,
+    OLD_PROGRAMS,
+    look_at,
+)
 from .u3_account_and_volume import (
     IS_GONE,
     SIGN_OUT,
@@ -58,6 +65,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             "U3 made",
             stop_at_a_namesake,
         ),
+        look_at(*ALL_OF_THE_PROGRAMS, ARRIVED),
         Command(
             ("gh", "variable", "delete", _SWITCH),
             unless=facts.negated(_switch_is_set),
@@ -70,8 +78,8 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         SIGN_OUT,
         *delete_the_volume(),
         *delete_the_programs(),
-        facts.delete_folder(OLD_ROOT),
-        facts.delete_folder(LEAVING),
+        *OLD_PROGRAMS.delete(),
+        *LEAVING_PROGRAMS.delete(),
         *delete_the_account(),
         *remove_the_addresses(),
         *facts.forget_softnets_setting(),

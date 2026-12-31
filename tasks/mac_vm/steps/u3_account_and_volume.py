@@ -13,7 +13,7 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .facts import ACCOUNT, HOME, LEAVING, OLD_ROOT, ROOT, VOLUME
+from .facts import ACCOUNT, HOME, VOLUME
 from .made_here import (
     ACCOUNT_MADE,
     GROUP_MADE,
@@ -22,6 +22,7 @@ from .made_here import (
     stop_at_a_namesake,
     volume_is_mounted,
 )
+from .our_folders import ALL_OF_THE_PROGRAMS
 from .u2_licences import STEP as LICENCES
 
 _COMMAND = "mise run mac-vm:u3"
@@ -46,7 +47,9 @@ def _stop_unless_the_new_volume_is_mounted(desk: Desk) -> None:
 
 
 def _stop_while_programs_are_installed(desk: Desk) -> None:
-    if any(desk.mac.exists(root) for root in (ROOT, OLD_ROOT, LEAVING)):
+    for folder in ALL_OF_THE_PROGRAMS:
+        folder.stop_if_foreign(desk)
+    if any(folder.is_there(desk) for folder in ALL_OF_THE_PROGRAMS):
         raise StepStoppedError(
             "the programs are still installed, and one of them has root's "
             "right. First run: mise run mac-vm:u4 --undo"

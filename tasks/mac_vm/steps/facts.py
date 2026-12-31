@@ -193,7 +193,3 @@ def forget_softnets_setting() -> tuple[Do, Command]:
             unless=_setting_stays,
         ),
     )
-
-
-def delete_folder(path: str) -> Command:
-    return sudo("/bin/rm", "-rf", path, unless=is_missing(path))

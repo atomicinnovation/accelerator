@@ -1,5 +1,7 @@
+import os
 import re
 import shlex
+from pathlib import Path
 
 import pytest
 
@@ -773,6 +775,41 @@ def test_a_part_that_was_replaced_since_is_not_deleted(rehearsal, key, kind):
     }
 
 
+UNDOS = [("u3", Mode.UNDO), ("remove", Mode.RUN), ("escape", Mode.RUN)]
+
+
+@pytest.mark.parametrize("mounted", [True, False])
+@pytest.mark.parametrize(("key", "mode"), UNDOS)
+def test_a_renamed_volume_is_still_found_and_deleted(
+    rehearsal, key, mode, mounted
+):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.online = False
+    rehearsal.mac.rename_the_volume("Holiday", mounted=mounted)
+
+    assert rehearsal.run(key, mode) == 0, rehearsal.console.text
+
+    assert rehearsal.mac.volumes == {}
+
+
+@pytest.mark.parametrize("kind", ["/Users", "/Groups"])
+@pytest.mark.parametrize(("key", "mode"), UNDOS)
+def test_a_renamed_account_or_group_is_refused_and_keeps_its_note(
+    rehearsal, key, mode, kind
+):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.online = False
+    identities = rehearsal.mac.identities
+    identities[f"{kind}/holiday"] = identities.pop(f"{kind}/ci-vm")
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run(key, mode) == 1
+
+    assert "now has the name holiday" in rehearsal.console.text
+    assert rehearsal.mac.state() == before
+    assert rehearsal.notes.read("u3")
+
+
 def test_a_volume_is_deleted_by_its_identity(rehearsal):
     rehearsal.finish("u2", "u3")
     [ours] = rehearsal.mac.volumes
@@ -866,6 +903,101 @@ def test_the_account_stays_while_a_program_with_roots_right_is_there(rehearsal):
 
     assert "ci-vm" in rehearsal.mac.users
     assert "mac-vm:u4 --undo" in rehearsal.console.text
+
+
+FOLDERS = ["/opt/ci-vm", "/opt/ci-vm-old", "/opt/ci-vm-leaving"]
+
+
+@pytest.mark.parametrize(
+    ("key", "mode", "folder"),
+    [
+        *(("u3", Mode.UNDO, folder) for folder in FOLDERS),
+        ("u4", Mode.UNDO, "/opt/ci-vm"),
+        ("u4", Mode.UNDO, "/opt/ci-vm-install"),
+        ("u4", Mode.RUN, "/opt/ci-vm-install"),
+        *(("remove", Mode.RUN, folder) for folder in FOLDERS),
+        ("remove", Mode.RUN, "/opt/ci-vm-install"),
+        ("upgrade", Mode.RUN, "/opt/ci-vm"),
+        ("upgrade", Mode.RUN, "/opt/ci-vm-leaving"),
+    ],
+)
+def test_a_folder_that_somebody_else_made_is_left_alone(
+    rehearsal, key, mode, folder
+):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.add(folder)
+    rehearsal.mac.add(f"{folder}/letters", "to a friend")
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run(key, mode) == 1
+
+    assert rehearsal.mac.state() == before
+    assert folder in rehearsal.console.text
+    failure = rehearsal.console.text.partition("It failed")[2]
+    assert "--undo" not in failure
+
+
+@pytest.mark.parametrize("folder", FOLDERS)
+def test_the_escape_goes_on_beside_a_folder_of_somebody_else(rehearsal, folder):
+    rehearsal.finish("u2", "u3")
+    rehearsal.mac.online = False
+    rehearsal.mac.add(f"{folder}", "")
+    rehearsal.mac.add(f"{folder}/letters", "to a friend")
+
+    assert rehearsal.run("escape") == 1
+
+    assert rehearsal.mac.exists(f"{folder}/letters")
+    assert rehearsal.mac.volumes == {}
+    assert "ci-vm" not in rehearsal.mac.users
+
+
+@pytest.mark.parametrize(
+    ("key", "mode"),
+    [("u4", Mode.UNDO), ("remove", Mode.RUN), ("escape", Mode.RUN)],
+)
+def test_a_deletion_of_the_programs_that_stopped_halfway_goes_on(
+    rehearsal, key, mode
+):
+    rehearsal.finish("u2", "u3", "u4")
+    rehearsal.mac.online = False
+    carry_out = rehearsal.mac.run
+
+    def stopped(words, given=None):
+        if words[1:] == ["/bin/rm", "-rf", "/opt/ci-vm"]:
+            del rehearsal.mac.files["/opt/ci-vm/program/COMMIT"]
+            raise KeyboardInterrupt
+        return carry_out(words, given)
+
+    rehearsal.mac.run = stopped
+    assert rehearsal.run(key, mode) == 1
+    rehearsal.mac.run = carry_out
+
+    assert rehearsal.run(key, mode) == 0, rehearsal.console.text
+    assert not rehearsal.mac.exists("/opt/ci-vm")
+    assert rehearsal.notes.read("folders") == {}
+
+
+def test_notes_survive_a_failure_while_new_ones_are_written(
+    tmp_path, monkeypatch
+):
+    notes = Notes(tmp_path / "steps.json")
+    notes.write("u3", {"volume": "ID-1"})
+    done = []
+
+    def sync(file):
+        done.append("synced")
+
+    def fail(old, new):
+        done.append("renamed")
+        raise OSError("the power is gone")
+
+    monkeypatch.setattr(os, "fsync", sync)
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(OSError, match="power"):
+        notes.write("u8", {"answer": "yes"})
+
+    assert done == ["synced", "renamed"]
+    assert Notes(notes.path).read("u3") == {"volume": "ID-1"}
 
 
 DELETIONS = [

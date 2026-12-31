@@ -14,6 +14,7 @@ from ..step_runner import (
 )
 from . import facts
 from .facts import ACCOUNT, ARRIVALS, ROOT
+from .our_folders import ARRIVED, PROGRAMS, look_at
 from .u3_account_and_volume import SIGN_OUT
 from .u3_account_and_volume import STEP as ACCOUNT_AND_VOLUME
 
@@ -57,10 +58,6 @@ def _own_number(desk: Desk) -> str:
     return desk.mac.output(["/usr/bin/id", "-u"]).strip() + "\n"
 
 
-def _remove_arrivals() -> Command:
-    return sudo("/bin/rm", "-rf", ARRIVALS, unless=facts.is_missing(ARRIVALS))
-
-
 def _unpack(name: str, folder: str, *members: str) -> Command:
     return sudo(
         *("/usr/bin/tar", "--no-same-owner", "--no-same-permissions"),
@@ -91,15 +88,17 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             f"checks that there is no {ROOT} yet",
             _stop_if_the_folder_is_taken,
         ),
+        look_at(ARRIVED),
         Do(
             "downloads Tart, Softnet and Python, packs this program from its "
             "commit, and checks the sums",
             _fetch,
         ),
-        _remove_arrivals(),
+        ARRIVED.removal(),
         sudo(
             *("/usr/bin/install", "-d", "-o", "root", "-g", "wheel"),
             *("-m", "700", ARRIVALS),
+            afterwards=ARRIVED.note,
         ),
         sudo("/bin/cp", *map(_fetched, _ARCHIVES), f"{ARRIVALS}/"),
         Do(
@@ -140,14 +139,14 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
 def delete_the_programs() -> tuple[Part, ...]:
     return (
         SIGN_OUT,
-        facts.delete_folder(ROOT),
-        _remove_arrivals(),
+        *PROGRAMS.delete(),
+        ARRIVED.removal(),
         _DELETE_THE_DOWNLOADS,
     )
 
 
 def _undo(desk: Desk) -> tuple[Part, ...]:
-    return delete_the_programs()
+    return (look_at(PROGRAMS, ARRIVED), *delete_the_programs())
 
 
 STEP = Step(
@@ -170,7 +169,7 @@ STEP = Step(
         Check("the programs are gone", facts.is_missing(ROOT)),
         Check("no archive is left", facts.is_missing(ARRIVALS)),
     ),
-    always_at_the_end=(_remove_arrivals(),),
+    always_at_the_end=(ARRIVED.removal(),),
     checks=(
         Check(
             "only root can change the programs",

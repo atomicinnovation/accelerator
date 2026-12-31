@@ -97,6 +97,9 @@ def address_to_bind(host: str, port: int) -> tuple[Any, ...]:
     return first[4]
 
 
+_VM_NETWORK = "bridge1"
+
+
 class LiveListener:
     """Answers on one address, over TCP and UDP, and counts what arrives."""
 
@@ -193,13 +196,28 @@ def version_6_addresses_in(interfaces: str) -> list[Version6Address]:
         elif line.startswith("\tinet6 "):
             address, _, _ = line.split()[1].partition("%")
             is_local = address.startswith("fe80")
-            if is_local and interface.startswith("bridge1"):
+            if is_local and interface.startswith(_VM_NETWORK):
                 found.append(
                     Version6Address(f"{address}%{interface}", f"{address}%en0")
                 )
             elif not is_local and interface != "lo0":
                 found.append(Version6Address(address, address))
     return found
+
+
+_INPUT = re.compile(r"^\t(\d+) total input datagrams?$", re.MULTILINE)
+_TO_MANY = re.compile(r"^\t(\d+) multicast datagrams? received$", re.MULTILINE)
+
+
+def single_packets_of_version_6_in(counts: str) -> int | None:
+    """Leave multicast out, because the Mac hears its own as well."""
+    _, _, of_version_6 = counts.partition("\nip6 on ")
+    received, to_many = (
+        counted.search(of_version_6) for counted in (_INPUT, _TO_MANY)
+    )
+    if received is None or to_many is None:
+        return None
+    return int(received[1]) - int(to_many[1])
 
 
 def _connects(address: str, port: int) -> bool:
@@ -328,6 +346,21 @@ class LiveSite:
 
     def own_version_6_addresses(self) -> list[Version6Address]:
         return version_6_addresses_in(_output("/sbin/ifconfig", "-a"))
+
+    def packets_of_version_6_from_the_vm(self) -> int | None:
+        cards = [
+            card
+            for card in _output("/sbin/ifconfig", "-l").split()
+            if card.startswith(_VM_NETWORK)
+        ]
+        counted = [
+            single_packets_of_version_6_in(
+                _output(*("/usr/sbin/netstat", "-s", "-f", "inet6", "-I", card))
+            )
+            for card in cards
+        ]
+        known = [count for count in counted if count is not None]
+        return sum(known) if known and len(known) == len(cards) else None
 
     def reaches(self, address: str, port: int) -> bool:
         return _connects(address, port)

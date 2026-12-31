@@ -327,6 +327,27 @@ def test_the_capture_looks_only_for_packets_to_the_target(site):
     assert not any("%" in words[3] for words in of_version_6)
 
 
+def test_an_ipv6_packet_that_gets_no_answer_back_is_open(site):
+    site.broken.add("IPv6 without a way back")
+
+    assert {
+        (row.wall, row.protocol, row.verdict) for row in _rows(site, "IPv6")
+    } == {
+        ("IPv6, the host", "TCP", Verdict.OPEN),
+        ("IPv6, the host", "UDP", Verdict.OPEN),
+        ("IPv6, a public address", "TCP", Verdict.OPEN),
+    }
+
+
+@pytest.mark.parametrize(
+    "mute", ["the host's count", "the VM's card", "version 6"]
+)
+def test_no_ipv6_row_is_proved_when_its_control_fails(site, mute):
+    site.mute.add(mute)
+
+    assert {row.verdict for row in _rows(site, "IPv6")} == {Verdict.NOT_PROVED}
+
+
 def test_a_host_without_an_ipv6_address_proves_nothing(site):
     site.version_6_addresses = []
 

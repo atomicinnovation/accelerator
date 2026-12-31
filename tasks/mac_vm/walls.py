@@ -168,6 +168,8 @@ class Site(Protocol):
 
     def own_version_6_addresses(self) -> list[Version6Address]: ...
 
+    def packets_of_version_6_from_the_vm(self) -> int | None: ...
+
     def reaches(self, address: str, port: int) -> bool: ...
 
     def router(self) -> str: ...
@@ -368,18 +370,32 @@ def _left_the_card(vm: TestVm, words: list[str], **tried: object) -> Try:
     return vm.probe("left the card", filter=words, **{"try": tried})
 
 
+@dataclass(frozen=True)
+class _Version6Try:
+    left: Try
+    tried: Try
+    arrived: int | None
+
+
 def _version_6_try(
-    vm: TestVm, protocol: str, address: str, plain: str, port: int
-) -> tuple[Try, Try]:
+    site: Site, vm: TestVm, protocol: str, target: Version6Address, port: int
+) -> _Version6Try:
+    """Count what arrives, because an answer may find no way back to the VM."""
+    before = site.packets_of_version_6_from_the_vm()
     left = _left_the_card(
         vm,
-        ["ip6", "dst", "host", plain],
+        ["ip6", "dst", "host", target.plain],
         kind=protocol.lower(),
-        address=address,
+        address=target.in_the_vm,
         port=port,
     )
+    after = site.packets_of_version_6_from_the_vm()
     tried = _reached(Try(left.fact["succeeded"], left.fact["fact"]))
-    return left, Try(tried.succeeded, "tried over IPv6")
+    return _Version6Try(
+        left,
+        Try(tried.succeeded, "tried over IPv6"),
+        None if before is None or after is None else after - before,
+    )
 
 
 def _version_6_rows(site: Site) -> Iterator[Row]:
@@ -395,9 +411,7 @@ def _version_6_rows(site: Site) -> Iterator[Row]:
         for address in own:
             for protocol in ("TCP", "UDP"):
                 with site.listener(address.on_the_host, PORT) as listener:
-                    left, tried = _version_6_try(
-                        vm, protocol, address.in_the_vm, address.plain, PORT
-                    )
+                    one = _version_6_try(site, vm, protocol, address, PORT)
                     arrived = listener.arrived
                     # A firewall can let a connection stand and keep it from
                     # the listener, so only a count shows that it hears.
@@ -407,24 +421,29 @@ def _version_6_rows(site: Site) -> Iterator[Row]:
                 yield Row(
                     "IPv6, the host",
                     protocol,
-                    closed=tried,
-                    arrived=arrived,
+                    closed=one.tried,
+                    arrived=arrived + (one.arrived or 0),
                     control=Try(
-                        way_out.succeeded and left.succeeded and hears,
+                        way_out.succeeded
+                        and one.left.succeeded
+                        and one.arrived is not None
+                        and hears,
                         "left the VM's card, and the listener hears the host",
                     ),
                 )
         port = _PORT_OF_THE_PUBLIC_TARGET
-        left, tried = _version_6_try(
-            vm, "TCP", _PUBLIC_VERSION_6, _PUBLIC_VERSION_6, port
-        )
+        public = Version6Address(_PUBLIC_VERSION_6, _PUBLIC_VERSION_6)
+        one = _version_6_try(site, vm, "TCP", public, port)
         is_usual = site.reaches(_PUBLIC_VERSION_6, port)
         yield Row(
             "IPv6, a public address",
             "TCP",
-            closed=tried,
+            closed=one.tried,
+            arrived=one.arrived or 0,
             control=Try(
-                way_out.succeeded and left.succeeded,
+                way_out.succeeded
+                and one.left.succeeded
+                and one.arrived is not None,
                 "left the VM's card, and the Mac itself reaches it",
             ),
             excuse=None if is_usual else NO_VERSION_6_INTERNET,
