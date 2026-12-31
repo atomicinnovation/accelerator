@@ -9,7 +9,7 @@ status: "complete"
 result: "partial"
 target: "plan:2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw"
 tags: ["skills", "orchestration", "land-pr", "approval"]
-last_updated: "2026-12-31T16:11:20+00:00"
+last_updated: "2026-12-31T17:30:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,6 +28,16 @@ manual check waits for a human reader
 ✓ Phase 4: Carry the Approval Over - Fully implemented
 ⚠️ Phase 5: Rehearse, and Close the Criteria - Open. One path of the rehearsal
 was run here, not its fourteen cases
+
+### After the Review of the Pull Request
+
+The rest of this report describes the state before that review; the three suites
+now have 883 tests, and all pass. The run's lock is now held by a process and
+not by a folder, and the watch keeps it from its last reading of the record until
+GitHub has answered, so a withdrawal is never lost in between. D39 to D43 in the
+plan's Decision Log record this and the other changes: no approval written by
+hand, a withdrawn approval kept for the next question, and every changed file
+named there.
 
 ### Automated Verification Results
 
