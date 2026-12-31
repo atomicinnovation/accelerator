@@ -685,3 +685,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/test/integration.py` — `_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 40`
 - **Pinned by**:
   `lib/supervised-daemon-cold-start.test.js::a cold start that never finishes carries the launch log of its own daemon alone`
+
+### D4: Print only the two ends of a long stderr
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - print it whole, as the plan did
+  - keep the end alone, which loses the `<launching>` line
+- **Why**: the log repeats all that Chromium prints, so a browser that hangs
+  while it complains could bury the job's log. A launch that never answers
+  logs about 2.2 KB, far below the limit. The stderr is already in the test
+  process's memory, so printing it waits for neither daemon nor browser.
+- **Cost**: the middle of a stderr above 16 000 characters is lost.
+- **Enforced at**:
+  `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
+  `const PRINTED_STDERR_END_CHARS = 8000;`
+- **Pinned by**: `lib/supervised-daemon.test.js::with only its start and its end when it is longer`

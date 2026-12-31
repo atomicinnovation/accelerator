@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
+import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from '../supervised-daemon.js';
 import {
   CONTENTION_ALLOWANCE_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
@@ -379,6 +379,26 @@ describe("a supervised daemon logs its browser's launch to its stderr", () => {
       }
       rmSync(elsewhere, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a failure prints its daemon's stderr", () => {
+  function failureCarrying(stderr) {
+    return new DaemonSupervisionFailure('failed', {
+      evidence: { wait: 'waiting', serverStopped: null, stderr },
+    });
+  }
+
+  test('whole, up to its longest', () => {
+    const longest = 'x'.repeat(16000);
+
+    assert.ok(failureCarrying(longest).message.endsWith(`daemon stderr:\n  ${longest}`));
+  });
+
+  test('with only its start and its end when it is longer', () => {
+    const { message } = failureCarrying(`<launching>${'x'.repeat(16000)}<launched>`);
+
+    assert.match(message, /\n {2}<launching>x+\n {2}\[21 characters left out\]\n {2}x+<launched>$/);
   });
 });
 

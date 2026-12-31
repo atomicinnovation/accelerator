@@ -3405,7 +3405,8 @@ The log comes from the one daemon the failure is about. If that daemon had
 launched a browser before, the earlier launch comes first. Only the supervisor
 turns the log on, not the daemon a real crawl runs, because the log repeats
 what pages print to their console. It asks for `pw:browser` alone:
-`pw:protocol` would record the auth header.
+`pw:protocol` would record the auth header. A failure prints at most the first
+and the last 8000 characters of the stderr, and says how many it left out.
 
 Before the suites start, filtered or not, the lane warms the browser up once:
 `run-browser-warm-up.js` starts one supervised daemon and opens a blank page,

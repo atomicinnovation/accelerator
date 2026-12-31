@@ -15,6 +15,7 @@ const IDENTITY_FD = 4;
 const START_UP_POLL_MS = 25;
 const SIGKILL_GRACE_MS = 5000;
 const BROWSER_LAUNCH_LOG_TO_STDERR = { DEBUG: 'pw:browser', DEBUG_FILE: undefined };
+const PRINTED_STDERR_END_CHARS = 8000;
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -25,6 +26,16 @@ export class DaemonSupervisionFailure extends Error {
   }
 }
 
+function withoutItsMiddle(stderr) {
+  const leftOut = stderr.length - 2 * PRINTED_STDERR_END_CHARS;
+  if (leftOut <= 0) return stderr;
+  return [
+    stderr.slice(0, PRINTED_STDERR_END_CHARS),
+    `[${leftOut} characters left out]`,
+    stderr.slice(-PRINTED_STDERR_END_CHARS),
+  ].join('\n');
+}
+
 function renderFailure(headline, evidence) {
   if (!evidence) return headline;
   const lines = [
@@ -32,7 +43,7 @@ function renderFailure(headline, evidence) {
     evidence.wait,
     `${SERVER_STOPPED_FILE}: ${evidence.serverStopped ?? 'none'}`,
   ];
-  const stderr = evidence.stderr.trimEnd();
+  const stderr = withoutItsMiddle(evidence.stderr.trimEnd());
   if (stderr) {
     lines.push('daemon stderr:', ...stderr.split('\n').map(line => `  ${line}`));
   }
