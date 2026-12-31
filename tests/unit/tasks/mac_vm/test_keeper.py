@@ -813,7 +813,7 @@ def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
     running.finish()
 
 
-@pytest.mark.parametrize(("sent", "limit"), [(None, 0.3), (b"nonsense\n", 60)])
+@pytest.mark.parametrize(("sent", "limit"), [(None, 0.3), (b"nonsense\n", 600)])
 def test_a_client_without_a_configuration_gets_no_runner(
     running, stand_in, sent, limit
 ):

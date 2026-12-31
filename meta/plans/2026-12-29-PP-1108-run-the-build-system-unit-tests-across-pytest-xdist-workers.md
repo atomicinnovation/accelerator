@@ -180,7 +180,9 @@ limit would then hide a missing kill.
 
 At line 218 `configuration_limit` and `answer_limit` are the last two
 values, at 669 the last two before `network_limit`, and at 820 only the last
-is raised: the one before it is the limit under test.
+is raised: the one before it is the limit under test. In that test the
+malformed configuration must be refused at once and not after its limit, so
+that limit goes from 60 s to 600 s and stays far above the client's 60 s.
 
 These assert speed or behaviour. They stay as they are:
 

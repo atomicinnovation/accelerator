@@ -180,9 +180,10 @@ its command in `tasks/test/unit.py` and pinned by
 no fixed order, so it keeps its state under `tmp_path` or behind
 `monkeypatch`, binds no fixed port, and reads no other test's output. A wait
 that only guards against a hang is long, 60 s as a rule, since a busy runner
-can be slow to start a process. The unit lane's count is fixed, not `auto`, so
-a developer's many-core machine runs the same distribution as the 3- and 4-CPU
-runners.
+can be slow to start a process. Where a test checks that something was ended
+early, the wait stays shorter than that thing's own life or limit. The unit
+lane's count is fixed, not `auto`, so a developer's many-core machine runs the
+same distribution as the 3- and 4-CPU runners.
 
 ### Task freshness
 
