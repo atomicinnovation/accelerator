@@ -14,7 +14,7 @@ parent: "work-item:PP-1041"
 blocked_by: ["work-item:PP-1083"]
 relates_to: ["work-item:PP-1022", "work-item:PP-1014", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1045", "work-item:PP-956", "work-item:PP-1024"]
 tags: ["build-system", "ci", "performance", "test-parallelism"]
-last_updated: "2026-12-29T17:45:00+00:00"
+last_updated: "2026-12-31T22:47:44+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -70,18 +70,14 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
    `--dist load` and with `-v` kept, so every test is still named in the
    log. A per-OS count, or another distribution mode, is used only if the
    user decides so.
-2. The worker count is chosen from measurement on both CI runners (the
-   4-CPU ubuntu runner and the 3-CPU macOS runner, each shared with the job's
-   other lanes under mise's job concurrency). The candidates are `-n 2` and
-   `-n 3`, each pushed as its own `ci-experiment` slug against the same base
-   with the `test-unit` job time as the figure under test. Only a count
-   whose slug is accepted on both OSes is eligible, and a single eligible
-   count is chosen outright. When both are eligible, the one chosen has the
-   lower candidate median in every speed class judged for both slugs on
-   ubuntu and in the one class on macOS. When neither is eligible, the
-   classes or OSes disagree, or a class is judged for one slug only, the
-   choice is passed back. Each slug's
-   figures are recorded in its Iteration entry.
+2. The worker count is two (`-n 2`), by the user's decision of 31 December.
+   It is measured on both CI runners (the 4-CPU ubuntu runner and the 3-CPU
+   macOS runner, each shared with the job's other lanes under mise's job
+   concurrency), as one `ci-experiment` slug per OS against the same base,
+   with the `test-unit` job time as the figure under test. An OS on which
+   two workers save no time, or lose some, is passed back with its figures.
+   Three workers are not tried under this item. Each slug's figures are
+   recorded in its Iteration entry.
 3. Every test that runs serially today runs under xdist and passes, with the
    same pytest node ID, in the same lane, on both OSes. A test that relied
    on running alone, in file order or after another test (shared files,
@@ -92,9 +88,10 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
    skipping, deselecting, marking flaky, retrying, a rerun marker, moving a
    test to another lane, pinning tests to one worker (`xdist_group`,
    `--dist loadgroup` or `--dist loadfile`), widening or removing a
-   wall-clock bound, or replacing real time with an injected clock. A test
-   that can only pass by one of those blocks the item until the user
-   decides.
+   wall-clock bound that asserts speed or behaviour, or replacing real time
+   with an injected clock. A test that can only pass by one of those blocks
+   the item until the user decides. A limit that only guards against a hang
+   may be raised, as the plan's list sets out.
 4. `--filter` keeps its contract: a `-k` expression selects the same tests,
    and a filter that selects nothing still fails the lane with the same
    message.
@@ -116,18 +113,15 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
 "Passed back" throughout means raised to the user for decision.
 
 - [ ] Given the lane's command, when `mise run test:unit:tasks` runs, then
-      pytest runs `tests/unit/tasks -v` across the chosen fixed number of
-      xdist workers under `--dist load` (or as the user's recorded decision
-      under Requirement 1 sets them), and
-      `tests/unit/tasks/test_pytest_lanes.py` pins that command.
-- [ ] Given the `-n 2` and `-n 3` slugs' comparisons on each OS, when the
-      worker count is chosen, then both slugs' verdicts and `test-unit` job
-      medians per speed class are recorded in their Iteration entries, and
-      the chosen count is eligible and lower in every judged class under
-      Requirement 2's rule, or the user's decision is recorded.
-- [ ] Given the chosen slug's repetitions on each OS, when the node IDs
-      every baseline repetition ran (serial, at the base; passed, failed or
-      skipped) are compared with those every candidate repetition passed or
+      pytest runs `tests/unit/tasks -v` across 2 xdist workers under
+      `--dist load` (or as the user's recorded decision under Requirement 1
+      sets them), and `tests/unit/tasks/test_pytest_lanes.py` pins that command.
+- [ ] Given the `-n 2` slug's comparison on each OS, when it is judged, then
+      its verdict and its `test-unit` job medians per speed class are
+      recorded in its Iteration entry, with the user's decision for an OS
+      that gains nothing.
+- [ ] Given each slug's repetitions, when the node IDs every baseline
+      repetition ran (serial, at the base; passed, failed or skipped) are compared with those every candidate repetition passed or
       skipped (xdist, at the change), then they are identical apart from the
       tests this change adds; and given the implementer's machine, when
       `mise run test:unit:tasks` and a serial `uv run pytest tests/unit/tasks
@@ -139,14 +133,15 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       inspected, then it adds no `skip`, `skipif`, `xfail`, deselection,
       flaky or rerun marker or flag (`--reruns`, a rerun plugin),
       `xdist_group`, `--dist` other than `load`, clock injection or time
-      mocking, or changed wall-clock threshold; moves no test out of
+      mocking, or changed wall-clock threshold, other than the raised limits
+      that only guard against a hang; moves no test out of
       `tests/unit/tasks`; leaves the assertions and expected values of every
       existing test unchanged, apart from the lane command that
       `test_pytest_lanes.py` pins; and removes or renames no test.
-- [ ] Given every candidate repetition of the chosen count's slug on each OS
-      (at least 5 counted per judged speed class, as the decision rule
-      needs), when their logs are read, then no `test:unit:tasks` test fails
-      in any of them, a known serial flake included, since the decision rule
+- [ ] Given every candidate repetition of the slug on each OS (on ubuntu at
+      least 5 counted per judged speed class, as the decision rule needs; on
+      macOS 3 before the merge), when their logs are read, then no
+      `test:unit:tasks` test fails in any of them, a known serial flake included, since the decision rule
       rejects a slug on any candidate task failure; and given 10 consecutive
       `mise run test:unit` runs of the change on the implementer's machine
       (the roll-up, so the lane runs beside its sibling lanes), then the
@@ -162,14 +157,15 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       the failing test by its serial node ID, and passed plus failed from the
       `N passed, M failed` summary equals the number of per-test records it
       extracts.
-- [ ] Given the chosen count's slug, a `ci-experiment:push` of the
-      `test-unit` job with `test:unit:tasks` as its measured lane, base main
-      and candidate the change, on ubuntu and on macOS, when
-      `measure:compare-ci` judges it with the `test-unit` job time as the
-      figure under test, then the verdict is accepted on each OS (on ubuntu
-      in every judged speed class, on macOS in its one uncalibrated class),
-      no lane's test count falls, and no candidate task fails; or the user's
-      recorded decision under Requirement 2 settles the count.
+- [ ] Given each OS's slug, a `ci-experiment:push` of the `test-unit` job
+      with `test:unit:tasks` as its measured lane, base main and candidate
+      the change, when it is judged with the `test-unit` job time as the
+      figure under test, then on ubuntu `measure:compare-ci` accepts it in
+      every judged speed class; on macOS each of 3 candidate repetitions is
+      faster than the fastest baseline repetition at the same base; and on
+      both no lane's test count falls and no candidate task fails. Otherwise
+      the user's recorded decision settles it. The full macOS comparison
+      follows the merge.
 - [ ] Given `meta/measurements/PP-1014-experiment-ledger.md`, when a slug is
       pushed, then the commit the slug is pushed from already holds its
       Iteration entry's hypothesis, predicted saving per job and stratum,
@@ -177,13 +173,13 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       Gate change entry; and when the decision is made, the entry records
       the runs per arm, the decision, the speed classes and the measured
       saving.
-- [ ] Given the chosen slug's candidate repetitions and the pull request's
-      runs, when `measure:check-coverage` reads them with the committed
+- [ ] Given the slugs' candidate repetitions and the pull request's runs,
+      when `measure:check-coverage` reads them with the committed
       inventory and ledger, then it lists no missing reference, no missing
       check and no fallen lane count for `test:unit:tasks` on either OS.
 - [ ] Given `tasks/README.md`, when it is read, then it states that
-      `test:unit:tasks` runs under xdist with the chosen worker count, and
-      that a test added to `tests/unit/tasks` must pass in any order and
+      `test:unit:tasks` runs under xdist with 2 workers, and that a
+      test added to `tests/unit/tasks` must pass in any order and
       beside other workers.
 - [ ] Given the pull request, when it is ready to merge, then the
       implementer, with the PP-1014 coordinating agent that owns the merge
@@ -257,11 +253,12 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
   the job's next-longest lane (`test:unit:cli`, about 665 s on macOS), so the
   job cannot fall below that lane's time without other work.
 - The fixed worker count is the same on both OSes and locally, so that local
-  runs exercise the same distribution as CI. If measurement shows no one
-  count serves both runners, choosing per-OS counts is passed back to the
-  user rather than decided.
-- macOS is judged as its one uncalibrated class, as `measure:compare-ci`
-  does today for every macOS stratum.
+  runs exercise the same distribution as CI. If measurement shows that two
+  workers do not serve both runners, choosing per-OS counts is passed back
+  to the user rather than decided.
+- macOS is one uncalibrated class, as `measure:compare-ci` has it today for
+  every macOS stratum. Before the merge it is judged from 3 candidate
+  repetitions, too few for a verdict of that tool.
 - mise runs the `test:unit` job's seven lanes under its default job
   concurrency (8, so all seven at once); neither `mise.toml`'s `[settings]`
   nor the workflow sets `jobs` or `MISE_JOBS`. The worker count is measured
