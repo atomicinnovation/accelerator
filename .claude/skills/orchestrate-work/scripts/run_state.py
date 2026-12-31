@@ -76,6 +76,7 @@ COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
 UPDATE_STAGE = "update"
+NO_COMMIT = "an approval that named no commit"
 ENDED_BY_CONTINUING = ("needs_user", "paused_for")
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
@@ -313,6 +314,19 @@ def _journal_rollover_due(state: dict[str, object], now: str) -> bool:
     return moment - started >= after and moment - last_merged >= every
 
 
+def _retire_approvals_that_name_no_commit(
+    run_dir: Path, now: str, patience: float = 10
+) -> None:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        unnamed = {
+            f"items/{key}/approved": NO_COMMIT
+            for key, item in state["items"].items()
+            if item.get("approved") is True
+        }
+        _change(run_dir, state, unnamed, now)
+
+
 def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     state = _load(run_dir)
     changed = changed_settings(
@@ -320,6 +334,7 @@ def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     )
     if changed:
         return [f"halt settings-changed {' '.join(changed)}"]
+    _retire_approvals_that_name_no_commit(run_dir, now)
     handover = state.get("settings", {}).get("handover", {})
     weight = (
         state.get("handover_weight", 0)

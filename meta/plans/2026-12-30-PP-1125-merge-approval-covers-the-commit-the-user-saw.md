@@ -2732,3 +2732,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_refused_merge_is_explained_by_a_head_that_moved`
   - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_refusal_that_no_other_head_explains_stays_a_refusal`
+
+### D9: A tick replaces an approval that names no commit, under one lock
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave the value, and have somebody stop each older watch by hand
+  - find such approvals before the lock is taken, as the plan's listing does
+- **Why**: a watch that an older version started tests for `true`, so any other
+  value ends it. One lock over reading and writing keeps an approval that is
+  recorded at the same moment.
+- **Cost**: each tick takes the lock once more.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `def _retire_approvals_that_name_no_commit(`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_tick_replaces_an_approval_that_names_no_commit`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_halted_tick_leaves_every_approval_as_it_is`

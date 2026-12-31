@@ -155,6 +155,35 @@ def test_a_tick_halts_on_settings_that_differ_from_the_copy(run_dir, run_state):
     assert state_of(run_dir)["ticks"] == 0
 
 
+def at_their_watches(run_dir, run_state):
+    watched = item(status="running", step="L7", pr=12)
+    items = {
+        "a": watched | {"approved": True},
+        "b": watched | {"approved": APPROVAL},
+        "c": watched,
+    }
+    run_state.update(run_dir, "items", items, AT)
+    return items
+
+
+def test_a_tick_replaces_an_approval_that_names_no_commit(run_dir, run_state):
+    items = at_their_watches(run_dir, run_state)
+
+    run_state.tick(run_dir, AT)
+
+    replaced = {"approved": "an approval that named no commit"}
+    assert state_of(run_dir)["items"] == items | {"a": items["a"] | replaced}
+
+
+def test_a_halted_tick_leaves_every_approval_as_it_is(run_dir, run_state):
+    items = at_their_watches(run_dir, run_state)
+    tamper(run_dir, {"merge_authority": True})
+
+    run_state.tick(run_dir, AT)
+
+    assert state_of(run_dir)["items"] == items
+
+
 def test_a_tick_names_each_nested_setting_that_changed(run_dir, run_state):
     run_state.update(
         run_dir,
