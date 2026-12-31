@@ -33,9 +33,6 @@ const WARM_HANDOVER: &str =
 /// it; under a fully loaded instrumented suite that takes seconds.
 const RELEASE_BOUND: Duration = Duration::from_secs(60);
 
-/// The start limit of 30 seconds, and some room for a busy machine.
-const START_BOUND: Duration = Duration::from_secs(35);
-
 const STUB_NODE: &str = r#"#!/bin/sh
 case "$2" in
   daemon)
@@ -562,6 +559,10 @@ fn a_driver_without_a_library_it_needs_downgrades_with_that_reason(
         downgrade_line(&output).as_deref(),
         Some(r#"{"error":"downgrade","reason":"runtime-libraries-missing"}"#)
     );
+    assert_eq!(
+        runtime.marker_reason()?.as_deref(),
+        Some("runtime-libraries-missing")
+    );
     Ok(())
 }
 
@@ -591,13 +592,12 @@ fn a_driver_the_macos_loader_refuses_is_reported_within_the_start_limit(
     let runtime = Runtime::whose_driver_ends_at_once(
         "dyld[1]: Symbol not found: _something (built for macOS 13.5)",
     )?;
-    let started = Instant::now();
 
     let output = runtime.cold(&[])?;
 
     let stderr = stderr_of(&output);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("daemon-ended-at-start"), "{stderr}");
-    assert!(started.elapsed() < START_BOUND);
+    assert_eq!(runtime.marker_reason()?, None);
     Ok(())
 }

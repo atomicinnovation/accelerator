@@ -398,6 +398,7 @@ impl BootstrapDiagnostics for BootstrapLog {
 #[allow(clippy::expect_used)]
 mod tests {
     use std::ffi::OsString;
+    use std::fs::File;
     use std::process::Command;
     use std::process::Stdio;
     use std::time::Duration;
@@ -430,6 +431,18 @@ mod tests {
         };
 
         hand_over(&identity, write_end).expect("handoff");
+    }
+
+    #[test]
+    fn a_handoff_that_fails_for_another_reason_is_a_failure() {
+        let unwritable = File::open("/dev/null").expect("open");
+        let identity = Identity {
+            pid: 1,
+            start_time: RecordedStartTime::WriterUnavailable,
+            token: "t".to_owned(),
+        };
+
+        assert!(hand_over(&identity, unwritable).is_err());
     }
 
     #[test]
