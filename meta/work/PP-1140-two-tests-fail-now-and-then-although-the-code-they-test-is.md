@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-s2c6rn"
+id: "PP-1140"
+external_id: "PP-1140"
+aliases: ["draft-s2c6rn"]
 title: "Two tests fail now and then although the code they test is right"
 date: "2026-12-31T19:59:00+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-31T19:59:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-s2c6rn: Two tests fail now and then although the code they test is right
+# PP-1140: Two tests fail now and then although the code they test is right
 
 **Kind**: Bug
 **Status**: Ready
