@@ -3413,7 +3413,7 @@ a `cold-start` failure was decided:
 It is one instant, so a slow browser can be caught asleep. Linux shows the
 state of a process's main thread, and whole seconds of CPU time. `none` means
 that the daemon had no browser process. The reading is given up after 500 ms,
-and then the line says so. No command line is printed, only Chromium's
+and then the line says so. The list holds no command line, only Chromium's
 `--type`.
 
 The log comes from the one daemon the failure is about. If that daemon had
