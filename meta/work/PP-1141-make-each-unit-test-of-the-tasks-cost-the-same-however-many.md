@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-ddk3ad"
+id: "PP-1141"
+external_id: "PP-1141"
+aliases: ["draft-ddk3ad"]
 title: "Make each unit test of the tasks cost the same however many ran before it"
 date: "2026-12-31T22:03:45+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-31T22:03:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-ddk3ad: Make each unit test of the tasks cost the same however many ran before it
+# PP-1141: Make each unit test of the tasks cost the same however many ran before it
 
 **Kind**: Task
 **Status**: Ready
