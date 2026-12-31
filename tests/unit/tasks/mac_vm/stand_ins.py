@@ -82,7 +82,9 @@ elif verb == "run":
     if behaviour.get("run_dies"):
         sys.exit(behaviour["run_dies"])
     pid = vms / name / "pid"
-    pid.write_text(str(os.getpid()))
+    fresh = vms / name / "pid.new"
+    fresh.write_text(str(os.getpid()))
+    fresh.replace(pid)
     deadline = time.monotonic() + 60
     while (vms / name).exists() and time.monotonic() < deadline:
         if (here / "shut-down").exists() or (vms / name / "off").exists():

@@ -5,6 +5,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -386,7 +387,7 @@ def test_one_failed_read_of_the_public_address_is_forgiven(
         return "8.8.4.4"
 
     mac.public_address = one_failure
-    while len(reads) < 4:
+    while len(reads) < 4 and stand_in.is_running("job-1"):
         time.sleep(0.02)
 
     assert stand_in.is_running("job-1")
@@ -404,7 +405,18 @@ def test_a_second_vm_does_not_stop_the_first(running, mac, stand_in):
     )
     test = running.ask({"ask": "test copy", "number": 2})
     assert test.read_answer(20).word == Word.READY
-    time.sleep(0.3)
+    looks = Counter()
+    network = mac.network
+
+    def counted():
+        looks[threading.get_ident()] += 1
+        return network()
+
+    mac.network = counted
+    while stand_in.is_running("job-1") and (
+        len(looks) < 2 or min(looks.values()) < 3
+    ):
+        time.sleep(0.01)
 
     assert stand_in.is_running("job-1")
     test.connection.close()
@@ -801,14 +813,15 @@ def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
     running.finish()
 
 
-@pytest.mark.parametrize("sent", [b"", b"nonsense\n"])
+@pytest.mark.parametrize(("sent", "limit"), [(None, 0.3), (b"nonsense\n", 60)])
 def test_a_client_without_a_configuration_gets_no_runner(
-    running, stand_in, sent
+    running, stand_in, sent, limit
 ):
-    running.keeper.timing = Timing(0.05, 60, 30, 0.3, 10)
+    running.keeper.timing = Timing(0.05, 60, 30, limit, 10)
     channel = running.ask(JOB)
     channel.read_answer(20)
-    channel.connection.sendall(sent)
+    if sent:
+        channel.connection.sendall(sent)
 
     assert channel.read_answer(20) == Answer(
         Word.ENDED, Reason.NO_CONFIGURATION
