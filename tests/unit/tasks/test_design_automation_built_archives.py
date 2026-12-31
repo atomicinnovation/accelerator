@@ -13,9 +13,11 @@ from tasks.test import integration, runtime_trees
 
 _EXECUTABLES = {"driver": "node", "browser": "chrome-headless-shell"}
 _SOUND_RUNTIME = {"driver": "driver\n", "browser": "browser\n"}
-_PASSING_SUITES = Result(stdout="# pass 38\n# fail 0\n# skipped 0\n")
+_PASSING_SUITES = Result(stdout="# pass 39\n# fail 0\n# skipped 0\n")
 _WARMED_UP = Result(stdout="")
 _WRONG_DIGEST = "0" * 64
+_VERIFIED = "verified-inputs"
+_WARNING = "warning: the cache folder is on a slow disk\n"
 
 
 def _refusal(cause):
@@ -37,14 +39,23 @@ class Assembly:
         self._sources = sources
         self.verified_platforms = []
         self.assembled_platforms = []
+        self.pins_read = []
+        self.working_folders = []
         self.refusal = None
 
     def verify_inputs(self, platform, inputs, *, pins):
         self.verified_platforms.append(platform)
+        self.pins_read.append(pins)
+        self.working_folders.append(inputs.parent)
         if self.refusal:
             raise self.refusal
+        inputs.mkdir()
+        (inputs / _VERIFIED).touch()
 
     def assemble_archives(self, platform, *, inputs, staging, archives, pins):
+        assert (inputs / _VERIFIED).exists()
+        assert not staging.exists()
+        self.pins_read.append(pins)
         self.assembled_platforms.append(platform)
         for artifact in _EXECUTABLES:
             write_deterministic_archive(
@@ -137,6 +148,27 @@ def test_a_digest_mismatch_builds_the_runtime_and_runs_the_suites_on_it(lane):
     assert lane.assembly.assembled_platforms == [host_platform()]
 
 
+def test_a_build_reads_only_the_lane_s_pins(lane):
+    lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert lane.assembly.pins_read == [lane.pins.path] * 2
+
+
+def test_a_build_works_on_the_disk_that_keeps_its_archives(lane):
+    lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    [working_folder] = lane.assembly.working_folders
+    assert working_folder.parent == lane.target
+
+
+def test_a_warning_before_the_launcher_s_answer_does_not_hide_it(lane):
+    answer = Result(stderr=_WARNING + _DIGEST_MISMATCH.stderr, exited=1)
+
+    tested = lane.runtime_tested_when_the_launcher_answers(answer)
+
+    assert tested == _SOUND_RUNTIME
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -159,6 +191,10 @@ def test_a_digest_mismatch_builds_the_runtime_and_runs_the_suites_on_it(lane):
         pytest.param(
             Result(stderr='["cause", "digest-mismatch"]\n', exited=1),
             id="other-json",
+        ),
+        pytest.param(
+            Result(stderr='{"error": "digest-mismatch"}\n', exited=1),
+            id="no-cause",
         ),
         pytest.param(Result(stderr="", exited=1), id="no-output"),
     ],
@@ -204,9 +240,21 @@ def test_inputs_that_cannot_be_verified_fail_the_lane_before_assembly(
     with pytest.raises(Exit) as refused:
         lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
 
-    assert str(refusal) in str(refused.value)
+    assert f"{type(refusal).__name__}: {refusal}" in str(refused.value)
     assert lane.assembly.assembled_platforms == []
     assert _kept_archives(lane) == []
+
+
+def test_a_server_that_cannot_be_reached_is_named(lane):
+    address = "https://nodejs.org/dist/v26.15.1/SHASUMS256.txt.asc"
+    lane.assembly.refusal = httpx.ConnectError(
+        "nodename nor servname provided", request=httpx.Request("GET", address)
+    )
+
+    with pytest.raises(Exit) as refused:
+        lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert address in str(refused.value)
 
 
 def test_kept_archives_need_neither_the_launcher_nor_a_second_build(lane):
@@ -228,6 +276,32 @@ def test_a_changed_kept_archive_is_not_used(lane, artifact):
 
     assert tested == _SOUND_RUNTIME
     assert lane.assembly.assembled_platforms == [host_platform()] * 2
+
+
+@pytest.mark.parametrize("artifact", _EXECUTABLES)
+def test_a_kept_archive_that_differs_from_its_pin_is_reported(
+    lane, artifact, capsys
+):
+    lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+    lane.pins.pin({**lane.pins.digests, artifact: _WRONG_DIGEST})
+    capsys.readouterr()
+
+    with pytest.raises(Exit):
+        lane.runtime_tested_when_the_launcher_answers(_refusal("unreachable"))
+
+    [reported] = [
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("design-automation: kept archives not used: ")
+    ]
+    assert lane.pins.digests[artifact] in reported
+    assert _WRONG_DIGEST in reported
+
+
+def test_an_empty_folder_of_kept_archives_is_not_reported(lane, capsys):
+    lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert "not used" not in capsys.readouterr().out
 
 
 def test_a_run_leaves_only_the_kept_archives_behind(lane):
@@ -280,3 +354,57 @@ def test_the_lane_says_once_where_its_runtime_came_from(lane, capsys, tmp_path):
         "design-automation: runtime from archives that an earlier run of "
         "this lane built"
     ]
+
+
+def _export(monkeypatch, tmp_path, artifact):
+    tree = tmp_path / "exported" / artifact
+    tree.mkdir(parents=True)
+    (tree / _EXECUTABLES[artifact]).write_text(f"exported {artifact}\n")
+    monkeypatch.setenv(f"ACCELERATOR_TREE_{artifact.upper()}", str(tree))
+
+
+def test_exported_trees_come_before_kept_archives_and_are_announced(
+    lane, monkeypatch, tmp_path, capsys
+):
+    lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+    for artifact in _EXECUTABLES:
+        _export(monkeypatch, tmp_path, artifact)
+    capsys.readouterr()
+
+    tested = lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert tested == {
+        "driver": "exported driver\n",
+        "browser": "exported browser\n",
+    }
+    assert _runtime_sources(capsys.readouterr().out) == [
+        "design-automation: runtime from the folders in "
+        "ACCELERATOR_TREE_DRIVER and ACCELERATOR_TREE_BROWSER, not compared "
+        "with the pins"
+    ]
+
+
+@pytest.mark.parametrize("artifact", _EXECUTABLES)
+def test_one_exported_tree_alone_is_not_used(
+    lane, monkeypatch, tmp_path, artifact
+):
+    _export(monkeypatch, tmp_path, artifact)
+
+    tested = lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert tested == _SOUND_RUNTIME
+
+
+@pytest.mark.parametrize("missing", _EXECUTABLES)
+def test_exported_trees_are_not_used_when_one_does_not_exist(
+    lane, monkeypatch, tmp_path, missing
+):
+    for artifact in _EXECUTABLES:
+        _export(monkeypatch, tmp_path, artifact)
+    monkeypatch.setenv(
+        f"ACCELERATOR_TREE_{missing.upper()}", str(tmp_path / "absent")
+    )
+
+    tested = lane.runtime_tested_when_the_launcher_answers(_DIGEST_MISMATCH)
+
+    assert tested == _SOUND_RUNTIME

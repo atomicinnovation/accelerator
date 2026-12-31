@@ -4,6 +4,7 @@ import pytest
 from invoke import Context, Exit, Result
 from invoke.exceptions import CommandTimedOut
 
+from tasks.shared.cargo_command import JOB_TOKEN_VARIABLES
 from tasks.shared.paths import CLI_TARGET_DIR
 from tasks.shared.vendor import pins
 from tasks.test import integration, runtime_trees
@@ -13,7 +14,7 @@ from tests.unit.tasks.design_automation_lane_runs import (
     warm_up_run,
 )
 
-_TAP = "# pass 38\n# fail 0\n# skipped 0\n"
+_TAP = "# pass 39\n# fail 0\n# skipped 0\n"
 _WARMED_UP = Result(stdout="design-automation: Chromium warm-up: cold start\n")
 _WARM_UP_FAILED = Result(stdout="", exited=1)
 _COLD_SUITES_NOTICE = (
@@ -135,6 +136,18 @@ def test_a_tree_the_ensure_step_does_not_report_refuses_the_lane(
         integration.design_automation(context)
 
 
+def test_a_reported_tree_that_does_not_exist_refuses_the_lane(
+    context, monkeypatch, trees, tmp_path
+):
+    driver, _ = trees
+    monkeypatch.delenv("ACCELERATOR_TREE_DRIVER", raising=False)
+    monkeypatch.delenv("ACCELERATOR_TREE_BROWSER", raising=False)
+    context.run.return_value = _ensured(driver, tmp_path / "absent")
+
+    with pytest.raises(Exit, match="reported no browser tree"):
+        integration.design_automation(context)
+
+
 def _failed_ensure(monkeypatch, context, stderr):
     monkeypatch.delenv("ACCELERATOR_TREE_DRIVER", raising=False)
     monkeypatch.delenv("ACCELERATOR_TREE_BROWSER", raising=False)
@@ -190,7 +203,7 @@ def test_the_browser_warms_up_before_the_suites_against_the_same_trees(
 
 
 _PASSING_SUITES = Result(stdout=_TAP)
-_FAILING_SUITES = Result(stdout="# pass 37\n# fail 1\n# skipped 0\n")
+_FAILING_SUITES = Result(stdout="# pass 38\n# fail 1\n# skipped 0\n")
 
 
 @pytest.mark.parametrize(
@@ -250,6 +263,32 @@ def test_every_node_process_in_the_lane_is_told_which_node_is_pinned(
 
     for run in (warm_up_run(context), suite_run(context)):
         assert run.kwargs["env"]["ACCELERATOR_PINNED_NODE"] == "26.15.1"
+
+
+def test_no_node_process_in_the_lane_gets_the_job_s_token(
+    context, monkeypatch, trees
+):
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [_WARMED_UP, _PASSING_SUITES]
+
+    integration.design_automation(context)
+
+    for run in (warm_up_run(context), suite_run(context)):
+        assert {
+            variable: run.kwargs["env"].get(variable)
+            for variable in JOB_TOKEN_VARIABLES
+        } == dict.fromkeys(JOB_TOKEN_VARIABLES, "")
+
+
+def test_a_lane_one_case_short_of_the_suites_fails(context, monkeypatch, trees):
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [
+        _WARMED_UP,
+        Result(stdout="# pass 38\n# fail 0\n# skipped 0\n"),
+    ]
+
+    with pytest.raises(Exit, match="expected at least 39"):
+        integration.design_automation(context)
 
 
 def test_a_warm_up_past_its_deadline_is_cut_off_and_the_suites_decide(

@@ -33,7 +33,7 @@ _ARTIFACTS: tuple[Artifact, ...] = ("driver", "browser")
 
 # The launcher's default cache root is the plugin's own bin/, which the
 # entrypoint suite running beside this lane asserts nothing writes into.
-_LAUNCHER_CACHE = CLI_TARGET_DIR / "design-automation-cache"
+LAUNCHER_CACHE = CLI_TARGET_DIR / "design-automation-cache"
 BUILT_ARCHIVES = CLI_TARGET_DIR / "design-automation-archives"
 
 _DIGEST_MISMATCH = "digest-mismatch"
@@ -86,7 +86,10 @@ class BuiltArchives:
     def equal_their_pins(self) -> bool:
         try:
             self._refuse_unpinned(self.directory)
-        except FileNotFoundError, ValueError:
+        except FileNotFoundError:
+            return False
+        except ValueError as difference:
+            _say(f"kept archives not used: {difference}")
             return False
         return True
 
@@ -158,6 +161,10 @@ class LauncherRefusal:
 def available_runtime_trees(context: Context) -> Iterator[RuntimeTrees]:
     """Yield the trees to test, or refuse the lane; never skip."""
     if exported := RuntimeTrees.exported(os.environ):
+        _announce(
+            f"the folders in {_variable('driver')} and "
+            f"{_variable('browser')}, not compared with the pins"
+        )
         yield exported
         return
     archives = BuiltArchives(BUILT_ARCHIVES, host_platform(), PINS_TOML)
@@ -179,18 +186,35 @@ def _build_unless_refused_for_another_cause(
 ) -> None:
     if refusal.cause != _DIGEST_MISMATCH:
         raise _unavailable(f"The launcher said:\n  {refusal.stderr.strip()}")
-    print(f"design-automation: the launcher said: {refusal.stderr.strip()}")
+    _say(f"the launcher said: {refusal.stderr.strip()}")
     _announce("archives built now from the publishers' files")
     try:
         archives.build()
     except _BUILD_FAILURES as error:
         raise _unavailable(
-            f"The lane's own build was refused:\n  {error}"
+            f"The lane's own build was refused:\n  {_described(error)}"
         ) from error
 
 
+def _described(failure: Exception) -> str:
+    return f"{type(failure).__name__}: {failure}{_address_requested(failure)}"
+
+
+def _address_requested(failure: Exception) -> str:
+    if not isinstance(failure, httpx.RequestError):
+        return ""
+    try:
+        return f" ({failure.request.url})"
+    except RuntimeError:
+        return ""
+
+
 def _announce(source: str) -> None:
-    print(f"design-automation: runtime from {source}", flush=True)
+    _say(f"runtime from {source}")
+
+
+def _say(message: str) -> None:
+    print(f"design-automation: {message}", flush=True)
 
 
 def _ensured_by_the_launcher(
@@ -198,7 +222,7 @@ def _ensured_by_the_launcher(
 ) -> RuntimeTrees | LauncherRefusal:
     launcher_env = {
         **accelerator_env(),
-        "ACCELERATOR_CACHE_DIR": str(_LAUNCHER_CACHE),
+        "ACCELERATOR_CACHE_DIR": str(LAUNCHER_CACHE),
     }
     ensured = context.run(
         f"{shlex.quote(launcher_env['ACCELERATOR_BIN'])} cache ensure "

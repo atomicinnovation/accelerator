@@ -5,7 +5,7 @@ from invoke.exceptions import CommandTimedOut
 
 from tasks.shared import frontend_dist
 from tasks.shared.cargo import run_cargo
-from tasks.shared.cargo_command import CargoCommand
+from tasks.shared.cargo_command import JOB_TOKEN_VARIABLES, CargoCommand
 from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
@@ -316,7 +316,7 @@ _DESIGN_AUTOMATION_RUNTIME_SUITES = (
 # mirroring the unit lane: `node --test` reports a vanished suite or an
 # early-returning test body as passing, so this floor and the bare-return guard
 # are what catch them.
-_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 38
+_EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES = 39
 
 
 _BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"
@@ -326,6 +326,7 @@ _LANE_COMPILE_CACHE = CLI_TARGET_DIR / "design-automation-compile-cache"
 
 def _lane_environment(trees: RuntimeTrees) -> dict[str, str]:
     return {
+        **dict.fromkeys(JOB_TOKEN_VARIABLES, ""),
         **trees.environment(),
         "ACCELERATOR_PINNED_NODE": pins.node_version(),
         "NODE_COMPILE_CACHE": str(_LANE_COMPILE_CACHE),

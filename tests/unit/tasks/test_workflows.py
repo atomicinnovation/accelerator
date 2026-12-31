@@ -36,6 +36,7 @@ from tasks import measure
 from tasks.ci_experiment.workflow import MISE_ACTION, Workflow
 from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.ci_timing.workflow import job_instances
+from tasks.test.runtime_trees import BUILT_ARCHIVES, LAUNCHER_CACHE
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.minisign_lock_rules import minisign_lock_findings
 from tests.unit.tasks.mise_checksum_rules import mise_checksum_findings
@@ -755,9 +756,9 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     cache = job["steps"][_step_index(job, _RUNTIME_TREE_CACHE)]
 
     assert _step_action(cache) == "actions/cache"
-    assert cache["with"]["path"].split() == [
-        "cli/target/design-automation-cache",
-        "cli/target/design-automation-archives",
+    assert [REPO_ROOT / path for path in cache["with"]["path"].split()] == [
+        LAUNCHER_CACHE,
+        BUILT_ARCHIVES,
     ]
     assert "hashFiles('pins.toml')" in cache["with"]["key"]
     assert "runner.os" in cache["with"]["key"]
