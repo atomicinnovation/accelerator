@@ -3389,10 +3389,12 @@ The lane takes its driver and browser from the first of these that has them,
 and prints which one it was, `design-automation: runtime from …`:
 
 1. The folders in `ACCELERATOR_TREE_DRIVER` and `ACCELERATOR_TREE_BROWSER`, if
-   both are set and exist. The lane prints nothing about these.
+   both are set and exist. Nothing compares these with the pins.
 2. Archives that an earlier run built and kept in
    `cli/target/design-automation-archives`, if both equal their digests in
-   `pins.toml`. The lane compares them at every run.
+   `pins.toml`. The lane compares them at every run, and prints both digests
+   of one that differs. It keeps using them after a release has the same
+   archives, so it then no longer tests the launcher's download.
 3. The launcher, which downloads them from the release with this tree's version
    and keeps them in `cli/target/design-automation-cache`.
 4. Its own build, only when the launcher answers `digest-mismatch`, which is
@@ -3411,18 +3413,23 @@ launcher also answers `digest-mismatch` for a damaged download of a good
 release, so read its text, which the lane prints, before a build surprises you.
 
 A digest that differs means that the pin is wrong, or that the build is not
-reproducible on this machine. Do not copy the built digest into `pins.toml` to
-make the lane pass; follow "Refreshing the anchors" in `RELEASING.md`.
+reproducible on this machine. Follow "Refreshing the anchors" in `RELEASING.md`,
+and change the pin only when an assembly made independently, on another machine,
+gives the same digest. One build that differs is no reason to change it.
 
 Every daemon the lane starts, the warm-up's included, runs on the `node` in the
-driver, never on the test runner's Node from `mise.toml`. The first `ping` test
-compares that Node's version with `node.version` in `pins.toml`.
+driver, never on the test runner's Node from `mise.toml`. The `ping` tests check
+which `node` was started, and compare its version with `node.version` in
+`pins.toml` and the version of `playwright-core` with the one in `package.json`.
+The warm-up, the suites and their daemons get no GitHub token.
 
 CI keeps both folders in one `actions/cache` entry keyed on `pins.toml`. A pull
 request has no macOS integration job (see
 [Test jobs and their systems](#test-jobs-and-their-systems)), so a new macOS pin
 is first built in CI on `main`. Before the merge of a pin change, run the lane
-on a Mac.
+on a Mac. The lane never builds for macOS x64 or Linux arm64: compare those
+digests with an independent assembly before the merge, because CI first compares
+them in `prerelease:prepare` on `main`.
 
 To make the lane ask the launcher again, delete
 `cli/target/design-automation-archives`. A run that was killed can leave a
