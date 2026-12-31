@@ -1082,6 +1082,28 @@ def test_files_that_cannot_be_compared_never_stop_the_question(
     assert f"- Which files differ is left out: `{cause}`." in lines
 
 
+def test_a_tracker_program_that_cannot_start_never_stops_the_question(
+    lapsed_run, monkeypatch
+):
+    module = sys.modules["approved_diff"]
+
+    def missing(command, **_):
+        raise FileNotFoundError(2, "No such file or directory", command[0])
+
+    monkeypatch.setattr(module.subprocess, "run", missing)
+    lapsed_run.tracker = module.configured_tracker
+
+    lines = asked(lapsed_run)
+
+    assert lines[0] == f"Commit: {B}"
+    assert any(
+        line.startswith(
+            "- Which files differ is left out: `the tracker cannot be read: "
+        )
+        for line in lines
+    )
+
+
 def test_a_question_names_the_first_files_of_a_long_list(lapsed_run):
     lapsed_run.push(B, b"".join(a_file(f"f{n:02}") for n in range(30)))
 

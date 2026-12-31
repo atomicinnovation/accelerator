@@ -108,12 +108,15 @@ class Landing:
 
 
 def configured_tracker() -> str:
-    result = subprocess.run(
-        ["accelerator", "config", "work", "integration"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["accelerator", "config", "work", "integration"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        raise ForgeError(f"the tracker cannot be read: {error}") from error
     if result.returncode:
         raise ForgeError(f"the tracker cannot be read: {result.stderr.strip()}")
     return result.stdout.strip()
