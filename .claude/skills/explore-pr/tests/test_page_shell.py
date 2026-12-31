@@ -1,6 +1,7 @@
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -666,7 +667,6 @@ SKILLS = SHELL.parents[2]
 STYLE = re.compile(r"<style>(.*?)</style>", re.DOTALL)
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
-SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 DECLARATION = re.compile(
     r"^(?:async )?(?:function\*?|const|let|var|class) (\w+)", re.MULTILINE
 )
@@ -689,10 +689,30 @@ def names_shared_with_the_page():
     )
 
 
+class InlineScripts(HTMLParser):
+    def __init__(self, page):
+        super().__init__()
+        self.sources = []
+        self._inside = False
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        self._inside = tag == "script" and not attrs
+        if self._inside:
+            self.sources.append("")
+
+    def handle_endtag(self, tag):
+        self._inside = False
+
+    def handle_data(self, data):
+        if self._inside:
+            self.sources[-1] += data
+
+
 def test_no_name_the_page_declares_hides_a_library_or_a_model():
     declared = {
         name
-        for script in SCRIPT.findall(SHELL.read_text())
+        for script in InlineScripts(SHELL.read_text()).sources
         for name in DECLARATION.findall(script)
     }
 
