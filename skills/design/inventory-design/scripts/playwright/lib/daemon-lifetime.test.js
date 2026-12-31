@@ -76,7 +76,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       assert.equal(record.idle_ms, budget);
       assertBetween(record.last_activity_at_ms, daemon.forkedAt, daemon.readyAt, 'last activity');
       assertBetween(
-        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        record.since_last_activity_ms,
         budget,
         budget + CONTENTION_ALLOWANCE_MS,
         'idle period'
@@ -246,7 +246,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         `last activity ${record.last_activity_at_ms} came before the command sent at ${sentAt} could finish`
       );
       assertBetween(
-        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        record.since_last_activity_ms,
         budget,
         budget + CONTENTION_ALLOWANCE_MS,
         'idle period'
@@ -271,7 +271,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         `last activity ${record.last_activity_at_ms} came before the late command sent at ${sentAt} could finish`
       );
       assertBetween(
-        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        record.since_last_activity_ms,
         budget,
         budget + CONTENTION_ALLOWANCE_MS,
         'idle period'
@@ -302,7 +302,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         'last activity, which the daemon stamps on seeing the request end after its answer has gone,'
       );
       assert.ok(
-        record.shutdown_began_at_ms - record.last_activity_at_ms >= budget,
+        record.since_last_activity_ms >= budget,
         'the daemon stopped before its idle budget ran out'
       );
     });
