@@ -133,13 +133,11 @@ The tests of PP-1129, read at `6507f93c`:
 
 Those pull requests are merged, so a base on main now holds these tests.
 
-One more change comes first. Each test of this lane costs more than the one
-before it, because pytest scans the whole base temporary folder for every
-new directory. An analysis puts that at about 250 s of the serial lane on
-ubuntu and 370 s on macOS. Another pull request fixes it and merges before
-this item's experiments. So the experiments' base is fixed after that merge,
-and the CI figures and predictions are read again there. Every figure of 31
-December in this plan is from before the temporary-folder fix.
+One more change came first. Each test of this lane cost more than the one
+before it, because pytest scanned the whole base temporary folder for every
+new directory. #413 (PP-1141) fixed it. Its merge, `241ad04e`, is the
+experiments' base, and the predictions were read again there. Every other
+figure of 31 December in this plan is from before that fix.
 
 ### Time limits that a busy runner can reach
 
@@ -286,9 +284,8 @@ passed as `--base` to every push.
 
 The user's answers that the first push waited for were given on 29 December
 (D1, D2) and 31 December (D7 to D9), and main holds the merges of PP-1083,
-PP-1095 and PP-1129. Two conditions are left. The temporary-folder fix is
-merged, and the base is fixed after it. Both entries are committed with
-their predictions read again at that base.
+PP-1095 and PP-1129. The temporary-folder fix is merged and is the base. Both
+entries are committed with their predictions read again there.
 
 The ubuntu slug is pushed and judged first. The macOS slug follows, since
 GitHub's macOS machines are scarce, and is not pushed if ubuntu rejects the
@@ -440,25 +437,21 @@ one per slug. Every field filled; fields not yet known say `pending`.
 - **Predicted saving**, per stratum, for the `job:<slug> / <os>` figure.
   The job ends with the later of the lane and the `test:unit:cli` then
   `test:unit:frontend` chain; the chain itself rises under the workers'
-  contention, predicted at up to 20% on ubuntu and 25% on macOS, which the
+  contention, predicted at up to 20% on ubuntu and 30% on macOS, which the
   decision rule judges as task regressions. The figures come from the
   passing jobs of 31 December, by a method fixed before any local figure of
   this phase was read.
-  They are from before the temporary-folder fix and are read again at the
-  base, before the first push. The fix shortens the lane and not the chain,
-  so the chain may then end the job and the saving will be smaller.
-  - ubuntu fast class (6 jobs: job 904 s, lane 837 s, chain 358 s): `-n 2`
-    brings the lane to about 460–525 s and the chain to at most about 430 s,
-    so the job ends at about 520–590 s: a saving of about 315–385 s, and of
-    at least 220 s.
-  - ubuntu slow class (6 jobs: job 1,318 s, lane 1,247 s, chain 498 s):
-    `-n 2` brings the lane to about 685–785 s and the chain to at most about
-    600 s, so the job ends at about 755–855 s: a saving of about 460–560 s,
-    and of at least 320 s.
-  - macOS (one uncalibrated class, 3 CPUs, 8 jobs: job 1,876 s, lane
-    1,765 s, chain 792 s): `-n 2` brings the lane to about 970–1,180 s and
-    the chain to at most about 990 s, so the job ends at about 1,090–1,300 s:
-    a saving of about 580–790 s, and of at least 350 s.
+  They were read again at the base, after the temporary-folder fix and before
+  the first push. The fix shortens the lane and not the chain, so the chain
+  is now expected to end the job:
+  - ubuntu fast class (one job: job 543 s, lane 482 s, chain 371 s): a saving
+    of 40 s to 95 s, and of at least 25 s.
+  - ubuntu slow class (one job: job 719 s, lane 645 s, chain 498 s): a saving
+    of 45 s to 120 s, and of at least 30 s.
+  - macOS (two jobs, means: job 903 s, lane 802 s, chain 668 s): between a
+    loss of 65 s and a saving of 70 s, judged against a lower bound of 0 s.
+
+  The ledger holds the derivations.
 - **Falsifier**: in any judged class, the candidate's job median is not
   below the baseline's minimum (within noise or rejected), or the measured
   job saving is below that stratum's predicted lower bound, or any task
@@ -963,3 +956,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: `measure:compare-ci` gives no verdict on macOS before the merge,
   and a rare failure may show only on main.
 - **Enforced at**: no code; steps 5 and 6 of Phase 3, and Phase 4
+
+### D10: A system that gains nothing keeps the serial lane until the user decides
+
+- **Decided in**: implementation (the coordinator, 31 December 2026)
+- **Status**: active
+- **Alternatives**: merge two workers for both systems when either gains
+- **Why**: the temporary-folder fix took away most of what two workers were
+  to save, above all on macOS with its 3 CPUs.
+- **Cost**: the two systems may end with different worker counts, which the
+  work item reserves for the user.
+- **Enforced at**: no code; the falsifiers in the ledger
