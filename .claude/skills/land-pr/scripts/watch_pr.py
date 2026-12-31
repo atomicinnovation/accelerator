@@ -19,9 +19,9 @@ check. When the required set cannot be read, every check is treated as
 required.
 
 With --run, the watch reads the record of the item named by --subject at
-each poll and again just before it merges, and ends once that record no
-longer allows the merge. When the item needs the user's approval, only the
-approved commit is merged.
+each poll and again just before it merges or says that the pull request is
+ready, and ends once that record no longer allows the merge. When the item
+needs the user's approval, only the approved commit is merged.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
@@ -459,19 +459,23 @@ class Watch:
         return Judgement.MERGEABLE
 
     def merge_when_allowed(self, pr: dict) -> int | None:
-        if not self.args.merge:
-            self.reporter.say("ready to merge")
-            return READY
         if self.merge_requested:
             return None
         base = pr["baseRefName"]
-        if self.args.hold_while_busy and self.github.base_busy(base):
+        if (
+            self.args.merge
+            and self.args.hold_while_busy
+            and self.github.base_busy(base)
+        ):
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
         permission = self.permission()
         refusal = self.refusal_of(permission, pr["headRefOid"])
         if refusal is not None:
             return refusal
+        if not self.args.merge:
+            self.reporter.say("ready to merge")
+            return READY
         commit = permission.approved_commit or pr["headRefOid"]
         merged, message = self.github.merge(
             self.args.pr, self.args.method, commit

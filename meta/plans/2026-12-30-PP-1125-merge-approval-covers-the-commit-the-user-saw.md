@@ -2708,3 +2708,14 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `.claude/skills/land-pr/tests/test_watch_pr.py::test_no_other_head_is_merged_or_called_ready`
   - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_withheld_merge_is_named_before_another_head`
   - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_list_of_exit_statuses_of_the_watch_is_whole`
+
+### D7: The watch reads the record again before it says "ready to merge"
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read it again only before a merge of its own
+- **Why**: on that line the coordinator asks the user to merge, so it must be
+  as true as a merge.
+- **Cost**: one more read of a local file.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `refusal = self.refusal_of(permission, pr["headRefOid"])`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_watch_pr.py::test_the_approval_is_read_again_as_the_last_act_of_the_watch`

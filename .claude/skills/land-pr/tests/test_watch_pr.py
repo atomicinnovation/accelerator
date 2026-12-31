@@ -864,3 +864,23 @@ def test_an_item_that_needs_no_approval_is_merged_whatever_its_head(
 
     assert status == watch_pr.MERGED
     assert github.merges == [("17", "merge", OUTSIDE)]
+
+
+@MERGE_OR_NOT
+@OTHER_APPROVALS
+def test_the_approval_is_read_again_as_the_last_act_of_the_watch(
+    watch, watch_pr, approved_record, merging, approved, status, line
+):
+    class UserWhoDecidesAfterTheLastPoll(FakeGitHub):
+        def required_checks(self, base):
+            approved_record(approved)
+            return super().required_checks(base)
+
+    github = UserWhoDecidesAfterTheLastPoll([ready_at(APPROVED)])
+
+    ended, lines = watch(
+        github, *watch_of_an_approved_item(approved_record(), merging)
+    )
+
+    assert (ended, lines) == (getattr(watch_pr, status), [line])
+    assert github.merges == []
