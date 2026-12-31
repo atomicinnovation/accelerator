@@ -27,15 +27,18 @@ The step that ends at one also asks for the go-ahead.
   dispatches the next step before the user has answered. The outcome stays
   `done`.
 - **The coordinator** puts that question to the user. On the go-ahead it writes
-  the journal entry, and then lets the item continue with `run_state.py continue
-  <run dir> <key> --as coordinator`, which also ends the question. When the user
-  asks for changes, it writes them to the answers file, sets `next` back to the
-  step (to `repair` for a pull request), and goes on as with the answer to a
-  `needs-user` question.
+  the journal entry, records an approval of a pull request with the script that
+  `landing.md` names, and then lets the item continue with `run_state.py
+  continue <run dir> <key> --as coordinator`, which also ends the question. When
+  the user asks for changes, it writes them to the answers file, sets `next`
+  back to the step (to `repair` for a pull request), and goes on as with the
+  answer to a `needs-user` question.
 - **When a checkpoint is due and the subagent did not pause the item**, the
   coordinator sets it `paused` before any tick. When there is no question on
   file, it has one prepared (`briefs.md`, "Preparing a decision") and records
-  its path and one sentence in the item's `questions` and `needs_user`.
+  its path and one sentence in the item's `questions` and `needs_user`. A
+  landing stage that returns `done` with the item `ready` and no question is no
+  such case, even when its approval is missing: the tick asks for that.
 - **After `W14`** there is no checkpoint, not even at level 5: a go-ahead would
   open the finished item again.
 

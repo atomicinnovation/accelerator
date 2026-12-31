@@ -2,6 +2,8 @@
 
 Run: {run id}
 Asked: {UTC time from now.py}
+Commit: {only for the approval of a pull request: the full ID that `approval.py
+question` prints; otherwise leave this line out}
 Round: {n}
 Raised by: {the skill, or the event, that raised them}
 

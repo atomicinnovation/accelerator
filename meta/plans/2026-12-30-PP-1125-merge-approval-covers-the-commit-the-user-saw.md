@@ -2671,7 +2671,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D4: The landing rules give the form of an approval until a script writes it
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D21
 - **Alternatives**: leave the instruction to write `true` until the script
   exists
 - **Why**: `true` is no approval any more, so a coordinator that followed the old
@@ -2886,3 +2886,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more condition.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if not lapsed or lapsed["commit"] != pushed:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_lists_the_new_commits_once`
+
+### D21: The landing rules leave the form of an approval to its script
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D4
+- **Alternatives**: keep the form in the rules, for a coordinator that writes it
+  by hand
+- **Why**: the script checks the commit, takes the time and ends an earlier
+  lapse. A go-ahead that it does not record is void.
+- **Cost**: none.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/landing.md` — `Never write an approval any other way.`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_approval_is_recorded_by_its_script_before_its_item_continues`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_go_ahead_that_was_not_recorded_is_void`
