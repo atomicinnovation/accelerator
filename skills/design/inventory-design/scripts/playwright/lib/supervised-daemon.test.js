@@ -28,15 +28,20 @@ import {
 
 const DAEMON_ENTRY_POINT = resolve(import.meta.dirname, '../run.js');
 
-async function nodeLaunchesOfOneDaemon() {
+async function launchesOfOneDaemon() {
   const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-node-'));
   const recorder = nodeThatRecordsItsLaunches(dir);
   try {
-    await superviseDaemons(
+    const daemon = await superviseDaemons(
       supervisionAgainstTheFakeBrowser({ resolveNode: () => recorder.node }),
       daemons => daemons.startDaemon()
     );
-    return recorder.firstArguments();
+    return {
+      namedNode: recorder.node,
+      reportedNode: daemon.node,
+      firstArguments: recorder.firstArguments(),
+      nodeOptions: recorder.nodeOptions(),
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -320,13 +325,32 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
 
 describe('a supervised daemon runs on the Node its suite names', () => {
   test('a daemon starts once, on the named Node', { timeout: CASE_TIMEOUT_MS }, async () => {
-    assert.deepEqual(await nodeLaunchesOfOneDaemon(), [DAEMON_ENTRY_POINT]);
+    const { firstArguments } = await launchesOfOneDaemon();
+    assert.deepEqual(firstArguments, [DAEMON_ENTRY_POINT]);
+  });
+
+  test('a daemon says which Node it was started on', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const { namedNode, reportedNode } = await launchesOfOneDaemon();
+    assert.equal(reportedNode, namedNode);
+  });
+
+  test("the test runner's NODE_OPTIONS do not reach the named Node", { timeout: CASE_TIMEOUT_MS }, async () => {
+    const inherited = process.env.NODE_OPTIONS;
+    process.env.NODE_OPTIONS = '--no-warnings';
+    try {
+      const { nodeOptions } = await launchesOfOneDaemon();
+      assert.deepEqual(nodeOptions, ['']);
+    } finally {
+      if (inherited === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = inherited;
+    }
   });
 
   test("no option of the test runner's Node reaches the named Node", { timeout: CASE_TIMEOUT_MS }, async () => {
     process.execArgv.push('--no-warnings');
     try {
-      assert.deepEqual(await nodeLaunchesOfOneDaemon(), [DAEMON_ENTRY_POINT]);
+      const { firstArguments } = await launchesOfOneDaemon();
+      assert.deepEqual(firstArguments, [DAEMON_ENTRY_POINT]);
     } finally {
       process.execArgv.pop();
     }

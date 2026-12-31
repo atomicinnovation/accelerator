@@ -9,7 +9,7 @@
 // visible failure.
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const DRIVER_TREE_VAR = 'ACCELERATOR_TREE_DRIVER';
@@ -45,6 +45,11 @@ export function requirePinnedNodeVersion() {
       '`mise run test:integration:design-automation`.'
   );
   return `v${version}`;
+}
+
+export function declaredPlaywrightVersion() {
+  const manifest = resolve(import.meta.dirname, 'package.json');
+  return JSON.parse(readFileSync(manifest, 'utf8')).dependencies.playwright;
 }
 
 export function requireNode() {

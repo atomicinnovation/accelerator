@@ -133,6 +133,7 @@ class ForkedDaemon {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
     });
     this.pid = this.#child.pid;
+    this.node = this.#child.spawnfile;
     this.#child.stderr.on('data', chunk => {
       this.#stderr += chunk;
     });
@@ -417,7 +418,7 @@ class DaemonSupervision {
     const daemon = new ForkedDaemon({
       stateDir,
       node: resolveNode(),
-      env: { ...process.env, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
+      env: { ...process.env, NODE_OPTIONS: undefined, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
       handOffIdentity,
     });
     this.#daemons.add(daemon);
@@ -428,6 +429,7 @@ class DaemonSupervision {
       info,
       stateDir,
       pid: daemon.pid,
+      node: daemon.node,
       send: command => this.#send(daemon, command),
       stderr: daemon.stderr,
       kill: signalName => daemon.signal(signalName),

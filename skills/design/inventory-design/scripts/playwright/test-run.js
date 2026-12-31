@@ -57,6 +57,7 @@ daemonTest('ping: exits 0 with ok: true and chromium path, < 500ms', { timeout: 
   const res = await daemon.send({ protocol: 1, command: 'ping' });
   const elapsed = Date.now() - t0;
   assert.equal(res.ok, true);
+  assert.equal(daemon.node, requireNode());
   assert.ok(typeof res.node === 'string');
   assert.ok(typeof res.chromium === 'string');
   assert.ok(existsSync(res.chromium), `chromium binary should exist at ${res.chromium}`);
