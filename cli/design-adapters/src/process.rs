@@ -135,6 +135,16 @@ impl ProcessControl for HostControl {
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     }
+
+    fn has_ended(&self, pid: i32) -> bool {
+        let mut status = 0;
+        let reaped =
+            unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
+        let already_reaped = reaped == -1
+            && std::io::Error::last_os_error().raw_os_error()
+                == Some(libc::ECHILD);
+        reaped == pid || already_reaped
+    }
 }
 
 /// Everything the daemon spawn needs.
@@ -386,7 +396,12 @@ impl BootstrapDiagnostics for BootstrapLog {
 #[allow(clippy::expect_used)]
 mod tests {
     use std::ffi::OsString;
+    use std::process::Command;
+    use std::process::Stdio;
+    use std::time::Duration;
+    use std::time::Instant;
 
+    use design::executor::ports::ProcessControl as _;
     use design::executor::ports::ProcessProbe as _;
 
     use super::daemon_environment;
@@ -395,6 +410,7 @@ mod tests {
     use super::identity_pipe;
     use super::inherit_as;
     use super::is_alive;
+    use super::HostControl;
     use super::HostProbe;
     use design::executor::daemon_identity::ObservedDaemon;
     use design::executor::daemon_identity::ObservedStartTime;
@@ -412,6 +428,26 @@ mod tests {
         };
 
         hand_over(&identity, write_end).expect("handoff");
+    }
+
+    #[test]
+    fn a_child_has_ended_only_once_it_ends_and_from_then_on() {
+        let mut child = Command::new("/bin/cat")
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let pid = i32::try_from(child.id()).expect("pid");
+
+        assert!(!HostControl.has_ended(pid), "it still runs");
+
+        drop(child.stdin.take());
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !HostControl.has_ended(pid) {
+            assert!(Instant::now() < deadline, "the child never ended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(HostControl.has_ended(pid), "it has ended for good");
+        let _ = child.wait();
     }
 
     fn close_on_exec(fd: libc::c_int) -> bool {

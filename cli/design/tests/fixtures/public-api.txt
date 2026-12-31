@@ -300,6 +300,7 @@ pub trait design::executor::ports::PathResolution
 pub fn design::executor::ports::PathResolution::bootstrap_log(&self) -> core::result::Result<std::path::PathBuf, kernel::Error>
 pub fn design::executor::ports::PathResolution::plugin_root(&self) -> core::result::Result<std::path::PathBuf, kernel::Error>
 pub trait design::executor::ports::ProcessControl
+pub fn design::executor::ports::ProcessControl::has_ended(&self, pid: i32) -> bool
 pub fn design::executor::ports::ProcessControl::terminate(&self, pid: i32)
 pub trait design::executor::ports::ProcessProbe
 pub fn design::executor::ports::ProcessProbe::observe(&self, pid: i32) -> design::executor::daemon_identity::ObservedDaemon

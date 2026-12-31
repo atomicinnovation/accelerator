@@ -378,6 +378,10 @@ mod tests {
         fn terminate(&self, pid: i32) {
             self.signalled.borrow_mut().push(pid);
         }
+
+        fn has_ended(&self, _pid: i32) -> bool {
+            false
+        }
     }
 
     struct RecordingClient {

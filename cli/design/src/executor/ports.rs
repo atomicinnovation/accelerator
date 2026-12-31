@@ -131,6 +131,9 @@ pub trait BootstrapDiagnostics {
 /// Signalling, kept apart from creation: only the start-poll timeout signals.
 pub trait ProcessControl {
     fn terminate(&self, pid: i32);
+
+    /// Whether the launcher's own just-spawned child has ended.
+    fn has_ended(&self, pid: i32) -> bool;
 }
 
 /// Where the launcher's inputs and outputs live.

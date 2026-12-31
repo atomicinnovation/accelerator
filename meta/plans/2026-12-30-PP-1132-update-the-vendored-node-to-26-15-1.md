@@ -1144,3 +1144,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   `Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),`
 - **Pinned by**:
   `cli/design-adapters/src/process.rs::a_handoff_to_a_child_that_has_ended_is_no_failure`
+
+### D12: Ask the system for the child's exit, and count a reaped child as ended
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `kill(pid, 0)`, as the reuse check does: it still finds a child that has
+    ended, until someone reaps it
+  - carry the `Child` through the ports instead of its number
+- **Why**: only `waitpid` tells a parent that its own child has ended. The child
+  is gone after the first answer, or at once where the caller ignores `SIGCHLD`,
+  and "no such child" then means that it has ended.
+- **Cost**: the answer is right only for a child of this process, so the port's
+  text says so.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `let already_reaped = reaped == -1`
+- **Pinned by**:
+  `cli/design-adapters/src/process.rs::a_child_has_ended_only_once_it_ends_and_from_then_on`
