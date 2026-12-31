@@ -1000,6 +1000,8 @@ append-only; a changed decision is a new entry that supersedes the old.
     `execArgv: [],`
 - **Pinned by**:
   - `lib/supervised-daemon.test.js::a daemon starts once, on the named Node`
+  - `lib/supervised-daemon.test.js::the test runner's NODE_OPTIONS do not reach
+    the named Node`
   - `lib/supervised-daemon.test.js::no option of the test runner's Node reaches
     the named Node`
 
@@ -1080,3 +1082,49 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: nothing. The commits that prove it are removed before the
   pull request is ready, and its difference from `main` leaves the exclusion as
   it is.
+
+### D8: Tell the two Nodes apart by the file that was started
+
+- **Decided in**: review of pull request #400
+- **Status**: active
+- **Alternatives**:
+  - compare versions only, which proves nothing while both Nodes are 22.23.4
+  - let the shipped daemon report its Node's path in its answer to `ping`
+  - share one object with the driver's Node between both suites
+- **Why**: the supervision knows which file it started, so a test can compare
+  that with the driver's `node` whatever the versions are, and the product does
+  not change for a test.
+- **Cost**: each runtime suite checks it once, in its first `ping` test.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js` —
+    `assert.equal(daemon.node, requireNode());`
+  - `skills/design/inventory-design/scripts/playwright/test-run.js` —
+    `assert.equal(daemon.node, requireNode());`
+- **Pinned by**:
+  `lib/supervised-daemon.test.js::a daemon says which Node it was started on`
+
+### D9: Give the lane's vendored programs no job token
+
+- **Decided in**: review of pull request #400
+- **Status**: active; changes what phase 1 says about the token on `main`
+- **Alternatives**: leave the token to PP-1127, as the plan first did
+- **Why**: Node, `playwright-core` and Chromium need no token, and since this
+  pull request the driver's own Node runs where one is set.
+- **Cost**: none known. The other lanes and the job's rights stay with PP-1127.
+- **Enforced at**: `tasks/test/integration.py` —
+  `**dict.fromkeys(JOB_TOKEN_VARIABLES, ""),`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_automation_runtime_trees.py::test_no_node_process_in_the_lane_gets_the_job_s_token`
+
+### D10: Leave the launcher's restored trees as they are
+
+- **Decided in**: review of pull request #400
+- **Status**: active
+- **Alternatives**: check each file of the launcher's trees after CI restores
+  them, or no longer keep them in the cache
+- **Why**: this is so today, and nothing from there reaches a release. The
+  launcher checks their signed description. A pull request can save a cache only
+  in its own scope.
+- **Cost**: a changed file in a restored tree is not noticed by the lane. The
+  archives that the lane builds do not have this gap.
+- **Enforced at**: nothing; this is a choice not to act.
