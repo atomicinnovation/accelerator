@@ -795,6 +795,11 @@ request 1608). With the feed of commit `0ddbd80a`, from before that, the guard's
 matcher finds the same 25 for 22.23.4, and none for 26.15.1. So a clean daily
 run after the merge is no proof while the feed has its old contents.
 
+**In CI, on Linux x64**, the lane of pull request #408 got `digest-mismatch`,
+built both archives, both equal to their pins, and passed 39 of 39, none skipped
+(run 53011992321). The macOS job runs only on `main`, so the criterion stays
+open.
+
 On 2026-12-31 the newest 26.x was 26.15.1, of 17 December. The newest
 announcement was the one of that day, about CVE-2026-143945, which names 26.15.1
 as its correction.
@@ -843,8 +848,9 @@ No pull request runs these jobs. The person who merges reads, in this order:
 5. With that prerelease installed, and an empty cache folder in
    `ACCELERATOR_CACHE_DIR`: `accelerator cache ensure driver browser` exits 0,
    and the `node` in the printed driver folder reports `v26.15.1`.
-6. `accelerator design executor ping` gives `"node":"v26.15.1"`, and one
-   `navigate` to a local page works.
+6. In a repository where no daemon runs, such as a new one, `accelerator design
+   executor ping` gives `"node":"v26.15.1"`, and one `navigate` to a local page
+   works. A daemon from before the update would answer with the old Node.
 7. The next `main` run: the lane restores its cache, and prints "archives that
    an earlier run of this lane built".
 
@@ -1304,3 +1310,50 @@ append-only; a changed decision is a new entry that supersedes the old.
     `The design skills' browser needs macOS 13.5 or later`
   - `docs-site/src/content/docs/skills/design-convergence.md` —
     `They need **macOS 13.5 or later**`
+
+### D18: Give the client everything the user has set except `NODE_OPTIONS`
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - give the client an allowlist, as the daemon has
+  - leave the variable, as before
+- **Why**: Node refuses to start with an option that it does not accept there,
+  and the lists of 22 and 26 differ. The client reads the login values from its
+  environment, so an allowlist would have to grow with each of them.
+- **Cost**: nobody can tune the bundled Node's client through this variable.
+- **Enforced at**: `cli/design-adapters/src/process.rs` —
+  `command.env_remove("NODE_OPTIONS");`
+- **Pinned by**:
+  `cli/design-cli/tests/executor_runtime.rs::the_client_does_not_obey_options_meant_for_the_user_s_node`
+
+### D19: Let the skill repeat the executor's message for any other failure
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - give `daemon-ended-at-start` a reason and a notice of its own
+  - only say in the changelog that `executor ping` shows the message
+- **Why**: the message names the log, and the general notice does not. It needs
+  no new reason, and it helps with every other failure too.
+- **Cost**: it is an instruction to a model. A test holds the text, not what the
+  model does with it.
+- **Enforced at**: `skills/design/inventory-design/SKILL.md` —
+  `can name the log that holds the cause.`
+- **Pinned by**:
+  `tests/unit/tasks/test_design_structure.py::test_a_failed_ping_passes_on_what_the_executor_said`
+
+### D20: Let a daemon from before an update run until it is idle
+
+- **Decided in**: review of pull request #408
+- **Status**: active
+- **Alternatives**:
+  - record the driver in the daemon's state, end a daemon of another driver and
+    start anew
+  - give each driver a state folder of its own, as each browser has
+- **Why**: a crawl stops its daemon at its end, so few are left, and an idle one
+  ends after 10 minutes. The executor never signals a recorded daemon, because
+  its number may belong to another process by then.
+- **Cost**: a crawl right after an update can still run on the old Node. On a
+  Linux without `libatomic` its client then fails without the notice.
+- **Enforced at**: nothing; this is a choice not to act.
