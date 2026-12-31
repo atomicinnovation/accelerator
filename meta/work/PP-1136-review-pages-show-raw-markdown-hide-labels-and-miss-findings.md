@@ -7,18 +7,18 @@ title: "Review Pages Show Raw Markdown, Hide Labels and Miss Findings"
 date: "2026-12-30T22:46:08+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "medium"
 tags: ["explore-pr"]
-last_updated: "2026-12-30T23:02:36+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1136: Review Pages Show Raw Markdown, Hide Labels and Miss Findings
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 

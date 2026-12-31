@@ -7,19 +7,19 @@ title: "Run the macOS integration and E2E tests only on main"
 date: "2026-12-30T16:14:13+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1014"]
 tags: ["ci", "macos", "github-actions"]
-last_updated: "2026-12-30T16:59:17+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1133: Run the macOS integration and E2E tests only on main
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -90,15 +90,30 @@ stage of PP-1129 also puts them back, on the maintainer's runner.
 - [x] Given a pull request, when CI starts, then `test-unit` is the only one
       of the three test jobs with a macOS job, and the check list holds no
       macOS entry for `test-integration` or `test-e2e`.
-- [ ] Given a pull request on which every job that exists succeeds, when
+- [x] Given a pull request on which every job that exists succeeds, when
       `CI passed` runs, then `CI passed` succeeds. When any of those jobs
       fails, `CI passed` fails.
-- [ ] Given a push to `main`, when CI starts, then `test-unit`,
+      *Evidence (2026-12-31):* in pull-request run 52825131176, without the two
+      macOS jobs, every job that ran passed and `CI passed` (163535098653)
+      succeeded. In run 52852792303 only the Linux unit job (163614948706)
+      failed, and `CI passed` (163638231284) failed. That branch changes the
+      workflow, but not the `ci-passed` job.
+- [x] Given a push to `main`, when CI starts, then `test-unit`,
       `test-integration` and `test-e2e` each run on Linux and macOS. The
       first run on `main` after the merge confirms this.
-- [ ] Given a push to `main` on which one of those six jobs fails, then
+      *Evidence (2026-12-31):* the first run, 52808154059, started all six jobs.
+      Five passed, and the macOS integration job (163462750954) was cancelled
+      because it got no runner. In the next run, 52815306960, all six passed:
+      163487094468 and 163487094495 (unit), 163487094623 and 163487094344
+      (integration), 163487094467 and 163487094738 (E2E), Linux first.
+- [x] Given a push to `main` on which one of those six jobs fails, then
       `prerelease` does not run, because it still needs all three jobs. The
       workflow test is the evidence; no failure is caused on purpose.
+      *Evidence (2026-12-31):*
+      `test_the_prerelease_and_the_gate_wait_on_every_test_job` in
+      `tests/unit/tasks/test_workflows.py` passes for each of the three jobs.
+      In run 52808154059, where the macOS integration job did not succeed,
+      `prerelease` was skipped.
 - [x] A test in `tests/unit/tasks/test_workflows.py` holds the exact systems of
       each of the three jobs for a pull request and for a push to `main`, as in
       the table, and holds that `prerelease` needs all three.
