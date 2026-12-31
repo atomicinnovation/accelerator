@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.tasks.numbered_folders import link_beside
+
 
 @pytest.fixture
 def runner_temp() -> Path:
@@ -26,3 +28,7 @@ def test_the_runner_s_folder_is_private_to_the_pytest_process(
     runner_temp, tmp_path_factory
 ):
     assert runner_temp.is_relative_to(tmp_path_factory.getbasetemp())
+
+
+def test_the_link_removed_after_a_test_is_the_one_pytest_made(tmp_path):
+    assert link_beside(tmp_path).resolve() == tmp_path.resolve()

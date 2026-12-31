@@ -2,7 +2,7 @@ import ast
 import os
 import tempfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -12,6 +12,7 @@ from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
 from tests.unit.tasks.module_syntax import forget_per_source_memos
+from tests.unit.tasks.numbered_folders import link_beside
 from tests.unit.tasks.stub_gh import StubGh
 
 
@@ -35,6 +36,13 @@ def shared_fixture_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     )
     monkeypatch.delenv("ACCELERATOR_SHARED_FIXTURES_HOLD", raising=False)
     monkeypatch.delenv("ACCELERATOR_SHARED_FIXTURES_FAIL", raising=False)
+
+
+@pytest.fixture
+def tmp_path(tmp_path: Path) -> Iterator[Path]:
+    """Remove the link pytest never does, so later tests need not scan it."""
+    yield tmp_path
+    link_beside(tmp_path).unlink(missing_ok=True)
 
 
 @pytest.fixture(scope="session")
