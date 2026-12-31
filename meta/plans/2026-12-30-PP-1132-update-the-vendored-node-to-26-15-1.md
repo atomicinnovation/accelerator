@@ -634,15 +634,21 @@ reasons last for the terminal session.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter "package(design) |
+- [x] `mise run test:unit:cli --filter "package(design) |
       package(design-adapters) | package(accelerator-design)"`
-- [ ] `mise run public-api:check`. `mise run public-api:update` writes the new
+- [x] `mise run public-api:check`. `mise run public-api:update` writes the new
       method and variant into the fixture; read its diff
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
+
+Results of 2026-12-31, on macOS arm64: 361 tests of the three packages passed.
+In one of the runs, on a machine with a load of 106, the older test
+`the_child_s_streams_are_redirected_to_the_bootstrap_log` read the log between
+its child's two lines and failed. The bare `mise run` exits 0, with 9308 tests
+of the CLI and 39 of the runtime lane, none of those 39 skipped.
 
 #### Manual Verification
 
-- [ ] In a plain `ubuntu:24.04` container, 60 runs of `accelerator-design
+- [x] In a plain `ubuntu:24.04` container, 60 runs of `accelerator-design
       executor ping` with a Node 26.15.1 driver all exit 3 with
       `runtime-libraries-missing`, and the log names `libatomic.so.1`. With Node
       22.23.4 it exits 0
@@ -655,6 +661,18 @@ each run, delete the repository's `.accelerator` folder in the container.
 Otherwise the first result is recorded, and the other 59 runs repeat it. An
 empty executable file named `chrome-headless-shell` is enough as the browser,
 because `ping` does not start it. The container needs no network.
+
+**Result of 2026-12-31**, in `ubuntu:24.04` on arm64, without a network and with
+no `libatomic`:
+
+| Driver | Runs | Answer | Log |
+|--------|------|--------|-----|
+| Node 26.15.1 | 60 of 60, in 1 second in all | Exit 3, `{"error":"downgrade","reason":"runtime-libraries-missing"}` | `/t/driver26/node: error while loading shared libraries: libatomic.so.1: cannot open shared object file: No such file or directory` |
+| Node 22.23.4 | 1 | Exit 0, `"node":"v22.23.4"` | |
+
+Both drivers were assembled from the verified publishers' files. The one with
+Node 26.15.1 has the digest of the table in "Key Discoveries", and the one with
+Node 22.23.4 equals its pin.
 
 ## Phase 3: Ship Node 26.15.1 (pull request 2)
 
@@ -701,8 +719,8 @@ The `sha256` lines are the only change to the example manifest.
 
 #### 2. The notice and the documentation (commit 4)
 
-The notice's expected text first, then the notice: "is missing" becomes "is
-missing, for example libatomic".
+The notice needs no change here: it names libatomic since phase 2 (see D15 in
+the [Decision Log](#decision-log)).
 
 **File**: `docs-site/src/content/docs/design.md`, "Runtime and cache":
 
