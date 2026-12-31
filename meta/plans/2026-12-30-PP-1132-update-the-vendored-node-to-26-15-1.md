@@ -1233,3 +1233,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   `is missing, for example libatomic)`
 - **Pinned by**:
   `cli/design/tests/downgrade_goldens.rs::every_reason_reproduces_its_golden_byte_for_byte`
+
+### D16: Take Node 26.15.1, the newest 26 on the day of the change
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: Node 24.24.0, which does not need `libatomic`, or 22.24.0,
+  which keeps both of the old limits
+- **Why**: it has the longest support, and no announcement up to 17 December
+  2026 names a flaw in it. The user accepted macOS 13.5 and `libatomic`.
+- **Cost**: a user on macOS 13.0 to 13.4, or on Linux without `libatomic`, loses
+  the browser crawl.
+- **Enforced at**: `pins.toml` — `version = "26.15.1"`
+- **Pinned by**:
+  `tests/unit/tasks/test_tree_artifact_pins.py::test_manifest_fixture_digests_are_the_pinned_ones`

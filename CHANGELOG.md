@@ -372,6 +372,15 @@
   a link (`crates.io`, `server.pid`) or as an ordered-list marker (a wrapped
   line holding only `0160.`), and Linear stores the text without it. Pass
   `--verbatim` to send the description exactly as given.
+- **The design skills' browser needs macOS 13.5 or later, or `libatomic` on
+  Linux.** The bundled Node is now 26.15.1, which is built for macOS 13.5 and
+  does not start on a Linux without the `libatomic` library, such as many small
+  container images. On Debian and Ubuntu, `apt-get install libatomic1` installs
+  it; then restart Claude Code in a new terminal. Without it, a `hybrid` crawl
+  reads only the source code, with a notice that names the library, and a
+  `runtime` crawl stops. If the runtime cannot start on an older macOS, the
+  crawl reports that the daemon ended as it started and names the log that
+  holds the cause. glibc 2.28 remains the minimum on Linux.
 
 ### Added
 
@@ -1414,6 +1423,9 @@
 
 ### Security
 
+- **The Node bundled for design crawls moves from 22.23.4 to 26.15.1**, which
+  clears the 25 published advisories that apply to the Node of earlier
+  prereleases.
 - **A retirement record or pending-push marker is checked before it is
   trusted.** A retirement record whose `old`, `new` or `new_external_id`
   holds a character outside the ID alphabet, such as a quote or newline
