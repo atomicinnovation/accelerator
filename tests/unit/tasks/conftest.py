@@ -1,6 +1,8 @@
 import ast
 import os
+import tempfile
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -35,9 +37,21 @@ def shared_fixture_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("ACCELERATOR_SHARED_FIXTURES_FAIL", raising=False)
 
 
+@pytest.fixture(scope="session")
+def new_folder(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Callable[[str], Path]:
+    """Make a folder without a scan of the folders made before it.
+
+    `tmp_path_factory.mktemp` lists all of them to number the next one.
+    """
+    parent = tmp_path_factory.mktemp("unnumbered")
+    return lambda name: Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent))
+
+
 @pytest.fixture(autouse=True)
 def outside_a_ci_cache_job(
-    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    new_folder: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Keep every unit test off the real Actions cache and its job token."""
     for variable in (
@@ -47,7 +61,7 @@ def outside_a_ci_cache_job(
         "GH_TOKEN",
     ):
         monkeypatch.delenv(variable, raising=False)
-    runner_temp = tmp_path_factory.mktemp("runner-temp")
+    runner_temp = new_folder("runner-temp")
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(runner_temp / "summary"))
     cargo_metadata.resolved_dependencies.cache_clear()
