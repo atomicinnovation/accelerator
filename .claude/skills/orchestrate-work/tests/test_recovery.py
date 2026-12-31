@@ -3,6 +3,8 @@ import json
 import pytest
 
 AT = "2026-03-04T05:06:07+00:00"
+COMMIT = "a" * 40
+APPROVAL = {"commit": COMMIT, "seen": COMMIT, "at": AT}
 WAIT_FOR_A = {"w1": {"item": "a"}}
 
 
@@ -40,7 +42,7 @@ def recover(run_dir, run_state, capsys):
 def test_an_interrupted_landing_stage_gets_an_agent_and_no_watch(
     recover, run_state, stage
 ):
-    items = {"a": item("running", stage, pr=12, level=3, approved=True)}
+    items = {"a": item("running", stage, pr=12, level=3, approved=APPROVAL)}
 
     recovered, lines = recover(items)
 
@@ -50,8 +52,12 @@ def test_an_interrupted_landing_stage_gets_an_agent_and_no_watch(
 
 @pytest.mark.parametrize(
     ("approval", "line"),
-    [({"approved": True}, "watch a"), ({}, "approval a")],
-    ids=["approved", "unapproved"],
+    [
+        ({"approved": APPROVAL}, "watch a"),
+        ({"approved": True}, "approval a"),
+        ({}, "approval a"),
+    ],
+    ids=["approved", "approved-without-a-commit", "unapproved"],
 )
 def test_an_interrupted_watch_goes_back_through_the_approval(
     recover, run_state, approval, line

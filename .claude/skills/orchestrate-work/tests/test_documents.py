@@ -436,9 +436,11 @@ def test_an_approval_question_is_recorded_and_the_item_paused_in_one_write():
 def test_an_approval_is_recorded_before_its_item_continues():
     go_ahead = passage(LANDING, "2. **On the go-ahead**", r"\n3\. ")
 
-    assert go_ahead.index("set `items/<key>/approved`") < go_ahead.index(
+    assert go_ahead.index("record the approval") < go_ahead.index(
         "let the item continue"
     )
+    assert "the commit that the user saw" in go_ahead
+    assert "`true`" not in go_ahead
     assert "no checkpoint is due after a landing stage" in go_ahead
 
 

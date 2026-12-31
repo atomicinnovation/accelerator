@@ -2650,3 +2650,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more line.
 - **Enforced at**: `.claude/skills/orchestrate-work/reference/involvement-levels.md` — `and which checkpoints it makes`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_passage_that_leaves_landing_to_its_rules_names_their_section`
+
+### D3: An approval is a commit with a time, and every other value is none
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep `true`, with the commit in a second field
+  - refuse a record whose approval has another form
+- **Why**: one value cannot be half written, and a record of an older run must
+  lead to a question, not to a failure.
+- **Cost**: a run that is under way asks once more for each approval it holds.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `def approval_of(item: dict[str, object]) -> dict[str, object] | None:`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_only_a_recorded_approval_lets_a_pull_request_be_watched`
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_no_watch_starts_while_the_merge_must_wait`
+
+### D4: The landing rules give the form of an approval until a script writes it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave the instruction to write `true` until the script
+  exists
+- **Why**: `true` is no approval any more, so a coordinator that followed the old
+  text would ask the user again without end.
+- **Cost**: the next phase replaces the sentence.
+- **Enforced at**: `.claude/skills/orchestrate-work/reference/landing.md` — `let the item continue: the full ID of the commit that the user saw, as`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_approval_is_recorded_before_its_item_continues`

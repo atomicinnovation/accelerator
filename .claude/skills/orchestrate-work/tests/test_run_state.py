@@ -4,6 +4,8 @@ import pytest
 
 AT = "2026-03-04T05:06:07+00:00"
 LATER = "2026-03-05T00:00:00+00:00"
+COMMIT = "a" * 40
+APPROVAL = {"commit": COMMIT, "seen": COMMIT, "at": AT}
 
 
 @pytest.fixture
@@ -425,7 +427,35 @@ def test_an_unapproved_pull_request_is_put_to_the_user_before_its_watch(
     assert tick(run_state, items, settings) == ["approval a"]
 
 
-@pytest.mark.parametrize("approved", [False, None, "true"])
+@pytest.mark.parametrize(
+    "approved",
+    [
+        False,
+        None,
+        True,
+        "true",
+        "",
+        COMMIT,
+        {"commit": COMMIT, "seen": COMMIT},
+        APPROVAL | {"at": "yesterday"},
+        APPROVAL | {"at": 5},
+        APPROVAL | {"commit": COMMIT[:7]},
+        {"commit": COMMIT, "at": AT},
+    ],
+    ids=[
+        "false",
+        "null",
+        "true",
+        "text",
+        "empty",
+        "bare-commit",
+        "no-time",
+        "text-for-a-time",
+        "number-for-a-time",
+        "short-commit",
+        "commit-not-seen",
+    ],
+)
 def test_only_a_recorded_approval_lets_a_pull_request_be_watched(
     run_state, approved
 ):
@@ -436,7 +466,7 @@ def test_only_a_recorded_approval_lets_a_pull_request_be_watched(
 
 @pytest.mark.parametrize(
     "fields",
-    [{"level": 3, "approved": True}, {"level": 2}, {"level": 1}],
+    [{"level": 3, "approved": APPROVAL}, {"level": 2}, {"level": 1}],
     ids=["approved", "level-2", "level-1"],
 )
 def test_a_pull_request_that_needs_no_further_approval_is_watched(
@@ -540,7 +570,9 @@ def test_an_item_that_something_moves_is_not_called_stuck(run_state, known):
 
 def test_an_open_decision_keeps_its_pull_request_from_the_watch(run_state):
     items = {
-        "a": item(step="L7", pr=12, approved=True, open_decision="Defer it?")
+        "a": item(
+            step="L7", pr=12, approved=APPROVAL, open_decision="Defer it?"
+        )
     }
 
     assert tick(run_state, items) == []
@@ -583,7 +615,7 @@ def test_an_approval_leaves_its_place_in_the_budget_to_the_next_item(
 
 def test_an_approved_pull_request_is_watched_in_a_run_with_reviews(run_state):
     settings = {"involvement": {"run": 1}, "pr_review": True}
-    items = {"a": item(step="L7", pr=12, approved=True)}
+    items = {"a": item(step="L7", pr=12, approved=APPROVAL)}
 
     assert tick(run_state, items, settings) == ["watch a"]
 

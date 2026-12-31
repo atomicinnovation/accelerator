@@ -41,6 +41,20 @@ STEPS = (
     "W14",
 )
 HOLDS = (None, "deferral", "take-back", "unstacking")
+COMMIT = "a" * 40
+WITHOUT_FINGERPRINT = {"commit": COMMIT, "seen": COMMIT, "at": AT}
+WITH_FINGERPRINT = WITHOUT_FINGERPRINT | {"diff": "f" * 64}
+VALID_APPROVALS = (WITHOUT_FINGERPRINT, WITH_FINGERPRINT)
+LAPSED = WITH_FINGERPRINT | {"head": "b" * 40, "reason": "another head"}
+APPROVALS = (
+    {},
+    {"lapsed_approval": LAPSED},
+    {"approved": False},
+    {"approved": True},
+    {"approved": WITHOUT_FINGERPRINT | {"commit": COMMIT[:7]}},
+    {"approved": WITHOUT_FINGERPRINT},
+    {"approved": WITH_FINGERPRINT},
+)
 DEMANDS_FOR_APPROVAL = (
     ({"involvement": {"run": 2}}, {}),
     ({"involvement": {"run": 3}}, {}),
@@ -84,10 +98,10 @@ def approvals_of(record):
     if record["next"] != "L7":
         yield DEMANDS_FOR_APPROVAL[0]
         return
-    for (settings, fields), approved in product(
-        DEMANDS_FOR_APPROVAL, (None, False, True)
+    for (settings, fields), approval in product(
+        DEMANDS_FOR_APPROVAL, APPROVALS
     ):
-        yield settings, fields | present(approved=approved, pr=2)
+        yield settings, fields | approval | {"pr": 2}
 
 
 def neighbourhoods():
@@ -174,7 +188,7 @@ def approval_is_due(state):
     record = state["items"]["a"]
     settings = state["settings"]
     level = record.get("level", settings["involvement"]["run"])
-    return not record.get("approved") and (
+    return record.get("approved") not in VALID_APPROVALS and (
         level >= 3 or settings.get("pr_review", False)
     )
 

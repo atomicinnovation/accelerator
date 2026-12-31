@@ -12,9 +12,11 @@ user chose PR review.
    pull request and the review deck. Set `needs_user`, `questions` and the
    status `paused` in one `set`, and ask. Go on as "Checkpoints"
    (`involvement-levels.md`) says.
-2. **On the go-ahead**, set `items/<key>/approved` to `true` before you let the
-   item continue. While that is set, no checkpoint is due after a landing stage.
-   `/land-pr` unsets it before it changes anything the user has seen.
+2. **On the go-ahead**, record the approval in `items/<key>/approved` before you
+   let the item continue: the full ID of the commit that the user saw, as
+   `commit` and as `seen`, and the time of the answer, as `at`. Any other value
+   is no approval. While an approval stands, no checkpoint is due after a landing
+   stage. `/land-pr` unsets it before it changes anything the user has seen.
 3. **When the user withdraws an approval**, or asks you not to merge one pull
    request yet, in one `set`, set the item's `open_decision`, and its `approved`
    to `false`: an interruption between two writes would keep the approval.
