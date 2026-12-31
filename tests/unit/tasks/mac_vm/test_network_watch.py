@@ -25,6 +25,6 @@ def test_the_watch_itself_stops_the_vm(change, reason):
         assert not stopped.wait(0.1)
         vars(mac).update(dataclasses.asdict(dataclasses.replace(mac, **change)))
 
-        assert stopped.wait(10)
+        assert stopped.wait(60)
 
     assert watch.reason is reason

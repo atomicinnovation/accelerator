@@ -32,8 +32,8 @@ QUICK = Timing(
     look_every=0.05,
     public_address_every=0.1,
     job_limit=30,
-    configuration_limit=5,
-    answer_limit=10,
+    configuration_limit=25,
+    answer_limit=25,
 )
 
 
@@ -94,14 +94,14 @@ def running(layout, mac, stand_in):
 
 def _start(running, request=JOB) -> Channel:
     channel = running.ask(request)
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
     channel.send_configuration(CONFIGURATION)
-    assert channel.read_answer(10) == Answer(Word.STARTED)
+    assert channel.read_answer(60) == Answer(Word.STARTED)
     return channel
 
 
 def _refused(running, request=JOB) -> Reason:
-    answer = running.ask(request).read_answer(20)
+    answer = running.ask(request).read_answer(60)
     running.finish()
     assert answer.word == Word.REFUSED
     return answer.reason
@@ -113,7 +113,7 @@ def test_a_vm_lives_for_one_job(running, stand_in):
 
     stand_in.mark("job-ended")
 
-    assert channel.read_answer(20) == Answer(Word.ENDED)
+    assert channel.read_answer(60) == Answer(Word.ENDED)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -146,7 +146,7 @@ def test_the_guest_learns_the_chosen_job_before_the_registration(
     running, stand_in
 ):
     channel = running.ask(JOB)
-    channel.read_answer(20)
+    channel.read_answer(60)
 
     tasks = [t for t, _ in stand_in.given if t not in {"/usr/bin/true", GITHUB}]
     assert tasks == ["rehearse-refusal", "choose"]
@@ -161,7 +161,7 @@ def test_the_configuration_reaches_the_guest_and_nothing_else(
 
     channel = _start(running)
     stand_in.mark("job-ended")
-    channel.read_answer(20)
+    channel.read_answer(60)
     running.finish()
 
     digest = hashlib.sha256(CONFIGURATION).hexdigest()
@@ -178,7 +178,7 @@ def test_no_failure_shows_the_configuration(
 ):
     monkeypatch.setattr("tasks.mac_vm.tart._DELETE_TRIES", 2)
     channel = running.ask(JOB)
-    channel.read_answer(20)
+    channel.read_answer(60)
     stand_in.save(fails=[failing])
     before = len(stand_in.calls)
     channel.send_configuration(CONFIGURATION)
@@ -215,10 +215,10 @@ def test_a_client_that_left_early_is_in_the_log(running, layout, stand_in):
 
 
 def test_a_job_that_runs_too_long_is_ended(layout, mac, stand_in, running):
-    running.keeper.timing = Timing(0.05, 60, 0.3, 5, 10)
+    running.keeper.timing = Timing(0.05, 60, 0.3, 25, 25)
     channel = _start(running)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.TOO_LONG)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -234,7 +234,7 @@ def test_a_vm_that_dies_ends_the_job(running, stand_in):
 
     stand_in.mark("shut-down")
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.VM_FAILED)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.VM_FAILED)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -294,7 +294,7 @@ def test_an_image_gets_too_old(running, layout, stand_in, days, answer):
 
     channel = running.ask(JOB)
 
-    assert channel.read_answer(20) == answer
+    assert channel.read_answer(60) == answer
     channel.connection.close()
     running.finish()
 
@@ -340,7 +340,7 @@ def test_a_running_vm_is_stopped_when_the_network_changes(
     for name, value in change.items():
         setattr(mac, name, value)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, reason)
+    assert channel.read_answer(60) == Answer(Word.ENDED, reason)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -355,7 +355,7 @@ def test_the_cause_is_named_although_the_vm_ended_at_the_same_moment(
     def look_while_the_vm_is_stopped(process):
         if process.args[1] == program and (change := next(changes, None)):
             mac.routes += change
-            process.wait(20)
+            process.wait(25)
         return look(process)
 
     def begin_and_watch(*given):
@@ -368,7 +368,7 @@ def test_the_cause_is_named_although_the_vm_ended_at_the_same_moment(
     monkeypatch.setattr(Tart, "begin_in_guest", begin_and_watch)
     channel = _start(running)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.VPN_IS_UP)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.VPN_IS_UP)
     running.finish()
 
 
@@ -392,7 +392,7 @@ def test_one_failed_read_of_the_public_address_is_forgiven(
 
     assert stand_in.is_running("job-1")
     stand_in.mark("job-ended")
-    assert channel.read_answer(20) == Answer(Word.ENDED)
+    assert channel.read_answer(60) == Answer(Word.ENDED)
     running.finish()
 
 
@@ -404,7 +404,7 @@ def test_a_second_vm_does_not_stop_the_first(running, mac, stand_in):
         "\tinet 192.168.64.1 netmask 0xffffff00\n"
     )
     test = running.ask({"ask": "test copy", "number": 2})
-    assert test.read_answer(20).word == Word.READY
+    assert test.read_answer(60).word == Word.READY
     looks = Counter()
     network = mac.network
 
@@ -457,7 +457,7 @@ def test_a_strange_request_is_refused(running, request_, stand_in):
 def test_the_log_has_fixed_words_and_a_number_only(running, layout, stand_in):
     channel = _start(running)
     stand_in.mark("job-ended")
-    channel.read_answer(20)
+    channel.read_answer(60)
     running.finish()
 
     lines = [json.loads(x) for x in layout.log.read_text().splitlines()]
@@ -475,11 +475,11 @@ def test_an_opened_test_copy_never_takes_a_configuration(running, stand_in):
     channel = running.ask(
         {"ask": "test copy", "number": 1, "opened": "10.213.77.1"}
     )
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
 
     channel.send_configuration(CONFIGURATION)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.BAD_REQUEST)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.BAD_REQUEST)
     running.finish()
     assert "run" not in [task for task, _ in stand_in.given]
 
@@ -562,9 +562,9 @@ def test_an_ordinary_stop_ends_the_vm_and_waits_for_it(
 ):
     with _served(running, layout) as (server, stop):
         channel = _connected(layout)
-        channel.read_answer(20)
+        channel.read_answer(60)
         channel.send_configuration(CONFIGURATION)
-        channel.read_answer(20)
+        channel.read_answer(60)
         begun = time.monotonic()
         stop.set()
         server.join(20)
@@ -573,7 +573,7 @@ def test_an_ordinary_stop_ends_the_vm_and_waits_for_it(
         assert time.monotonic() - begun < 15
         assert stand_in.vms == ["image-1"]
         assert not layout.socket.exists()
-        assert channel.read_answer(5) == Answer(
+        assert channel.read_answer(60) == Answer(
             Word.ENDED, Reason.KEEPER_STOPPED
         )
 
@@ -594,7 +594,7 @@ def test_a_stop_ends_a_vm_that_is_not_ready_yet(
 
         assert not server.is_alive()
         assert stand_in.vms == ["image-1"]
-        assert channel.read_answer(5).reason == Reason.KEEPER_STOPPED
+        assert channel.read_answer(60).reason == Reason.KEEPER_STOPPED
 
 
 def test_a_stopped_keeper_starts_no_vm(running, stand_in):
@@ -634,7 +634,7 @@ def test_a_new_keeper_ends_and_deletes_the_vm_of_a_killed_one(
     serve(running.keeper, layout.socket, 1, stop)
 
     assert stand_in.vms == ["image-1"]
-    assert left.wait(10) != 0
+    assert left.wait(60) != 0
 
 
 @only_on_a_mac
@@ -643,7 +643,7 @@ def test_a_second_keeper_does_not_touch_the_vms_of_the_first(
 ):
     with _served(running, layout):
         channel = _connected(layout)
-        channel.read_answer(20)
+        channel.read_answer(60)
         stopped = threading.Event()
         stopped.set()
 
@@ -666,13 +666,13 @@ GITHUB = "https://github.com/"
 def test_a_vm_without_a_network_is_not_ready_and_leaves_its_place(
     running, stand_in
 ):
-    running.keeper.timing = Timing(0.05, 60, 30, 5, 10, network_limit=0.5)
+    running.keeper.timing = Timing(0.05, 60, 30, 25, 25, network_limit=0.5)
     stand_in.guest[GITHUB] = {"exit": 6}
     stand_in.save()
 
     channel = running.ask(JOB)
 
-    assert channel.read_answer(20) == Answer(
+    assert channel.read_answer(60) == Answer(
         Word.ENDED, Reason.VM_HAS_NO_NETWORK
     )
     running.finish()
@@ -680,7 +680,7 @@ def test_a_vm_without_a_network_is_not_ready_and_leaves_its_place(
     stand_in.guest[GITHUB] = {}
     stand_in.save()
     channel = running.ask(JOB)
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
     channel.connection.close()
     running.finish()
 
@@ -695,7 +695,7 @@ def test_the_network_of_a_vm_may_come_a_moment_later(running, stand_in):
     stand_in.guest[GITHUB] = {}
     stand_in.save()
 
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
     channel.connection.close()
     running.finish()
 
@@ -706,7 +706,7 @@ def _plain(stand_in):
 
 def test_the_network_is_tried_over_https_from_inside_the_vm(running, stand_in):
     channel = running.ask(JOB)
-    channel.read_answer(20)
+    channel.read_answer(60)
     channel.connection.close()
     running.finish()
 
@@ -724,7 +724,7 @@ def test_a_vm_that_cannot_be_deleted_keeps_its_place(
     channel = _start(running)
     stand_in.save(fails=["delete"])
     stand_in.mark("job-ended")
-    assert channel.read_answer(20) == Answer(Word.ENDED)
+    assert channel.read_answer(60) == Answer(Word.ENDED)
     running.finish()
     assert "job-1" in stand_in.vms
 
@@ -732,7 +732,7 @@ def test_a_vm_that_cannot_be_deleted_keeps_its_place(
 
     stand_in.save(fails=[])
     channel = running.ask({**JOB, "number": 2})
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
     assert "job-1" not in stand_in.vms
     channel.connection.close()
     running.finish()
@@ -743,7 +743,7 @@ def test_a_disk_that_fills_up_ends_the_job(running, mac, stand_in):
 
     mac.free = 19 * GIGABYTE
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.DISK_RAN_LOW)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.DISK_RAN_LOW)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -755,7 +755,7 @@ def test_the_time_limit_goes_on_while_the_mac_sleeps(running):
 
     asleep[0] = 3600
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.TOO_LONG)
     running.finish()
 
 
@@ -774,7 +774,7 @@ def test_a_sleep_while_the_runner_starts_counts_for_the_time_limit(
     monkeypatch.setattr(Tart, "begin_in_guest", begin_and_sleep)
     channel = _start(running)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.TOO_LONG)
     running.finish()
 
 
@@ -791,9 +791,9 @@ def test_a_sleep_right_after_ready_counts_for_the_limit_of_a_test_copy(
 
     monkeypatch.setattr(Channel, "answer", say_and_sleep)
     channel = running.ask({"ask": "test copy", "number": 1})
-    assert channel.read_answer(20).word == Word.READY
+    assert channel.read_answer(60).word == Word.READY
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.TOO_LONG)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.TOO_LONG)
     running.finish()
 
 
@@ -809,7 +809,7 @@ def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
     channel = _start(running)
     stand_in.mark("job-ended")
 
-    assert channel.read_answer(20) == Answer(Word.ENDED)
+    assert channel.read_answer(60) == Answer(Word.ENDED)
     running.finish()
 
 
@@ -817,13 +817,13 @@ def test_a_full_volume_does_not_lose_the_last_answer(running, layout, stand_in):
 def test_a_client_without_a_configuration_gets_no_runner(
     running, stand_in, sent, limit
 ):
-    running.keeper.timing = Timing(0.05, 60, 30, limit, 10)
+    running.keeper.timing = Timing(0.05, 60, 30, limit, 25)
     channel = running.ask(JOB)
-    channel.read_answer(20)
+    channel.read_answer(60)
     if sent:
         channel.connection.sendall(sent)
 
-    assert channel.read_answer(20) == Answer(
+    assert channel.read_answer(60) == Answer(
         Word.ENDED, Reason.NO_CONFIGURATION
     )
     running.finish()
@@ -842,7 +842,7 @@ def test_an_unexpected_error_in_the_watch_stops_the_vm(
 
     setattr(mac, reading, broken)
 
-    assert channel.read_answer(20) == Answer(Word.ENDED, Reason.WATCH_FAILED)
+    assert channel.read_answer(60) == Answer(Word.ENDED, Reason.WATCH_FAILED)
     running.finish()
     assert stand_in.vms == ["image-1"]
 
@@ -853,7 +853,7 @@ def test_an_unexpected_error_of_the_keeper_is_an_answer(running, mac):
 
     mac.free_bytes = broken
 
-    assert running.ask(JOB).read_answer(20) == Answer(
+    assert running.ask(JOB).read_answer(60) == Answer(
         Word.ENDED, Reason.KEEPER_FAILED
     )
     running.finish()

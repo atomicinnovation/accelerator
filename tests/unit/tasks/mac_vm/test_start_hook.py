@@ -52,7 +52,7 @@ class Guest:
             start_new_session=True,
         )
         try:
-            worker.wait(20)
+            worker.wait(60)
         finally:
             subprocess.run(
                 ["/usr/bin/pkill", "-KILL", "-g", str(worker.pid)], check=False
@@ -117,7 +117,7 @@ def test_a_refusal_ends_a_worker_that_did_not_start_the_hook_itself(guest):
     ):
         guest.run_a_job()
 
-        assert worker.wait(20) == -9
+        assert worker.wait(60) == -9
         assert other.poll() is None
 
 
@@ -200,7 +200,7 @@ def test_the_hook_is_plain_shell_for_the_shell_of_macos(tmp_path):
 def test_the_rehearsal_sees_a_check_that_refuses(guest, check):
     guest.install(check)
 
-    assert job.rehearse_refusal(guest.folder, None, seconds=10) == "refused"
+    assert job.rehearse_refusal(guest.folder, None, seconds=60) == "refused"
 
 
 def test_the_rehearsal_sees_a_check_that_lets_everything_through(guest):

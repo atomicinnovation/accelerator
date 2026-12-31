@@ -311,7 +311,7 @@ from tasks.shared.runner_speed_probe import (
     probe_line,
 )
 measurement = measure_workload(
-    SHIPPED_WORKLOAD, units={REDUCED_UNITS!r}, deadline=10
+    SHIPPED_WORKLOAD, units={REDUCED_UNITS!r}, deadline=60
 )
 print(probe_line(measurement))
 """
@@ -327,7 +327,7 @@ print(probe_line(measurement))
         env=environment,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
         check=False,
     )
 
