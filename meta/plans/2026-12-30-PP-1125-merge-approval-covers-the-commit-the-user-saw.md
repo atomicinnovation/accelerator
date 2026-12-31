@@ -3010,3 +3010,50 @@ append-only; a changed decision is a new entry that supersedes the old.
   rebase.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `return {"without_diff": str(cause)}`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_is_recorded_during_an_outage`
+
+### D30: A script moves an approval, and only from the commit that it covers
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let the landing stage judge whether its push changed anything
+  - take the start of the run's own change from GitHub
+- **Why**: a commit from outside that the run took in can be one that the
+  comparison does not see, such as a commit and its revert. The branch's tip
+  before the run moved it shows this.
+- **Cost**: the run notes that tip before each rebase or sync commit. A wrong
+  note can hide a commit only when its change is not in the diff either.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `if start != approval["commit"]:`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_run_that_started_from_another_commit_ends_the_approval`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_different_diff_ends_the_approval_and_names_its_file`
+
+### D31: What GitHub does not say ends no approval, and what cannot be compared does
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - end the approval on every failure
+  - keep it when a comparison is impossible
+- **Why**: an outage or a head that GitHub shows late says nothing about the
+  diff, and the command can run again. A diff that GitHub cannot give will not
+  get better, and a doubt means that the user is asked.
+- **Cost**: a pull request with a binary file never keeps its approval over a
+  rebase.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `end(commit, f"{NO_COMPARISON} ({cause})")`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_diff_that_cannot_be_compared_ends_the_approval`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_outage_ends_no_approval`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_old_head_that_github_goes_on_showing_changes_nothing`
+
+### D32: An approval that changed during the comparison is left as it is
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold the lock while GitHub is asked
+- **Why**: the comparison can take a minute, and the user can withdraw the
+  approval meanwhile. Nobody else could write the record during a lock of that
+  length.
+- **Cost**: the command fails, and is run again.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `raise NothingChangedError("the approval changed meanwhile")`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_withdrawn_meanwhile_stays_withdrawn`

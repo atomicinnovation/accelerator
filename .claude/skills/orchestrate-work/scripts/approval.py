@@ -5,6 +5,7 @@ Usage:
   approval.py question RUN_DIR KEY [--pushed COMMIT] [--reviewed COMMIT]
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
+  approval.py carry-over RUN_DIR KEY COMMIT --from COMMIT [--at ISO]
   approval.py status RUN_DIR KEY
 
 question prints what an approval question must give: the line that names its
@@ -20,6 +21,10 @@ does not give that diff, the approval holds for COMMIT alone.
 lapse ends the approval that LINE, the last line of the watch, is about, and
 sets the watched item ready.
 
+carry-over moves the approval to COMMIT, which the run has just pushed, when
+the run started from the approved commit (--from) and the pull request's diff
+is still the approved one. Otherwise the approval lapses.
+
 status prints `approved COMMIT`, `approval needed` or `approval not needed`.
 
 Exit status: 0 done, and the line printed says what; 1 nothing was changed,
@@ -34,8 +39,17 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from approval_forge import ForgeError, GitHub
-from approval_question import question_about, quoted
-from approved_diff import SECONDS_BETWEEN_READS, Landing
+from approval_question import (
+    FILES_LISTED,
+    question_about,
+    quoted,
+    quoted_paths,
+)
+from approved_diff import (
+    SECONDS_BETWEEN_READS,
+    Landing,
+    configured_tracker,
+)
 from diff_fingerprint import IncomparableError
 from item_status import (
     ANOTHER_HEAD,
@@ -48,6 +62,10 @@ from now import utc_now
 from run_state import COORDINATOR, UnknownItemError, amend_item, read
 
 NOT_THE_APPROVED_COMMIT = "the head is not the approved commit"
+NOT_THE_HEAD = "the commit is not the head"
+ANOTHER_START = "the run did not start from the approved commit"
+DIFFERENT_DIFF = "the diff differs"
+NO_COMPARISON = "the diffs cannot be compared"
 ROUND_START = re.compile(r"^Asked:", re.MULTILINE)
 COMMIT_LINE = re.compile(r"^Commit: (\S+)$", re.MULTILINE)
 TRIES_OF_A_NEW_APPROVAL = 3
@@ -132,6 +150,65 @@ def _without_approval(item: Item, **lapse: object) -> Item:
     return item | {"lapsed_approval": approval | lapse}
 
 
+def carry_over(landing: Landing, commit: str, start: str, at: str) -> str:
+    item = _item(landing)
+    approval = approval_of(item)
+    if approval is None:
+        return "no approval"
+    if approval["commit"] == commit:
+        return f"approved {commit}"
+
+    def end(head: str, reason: str, **details: object) -> None:
+        _replace_approval(
+            landing,
+            approval,
+            lambda item: _without_approval(
+                item, head=head, reason=reason, **details
+            ),
+            at,
+        )
+
+    if start != approval["commit"]:
+        end(commit, ANOTHER_START, start=start)
+        return f"lapsed: {ANOTHER_START}"
+    pull_request = landing.pull_request_after_a_push(item.get("pr"), commit)
+    head = pull_request.head
+    if head == approval["commit"]:
+        raise NothingChangedError(f"GitHub still shows {head} as the head")
+    if head != commit:
+        end(head, NOT_THE_HEAD)
+        return f"lapsed: {NOT_THE_HEAD}"
+    try:
+        paths = landing.paths_not_covered(approval, pull_request)
+    except IncomparableError as cause:
+        end(commit, f"{NO_COMPARISON} ({cause})")
+        return f"lapsed: {NO_COMPARISON}: {quoted(str(cause))}"
+    if paths:
+        end(commit, DIFFERENT_DIFF, files=paths[:FILES_LISTED])
+        return f"lapsed: {DIFFERENT_DIFF}: {quoted_paths(paths)}"
+    _replace_approval(
+        landing,
+        approval,
+        lambda item: item | {"approved": approval | {"commit": commit}},
+        at,
+    )
+    return f"approved {commit}"
+
+
+def _replace_approval(
+    landing: Landing,
+    expected: Item,
+    replace: Callable[[Item], Item],
+    at: str,
+) -> None:
+    def replaced(item: Item) -> Item:
+        if item.get("approved") != expected:
+            raise NothingChangedError("the approval changed meanwhile")
+        return replace(item)
+
+    amend_item(landing.run_dir, landing.key, replaced, at)
+
+
 def status(landing: Landing) -> str:
     item = _item(landing)
     settings = read(landing.run_dir, "settings")
@@ -157,17 +234,22 @@ def _commit_id(text: str) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Approvals of a run.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("question", "give", "lapse", "status"):
+    for name in ("question", "give", "lapse", "carry-over", "status"):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("key")
-    commands.choices["give"].add_argument("commit", type=_commit_id)
+    for name in ("give", "carry-over"):
+        commands.choices[name].add_argument("commit", type=_commit_id)
     commands.choices["lapse"].add_argument("line")
     for name in ("give", "lapse"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR], required=True
         )
+    for name in ("give", "lapse", "carry-over"):
         commands.choices[name].add_argument("--at")
+    commands.choices["carry-over"].add_argument(
+        "--from", dest="start", type=_commit_id, required=True
+    )
     for name in ("--pushed", "--reviewed"):
         commands.choices["question"].add_argument(name, type=_commit_id)
     return parser
@@ -176,17 +258,21 @@ def _parser() -> argparse.ArgumentParser:
 def main(
     argv: Sequence[str] | None = None,
     forge: GitHub | None = None,
+    tracker: Callable[[], str] = configured_tracker,
     wait: Callable[[float], None] = time.sleep,
 ) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    landing = Landing(args.run_dir, args.key, forge or GitHub(), wait)
+    landing = Landing(args.run_dir, args.key, forge or GitHub(), tracker, wait)
     commands = {
         "question": lambda: "\n".join(
             question_about(landing, _item(landing), args.pushed, args.reviewed)
         ),
         "give": lambda: give(landing, args.commit, args.at or utc_now()),
         "lapse": lambda: lapse(landing, args.line, args.at or utc_now()),
+        "carry-over": lambda: carry_over(
+            landing, args.commit, args.start, args.at or utc_now()
+        ),
         "status": lambda: status(landing),
     }
     try:

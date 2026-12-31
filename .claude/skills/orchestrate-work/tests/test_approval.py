@@ -1,5 +1,7 @@
 import json
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -7,6 +9,7 @@ A, B, C, D = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 AT = "2026-03-04T05:06:07+00:00"
 LATER = "2026-03-04T06:06:07+00:00"
 ALWAYS = 10**9
+SYNC = ".accelerator/state/integrations/linear/last-sync.json"
 
 
 def a_file(path, line="new", number=1):
@@ -67,6 +70,7 @@ class Run:
     def __init__(self, module, forge, run_dir, capsys):
         self.module = module
         self.forge = forge
+        self.tracker = lambda: "linear"
         self.waited = []
         self.dir = run_dir
         self.capsys = capsys
@@ -91,6 +95,7 @@ class Run:
         status = self.module.main(
             [command, str(self.dir), key, *arguments],
             forge=self.forge,
+            tracker=self.tracker,
             wait=self.waited.append,
         )
         return status, self.capsys.readouterr()
@@ -107,6 +112,16 @@ class Run:
     def lapse(self, head, approved):
         line = f"head {head} is not the approved commit {approved}"
         return self("lapse", line, "--as", "coordinator", "--at", LATER)
+
+    def push(self, commit, diff):
+        self.forge.heads = [commit]
+        self.forge.diffs[commit] = diff
+
+    def carry_over(self, commit, start=A):
+        status, said = self(
+            "carry-over", commit, "--from", start, "--at", LATER
+        )
+        return status, (said.out or said.err).strip()
 
 
 @pytest.fixture
@@ -218,12 +233,9 @@ def test_a_short_outage_costs_an_approval_nothing(run):
 
 
 def test_a_cause_from_outside_is_quoted_like_any_text(run):
-    run.forge.diffs[A] = (
-        b"diff --git a/run it b/run it\nindex 1..2 100644\n"
-        b"Binary files a/run it and b/run it differ\n"
-    )
+    run.forge.diffs[A] = a_file("a.py") + b"diff --git a/`x` b/`x`\n"
 
-    assert run.give().endswith("; no carry-over: `run it is a binary file`")
+    assert run.give().endswith(": `the content of 'x' is left out`")
 
 
 def test_a_new_approval_ends_the_lapse_that_its_question_was_about(run):
@@ -396,6 +408,365 @@ def test_only_the_coordinator_ends_an_approval(run):
         run("lapse", f"head {B} is not the approved commit {A}")
 
     assert "approved" in run.item
+
+
+def test_an_approval_moves_to_a_pushed_commit_with_the_same_diff(run):
+    run.give()
+    held = run.item["approved"]
+    run.push(B, a_file("a.py", number=90))
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+    assert run.item["approved"] == held | {"commit": B}
+
+
+def test_an_approval_that_moves_twice_still_names_what_the_user_saw(run):
+    run.give()
+    held = run.item["approved"]
+    run.push(B, a_file("a.py", number=90))
+    run.carry_over(B)
+    run.push(C, a_file("a.py", number=70))
+
+    assert run.carry_over(C, start=B) == (0, f"approved {C}")
+    assert run.item["approved"] == held | {"commit": C}
+
+
+def test_a_carry_over_that_runs_again_does_not_ask_the_forge(run):
+    run.give()
+    run.push(B, a_file("a.py", number=90))
+    run.carry_over(B)
+    once = run.item
+    run.forge.outages = ALWAYS
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+    assert run.item == once
+
+
+@pytest.mark.parametrize("approved", [None, True, False, "", A, {"commit": A}])
+def test_without_an_approval_nothing_is_carried_over(run, approved):
+    run.record(approved=approved, lapsed_approval={"seen": C})
+    before = run.item
+    run.push(B, a_file("a.py"))
+
+    assert run.carry_over(B) == (0, "no approval")
+    assert run.item == before
+
+
+def lapse_after(run, commit=B, start=A):
+    held = run.item["approved"]
+    status, said = run.carry_over(commit, start)
+    assert status == 0
+    assert "approved" not in run.item
+    lapsed = run.item["lapsed_approval"]
+    assert held.items() <= lapsed.items()
+    return said, {k: v for k, v in lapsed.items() if k not in held}
+
+
+CHANGES_OF_A_FILE = {
+    "added-line": a_file("a.py", "newer"),
+    "white-space": a_file("a.py", "new "),
+    "mode": a_file("a.py").replace(b"100644", b"100755"),
+}
+
+
+@pytest.mark.parametrize(
+    "diff", CHANGES_OF_A_FILE.values(), ids=CHANGES_OF_A_FILE.keys()
+)
+def test_a_different_diff_ends_the_approval_and_names_its_file(run, diff):
+    run.give()
+    run.push(B, diff)
+
+    said, lapse = lapse_after(run)
+
+    assert said == "lapsed: the diff differs: `a.py`"
+    assert lapse == {
+        "head": B,
+        "reason": "the diff differs",
+        "files": ["a.py"],
+    }
+    assert run.item["status"] == "paused"
+
+
+def test_a_commit_that_only_describes_the_pull_request_ends_the_approval(run):
+    run.give()
+    run.push(B, a_file("a.py") + a_file("meta/prs/17-description.md"))
+
+    _, lapse = lapse_after(run)
+
+    assert lapse["files"] == ["meta/prs/17-description.md"]
+
+
+def test_a_renamed_file_ends_the_approval_under_both_its_names(run):
+    run.give()
+    run.push(B, a_file("b.py"))
+
+    assert lapse_after(run)[1]["files"] == ["a.py", "b.py"]
+
+
+@pytest.mark.parametrize("side", ["approved", "pushed", "both"])
+def test_the_content_of_the_trackers_sync_record_does_not_count(run, side):
+    if side != "pushed":
+        run.forge.diffs[A] += a_file(SYNC)
+    run.give()
+    run.push(B, a_file("a.py"))
+    if side != "approved":
+        run.forge.diffs[B] += a_file(SYNC, "newer")
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+
+
+def test_a_sync_commit_that_changes_another_file_ends_the_approval(run):
+    run.give()
+    run.push(B, a_file("a.py") + a_file(SYNC) + a_file("meta/work/x.md"))
+
+    assert lapse_after(run)[1]["files"] == ["meta/work/x.md"]
+
+
+@pytest.mark.parametrize("tracker", ["", "jira"], ids=["none", "another"])
+def test_the_sync_record_of_no_other_tracker_is_left_out(run, tracker):
+    run.tracker = lambda: tracker
+    run.give()
+    run.push(B, a_file("a.py") + a_file(SYNC))
+
+    assert lapse_after(run)[0] == f"lapsed: the diff differs: `{SYNC}`"
+
+
+def test_without_a_tracker_an_approval_moves_as_well(run):
+    run.tracker = lambda: ""
+    run.give()
+    run.push(B, a_file("a.py", number=90))
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+
+
+def test_a_tracker_that_cannot_be_read_ends_no_approval(run):
+    run.give()
+    run.push(B, a_file("a.py"))
+    before = run.item
+
+    def broken():
+        raise run.forge.module.ForgeError("no tracker")
+
+    run.tracker = broken
+
+    assert run.carry_over(B) == (1, "nothing changed: no tracker")
+    assert run.item == before
+
+
+def test_a_run_that_started_from_another_commit_ends_the_approval(run):
+    run.give()
+    run.push(C, a_file("a.py"))
+
+    said, lapse = lapse_after(run, C, start=B)
+
+    reason = "the run did not start from the approved commit"
+    assert said == f"lapsed: {reason}"
+    assert lapse == {"head": C, "reason": reason, "start": B}
+
+
+def test_a_commit_that_is_not_the_head_ends_the_approval(run):
+    run.give()
+    run.push(C, a_file("a.py"))
+
+    said, lapse = lapse_after(run)
+
+    assert said == "lapsed: the commit is not the head"
+    assert lapse == {"head": C, "reason": "the commit is not the head"}
+    assert sum(run.waited) == 50
+
+
+def test_a_head_that_github_shows_late_is_read_again(run):
+    run.give()
+    run.push(B, a_file("a.py"))
+    run.forge.heads = [A, A, B]
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+    assert run.waited == [10, 10]
+
+
+def test_an_old_head_that_github_goes_on_showing_changes_nothing(run):
+    run.give()
+    before = run.item
+
+    said = f"nothing changed: GitHub still shows {A} as the head"
+    assert run.carry_over(B) == (1, said)
+    assert run.item == before
+    assert sum(run.waited) == 50
+
+
+BINARY = (
+    b"diff --git a/run it b/run it\nindex 1..2 100644\n"
+    b"Binary files a/run it and b/run it differ\n"
+)
+
+
+def a_binary_diff(run, commit):
+    run.forge.diffs[commit] = BINARY
+
+
+def a_diff_cut_in_a_hunk(run, commit):
+    run.forge.diffs[commit] = a_file("a.py").removesuffix(b"+new\n")
+
+
+def a_refused_diff(run, commit):
+    run.forge.diffs[commit] = run.forge.module.RefusedComparisonError(406)
+
+
+def an_unknown_commit(run, commit):
+    run.forge.diffs[commit] = run.forge.module.RefusedComparisonError(404)
+
+
+def a_file_short(run, commit):
+    run.forge.diffs[commit] = a_file("a.py")
+    run.forge.counted[commit] = run.forge.listed[commit] = (2, 1, 1)
+
+
+def a_hunk_short(run, commit):
+    run.forge.diffs[commit] = a_file("a.py")
+    run.forge.counted[commit] = run.forge.listed[commit] = (1, 2, 2)
+
+
+def more_files_than_github_lists(run, commit):
+    run.forge.diffs[commit] = a_file("a.py")
+    run.forge.counted[commit] = (400, 1, 1)
+
+
+def an_empty_diff(run, commit):
+    run.forge.diffs[commit] = b""
+
+
+@pytest.mark.parametrize(
+    ("spoil", "cause"),
+    [
+        (a_binary_diff, "run it is a binary file"),
+        (a_diff_cut_in_a_hunk, "the diff is cut short"),
+        (a_refused_diff, "GitHub refuses the comparison (HTTP 406)"),
+        (an_unknown_commit, "GitHub refuses the comparison (HTTP 404)"),
+        (a_file_short, "GitHub does not give the whole diff"),
+        (a_hunk_short, "GitHub does not give the whole diff"),
+        (more_files_than_github_lists, "GitHub does not give the whole diff"),
+        (an_empty_diff, "the diff is empty"),
+    ],
+)
+@pytest.mark.parametrize("sides", ["approved", "pushed", "both"])
+def test_a_diff_that_cannot_be_compared_ends_the_approval(
+    run, spoil, cause, sides
+):
+    if sides != "pushed":
+        spoil(run, A)
+    run.give()
+    run.push(B, a_file("a.py"))
+    if sides != "approved":
+        spoil(run, B)
+
+    said, lapse = lapse_after(run)
+
+    assert said == f"lapsed: the diffs cannot be compared: `{cause}`"
+    assert lapse == {
+        "head": B,
+        "reason": f"the diffs cannot be compared ({cause})",
+    }
+
+
+@pytest.mark.parametrize(
+    ("damage", "cause"),
+    [
+        (Path.unlink, "the approved diff cannot be read"),
+        (lambda f: f.write_text("{"), "the approved diff cannot be read"),
+        (lambda f: f.write_text("{}"), "the file is not the approved diff"),
+    ],
+    ids=["lost", "no-json", "changed"],
+)
+def test_a_lost_or_changed_file_of_the_diff_ends_the_approval(
+    run, damage, cause
+):
+    run.give()
+    damage(parts_file(run))
+    run.push(B, a_file("a.py"))
+
+    assert lapse_after(run)[0].endswith(f"cannot be compared: `{cause}`")
+
+
+def test_an_approval_that_holds_no_diff_for_no_known_cause_ends(run):
+    run.record(approved={"commit": A, "seen": A, "at": AT})
+    run.push(B, a_file("a.py"))
+
+    assert lapse_after(run)[0].endswith("`the approval holds no diff`")
+
+
+@pytest.mark.parametrize("during", ["pull-request", "diff"])
+def test_an_outage_ends_no_approval(run, during):
+    run.give()
+    run.push(B, a_file("a.py"))
+    before = run.item
+    if during == "diff":
+        run.forge.diffs[B] = run.forge.module.ForgeError("no connection")
+    else:
+        run.forge.outages = ALWAYS
+
+    assert run.carry_over(B) == (1, "nothing changed: no connection")
+    assert run.item == before
+
+
+@pytest.mark.parametrize("same_diff", [True, False])
+def test_an_approval_withdrawn_meanwhile_stays_withdrawn(run, same_diff):
+    run.give()
+    run.push(B, a_file("a.py", "new" if same_diff else "newer"))
+    withdrawn = run.item | {"approved": False}
+
+    def withdraw():
+        run.save(withdrawn)
+        return "linear"
+
+    run.tracker = withdraw
+
+    said = "nothing changed: the approval changed meanwhile"
+    assert run.carry_over(B) == (1, said)
+    assert run.item == withdrawn
+
+
+def test_a_path_from_outside_is_quoted_like_any_text(run):
+    run.give()
+    run.push(B, a_file("a.py") + a_file("x, `y`\u202e"))
+
+    assert lapse_after(run)[0] == "lapsed: the diff differs: `x, 'y'`"
+
+
+def test_a_long_list_of_files_is_cut(run):
+    run.give()
+    run.push(B, b"".join(a_file(f"f{n:02}") for n in range(30)))
+
+    said, lapse = lapse_after(run)
+
+    assert said.endswith("`f28` and 1 more")
+    assert len(lapse["files"]) == 30
+
+
+@pytest.mark.parametrize(
+    "arguments", [(B,), (B, "--from", A[:7]), (B[:7], "--from", A)]
+)
+def test_a_carry_over_names_both_commits_in_full(run, arguments):
+    run.give()
+
+    with pytest.raises(SystemExit) as refusal:
+        run("carry-over", *arguments)
+
+    assert refusal.value.code == 2
+
+
+def test_the_tracker_is_read_from_the_configuration(approval, monkeypatch):
+    module = sys.modules["approved_diff"]
+    results = [(0, "linear\n", ""), (0, "\n", ""), (1, "", "no project")]
+
+    def answer(command, **_):
+        assert command == ["accelerator", "config", "work", "integration"]
+        return subprocess.CompletedProcess(command, *results.pop(0))
+
+    monkeypatch.setattr(module.subprocess, "run", answer)
+
+    assert module.configured_tracker() == "linear"
+    assert module.configured_tracker() == ""
+    with pytest.raises(OSError, match="the tracker cannot be read: no project"):
+        module.configured_tracker()
 
 
 @pytest.mark.parametrize(

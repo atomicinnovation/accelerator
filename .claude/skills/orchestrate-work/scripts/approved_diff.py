@@ -1,20 +1,23 @@
 """The diff that an approval covers, and whether a pull request still has it."""
 
 import json
+import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from approval_forge import GitHub, PullRequest
+from approval_forge import ForgeError, GitHub, PullRequest
 from diff_fingerprint import (
     Fingerprint,
     IncomparableError,
     Part,
+    differing_paths,
     digest_of,
     fingerprint_of,
 )
 
+SYNC_RECORD = ".accelerator/state/integrations/{}/last-sync.json"
 SECONDS_BETWEEN_READS = 10
 READS_AFTER_A_PUSH = 6
 
@@ -24,6 +27,7 @@ class Landing:
     run_dir: Path
     key: str
     forge: GitHub
+    tracker: Callable[[], str]
     wait: Callable[[float], None]
 
     def pull_request_after_a_push(
@@ -47,6 +51,30 @@ class Landing:
             json.dump(parts, handle, indent=2)
         Path(handle.name).replace(file)
         return digest_of(parts)
+
+    def paths_not_covered(
+        self, approval: dict[str, object], pull_request: PullRequest
+    ) -> list[str]:
+        return differing_paths(
+            self._approved_parts(approval),
+            self._whole_diff(pull_request, pull_request.head),
+            {SYNC_RECORD.format(self.tracker())},
+        )
+
+    def _approved_parts(self, approval: dict[str, object]) -> dict[str, Part]:
+        if "diff" not in approval:
+            raise IncomparableError(
+                approval.get("without_diff", "the approval holds no diff")
+            )
+        try:
+            parts = json.loads(self._parts_file(approval["seen"]).read_text())
+        except (OSError, ValueError) as error:
+            raise IncomparableError(
+                "the approved diff cannot be read"
+            ) from error
+        if digest_of(parts) != approval["diff"]:
+            raise IncomparableError("the file is not the approved diff")
+        return parts
 
     def _whole_diff(
         self, pull_request: PullRequest, commit: str
@@ -77,3 +105,15 @@ class Landing:
     def _parts_file(self, commit: str) -> Path:
         item = self.run_dir / "items" / self.key
         return item / "approved-diffs" / f"{commit}.json"
+
+
+def configured_tracker() -> str:
+    result = subprocess.run(
+        ["accelerator", "config", "work", "integration"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise ForgeError(f"the tracker cannot be read: {result.stderr.strip()}")
+    return result.stdout.strip()
