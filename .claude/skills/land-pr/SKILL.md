@@ -87,6 +87,10 @@ to the branch that alters what the description says, run `/describe-pr`
 again and land its file as the project's convention says (`/raise-pr`
 documents it).
 
+The file is a commit like any other, and an approval does not cover it. So while
+an approval stands, no stage describes the pull request again, neither after a
+rebase nor after a sync commit.
+
 ## Decisions
 
 Your brief carries the authority block. Wherever a skill you run would ask
@@ -107,7 +111,7 @@ change nothing on the record for it.
 ## Stage: prepare (L1–L5)
 
 First, when the item's `stacked_on` names a merged base (read both records
-with `{run-state} get`), move the item off it as steps 1 to 4 of "Stage:
+with `{run-state} get`), move the item off it as steps 1 to 5 of "Stage:
 update" say, leaving out what needs a pull request while there is none.
 `next` does not change.
 
@@ -154,7 +158,8 @@ update" say, leaving out what needs a pull request while there is none.
 The base moved: the pull request is behind it, conflicts with it, or the
 branch it stacks on has merged.
 
-1. Fetch, then rebase the item's branch onto the latest base (the default
+1. Fetch. Write the full ID of the branch's tip to the step report, for the
+   carry-over. Then rebase the item's branch onto the latest base (the default
    branch once a stacked base has merged).
 2. Resolve conflicts. Before you resolve one in the item's own code or
    documents, unset `items/{item}/approved` ("The approval"). A machine-managed
@@ -167,8 +172,10 @@ branch it stacks on has merged.
    merged base, then retarget the pull request to the default branch with the
    host's CLI, and only after that unset `items/{item}/stacked_on` with
    `{run-state} unset`.
-4. Run `/describe-pr <n>` if the change alters what the description says.
-5. Set `next` to `L7` and `status` as "The approval" says.
+4. Run the carry-over for the commit you pushed ("The approval").
+5. If no approval stands now, run `/describe-pr <n>` if the change alters what
+   the description says.
+6. Set `next` to `L7` and `status` as "The approval" says.
 
 ## Stage: repair
 
@@ -201,8 +208,28 @@ unset `items/{item}/approved` before you change the item's own code or
 documents, the description's file included, not after it: an interruption must
 never leave an approval beside a change the user has not seen. When you go on
 from an interrupted attempt, do the same before you push a change it left. A
-state file that `merge_state_file.py` merges is no such change. The watch does
-not merge a commit that the approval does not cover.
+state file that `merge_state_file.py` merges is no such change.
+
+**The carry-over** keeps the approval over a rebase or a sync commit that the
+run pushed. Run it after the push, and only once the pull request has its new
+base, since the base decides the diff: `{approval} carry-over {run dir} {item}
+<pushed commit> --from <start>`, with full IDs. `<start>` is the branch's tip
+before the run moved it, as the step report holds it. Unset the approval instead
+when an interrupted attempt left no such note, or when the push is refused and
+you fetch again. The command compares the diffs and prints one line:
+
+- `approved <commit>`: the approval covers the pushed commit.
+- `lapsed: <reason>`: the approval has ended, and the user is asked again.
+- `no approval`: there was none to move.
+
+When it exits with 1, it has changed nothing, and says why: run it again, up to
+three times. If it still fails, go on, and say so in the step report. The watch
+does not merge a commit that the approval does not cover.
+
+A sync commit holds nothing but the tracker's sync record. Any other changed
+file, such as a work item that the sync pulled, ends the approval. So does a
+commit from outside that the run took in: `<start>` is then not the approved
+commit.
 
 `prepare`, `update` and `repair` each end with this, and write `next` and
 `status` last, in one write (`{run-state} set {run dir} items/{item}/next L7

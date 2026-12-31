@@ -3072,3 +3072,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_after_a_lapse_says_what_the_approval_does_not_cover`
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_files_that_cannot_be_compared_never_stop_the_question`
+
+### D34: No stage describes a pull request whose approval stands
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the description's file out of the comparison
+- **Why**: the user relies on the description, so a commit that changes it needs
+  a new approval. A stage therefore carries the approval over first, and
+  describes only when none is left.
+- **Cost**: after a rebase that kept the approval, the description can name an
+  older base.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `5. If no approval stands now, run`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_update_carries_the_approval_over_before_it_describes`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_no_stage_describes_a_pull_request_whose_approval_stands`
+
+### D35: A carry-over that fails three times stops no stage
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: return the stage as failed
+- **Why**: the approval still names the old commit, so the watch merges nothing
+  and the user is asked.
+- **Cost**: a long outage costs one question.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `three times. If it still fails, go on, and say so in the step report. The watch`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_carry_over_that_goes_on_failing_stops_no_stage`

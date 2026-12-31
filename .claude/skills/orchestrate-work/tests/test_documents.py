@@ -927,6 +927,86 @@ def test_no_agent_or_watch_of_a_session_outlives_its_hand_over():
     )
 
 
+def assert_in_order(text, *parts):
+    positions = [text.index(part) for part in parts]
+    assert positions == sorted(positions)
+
+
+def test_an_update_carries_the_approval_over_before_it_describes():
+    assert_in_order(
+        passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING),
+        "write the full id of the branch's tip to the step report",
+        "then rebase",
+        "push the branch",
+        "retarget",
+        "run the carry-over",
+        "if no approval stands now, run `/describe-pr",
+        "`status` as",
+    )
+
+
+def test_a_stage_that_leaves_a_merged_base_also_describes():
+    leaving = passage(LANDING_SKILL, "First, when the item's", r"\n1\. ")
+    [last] = re.findall(r"as steps 1 to (\d) of", leaving)
+    update = passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING)
+
+    step = update.split(f" {last}. ")[1].split(f" {int(last) + 1}. ")[0]
+    assert "/describe-pr" in step
+
+
+def test_no_stage_describes_a_pull_request_whose_approval_stands():
+    rule = passage(LANDING_SKILL, "## Every description", NEXT_HEADING)
+
+    assert "while an approval stands, no stage describes" in rule
+    assert "neither after a rebase nor after a sync commit" in rule
+
+
+def carry_over_rule():
+    return passage(LANDING_SKILL, "**The carry-over**", r"\n`prepare`, ")
+
+
+def test_the_carry_over_names_the_pushed_commit_and_where_the_run_started():
+    rule = carry_over_rule()
+
+    assert (
+        "`{approval} carry-over {run dir} {item} <pushed commit> --from "
+        "<start>`"
+    ) in rule
+    assert "`<start>` is the branch's tip before the run moved it" in rule
+
+
+def test_an_approval_is_unset_when_nobody_knows_where_the_run_started():
+    assert_in_order(
+        carry_over_rule(),
+        "unset the approval instead",
+        "left no such note",
+        "the push is refused and you fetch again",
+    )
+
+
+@pytest.mark.parametrize(
+    "answer", ["`approved <commit>`", "`lapsed: <reason>`", "`no approval`"]
+)
+def test_a_stage_knows_each_answer_of_the_carry_over(answer):
+    assert f"- {answer}: " in carry_over_rule()
+
+
+def test_a_carry_over_that_goes_on_failing_stops_no_stage():
+    assert_in_order(
+        carry_over_rule(),
+        "exits with 1",
+        "up to three times",
+        "if it still fails, go on",
+    )
+
+
+def test_a_sync_commit_holds_nothing_but_the_sync_record():
+    rule = carry_over_rule()
+
+    assert "a sync commit holds nothing but the tracker's sync record" in rule
+    assert "any other changed file" in rule
+
+
 @pytest.mark.parametrize("term", ["Fingerprint", "Carry-over", "Sync commit"])
 def test_the_glossary_defines_the_terms_of_a_carry_over(term):
     assert f"\n- **{term}** — " in GLOSSARY.read_text()
