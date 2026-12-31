@@ -46,6 +46,7 @@ def question_about(
             lines.append("- The head is again the commit that you approved.")
         else:
             lines += _new_commits(landing, lapsed["commit"], pull_request)
+            lines += _files_not_covered(landing, lapsed, pull_request)
             if reviewed != pull_request.head:
                 lines.append(NOT_REVIEWED)
     elif item.get("approved") and approval_of(item) is None:
@@ -66,12 +67,21 @@ def _facts_of_the_lapse(lapsed: dict[str, object]) -> list[str]:
         if lapsed["commit"] != lapsed["seen"]
         else []
     )
+    found = (
+        [
+            f"- Before it moved the branch, the run found {lapsed['start']} "
+            "there. That commit can hold changes from somebody else."
+        ]
+        if "start" in lapsed
+        else []
+    )
     return [
         "- Nothing was merged.",
         f"- You saw and approved {lapsed['seen']} at {lapsed['at']}.",
         *moved,
         f"- The approval lapsed at the head {lapsed['head']}: "
         f"{quoted(lapsed['reason'])}.",
+        *found,
     ]
 
 
@@ -105,6 +115,21 @@ def _new_commits(
     if unlisted:
         commits.insert(0, f"- New commits that are not listed: {unlisted}.")
     return [*commits, link]
+
+
+def _files_not_covered(
+    landing: Landing, lapsed: dict[str, object], pull_request: PullRequest
+) -> list[str]:
+    try:
+        paths = landing.paths_not_covered(lapsed, pull_request)
+    except (ForgeError, IncomparableError) as cause:
+        return [f"- Which files differ is left out: {quoted(str(cause))}."]
+    if paths:
+        return [f"- Files whose diff differs: {quoted_paths(paths)}."]
+    return [
+        "- The diff is the one you approved. The content of the tracker's "
+        "sync record is not compared."
+    ]
 
 
 def quoted_paths(paths: list[str]) -> str:

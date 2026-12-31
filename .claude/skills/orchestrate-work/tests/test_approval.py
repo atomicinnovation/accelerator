@@ -919,17 +919,11 @@ NOT_REVIEWED = "- The run has not reviewed what is new since then."
 
 @pytest.fixture
 def lapsed_run(run):
-    run.record(
-        status="ready",
-        lapsed_approval={
-            "commit": C,
-            "seen": A,
-            "at": AT,
-            "head": B,
-            "reason": "the head is not the approved commit",
-        },
-    )
-    run.forge.heads = [B]
+    run.give()
+    run.push(C, a_file("a.py", number=90))
+    run.carry_over(C)
+    run.push(B, a_file("a.py", "newer"))
+    run.lapse(B, C)
     return run
 
 
@@ -950,6 +944,7 @@ def test_a_question_after_a_lapse_says_what_the_approval_does_not_cover(
         ),
         NEW_COMMIT,
         f"- Compare: https://github.com/o/r/compare/{C}..{B}",
+        "- Files whose diff differs: `a.py`.",
         NOT_REVIEWED,
     ]
 
@@ -1041,3 +1036,68 @@ def test_a_question_lists_the_new_commits_once(lapsed_run):
 
     assert any("vouches only for its own commit" in line for line in lines)
     assert lines.count(NEW_COMMIT) == 1
+
+
+THE_SAME_DIFF = (
+    "- The diff is the one you approved. The content of the tracker's sync "
+    "record is not compared."
+)
+
+
+@pytest.mark.parametrize("sync", [b"", a_file(SYNC)], ids=["same", "sync"])
+def test_a_question_says_that_the_diff_is_the_same(lapsed_run, sync):
+    lapsed_run.push(B, a_file("a.py", number=5) + sync)
+
+    lines = asked(lapsed_run)
+
+    assert THE_SAME_DIFF in lines
+    assert NOT_REVIEWED in lines
+
+
+@pytest.mark.parametrize("broken", ["diff", "list", "tracker", "no-diff"])
+def test_files_that_cannot_be_compared_never_stop_the_question(
+    lapsed_run, broken
+):
+    failure = lapsed_run.forge.module.ForgeError("HTTP 502")
+
+    def fail(*_):
+        raise failure
+
+    if broken == "diff":
+        lapsed_run.forge.diffs[B] = failure
+    if broken == "list":
+        lapsed_run.forge.counted[B] = (9, 9, 9)
+        lapsed_run.forge.listed_size = fail
+    if broken == "tracker":
+        lapsed_run.tracker = fail
+    if broken == "no-diff":
+        parts_file(lapsed_run).unlink()
+
+    lines = asked(lapsed_run)
+
+    cause = (
+        "the approved diff cannot be read" if broken == "no-diff" else failure
+    )
+    assert lines[0] == f"Commit: {B}"
+    assert f"- Which files differ is left out: `{cause}`." in lines
+
+
+def test_a_question_names_the_first_files_of_a_long_list(lapsed_run):
+    lapsed_run.push(B, b"".join(a_file(f"f{n:02}") for n in range(30)))
+
+    assert any(
+        line.startswith("- Files whose diff differs: `a.py`, `f00`, ")
+        and line.endswith("`f28` and 1 more.")
+        for line in asked(lapsed_run)
+    )
+
+
+def test_a_question_names_the_commit_that_the_run_took_in(run):
+    run.give()
+    run.push(C, a_file("a.py"))
+    run.carry_over(C, start=B)
+
+    assert (
+        f"- Before it moved the branch, the run found {B} there. That commit "
+        "can hold changes from somebody else."
+    ) in asked(run)

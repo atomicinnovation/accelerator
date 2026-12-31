@@ -3057,3 +3057,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the command fails, and is run again.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `raise NothingChangedError("the approval changed meanwhile")`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_withdrawn_meanwhile_stays_withdrawn`
+
+### D33: The question compares the files with the same code as the carry-over
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: show the files that the lapse recorded
+- **Why**: the question is about the head of its own moment, which can be a
+  later one. One comparison also means that the two never differ. A lapse from
+  the watch holds no files at all.
+- **Cost**: one or two more questions to GitHub. A comparison that fails is left
+  out, with its cause.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `paths = landing.paths_not_covered(lapsed, pull_request)`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_after_a_lapse_says_what_the_approval_does_not_cover`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_files_that_cannot_be_compared_never_stop_the_question`
