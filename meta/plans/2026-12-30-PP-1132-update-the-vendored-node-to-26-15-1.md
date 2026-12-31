@@ -1195,3 +1195,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/design/src/executor/launch.rs::a_daemon_that_published_its_record_is_ready_even_if_it_then_ended`
   - `cli/design/src/executor/launch.rs::a_daemon_that_ended_is_classified_at_once_and_never_signalled`
+
+### D15: Name `libatomic` in the notice already in this phase
+
+- **Decided in**: implementation, after the coordinator asked that the message
+  name what is missing
+- **Status**: active; changes the plan, which adds the example in phase 3
+- **Alternatives**:
+  - add the example with the new pins, as the plan says
+  - carry the library that the loader names from the log into the executor's
+    answer and the notice
+- **Why**: the old notice speaks of a "named library" and names none. Both
+  phases go in one pull request, so no user sees the text without the Node that
+  needs the library.
+- **Cost**: the notice is a fixed text. For any other library, only the driver's
+  log has the exact name. If phase 3 alone is reverted, the example names a
+  library that the old Node does not need.
+- **Enforced at**: `cli/design/src/runtime/downgrade.rs` —
+  `is missing, for example libatomic)`
+- **Pinned by**:
+  `cli/design/tests/downgrade_goldens.rs::every_reason_reproduces_its_golden_byte_for_byte`
