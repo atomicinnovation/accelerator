@@ -1872,7 +1872,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D40: Merge the three pull requests together, through PR #399
 
 - **Decided in**: the fixes after the first reviews
-- **Status**: active
+- **Status**: superseded by D46
 - **Alternatives**: move each fix into the pull request that it belongs to
 - **Why**: all fixes are commits on top of the stack, so that each review can be
   followed. The tests of PR #398 without them end the runner that runs them.
@@ -1960,3 +1960,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/mac_vm/test_walls.py::test_an_ipv6_packet_that_gets_no_answer_back_is_open`
   - `tests/unit/tasks/mac_vm/test_walls.py::test_no_ipv6_row_is_proved_when_its_control_fails`
+
+### D46: Merge the three pull requests as part of one common stack
+
+- **Decided in**: the coordinator's order of 31 December 2026
+- **Status**: active, supersedes D40
+- **Alternatives**: merge them through PR #399 alone
+- **Why**: PR #402 and PR #401 lie below them and change the same workflow. One
+  merge of the whole stack needs one run of the checks.
+- **Cost**: PR #397 and PR #398 still must not merge alone.
+- **Enforced at**: nothing in code. The three descriptions say it
+- **Pinned by**: no test

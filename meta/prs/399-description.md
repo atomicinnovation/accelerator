@@ -14,7 +14,7 @@ pr_number: 399
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T22:46:56+00:00"
+last_updated: "2026-12-31T00:16:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,11 +34,11 @@ This is the last of three stacked pull requests for PP-1129: #397, #398, **#399
 The switch, the repository variable `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No
 runner is registered, and nothing is installed on the Mac.
 
-**The three merge together, through #399.** #397 and #398 must not merge alone.
-The fixes for all three reviews are commits at the top of #399, and the tests of
-#398 without them stop the GitHub machine that runs them. So every pull request
-and `main` would lose their unit test jobs. To merge: change the base of #399 to
-`main` and merge #399 alone. It holds the commits of the other two.
+**These three merge as part of one common stack.** From the bottom up it is #402,
+#401, #397, #398, #399, and it goes into `main` as a whole. #397 and #398 must not
+merge alone. The fixes for all reviews are commits at the top of #399, and the
+tests of #398 without them stop the GitHub machine that runs them. So every pull
+request and `main` would lose their unit test jobs.
 
 ## Changes
 
@@ -64,7 +64,7 @@ and `main` would lose their unit test jobs. To merge: change the base of #399 to
   phase D gains two notes.
 
 - The fixes for the reviews of #397, #398 and #399. The plan's Decision Log has
-  the choices, D22 to D42. The most important one: the tests of the start hook no
+  the choices, D22 to D45. The most important one: the tests of the start hook no
   longer stop the GitHub machine that runs them.
 
 ## The SHA-256 sums
@@ -77,7 +77,7 @@ are in #398.
 | Tart 2.43.0 | `5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411` |
 | Softnet 0.26.0 | `8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82` |
 | Python 3.14.11+20261215 | `1484d8e95022ead98930a7adb668a33f318c23e99ac148b416d8b9c31f37fcd9` |
-| Our own program, packed from commit `ffeb641c` | `cbb7e44934b5b4ce93d64ebebfb7afc7a2b3fe655822f353d94bbbdecc1f28c7` |
+| Our own program, packed from commit `58f12b12` | `882ac558d5f522196201b23f192fd4d72dacf753d0d5d9c165c97e574838ce8f` |
 
 The last one changes with any rebase, because the archive names its commit.
 
@@ -93,8 +93,8 @@ The last one changes with any rebase, because the archive names its commit.
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
       of this pull request.
 - [x] Unit tests refuse a fork, a base other than `main` of this repository, a
-      person who is not on the list, Dependabot, a
-      push, a reopened or edited pull request, another workflow, a second attempt
+      person who is not on the list, Dependabot, a push, a reopened or edited pull
+      request, another workflow, a second attempt
       and an unknown job, each with its reason. The allowed case passes.
 - [x] Broken copies of the workflow fail the workflow test, which names the job.
 - [ ] On this pull request, "Run unit tests (Mac VM)" is skipped and `CI passed`

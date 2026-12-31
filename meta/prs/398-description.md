@@ -14,7 +14,7 @@ pr_number: 398
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T22:46:56+00:00"
+last_updated: "2026-12-31T00:16:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,11 +34,11 @@ one)**, #399. It is based on #397.
 The switch, the repository variable `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No
 runner is registered. No workflow changes here.
 
-**The three merge together, through #399.** #397 and #398 must not merge alone.
-The fixes for all three reviews are commits at the top of #399, and the tests of
-#398 without them stop the GitHub machine that runs them. So every pull request
-and `main` would lose their unit test jobs. To merge: change the base of #399 to
-`main` and merge #399 alone. It holds the commits of the other two.
+**These three merge as part of one common stack.** From the bottom up it is #402,
+#401, #397, #398, #399, and it goes into `main` as a whole. #397 and #398 must not
+merge alone. The fixes for all reviews are commits at the top of #399, and the
+tests of #398 without them stop the GitHub machine that runs them. So every pull
+request and `main` would lose their unit test jobs.
 
 ## Changes
 

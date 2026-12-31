@@ -14,7 +14,7 @@ pr_number: 397
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-30T21:58:31+00:00"
+last_updated: "2026-12-31T00:16:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,7 +30,7 @@ documents.
 
 | Pull request | Holds | Based on |
 | --- | --- | --- |
-| **#397 (this one)** | The documents, and phase A: the timing tools | `main` |
+| **#397 (this one)** | The documents, and phase A: the timing tools | #401 |
 | #398 | Phase C: the programs that run on the Mac | #397 |
 | #399 | Phase B: the choice of the machine in CI, and a trial job that is off | #398 |
 
@@ -38,11 +38,11 @@ documents.
 `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No runner is registered. No workflow
 changes here.
 
-**The three merge together, through #399.** #397 and #398 must not merge alone.
-The fixes for all three reviews are commits at the top of #399, and the tests of
-#398 without them stop the GitHub machine that runs them. So every pull request
-and `main` would lose their unit test jobs. To merge: change the base of #399 to
-`main` and merge #399 alone. It holds the commits of the other two.
+**These three merge as part of one common stack.** From the bottom up it is #402,
+#401, #397, #398, #399, and it goes into `main` as a whole. #397 and #398 must not
+merge alone. The fixes for all reviews are commits at the top of #399, and the
+tests of #398 without them stop the GitHub machine that runs them. So every pull
+request and `main` would lose their unit test jobs.
 
 ## Changes
 
@@ -98,17 +98,17 @@ repositories. The plan lowers that risk and does not remove it.
 
 **Eight commits fail one test on their own.** In each of them,
 `test_every_refusal_class_is_exercised_by_the_exit_code_test` fails, because the
-new refusal is not in its list yet. Commit `772c26f2` adds it. This matters only
+new refusal is not in its list yet. Commit `e4c881cd` adds it. This matters only
 for a bisect:
 
-- `c4853396` Refuse experiments that ask for a Mac VM
-- `ad9cc1d2` Disqualify a run in which a job ran in a Mac VM
-- `7076640b` Report no critical path for a run with a Mac VM job
-- `b3a38977` Leave Mac VM jobs out of comparisons and count them
-- `6e52fb7e` Leave Mac VM repetitions out of the speed calibration
-- `2e3c162e` List Mac VM jobs once per pipeline in the baseline index
-- `6077a4b8` Read baseline workflows that hold a Mac VM job
-- `230a5af0` Keep Mac VM jobs from hiding a lane or a check
+- `e5b71911` Refuse experiments that ask for a Mac VM
+- `8e48677e` Disqualify a run in which a job ran in a Mac VM
+- `b5bc17ec` Report no critical path for a run with a Mac VM job
+- `8fbe7e5f` Leave Mac VM jobs out of comparisons and count them
+- `7cca7710` Leave Mac VM repetitions out of the speed calibration
+- `59f451bc` List Mac VM jobs once per pipeline in the baseline index
+- `8fd0aa84` Read baseline workflows that hold a Mac VM job
+- `a281047c` Keep Mac VM jobs from hiding a lane or a check
 
 **How to undo it.** Revert this pull request, after the two above it. No setting
 and no machine needs a change.
