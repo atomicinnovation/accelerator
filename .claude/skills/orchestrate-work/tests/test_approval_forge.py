@@ -117,3 +117,39 @@ def test_an_answer_with_control_characters_is_asked_for_again(forge, gh):
     assert forge.GitHub().comparison(A, B) == {"status": "ahead"}
     assert "--allow-escape-sequences" not in gh.calls[0]
     assert gh.calls[1] == [*gh.calls[0], "--allow-escape-sequences"]
+
+
+def test_a_diff_is_read_as_bytes_from_the_merge_base(forge, gh):
+    gh.gives(b"\xff\r\n")
+
+    assert forge.GitHub().diff("release/1", A) == b"\xff\r\n"
+    assert gh.calls[0][:4] == [
+        "gh",
+        "api",
+        "--header",
+        "Accept: application/vnd.github.diff",
+    ]
+    assert gh.calls[0][-1] == (
+        f"repos/{{owner}}/{{repo}}/compare/refs%2Fheads%2Frelease%2F1...{A}"
+    )
+
+
+@pytest.mark.parametrize("status", [404, 406, 422])
+def test_a_refused_diff_cannot_be_compared(forge, gh, status):
+    gh.fails(f"gh: no (HTTP {status})".encode())
+
+    with pytest.raises(forge.IncomparableError, match=f"HTTP {status}"):
+        forge.GitHub().diff("main", A)
+
+
+@pytest.mark.parametrize(
+    ("files", "size"),
+    [(299, (299, 598, 897)), (300, None)],
+    ids=["whole", "may-be-cut"],
+)
+def test_a_list_of_files_that_may_be_cut_gives_no_size(forge, gh, files, size):
+    listed = [{"additions": 2, "deletions": 3}] * files
+    gh.gives(json.dumps({"files": listed}).encode())
+
+    assert forge.GitHub().listed_size("release/1", A) == size
+    assert gh.calls[0][-1].endswith(f"refs%2Fheads%2Frelease%2F1...{A}")

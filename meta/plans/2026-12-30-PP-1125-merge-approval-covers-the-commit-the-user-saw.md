@@ -2958,3 +2958,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_the_content_of_the_sync_record_can_be_left_out`
   - `.claude/skills/orchestrate-work/tests/test_diff_fingerprint.py::test_any_other_change_of_the_sync_record_counts`
+
+### D26: The base of a diff is named as a branch
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the bare name
+- **Why**: a tag of the same name could take the branch's place, and the diff
+  would then be another one than the pull request shows.
+- **Cost**: none. GitHub accepts the full name.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_forge.py` — `return quote(f"refs/heads/{name}", safe="")`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_a_diff_is_read_as_bytes_from_the_merge_base`

@@ -4,11 +4,14 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from diff_fingerprint import IncomparableError
 
+DIFF = "application/vnd.github.diff"
 JSON = "application/vnd.github+json"
 ESCAPES_ALLOWED = "--allow-escape-sequences"
+FILES_LISTED_AT_MOST = 300
 NOT_FOUND = 404
 REFUSALS_OF_A_COMPARISON = {NOT_FOUND, 406, 422}
 VIEW_FIELDS = "headRefOid,baseRefName,changedFiles,additions,deletions,url"
@@ -48,6 +51,21 @@ class GitHub:
             url=answer["url"],
         )
 
+    def diff(self, base: str, commit: str) -> bytes:
+        return _output_of(_comparison(_branch(base), commit, DIFF))
+
+    def listed_size(
+        self, base: str, commit: str
+    ) -> tuple[int, int, int] | None:
+        files = _json_from(_comparison(_branch(base), commit, JSON))["files"]
+        if len(files) >= FILES_LISTED_AT_MOST:
+            return None
+        return (
+            len(files),
+            sum(file["additions"] for file in files),
+            sum(file["deletions"] for file in files),
+        )
+
     def comparison(self, old: str, new: str) -> dict | None:
         try:
             return _json_from(_comparison(old, new, JSON))
@@ -55,6 +73,10 @@ class GitHub:
             if refusal.status == NOT_FOUND:
                 return None
             raise
+
+
+def _branch(name: str) -> str:
+    return quote(f"refs/heads/{name}", safe="")
 
 
 def _comparison(old: str, new: str, media_type: str) -> list[str]:
