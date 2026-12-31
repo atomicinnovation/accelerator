@@ -14,7 +14,7 @@ pr_number: 401
 tags: ["ci", "security", "release", "github-actions"]
 revision: "85a3e76a2b71fecd9ffa03d9bab3e81d4fafc61a"
 repository: "accelerator"
-last_updated: "2026-12-30T23:15:04+00:00"
+last_updated: "2026-12-31T15:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,6 +34,10 @@ The risk was limited. It needed a job of a `main` run that was already
 compromised, such a file would have been neither signed nor uploaded, and the
 launcher trusts the signed manifest, not provenance. Nothing suggests that it
 happened.
+
+**This pull request merges as part of one stack of seven.** From the bottom up
+it is #401, #397, #398, #399, #400, #403, #404. They merge together through
+#404, the top one. #397 and #398 must never merge alone.
 
 ## Changes
 
@@ -74,7 +78,7 @@ happened.
       linked or folder entry by name
 - [x] Six breakages of the real `main.yml` each fail its test, which names the
       job and the step. Each rule, switched off, fails a test of its own
-- [ ] This pull request's CI
+- [ ] The CI of #404, which holds this change
 - [ ] The first prerelease after the merge, as described below
 
 ## Notes for Reviewers

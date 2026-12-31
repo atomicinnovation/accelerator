@@ -14,7 +14,7 @@ pr_number: 399
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-31T00:16:57+00:00"
+last_updated: "2026-12-31T15:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,11 +34,12 @@ This is the last of three stacked pull requests for PP-1129: #397, #398, **#399
 The switch, the repository variable `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No
 runner is registered, and nothing is installed on the Mac.
 
-**These three merge as part of one common stack.** From the bottom up it is #402,
-#401, #397, #398, #399, and it goes into `main` as a whole. #397 and #398 must not
-merge alone. The fixes for all reviews are commits at the top of #399, and the
-tests of #398 without them stop the GitHub machine that runs them. So every pull
-request and `main` would lose their unit test jobs.
+**This pull request merges as part of one stack of seven.** From the bottom up
+it is #401, #397, #398, #399, #400, #403, #404. They merge together through
+#404, the top one. #397 and #398 must never merge alone. The fixes for all
+reviews are commits at the top of #399, and the tests of #398 without them stop
+the GitHub machine that runs them. So every pull request and `main` would lose
+their unit test jobs.
 
 ## Changes
 
@@ -91,14 +92,14 @@ The last one changes with any rebase, because the archive names its commit.
 ## Testing
 
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0 at the top
-      of this pull request.
+      of the stack.
 - [x] Unit tests refuse a fork, a base other than `main` of this repository, a
       person who is not on the list, Dependabot, a push, a reopened or edited pull
       request, another workflow, a second attempt
       and an unknown job, each with its reason. The allowed case passes.
 - [x] Broken copies of the workflow fail the workflow test, which names the job.
-- [ ] On this pull request, "Run unit tests (Mac VM)" is skipped and `CI passed`
-      passes.
+- [ ] In the CI of #404, which holds this change, "Run unit tests (Mac VM)" is
+      skipped and `CI passed` passes.
 
 **Not proved until the live tests (stages 1 and 2 of the plan).**
 

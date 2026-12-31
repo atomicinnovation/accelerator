@@ -14,7 +14,7 @@ pr_number: 400
 tags: ["build-system", "design-automation", "ci", "node", "security"]
 revision: "9702ccc38beb0010130c2cbdc64006386870dd12"
 repository: "accelerator"
-last_updated: "2026-12-31T00:19:27+00:00"
+last_updated: "2026-12-31T15:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,6 +24,8 @@ schema_version: 1
 ## Summary
 
 The integration lane for our browser tools takes Node and Chromium from a published release. So nobody can change a pin: the lane fails until a release has the new archive, and no release comes out while the lane fails. With this change the lane builds the archives itself when no release has them, and uses them only if they equal their pins. This is the first of three pull requests that replace our vendored Node 22.23.4, which has 25 published security flaws; it does not change any pin.
+
+**This pull request merges as part of one stack of seven.** From the bottom up it is #401, #397, #398, #399, #400, #403, #404. They merge together through #404, the top one. #397 and #398 must never merge alone.
 
 ## Changes
 
@@ -42,8 +44,8 @@ The integration lane for our browser tools takes Node and Chromium from a publis
 
 ## Testing
 
-- [x] On this branch, on top of #402 and #401 and with the review's findings fixed, `mise run fix` and `mise run check` exit 0.
-- [ ] The bare `mise run` exits 0 on the same code. It passed before the review.
+- [x] With the review's findings fixed, `mise run fix` and `mise run check` exit 0.
+- [x] The bare `mise run` exits 0 at the top of the stack, which holds the same code.
 - [x] On a Mac, with a script that answers `digest-mismatch` in the launcher's place and nothing kept, the lane built both archives, both equal to today's pins, and passed 39 of 39 tests. The next run used the kept archives, without a call of the launcher, and passed 39 of 39. These runs, and the three below, were made before the review.
 - [x] With zeros as the driver's pin, the lane fails, names both digests and keeps nothing.
 - [x] With a script that answers `unreachable` and nothing kept, the lane fails with the launcher's text and builds nothing.
@@ -73,7 +75,6 @@ The macOS job of the first attempt got no machine, so it was run again once. The
 
 ## Notes for Reviewers
 
-- **This pull request merges as part of a common stack**, above #402 and #401.
 - **Where to look first:** `available_runtime_trees` and `BuiltArchives` in `tasks/test/runtime_trees.py`. They decide what the lane trusts. The digest check is `assert_matches_pin`, the one the release makes before it signs.
 - **A wrong macOS pin shows only on `main`.** Pull requests have no macOS integration job since #395. Such a pin stops the next prerelease but ships nothing. For a change of a pin, run the lane on a Mac before the merge. A cold build takes about 2 minutes on the hosted Linux runner and nearly 5 on the hosted macOS one.
 - **A damaged download of a good release also gives `digest-mismatch`.** The lane then builds too. It prints the launcher's text first (D5).

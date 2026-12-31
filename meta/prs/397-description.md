@@ -14,7 +14,7 @@ pr_number: 397
 tags: ["ci", "macos", "security", "github-actions"]
 revision: "2fd861ff77691ff6010759ac08f8b8d75c904cdd"
 repository: "accelerator"
-last_updated: "2026-12-31T00:16:57+00:00"
+last_updated: "2026-12-31T15:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,11 +38,12 @@ documents.
 `ACCELERATOR_MAC_VM_UNTIL`, does not exist. No runner is registered. No workflow
 changes here.
 
-**These three merge as part of one common stack.** From the bottom up it is #402,
-#401, #397, #398, #399, and it goes into `main` as a whole. #397 and #398 must not
-merge alone. The fixes for all reviews are commits at the top of #399, and the
-tests of #398 without them stop the GitHub machine that runs them. So every pull
-request and `main` would lose their unit test jobs.
+**This pull request merges as part of one stack of seven.** From the bottom up
+it is #401, #397, #398, #399, #400, #403, #404. They merge together through
+#404, the top one. #397 and #398 must never merge alone. The fixes for all
+reviews are commits at the top of #399, and the tests of #398 without them stop
+the GitHub machine that runs them. So every pull request and `main` would lose
+their unit test jobs.
 
 ## Changes
 
@@ -73,7 +74,7 @@ request and `main` would lose their unit test jobs.
 ## Testing
 
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0. They ran at
-      the top of the three pull requests, not at this one alone.
+      the top of the stack, not at this one alone.
 - [x] The reports over these 14 stored CI runs were byte-identical before and
       after the change. They were compared before the review's fixes and the
       rebases. The number after the slash is the run's attempt.
