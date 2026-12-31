@@ -491,8 +491,13 @@ def test_only_the_users_own_reply_is_a_go_ahead():
             "For the approval of a pull request, add:",
             "<approval.py> question <run dir> <key>",
         ),
+        (
+            LANDING_SKILL,
+            "## The approval",
+            "{approval} question {run dir} {item}",
+        ),
     ],
-    ids=["brief"],
+    ids=["brief", "landing"],
 )
 def test_an_approval_question_takes_its_commit_from_the_script(
     document, start, command
@@ -509,8 +514,9 @@ def test_an_approval_question_takes_its_commit_from_the_script(
     ("document", "start"),
     [
         (BRIEFS, "For the approval of a pull request, add:"),
+        (LANDING_SKILL, "## The approval"),
     ],
-    ids=["brief"],
+    ids=["brief", "landing"],
 )
 def test_an_approval_question_names_the_runs_own_commit_from_its_reports(
     document, start
@@ -520,6 +526,19 @@ def test_an_approval_question_names_the_runs_own_commit_from_its_reports(
     assert "--pushed <" in rule
     assert "--reviewed <" in rule
     assert "from the step reports, never from the pull request" in rule
+
+
+def test_a_landing_stage_reports_the_commits_that_the_question_needs():
+    report = passage(LANDING_SKILL, "## Record and return", r"\n2\. ")
+
+    assert "the run's own commit" in report
+    assert "the head that a `/review-pr` of this stage covered" in report
+
+
+def test_a_landing_stage_asks_the_script_whether_an_approval_is_needed():
+    assert "`{approval} status {run dir} {item}` prints `approval needed`" in (
+        passage(LANDING_SKILL, "## The approval", NEXT_HEADING)
+    )
 
 
 def test_an_item_that_only_waits_for_its_approval_is_not_paused():
