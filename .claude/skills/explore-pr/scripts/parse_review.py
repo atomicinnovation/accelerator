@@ -24,7 +24,27 @@ SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "suggestion": 3}
 SEVERITY = r"(critical|major|minor|suggestion)"
 SEVERITY_SIGNS = {"🔴": "critical", "🟡": "major", "🔵": "minor"}
 SIGN = f"(?P<sign>[{''.join(SEVERITY_SIGNS)}])"
-INLINE_HEADING = re.compile(r"`([^`]+)`(?:\s+[—-]\s+(.*))?$")
+LENSES = {
+    "architecture",
+    "clarity",
+    "code-quality",
+    "compatibility",
+    "completeness",
+    "correctness",
+    "database",
+    "dependency",
+    "documentation",
+    "performance",
+    "portability",
+    "safety",
+    "scope",
+    "security",
+    "standards",
+    "test-coverage",
+    "testability",
+    "usability",
+}
+INLINE_HEADING = re.compile(r"`([^`]+)`(?:(?:\s+[—-]|:)\s+(.*))?$")
 SEVERITY_LINE = re.compile(
     r"\*\*Severity\*\*: (\w+) \| "
     r"(?:\*\*Confidence\*\*: ([\w-]+) \| )?"
@@ -45,7 +65,9 @@ PLACED_ENTRY = re.compile(r"`(?P<location>[^`]+)`(?: —|:| -)\s+(?P<said>.*)")
 LENS_LED_ENTRY = re.compile(
     rf"\*\*(?P<lenses>[^*]+)\*\*(?: \({SEVERITY}\))?:?\s+(?P<said>.*)"
 )
-CLOSING_LENSES = re.compile(r"\s*\(([A-Za-z][A-Za-z ,/+-]*)\)$")
+LEADING_SEVERITY = re.compile(rf"\({SEVERITY}\b")
+BRACKET = re.compile(r"\s*\(([^()]*)\)")
+ENDS_AT_INLINE = re.compile(r"\bSee (?:the )?inline comments?\.?$")
 LENS_COMMENT = re.compile(
     r"^- `(?P<location>[^`]+)`(?: \((?:RIGHT|LEFT)\))?"
     rf"(?:, {SEVERITY}/(\w+): | \({SEVERITY}, (\w+)\) — "
@@ -81,7 +103,7 @@ def lens_keys(names: str) -> list[str]:
 
 
 def expand(location: str, changed: list[str]) -> str:
-    short = location.partition(":")[0]
+    short = location.rpartition(": ")[2].partition(":")[0]
     hits = [p for p in changed if p == short or p.endswith("/" + short)]
     return hits[0] if hits else short
 
@@ -170,21 +192,36 @@ def inline_comments(text: str, changed: list[str]) -> list[dict]:
     return comments
 
 
-def lenses_and_severity(names: str) -> tuple[list[str], str | None]:
-    keys = lens_keys(names)
-    severity = next((key for key in keys if key in SEVERITY_ORDER), None)
-    return [key for key in keys if key not in SEVERITY_ORDER], severity
+def bracketed_lenses(said: str) -> tuple[list[str], str | None, str]:
+    """Return the lenses and severity named in brackets, and the rest."""
+    lenses, severity = [], None
+
+    def read(bracket: re.Match) -> str:
+        nonlocal severity
+        names = [lens_key(name) for name in re.split(r"[,/+;]", bracket[1])]
+        if names[0] not in LENSES:
+            return bracket[0]
+        lenses.extend(
+            name for name in names if name in LENSES and name not in lenses
+        )
+        severity = severity or next(
+            (name for name in names if name in SEVERITY_ORDER), None
+        )
+        only_names = LENSES.union(SEVERITY_ORDER).issuperset(names)
+        return "" if only_names else bracket[0]
+
+    rest = BRACKET.sub(read, said)
+    return lenses, severity, rest
 
 
 def summary_entry(sign: str, text: str, changed: list[str]) -> dict:
-    said, location, lenses, severity = text, "", [], None
+    location = ""
     if led := LENS_LED_ENTRY.match(text):
-        said, severity = led["said"], led[2]
-        lenses = lens_keys(led["lenses"])
+        said, lenses = led["said"], lens_keys(led["lenses"])
+        remark = LEADING_SEVERITY.match(said)
+        severity = led[2] or (remark and remark[1])
     else:
-        if closing := CLOSING_LENSES.search(said):
-            lenses, severity = lenses_and_severity(closing[1])
-            said = said[: closing.start()]
+        lenses, severity, said = bracketed_lenses(text)
         if placed := PLACED_ENTRY.match(said):
             location, said = placed["location"], placed["said"]
     start, end = lines_of(location)
@@ -197,7 +234,9 @@ def summary_entry(sign: str, text: str, changed: list[str]) -> dict:
         "lenses": lenses,
         "summary": said,
         "kind": "comment" if location else "general",
-        "merge_into": None,
+        "merge_into": (
+            lenses[0] if lenses and ENDS_AT_INLINE.search(said) else None
+        ),
     }
 
 
@@ -269,6 +308,9 @@ def lens_findings(text: str, changed: list[str]) -> list[dict]:
 
 
 def merge_target(finding: dict, inlines: list[dict]) -> dict | None:
+    if finding["file"] is None:
+        sharing = [i for i in inlines if finding["merge_into"] in i["lenses"]]
+        return sharing[0] if len(sharing) == 1 else None
     candidates = [i for i in inlines if i["file"] == finding["file"]]
     if not candidates:
         return None
@@ -350,7 +392,7 @@ def parse(text: str, changed: list[str], prefix: str) -> list[dict]:
             result.append(finding)
             continue
         if target["summary"] is None:
-            target["summary"] = finding["summary"]
+            target["summary"] = without_merge_notes(finding["summary"])
         target["lenses"] += [
             lens for lens in finding["lenses"] if lens not in target["lenses"]
         ]

@@ -440,6 +440,12 @@ def test_a_general_finding_of_the_summary_keeps_its_lenses(script):
             ("minor", "medium-high", ["safety"], "Drops writes", "Body."),
         ),
         (
+            "`src/core/store.rs:10`: Drops writes\n"
+            "**Severity**: minor | **Confidence**: high"
+            " | **Lens**: Test Coverage\n\nBody.",
+            ("minor", "high", ["test-coverage"], "Drops writes", "Body."),
+        ),
+        (
             "`src/core/store.rs:10`\n\n"
             "🟡 **Correctness / Safety** — Drops writes\n\nBody.",
             ("major", None, ["correctness", "safety"], "Drops writes", "Body."),
@@ -477,6 +483,150 @@ def test_an_inline_comment_is_read_however_its_severity_is_written(
     assert (finding["file"], finding["start"]) == ("src/core/store.rs", 10)
 
 
+@pytest.mark.parametrize(
+    ("written", "severity", "lenses", "summary"),
+    [
+        (
+            "**It drops writes** (Correctness, Architecture). Block instead.",
+            "minor",
+            ["correctness", "architecture"],
+            "**It drops writes**. Block instead.",
+        ),
+        (
+            "**It drops writes** (code quality; suggestion). Block instead.",
+            "suggestion",
+            ["code-quality"],
+            "**It drops writes**. Block instead.",
+        ),
+        (
+            "It drops writes (Test Coverage, minor). Block (see below).",
+            "minor",
+            ["test-coverage"],
+            "It drops writes. Block (see below).",
+        ),
+        (
+            "It drops writes (safety; see cross-cutting theme)",
+            "minor",
+            ["safety"],
+            "It drops writes (safety; see cross-cutting theme)",
+        ),
+        (
+            "It drops writes (not tried) (Correctness)",
+            "minor",
+            ["correctness"],
+            "It drops writes (not tried)",
+        ),
+        (
+            "It drops writes (not tried)",
+            "minor",
+            [],
+            "It drops writes (not tried)",
+        ),
+    ],
+)
+def test_an_entry_names_its_lenses_and_severity_in_any_bracket(
+    script, written, severity, lenses, summary
+):
+    review = f"### Additional Findings\n\n- 🔵 `core/store.rs:12` — {written}\n"
+
+    [finding] = script("parse_review").parse(review, CHANGED, prefix="R1")
+
+    assert (finding["severity"], finding["lenses"], finding["summary"]) == (
+        severity,
+        lenses,
+        summary,
+    )
+
+
+def test_a_severity_with_a_remark_leads_a_general_finding(script):
+    review = (
+        "### General Findings\n\n"
+        "- 🔵 **Safety** (suggestion, no action needed): No test fills it.\n"
+    )
+
+    [finding] = script("parse_review").parse(review, CHANGED, prefix="R1")
+
+    assert finding["severity"] == "suggestion"
+    assert finding["summary"] == (
+        "(suggestion, no action needed): No test fills it."
+    )
+
+
+def test_a_place_led_by_a_word_names_its_file(script):
+    review = "### Additional Findings\n\n- 🔵 `tests: load.rs:3` — Slow\n"
+
+    [finding] = script("parse_review").parse(review, CHANGED, prefix="R1")
+
+    assert (finding["file"], finding["start"]) == ("src/core/load.rs", 3)
+
+
+INLINE_ON_THE_QUEUE = """### `src/core/store.rs:10` — Drops writes
+**Severity**: major | **Confidence**: high | **Lens**: safety
+
+Body.
+
+---
+
+"""
+
+
+def pointing_review(entry, inline=INLINE_ON_THE_QUEUE):
+    listed = f"### General Findings\n\n- 🟡 {entry}\n\n"
+    return f"{listed}## Inline Comments\n\n{inline}"
+
+
+def test_an_entry_that_points_at_the_inline_comment_merges_into_it(script):
+    review = pointing_review(
+        "**Safety**: A full queue loses writes. See the inline comment."
+    )
+
+    [finding] = script("parse_review").parse(review, CHANGED, prefix="R1")
+
+    assert (finding["kind"], finding["title"]) == ("inline", "Drops writes")
+    assert finding["summary"] == "A full queue loses writes."
+
+
+@pytest.mark.parametrize(
+    ("entry", "inline"),
+    [
+        (
+            "**Usability**: A full queue is silent. See the inline comment.",
+            INLINE_ON_THE_QUEUE,
+        ),
+        (
+            "**Safety**: See the inline comment on `store.rs`, and log it.",
+            INLINE_ON_THE_QUEUE,
+        ),
+        (
+            "**Safety**: A full queue is silent. See the inline comment.",
+            INLINE_ON_THE_QUEUE + INLINE_ON_THE_QUEUE.replace("10", "90"),
+        ),
+    ],
+)
+def test_an_entry_that_points_at_no_one_inline_comment_stays_whole(
+    script, entry, inline
+):
+    findings = script("parse_review").parse(
+        pointing_review(entry, inline), CHANGED, prefix="R1"
+    )
+
+    [general] = [f for f in findings if f["kind"] == "general"]
+    assert entry.endswith(general["summary"])
+
+
+LENS_CATALOGUE = Path(__file__).resolve().parents[4] / "skills/review/lenses"
+
+
+def test_every_lens_of_the_catalogue_is_known(script):
+    catalogue = {
+        path.name.removesuffix("-lens")
+        for path in LENS_CATALOGUE.glob("*-lens")
+    }
+
+    assert catalogue
+    assert catalogue <= script("parse_review").LENSES
+
+
 SAVED_REVIEWS = Path(__file__).resolve().parents[4] / "meta/reviews/prs"
 SAVED_INLINE = re.compile(r"^### `[^`]+`", re.MULTILINE)
 SAVED_ENTRY = re.compile(r"^- [🔴🟡🔵] ", re.MULTILINE)
@@ -508,3 +658,22 @@ def test_every_finding_the_saved_reviews_posted_is_read(script):
         if read != expected:
             unread[path.name] = (read, expected)
     assert unread == {}
+
+
+BRACKET = re.compile(r"\(([^()]*)\)")
+
+
+def test_no_saved_entry_that_names_a_lens_in_brackets_is_left_without(script):
+    parser = script("parse_review")
+    without = [
+        (path.name, finding["summary"])
+        for path in sorted(SAVED_REVIEWS.glob("*-review-*.md"))
+        for finding in parser.summary_findings(path.read_text(), [])
+        if not finding["lenses"]
+        and any(
+            re.split(r"[,;]", bracket)[0].lower().replace(" ", "-")
+            in parser.LENSES
+            for bracket in BRACKET.findall(finding["summary"])
+        )
+    ]
+    assert without == []
