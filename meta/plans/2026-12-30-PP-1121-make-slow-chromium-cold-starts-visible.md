@@ -467,9 +467,9 @@ main thread and whole seconds only, and that a reading is given up after
 - [x] Before steps 1 and 4 turn green, the new tests fail for want of the
       module and of the evidence. The three cases without a reading are guards,
       so they passed before and after, and so did the runtime case's new check.
-- [ ] `mise run test:unit:design-automation` passes, on macOS here and on
-      Linux in the pull request's CI. On macOS: 287 cases. On Linux so far only
-      the two new suites, in a container; the pull request's CI has yet to run.
+- [x] `mise run test:unit:design-automation` passes, on macOS here and on
+      Linux in the pull request's CI: 287 cases on each, on Linux in job
+      164149550543 of #409. The review's fixes then add four cases.
 - [x] `mise run test:integration:design-automation` passes, and its output
       holds no `browser processes` line: 40 cases, no such line
 - [x] `mise run check` exits 0
