@@ -14,7 +14,7 @@ pr_number: 407
 tags: ["skills", "orchestration", "land-pr", "approval"]
 revision: "38ac0cd3537b6c35a05d3fd2a3e53958afbf021a"
 repository: "accelerator"
-last_updated: "2026-12-31T17:30:24+00:00"
+last_updated: "2026-12-31T17:48:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -44,7 +44,8 @@ plugin changes.
 - **`watch_pr.py`** ends with the new exit status 9 when the head is not the
   approved commit. It gives GitHub the approved commit as the one to match, so a
   push between the last check and the merge is refused too. It merges only while
-  it holds the run's record, so a withdrawal cannot be lost in between.
+  it holds the run's record. The merge command holds it too, so a withdrawal
+  waits for GitHub's answer, also when the watch was killed.
 - **`approval.py`** is the only writer of an approval. Its commands:
   - `question` prints what the user is told, with the commit in question.
   - `give` records the approval of that commit.
@@ -75,15 +76,15 @@ plugin changes.
 
 - Work item:
   `meta/work/PP-1125-a-merge-approval-covers-only-the-commit-that-the-user-saw.md`
-- Plan, with a log of 43 decisions:
+- Plan, with a log of 44 decisions:
   `meta/plans/2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw.md`
 - Validation:
   `meta/validations/2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw-validation.md`
-- Review: `meta/reviews/prs/407-review-1.md`
+- Reviews: `meta/reviews/prs/407-review-1.md` and `407-review-2.md`
 
 ## Testing
 
-- [x] The skills' tests: 883 pass. CI does not run them
+- [x] The skills' tests: 902 pass. CI does not run them
 - [x] `mise run fix`, `mise run check` and the bare `mise run` exit 0
 - [x] `question` and `give` ran against the merged #396 and only read from
       GitHub. With the base from before the merge, the recorded diff names the
@@ -102,6 +103,8 @@ plugin changes.
 - **The review found four larger gaps**, all closed here: no test on the merge
   flag, approvals that a step could write by hand, a withdrawal that a left-over
   lock could stop, and a question that said nothing after a repair.
+- **The second review found one larger gap**, closed here: when the watch was
+  stopped during its merge, a withdrawal could succeed while the merge went on.
 - **The work item changed with the review**: a withdrawn approval is now kept for
   the next question.
 - **The validation found two faults in the question**, both fixed here. It
