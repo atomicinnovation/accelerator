@@ -3110,3 +3110,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more sentence in the skill.
 - **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `no rebase. Before you resolve a conflict in the item's own code or documents,`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_step_that_leaves_a_merged_base_carries_the_approval_over`
+
+### D37: A sync commit is made while its item is running
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a step of the pipeline for it
+- **Why**: a tick then starts neither the watch nor a second agent between the
+  push and the carry-over.
+- **Cost**: when the approval lapses there, the coordinator sets the item
+  `ready` by hand.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/SKILL.md` — `mark the item `running`, have any sync commit made that`
+  - `.claude/skills/orchestrate-work/reference/landing.md` — `meanwhile, so no tick starts a second agent or the watch.`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_the_coordinator_has_a_sync_commit_made_before_the_watch`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_sync_commit_is_followed_by_the_carry_over`

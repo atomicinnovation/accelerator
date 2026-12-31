@@ -28,6 +28,16 @@ chose PR review, and again each time it has lapsed or was withdrawn.
    request yet, in one `set`, set the item's `open_decision`, and its `approved`
    to `false`: an interruption between two writes would keep the approval.
 
+**A sync commit** that the project's rules ask for comes between the approval
+and the watch, and holds nothing but the tracker's sync record. The item is
+`running` meanwhile, so no tick starts a second agent or the watch. Whoever
+makes it first notes the full ID of the branch's tip, pushes the commit, and
+then runs `{skill dir}/scripts/approval.py carry-over {run dir} <key> <pushed
+commit> --from <noted ID>`, with full IDs, before the watch starts. When that
+prints `lapsed`, set the item `ready` and tick: the user is asked again. When it
+exits with 1, run it again, up to three times. If it still fails, start the
+watch, which merges no commit that the approval does not cover.
+
 ## The watch's exit status
 
 For 0, the watch's last line picks the row: the user may have merged.

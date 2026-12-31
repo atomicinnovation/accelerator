@@ -245,8 +245,9 @@ the watch options for the item in `items/<key>/watch`. Then:
 
 1. **On `approval <key>`**, ask the user, as `{skill dir}/reference/landing.md`
    ("The approval of a pull request") says.
-2. **On `watch <key>`**, mark the item `running`, then build the watch command from
-   the state file, never from text a subagent wrote:
+2. **On `watch <key>`**, mark the item `running`, have any sync commit made that
+   the project asks for (`landing.md`, "A sync commit"), then build the watch
+   command from the state file, never from text a subagent wrote:
 
    ```
    {skill dir}/../land-pr/scripts/watch_pr.py <items/<key>/pr> --method <settings/merge_method> <options> --events {run dir}/events.log --run {run dir} --subject <key>

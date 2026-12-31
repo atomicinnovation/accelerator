@@ -1026,6 +1026,30 @@ def test_a_step_that_leaves_a_merged_base_carries_the_approval_over():
     )
 
 
+def test_the_coordinator_has_a_sync_commit_made_before_the_watch():
+    assert_in_order(
+        passage(COORDINATOR, "2. **On `watch <key>`**", r"\n3\. "),
+        "mark the item `running`",
+        '(`landing.md`, "a sync commit")',
+        "watch_pr.py",
+    )
+
+
+def test_a_sync_commit_is_followed_by_the_carry_over():
+    rule = passage(LANDING, "**A sync commit**", NEXT_HEADING)
+
+    assert "nothing but the tracker's sync record" in rule
+    assert_in_order(
+        rule,
+        "notes the full id of the branch's tip",
+        "pushes the commit",
+        "`{skill dir}/scripts/approval.py carry-over {run dir} <key> "
+        "<pushed commit> --from <noted id>`",
+        "`lapsed`, set the item `ready` and tick",
+        "if it still fails, start the watch",
+    )
+
+
 @pytest.mark.parametrize("term", ["Fingerprint", "Carry-over", "Sync commit"])
 def test_the_glossary_defines_the_terms_of_a_carry_over(term):
     assert f"\n- **{term}** — " in GLOSSARY.read_text()
