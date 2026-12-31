@@ -153,40 +153,40 @@ The work has three pull requests, in this order.
 
 **Pull request 1: the lane**
 
-- [ ] Given an empty lane cache, today's pins and a launcher made to answer
+- [x] Given an empty lane cache, today's pins and a launcher made to answer
       `digest-mismatch`, when the lane runs on Linux and on macOS, then the
       digests of both built archives equal those in `pins.toml`, and all of the
       lane's tests pass with none skipped. The pull request quotes the digests
       and the counts.
-- [ ] Given the same launcher in an automated test, when the lane runs, then it
+- [x] Given the same launcher in an automated test, when the lane runs, then it
       builds the archives and runs the suites. The test fails on the code before
       the change.
-- [ ] Given a launcher that fails with another cause, when the lane runs, then
+- [x] Given a launcher that fails with another cause, when the lane runs, then
       it fails with the launcher's message and builds nothing.
-- [ ] Given a built archive whose digest differs from the pin, when the lane
+- [x] Given a built archive whose digest differs from the pin, when the lane
       checks it, then the lane fails and names both digests.
-- [ ] Given a test runner on one Node version and a driver with another, when a
+- [x] Given a test runner on one Node version and a driver with another, when a
       lane daemon answers `ping`, then its `node` field is the driver's version.
 - [ ] Given a CI cache saved by a run that built the archives, when the next run
       restores it, then the lane neither downloads nor builds an archive. An
       automated test makes both impossible and passes. After the merge, a
       person reads the same in the log of the second run on `main`.
-- [ ] Given `tasks/README.md`, when a developer reads the lane's section, then
+- [x] Given `tasks/README.md`, when a developer reads the lane's section, then
       it says when the lane builds the archives, which servers it then needs,
       and which Node the daemons use.
 
 **Pull request 2: the shipped Node**
 
-- [ ] Given the change's diff, when `pins.toml` is read, then only
+- [x] Given the change's diff, when `pins.toml` is read, then only
       `node.version`, `node.bumped` and the four driver digests differ, and
       `manifest.example.json` has the same four digests.
-- [ ] Given the new pins, when the driver is assembled twice from empty folders,
+- [x] Given the new pins, when the driver is assembled twice from empty folders,
       then the four digests are equal in both runs and equal those in
       `pins.toml`. The pull request quotes them.
-- [ ] Given the committed keyring, when `vendor:verify-upstream-inputs` runs,
+- [x] Given the committed keyring, when `vendor:verify-upstream-inputs` runs,
       then the signature of Node's checksum list is accepted for all four
       platforms, with no change to the keyring.
-- [ ] Given the live advisory feed, when `mise run vendor:guard-pins` runs
+- [x] Given the live advisory feed, when `mise run vendor:guard-pins` runs
       locally without `--open-issues`, then it reports no finding for Node.
 - [ ] Given Node's security announcements on the day of the merge, when a person
       reads them, then none names a flaw in the pinned version. The pull request
@@ -194,7 +194,7 @@ The work has three pull requests, in this order.
 - [ ] Given the pull request, when CI runs, then the design-automation lane
       passes on Linux and macOS with no test skipped, and a daemon reports
       Node `v26.15.1`.
-- [ ] Given a plain `ubuntu:24.04` container, which has no `libatomic`, when
+- [x] Given a plain `ubuntu:24.04` container, which has no `libatomic`, when
       `accelerator-design executor ping` runs there 60 times with the new
       driver, then it exits 3 with the reason `runtime-libraries-missing` each
       time. The driver's log names `libatomic.so.1`, which shows that Node is
@@ -202,17 +202,17 @@ The work has three pull requests, in this order.
       is started directly, with the driver's folder in
       `ACCELERATOR_TREE_DRIVER`, because the launcher accepts only a published
       driver.
-- [ ] Given that reason in `hybrid` mode, when `accelerator design
+- [x] Given that reason in `hybrid` mode, when `accelerator design
       notify-downgrade` prints its notice, then the notice names `libatomic`,
       does not say that only the browser can need the library, and says that the
       code-only crawl follows.
-- [ ] Given a driver whose Node stops at once with a macOS loader error, when
+- [x] Given a driver whose Node stops at once with a macOS loader error, when
       `accelerator design executor ping` runs, then it exits non-zero within its
       start limit of 30 seconds, plus 5. An automated test simulates the error,
       because no Mac with macOS 13.0 to 13.4 is at hand.
-- [ ] Given the pull request's description, when a person reads it, then it
+- [x] Given the pull request's description, when a person reads it, then it
       names macOS 13.5 and `libatomic` as new limits.
-- [ ] Given the documentation site built from the pull request, when a person
+- [x] Given the documentation site built from the pull request, when a person
       reads the design skills' requirements, then they find macOS 13.5, the
       advice to use macOS 14 or later, glibc 2.28 and `libatomic`. The public
       site follows with the next stable release.
@@ -229,6 +229,12 @@ The work has three pull requests, in this order.
       UTC), when the person who merged reads its log the same day, then it
       reports none of the 25 findings of issue #392. A newer advisory is new
       work and does not fail this criterion.
+
+On 31 December 2026 a clean guard run proves nothing about Node. The feed's
+owners took back their update of 30 December, so the guard also finds nothing
+for 22.23.4. With the feed from before that, it finds 25 for 22.23.4 and none
+for 26.15.1. This holds for the guard's criteria above, before and after the
+merge.
 
 **Pull request 3: development and CI**
 
