@@ -225,7 +225,9 @@ and names one of the reasons `notify-downgrade` renders.
 `runtime-libraries-missing` and `glibc-too-old` are host properties: neither a
 re-fetch nor `accelerator cache repair` fixes them. The executor remembers them
 for the terminal session, so after you change the host, restart Claude Code in a
-new terminal.
+new terminal. After any other failed start the executor exits 1 with
+`daemon-ended-at-start` or `daemon-start-timeout`, and its message names the log
+that holds the cause.
 
 ### The browser hatch
 

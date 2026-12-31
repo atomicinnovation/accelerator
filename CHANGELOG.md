@@ -380,7 +380,9 @@
   reads only the source code, with a notice that names the library, and a
   `runtime` crawl stops. If the runtime cannot start on an older macOS, the
   crawl reports that the daemon ended as it started and names the log that
-  holds the cause. glibc 2.28 remains the minimum on Linux.
+  holds the cause. glibc 2.28 remains the minimum on Linux. A browser daemon
+  that still runs when you update keeps the old Node until it has been idle for
+  10 minutes.
 
 ### Added
 
@@ -1425,7 +1427,8 @@
 
 - **The Node bundled for design crawls moves from 22.23.4 to 26.15.1**, which
   clears the 25 published advisories that apply to the Node of earlier
-  prereleases.
+  prereleases. This Node no longer reads `NODE_OPTIONS`, which is meant for your
+  own.
 - **A retirement record or pending-push marker is checked before it is
   trusted.** A retirement record whose `old`, `new` or `new_external_id`
   holds a character outside the ID alphabet, such as a quote or newline
