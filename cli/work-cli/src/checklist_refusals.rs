@@ -499,25 +499,29 @@ fn saved_over(
     follow_up: &Path,
 ) -> Refusal {
     let (source, follow_up) = (source.display(), follow_up.display());
-    let mut message =
-        "E_MOVE_SAVED_OVER: another program changed or removed a \
-                       work item just after the move had written it. Nothing \
-                       was put back."
-            .to_owned();
-    if is_back_in_source {
-        message.push_str(&format!(
+    let back_in_source = if is_back_in_source {
+        format!(
             " {source} holds moved items again, so other changes to it may be \
              gone too. Delete there each one that {follow_up} holds, and make \
              those changes again."
-        ));
-    }
-    if !missing.is_empty() {
-        message.push_str(&format!(
+        )
+    } else {
+        String::new()
+    };
+    let gone_from_follow_up = if missing.is_empty() {
+        String::new()
+    } else {
+        format!(
             " {follow_up} does not hold the items below as they were moved to \
              it from {source}. Add each one that neither file holds in \
              another form."
-        ));
-    }
+        )
+    };
+    let mut message = format!(
+        "E_MOVE_SAVED_OVER: another program changed or removed a work item \
+         just after the move had written it. Nothing was put \
+         back.{back_in_source}{gone_from_follow_up}"
+    );
     for item in missing {
         message.push('\n');
         message.push_str(without_line_ending(item));
