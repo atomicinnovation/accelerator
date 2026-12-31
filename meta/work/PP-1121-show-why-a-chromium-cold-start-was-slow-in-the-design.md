@@ -57,6 +57,17 @@ still running after about 26 s. Nothing showed whether Chromium had started,
 complained or done nothing, because the daemon's stderr holds nothing about
 the launch.
 
+It happened again on `main` on 2026-12-31, after PP-1114, and the failed job
+held back a prerelease:
+
+| Run | Job | Test | Error |
+|---|---|---|---|
+| 53002326841 (`main`) | 164111336952 (macOS) | `a refused origin is still blocked with the auth-header route installed` (`daemon-runtime.test.js`) | `cold start outlasted its bound of 32000ms while waiting on cold-start: request … (navigate) began launching Chromium 29871ms ago and has not finished` |
+
+The job's other cold starts took 1.0 to 4.1 s, and the ones just before and
+after it 2.2 and 3.0 s. So this looks more like one stuck launch than a slow
+runner, but its log holds no stderr and cannot settle it.
+
 **Slow but passing.** Since PP-1114, a test tolerates up to 32 s of cold
 start. The usual one takes 3 s. A Chromium or Playwright update that made
 every cold start take 25 s would leave the lane green and minutes slower, and
