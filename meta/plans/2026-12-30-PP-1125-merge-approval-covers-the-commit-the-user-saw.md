@@ -2969,3 +2969,44 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none. GitHub accepts the full name.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_forge.py` — `return quote(f"refs/heads/{name}", safe="")`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval_forge.py::test_a_diff_is_read_as_bytes_from_the_merge_base`
+
+### D27: The parts of the approved diff are in a file, and the record holds a digest
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold the parts in the record
+- **Why**: for a large pull request they take about 40 KB, which every agent
+  that reads the record would read too. The digest shows whether the file is
+  still the one that was approved.
+- **Cost**: a lost file ends the approval at the next rebase.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approved_diff.py` — `def store_diff(self, pull_request: PullRequest, commit: str) -> str:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_holds_the_digest_of_a_file_with_the_diffs_parts`
+
+### D28: A diff is whole when it holds every file and line that GitHub counts
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the pull request's own counts alone
+- **Why**: those counts are out of date after a stacked base has merged. When
+  they do not fit, or the commit is no longer the head, the list of the compare
+  endpoint decides. It counts no lines for some large files, so the diff must
+  hold at least the lines it counts.
+- **Cost**: from 300 files on the list decides nothing, so out-of-date counts
+  then cost a question. A hunk that is missing from a file whose lines the list
+  does not count is not noticed when the pull request's counts are old too.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approved_diff.py` — `listed = self.forge.listed_size(pull_request.base, commit)`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_diff_is_whole_when_it_holds_all_that_github_lists`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_holds_no_diff_that_may_be_cut`
+
+### D29: An approval without a comparable diff is still recorded
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse it, and ask the user again
+- **Why**: the user has approved that commit, and the watch can merge it. Only
+  the carry-over needs the diff. The record keeps the cause for a later lapse.
+- **Cost**: an outage of more than 20 seconds costs a question after the next
+  rebase.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval.py` — `return {"without_diff": str(cause)}`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_approval_is_recorded_during_an_outage`

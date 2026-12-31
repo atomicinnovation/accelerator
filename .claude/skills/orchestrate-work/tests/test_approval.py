@@ -6,21 +6,55 @@ import pytest
 A, B, C, D = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 AT = "2026-03-04T05:06:07+00:00"
 LATER = "2026-03-04T06:06:07+00:00"
+ALWAYS = 10**9
+
+
+def a_file(path, line="new", number=1):
+    return (
+        f"diff --git a/{path} b/{path}\nindex 1..2 100644\n--- a/{path}\n"
+        f"+++ b/{path}\n@@ -{number} +{number} @@\n-old\n+{line}\n"
+    ).encode()
 
 
 class FakeForge:
     def __init__(self, module):
         self.module = module
         self.heads = [A]
+        self.diffs = {A: a_file("a.py")}
+        self.counted = {}
+        self.listed = {}
+        self.outages = 0
         self.comparisons = {}
 
     def pull_request(self, number):
+        if self.outages:
+            self.outages -= 1
+            raise self.module.ForgeError("no connection")
         if number != 17:
             raise self.module.ForgeError(f"no pull request {number}")
         head = self.heads.pop(0) if len(self.heads) > 1 else self.heads[0]
         return self.module.PullRequest(
-            head, "main", (1, 1, 1), "https://github.com/o/r/pull/17"
+            head,
+            "main",
+            self.counted.get(head) or self._size_of(head),
+            "https://github.com/o/r/pull/17",
         )
+
+    def _size_of(self, commit):
+        diff = self.diffs.get(commit)
+        files = diff.count(b"diff --git") if isinstance(diff, bytes) else 1
+        return files, files, files
+
+    def diff(self, base, commit):
+        assert base == "main"
+        answer = self.diffs[commit]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def listed_size(self, base, commit):
+        assert base == "main"
+        return self.listed.get(commit)
 
     def comparison(self, old, new):
         answer = self.comparisons.get((old, new))
@@ -98,9 +132,98 @@ def run(approval, tmp_path, capsys):
 
 
 def test_an_approval_holds_the_commit_that_the_question_named(run):
+    run.forge.heads = [B]
+    run.forge.listed[A] = (1, 1, 1)
+
     assert run.give(A) == f"approved {A}"
 
-    assert run.item["approved"] == {"commit": A, "seen": A, "at": AT}
+    held = run.item["approved"]
+    assert (held["commit"], held["seen"], held["at"]) == (A, A, AT)
+
+
+def parts_file(run, commit=A):
+    return run.dir / "items" / "a" / "approved-diffs" / f"{commit}.json"
+
+
+def test_an_approval_holds_the_digest_of_a_file_with_the_diffs_parts(run):
+    run.forge.diffs[A] = a_file("a.py") + a_file("b.py")
+
+    run.give()
+
+    parts = json.loads(parts_file(run).read_text())
+    assert list(parts) == ["a.py", "b.py"]
+    digest = sys.modules["diff_fingerprint"].digest_of(parts)
+    assert run.item["approved"] == {
+        "commit": A,
+        "seen": A,
+        "at": AT,
+        "diff": digest,
+    }
+
+
+@pytest.mark.parametrize("head", [A, B], ids=["counts-are-old", "head-moved"])
+@pytest.mark.parametrize(
+    "listed", [(1, 1, 1), (1, 0, 0)], ids=["exact", "lines-not-counted"]
+)
+def test_a_diff_is_whole_when_it_holds_all_that_github_lists(run, head, listed):
+    run.forge.heads = [head]
+    run.forge.counted[head] = (243, 48343, 1636)
+    run.forge.listed[A] = listed
+
+    assert run.give() == f"approved {A}"
+    assert "diff" in run.item["approved"]
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [None, (2, 1, 1), (0, 1, 1), (1, 2, 1), (1, 1, 2)],
+    ids=["list-cut", "file-missing", "file-more", "added", "removed"],
+)
+def test_an_approval_holds_no_diff_that_may_be_cut(run, listed):
+    run.forge.counted[A] = (400, 400, 400)
+    run.forge.listed[A] = listed
+
+    cause = "GitHub does not give the whole diff"
+    assert run.give() == f"approved {A}; no carry-over: `{cause}`"
+    assert run.item["approved"] == {
+        "commit": A,
+        "seen": A,
+        "at": AT,
+        "without_diff": cause,
+    }
+
+
+def test_the_counts_of_another_head_never_show_a_diff_to_be_whole(run):
+    run.forge.heads = [B]
+    run.forge.counted[B] = (1, 1, 1)
+
+    run.give(A)
+
+    assert "without_diff" in run.item["approved"]
+
+
+def test_an_approval_is_recorded_during_an_outage(run):
+    run.forge.outages = ALWAYS
+
+    assert run.give() == f"approved {A}; no carry-over: `no connection`"
+    assert run.item["approved"]["without_diff"] == "no connection"
+    assert run.waited == [10, 10]
+
+
+def test_a_short_outage_costs_an_approval_nothing(run):
+    run.forge.outages = 2
+
+    assert run.give() == f"approved {A}"
+    assert "diff" in run.item["approved"]
+
+
+def test_a_cause_from_outside_is_quoted_like_any_text(run):
+    run.forge.diffs[A] = (
+        b"diff --git a/run it b/run it\nindex 1..2 100644\n"
+        b"Binary files a/run it and b/run it differ\n"
+    )
+
+    assert run.give().endswith("; no carry-over: `run it is a binary file`")
 
 
 def test_a_new_approval_ends_the_lapse_that_its_question_was_about(run):
@@ -135,6 +258,8 @@ def test_a_commit_that_the_last_question_does_not_name_is_not_approved(
 
 
 def test_the_last_round_of_the_questions_is_the_one_answered(run):
+    run.forge.heads = [B]
+    run.forge.diffs[B] = a_file("a.py")
     run.ask(f"Asked: 1\nCommit: {A}\n\nAsked: 2\nCommit: {B}\n")
 
     run.answer(B)
@@ -184,6 +309,7 @@ def test_only_an_item_of_the_run_is_approved(run):
 def test_a_lapse_keeps_what_the_next_question_needs(run):
     run.give()
     run.save(run.item | {"status": "running"})
+    held = run.item["approved"]
 
     status, said = run.lapse(B, A)
 
@@ -191,13 +317,7 @@ def test_a_lapse_keeps_what_the_next_question_needs(run):
     assert (status, said.out.strip()) == (0, f"lapsed: {lapsed}")
     assert "approved" not in run.item
     assert run.item["status"] == "ready"
-    assert run.item["lapsed_approval"] == {
-        "commit": A,
-        "seen": A,
-        "at": AT,
-        "head": B,
-        "reason": lapsed,
-    }
+    assert run.item["lapsed_approval"] == held | {"head": B, "reason": lapsed}
 
 
 def test_a_lapse_recorded_twice_changes_nothing_more(run):

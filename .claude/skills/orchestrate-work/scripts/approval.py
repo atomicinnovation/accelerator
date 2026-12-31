@@ -13,7 +13,9 @@ commit that the run pushed last, and --reviewed the one it reviewed last. It
 writes nothing.
 
 give records the user's approval of COMMIT, whatever the head is by now. The
-last round of the item's questions file must name the same commit.
+last round of the item's questions file must name the same commit. The parts of
+the diff that the approval covers go to a file beside the record. When GitHub
+does not give that diff, the approval holds for COMMIT alone.
 
 lapse ends the approval that LINE, the last line of the watch, is about, and
 sets the watched item ready.
@@ -31,9 +33,10 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from approval_forge import GitHub
-from approval_question import question_about
-from approved_diff import Landing
+from approval_forge import ForgeError, GitHub
+from approval_question import question_about, quoted
+from approved_diff import SECONDS_BETWEEN_READS, Landing
+from diff_fingerprint import IncomparableError
 from item_status import (
     ANOTHER_HEAD,
     WATCH_STEP,
@@ -47,6 +50,7 @@ from run_state import COORDINATOR, UnknownItemError, amend_item, read
 NOT_THE_APPROVED_COMMIT = "the head is not the approved commit"
 ROUND_START = re.compile(r"^Asked:", re.MULTILINE)
 COMMIT_LINE = re.compile(r"^Commit: (\S+)$", re.MULTILINE)
+TRIES_OF_A_NEW_APPROVAL = 3
 
 type Item = dict[str, object]
 
@@ -61,12 +65,17 @@ def give(landing: Landing, commit: str, at: str) -> str:
         raise NothingChangedError(
             f"the last question in {item['questions']} is not about {commit}"
         )
+    approval = {"commit": commit, "seen": commit, "at": at}
+    approval |= _approved_diff(landing, item["pr"], commit)
 
     def approved(item: Item) -> Item:
         item.pop("lapsed_approval", None)
-        return item | {"approved": {"commit": commit, "seen": commit, "at": at}}
+        return item | {"approved": approval}
 
     amend_item(landing.run_dir, landing.key, approved, at)
+    if "without_diff" in approval:
+        cause = quoted(approval["without_diff"])
+        return f"approved {commit}; no carry-over: {cause}"
     return f"approved {commit}"
 
 
@@ -77,6 +86,20 @@ def _commit_asked_about(item: Item) -> str | None:
     last_round = ROUND_START.split(text)[-1]
     named = COMMIT_LINE.findall(last_round)
     return named[0] if len(named) == 1 else None
+
+
+def _approved_diff(landing: Landing, number: object, commit: str) -> Item:
+    for tries_left in reversed(range(TRIES_OF_A_NEW_APPROVAL)):
+        try:
+            pull_request = landing.forge.pull_request(number)
+            return {"diff": landing.store_diff(pull_request, commit)}
+        except IncomparableError as cause:
+            return {"without_diff": str(cause)}
+        except ForgeError as outage:
+            cause = str(outage)
+            if tries_left:
+                landing.wait(SECONDS_BETWEEN_READS)
+    return {"without_diff": cause}
 
 
 def lapse(landing: Landing, line: str, at: str) -> str:
