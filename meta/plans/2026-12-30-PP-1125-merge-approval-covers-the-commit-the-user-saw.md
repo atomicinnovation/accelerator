@@ -2677,3 +2677,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the next phase replaces the sentence.
 - **Enforced at**: `.claude/skills/orchestrate-work/reference/landing.md` — `let the item continue: the full ID of the commit that the user saw, as`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_approval_is_recorded_before_its_item_continues`
+
+### D5: Judging a pull request and merging it are two methods of the watch
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: merge from inside the check of the merge state, as before
+- **Why**: a later step can then read the pull request again and judge the fresh
+  reading before it merges.
+- **Cost**: one more kind of answer beside the exit statuses.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `def judge(self, pr: dict) -> int | Judgement | None:`
+- **Pinned by**: the existing tests of the watch, unchanged

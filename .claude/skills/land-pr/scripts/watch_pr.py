@@ -36,6 +36,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
 from urllib.parse import quote
 
@@ -277,6 +278,10 @@ def what_withholds_the_merge(
     return what_ends_the_watch(key, state["items"][key], settings)
 
 
+class Judgement(Enum):
+    MERGEABLE = auto()
+
+
 class Watch:
     def __init__(
         self,
@@ -311,6 +316,12 @@ class Watch:
         except OSError as error:
             self.reporter.say(f"GitHub unreachable: {error}")
             return None
+        judgement = self.judge(pr)
+        if judgement is Judgement.MERGEABLE:
+            return self.merge_when_allowed(pr)
+        return judgement
+
+    def judge(self, pr: dict) -> int | Judgement | None:
         if pr["state"] == "MERGED":
             self.reporter.say("merged")
             return MERGED
@@ -397,7 +408,7 @@ class Watch:
 
     def handle_mergeability(
         self, pr: dict, checks: list[Check], unreported: list[str]
-    ) -> int | None:
+    ) -> int | Judgement | None:
         merge_state = pr["mergeStateStatus"]
         review = pr.get("reviewDecision") or ""
         if merge_state == "BEHIND":
@@ -425,7 +436,7 @@ class Watch:
         if merge_state not in MERGEABLE:
             self.reporter.say(f"waiting: merge state {merge_state.lower()}")
             return None
-        return self.merge_when_allowed(pr)
+        return Judgement.MERGEABLE
 
     def merge_when_allowed(self, pr: dict) -> int | None:
         if not self.args.merge:
