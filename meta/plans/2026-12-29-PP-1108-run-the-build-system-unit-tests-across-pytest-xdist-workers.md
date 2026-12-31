@@ -220,8 +220,8 @@ the same outcomes: 15,522 passed and 1 skipped.
 
 ## Desired End State
 
-- `mise run test:unit:tasks` runs `uv run --frozen pytest tests/unit/tasks -n 2 -v`
-  under xdist's default `--dist load`, pinned by `test_pytest_lanes.py`.
+- `mise run test:unit:tasks` runs `uv run --frozen pytest tests/unit/tasks
+  -n 2 -v -o tmp_path_retention_policy=failed` under xdist's default `--dist load`, pinned by `test_pytest_lanes.py`.
 - The ledger holds one Iteration entry per slug with its hypothesis,
   predicted saving and falsifier written before its first push, and its
   runs, decision, speed classes and measured saving after.
@@ -510,8 +510,9 @@ document the lane's new property, and raise the pull request.
 #### 1. Red: pin the lane at two workers
 
 **File**: `tests/unit/tasks/test_pytest_lanes.py`
-**Changes**: The `test:unit:tasks` entry (`:42-45`) pins
-`"uv run --frozen pytest tests/unit/tasks -n 2 -v"`.
+**Changes**: The `test:unit:tasks` entry pins `uv run --frozen pytest
+tests/unit/tasks -n 2 -v -o tmp_path_retention_policy=failed`. The last
+option came with the temporary-folder fix.
 `test_an_unfiltered_lane_runs_its_command_unchanged[test:unit:tasks]` fails.
 
 #### 2. Green: run the lane at two workers
@@ -522,7 +523,8 @@ document the lane's new property, and raise the pull request.
 ```python
     run_pytest_lane(
         context,
-        "uv run --frozen pytest tests/unit/tasks -n 2 -v",
+        "uv run --frozen pytest tests/unit/tasks -n 2 -v"
+        " -o tmp_path_retention_policy=failed",
         mise_task="test:unit:tasks",
         filter_=filter_,
     )
@@ -696,11 +698,11 @@ developer's many-core machine runs the same distribution as the 3- and
 
 #### Automated Verification:
 
-- [ ] Red then green: `mise run test:unit:tasks --filter 'test_pytest_lanes'`
+- [x] Red then green: `mise run test:unit:tasks --filter 'test_pytest_lanes'`
       fails after step 1 and passes after step 2.
 - [ ] `mise run check` passes.
 - [ ] `mise run` exits 0.
-- [ ] The filter commands in step 4 behave as stated.
+- [x] The filter commands in step 4 behave as stated.
 - [ ] `measure:compare-ci` gives accepted on ubuntu (in every judged class),
       with no fallen lane count and no failed candidate task; or the user's recorded decision on a rejection
       settles it; or the only rejection is the sibling-lane one that D2
@@ -728,7 +730,7 @@ developer's many-core machine runs the same distribution as the 3- and
       reader's output over the xdist fixture.
 - [ ] The local roll-up runs are not cited as evidence of runner
       behaviour; the CI repetitions are.
-- [ ] The README's count matches the pinned command.
+- [x] The README's count matches the pinned command.
 
 ---
 
@@ -946,7 +948,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   runner it fails a test whose code is right.
 - **Cost**: a real hang takes longer to show. A limit must stay below the
   life of the process it waits for, so some go to 25 s, not 60 s.
-- **Enforced at**: no code yet; step 3 of Phase 3
+- **Enforced at**: `tests/unit/tasks/shared/test_frontend_dist.py` —
+  `HANDSHAKE_TIMEOUT = 60.0`, and the other limits of the table under "Time
+  limits that a busy runner can reach"
 
 ### D9: Merge on three macOS repetitions
 
