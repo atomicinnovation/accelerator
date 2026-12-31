@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-28T23:00:00+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -207,11 +207,14 @@ Terms used below:
       that repetition.
 - [x] Given a failed job in which two tasks outside the measured lane
       failed, then both tasks and their failing tests are reported.
-- [ ] Given a record of task sources exists, and a candidate repetition
+- [x] Given a record of task sources exists, and a candidate repetition
       failed only in `test:integration:design-automation`, and neither
       that task's declared sources nor the failing test's file is among
       the candidate's changed paths, when the slug is pushed, then one
       re-run is pushed.
+      Not applicable, as Dependencies says: no record of task sources exists,
+      so the condition cannot arise. The next criterion covers that case, and
+      the path test follows as its own item.
 - [x] Given no record of task sources exists, when any candidate
       repetition fails, then the push refuses with exit 1 and names the
       changed-code rule.

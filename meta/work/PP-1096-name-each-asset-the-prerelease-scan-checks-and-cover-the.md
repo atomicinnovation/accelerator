@@ -7,20 +7,20 @@ title: "Name each asset the prerelease scan checks and cover the visualiser serv
 date: "2026-12-28T18:29:58+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1022", "work-item:PP-1026", "codebase-research:2026-12-29-PP-1096-naming-each-asset-the-prerelease-scan-checks"]
 tags: ["build-system", "ci", "release-guard"]
-last_updated: "2026-12-30T00:05:53+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1096: Name each asset the prerelease scan checks and cover the visualiser servers
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -85,7 +85,7 @@ servers. Once the servers are scanned, the scan covers 52 binaries.
       - 2026-12-29: the user decided (D7, option A, on the research's open
         question 1) that this unit test is the proof. No real marked server can
         be built, because the server has no `test-loopback` feature.
-- [ ] Given the first prerelease after merge, its prepare log names every binary
+- [x] Given the first prerelease after merge, its prepare log names every binary
       asset attached to the release in the scan's lines, and every other name in
       those lines is one of the 4 `accelerator-verify` shims. At today's counts
       that is 52 names for 48 attached binaries.
@@ -95,6 +95,10 @@ servers. Once the servers are scanned, the scan covers 52 binaries.
         `browser` archives are out of scope, because they hold third-party
         binaries that are pinned by digest. The 4 `accelerator-verify` shims
         ship inside the plugin, not as release assets.
+      - 2026-12-31: met by `v1.24.0-pre.155`, run 52837570202, job 163593124711.
+        Its prepare log has 52 "test-loopback scan: … carries no marker" lines.
+        They name all 48 unarchived binaries attached to the release, and the
+        other 4 names are the `accelerator-verify` shims.
 - [x] Given the release's upload set and the names in the scan's lines from both
       cross-compile tasks, when any unarchived binary in the upload set is
       missing from the scanned set, then a unit test fails and names that binary.

@@ -12,7 +12,7 @@ kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1026", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1127", "work-item:PP-1015"]
 tags: ["ci", "security", "github-actions"]
-last_updated: "2026-12-30T13:02:29+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -260,27 +260,44 @@ Out of scope:
 - [x] Given `tasks/README.md`, when a maintainer reads its section on the
       release jobs' caches, then it states every fact in "README text".
 - [x] Given the change, when `mise run` runs locally, then it exits 0.
-- [ ] Given the pull request's CI run, when it ends, then every job that a pull
+- [x] Given the pull request's CI run, when it ends, then every job that a pull
       request starts has passed its install step, on Linux and on macOS, and
       the tests that sign with `minisign`, in `test_signing.py` and in
       `cli/launcher`, have passed on both.
-- [ ] Given `main` runs after the merge, when the jobs that a pull request does
+      *Evidence (2026-12-31):* run 52825131176, on the merged head `f87e9f6f`.
+      All 13 jobs that did work passed, install step included. The Linux and
+      macOS unit jobs (163520450068 and 163520450032) each passed all 16 tests
+      of `test_signing.py` and the whole `cli` lane, which holds the launcher's
+      tests. Since PP-1133, a pull request starts one macOS job.
+- [x] Given `main` runs after the merge, when the jobs that a pull request does
       not start are read, then `check-measure-harness` on both systems,
       `assemble-runtime` and all four `smoke-runtime` jobs have each passed
       their install step once. Different runs may prove different jobs. The run
       ids are recorded in this item, and so is any earlier failure of these
       steps, with its cause.
-- [ ] Given the first `prerelease` on `main` after the merge that completes
+      *Evidence (2026-12-31):* the first `main` run after the merge,
+      52829997559, proves all seven. `check-measure-harness`: 163536994829
+      (macOS) and 163536994874 (Linux). `assemble-runtime`: 163536995983.
+      `smoke-runtime`: 163539114389 (macOS on Intel), 163539114403 (macOS on
+      ARM), 163539114488 (Linux on ARM) and 163539114554 (Linux on x64). There
+      was no earlier failure of these steps.
+- [x] Given the first `prerelease` on `main` after the merge that completes
       its install step, when its log is read, then that step reports 15 tools
       installed and none already installed, no line reports a tools cache
       restored or saved, and the cargo step's key still contains
       `-prerelease-Darwin-arm64-`.
+      *Evidence (2026-12-31):* run 52837570202, job 163593124711. The step
+      reports "15/15 · installed 15 tools in 10.9s" and none already installed.
+      No line reports a tools cache restored or saved. The cargo key holds
+      `-prerelease-Darwin-arm64-3eccf5f7-b2f0e48a`. The `prerelease` job of the
+      `main` run before it, 52829997559, was cancelled before it got a runner.
 - [ ] Given the first three `prerelease` runs on `main` whose install step
       passed after the merge, when their logs are read, then the run
       ids and the length of each install step are recorded in this item, under
       "Added time". So is any `prerelease` before the third whose install step
       failed, with the cause. If a step failed or took more than 60 seconds,
       the user is told, and the date is recorded beside the run.
+      *So far (2026-12-31):* one of three, 20 s, under "Added time".
 
 The item is done when all fourteen are met. The last three come only from
 ordinary `main` runs, which pushes to `main` start without anyone's help.
@@ -365,6 +382,15 @@ install replaces a restore of 6 to 17 seconds. Rust and the Python packages,
 which take most of the rest, are downloaded on every run already. The release
 jobs will save no tools cache, so the 7 to 36 seconds of saving that other jobs
 show does not apply.
+
+The first three `prerelease` install steps after the merge:
+
+| Run | Job | Install step |
+| --- | --- | --- |
+| 52837570202 | 163593124711 | 20 s, on 2026-12-30 |
+
+The `prerelease` jobs of runs 52829997559 and 52868230517 were cancelled before
+they got a runner, so neither has an install step.
 
 These logs came from the slower jobs of the period, so they are more likely to
 overstate the time than to understate it. No macOS runner is held for longer

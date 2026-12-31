@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-30T19:36:46+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -53,15 +53,21 @@ test that launches a browser, other than the first in its runtime file to
 do so; that first one is the one whose cold start would otherwise coincide
 with the runner's first launch.
 
-**Occurrences.** Three macOS integration failures in two days, all on pull
-requests that changed only `meta/**` (and a Linear sync state file), so the
-defect is pre-existing:
+**Occurrences.** The first three rows are macOS integration failures in two
+days, all on pull requests that changed only `meta/**` (and a Linear sync
+state file), so the defect is pre-existing. The last two rows, added on
+2026-12-31, are from 2026-12-30, before the fix merged:
 
 | Run / attempt | Job | Test | Error |
 |---|---|---|---|
 | 52506185380 / 1 (PR #364) | 162440347855 | `wait_for: caller timeout shorter than wall clock returns natural timeout without kill` (`test-run.js`, timeout 15000) | `daemon deadline of 14000ms passed while waiting on cold-start: request … (navigate) launched Chromium 302ms ago and its page is not yet set up` |
 | 52506185380 / 2 (PR #364) | 162451738286 | `a cross-origin navigate carries no bearer to the off-site origin` (`daemon-runtime.test.js`, timeout 30000) | `daemon deadline of 29000ms passed while waiting on cold-start: request … (navigate) began launching Chromium 25999ms ago and has not finished` |
 | 52525692518 / 1 (PR #366) | 162506408743 | `a cross-origin navigate carries no bearer to the off-site origin` | the same, "began launching Chromium 26749ms ago and has not finished" |
+| 52667541532 / 1 (`main`) | 162990617722 | `wait_for: caller timeout shorter than wall clock returns natural timeout without kill` | `daemon deadline of 14000ms passed while waiting on cold-start: request … (navigate) began launching Chromium 9949ms ago and has not finished` |
+| 52702668098 / 1 (PR #380) | 163105877851 | `a same-origin subresource fired during a following command stays authenticated` (`daemon-runtime.test.js`) | `daemon deadline of 29000ms passed while waiting on cold-start: request … (navigate) began launching Chromium 25273ms ago and has not finished` |
+
+The two added launches are shorter than the 26749 ms that sizes the bound
+below, so the bound stands. The text that follows is about the first three.
 
 In the first, the test had used about 13.7 s (14000 ms less the 302 ms since
 launch) loading playwright-core and launching Chromium before page setup
@@ -183,6 +189,10 @@ Out of scope:
       changed release-guard's macOS builds in that window, and the
       coordinator agent is told that the two test names can leave the
       merge watch's flaky list.
+      *So far (2026-12-31):* 4 of 20, all passed, each with all 39 daemon
+      tests: 163562673639 (run 52837570202), 163625317268 (52850997813,
+      attempt 2), 163636873895 (52859425583) and 163676005674 (52868230517,
+      attempt 2).
 
 ## Open Questions
 
@@ -264,7 +274,7 @@ if it is a macOS `Run integration tests` job of the `Main` workflow that:
 Runs cancelled on their only attempt were skipped. A re-run that only
 carries a passed job over counts once, under its earliest attempt. The 30
 eligible jobs that started most recently, as of 2026-12-30 02:40 UTC, were
-chosen, plus the three in the Occurrences table; one of those was already
+chosen, plus the first three in the Occurrences table; one of those was already
 among the 30, so there are 32 jobs. None was dropped.
 
 In all 32 the warm-up had completed, and release-guard's macOS builds ran

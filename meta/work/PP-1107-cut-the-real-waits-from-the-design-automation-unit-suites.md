@@ -13,7 +13,7 @@ priority: "medium"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1022", "work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1065", "work-item:PP-1068"]
 tags: ["build-system", "performance", "design-automation", "tests"]
-last_updated: "2026-12-29T18:43:19+00:00"
+last_updated: "2026-12-31T15:59:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -244,6 +244,13 @@ Out of scope:
       pull request #394, which changed none of the lane's code or tests.
       The raised limits changed the tests afterwards, so the final code
       still needs its runs.
+      *On the final code (2026-12-31):* the CI half is met, with five passing
+      jobs per OS, each with 231 cases passing and none skipped. The first
+      pair ran before the merge and the others after it. Ubuntu:
+      163465334897, 163487094468, 163520450068, 163536994977, 163554597972.
+      macOS: 163465335029, 163487094495, 163520450032, 163536995143,
+      163554598388. The lane also passed in 163515752722, which failed in
+      another lane and is not counted. The 20 local runs are still missing.
 - [ ] Given at least 5 fast-class Ubuntu CI runs of the final code,
       collected before merge,
       when their `test:unit:design-automation` durations are compared
@@ -264,6 +271,12 @@ Out of scope:
       requests and `main` give them after the merge. Their median is 18.61 s. The
       slow-class median is 19.08 s (2 jobs, against 43.92 s) and the
       macOS median 20.89 s (5 jobs, against 52.19 s).
+      *On the final code (2026-12-31):* 4 of the 5 fast Ubuntu jobs. By the
+      single-core time that each job prints (0.071 to 0.072 s), these are
+      163465334897 (18.61 s), 163487094468 (17.64 s), 163520450068 (17.48 s)
+      and 163554597972 (19.30 s). The fifth Ubuntu job, 163536994977
+      (0.092 s), is slow. One more fast job and the comparison through
+      `measure:compare-ci` are still needed.
 - [x] The verification notes record the local lane wall time and each
       suite's time before and after, and the lane's wall time after
       the concurrency change and after each round of Requirement 4's

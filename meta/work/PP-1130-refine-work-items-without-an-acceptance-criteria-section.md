@@ -109,8 +109,8 @@ is that sharpen works on the item's checklists, or says that it has none.
 ### Out of scope
 
 - The `parent` rule of `/update-work-item`, which PP-1115 corrects.
-- The other skills and lenses that expect acceptance criteria. A companion
-  follow-up of PP-1115 covers them.
+- The other skills and lenses that expect acceptance criteria. PP-1131, a
+  companion follow-up of PP-1115, covers them.
 - Repairing link values already written in existing files.
 
 ## Acceptance Criteria
