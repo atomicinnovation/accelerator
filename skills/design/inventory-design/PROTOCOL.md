@@ -647,10 +647,11 @@ output, the single-flight materialisation waiter, or the spawn errno.
 | `cache-unwritable`            | pre-fetch cache-root check | the cache root cannot be written                                   | fix permissions on the cache root and retry    |
 | `executor-ping-failed`        | executor liveness probe    | the daemon started but the liveness probe failed                   | run `accelerator design executor ping` to diagnose |
 
-`glibc-too-old` and `runtime-libraries-missing` are host properties keyed to the
-resolved tree's digest: a successful materialisation does not clear them, only
-`accelerator cache repair` or a digest change does. `materialisation-in-progress`
-is deliberately not sticky — it retries on the next invocation.
+`glibc-too-old` and `runtime-libraries-missing` are host properties, recorded for
+the terminal session and the resolved tree. Neither a successful materialisation
+nor `accelerator cache repair` clears them: the executor tries again only in a
+new terminal session or with another tree. `materialisation-in-progress` is
+deliberately not sticky — it retries on the next invocation.
 
 SKILL.md reads the reason from the executor's own output and passes it verbatim
 to `accelerator design notify-downgrade --reason <enum>`.

@@ -216,9 +216,10 @@ The runtime is materialised on demand and cached per plugin version. The
 
 When the runtime cannot start, the executor downgrades to the code-only crawler
 and names one of the reasons `notify-downgrade` renders.
-`runtime-libraries-missing` and `glibc-too-old` are host properties: a re-fetch
-will not fix them, so they persist until `accelerator cache repair` or a host
-change.
+`runtime-libraries-missing` and `glibc-too-old` are host properties: neither a
+re-fetch nor `accelerator cache repair` fixes them. The executor remembers them
+for the terminal session, so after you change the host, restart Claude Code in a
+new terminal.
 
 ### The browser hatch
 
