@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1109"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/391"
 pr_number: 391
 tags: ["work-cli", "work-items"]
-revision: "a4be102cbc9f61dda5aed553f04fbe2dceb84f9e"
+revision: "c4be542204452d07abb1a598ce30bc92ec5ea0a6"
 repository: "accelerator"
-last_updated: "2026-12-30T22:04:33+00:00"
+last_updated: "2026-12-31T15:08:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -52,12 +52,13 @@ schema_version: 1
 
 ## Testing
 
-The gates, the saves, the second set of faults and the comparison of binaries ran after the second review. The sweep of 19,567 moves, the killed moves and the opposite moves ran before it.
+The gates, the tests of the five crates and the late saves ran on the final code. The early saves, the second set of faults and the comparison of binaries ran after the second review, but before the last correction. The sweep of 19,567 moves, the killed moves and the opposite moves ran before that review.
 
-- [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3165 passed)
+- [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3174 passed)
 - [x] `mise run cli:check`, `mise run pup:check` and `mise run public-api:check`
 - [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file. Run again on the final commit, after the move onto `main`
-- [x] A second program saved a file of a move as soon as the follow-up had changed. Source: 450 of 450 saves kept and the move refused; before the fix, 150 of 150 were lost. Follow-up: 450 of 450 kept
+- [x] Early saves: a second program saved a file of a move as soon as the follow-up had changed. Source: 450 of 450 saves kept and the move refused; before the second review's fix, 150 of 150 were lost. Follow-up: 450 of 450 kept
+- [x] Late saves: a second program put an old copy of a file back at the worst moment, 150 times for each file, with the built program before and after the last correction. The table below gives the results
 - [x] The binaries before and after the second review, on scratch copies of all 528 work items: every listing is the same but for `nested_boxes`, and all 419 ticks and 4,562 moves leave the same bytes and exit codes
 - [x] 23 faults put into the code one at a time after the second review, with each one that the review found uncaught and that still exists: each fails a test
 - [x] The six faults that no test caught in the first review, and fifteen more, put into the code one at a time: each fails a test
@@ -66,6 +67,18 @@ The gates, the saves, the second set of faults and the comparison of binaries ra
 - [x] 305 moves killed at random moments. The item was never in neither file, and no file was half written. In every case that was tried again, the move finished after following its message
 - [x] 15 rounds of 12 moves at once in opposite directions: every move finished and nothing was lost
 - [ ] This pull request's CI run
+
+**Late saves, 150 moves for each file and each program.** For the follow-up, the old copy came back at a random moment in the 20 ms after the move had written it. For the source, it came back as soon as the move had written it.
+
+| What happened | Before | After |
+|---|---|---|
+| Old follow-up put back: the item is in neither file, and the move said nothing | 147 | 59 |
+| Old follow-up put back: the item is in neither file, and the move failed and printed its lines | 0 | 76 |
+| Old follow-up put back: the move stopped in time, and the item stayed in the source | 3 | 15 |
+| Old source put back: the item is in both files, and the move said nothing | 150 | 1 |
+| Old source put back: the item is in both files, and the move failed and said so | 0 | 149 |
+
+The counts change with the load of the machine: an earlier run of the program before the correction lost 129 of 150 items without a message. The 59 and the 1 that are still silent were saved after the move had looked at both files for the last time. In 42 of the 59 the move had already ended. No check inside the move can see a save that comes after its last look.
 
 No skill eval was run. No `SKILL.md` or `evals.json` changes here.
 
@@ -85,6 +98,7 @@ No skill eval was run. No `SKILL.md` or `evals.json` changes here.
 | Another program changes or removes the follow-up after the move read it or wrote it | not changed by the move | as that program left it, perhaps with a copy | `E_FOLLOW_UP_CHANGED`, exit 4 |
 | Another program saves over the follow-up after its last check, and the moved item goes | moved: the item is gone | as that program left it | `E_MOVE_SAVED_OVER`, exit 4, with the exact lines of the item |
 | Another program saves an old copy of the source over the finished move | as that program left it: the item is back | moved: the item is in both | `E_MOVE_SAVED_OVER`, exit 4 |
+| Another program saves an old copy of either file after the move has looked for the last time | moved, or as that program left it | as that program left it, or moved | nothing, exit 0 |
 | The process is stopped between the two writes | original | moved: the item is in both | nothing; the next attempt gives `E_CHECKLIST_ITEM_DUPLICATE`, exit 4 |
 
 If another program changes or deletes a file before the undo reaches it, the undo leaves that file as found and says so. The incomplete message names each file, says what was found in it and why putting it back failed, and tells the user to check that one file holds the item before deleting it from the other. The tests produce these failures with a faulty store, and check the messages separately. Only the undone case also runs through the built binary.
@@ -99,7 +113,7 @@ If another program changes or deletes a file before the undo reaches it, the und
 
 - `--checklists` cannot be used with `--push`. Push the work item in a second call.
 - After an interrupted move, the user removes the second copy by hand. The message says which copies to delete, and in what order.
-- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. A move compares each file just before it replaces it. A save in the short time between that check and the write that replaces the same file is still lost, without a message. After its last write a move reads both files once more: if the follow-up no longer holds a moved item as written, or the source holds one again, it exits 4, and prints the lines of an item that the follow-up lacks. It puts nothing back, because one more write could replace one more save. An old copy that another program saves after that last read is not seen, and can still take the item away. A tick does not check again, as a field change does not: a save while it works out its one edit is lost. The visualiser needs its own fix.
+- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. A move compares each file just before it replaces it. A save in the short time between that check and the write that replaces the same file is still lost, without a message. After its last write a move reads both files once more: if the follow-up no longer holds a moved item as written, or the source holds one again, it exits 4, and prints the lines of an item that the follow-up lacks. It puts nothing back, because one more write could replace one more save. An old copy that another program saves after that last read is not seen, and can still take the item away without a message: 59 of 150 times in the test above, which aims at that moment. A further read would only move the gap, because the other program takes no lock. A tick does not check again, as a field change does not: a save while it works out its one edit is lost. The visualiser needs its own fix.
 - A read-only work item is changed all the same and keeps its mode, and a file with a second hard link is split from it. Both are so for a field change too.
 - A field change without `--checklists` still replaces a symbolic link, as before.
 - A process killed while it takes or frees a lock can leave an empty lock directory, which the next command cannot reclaim: it waits up to five minutes without a word and then fails. The user removes it by hand. This predates the change.
