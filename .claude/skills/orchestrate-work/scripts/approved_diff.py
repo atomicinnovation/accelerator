@@ -7,7 +7,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from approval_forge import ForgeError, GitHub, PullRequest
+from approval_forge import (
+    NOT_FOUND,
+    ForgeError,
+    GitHub,
+    PullRequest,
+    RefusedComparisonError,
+)
 from diff_fingerprint import (
     Fingerprint,
     IncomparableError,
@@ -20,6 +26,7 @@ from diff_fingerprint import (
 SYNC_RECORD = ".accelerator/state/integrations/{}/last-sync.json"
 SECONDS_BETWEEN_READS = 10
 READS_AFTER_A_PUSH = 6
+DIFFS_AFTER_A_PUSH = 3
 
 
 @dataclass(frozen=True)
@@ -57,9 +64,29 @@ class Landing:
     ) -> list[str]:
         return differing_paths(
             self._approved_parts(approval),
-            self._whole_diff(pull_request, pull_request.head),
+            self._whole_diff_after_a_push(pull_request),
             {SYNC_RECORD.format(self.tracker())},
         )
+
+    def paths_that_differ(
+        self, approval: dict[str, object], pull_request: PullRequest
+    ) -> list[str]:
+        return differing_paths(
+            self._approved_parts(approval),
+            self._whole_diff(pull_request, pull_request.head),
+        )
+
+    def _whole_diff_after_a_push(
+        self, pull_request: PullRequest
+    ) -> dict[str, Part]:
+        for _ in range(DIFFS_AFTER_A_PUSH - 1):
+            try:
+                return self._whole_diff(pull_request, pull_request.head)
+            except RefusedComparisonError as refusal:
+                if refusal.status != NOT_FOUND:
+                    raise
+                self.wait(SECONDS_BETWEEN_READS)
+        return self._whole_diff(pull_request, pull_request.head)
 
     def _approved_parts(self, approval: dict[str, object]) -> dict[str, Part]:
         if "diff" not in approval:

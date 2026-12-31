@@ -5,6 +5,8 @@ Usage:
   approval.py question RUN_DIR KEY [--pushed COMMIT] [--reviewed COMMIT]
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
+  approval.py withdraw RUN_DIR KEY REASON [--at ISO]
+                       [--open-decision TEXT --as coordinator]
   approval.py carry-over RUN_DIR KEY COMMIT --from COMMIT [--at ISO]
   approval.py status RUN_DIR KEY
 
@@ -20,6 +22,13 @@ does not give that diff, the approval holds for COMMIT alone.
 
 lapse ends the approval that LINE, the last line of the watch, is about, and
 sets the watched item ready.
+
+withdraw ends the approval before the run changes the pull request, for REASON.
+With --open-decision it is the user who takes the approval back, and the item
+gets that open decision in the same write.
+
+An approval that lapsed or was withdrawn is kept for the next question. It can
+be given again only after the item has a new questions file on its record.
 
 carry-over moves the approval to COMMIT, which the run has just pushed, when
 the run started from the approved commit (--from) and the pull request's diff
@@ -40,7 +49,13 @@ from pathlib import Path
 
 from approval_forge import ForgeError, GitHub
 from approval_question import (
+    ANOTHER_START,
+    DIFFERENT_DIFF,
     FILES_LISTED,
+    NO_COMPARISON,
+    NOT_THE_APPROVED_COMMIT,
+    NOT_THE_HEAD,
+    THE_USER,
     question_about,
     quoted,
     quoted_paths,
@@ -61,11 +76,7 @@ from item_status import (
 from now import utc_now
 from run_state import COORDINATOR, UnknownItemError, amend_item, read
 
-NOT_THE_APPROVED_COMMIT = "the head is not the approved commit"
-NOT_THE_HEAD = "the commit is not the head"
-ANOTHER_START = "the run did not start from the approved commit"
-DIFFERENT_DIFF = "the diff differs"
-NO_COMPARISON = "the diffs cannot be compared"
+THE_RUN = "the run"
 ROUND_START = re.compile(r"^Asked:", re.MULTILINE)
 COMMIT_LINE = re.compile(r"^Commit: (\S+)$", re.MULTILINE)
 TRIES_OF_A_NEW_APPROVAL = 3
@@ -98,12 +109,17 @@ def give(landing: Landing, commit: str, at: str) -> str:
 
 
 def _commit_asked_about(item: Item) -> str | None:
+    if not item.get("questions") and "lapsed_approval" in item:
+        raise NothingChangedError(
+            "the item has no question that was asked since its last approval "
+            "ended"
+        )
     if not item.get("questions") or not item.get("pr"):
         raise NothingChangedError("the item has no question or pull request")
     text = Path(item["questions"]).read_text()
     last_round = ROUND_START.split(text)[-1]
-    named = COMMIT_LINE.findall(last_round)
-    return named[0] if len(named) == 1 else None
+    named = set(COMMIT_LINE.findall(last_round))
+    return named.pop() if len(named) == 1 else None
 
 
 def _approved_diff(landing: Landing, number: object, commit: str) -> Item:
@@ -145,9 +161,30 @@ def lapse(landing: Landing, line: str, at: str) -> str:
     return "no approval"
 
 
-def _without_approval(item: Item, **lapse: object) -> Item:
+def _without_approval(item: Item, **ending: object) -> Item:
     approval = item.pop("approved")
-    return item | {"lapsed_approval": approval | lapse}
+    item.pop("questions", None)
+    return item | {"lapsed_approval": approval | ending}
+
+
+def withdraw(
+    landing: Landing, reason: str, open_decision: str | None, at: str
+) -> str:
+    def withdrawn(item: Item) -> Item:
+        if approval_of(item):
+            item = _without_approval(
+                item,
+                withdrawn_by=THE_USER if open_decision else THE_RUN,
+                reason=reason,
+            )
+        if open_decision:
+            item.pop("questions", None)
+            item["open_decision"] = open_decision
+        return item
+
+    before, _ = amend_item(landing.run_dir, landing.key, withdrawn, at)
+    approval = approval_of(before)
+    return f"withdrawn: {approval['commit']}" if approval else "no approval"
 
 
 def carry_over(landing: Landing, commit: str, start: str, at: str) -> str:
@@ -181,7 +218,7 @@ def carry_over(landing: Landing, commit: str, start: str, at: str) -> str:
     try:
         paths = landing.paths_not_covered(approval, pull_request)
     except IncomparableError as cause:
-        end(commit, f"{NO_COMPARISON} ({cause})")
+        end(commit, NO_COMPARISON, cause=str(cause))
         return f"lapsed: {NO_COMPARISON}: {quoted(str(cause))}"
     if paths:
         end(commit, DIFFERENT_DIFF, files=paths[:FILES_LISTED])
@@ -234,18 +271,30 @@ def _commit_id(text: str) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Approvals of a run.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("question", "give", "lapse", "carry-over", "status"):
+    for name in (
+        "question",
+        "give",
+        "lapse",
+        "withdraw",
+        "carry-over",
+        "status",
+    ):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("key")
     for name in ("give", "carry-over"):
         commands.choices[name].add_argument("commit", type=_commit_id)
     commands.choices["lapse"].add_argument("line")
+    commands.choices["withdraw"].add_argument("reason")
+    commands.choices["withdraw"].add_argument("--open-decision")
+    commands.choices["withdraw"].add_argument(
+        "--as", dest="writer", choices=[COORDINATOR]
+    )
     for name in ("give", "lapse"):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR], required=True
         )
-    for name in ("give", "lapse", "carry-over"):
+    for name in ("give", "lapse", "withdraw", "carry-over"):
         commands.choices[name].add_argument("--at")
     commands.choices["carry-over"].add_argument(
         "--from", dest="start", type=_commit_id, required=True
@@ -263,6 +312,8 @@ def main(
 ) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.command == "withdraw" and args.open_decision and not args.writer:
+        parser.error(f"only the user takes it back: pass --as {COORDINATOR}")
     landing = Landing(args.run_dir, args.key, forge or GitHub(), tracker, wait)
     commands = {
         "question": lambda: "\n".join(
@@ -270,6 +321,9 @@ def main(
         ),
         "give": lambda: give(landing, args.commit, args.at or utc_now()),
         "lapse": lambda: lapse(landing, args.line, args.at or utc_now()),
+        "withdraw": lambda: withdraw(
+            landing, args.reason, args.open_decision, args.at or utc_now()
+        ),
         "carry-over": lambda: carry_over(
             landing, args.commit, args.start, args.at or utc_now()
         ),

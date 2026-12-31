@@ -300,7 +300,7 @@ def test_the_clean_up_names_the_command_that_closes_the_item_in_the_run():
 def test_a_repair_withdraws_the_approval_before_it_changes_anything():
     repair = passage(LANDING_SKILL, "## Stage: repair", NEXT_HEADING)
 
-    assert repair.index("unset `items/{item}/approved`") < repair.index(
+    assert repair.index("withdraw the approval") < repair.index(
         "push the branch"
     )
 
@@ -308,9 +308,47 @@ def test_a_repair_withdraws_the_approval_before_it_changes_anything():
 def test_an_update_withdraws_the_approval_before_it_pushes_a_resolution():
     update = passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING)
 
-    assert update.index("unset `items/{item}/approved`") < update.index(
+    assert update.index("withdraw the approval") < update.index(
         "push the branch"
     )
+
+
+def test_a_change_waits_until_the_approval_is_withdrawn():
+    rule = passage(LANDING_SKILL, "## The approval", r"\n\n\*\*The carry-over")
+
+    assert_in_order(
+        rule,
+        "`{approval} withdraw {run dir} {item} '<reason>'`",
+        "before you change",
+        "when it exits with 1, change nothing",
+    )
+
+
+def test_an_approval_is_ended_only_by_its_script():
+    for start in ("unset", "set"):
+        assert documents_mentioning(f"{start} `items/{{item}}/approved`") == []
+    assert documents_mentioning("unset `approved`") == []
+    assert documents_mentioning("`approved` to `false`") == []
+
+
+def test_the_user_takes_an_approval_back_after_the_watch_has_stopped():
+    rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
+
+    assert_in_order(
+        rule,
+        "stop the item's watch",
+        "`{skill dir}/scripts/approval.py withdraw {run dir} <key> '<reason>' "
+        "--open-decision '<what the user must decide>' --as coordinator`",
+        "start no watch of this item until it has succeeded",
+        "tell the user if the pull request has merged",
+    )
+
+
+def test_a_held_record_is_never_freed_by_hand():
+    rule = passage(LANDING, "3. **When the user withdraws", r"\n\n")
+
+    assert "a lock ends with the process that holds it" in rule
+    assert "there is no lock file to delete" in rule
 
 
 @pytest.mark.parametrize(
@@ -540,6 +578,7 @@ def test_a_landing_stage_reports_the_commits_that_the_question_needs():
     report = passage(LANDING_SKILL, "## Record and return", r"\n2\. ")
 
     assert "the run's own commit" in report
+    assert "as soon as you have pushed it" in report
     assert "the head that a `/review-pr` of this stage covered" in report
 
 
@@ -815,10 +854,28 @@ def test_a_promotion_an_earlier_run_left_unfinished_is_accepted():
     )
 
 
-def test_a_recovery_never_takes_an_approval_from_an_earlier_record():
+def test_a_recovery_takes_only_an_approval_that_its_script_recorded():
     asking = passage(RECOVERY, "- **`ask <key>`**", r"\n\s+- \*\*")
 
-    assert "never take the approval of a pull request" in asking
+    assert (
+        "never take the approval of a pull request from the journal" in asking
+    )
+    assert_in_order(
+        asking,
+        "`{skill dir}/scripts/approval.py status {run dir} <key>`",
+        "`approved` and the question's own commit",
+        "let the item continue",
+        "otherwise ask for it again",
+    )
+
+
+def test_a_stage_that_only_misses_its_approval_is_not_paused():
+    done = passage(COORDINATOR, "| `done` |", r"\n")
+
+    assert (
+        "a landing stage that left the item `ready` with no question is not "
+        "paused: the tick asks"
+    ) in done
 
 
 @pytest.mark.parametrize(
@@ -881,16 +938,9 @@ def test_a_question_that_ends_an_approval_ends_it_in_the_same_write():
         and re.search(r"set [^.]*`approved`", statement)
     ]
 
-    assert [document for document, _ in ending] == [
-        "orchestrate-work/reference/landing.md",
-        "orchestrate-work/reference/landing.md",
-    ]
-    for _, statement in ending:
-        assert "unset `approved`" not in statement
-        assert re.search(
-            r"in one `set`, set [^.]*`open_decision`[^.]*`approved` to `false`",
-            statement,
-        )
+    assert ending == []
+    closed = passage(LANDING, "| 4 | closed |", r"\n")
+    assert_in_order(closed, "withdraw", "--open-decision", "`blocked`")
 
 
 def test_a_change_of_level_reaches_both_its_fields_in_one_write():
@@ -935,7 +985,7 @@ def assert_in_order(text, *parts):
 def test_an_update_carries_the_approval_over_before_it_describes():
     assert_in_order(
         passage(LANDING_SKILL, "## Stage: update", NEXT_HEADING),
-        "write the full id of the branch's tip to the step report",
+        "write the full id of the branch's tip on the remote",
         "then rebase",
         "push the branch",
         "retarget",
@@ -972,13 +1022,16 @@ def test_the_carry_over_names_the_pushed_commit_and_where_the_run_started():
         "`{approval} carry-over {run dir} {item} <pushed commit> --from "
         "<start>`"
     ) in rule
-    assert "`<start>` is the branch's tip before the run moved it" in rule
+    assert (
+        "`<start>` is the branch's tip on the remote, as fetched before the "
+        "run moved it"
+    ) in rule
 
 
 def test_an_approval_is_unset_when_nobody_knows_where_the_run_started():
     assert_in_order(
         carry_over_rule(),
-        "unset the approval instead",
+        "withdraw the approval instead",
         "left no such note",
         "the push is refused and you fetch again",
     )
@@ -1016,13 +1069,16 @@ def test_a_step_that_leaves_a_merged_base_carries_the_approval_over():
 
     assert_in_order(
         leaving,
-        "note the full id of the branch's tip",
+        "fetch",
+        "note the full id of the branch's tip on the remote",
         "rebase the item's branch",
-        "unset `items/{item}/approved`",
+        "{approval} withdraw {run dir} {item}",
         "push it by name",
         "retarget",
         "`{approval} carry-over {run dir} {item} <pushed commit> --from "
         "<noted id>`",
+        "exits with 1",
+        "up to three times",
     )
 
 
@@ -1043,6 +1099,7 @@ def test_a_sync_commit_is_followed_by_the_carry_over():
         rule,
         "notes the full id of the branch's tip",
         "pushes the commit",
+        "writes its full id to a step report as the run's own commit",
         "`{skill dir}/scripts/approval.py carry-over {run dir} <key> "
         "<pushed commit> --from <noted id>`",
         "`lapsed`, set the item `ready` and tick",

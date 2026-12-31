@@ -158,11 +158,11 @@ update" say, leaving out what needs a pull request while there is none.
 The base moved: the pull request is behind it, conflicts with it, or the
 branch it stacks on has merged.
 
-1. Fetch. Write the full ID of the branch's tip to the step report, for the
-   carry-over. Then rebase the item's branch onto the latest base (the default
-   branch once a stacked base has merged).
+1. Fetch. Write the full ID of the branch's tip on the remote, as just fetched,
+   to the step report, for the carry-over. Then rebase the item's branch onto
+   the latest base (the default branch once a stacked base has merged).
 2. Resolve conflicts. Before you resolve one in the item's own code or
-   documents, unset `items/{item}/approved` ("The approval"). A machine-managed
+   documents, withdraw the approval ("The approval"). A machine-managed
    JSON state file that both sides changed is merged with
    `{skill dir}/scripts/merge_state_file.py <base> <ours> <theirs> --into
    <path>`, taking the three versions from the VCS. A conflict it names, and
@@ -187,11 +187,11 @@ changes. The brief carries the watch's last line and exit status.
 2. A failure the project documents as transient that the watch did not
    rerun: rerun it, and propose adding it to the skill's customisation in
    the step report.
-3. Otherwise unset `items/{item}/approved` ("The approval"). Only then fix it in
-   the item workspace, following the project's rules (a failing test first where
-   the fix is code), run the checks, push the branch, and run `/describe-pr <n>`
+3. Otherwise withdraw the approval ("The approval"). Only then fix it in the
+   item workspace, following the project's rules (a failing test first where the
+   fix is code), run the checks, push the branch, and run `/describe-pr <n>`
    again.
-4. Requested changes: unset the approval the same way, then invoke
+4. Requested changes: withdraw the approval the same way, then invoke
    `/respond-to-pr <n>` as in L5.
 5. A refused merge stays a failure until its cause is understood and
    removed. If it cannot be removed within the policy, return
@@ -204,19 +204,22 @@ The user approves the pull request before the watch when the authority block
 calls for a checkpoint or the brief says PR review was chosen.
 
 **An approval covers one commit**, the one that the user saw. In any stage,
-unset `items/{item}/approved` before you change the item's own code or
-documents, the description's file included, not after it: an interruption must
-never leave an approval beside a change the user has not seen. When you go on
-from an interrupted attempt, do the same before you push a change it left. A
-state file that `merge_state_file.py` merges is no such change.
+withdraw it with `{approval} withdraw {run dir} {item} '<reason>'` before you
+change the item's own code or documents, the description's file included, not
+after it: an interruption must never leave an approval beside a change the user
+has not seen. The reason says in a few words what you are about to change: the
+user reads it. When it exits with 1, change nothing and run it again. When you
+go on from an interrupted attempt, do the same before you push a change it left.
+A state file that `merge_state_file.py` merges is no such change.
 
 **The carry-over** keeps the approval over a rebase or a sync commit that the
 run pushed. Run it after the push, and only once the pull request has its new
 base, since the base decides the diff: `{approval} carry-over {run dir} {item}
-<pushed commit> --from <start>`, with full IDs. `<start>` is the branch's tip
-before the run moved it, as the step report holds it. Unset the approval instead
-when an interrupted attempt left no such note, or when the push is refused and
-you fetch again. The command compares the diffs and prints one line:
+<pushed commit> --from <start>`, with full IDs. `<start>` is the branch's tip on
+the remote, as fetched before the run moved it: the step report holds it.
+Withdraw the approval instead when an interrupted attempt left no such note, or
+when the push is refused and you fetch again. The command compares the diffs and
+prints one line:
 
 - `approved <commit>`: the approval covers the pushed commit.
 - `lapsed: <reason>`: the approval has ended, and the user is asked again.
@@ -283,12 +286,13 @@ itself failed, 8 merge withheld because the item's record no longer allows it,
 
 ## Record and return
 
-1. Write the step report to `{run dir}/items/{item}/steps/<L-step or
-   stage>.md`, from `{skill dir}/../advance-work-item/templates/step-report.md`.
-   Name in it the head that a `/review-pr` of this stage covered, and the run's
-   own commit: the one you pushed last. When a fetch brought commits that the
-   run did not push, the run's own commit stays the one it pushed before them,
-   and `question` tells the user the rest.
+1. Write the step report to `{run dir}/items/{item}/steps/<L-step or stage>.md`,
+   from `{skill dir}/../advance-work-item/templates/step-report.md`. Name in it
+   the head that a `/review-pr` of this stage covered, and the run's own commit:
+   the one you pushed last. Write that one down as soon as you have pushed it,
+   since the approval question needs it before the stage ends. When a fetch
+   brought commits that the run did not push, the run's own commit stays the one
+   it pushed before them, and `question` tells the user the rest.
 2. Set `checks` from the host's current check status, and append one
    narrative event with `{run-state} event`.
 3. When the outcome is `blocked` or `failed`, set `items/{item}/status` to it,

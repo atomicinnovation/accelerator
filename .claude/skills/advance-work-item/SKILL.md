@@ -122,19 +122,21 @@ When the item's `stacked_on` names a merged base (read that item's record
 with `{run-state} get`), move the item off it before the step's own work,
 unless the item itself has merged (`W13`, `W14`):
 
-1. If the item has a pull request, note the full ID of the branch's tip in the
-   step report. Then rebase the item's branch, its own commits only, onto the
-   latest default branch. An item workspace just created from that branch needs
-   no rebase. Before you resolve a conflict in the item's own code or documents,
-   unset `items/{item}/approved` with `{run-state} unset`.
+1. Fetch. If the item has a pull request, note the full ID of the branch's tip
+   on the remote in the step report. Then rebase the item's branch, its own
+   commits only, onto the latest default branch. An item workspace just created
+   from that branch needs no rebase. Before you resolve a conflict in the item's
+   own code or documents, run `{approval} withdraw {run dir} {item} 'resolve a
+   conflict with the base'`.
 2. If the branch was pushed before, push it by name. If the item has a pull
    request, retarget it to the default branch with the host's CLI.
 3. Only then unset `items/{item}/stacked_on` with `{run-state} unset`.
 4. If the item has a pull request, run the carry-over, which keeps an approval
-   whose diff did not change: `{approval} carry-over {run dir} {item}
-   <pushed commit> --from <noted ID>`, with full IDs. When an interrupted
-   attempt left no such ID, unset the approval instead. Whatever the command
-   prints, go on: when no approval covers the head, the user is asked again.
+   whose diff did not change: `{approval} carry-over {run dir} {item} <pushed
+   commit> --from <noted ID>`, with full IDs. When an interrupted attempt left
+   no such ID, withdraw the approval instead. When it exits with 1, run it
+   again, up to three times. Then go on, whatever it printed: when no approval
+   covers the head, the user is asked again.
 
 Leave `next` as it is. Pass back a conflict you cannot resolve with
 certainty.

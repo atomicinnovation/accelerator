@@ -62,9 +62,11 @@ before the first tick:
      when it is newer than the question's `Asked:` line. In the answers file it
      also names the same round; in the journal it is about the same decision.
      Then act on it as if the user had just given it. Otherwise put the question
-     to the user again, or have one prepared when there is none on file. Never
-     take the approval of a pull request from an earlier record: always ask for
-     it again, since the pull request may have changed after the user gave it.
+     to the user again, or have one prepared when there is none on file. For the
+     approval of a pull request, run `{skill dir}/scripts/approval.py status
+     {run dir} <key>`. When it prints `approved` and the question's own commit,
+     the answer is recorded: let the item continue. Otherwise ask for it again.
+     Never take the approval of a pull request from the journal or a file.
      When the same item also has a `resume` line, settle the question first, and
      dispatch one agent.
    - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its

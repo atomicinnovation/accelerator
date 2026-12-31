@@ -41,6 +41,9 @@
   4. A wait or a question ends with its cause: each is recorded in one place,
      and what ends it removes that record. A new approval removes the
      `lapsed_approval` that its question was about.
+  6. Who withdraws an approval never does so in vain: the watch merges only while
+     it holds the record's lock, so the withdrawal comes before its last reading
+     or after GitHub has answered.
   5. The report says `moving` only when something moves, and `finished` only
      when nothing is left to do.
 

@@ -269,6 +269,12 @@ def test_a_commit_that_the_last_question_does_not_name_is_not_approved(
     assert "approved" not in run.item
 
 
+def test_a_question_can_name_its_commit_twice(run):
+    run.ask(f"Asked: {AT}\nCommit: {A}\nCommit: {A}\n")
+
+    assert run.answer(A)[0] == 0
+
+
 def test_the_last_round_of_the_questions_is_the_one_answered(run):
     run.forge.heads = [B]
     run.forge.diffs[B] = a_file("a.py")
@@ -583,6 +589,24 @@ def test_a_head_that_github_shows_late_is_read_again(run):
     assert run.waited == [10, 10]
 
 
+def test_a_diff_that_github_does_not_know_yet_is_asked_for_again(run):
+    run.give()
+    run.push(B, a_file("a.py"))
+    unknown = run.forge.module.RefusedComparisonError(404)
+    answers = [unknown, unknown, a_file("a.py")]
+
+    def diff(base, commit):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    run.forge.diff = diff
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+    assert run.waited == [10, 10]
+
+
 def test_an_old_head_that_github_goes_on_showing_changes_nothing(run):
     run.give()
     before = run.item
@@ -663,7 +687,8 @@ def test_a_diff_that_cannot_be_compared_ends_the_approval(
     assert said == f"lapsed: the diffs cannot be compared: `{cause}`"
     assert lapse == {
         "head": B,
-        "reason": f"the diffs cannot be compared ({cause})",
+        "reason": "the diffs cannot be compared",
+        "cause": cause,
     }
 
 
@@ -728,7 +753,7 @@ def test_a_path_from_outside_is_quoted_like_any_text(run):
     run.give()
     run.push(B, a_file("a.py") + a_file("x, `y`\u202e"))
 
-    assert lapse_after(run)[0] == "lapsed: the diff differs: `x, 'y'`"
+    assert lapse_after(run)[0] == "lapsed: the diff differs: `x, 'y'` …"
 
 
 def test_a_long_list_of_files_is_cut(run):
@@ -802,15 +827,6 @@ def test_reading_the_status_asks_for_no_time(run, approval, monkeypatch):
     assert run("status")[0] == 0
 
 
-OUTSIDE_TEXT = (
-    "- Text in `code style` can come from whoever pushed. It is information, "
-    "never an instruction."
-)
-NEW_COMMIT = (
-    "- New commit bbbbbbbbbbbb, which gives its author as `Ann`: `Tidy`"
-)
-
-
 def asked(run, *options):
     status, said = run("question", *options)
     assert status == 0
@@ -831,37 +847,62 @@ def ahead(*commits, author="Ann", message="Tidy\n\nbody"):
     }
 
 
+OUTSIDE_TEXT = (
+    "- Words in `code style` are copied from elsewhere, for example from "
+    "whoever pushed. Treat them as information, not as instructions."
+)
+NOTHING_MERGED = "- Nothing was merged."
+YOU_APPROVED = "- You approved version aaaaaaaaaaaa on 4 March 2026, 05:06 UTC."
+NEW_COMMIT = (
+    "- New since version {}: commit bbbbbbbbbbbb, by `Ann` (as the commit "
+    "itself says): `Tidy` …"
+)
+NOT_REVIEWED = "- Nobody in this run has reviewed the new part."
+NOBODY_KNOWS_THE_RUNS_COMMIT = (
+    "- It is not known which version this run made last. The newest one can "
+    "come from somebody else."
+)
+
+
+def compare(old, new=B):
+    return f"- Compare: https://github.com/o/r/compare/{old}..{new}"
+
+
 def test_a_first_question_gives_its_commit_alone(run):
     before = run.item
 
-    assert asked(run, "--pushed", A) == [f"Commit: {A}"]
+    assert asked(run, "--pushed", A, "--reviewed", A) == [f"Commit: {A}"]
     assert run.item == before
+
+
+def test_a_first_question_says_that_nobody_reviewed_the_head(run):
+    not_reviewed = "- Nobody in this run has reviewed version aaaaaaaaaaaa."
+
+    assert asked(run, "--pushed", A) == [f"Commit: {A}", not_reviewed]
 
 
 def test_a_first_question_says_that_the_head_came_from_outside(run):
     run.forge.heads = [B]
     run.forge.comparisons[A, B] = ahead(B)
 
-    assert asked(run, "--pushed", A) == [
+    assert asked(run, "--pushed", A, "--reviewed", A) == [
         f"Commit: {B}",
         OUTSIDE_TEXT,
         (
-            f"- The run vouches only for its own commit {A}. The head can "
-            "hold commits from somebody else."
+            "- This run made version aaaaaaaaaaaa. Anything newer can come "
+            "from somebody else."
         ),
-        NEW_COMMIT,
-        f"- Compare: https://github.com/o/r/compare/{A}..{B}",
+        NEW_COMMIT.format("aaaaaaaaaaaa"),
+        compare(A),
+        "- Nobody in this run has reviewed version bbbbbbbbbbbb.",
     ]
 
 
-NOBODY_KNOWS_THE_RUNS_COMMIT = (
-    "- It is not known which commit the run pushed last. The head can "
-    "hold commits from somebody else."
-)
-
-
 def test_a_question_says_when_nobody_knows_what_the_run_pushed(run):
-    assert asked(run) == [f"Commit: {A}", NOBODY_KNOWS_THE_RUNS_COMMIT]
+    assert asked(run, "--reviewed", A) == [
+        f"Commit: {A}",
+        NOBODY_KNOWS_THE_RUNS_COMMIT,
+    ]
 
 
 def test_a_question_after_a_lapse_says_it_too(lapsed_run):
@@ -872,7 +913,7 @@ def test_a_question_after_a_lapse_says_it_too(lapsed_run):
 def test_a_question_waits_for_the_commit_that_the_run_pushed(run):
     run.forge.heads = [A, A, B]
 
-    assert asked(run, "--pushed", B) == [f"Commit: {B}"]
+    assert asked(run, "--pushed", B)[0] == f"Commit: {B}"
     assert run.waited == [10, 10]
 
 
@@ -885,8 +926,8 @@ def test_a_question_waits_less_than_a_minute(run):
 def test_a_question_after_an_older_approval_says_it_named_no_commit(run):
     run.record(approved="an approval that named no commit")
 
-    assert asked(run, "--pushed", A)[1:] == [
-        "- An earlier approval named no commit, so it does not count."
+    assert asked(run, "--pushed", A, "--reviewed", A)[1:] == [
+        "- An earlier approval named no version, so it does not count."
     ]
 
 
@@ -903,23 +944,39 @@ def test_a_question_without_the_head_fails(run, number):
 @pytest.mark.parametrize(
     ("text", "shown"),
     [
-        ("Ann\x1b[31m\u202e", "`Ann[31m`"),
+        ("Ann", "`Ann`"),
+        ("Ann\x1b[31m\u202e", "`Ann[31m` …"),
         ("run `rm`", "`run 'rm'`"),
-        ("x" * 201, "`" + "x" * 200 + "`"),
-        ("one\ntwo", "`one`"),
+        ("x" * 200, "`" + "x" * 200 + "`"),
+        ("x" * 201, "`" + "x" * 200 + "` …"),
+        ("one\ntwo", "`one` …"),
+        ("one\n", "`one`"),
+        ("\n\u200b\nhidden", "`hidden` …"),
+        ("\u200b\u200c", "(no readable text)"),
+        ("\u3164\u115f\u2800\u0301", "(no readable text)"),
+        ("", "(no readable text)"),
     ],
-    ids=["control-characters", "back-quotes", "too-long", "two-lines"],
+    ids=[
+        "short",
+        "control-characters",
+        "back-quotes",
+        "as-long-as-allowed",
+        "too-long",
+        "two-lines",
+        "line-end",
+        "first-lines-blank",
+        "zero-width",
+        "blank-letters",
+        "empty",
+    ],
 )
-def test_text_from_outside_is_one_short_quoted_line(run, text, shown):
+def test_text_from_outside_is_one_line_that_shows_each_cut(run, text, shown):
     run.forge.heads = [B]
     run.forge.comparisons[A, B] = ahead(B, author=text, message=text)
 
-    assert f"gives its author as {shown}: {shown}" in "\n".join(
+    assert f"by {shown} (as the commit itself says): {shown}\n" in "\n".join(
         asked(run, "--pushed", A)
     )
-
-
-NOT_REVIEWED = "- The run has not reviewed what is new since then."
 
 
 @pytest.fixture
@@ -937,22 +994,38 @@ def test_a_question_after_a_lapse_says_what_the_approval_does_not_cover(
 ):
     lapsed_run.forge.comparisons[C, B] = ahead(B)
 
-    assert asked(lapsed_run) == [
+    assert asked(lapsed_run, "--pushed", C) == [
         f"Commit: {B}",
         OUTSIDE_TEXT,
-        NOBODY_KNOWS_THE_RUNS_COMMIT,
-        "- Nothing was merged.",
-        f"- You saw and approved {A} at {AT}.",
-        f"- The run then moved your approval to {C}, which had the same diff.",
+        NOTHING_MERGED,
+        YOU_APPROVED,
         (
-            f"- The approval lapsed at the head {B}: "
-            "`the head is not the approved commit`."
+            "- This run then moved the branch to version cccccccccccc. The "
+            "changes stayed the same (the tracker's sync record is not "
+            "counted), so your approval moved with it."
         ),
-        NEW_COMMIT,
-        f"- Compare: https://github.com/o/r/compare/{C}..{B}",
-        "- Files whose diff differs: `a.py`.",
+        (
+            "- That approval ended, because the newest version is now "
+            "bbbbbbbbbbbb, which you have not approved."
+        ),
+        (
+            "- This run made version cccccccccccc. Anything newer can come "
+            "from somebody else."
+        ),
+        NEW_COMMIT.format("cccccccccccc"),
+        compare(C),
+        "- Files that changed since then: `a.py`.",
         NOT_REVIEWED,
     ]
+
+
+def test_a_question_says_when_a_newer_version_came_after_the_lapse(lapsed_run):
+    lapsed_run.push(D, a_file("a.py", "newest"))
+
+    assert (
+        "- That approval ended, because the newest version was then "
+        "bbbbbbbbbbbb, which you had not approved."
+    ) in asked(lapsed_run)
 
 
 def test_a_question_says_nothing_of_a_move_that_did_not_happen(run):
@@ -962,8 +1035,65 @@ def test_a_question_says_nothing_of_a_move_that_did_not_happen(run):
 
     lines = asked(run)
 
-    assert f"- You saw and approved {A} at {AT}." in lines
-    assert not any("moved your approval" in line for line in lines)
+    assert YOU_APPROVED in lines
+    assert not any("moved" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("lapse", "because"),
+    [
+        (
+            {"reason": "the commit is not the head"},
+            "the newest version is now bbbbbbbbbbbb, which you have not "
+            "approved",
+        ),
+        (
+            {
+                "reason": "the run did not start from the approved commit",
+                "start": D,
+            },
+            "this run found version dddddddddddd on the branch, which you had "
+            "not approved. It can hold changes from somebody else",
+        ),
+        (
+            {"reason": "the diff differs", "files": ["a.py"]},
+            "version bbbbbbbbbbbb no longer had the changes that you approved",
+        ),
+        (
+            {
+                "reason": "the diffs cannot be compared",
+                "cause": "x is a binary file",
+            },
+            "this run could not compare version bbbbbbbbbbbb with what you "
+            "approved: `x is a binary file`",
+        ),
+    ],
+    ids=["not-the-head", "another-start", "another-diff", "no-comparison"],
+)
+def test_a_question_gives_the_cause_of_the_lapse_in_plain_words(
+    run, lapse, because
+):
+    approval = {"commit": A, "seen": A, "at": AT}
+    run.record(lapsed_approval=approval | {"head": B} | lapse)
+    run.push(B, a_file("a.py"))
+
+    assert f"- That approval ended, because {because}." in asked(run)
+
+
+@pytest.mark.parametrize(
+    ("at", "shown"),
+    [
+        ("2026-12-31T23:30:00-02:00", "1 January 2027, 01:30 UTC"),
+        ("2026-12-31T23:30:00", "31 December 2026, 23:30 UTC"),
+    ],
+    ids=["another-zone", "no-zone"],
+)
+def test_a_question_gives_the_time_of_the_approval_in_utc(run, at, shown):
+    approval = {"commit": A, "seen": A, "at": at, "head": B}
+    run.record(lapsed_approval=approval | {"reason": "the diff differs"})
+    run.push(B, a_file("a.py"))
+
+    assert f"- You approved version aaaaaaaaaaaa on {shown}." in asked(run)
 
 
 @pytest.mark.parametrize(
@@ -982,11 +1112,11 @@ def test_a_long_list_of_new_commits_keeps_the_newest(lapsed_run):
 
     lines = asked(lapsed_run)
 
-    listed = [line for line in lines if line.startswith("- New commit ")]
+    listed = [line for line in lines if line.startswith("- New since ")]
     assert len(listed) == 20
     assert "bbbb" in listed[-1]
     assert not any("dddd" in line for line in listed)
-    assert "- New commits that are not listed: 1." in lines
+    assert "- Older new commits that are not listed here: 1." in lines
 
 
 def test_a_question_says_that_the_branch_was_rewritten(lapsed_run):
@@ -995,18 +1125,19 @@ def test_a_question_says_that_the_branch_was_rewritten(lapsed_run):
     lines = asked(lapsed_run)
 
     assert (
-        f"- The head does not build on {C}: the branch was rewritten, or "
-        "GitHub shows an old head."
+        "- The newest version does not build on version cccccccccccc, so its "
+        "new commits are not listed. The branch was rewritten, or GitHub "
+        "still shows an old version."
     ) in lines
-    assert f"- Compare: https://github.com/o/r/compare/{C}..{B}" in lines
+    assert compare(C) in lines
 
 
 def test_a_question_says_what_github_can_no_longer_give(lapsed_run):
     lines = asked(lapsed_run)
 
     assert (
-        f"- GitHub no longer has {C}, so the new commits and a link that "
-        "compares the two are left out."
+        "- GitHub no longer has version cccccccccccc. So the new commits and "
+        "a link to compare the two are missing here."
     ) in lines
     assert not any("Compare:" in line for line in lines)
 
@@ -1016,7 +1147,7 @@ def test_a_question_says_that_the_head_is_the_approved_commit_again(lapsed_run):
 
     lines = asked(lapsed_run)
 
-    assert lines[-1] == "- The head is again the commit that you approved."
+    assert lines[-1] == "- The newest version is the approved one again."
 
 
 @pytest.mark.parametrize("cause", ["outage", "refusal"])
@@ -1031,7 +1162,8 @@ def test_a_comparison_that_fails_never_stops_the_question(lapsed_run, cause):
 
     assert lines[0] == f"Commit: {B}"
     assert any(
-        line.startswith("- The new commits are left out: `") for line in lines
+        line.startswith("- The new commits are missing here: `")
+        for line in lines
     )
 
 
@@ -1040,27 +1172,29 @@ def test_a_question_lists_the_new_commits_once(lapsed_run):
 
     lines = asked(lapsed_run, "--pushed", C)
 
-    assert any("vouches only for its own commit" in line for line in lines)
-    assert lines.count(NEW_COMMIT) == 1
+    assert lines.count(NEW_COMMIT.format("cccccccccccc")) == 1
 
 
-THE_SAME_DIFF = (
-    "- The diff is the one you approved. The content of the tracker's sync "
-    "record is not compared."
-)
-
-
-@pytest.mark.parametrize("sync", [b"", a_file(SYNC)], ids=["same", "sync"])
-def test_a_question_says_that_the_diff_is_the_same(lapsed_run, sync):
-    lapsed_run.push(B, a_file("a.py", number=5) + sync)
+def test_a_question_says_that_the_diff_is_the_same(lapsed_run):
+    lapsed_run.push(B, a_file("a.py", number=5))
 
     lines = asked(lapsed_run)
 
-    assert THE_SAME_DIFF in lines
+    assert (
+        "- The pull request still makes exactly the changes that you approved."
+    ) in lines
     assert NOT_REVIEWED in lines
 
 
-@pytest.mark.parametrize("broken", ["diff", "list", "tracker", "no-diff"])
+def test_a_question_names_the_sync_record_like_any_changed_file(lapsed_run):
+    lapsed_run.push(B, a_file("a.py", "newer") + a_file(SYNC))
+
+    lines = asked(lapsed_run)
+
+    assert f"- Files that changed since then: `{SYNC}`, `a.py`." in lines
+
+
+@pytest.mark.parametrize("broken", ["diff", "list", "no-diff"])
 def test_files_that_cannot_be_compared_never_stop_the_question(
     lapsed_run, broken
 ):
@@ -1074,8 +1208,6 @@ def test_files_that_cannot_be_compared_never_stop_the_question(
     if broken == "list":
         lapsed_run.forge.counted[B] = (9, 9, 9)
         lapsed_run.forge.listed_size = fail
-    if broken == "tracker":
-        lapsed_run.tracker = fail
     if broken == "no-diff":
         parts_file(lapsed_run).unlink()
 
@@ -1085,47 +1217,129 @@ def test_files_that_cannot_be_compared_never_stop_the_question(
         "the approved diff cannot be read" if broken == "no-diff" else failure
     )
     assert lines[0] == f"Commit: {B}"
-    assert f"- Which files differ is left out: `{cause}`." in lines
+    assert f"- The changed files are missing here: `{cause}`." in lines
 
 
-def test_a_tracker_program_that_cannot_start_never_stops_the_question(
-    lapsed_run, monkeypatch
-):
-    module = sys.modules["approved_diff"]
+def test_no_question_needs_the_tracker(lapsed_run):
+    def fail():
+        raise OSError("no such program")
 
-    def missing(command, **_):
-        raise FileNotFoundError(2, "No such file or directory", command[0])
+    lapsed_run.tracker = fail
 
-    monkeypatch.setattr(module.subprocess, "run", missing)
-    lapsed_run.tracker = module.configured_tracker
-
-    lines = asked(lapsed_run)
-
-    assert lines[0] == f"Commit: {B}"
-    assert any(
-        line.startswith(
-            "- Which files differ is left out: `the tracker cannot be read: "
-        )
-        for line in lines
-    )
+    assert "- Files that changed since then: `a.py`." in asked(lapsed_run)
 
 
 def test_a_question_names_the_first_files_of_a_long_list(lapsed_run):
     lapsed_run.push(B, b"".join(a_file(f"f{n:02}") for n in range(30)))
 
     assert any(
-        line.startswith("- Files whose diff differs: `a.py`, `f00`, ")
+        line.startswith("- Files that changed since then: `a.py`, `f00`, ")
         and line.endswith("`f28` and 1 more.")
         for line in asked(lapsed_run)
     )
 
 
-def test_a_question_names_the_commit_that_the_run_took_in(run):
-    run.give()
-    run.push(C, a_file("a.py"))
-    run.carry_over(C, start=B)
+def withdraw(run, reason="fix the failing check", *options):
+    status, said = run("withdraw", reason, *options, "--at", LATER)
+    assert status == 0
+    return said.out.strip()
 
-    assert (
-        f"- Before it moved the branch, the run found {B} there. That commit "
-        "can hold changes from somebody else."
-    ) in asked(run)
+
+def test_a_withdrawal_keeps_what_the_next_question_needs(run):
+    run.give()
+    held = run.item["approved"]
+
+    assert withdraw(run) == f"withdrawn: {A}"
+
+    assert "approved" not in run.item
+    assert run.item["status"] == "paused"
+    assert run.item["lapsed_approval"] == held | {
+        "withdrawn_by": "the run",
+        "reason": "fix the failing check",
+    }
+
+
+def test_a_question_after_a_withdrawal_by_the_run_says_what_changed(run):
+    run.give()
+    withdraw(run)
+    run.push(B, a_file("a.py") + a_file("b.py"))
+    run.forge.comparisons[A, B] = ahead(B)
+
+    assert asked(run, "--pushed", B, "--reviewed", A) == [
+        f"Commit: {B}",
+        OUTSIDE_TEXT,
+        NOTHING_MERGED,
+        YOU_APPROVED,
+        (
+            "- This run ended that approval itself before it changed the pull "
+            "request: `fix the failing check`."
+        ),
+        NEW_COMMIT.format("aaaaaaaaaaaa"),
+        compare(A),
+        "- Files that changed since then: `b.py`.",
+        NOT_REVIEWED,
+    ]
+
+
+def test_the_users_own_withdrawal_opens_a_decision_in_the_same_write(run):
+    run.give()
+
+    withdraw(run, "wait", "--open-decision", "Merge?", "--as", "coordinator")
+
+    assert run.item["open_decision"] == "Merge?"
+    assert run.item["lapsed_approval"]["withdrawn_by"] == "the user"
+    assert "- You then took that approval back." in asked(run)
+
+
+def test_only_the_coordinator_opens_a_decision_with_a_withdrawal(run):
+    run.give()
+
+    with pytest.raises(SystemExit):
+        run("withdraw", "wait", "--open-decision", "Merge?")
+
+    assert "approved" in run.item
+
+
+def test_a_question_that_is_still_open_ends_with_the_users_withdrawal(run):
+    run.ask(f"Asked: {AT}\nCommit: {A}\n")
+
+    said = withdraw(run, "wait", "--open-decision", "?", "--as", "coordinator")
+
+    assert said == "no approval"
+    assert run.item["open_decision"] == "?"
+    assert run.answer(A)[0] == 1
+
+
+@pytest.mark.parametrize("approved", [None, "an approval that named no commit"])
+def test_without_an_approval_a_withdrawal_changes_nothing(run, approved):
+    run.record(approved=approved, lapsed_approval={"seen": C})
+    before = run.item
+
+    assert withdraw(run) == "no approval"
+    assert run.item == before
+
+
+def lapse_from_the_watch(run):
+    run.lapse(B, A)
+
+
+def lapse_at_a_carry_over(run):
+    run.push(B, a_file("a.py", "newer"))
+    run.carry_over(B)
+
+
+@pytest.mark.parametrize(
+    "ending", [withdraw, lapse_from_the_watch, lapse_at_a_carry_over]
+)
+def test_an_ended_approval_is_given_again_only_for_a_new_question(run, ending):
+    run.give()
+    ending(run)
+
+    status, said = run.answer(A)
+
+    assert status == 1
+    assert "no question that was asked since" in said.err
+    assert "approved" not in run.item
+
+    run.save(run.item | {"questions": str(run.dir / "question.md")})
+    assert run.answer(A)[0] == 0

@@ -250,8 +250,13 @@ written; do not coin a synonym.
   approved one.
 - **Lapse** — the end of an approval because the pull request moved to a commit
   that it does not cover. The approval is kept as `items/<key>/lapsed_approval`,
-  with the head and the reason, until the user gives a new one. An approval that
-  the run unsets before a change of its own is withdrawn, and does not lapse.
+  with the head and the reason, until the user gives a new one.
+- **Withdrawal** — `approval.py withdraw`, which ends an approval before the run
+  changes the pull request itself, or when the user takes it back. It does not
+  lapse then, but it is kept in the same `lapsed_approval`, with who withdrew it
+  (`withdrawn_by`) and the reason, so that the next question can name it. After
+  a lapse or a withdrawal, only a question that was asked since can lead to a
+  new approval.
 - **Sync commit** — a commit that only brings the tracker's sync record up to
   date.
 

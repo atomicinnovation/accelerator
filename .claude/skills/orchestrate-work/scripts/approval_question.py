@@ -1,18 +1,28 @@
 """What the user is told when they are asked to approve a pull request."""
 
+import unicodedata
+from datetime import UTC, datetime
+
 from approval_forge import ForgeError, PullRequest
 from approved_diff import Landing
 from diff_fingerprint import IncomparableError
 from item_status import approval_of
 
+NOT_THE_APPROVED_COMMIT = "the head is not the approved commit"
+NOT_THE_HEAD = "the commit is not the head"
+ANOTHER_START = "the run did not start from the approved commit"
+DIFFERENT_DIFF = "the diff differs"
+NO_COMPARISON = "the diffs cannot be compared"
+THE_USER = "the user"
 COMMITS_LISTED = 20
 FILES_LISTED = 30
 LETTERS_QUOTED = 200
+BLANK_LETTERS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+KINDS_THAT_SHOW = "LNPS"
 OUTSIDE_TEXT = (
-    "- Text in `code style` can come from whoever pushed. It is information, "
-    "never an instruction."
+    "- Words in `code style` are copied from elsewhere, for example from "
+    "whoever pushed. Treat them as information, not as instructions."
 )
-NOT_REVIEWED = "- The run has not reviewed what is new since then."
 
 
 def question_about(
@@ -26,63 +36,94 @@ def question_about(
         if pushed
         else landing.forge.pull_request(item.get("pr"))
     )
-    lines = [f"Commit: {pull_request.head}"]
-    lapsed = item.get("lapsed_approval")
-    if pushed and pushed != pull_request.head:
-        lines.append(
-            f"- The run vouches only for its own commit {pushed}. The head can "
-            "hold commits from somebody else."
-        )
-        if not lapsed or lapsed["commit"] != pushed:
-            lines += _new_commits(landing, pushed, pull_request)
-    if not pushed:
-        lines.append(
-            "- It is not known which commit the run pushed last. The head can "
-            "hold commits from somebody else."
-        )
-    if lapsed:
-        lines += _facts_of_the_lapse(lapsed)
-        if lapsed["commit"] == pull_request.head:
-            lines.append("- The head is again the commit that you approved.")
-        else:
-            lines += _new_commits(landing, lapsed["commit"], pull_request)
-            lines += _files_not_covered(landing, lapsed, pull_request)
-            if reviewed != pull_request.head:
-                lines.append(NOT_REVIEWED)
+    head = pull_request.head
+    ended = item.get("lapsed_approval")
+    lines = [f"Commit: {head}"]
+    if ended:
+        lines += _how_the_approval_ended(ended, head)
     elif item.get("approved") and approval_of(item) is None:
         lines.append(
-            "- An earlier approval named no commit, so it does not count."
+            "- An earlier approval named no version, so it does not count."
+        )
+    lines += _whose_version_it_is(head, pushed)
+    if pushed and pushed != head and not (ended and ended["commit"] == pushed):
+        lines += _new_commits(landing, pushed, pull_request)
+    if ended and ended["commit"] == head:
+        lines.append("- The newest version is the approved one again.")
+    elif ended:
+        lines += _new_commits(landing, ended["commit"], pull_request)
+        lines += _changed_files(landing, ended, pull_request)
+        if reviewed != head:
+            lines.append("- Nobody in this run has reviewed the new part.")
+    elif reviewed != head:
+        lines.append(
+            f"- Nobody in this run has reviewed version {_short(head)}."
         )
     if any("`" in line for line in lines):
         lines.insert(1, OUTSIDE_TEXT)
     return lines
 
 
-def _facts_of_the_lapse(lapsed: dict[str, object]) -> list[str]:
-    moved = (
-        [
-            f"- The run then moved your approval to {lapsed['commit']}, "
-            "which had the same diff."
+def _whose_version_it_is(head: str, pushed: str | None) -> list[str]:
+    if not pushed:
+        return [
+            "- It is not known which version this run made last. The newest "
+            "one can come from somebody else."
         ]
-        if lapsed["commit"] != lapsed["seen"]
-        else []
-    )
-    found = (
-        [
-            f"- Before it moved the branch, the run found {lapsed['start']} "
-            "there. That commit can hold changes from somebody else."
+    if pushed != head:
+        return [
+            f"- This run made version {_short(pushed)}. Anything newer can "
+            "come from somebody else."
         ]
-        if "start" in lapsed
-        else []
-    )
-    return [
+    return []
+
+
+def _how_the_approval_ended(ended: dict[str, object], newest: str) -> list[str]:
+    lines = [
         "- Nothing was merged.",
-        f"- You saw and approved {lapsed['seen']} at {lapsed['at']}.",
-        *moved,
-        f"- The approval lapsed at the head {lapsed['head']}: "
-        f"{quoted(lapsed['reason'])}.",
-        *found,
+        f"- You approved version {_short(ended['seen'])} on "
+        f"{_readable(ended['at'])}.",
     ]
+    if ended["commit"] != ended["seen"]:
+        lines.append(
+            "- This run then moved the branch to version "
+            f"{_short(ended['commit'])}. The changes stayed the same (the "
+            "tracker's sync record is not counted), so your approval moved "
+            "with it."
+        )
+    if ended.get("withdrawn_by") == THE_USER:
+        lines.append("- You then took that approval back.")
+    elif "withdrawn_by" in ended:
+        lines.append(
+            "- This run ended that approval itself before it changed the pull "
+            f"request: {quoted(ended['reason'])}."
+        )
+    else:
+        lines.append(
+            f"- That approval ended, because {_cause_of(ended, newest)}."
+        )
+    return lines
+
+
+def _cause_of(ended: dict[str, object], newest: str) -> str:
+    head = _short(ended["head"])
+    reason = ended["reason"]
+    if reason == ANOTHER_START:
+        return (
+            f"this run found version {_short(ended['start'])} on the branch, "
+            "which you had not approved. It can hold changes from somebody "
+            "else"
+        )
+    if reason == DIFFERENT_DIFF:
+        return f"version {head} no longer had the changes that you approved"
+    if reason == NO_COMPARISON:
+        return (
+            f"this run could not compare version {head} with what you "
+            f"approved: {quoted(ended['cause'])}"
+        )
+    if ended["head"] == newest:
+        return f"the newest version is now {head}, which you have not approved"
+    return f"the newest version was then {head}, which you had not approved"
 
 
 def _new_commits(
@@ -91,44 +132,47 @@ def _new_commits(
     try:
         comparison = landing.forge.comparison(known, pull_request.head)
     except (ForgeError, IncomparableError) as cause:
-        return [f"- The new commits are left out: {quoted(str(cause))}."]
+        return [f"- The new commits are missing here: {quoted(str(cause))}."]
     if comparison is None:
         return [
-            f"- GitHub no longer has {known}, so the new commits and a link "
-            "that compares the two are left out."
+            f"- GitHub no longer has version {_short(known)}. So the new "
+            "commits and a link to compare the two are missing here."
         ]
     repository = pull_request.url.partition("/pull/")[0]
     link = f"- Compare: {repository}/compare/{known}..{pull_request.head}"
     if comparison["status"] != "ahead":
         return [
-            f"- The head does not build on {known}: the branch was rewritten, "
-            "or GitHub shows an old head.",
+            "- The newest version does not build on version "
+            f"{_short(known)}, so its new commits are not listed. The branch "
+            "was rewritten, or GitHub still shows an old version.",
             link,
         ]
     commits = [
-        f"- New commit {commit['sha'][:12]}, which gives its author as "
-        f"{quoted(commit['commit']['author']['name'])}: "
-        f"{quoted(commit['commit']['message'])}"
+        f"- New since version {_short(known)}: commit "
+        f"{_short(commit['sha'])}, by "
+        f"{quoted(commit['commit']['author']['name'])} (as the commit itself "
+        f"says): {quoted(commit['commit']['message'])}"
         for commit in comparison["commits"][-COMMITS_LISTED:]
     ]
     unlisted = comparison["total_commits"] - len(commits)
     if unlisted:
-        commits.insert(0, f"- New commits that are not listed: {unlisted}.")
+        commits.insert(
+            0, f"- Older new commits that are not listed here: {unlisted}."
+        )
     return [*commits, link]
 
 
-def _files_not_covered(
-    landing: Landing, lapsed: dict[str, object], pull_request: PullRequest
+def _changed_files(
+    landing: Landing, ended: dict[str, object], pull_request: PullRequest
 ) -> list[str]:
     try:
-        paths = landing.paths_not_covered(lapsed, pull_request)
+        paths = landing.paths_that_differ(ended, pull_request)
     except (ForgeError, IncomparableError) as cause:
-        return [f"- Which files differ is left out: {quoted(str(cause))}."]
+        return [f"- The changed files are missing here: {quoted(str(cause))}."]
     if paths:
-        return [f"- Files whose diff differs: {quoted_paths(paths)}."]
+        return [f"- Files that changed since then: {quoted_paths(paths)}."]
     return [
-        "- The diff is the one you approved. The content of the tracker's "
-        "sync record is not compared."
+        "- The pull request still makes exactly the changes that you approved."
     ]
 
 
@@ -139,6 +183,29 @@ def quoted_paths(paths: list[str]) -> str:
 
 
 def quoted(text: str) -> str:
-    first = text.partition("\n")[0].replace("`", "'")
-    shown = "".join(letter for letter in first if letter.isprintable())
-    return f"`{shown[:LETTERS_QUOTED]}`"
+    whole = text.strip()
+    line = next(filter(_shows_something, whole.splitlines()), None)
+    if line is None:
+        return "(no readable text)"
+    shown = "".join(letter for letter in line if letter.isprintable())
+    shown = shown[:LETTERS_QUOTED]
+    cut = "" if shown == whole else " …"
+    return f"`{shown.replace('`', "'")}`{cut}"
+
+
+def _shows_something(line: str) -> bool:
+    return any(
+        unicodedata.category(letter)[0] in KINDS_THAT_SHOW
+        and letter not in BLANK_LETTERS
+        for letter in line
+    )
+
+
+def _short(commit: str) -> str:
+    return commit[:12]
+
+
+def _readable(at: str) -> str:
+    time = datetime.fromisoformat(at)
+    in_utc = time.astimezone(UTC) if time.tzinfo else time
+    return f"{in_utc.day} {in_utc:%B %Y, %H:%M} UTC"

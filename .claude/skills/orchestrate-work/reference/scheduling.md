@@ -369,7 +369,8 @@ commits. Take them one at a time, from the lowest up:
    as an open decision of that item.
 2. If its `stacked_on` names the deferred item, unset that field: it is now
    stacked on nothing. Every other item keeps it.
-3. Unset `approved`, since the user has not seen the new branch.
+3. Run `approval.py withdraw <run dir> <key> 'moved off a deferred item'`, since
+   the user has not seen the new branch.
 4. Unset `on_hold`, unless its reason is `take-back`.
 5. Act on what waited for the end of the hold: an answer or a go-ahead that the
    user gave meanwhile, or the diagnosis of a `failed` step. The branch is new,
