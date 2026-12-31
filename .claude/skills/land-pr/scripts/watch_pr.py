@@ -20,11 +20,13 @@ required.
 
 With --run, the watch reads the record of the item named by --subject at
 each poll and again just before it merges, and ends once that record no
-longer allows the merge.
+longer allows the merge. When the item needs the user's approval, only the
+approved commit is merged.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
-7 the watch itself failed, 8 merge withheld by the item's record.
+7 the watch itself failed, 8 merge withheld by the item's record,
+9 the head is not the approved commit.
 """
 
 import argparse
@@ -45,7 +47,7 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[2] / "orchestrate-work" / "scripts"),
 )
 
-from item_status import what_ends_the_watch
+from item_status import ANOTHER_HEAD, commit_to_merge, what_ends_the_watch
 
 MERGED = 0
 READY = 0
@@ -57,6 +59,7 @@ TIMED_OUT = 5
 CHANGES_REQUESTED = 6
 WATCH_ERROR = 7
 WITHHELD = 8
+NOT_THE_APPROVED_COMMIT = 9
 WATCH_FAULTS = (
     OSError,
     subprocess.SubprocessError,
@@ -268,14 +271,22 @@ class Reporter:
                 log.write(f"{self.stamp()}\t{self.subject}\t{entry}\n")
 
 
-def what_withholds_the_merge(
-    run_dir: Path, key: str, merging: bool
-) -> str | None:
+@dataclass(frozen=True)
+class Permission:
+    withheld_because: str | None = None
+    approved_commit: str | None = None
+
+
+def permission_from(run_dir: Path, key: str, merging: bool) -> Permission:
     state = json.loads((run_dir / "state.json").read_text())
     settings = state["settings"]
     if merging and settings.get("merge_authority") is not True:
-        return "the run has no merge authority"
-    return what_ends_the_watch(key, state["items"][key], settings)
+        return Permission("the run has no merge authority")
+    item = state["items"][key]
+    reason = what_ends_the_watch(key, item, settings)
+    if reason:
+        return Permission(reason)
+    return Permission(approved_commit=commit_to_merge(key, item, settings))
 
 
 class Judgement(Enum):
@@ -328,8 +339,9 @@ class Watch:
         if pr["state"] == "CLOSED":
             self.reporter.say("closed without merging")
             return CLOSED
-        if self.is_withheld():
-            return WITHHELD
+        refusal = self.refusal_of(self.permission(), pr["headRefOid"])
+        if refusal is not None:
+            return refusal
         required = self.required_checks(pr["baseRefName"])
         checks = [Check.from_rollup(e) for e in pr["statusCheckRollup"]]
         blocking = [c for c in checks if required is None or c.name in required]
@@ -344,15 +356,23 @@ class Watch:
         )
         return self.handle_mergeability(pr, blocking, unreported)
 
-    def is_withheld(self) -> bool:
+    def permission(self) -> Permission:
         if self.merge_requested or not self.args.run:
-            return False
-        reason = what_withholds_the_merge(
+            return Permission()
+        return permission_from(
             self.args.run, self.args.subject, merging=self.args.merge
         )
-        if reason:
-            self.reporter.say(f"merge withheld: {reason}")
-        return reason is not None
+
+    def refusal_of(self, permission: Permission, head: str) -> int | None:
+        if permission.withheld_because:
+            self.reporter.say(f"merge withheld: {permission.withheld_because}")
+            return WITHHELD
+        if permission.approved_commit not in {None, head}:
+            self.reporter.say(
+                ANOTHER_HEAD.format(head, permission.approved_commit)
+            )
+            return NOT_THE_APPROVED_COMMIT
+        return None
 
     def required_checks(self, base: str) -> set[str] | None:
         if base not in self.required_by_base:
@@ -448,10 +468,13 @@ class Watch:
         if self.args.hold_while_busy and self.github.base_busy(base):
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
-        if self.is_withheld():
-            return WITHHELD
+        permission = self.permission()
+        refusal = self.refusal_of(permission, pr["headRefOid"])
+        if refusal is not None:
+            return refusal
+        commit = permission.approved_commit or pr["headRefOid"]
         merged, message = self.github.merge(
-            self.args.pr, self.args.method, pr["headRefOid"]
+            self.args.pr, self.args.method, commit
         )
         if not merged:
             reason = message.splitlines()[0] if message else "no reason given"

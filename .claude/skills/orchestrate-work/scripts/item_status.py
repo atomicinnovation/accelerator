@@ -14,6 +14,7 @@ DEFERRAL_HOLDS = frozenset({"deferral", "take-back"})
 STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
+ANOTHER_HEAD = "head {} is not the approved commit {}"
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
@@ -183,6 +184,14 @@ def awaits_approval(
     key: str, item: dict[str, object], settings: dict[str, object]
 ) -> bool:
     return approval_of(item) is None and requires_approval(key, item, settings)
+
+
+def commit_to_merge(
+    key: str, item: dict[str, object], settings: dict[str, object]
+) -> str | None:
+    if not requires_approval(key, item, settings):
+        return None
+    return approval_of(item)["commit"]
 
 
 def what_ends_the_watch(

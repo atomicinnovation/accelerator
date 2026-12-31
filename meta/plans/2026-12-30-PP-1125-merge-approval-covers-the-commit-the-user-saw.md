@@ -2688,3 +2688,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more kind of answer beside the exit statuses.
 - **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `def judge(self, pr: dict) -> int | Judgement | None:`
 - **Pinned by**: the existing tests of the watch, unchanged
+
+### D6: Another head than the approved one ends the watch with a status of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - end with 8, as for every other change of the record
+  - wait, in case the approved commit becomes the head again
+- **Why**: the record still holds a valid approval, so the answer differs from
+  that for a withheld merge: the approval lapses and the user is asked. The
+  record is named first, and both come from one reading of it.
+- **Cost**: three lists of exit statuses grow by one row, and one old answer
+  from GitHub costs a question.
+- **Enforced at**:
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `if permission.approved_commit not in {None, head}:`
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `def commit_to_merge(`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_watch_pr.py::test_no_other_head_is_merged_or_called_ready`
+  - `.claude/skills/land-pr/tests/test_watch_pr.py::test_a_withheld_merge_is_named_before_another_head`
+  - `.claude/skills/orchestrate-work/tests/test_documents.py::test_every_list_of_exit_statuses_of_the_watch_is_whole`

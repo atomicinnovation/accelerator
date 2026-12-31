@@ -19,12 +19,12 @@ def status_context(context, state):
     return {"__typename": "StatusContext", "context": context, "state": state}
 
 
-def view(checks=(), state="OPEN", merge_state="CLEAN", review=""):
+def view(checks=(), state="OPEN", merge_state="CLEAN", review="", head=HEAD):
     return {
         "state": state,
         "mergeStateStatus": merge_state,
         "reviewDecision": review,
-        "headRefOid": HEAD,
+        "headRefOid": head,
         "baseRefName": "main",
         "statusCheckRollup": list(checks),
     }
@@ -714,3 +714,153 @@ def test_a_merge_already_requested_is_watched_to_its_end(
     status, _ = watch(github, *watch_of_an_item(record()))
 
     assert status == watch_pr.MERGED
+
+
+APPROVED = "a" * 40
+OUTSIDE = "b" * 40
+ANOTHER_HEAD = f"head {OUTSIDE} is not the approved commit {APPROVED}"
+MERGE_OR_NOT = pytest.mark.parametrize(
+    "merging", [True, False], ids=["merging", "not-merging"]
+)
+
+
+def approval(commit):
+    return {"commit": commit, "seen": commit, "at": "2026-03-04T05:06:07+00:00"}
+
+
+APPROVAL = approval(APPROVED)
+
+
+def watch_of_an_approved_item(run_dir, merging=True):
+    options = watch_of_an_item(run_dir)
+    return options if merging else options[1:]
+
+
+def ready_at(head):
+    return view([check("build")], head=head)
+
+
+def waiting_at(head):
+    return view(
+        [check("build", status="QUEUED")], merge_state="BLOCKED", head=head
+    )
+
+
+@pytest.fixture
+def approved_record(record):
+    def write(approved=APPROVAL, **fields):
+        return record(level=3, approved=approved, **fields)
+
+    return write
+
+
+def test_the_approved_commit_is_the_one_merged(
+    watch, watch_pr, approved_record
+):
+    github = FakeGitHub([ready_at(APPROVED), view(state="MERGED")])
+
+    status, _ = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert status == watch_pr.MERGED
+    assert github.merges == [("17", "merge", APPROVED)]
+
+
+@MERGE_OR_NOT
+def test_no_other_head_is_merged_or_called_ready(
+    watch, watch_pr, approved_record, merging
+):
+    github = FakeGitHub([ready_at(OUTSIDE)])
+
+    status, lines = watch(
+        github, *watch_of_an_approved_item(approved_record(), merging)
+    )
+
+    assert (status, lines) == (
+        watch_pr.NOT_THE_APPROVED_COMMIT,
+        [ANOTHER_HEAD],
+    )
+    assert github.merges == []
+
+
+@pytest.mark.parametrize(
+    "pushed",
+    [
+        waiting_at(OUTSIDE),
+        ready_at(OUTSIDE),
+        view([check("build", "FAILURE")], "OPEN", "BLOCKED", head=OUTSIDE),
+        view([check("build")], merge_state="BEHIND", head=OUTSIDE),
+        view([check("build")], merge_state="DIRTY", head=OUTSIDE),
+    ],
+    ids=["waiting", "passed", "failed", "behind", "conflict"],
+)
+def test_a_push_during_the_watch_ends_it_at_the_next_poll(
+    watch, watch_pr, approved_record, pushed
+):
+    github = FakeGitHub([waiting_at(APPROVED), pushed])
+
+    status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert status == watch_pr.NOT_THE_APPROVED_COMMIT
+    assert lines == ["checks pending: build", ANOTHER_HEAD]
+    assert github.merges == []
+
+
+OTHER_APPROVALS = pytest.mark.parametrize(
+    ("approved", "status", "line"),
+    [
+        (
+            approval(OUTSIDE),
+            "NOT_THE_APPROVED_COMMIT",
+            f"head {APPROVED} is not the approved commit {OUTSIDE}",
+        ),
+        (True, "WITHHELD", "merge withheld: the user has not approved it"),
+        (None, "WITHHELD", "merge withheld: the user has not approved it"),
+    ],
+    ids=["another-commit", "true", "none"],
+)
+
+
+@OTHER_APPROVALS
+def test_a_changed_approval_ends_a_waiting_watch_at_its_next_poll(
+    watch, watch_pr, approved_record, approved, status, line
+):
+    class UserWhoDecidesDuringTheWatch(FakeGitHub):
+        def view(self, pr):
+            pull_request = super().view(pr)
+            if len(self.views) == 1:
+                approved_record(approved)
+            return pull_request
+
+    github = UserWhoDecidesDuringTheWatch([waiting_at(APPROVED)] * 3)
+
+    ended, lines = watch(github, *watch_of_an_approved_item(approved_record()))
+
+    assert ended == getattr(watch_pr, status)
+    assert lines == ["checks pending: build", line]
+
+
+def test_a_withheld_merge_is_named_before_another_head(
+    watch, watch_pr, approved_record
+):
+    run_dir = approved_record(open_decision="Defer it?")
+
+    status, lines = watch(
+        FakeGitHub([ready_at(OUTSIDE)]), *watch_of_an_approved_item(run_dir)
+    )
+
+    assert status == watch_pr.WITHHELD
+    assert lines == ["merge withheld: a decision about the item is open"]
+
+
+def test_an_item_that_needs_no_approval_is_merged_whatever_its_head(
+    watch, watch_pr, record
+):
+    run_dir = record(level=2, approved=APPROVAL)
+    github = FakeGitHub(
+        [waiting_at(APPROVED), ready_at(OUTSIDE), view(state="MERGED")]
+    )
+
+    status, _ = watch(github, *watch_of_an_item(run_dir))
+
+    assert status == watch_pr.MERGED
+    assert github.merges == [("17", "merge", OUTSIDE)]

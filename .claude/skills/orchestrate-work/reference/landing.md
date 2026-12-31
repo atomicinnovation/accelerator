@@ -35,3 +35,4 @@ For 0, the watch's last line picks the row: the user may have merged.
 | 5 | timed out | Report the item as slow and start the watch again. |
 | 7 | the watch itself failed | Start the watch again once. If it fails again, set `open_decision` and the status `failed` in one `set`, and ask the user, with its last line. |
 | 8 | the record withholds the merge | If the item is still `running` at `L7`, set it `ready`. Tick. |
+| 9 | the head is not the approved commit | Tick. |

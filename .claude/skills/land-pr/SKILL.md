@@ -241,7 +241,8 @@ prints one line
 per change of state and exits with: 0 merged (or ready, without
 `--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
 with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch
-itself failed, 8 merge withheld because the item's record no longer allows it.
+itself failed, 8 merge withheld because the item's record no longer allows it,
+9 the head is not the approved commit.
 
 ## Record and return
 

@@ -16,6 +16,7 @@ SET_UP_INTERVIEW = SKILL / "reference" / "set-up-interview.md"
 SKILLS = SKILL.parent
 STEP_SKILL = SKILLS / "advance-work-item" / "SKILL.md"
 LANDING_SKILL = SKILLS / "land-pr" / "SKILL.md"
+WATCH = SKILLS / "land-pr" / "scripts" / "watch_pr.py"
 QUESTIONS_TEMPLATE = SKILLS / "advance-work-item" / "templates" / "questions.md"
 PIPELINE = SKILLS / "advance-work-item" / "reference" / "steps.md"
 ORCHESTRATION_SKILLS = (
@@ -364,9 +365,13 @@ def test_the_watch_of_an_item_reads_its_record():
     assert "--run {run dir} --subject <key>" in landing
 
 
+def exit_statuses_of_the_watch():
+    return set(
+        re.findall(r"^[A-Z_]+ = (\d+)$", WATCH.read_text(), re.MULTILINE)
+    )
+
+
 def test_the_coordinator_knows_every_exit_status_of_the_watch():
-    text = (SKILLS / "land-pr" / "scripts" / "watch_pr.py").read_text()
-    statuses = set(re.findall(r"^[A-Z_]+ = (\d)$", text, re.MULTILINE))
     table = passage(LANDING, "| Status | Meaning |", r"\n\n")
 
     listed = {
@@ -374,7 +379,24 @@ def test_the_coordinator_knows_every_exit_status_of_the_watch():
         for row in re.findall(r"\| ([\d, ]+?)(?:, `[^`]*`)? \|", table)
         for status in row.split(", ")
     }
-    assert listed == statuses
+    assert listed == exit_statuses_of_the_watch()
+
+
+@pytest.mark.parametrize(
+    ("document", "start", "end"),
+    [
+        (WATCH, "Exit status: ", r'"""'),
+        (LANDING_SKILL, "change of state and exits with: ", NEXT_HEADING),
+    ],
+    ids=["usage", "landing-skill"],
+)
+def test_every_list_of_exit_statuses_of_the_watch_is_whole(
+    document, start, end
+):
+    statuses = passage(document, start, end).removeprefix(start.lower())
+
+    listed = re.findall(r"(?:^|, )(\d+) ", statuses)
+    assert set(listed) == exit_statuses_of_the_watch()
 
 
 @pytest.mark.parametrize(
