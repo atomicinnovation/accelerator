@@ -2,14 +2,15 @@
 """Record what a user's approval of an item's pull request covers.
 
 Usage:
-  approval.py question RUN_DIR KEY [--pushed COMMIT]
+  approval.py question RUN_DIR KEY [--pushed COMMIT] [--reviewed COMMIT]
   approval.py give RUN_DIR KEY COMMIT --as coordinator [--at ISO]
   approval.py lapse RUN_DIR KEY LINE --as coordinator [--at ISO]
   approval.py status RUN_DIR KEY
 
 question prints what an approval question must give: the line that names its
-commit, and what the user must know about it. --pushed names the commit that
-the run pushed last. It writes nothing.
+commit, and what an earlier approval no longer covers. --pushed names the
+commit that the run pushed last, and --reviewed the one it reviewed last. It
+writes nothing.
 
 give records the user's approval of COMMIT, whatever the head is by now. The
 last round of the item's questions file must name the same commit.
@@ -144,7 +145,8 @@ def _parser() -> argparse.ArgumentParser:
             "--as", dest="writer", choices=[COORDINATOR], required=True
         )
         commands.choices[name].add_argument("--at")
-    commands.choices["question"].add_argument("--pushed", type=_commit_id)
+    for name in ("--pushed", "--reviewed"):
+        commands.choices["question"].add_argument(name, type=_commit_id)
     return parser
 
 
@@ -158,7 +160,7 @@ def main(
     landing = Landing(args.run_dir, args.key, forge or GitHub(), wait)
     commands = {
         "question": lambda: "\n".join(
-            question_about(landing, _item(landing), args.pushed)
+            question_about(landing, _item(landing), args.pushed, args.reviewed)
         ),
         "give": lambda: give(landing, args.commit, args.at or utc_now()),
         "lapse": lambda: lapse(landing, args.line, args.at or utc_now()),

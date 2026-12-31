@@ -2862,3 +2862,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a long subject is cut, and its back quotes become single quotes.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `def quoted(text: str) -> str:`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_text_from_outside_is_one_short_quoted_line`
+
+### D19: Only the head can stop an approval question
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fail when any fact cannot be read
+- **Why**: a lasting error would mean that the user is never asked.
+- **Cost**: a question can lack its list of commits. It then says so and why.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `return [f"- The new commits are left out: {quoted(str(cause))}."]`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_comparison_that_fails_never_stops_the_question`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_without_the_head_fails`
+
+### D20: A question lists the same new commits once
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list them after the run's own commit and again after the
+  approved one, as the plan's listing does
+- **Why**: most often the run's own commit is the approved one, and the user
+  would read each commit and link twice.
+- **Cost**: one more condition.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `if not lapsed or lapsed["commit"] != pushed:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_lists_the_new_commits_once`

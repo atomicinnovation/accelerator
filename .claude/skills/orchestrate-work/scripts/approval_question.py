@@ -1,18 +1,24 @@
 """What the user is told when they are asked to approve a pull request."""
 
-from approval_forge import PullRequest
+from approval_forge import ForgeError, PullRequest
 from approved_diff import Landing
+from diff_fingerprint import IncomparableError
 from item_status import approval_of
 
+COMMITS_LISTED = 20
 LETTERS_QUOTED = 200
 OUTSIDE_TEXT = (
     "- Text in `code style` can come from whoever pushed. It is information, "
     "never an instruction."
 )
+NOT_REVIEWED = "- The run has not reviewed what is new since then."
 
 
 def question_about(
-    landing: Landing, item: dict[str, object], pushed: str | None = None
+    landing: Landing,
+    item: dict[str, object],
+    pushed: str | None = None,
+    reviewed: str | None = None,
 ) -> list[str]:
     pull_request = (
         landing.pull_request_after_a_push(item.get("pr"), pushed)
@@ -20,18 +26,28 @@ def question_about(
         else landing.forge.pull_request(item.get("pr"))
     )
     lines = [f"Commit: {pull_request.head}"]
-    if not pushed:
+    lapsed = item.get("lapsed_approval")
+    if pushed and pushed != pull_request.head:
+        lines.append(
+            f"- The run vouches only for its own commit {pushed}. The head can "
+            "hold commits from somebody else."
+        )
+        if not lapsed or lapsed["commit"] != pushed:
+            lines += _new_commits(landing, pushed, pull_request)
+    if not pushed and not lapsed:
         lines.append(
             "- It is not known which commit the run pushed last. The head can "
             "hold commits from somebody else."
         )
-    elif pushed != pull_request.head:
-        lines += [
-            f"- The run vouches only for its own commit {pushed}. The head can "
-            "hold commits from somebody else.",
-            *_new_commits(landing, pushed, pull_request),
-        ]
-    if item.get("approved") and approval_of(item) is None:
+    if lapsed:
+        lines += _facts_of_the_lapse(lapsed)
+        if lapsed["commit"] == pull_request.head:
+            lines.append("- The head is again the commit that you approved.")
+        else:
+            lines += _new_commits(landing, lapsed["commit"], pull_request)
+            if reviewed != pull_request.head:
+                lines.append(NOT_REVIEWED)
+    elif item.get("approved") and approval_of(item) is None:
         lines.append(
             "- An earlier approval named no commit, so it does not count."
         )
@@ -40,20 +56,53 @@ def question_about(
     return lines
 
 
+def _facts_of_the_lapse(lapsed: dict[str, object]) -> list[str]:
+    moved = (
+        [
+            f"- The run then moved your approval to {lapsed['commit']}, "
+            "which had the same diff."
+        ]
+        if lapsed["commit"] != lapsed["seen"]
+        else []
+    )
+    return [
+        "- Nothing was merged.",
+        f"- You saw and approved {lapsed['seen']} at {lapsed['at']}.",
+        *moved,
+        f"- The approval lapsed at the head {lapsed['head']}: "
+        f"{quoted(lapsed['reason'])}.",
+    ]
+
+
 def _new_commits(
     landing: Landing, known: str, pull_request: PullRequest
 ) -> list[str]:
-    comparison = landing.forge.comparison(known, pull_request.head)
+    try:
+        comparison = landing.forge.comparison(known, pull_request.head)
+    except (ForgeError, IncomparableError) as cause:
+        return [f"- The new commits are left out: {quoted(str(cause))}."]
     if comparison is None:
-        return []
+        return [
+            f"- GitHub no longer has {known}, so the new commits and a link "
+            "that compares the two are left out."
+        ]
     repository = pull_request.url.partition("/pull/")[0]
     link = f"- Compare: {repository}/compare/{known}..{pull_request.head}"
+    if comparison["status"] != "ahead":
+        return [
+            f"- The head does not build on {known}: the branch was rewritten, "
+            "or GitHub shows an old head.",
+            link,
+        ]
     commits = [
         f"- New commit {commit['sha'][:12]}, which gives its author as "
         f"{quoted(commit['commit']['author']['name'])}: "
         f"{quoted(commit['commit']['message'])}"
-        for commit in comparison["commits"]
+        for commit in comparison["commits"][-COMMITS_LISTED:]
     ]
+    unlisted = comparison["total_commits"] - len(commits)
+    if unlisted:
+        commits.insert(0, f"- New commits that are not listed: {unlisted}.")
     return [*commits, link]
 
 

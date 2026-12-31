@@ -421,3 +421,132 @@ def test_text_from_outside_is_one_short_quoted_line(run, text, shown):
     assert f"gives its author as {shown}: {shown}" in "\n".join(
         asked(run, "--pushed", A)
     )
+
+
+NOT_REVIEWED = "- The run has not reviewed what is new since then."
+
+
+@pytest.fixture
+def lapsed_run(run):
+    run.record(
+        status="ready",
+        lapsed_approval={
+            "commit": C,
+            "seen": A,
+            "at": AT,
+            "head": B,
+            "reason": "the head is not the approved commit",
+        },
+    )
+    run.forge.heads = [B]
+    return run
+
+
+def test_a_question_after_a_lapse_says_what_the_approval_does_not_cover(
+    lapsed_run,
+):
+    lapsed_run.forge.comparisons[C, B] = ahead(B)
+
+    assert asked(lapsed_run) == [
+        f"Commit: {B}",
+        OUTSIDE_TEXT,
+        "- Nothing was merged.",
+        f"- You saw and approved {A} at {AT}.",
+        f"- The run then moved your approval to {C}, which had the same diff.",
+        (
+            f"- The approval lapsed at the head {B}: "
+            "`the head is not the approved commit`."
+        ),
+        NEW_COMMIT,
+        f"- Compare: https://github.com/o/r/compare/{C}..{B}",
+        NOT_REVIEWED,
+    ]
+
+
+def test_a_question_says_nothing_of_a_move_that_did_not_happen(run):
+    run.give(A)
+    run.lapse(B, A)
+    run.forge.heads = [B]
+
+    lines = asked(run)
+
+    assert f"- You saw and approved {A} at {AT}." in lines
+    assert not any("moved your approval" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("reviewed", "shown"), [(A, True), (B, False)], ids=["earlier", "this"]
+)
+def test_a_question_says_whether_the_run_reviewed_the_commit(
+    lapsed_run, reviewed, shown
+):
+    lines = asked(lapsed_run, "--reviewed", reviewed)
+
+    assert (NOT_REVIEWED in lines) == shown
+
+
+def test_a_long_list_of_new_commits_keeps_the_newest(lapsed_run):
+    lapsed_run.forge.comparisons[C, B] = ahead(D, *[A] * 19, B)
+
+    lines = asked(lapsed_run)
+
+    listed = [line for line in lines if line.startswith("- New commit ")]
+    assert len(listed) == 20
+    assert "bbbb" in listed[-1]
+    assert not any("dddd" in line for line in listed)
+    assert "- New commits that are not listed: 1." in lines
+
+
+def test_a_question_says_that_the_branch_was_rewritten(lapsed_run):
+    lapsed_run.forge.comparisons[C, B] = {"status": "diverged"}
+
+    lines = asked(lapsed_run)
+
+    assert (
+        f"- The head does not build on {C}: the branch was rewritten, or "
+        "GitHub shows an old head."
+    ) in lines
+    assert f"- Compare: https://github.com/o/r/compare/{C}..{B}" in lines
+
+
+def test_a_question_says_what_github_can_no_longer_give(lapsed_run):
+    lines = asked(lapsed_run)
+
+    assert (
+        f"- GitHub no longer has {C}, so the new commits and a link that "
+        "compares the two are left out."
+    ) in lines
+    assert not any("Compare:" in line for line in lines)
+
+
+def test_a_question_says_that_the_head_is_the_approved_commit_again(lapsed_run):
+    lapsed_run.forge.heads = [C]
+
+    lines = asked(lapsed_run)
+
+    assert lines[-1] == "- The head is again the commit that you approved."
+
+
+@pytest.mark.parametrize("cause", ["outage", "refusal"])
+def test_a_comparison_that_fails_never_stops_the_question(lapsed_run, cause):
+    module = lapsed_run.forge.module
+    lapsed_run.forge.comparisons[C, B] = {
+        "outage": module.ForgeError("HTTP 502"),
+        "refusal": module.RefusedComparisonError(406),
+    }[cause]
+
+    lines = asked(lapsed_run)
+
+    assert lines[0] == f"Commit: {B}"
+    assert any(
+        line.startswith("- The new commits are left out: `") for line in lines
+    )
+
+
+def test_a_question_lists_the_new_commits_once(lapsed_run):
+    lapsed_run.forge.comparisons[C, B] = ahead(B)
+
+    lines = asked(lapsed_run, "--pushed", C)
+
+    assert any("vouches only for its own commit" in line for line in lines)
+    assert lines.count(NEW_COMMIT) == 1
