@@ -143,8 +143,8 @@ def test_a_program_started_outside_mise_is_found(workflows, run, outside_mise):
 
 @pytest.mark.parametrize(
     "run",
-    ["echo `cargo build`", 'echo "built'],
-    ids=["backquotes", "an-open-quote"],
+    ["echo `cargo build`", 'echo "built', 'echo "$( (cargo build) )"'],
+    ids=["backquotes", "an-open-quote", "brackets-in-a-substitution"],
 )
 def test_a_step_that_cannot_be_read_is_found(workflows, run):
     _add_step(workflows, "prerelease", run)
@@ -160,6 +160,78 @@ def test_a_step_in_another_shell_is_found(workflows):
     assert identity_findings(workflows) == [
         _finding("prerelease", "its commands cannot be read")
     ]
+
+
+def test_a_step_in_another_folder_is_found(workflows):
+    _add_step(
+        workflows,
+        "prerelease",
+        "mise exec -- cargo build",
+        **{"working-directory": "/tmp"},
+    )
+
+    assert identity_findings(workflows) == [
+        _finding("prerelease", "sets working-directory")
+    ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"env": {"MISE_OVERRIDE_CONFIG_FILENAMES": "other.toml"}},
+        {"run": 'echo MISE_OVERRIDE_CONFIG_FILENAMES=o >> "$GITHUB_ENV"'},
+    ],
+    ids=["env", "github-env"],
+)
+def test_a_step_that_configures_mise_is_found(workflows, setting):
+    job_in(workflows, MAIN, "prerelease")["steps"].append(
+        {"name": ADDED_STEP, "run": "mise run build", **setting}
+    )
+
+    assert identity_findings(workflows) == [
+        _finding("prerelease", "sets MISE_OVERRIDE_CONFIG_FILENAMES")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("setting", "name"),
+    [
+        ({"defaults": {"run": {"shell": "python"}}}, "defaults"),
+        ({"env": {"MISE_ENV": "other"}}, "MISE_ENV"),
+    ],
+)
+def test_a_job_that_changes_how_its_steps_run_is_found(
+    workflows, setting, name
+):
+    job_in(workflows, MAIN, "prerelease").update(setting)
+
+    assert identity_findings(workflows) == [f"{MAIN} prerelease: sets {name}"]
+
+
+@pytest.mark.parametrize(
+    ("setting", "name"),
+    [
+        ({"defaults": {"run": {"shell": "python"}}}, "defaults"),
+        ({"env": {"MISE_ENV": "other"}}, "MISE_ENV"),
+    ],
+)
+def test_a_workflow_that_changes_how_its_steps_run_is_found(
+    workflows, setting, name
+):
+    workflows[MAIN].document.update(setting)
+
+    assert identity_findings(workflows) == [
+        f"{MAIN} {job_id}: its workflow sets {name}" for job_id in IDENTITY_JOBS
+    ]
+
+
+def test_a_step_may_set_mises_github_token(workflows):
+    _add_step(workflows, "prerelease", "mise run build")
+    job_in(workflows, MAIN, "prerelease")["steps"][-1]["env"] = {
+        "MISE_GITHUB_TOKEN": ""
+    }
+
+    assert identity_findings(workflows) == []
 
 
 @pytest.mark.parametrize(

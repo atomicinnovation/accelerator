@@ -1018,8 +1018,11 @@ block.
 In a job with the permission, every command of a `run` step must therefore be
 `mise run <task>`, `mise exec -- <command>` or one of a few plain shell
 commands. `test_job_identity.py` fails on anything else, and also runs the real
-mise to see that the variables are gone. Do not add a program to
-`PLAIN_SHELL_COMMANDS` in `job_identity_rules.py` if it can start another one.
+mise to see that the variables are gone. It also refuses
+`working-directory`, `defaults` and every `MISE_` variable but
+`MISE_GITHUB_TOKEN` there, because mise may then not read our `[env]`. Do not
+add a program to `PLAIN_SHELL_COMMANDS` in `job_identity_rules.py` if it can
+start another one.
 
 This limits what our tasks are handed. It does not cover actions, which GitHub
 hands the variables directly, or what an action starts. It also does not

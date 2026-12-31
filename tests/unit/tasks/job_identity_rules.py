@@ -2,11 +2,14 @@ import re
 import shlex
 from collections.abc import Iterator, Mapping
 
-from tasks.ci_experiment.workflow import Step, Workflow
+from tasks.ci_experiment.job_token import MISE_TOKEN_VARIABLE
+from tasks.ci_experiment.workflow import Job, Step, Workflow
+from tests.unit.tasks.workflow_model import variables_set_by
 
 IDENTITY_SCOPE = "id-token"
 PLAIN_SHELL_COMMANDS = frozenset({"[", "cat", "echo", "getconf"})
 READABLE_SHELLS = (None, "bash")
+MISE_SETTING_PREFIX = "MISE_"
 
 _KEYWORDS_BEFORE_A_COMMAND = frozenset(
     {"!", "{", "}", "do", "done", "elif", "else", "fi", "if", "then", "while"}
@@ -23,15 +26,38 @@ class UnreadableCommandsError(ValueError):
 
 def identity_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     return [
-        f"{file_name} {job.id}, {step.name!r}: {finding}"
+        f"{file_name} {job.id}{finding}"
         for file_name, workflow in workflows.items()
-        for job, step in workflow.all_steps()
+        for job in workflow.jobs.values()
         if job.effective_permissions.writes(IDENTITY_SCOPE)
-        for finding in _step_findings(step)
+        for finding in _job_findings(workflow, job)
     ]
 
 
+def _job_findings(workflow: Workflow, job: Job) -> Iterator[str]:
+    for setting in _settings_that_redirect_steps(workflow.document):
+        yield f": its workflow sets {setting}"
+    for setting in _settings_that_redirect_steps(job.definition):
+        yield f": sets {setting}"
+    for step in job.steps:
+        for finding in _step_findings(step):
+            yield f", {step.name!r}: {finding}"
+
+
+def _settings_that_redirect_steps(
+    definition: Mapping[str, object],
+) -> Iterator[str]:
+    for key in ("defaults", "working-directory"):
+        if key in definition:
+            yield key
+    for name in sorted(variables_set_by(definition)):
+        if name.startswith(MISE_SETTING_PREFIX) and name != MISE_TOKEN_VARIABLE:
+            yield name
+
+
 def _step_findings(step: Step) -> Iterator[str]:
+    for setting in _settings_that_redirect_steps(step.definition):
+        yield f"sets {setting}"
     try:
         for command in _commands_of(step):
             if not (_starts_through_mise(command) or _is_plain_shell(command)):
@@ -66,6 +92,8 @@ def _commands_of(step: Step) -> list[list[str]]:
             f"{script[: substitution.start()]}SUBSTITUTED"
             f"{script[substitution.end() :]}"
         )
+    if "$(" in script:
+        raise UnreadableCommandsError
     return [*commands, *_commands_in(script)]
 
 
