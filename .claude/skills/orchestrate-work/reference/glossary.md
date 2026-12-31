@@ -236,14 +236,24 @@ written; do not coin a synonym.
   pull request is its approval.
 - **Approval** — the user's go-ahead for one commit of a pull request, the one
   that the question named. `items/<key>/approved` holds that commit (`seen`),
-  the time of the answer (`at`), and the commit it covers now (`commit`). Any
-  other value, such as `true`, is no approval. Only `approval.py` writes one.
-  The tick prints `approval <key>` in place of `watch <key>` while it is missing
-  and the level (3 or above) or the choice of PR review calls for it.
+  the time of the answer (`at`), the commit it covers now (`commit`) and the
+  digest of the diff's fingerprint (`diff`), or why there is none
+  (`without_diff`). Any other value, such as `true`, is no approval. Only
+  `approval.py` writes one. The tick prints `approval <key>` in place of
+  `watch <key>` while it is missing and the level (3 or above) or the choice of
+  PR review calls for it.
+- **Fingerprint** — what a pull request's diff changes, without what a rebase
+  alone changes. Its parts, one for each file, are in
+  `<run directory>/items/<key>/approved-diffs/`.
+- **Carry-over** — `approval.py carry-over`, which moves an approval to a commit
+  that the run itself has pushed, when the pull request's diff is still the
+  approved one.
 - **Lapse** — the end of an approval because the pull request moved to a commit
   that it does not cover. The approval is kept as `items/<key>/lapsed_approval`,
   with the head and the reason, until the user gives a new one. An approval that
   the run unsets before a change of its own is withdrawn, and does not lapse.
+- **Sync commit** — a commit that only brings the tracker's sync record up to
+  date.
 
 ## Decision protocol
 

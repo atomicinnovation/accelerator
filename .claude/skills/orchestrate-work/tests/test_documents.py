@@ -925,3 +925,15 @@ def test_no_agent_or_watch_of_a_session_outlives_its_hand_over():
     assert resuming.index("if the old session is still open") < resuming.index(
         "run_state.py recover"
     )
+
+
+@pytest.mark.parametrize("term", ["Fingerprint", "Carry-over", "Sync commit"])
+def test_the_glossary_defines_the_terms_of_a_carry_over(term):
+    assert f"\n- **{term}** — " in GLOSSARY.read_text()
+
+
+def test_the_glossary_names_each_field_of_an_approval():
+    entry = passage(GLOSSARY, "- **Approval** — ", NEXT_GLOSSARY_ENTRY)
+
+    for field in ("seen", "at", "commit", "diff"):
+        assert f"(`{field}`)" in entry
