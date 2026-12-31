@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-31T00:14:35+00:00"
+last_updated: "2026-12-31T18:25:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1971,3 +1971,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: PR #397 and PR #398 still must not merge alone.
 - **Enforced at**: nothing in code. The three descriptions say it
 - **Pinned by**: no test
+
+### D47: Count the time limit from before the job starts
+
+- **Decided in**: the search for the cause of an unstable test, after the merge
+- **Status**: active
+- **Alternatives**: change the test alone, and let it wait until the keeper has
+  read its clock
+- **Why**: the keeper read its clock only after it had said "started" or "ready".
+  A Mac that slept in that moment gave the job a full new limit when it woke. A
+  test that waits would have hidden this.
+- **Cost**: the time that Tart needs to hand over the configuration counts too.
+  The program's archive gets a new sum.
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `deadline = self.clock() + self.timing.job_limit`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_keeper.py::test_a_sleep_while_the_runner_starts_counts_for_the_time_limit`
+  - `tests/unit/tasks/mac_vm/test_keeper.py::test_a_sleep_right_after_ready_counts_for_the_limit_of_a_test_copy`
+
+### D48: Read the end of a VM first and its cause after that
+
+- **Decided in**: the search for the cause of an unstable test, after the merge
+- **Status**: active
+- **Alternatives**: accept "the VM failed" as a second right answer in the tests
+- **Why**: the keeper names a cause before it stops a VM. Whoever reads the end
+  first therefore always finds the cause. In the other order, a network change
+  could be logged as "the VM failed".
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/keeper.py` — `has_ended = vm.process.poll() is not None`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_the_cause_is_named_although_the_vm_ended_at_the_same_moment`
