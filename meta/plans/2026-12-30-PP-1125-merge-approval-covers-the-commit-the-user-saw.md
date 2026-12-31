@@ -3165,7 +3165,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   merges nothing.
 - **Cost**: another writer waits while GitHub answers, or fails after ten seconds
   and tries again.
-- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `with self.record_held_still():`
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `with self.record_held_still() as lock:`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_watch_pr.py::test_nobody_can_change_the_record_while_the_watch_merges`
 
 ### D41: No approval and no lower level is written by hand
@@ -3206,3 +3206,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: A sync commit shows as one more file.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/approval_question.py` — `paths = landing.paths_that_differ(ended, pull_request)`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_approval.py::test_a_question_names_the_sync_record_like_any_changed_file`
+
+### D44: The merge command holds the lock too, and the watch is stopped last
+
+- **Decided in**: second review of the pull request
+- **Status**: active
+- **Alternatives**: stop the watch first, and then withdraw the approval
+- **Why**: a stopped watch frees its own lock while its merge command goes on.
+  The user would read "withdrawn", and the pull request would merge a moment
+  later. With the lock in both, a withdrawal waits for the command in any case.
+- **Cost**: a merge command that hangs after its watch was killed keeps the
+  record locked. The withdrawal then fails, and says that a merge may be
+  happening.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `pass_fds=[] if lock is None else [lock],`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_withdrawal_during_a_merge.py::test_a_withdrawal_waits_for_a_merge_that_its_watch_has_begun`
