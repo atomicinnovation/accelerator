@@ -6,81 +6,74 @@ date: "2026-12-31T18:00:37+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-30-PP-1121-make-slow-chromium-cold-starts-visible"
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
-last_updated: "2026-12-31T18:00:37+00:00"
+last_updated: "2026-12-31T20:37:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 ## Validation Report: Make Slow Chromium Cold Starts Visible
 
-This covers Phases 1 and 2. The result is `partial` because Phase 3 is not
-started, and because the unit lane has not yet run whole on Linux.
+All three phases are implemented. Phases 1 and 2 merged in #409; an earlier
+version of this report, which their commits hold, has the detail. This one adds
+Phase 3.
 
 ### Implementation Status
 
 ✓ Phase 1: Put the launch log in the failure evidence - Fully implemented
 ✓ Phase 2: Show the browser's processes in the failure evidence - Fully
-implemented; one criterion waits for the pull request's CI
-✗ Phase 3: Warn when the median cold start is far above normal - Not started;
-it follows as a pull request of its own
+implemented; the unit lane has since passed on Linux in #409
+✓ Phase 3: Warn when the median cold start is far above normal - Fully
+implemented
 
 ### Automated Verification Results
 
-On macOS, at `936b0645`:
+On macOS, at `861fdc10`:
 
-✓ `mise run test:unit:design-automation`: 287 cases in 25 suites
-✓ `mise run test:integration:design-automation`: 40 cases, with no `pw:browser`
-and no `browser processes` line in the output
-✓ `mise run check` and the bare `mise run` exit 0
-✓ `run.js` and the non-test modules directly in `lib/` are unchanged
-
-On Linux:
-
-✓ The two new suites of Phase 2, 18 cases, in a local x86-64 container
-⚠️ The whole unit lane has not run there yet
-
-Checked on a copy of the code, for this report:
-
-✓ Reading the processes after the supervision has ended fails two cases,
-reading them outside a cold start fails one, and keeping an inherited
-`DEBUG_FILE` fails one
-✓ A warm-up whose launch never returns prints the launch log and the browser's
-processes too. No test holds the second; both come from the one supervisor
+✓ `mise run test:integration:design-automation`: 40 cases. It read 33 cold
+starts, with a median of 176 ms, and raised no warning
+✓ `mise run test:unit:tasks`: 15518 cases, with the guard that a job whose task
+annotates prints the annotations
+✓ The bare `mise run` exits 0
+✓ Before the lane called the new code, seven of its 13 new cases failed: those
+that expect a warning, and the one that reads the threshold in the README. The
+other six are guards
+✓ Without the check for a filter, or with the threshold itself counted as slow,
+one of the guards fails
+✓ Over the commits of all three phases, `run.js` and the non-test modules
+directly in `lib/` are unchanged, and only `supervised-daemon.js` turns the
+launch log on
 
 ### Code Review Findings
 
 #### Matches Plan:
 
-- The supervisor alone sets `DEBUG=pw:browser`, after the inherited environment
-- The failure is decided before the processes are read. The reading is given up
-  after 500 ms, and one that fails becomes a line of the evidence
-- Only the failing daemon's own stderr and descendants are shown
+- The median, its threshold and its message are as planned, and the warning is
+  raised before the lane's result is decided
+- An annotation that cannot be written goes to stderr and changes no result;
+  the dev build's retry shares that code
 
 #### Deviations from Plan:
 
-All are in the plan's Decision Log:
-
-- An inherited `DEBUG_FILE` is dropped, since it would divert the log (D2)
-- A long stderr is printed without its middle (D4)
-- Each process also shows its elapsed time, its state in words and Chromium's
-  process type. The type needs a second `ps` within the same 500 ms (D6, D7)
-- Both systems' `ps` output is tested from recordings (D8)
+- Phase 3 has none. Two cases were added for `annotate_or_report` itself
+- The deviations of Phases 1 and 2 are in the plan's Decision Log, D2 to D11
 
 #### Potential Issues:
 
-- SIGKILL ends a slow `ps`, but not one stuck inside the kernel (D5)
-- One reading can catch a slow browser asleep, so "all asleep" means most
-  likely stuck, not certainly
-- A hang still fails the lane as before; only its evidence is better
+- One launch that hangs moves no median, so this does not report it. Phases 1
+  and 2 explain such a failure
+- A slowdown that stays below 10 s is not reported
 
 ### Manual Testing Required:
 
-None.
+- [ ] The pull request's Ubuntu `Run integration tests` job passes, with no
+      cold-start warning unless its log shows a median above 10 s
+- [ ] The macOS job does too. A pull request has none, so it first runs on
+      `main` after the merge
 
 ### Recommendations:
 
-- Tick the Linux criterion when the pull request's Ubuntu unit job has passed
-- At the next hang on `main`, read the evidence before changing any bound
+- If the warning appears, compare the breakdown of the cold starts in the job's
+  log with an earlier job before changing any bound

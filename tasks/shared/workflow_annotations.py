@@ -48,6 +48,19 @@ def annotate(annotation: Annotation, annotations: Path | None) -> None:
         file.write(command)
 
 
+def annotate_or_report(
+    annotation: Annotation, annotations: Path | None
+) -> None:
+    try:
+        annotate(annotation, annotations)
+    except OSError as error:
+        print(
+            f'could not write the annotation "{annotation.title}": {error}',
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def _escaped_data(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 

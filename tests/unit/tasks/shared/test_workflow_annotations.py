@@ -7,6 +7,7 @@ from tasks.shared.workflow_annotations import (
     Annotation,
     Severity,
     annotate,
+    annotate_or_report,
     annotations_file,
 )
 
@@ -55,6 +56,35 @@ def test_outside_a_runner_the_annotation_goes_to_stderr(capsys):
     assert capsys.readouterr().err == (
         "::error title=Stable release v1.0.0::draft preserved\n"
     )
+
+
+def test_an_annotation_that_cannot_be_written_is_reported_on_stderr(
+    capsys, tmp_path
+):
+    annotate_or_report(
+        Annotation(Severity.WARNING, "Stale cargo cache", "serde recompiled"),
+        tmp_path / "absent" / "annotations",
+    )
+
+    assert capsys.readouterr().err.startswith(
+        'could not write the annotation "Stale cargo cache": '
+    )
+
+
+def test_an_annotation_that_can_be_written_is_raised_and_not_reported(
+    capsys, tmp_path
+):
+    annotations = tmp_path / "annotations"
+
+    annotate_or_report(
+        Annotation(Severity.WARNING, "Stale cargo cache", "serde recompiled"),
+        annotations,
+    )
+
+    assert annotations.read_text() == (
+        "::warning title=Stale cargo cache::serde recompiled\n"
+    )
+    assert capsys.readouterr().err == ""
 
 
 def test_the_annotations_file_is_in_the_runner_temp_directory(tmp_path):

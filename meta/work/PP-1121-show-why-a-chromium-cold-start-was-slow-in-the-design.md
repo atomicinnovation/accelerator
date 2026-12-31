@@ -7,21 +7,21 @@ title: "Make slow Chromium cold starts visible in the design-automation integrat
 date: "2026-12-30T07:03:43+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1024"
 blocked_by: ["work-item:PP-1107", "work-item:PP-1114"]
 relates_to: ["work-item:PP-1080"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-31T18:00:37+00:00"
+last_updated: "2026-12-31T20:37:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1121: Make slow Chromium cold starts visible in the design-automation integration lane
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -157,27 +157,28 @@ Out of scope:
       supervision has ended, then the processes were never read.
 - [x] Given a daemon test that passes, when it ends, then no `pw:browser`
       line appears in the lane's output.
-- [ ] The setting that turns the log on names `pw:browser` alone and is made
+- [x] The setting that turns the log on names `pw:browser` alone and is made
       only in the supervisor. `run.js` and the non-test modules in `lib/` are
       unchanged by this item's diff.
-- [ ] Given an unfiltered run whose finished cold starts have a median above
+- [x] Given an unfiltered run whose finished cold starts have a median above
       10 000 ms, when the lane ends, then exactly one warning, with the
       median, the count and the threshold, is in the annotations file that the
       `test-integration` job prints. If every test passed, the lane passes; if
       one failed, the lane fails with its usual message.
-- [ ] Given a median of 10 000 ms or less, a filtered run whose median is
+- [x] Given a median of 10 000 ms or less, a filtered run whose median is
       above it, a run with no finished cold start, or a slow warm-up before
       cold starts of the usual length, when the lane ends, then no annotation
       is raised.
-- [ ] A test fails if the line `describeColdStart` renders for a cold start
+- [x] A test fails if the line `describeColdStart` renders for a cold start
       and the pattern the lane reads it with stop matching.
-- [ ] `tasks/README.md`'s section on the lane says what no `<launching>`
+- [x] `tasks/README.md`'s section on the lane says what no `<launching>`
       line, `<launching>` alone, and `<launched>` followed by silence each
-      mean; that, after silence, a process that is running or waiting for the
-      CPU or a disk means slow, and processes that all sleep mean stuck; and
-      that the annotation needs an unfiltered run. It states the
-      threshold, and a test holds that to the code's.
-- [ ] `mise run` exits 0.
+      mean; that, after silence, a process that is running or ready to run
+      means slow, processes that all sleep most likely mean stuck, and one in
+      an uninterruptible wait settles neither; and that the annotation needs an
+      unfiltered run. It states the threshold, and a test holds that to the
+      code's.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
@@ -257,10 +258,11 @@ with `ps`:
   work, so it shows as much CPU time as a healthy one. A starved launch shows
   no more. Only CPU time far above a healthy start is telling: the browser is
   working, or spinning.
-- **The state does.** `R`, or a wait for the disk (`D` on Linux, `U` on
-  macOS), means that the browser would go on if it could: slow. All asleep
-  (`S`) means that it waits for something that has not come: most likely
-  stuck.
+- **The state does, but for one.** `R` means that the browser would go on if
+  it could: slow. All asleep (`S`) means that it waits for something that has
+  not come: most likely stuck. An uninterruptible wait (`D` on Linux, `U` on
+  macOS) settles neither: it is often for a disk, but a browser stuck in the
+  kernel looks the same.
 - **One reading, not two.** In a stuck launch the CPU time did not grow. But the
   slowest starved launch gained only 0.06 s in 19 s, so a second reading a
   moment later could show no growth either, and waiting for it would delay the

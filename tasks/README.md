@@ -3444,6 +3444,14 @@ the suites, and only they decide it. After that notice, each suite's first
 browser test may make the runner's first launch itself, and fails in
 `cold-start` if that outlasts the bound.
 
+A test tolerates a slow cold start, so the lane says when they are all slow. An
+unfiltered run whose median finished cold start is above
+`SLOW_MEDIAN_COLD_START_MS`, 10 s, in `tasks/test/cold_starts.py`, raises one
+warning annotation on the CI job, or on stderr outside CI. It gives the median,
+the number of cold starts and the threshold, and it fails nothing. The warm-up
+does not count. Over the 32 macOS jobs that set the threshold, the median of a
+job was 1.9 to 4.4 s.
+
 #### The runtime the lane tests
 
 The lane takes its driver and browser from the first of these that has them,

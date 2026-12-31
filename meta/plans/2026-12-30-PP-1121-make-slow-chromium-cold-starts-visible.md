@@ -5,14 +5,14 @@ title: "Make Slow Chromium Cold Starts Visible Implementation Plan"
 date: "2026-12-30T07:08:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1121"
 parent: "work-item:PP-1121"
 blocked_by: ["plan:2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline"]
 tags: ["design-automation", "playwright", "daemon", "ci", "flakes"]
 revision: "a579a5588422484c17276c533ff3601db1ad7ced"
 repository: "accelerator"
-last_updated: "2026-12-30T07:42:08+00:00"
+last_updated: "2026-12-31T20:37:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -576,18 +576,20 @@ the threshold.
 
 #### Automated Verification
 
-- [ ] The new tests fail before step 2 and pass after it:
-      `mise run test:unit:tasks --filter cold_starts`
-- [ ] `mise run test:unit:tasks` passes, including the guard that a job whose
-      task annotates prints the annotations
-- [ ] `mise run test:integration:design-automation` passes and raises no
-      warning on an ordinary machine
-- [ ] The bare `mise run` exits 0
+- [x] The new tests fail before step 2 and pass after it:
+      `mise run test:unit:tasks --filter cold_starts`. Seen: seven of the 13
+      fail before the lane calls the new code; the other six are guards
+- [x] `mise run test:unit:tasks` passes, including the guard that a job whose
+      task annotates prints the annotations: 15518 cases
+- [x] `mise run test:integration:design-automation` passes and raises no
+      warning on an ordinary machine: 40 cases, a median of 176 ms
+- [x] The bare `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] The pull request's macOS and Ubuntu `Run integration tests` jobs pass,
-      with no cold-start warning unless their logs show a median above 10 s
+      with no cold-start warning unless their logs show a median above 10 s.
+      A pull request has no macOS job, so that one runs after the merge
 
 ---
 
@@ -815,3 +817,50 @@ append-only; a changed decision is a new entry that supersedes the old.
   `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` —
   `return !this.#closure && !this.#options.signal?.aborted;`
 - **Pinned by**: `lib/supervised-daemon-browser-processes.test.js::when the test is aborted, because nobody sees that failure`
+
+### D12: Report an annotation that cannot be written, in one shared place
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let the error end the task, as `annotate` does
+  - a second copy of the `try` in the dev build's retry
+- **Why**: a warning that fails nothing must not fail the lane when the
+  runner's disk refuses it.
+- **Cost**: a lost annotation shows only in the step's log.
+- **Enforced at**: `tasks/shared/workflow_annotations.py` —
+  `def annotate_or_report(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_workflow_annotations.py::test_an_annotation_that_cannot_be_written_is_reported_on_stderr`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_warning_that_cannot_be_written_leaves_the_lane_s_result`
+
+### D13: Warn at a median above 10 s, not at one slow cold start
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - warn at the slowest cold start, which one contended launch would trip
+  - fail the lane
+- **Why**: the medians of the 32 macOS jobs read were 1.9 to 4.4 s even when
+  one of their cold starts took over 20 s. The threshold is more than twice
+  the highest of them and a third of the cold-start bound.
+- **Cost**: a slowdown that stays below 10 s is not reported.
+- **Enforced at**: `tasks/test/cold_starts.py` —
+  `SLOW_MEDIAN_COLD_START_MS = 10_000`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_slow_median_cold_start_warns_once_and_the_lane_passes`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_no_warning_is_raised_after`
+
+### D14: Judge only unfiltered runs, before the lane's result
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge every run, or only one that passed
+- **Why**: the median of one or two cold starts says little about the runner,
+  and a slow runner is worth knowing about most when a test has failed.
+- **Cost**: a developer who filters the lane sees no warning.
+- **Enforced at**: `tasks/test/integration.py` —
+  `if not selection.is_filtered:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_lane_that_fails_still_warns_of_a_slow_median`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_no_warning_is_raised_after`
