@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 import {
@@ -26,6 +27,9 @@ import {
   withDaemon,
 } from './__fixtures__/forked-daemon.js';
 
+const HALF_SPEED_SYSTEM_CLOCK = pathToFileURL(
+  resolve(import.meta.dirname, '__fixtures__/half-speed-system-clock.js')
+);
 const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
 
 function assertBetween(actual, low, high, what) {
@@ -76,6 +80,25 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         budget,
         budget + CONTENTION_ALLOWANCE_MS,
         'idle period'
+      );
+    });
+  });
+
+  test('a system clock that runs slow does not shorten the recorded time since the last activity', { timeout: 30000 }, async () => {
+    const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
+    await withDaemon({ idleMs: budget, env: { NODE_OPTIONS: `--import ${HALF_SPEED_SYSTEM_CLOCK}` } }, async daemon => {
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(record.reason, 'idle');
+      assertBetween(
+        record.since_last_activity_ms,
+        budget,
+        budget + CONTENTION_ALLOWANCE_MS,
+        'time since the last activity'
+      );
+      assert.ok(
+        record.shutdown_began_at_ms - record.last_activity_at_ms < record.since_last_activity_ms,
+        "the daemon's system clock did not run slow"
       );
     });
   });
