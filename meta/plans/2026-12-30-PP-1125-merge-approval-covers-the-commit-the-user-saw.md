@@ -3098,3 +3098,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a long outage costs one question.
 - **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `three times. If it still fails, go on, and say so in the step report. The watch`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_carry_over_that_goes_on_failing_stops_no_stage`
+
+### D36: A step that leaves a merged base withdraws the approval before a conflict
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave it to the carry-over alone, as the plan's text does
+- **Why**: a resolved conflict in the item's own code always needs a new
+  approval, also when the diff comes out the same. `/land-pr` already says so
+  for its own rebase, and this is the same rebase in another skill.
+- **Cost**: one more sentence in the skill.
+- **Enforced at**: `.claude/skills/advance-work-item/SKILL.md` — `no rebase. Before you resolve a conflict in the item's own code or documents,`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_a_step_that_leaves_a_merged_base_carries_the_approval_over`

@@ -1007,6 +1007,25 @@ def test_a_sync_commit_holds_nothing_but_the_sync_record():
     assert "any other changed file" in rule
 
 
+def test_a_step_that_leaves_a_merged_base_carries_the_approval_over():
+    leaving = passage(
+        STEP_SKILL,
+        "When the item's `stacked_on` names a merged base",
+        "When the record has `added: true`",
+    )
+
+    assert_in_order(
+        leaving,
+        "note the full id of the branch's tip",
+        "rebase the item's branch",
+        "unset `items/{item}/approved`",
+        "push it by name",
+        "retarget",
+        "`{approval} carry-over {run dir} {item} <pushed commit> --from "
+        "<noted id>`",
+    )
+
+
 @pytest.mark.parametrize("term", ["Fingerprint", "Carry-over", "Sync commit"])
 def test_the_glossary_defines_the_terms_of_a_carry_over(term):
     assert f"\n- **{term}** — " in GLOSSARY.read_text()

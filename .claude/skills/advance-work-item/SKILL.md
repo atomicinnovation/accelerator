@@ -44,15 +44,16 @@ accelerator:web-search-researcher.
 **Skill directory**: `${CLAUDE_SKILL_DIR}`
 **Run-state script**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/scripts/run_state.py`
 (write only `items/<this item>/…` and the events log; never `settings/`)
+**Approval script**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/scripts/approval.py`
 **Clock script**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/scripts/now.py`
 **Glossary**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/reference/glossary.md`
 
-**IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{now}`, `{run dir}`,
-`{item}`, `{work item}` or `{step}` appears below, substitute the resolved
-value. `{item}` is the item's record key, never its work-item ID: it names the
-record and the run directory's paths. `{work item}` is the item's current
-work-item ID: it names the item everywhere else. Take every time from `{now}`;
-never guess it.
+**IMPORTANT**: Wherever `{skill dir}`, `{run-state}`, `{approval}`, `{now}`,
+`{run dir}`, `{item}`, `{work item}` or `{step}` appears below, substitute the
+resolved value. `{item}` is the item's record key, never its work-item ID: it
+names the record and the run directory's paths. `{work item}` is the item's
+current work-item ID: it names the item everywhere else. Take every time from
+`{now}`; never guess it.
 
 You run **one** step for **one** item, then stop. The coordinator that
 dispatched you holds no detail: everything you learn goes to files, and you
@@ -121,11 +122,19 @@ When the item's `stacked_on` names a merged base (read that item's record
 with `{run-state} get`), move the item off it before the step's own work,
 unless the item itself has merged (`W13`, `W14`):
 
-1. Rebase the item's branch, its own commits only, onto the latest default
-   branch. An item workspace just created from that branch needs no rebase.
+1. If the item has a pull request, note the full ID of the branch's tip in the
+   step report. Then rebase the item's branch, its own commits only, onto the
+   latest default branch. An item workspace just created from that branch needs
+   no rebase. Before you resolve a conflict in the item's own code or documents,
+   unset `items/{item}/approved` with `{run-state} unset`.
 2. If the branch was pushed before, push it by name. If the item has a pull
    request, retarget it to the default branch with the host's CLI.
 3. Only then unset `items/{item}/stacked_on` with `{run-state} unset`.
+4. If the item has a pull request, run the carry-over, which keeps an approval
+   whose diff did not change: `{approval} carry-over {run dir} {item}
+   <pushed commit> --from <noted ID>`, with full IDs. When an interrupted
+   attempt left no such ID, unset the approval instead. Whatever the command
+   prints, go on: when no approval covers the head, the user is asked again.
 
 Leave `next` as it is. Pass back a conflict you cannot resolve with
 certainty.
