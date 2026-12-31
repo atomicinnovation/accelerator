@@ -2765,3 +2765,41 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
   `[MarkdownTag::List(_), MarkdownTag::Item, ..],`
 - **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_nested_block_inside_a_quotation_ends_the_text_too`
+
+### D62: Look at both files once more after a move, and put nothing back
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - end with the write of the source, as D53 did
+  - put the source back when the follow-up has lost an item
+  - compare the whole files, not the lines of the moved items
+- **Why**: an old copy of the follow-up, saved between its check and the write
+  of the source, left the item in neither file, with exit 0. Putting the source
+  back is one more write with the same gap. It could replace a save of another
+  program, just when one is known to be saving, and no later read would show
+  that. The printed lines keep the item without that risk. A save that keeps
+  the moved lines is no failure.
+- **Cost**: the user puts the item back by hand, from the message. A save
+  after this last read is not seen, and neither is one that a write of the
+  move replaced.
+- **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
+  `look_for_a_later_save(change, reader)`
+- **Pinned by**:
+  - `cli/work-adapters/tests/item_changes.rs::an_item_gone_from_the_follow_up_after_the_move_is_given_in_full`
+  - `cli/work-adapters/tests/item_changes.rs::an_item_back_in_the_source_after_the_move_is_reported`
+  - `cli/work-adapters/tests/item_changes.rs::no_item_is_lost_in_silence_to_a_save_that_the_last_read_can_see`
+
+### D63: Call the text of a heading that stands more than once ambiguous
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: answer it as a section that is not there
+- **Why**: that answer listed the other sections, or advised to add the heading
+  again, and never said that it stands more than once.
+- **Cost**: a text that is no reference is looked up a second time.
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `[] => Err(self.not_found(reference)),`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::the_text_of_a_heading_that_stands_twice_fits_both_sections`
+  - `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
