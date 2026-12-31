@@ -830,3 +830,35 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def annotate_or_report(`
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_workflow_annotations.py::test_an_annotation_that_cannot_be_written_is_reported_on_stderr`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_warning_that_cannot_be_written_leaves_the_lane_s_result`
+
+### D13: Warn at a median above 10 s, not at one slow cold start
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - warn at the slowest cold start, which one contended launch would trip
+  - fail the lane
+- **Why**: the medians of the 32 macOS jobs read were 1.9 to 4.4 s even when
+  one of their cold starts took over 20 s. The threshold is more than twice
+  the highest of them and a third of the cold-start bound.
+- **Cost**: a slowdown that stays below 10 s is not reported.
+- **Enforced at**: `tasks/test/cold_starts.py` —
+  `SLOW_MEDIAN_COLD_START_MS = 10_000`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_slow_median_cold_start_warns_once_and_the_lane_passes`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_no_warning_is_raised_after`
+
+### D14: Judge only unfiltered runs, before the lane's result
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge every run, or only one that passed
+- **Why**: the median of one or two cold starts says little about the runner,
+  and a slow runner is worth knowing about most when a test has failed.
+- **Cost**: a developer who filters the lane sees no warning.
+- **Enforced at**: `tasks/test/integration.py` —
+  `if not selection.is_filtered:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_a_lane_that_fails_still_warns_of_a_slow_median`
+  - `tests/unit/tasks/test_design_automation_cold_starts.py::test_no_warning_is_raised_after`
