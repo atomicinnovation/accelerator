@@ -1316,6 +1316,43 @@ rejection back to 17.8 s, where 12 s and an allowance of 5 s were expected.
 but one, which has a suite of its own. D13 and D14 keep their margins for that
 case and for a reading of `ps`.
 
+### Review before the pull request
+
+Phases 1 to 4 were reviewed as one diff before they were raised. Each mutation
+ran the supervised suites, `daemon-lifetime` and `daemon` on a throwaway copy,
+and, where it applies to both, on the code below this stack.
+
+| Mutation | Cases caught, before Phase 2 | After Phase 4 |
+|---|---|---|
+| the supervisor never sends its SIGKILL | not run | 3 |
+| the supervisor's deadline passes 8 s late | not run | 13 |
+| no deadline is checked while a daemon's answer is pending | 28 | 29 |
+| a passed deadline stops no daemon | 8 | 9 |
+| the daemon never forces its exit | not run | 2 |
+| the daemon's backstop answers but does not stop it | 1 | 1 |
+| every answer arrives 7 s late | 23 | 24 |
+| a daemon freezes for 8 s once it has published its address | 61 | 62 |
+| a daemon never publishes its address | 81 | 89 |
+
+No case that caught a mutation before Phase 2 misses it now. A start-up 9 s
+late is the one fault they no longer catch, as intended: 80 cases failed for it,
+and 35 do. The suites that fork without the supervisor still do.
+
+The review led to four corrections:
+
+- "the deadline still passes once the daemon has started" also passed when no
+  daemon ever published its address, because the start-up limit ends in the same
+  failure. It now asserts that the phase is not start-up, and fails then.
+- "a daemon that starts while nothing else can run has started in time" gave its
+  daemon 6 s, and failed with a start-up 6.5 s late. It now waits for as long as
+  the other cases, and passes.
+- "two daemons starting cold at once spend the bound only as fast as time
+  passes" sent the first cold command while the second daemon could still be
+  starting. A cold start is measured in real time, so that start-up counted
+  towards the bound. It now sends both once both have started.
+- The floor of executed cases is 348 rather than 316. Phase 9 still sets it to
+  the final total.
+
 ### After
 
 ### Follow-ups
