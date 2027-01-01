@@ -19,7 +19,7 @@ build = [
     "tomlkit>=0.15.3,<0.16",
     "ziglang>=0.16.0,<0.17",
     "cargo-zigbuild>=0.22.3,<0.23",
-    "pyyaml>=6.0.3,<7",
+    "pyyaml>=6.0.5,<7",
     "httpx>=0.28.1,<0.29",
     "cryptography>=50.0.0,<51",
     # Exact pin: tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py:
