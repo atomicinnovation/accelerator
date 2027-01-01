@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 from watch_support import FakeClock
 
@@ -15,9 +16,6 @@ SETTINGS = {"involvement": {"run": 2}, "merge_authority": True}
 
 @pytest.fixture
 def script():
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-
     def load(name):
         spec = importlib.util.spec_from_file_location(
             name, SCRIPTS / f"{name}.py"
@@ -52,9 +50,12 @@ def watch(watch_pr, capsys):
 
 @pytest.fixture
 def record(tmp_path):
-    def write(settings=None, **fields):
+    def write(settings=None, others=None, **fields):
         item = {"status": "running", "next": "L7", "pr": 17, **fields}
-        state = {"settings": SETTINGS | (settings or {}), "items": {"a": item}}
+        state = {
+            "settings": SETTINGS | (settings or {}),
+            "items": {"a": item, **(others or {})},
+        }
         (tmp_path / "state.json").write_text(json.dumps(state))
         return tmp_path
 

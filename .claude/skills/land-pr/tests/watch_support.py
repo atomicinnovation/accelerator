@@ -1,22 +1,34 @@
 import fcntl
 import os
 from contextlib import contextmanager
+from datetime import datetime
+
+from staleness import PullRequest
 
 HEAD = "abc123"
+CREATED = "2026-03-04T05:06:07Z"
 
 
-def check(name, conclusion="SUCCESS", status="COMPLETED", run=100):
+def check(
+    name, conclusion="SUCCESS", status="COMPLETED", run=100, started=CREATED
+):
     return {
         "__typename": "CheckRun",
         "name": name,
         "status": status,
         "conclusion": conclusion if status == "COMPLETED" else "",
         "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/9",
+        "startedAt": started,
     }
 
 
-def status_context(context, state):
-    return {"__typename": "StatusContext", "context": context, "state": state}
+def status_context(context, state, started=CREATED):
+    return {
+        "__typename": "StatusContext",
+        "context": context,
+        "state": state,
+        "startedAt": started,
+    }
 
 
 def view(checks=(), state="OPEN", merge_state="CLEAN", review="", head=HEAD):
@@ -62,6 +74,32 @@ class FakeGitHub:
         self.merge_result = merge_result
         self.reruns = []
         self.merges = []
+        self.runs = {}
+        self.pull_requests = {}
+        self.files = {}
+        self.held = set()
+
+    def add(self, number, paths, merged_at=None, base="main", count=None):
+        self.files[number] = [{"filename": path} for path in paths]
+        self.pull_requests[number] = PullRequest(
+            number,
+            base,
+            datetime.fromisoformat(merged_at) if merged_at else None,
+            count or len(paths),
+            f"merge-of-{number}",
+        )
+
+    def run_created_at(self, run_id):
+        return self.runs.get(run_id, CREATED)
+
+    def pull_request(self, number):
+        return self.pull_requests[number]
+
+    def changed_files(self, number):
+        return self.files[number]
+
+    def holds(self, head, commit):
+        return commit in self.held
 
     def view(self, pr):
         if self.outages:

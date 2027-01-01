@@ -1159,3 +1159,40 @@ def test_the_glossary_names_each_field_of_an_approval():
 
     for field in ("seen", "at", "commit", "diff"):
         assert f"(`{field}`)" in entry
+
+
+def test_the_watch_command_passes_the_ignored_prefixes():
+    landing = passage(COORDINATOR, "## 5. Landing", NEXT_HEADING)
+
+    assert (
+        "`--ignore-prefix '<prefix>'` for each `ignored_prefixes` entry"
+    ) in landing
+    assert "refuse a pattern or a prefix that holds a single quote" in landing
+
+
+def test_the_ignored_prefixes_are_recorded_with_the_other_watch_options():
+    options = passage(LANDING_SKILL, "## The watch options", NEXT_HEADING)
+
+    assert '"ignored_prefixes": ["<path prefix>"]' in options
+    assert "the ignored prefixes from the customisation alone" in options
+
+
+def test_no_path_is_ignored_unless_the_project_says_so():
+    specifics = passage(LANDING_SKILL, "## Project specifics", NEXT_HEADING)
+
+    assert "- **ignored prefixes** — " in specifics
+    assert "without them no path is ignored" in specifics
+
+
+def test_a_stale_pull_request_is_a_reason_for_an_update():
+    reasons = passage(LANDING_SKILL, "## Stage: update", r"\n1\. ")
+
+    assert 'is stale (see "staleness check" in the glossary)' in reasons
+    assert "| dispatch `update`. |" in passage(LANDING, "| 10 | stale", r"\n")
+
+
+@pytest.mark.parametrize("term", ["Staleness check", "Related pull requests"])
+def test_the_glossary_alone_defines_when_a_result_is_stale(term):
+    assert documents_mentioning(f"- **{term.lower()}** — ") == [
+        "orchestrate-work/reference/glossary.md"
+    ]

@@ -5,6 +5,7 @@ Usage: watch_pr.py PR [--repo OWNER/NAME] [--merge] [--method METHOD]
        [--transient REGEX]... [--transient-log REGEX]... [--max-reruns N]
        [--hold-while-busy] [--interval SECONDS] [--timeout SECONDS]
        [--events PATH] [--subject ID] [--run RUN_DIR]
+       [--ignore-prefix PREFIX]...
 
 Prints one line per change of state and nothing else. A failed check is
 rerun when it failed on infrastructure, when its name matches a
@@ -26,10 +27,17 @@ locked from that last reading until GitHub has answered, so a withdrawal comes
 either before the reading or after the answer. The merge command holds the
 lock too, also when the watch is stopped before GitHub has answered.
 
+With --run, and when a check is required, the watch looks last for pull requests
+of other items that merged into the same base since this one's CI run was
+created, and ends when one of them changed the same path. A merge that the
+branch already holds does not count, and neither do paths under an
+--ignore-prefix.
+
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
 7 the watch itself failed, 8 merge withheld by the item's record,
-9 the head is not the approved commit.
+9 the head is not the approved commit, 10 stale: a merge since
+the CI run changed the same files.
 """
 
 import argparse
@@ -60,7 +68,14 @@ from item_status import (
     what_ends_the_watch,
 )
 from run_state import locked
-from staleness import PullRequest
+from staleness import (
+    ChangedPaths,
+    PullRequest,
+    RelatedMerge,
+    changed_paths,
+    merged_since,
+    related_merges,
+)
 
 MERGED = 0
 READY = 0
@@ -73,6 +88,7 @@ CHANGES_REQUESTED = 6
 WATCH_ERROR = 7
 WITHHELD = 8
 NOT_THE_APPROVED_COMMIT = 9
+STALE_RESULT = 10
 PATIENCE_WITH_THE_RECORD = 10.0
 SECONDS_TO_MERGE = 60.0
 SECONDS_TO_ANSWER = 60.0
@@ -109,6 +125,13 @@ class HostError(OSError):
     pass
 
 
+def _time_of(text: str | None) -> datetime:
+    time = datetime.fromisoformat(text) if text else None
+    if time is None or time.year == 1:
+        raise HostError("GitHub gave a check no time")
+    return time
+
+
 @dataclass(frozen=True)
 class Check:
     name: str
@@ -139,6 +162,10 @@ class Check:
             int(run.group(1)) if run else None,
             entry.get("startedAt"),
         )
+
+
+def checks_of(pr: dict) -> list[Check]:
+    return [Check.from_rollup(entry) for entry in pr["statusCheckRollup"]]
 
 
 def _outcome_of(conclusion: str) -> str:
@@ -387,6 +414,15 @@ def approved_commit_in(run_dir: Path, key: str) -> str | None:
     return approval["commit"] if approval else None
 
 
+def other_pull_requests_in(run_dir: Path, key: str) -> list[str]:
+    items = json.loads((run_dir / "state.json").read_text())["items"]
+    return [
+        str(int(item["pr"]))
+        for other, item in items.items()
+        if other != key and item.get("pr")
+    ]
+
+
 class Judgement(Enum):
     MERGEABLE = auto()
 
@@ -446,8 +482,8 @@ class Watch:
         if refusal is not None:
             return refusal
         required = self.required_checks(pr["baseRefName"])
-        checks = [Check.from_rollup(e) for e in pr["statusCheckRollup"]]
-        blocking = [c for c in checks if required is None or c.name in required]
+        checks = checks_of(pr)
+        blocking = self.checks_that_block(pr)
         self.report_optional_failures(
             [c for c in checks if c not in blocking and c.outcome == "failed"]
         )
@@ -581,6 +617,27 @@ class Watch:
         ):
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
+        if self.args.run and self.checks_that_block(pr):
+            return self.merge_unless_stale()
+        return self.merge_or_report_ready(pr)
+
+    def merge_unless_stale(self) -> int | Judgement | None:
+        others = other_pull_requests_in(self.args.run, self.args.subject)
+        try:
+            pr = self.github.view(self.args.pr)
+            judgement = self.judge(pr)
+            if judgement is not Judgement.MERGEABLE:
+                return judgement
+            stale = self.merges_that_make_it_stale(pr, others)
+        except HostError as error:
+            self.reporter.say(f"staleness not checked: {error}")
+            return None
+        if stale:
+            self.reporter.say(f"stale: {'; '.join(map(str, stale))}")
+            return STALE_RESULT
+        return self.merge_or_report_ready(pr)
+
+    def merge_or_report_ready(self, pr: dict) -> int | Judgement | None:
         try:
             with self.record_held_still() as lock:
                 permission = self.permission()
@@ -601,6 +658,54 @@ class Watch:
             self.reporter.say("ready to merge")
             return READY
         return self.after_merging(permission, commit, merged, message)
+
+    def checks_that_block(self, pr: dict) -> list[Check]:
+        required = self.required_checks(pr["baseRefName"])
+        return [
+            check
+            for check in checks_of(pr)
+            if required is None or check.name in required
+        ]
+
+    def merges_that_make_it_stale(
+        self, pr: dict, others: list[str]
+    ) -> list[RelatedMerge]:
+        blocking = self.checks_that_block(pr)
+        if not blocking:
+            return []
+        merges = [
+            merge
+            for merge in merged_since(
+                self.tested_at(blocking),
+                pr["baseRefName"],
+                [self.github.pull_request(number) for number in others],
+            )
+            if not self.branch_holds(pr["headRefOid"], merge)
+        ]
+        if not merges:
+            return []
+        own = self.github.pull_request(self.args.pr)
+        return related_merges(
+            self.paths_of(own), merges, self.paths_of, self.args.ignore_prefix
+        )
+
+    def branch_holds(self, head: str, merge: PullRequest) -> bool:
+        return merge.merge_commit is not None and self.github.holds(
+            head, merge.merge_commit
+        )
+
+    def paths_of(self, pull_request: PullRequest) -> ChangedPaths:
+        return changed_paths(
+            self.github.changed_files(pull_request.number),
+            pull_request.changed_files,
+        )
+
+    def tested_at(self, checks: list[Check]) -> datetime:
+        runs = {check.run_id for check in checks if check.run_id}
+        times = [self.github.run_created_at(run) for run in runs] + [
+            check.recorded_at for check in checks if not check.run_id
+        ]
+        return min(_time_of(time) for time in times)
 
     def after_a_merge_without_an_answer(self) -> int | Judgement | None:
         state = "is still open"
@@ -672,6 +777,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--events", type=Path)
     parser.add_argument("--subject", default="run")
     parser.add_argument("--run", type=Path)
+    parser.add_argument("--ignore-prefix", action="append", default=[])
     return parser.parse_args(argv)
 
 

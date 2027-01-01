@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+WATCH_SCRIPTS = SCRIPTS.parents[1] / "land-pr" / "scripts"
+sys.path.append(str(WATCH_SCRIPTS))
 
 
 @pytest.fixture

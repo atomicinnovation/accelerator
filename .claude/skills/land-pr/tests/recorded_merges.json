@@ -1,0 +1,50 @@
+{
+  "371": {
+    "run_created_at": "2026-12-30T01:08:57Z",
+    "paths": [
+      "meta/plans/2026-12-29-PP-1104-decode-streamed-output-across-reads.md",
+      "meta/prs/371-description.md",
+      "meta/research/codebase/2026-12-29-PP-1104-invoke-streamed-output-decoding.md",
+      "meta/reviews/plans/2026-12-29-PP-1104-decode-streamed-output-across-reads-review-1.md",
+      "meta/reviews/prs/371-review-1.md",
+      "meta/reviews/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read-review-1.md",
+      "meta/validations/2026-12-29-PP-1104-decode-streamed-output-across-reads-validation.md",
+      "meta/work/PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read.md",
+      "pyproject.toml",
+      "tasks/CLAUDE.md",
+      "tasks/__init__.py",
+      "tasks/notices.py",
+      "tasks/shared/ci_timing/runner_reports.py",
+      "tasks/shared/streamed_output.py",
+      "tests/unit/tasks/shared/ci_timing/test_runner_reports.py",
+      "tests/unit/tasks/shared/split_character_runs.py",
+      "tests/unit/tasks/shared/test_streamed_output.py",
+      "tests/unit/tasks/task_source_scan.py",
+      "tests/unit/tasks/test_task_namespace_runner.py",
+      "tests/unit/tasks/test_task_source_scan.py",
+      "uv.lock"
+    ]
+  },
+  "374": {
+    "merged_at": "2026-12-30T03:01:36Z",
+    "paths": [
+      "meta/plans/2026-12-29-PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis.md",
+      "meta/prs/374-description.md",
+      "meta/research/codebase/2026-12-29-PP-1106-rust-cache-rule-analysis-parsing.md",
+      "meta/reviews/plans/2026-12-29-PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis-review-1.md",
+      "meta/reviews/prs/374-review-1.md",
+      "meta/reviews/work/draft-z9ceh8-parse-each-task-module-once-in-the-rust-cache-rule-analysis-review-1.md",
+      "meta/validations/2026-12-29-PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis-validation.md",
+      "meta/work/PP-1106-parse-each-task-module-once-in-the-rust-cache-rule-analysis.md",
+      "tests/unit/tasks/conftest.py",
+      "tests/unit/tasks/module_syntax.py",
+      "tests/unit/tasks/rust_cache_rules.py",
+      "tests/unit/tasks/task_call_graph.py",
+      "tests/unit/tasks/task_source_scan.py",
+      "tests/unit/tasks/test_module_syntax.py",
+      "tests/unit/tasks/test_rust_cache_workflow.py",
+      "tests/unit/tasks/test_task_call_graph.py",
+      "tests/unit/tasks/test_task_source_scan.py"
+    ]
+  }
+}

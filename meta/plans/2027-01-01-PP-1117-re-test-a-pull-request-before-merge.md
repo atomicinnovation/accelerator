@@ -350,11 +350,11 @@ documents and sync records there, and CI barely reads them.
 #### Automated Verification
 
 - [ ] The gates pass
-- [ ] `accelerator config context --skill land-pr` names both prefixes
+- [x] `accelerator config context --skill land-pr` names both prefixes
 
 #### Manual Verification
 
-- [ ] With the real `GitHub` class and read-only calls, the recorded case names
+- [x] With the real `GitHub` class and read-only calls, the recorded case names
       #374 and its two shared files
 
 ---
@@ -1820,6 +1820,18 @@ Where the code or the tests differ from the plan, by phase.
   place of a handler in each method. So `view` and the question whether the base
   is busy also become a `HostError` on a failure or an answer that is no JSON.
   Both were `watch error` and status 7 before, except a failed `view`.
+- **Phase 2, the tests of the coordinator's scripts**: two of its test files
+  load `watch_pr.py` from its file, which does not put its folder on the path.
+  With `staleness.py` beside it, they failed when that suite ran alone. Its
+  `conftest.py` now adds the folder. `test_withdrawal_during_a_merge.py` and
+  `test_landing_over_a_push.py` are unchanged.
+- **Phase 2, a renamed test**: the decision made "while the base is busy" is now
+  made during the staleness check, and the test is named for that.
+- **Phase 2, `STALE`**: the opening of the line is written in `watch_pr.py`
+  until Phase 4 gives it a second user.
+- **Phase 2, the manual check**: today #371 has 22 files, so the head and the CI
+  run of the recorded case were given to the real class by hand. It named #374
+  and its two shared files.
 
 ## Decision Log
 
@@ -1866,3 +1878,49 @@ Numbers from D26 on are decisions made while implementing.
   only at the time limit.
 - **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `def _answer_to(command: list[str]) -> object:`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_github_reads.py::test_a_read_without_an_answer_is_a_fault_of_the_host`
+
+### D7: End as stale with status 10, after every other reason to end
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: reuse status 3, "behind or in conflict with its base"
+- **Why**: a re-test is counted and limited, and an update for another reason is
+  not.
+- **Cost**: one more status for every list of them.
+- **Enforced at**:
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `STALE_RESULT = 10`
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `if judgement is not Judgement.MERGEABLE:`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_related_merge_since_the_run_ends_the_watch_as_stale`
+  - `.claude/skills/land-pr/tests/test_staleness_check.py::test_the_pull_request_is_judged_afresh_before_its_staleness_check`
+
+### D3: End the watch with its own failure status when the run state is unreadable
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: try again until the time limit, as for the host
+- **Why**: the watch already ends so wherever else it reads the record.
+- **Cost**: the coordinator has to start the watch again.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `others = other_pull_requests_in(self.args.run, self.args.subject)`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_run_state_lost_during_the_watch_ends_it_with_its_own_status`
+
+### D11: Make no staleness check when no check blocks the merge
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check every pull request of a run
+- **Why**: without a required check there is no CI result to protect.
+- **Cost**: a base without required checks gets no protection from this.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `if self.args.run and self.checks_that_block(pr):`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_base_that_requires_no_check_merges_without_a_staleness_check`
+
+### D19: Leave out a merge that the branch already holds
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count every merge since the margin
+- **Why**: an `update` can rebase onto a merge that is seconds old. The next one
+  would find nothing to rebase, and the same stale end would come back for ever.
+- **Cost**: one comparison on the host for each counted merge.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `if not self.branch_holds(pr["headRefOid"], merge)`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_merge_that_the_branch_already_holds_does_not_count`
