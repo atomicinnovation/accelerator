@@ -1,3 +1,4 @@
+import { displayedIdentifierOf } from "../../../api/library-document-address";
 import type { DocTypeKey } from "../../../api/types";
 import { DocumentLinkList } from "./DocumentLinkList";
 import { RecoverySurface } from "./RecoverySurface";
@@ -73,7 +74,7 @@ export function NotFoundSurface({
             label="Did you mean…"
             documents={suggestions.map((s) => ({
               ...s,
-              identifier: `${s.type}/${s.slug}`,
+              identifier: displayedIdentifierOf(s),
             }))}
           />
         </div>

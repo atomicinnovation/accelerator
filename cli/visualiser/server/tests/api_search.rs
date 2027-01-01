@@ -465,3 +465,20 @@ async fn a_row_carries_the_document_id_and_rel_path() {
         "meta/plans/2026-04-02-kiwi-anonymous.md"
     );
 }
+
+#[tokio::test]
+async fn a_work_items_row_carries_its_work_item_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::seeded_cfg_with_work_items(tmp.path());
+    std::fs::write(
+        tmp.path().join("meta/work/0099-kiwi.md"),
+        "---\nid: \"0099\"\ntitle: \"Kiwi\"\n---\n",
+    )
+    .unwrap();
+
+    let activity = Arc::new(Activity::new());
+    let state = AppState::build(cfg, activity).await.unwrap();
+    let v = fetch_search("/api/search?q=kiwi", state).await;
+
+    assert_eq!(v["results"][0]["workItemId"], "0099");
+}

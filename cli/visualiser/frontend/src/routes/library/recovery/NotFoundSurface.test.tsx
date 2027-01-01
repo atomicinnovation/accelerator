@@ -248,6 +248,10 @@ describe("NotFoundSurface", () => {
       "/library/plan-reviews/2026-01-01-error-screen-review-2",
       "/library/plan-reviews/2026-01-01-error-screen-review-1",
     ]);
+    expect(
+      within(block).getByText("2026-01-01-error-screen-review-1"),
+    ).toBeInTheDocument();
+    expect(within(block).queryByText(/plan-reviews\//)).toBeNull();
   });
 
   it("renders at most five suggestions when more than five match", async () => {

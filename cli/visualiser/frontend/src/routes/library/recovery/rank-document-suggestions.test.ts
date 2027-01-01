@@ -14,6 +14,7 @@ function cand(
   return {
     type: "plans" as DocTypeKey,
     documentId: overrides.slug,
+    workItemId: null,
     title: overrides.slug,
     mtimeMs: 0,
     relPath: `meta/plans/${overrides.slug}.md`,

@@ -6,11 +6,12 @@ export const MIN_SUGGESTION_LEN = 2;
 export const MAX_SUGGESTIONS = 5;
 
 /** A suggestion candidate sourced from an `IndexEntry`. `slug` is the
- *  document's descriptive slug, ranked against the missing document id and
- *  shown to the reader; it is never the address a suggestion links to. */
+ *  document's descriptive slug, ranked against the missing document id; it is
+ *  never the address a suggestion links to. */
 export interface DocumentCandidate {
   type: DocTypeKey;
   documentId: string;
+  workItemId: string | null;
   slug: string;
   title: string;
   mtimeMs: number;

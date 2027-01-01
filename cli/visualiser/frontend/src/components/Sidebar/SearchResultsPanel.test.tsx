@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
@@ -64,6 +64,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -102,6 +103,7 @@ describe("SearchResultsPanel", () => {
         title: "First",
         slug: "first",
         documentId: "2026-01-01-PP-1-first",
+        workItemId: null,
         relPath: "meta/plans/2026-01-01-first.md",
         mtimeMs: 1,
       },
@@ -110,6 +112,7 @@ describe("SearchResultsPanel", () => {
         title: "Second",
         slug: "second",
         documentId: "ADR-0002",
+        workItemId: null,
         relPath: "meta/decisions/ADR-0002-second.md",
         mtimeMs: 2,
       },
@@ -118,6 +121,7 @@ describe("SearchResultsPanel", () => {
         title: "Third",
         slug: "third",
         documentId: "2026-01-03-third",
+        workItemId: null,
         relPath: "meta/research/codebase/2026-01-03-third.md",
         mtimeMs: 3,
       },
@@ -126,6 +130,7 @@ describe("SearchResultsPanel", () => {
         title: "Fourth",
         slug: "fourth",
         documentId: "b",
+        workItemId: null,
         relPath: "meta/research/topics/b/manifest.md",
         mtimeMs: 4,
       },
@@ -164,6 +169,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo review 1",
         slug: "foo",
         documentId: "2026-01-01-foo-review-1",
+        workItemId: null,
         relPath: "meta/reviews/plans/2026-01-01-foo-review-1.md",
         mtimeMs: 1,
       },
@@ -172,6 +178,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo review 2",
         slug: "foo",
         documentId: "2026-01-01-foo-review-2",
+        workItemId: null,
         relPath: "meta/reviews/plans/2026-01-01-foo-review-2.md",
         mtimeMs: 2,
       },
@@ -235,6 +242,7 @@ describe("SearchResultsPanel", () => {
         title: "Pumpkin pie plan",
         slug: "pp",
         documentId: "pp",
+        workItemId: null,
         relPath: "meta/pp.md",
         mtimeMs: 1,
       },
@@ -243,6 +251,7 @@ describe("SearchResultsPanel", () => {
         title: "Pumpkin work item",
         slug: "pwi",
         documentId: "pwi",
+        workItemId: null,
         relPath: "meta/pwi.md",
         mtimeMs: 2,
       },
@@ -272,6 +281,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -298,6 +308,7 @@ describe("SearchResultsPanel", () => {
         title: "Bash prefix RCA",
         slug: "bash-prefix",
         documentId: "2026-06-10-bash-prefix",
+        workItemId: null,
         relPath: "meta/research/issues/2026-06-10-bash-prefix.md",
         mtimeMs: 1,
       },
@@ -326,6 +337,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo Bar Baz",
         slug: "foo-bar-baz",
         documentId: "foo-bar-baz",
+        workItemId: null,
         relPath: "meta/foo-bar-baz.md",
         mtimeMs: 1,
       },
@@ -352,11 +364,12 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
     ]);
-    const { container } = render(
+    render(
       <Wrap qc={qc}>
         <SearchResultsPanel query="foo" />
       </Wrap>,
@@ -366,8 +379,40 @@ describe("SearchResultsPanel", () => {
     });
     await flushMicrotasks();
     expect(screen.getByText("Plan")).toBeInTheDocument();
-    // The path sub-row renders <docType>/<slug>.
-    expect(container.textContent).toContain("plans/foo");
+  });
+
+  it.each([
+    ["its work item id", { workItemId: "0042", documentId: "42" }, "0042"],
+    [
+      "the document id its link uses",
+      { workItemId: null, documentId: "2026-01-01-foo-review-2" },
+      "2026-01-01-foo-review-2",
+    ],
+  ])("names a result by %s, not its slug", async (_, ids, identifier) => {
+    const qc = makeClient();
+    vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
+      {
+        docType: "plan-reviews",
+        title: "Foo",
+        slug: "the-slug",
+        relPath: "meta/foo.md",
+        mtimeMs: 0,
+        ...ids,
+      },
+    ]);
+    render(
+      <Wrap qc={qc}>
+        <SearchResultsPanel query="foo" />
+      </Wrap>,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    await flushMicrotasks();
+
+    const option = screen.getByRole("option");
+    expect(within(option).getByText(identifier)).toBeInTheDocument();
+    expect(option).not.toHaveTextContent("the-slug");
   });
 
   it("meta row shows match count and the settled query", async () => {
@@ -378,6 +423,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -386,6 +432,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo2",
         slug: "foo2",
         documentId: "foo2",
+        workItemId: null,
         relPath: "meta/foo2.md",
         mtimeMs: 2,
       },
@@ -416,6 +463,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -441,6 +489,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -509,6 +558,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },
@@ -535,6 +585,7 @@ describe("SearchResultsPanel", () => {
         title: "Foo",
         slug: "foo",
         documentId: "foo",
+        workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
       },

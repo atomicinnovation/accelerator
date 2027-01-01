@@ -263,23 +263,31 @@ export interface SearchResult {
   title: string;
   slug: string;
   documentId: string;
+  /** The work item's ID; null for any other document. */
+  workItemId: string | null;
   relPath: string;
   mtimeMs: number;
 }
 
-type WireSearchResult = Omit<SearchResult, "documentId" | "relPath"> & {
+type WireSearchResult = Omit<
+  SearchResult,
+  "documentId" | "workItemId" | "relPath"
+> & {
   documentId?: string;
+  workItemId?: string | null;
   relPath?: string;
 };
 
 /** A server that predates ids sends neither `documentId` nor `relPath`, so its rows
  *  are addressed by their slug, which the library still resolves. */
 function normaliseSearchResult(raw: WireSearchResult): SearchResult {
+  const workItemId = raw.workItemId ?? null;
   if (raw.relPath === undefined) {
-    return { ...raw, documentId: raw.slug, relPath: "" };
+    return { ...raw, documentId: raw.slug, workItemId, relPath: "" };
   }
   return {
     ...raw,
+    workItemId,
     documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
     relPath: raw.relPath,
   };

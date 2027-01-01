@@ -636,6 +636,7 @@ describe("fetchSearch", () => {
       title: "Foo",
       slug: "foo",
       documentId: "2026-01-01-foo",
+      workItemId: null,
       relPath: "meta/plans/2026-01-01-foo.md",
       mtimeMs: 1,
     };

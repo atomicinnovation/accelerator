@@ -56,6 +56,7 @@ export function useNearbyDocumentSuggestions(
         candidates.push({
           type: e.type,
           documentId: e.documentId,
+          workItemId: e.workItemId,
           slug: descriptiveSlugOf(e),
           title: e.title,
           mtimeMs: e.mtimeMs,
