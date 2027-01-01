@@ -80,6 +80,10 @@ export function readBrowserProcessesOf(daemonPid, { ps = 'ps', limitMs }) {
   return processes.map(entry => ({ ...entry, type: types.get(entry.pid) ?? 'type unknown' }));
 }
 
+export function mainBrowserProcessOf(daemonPid, processes) {
+  return processes.find(({ ppid, state }) => ppid === daemonPid && !state.startsWith('Z'));
+}
+
 export function describeBrowserProcesses(processes) {
   if (processes.length === 0) return ['browser processes: none'];
   return [

@@ -101,7 +101,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
 
     assert.match(
       failure.message,
-      /^cold start outlasted .*\nrequest .*\nserver-stopped\.json: none\nbrowser processes: none\ndaemon stderr:\n {2}\S+ pw:browser <launching>/
+      /^cold start outlasted .*\nrequest .*\nserver-stopped\.json: none\nbrowser processes: none\nmachine uptime: \d+ s\ndaemon stderr:\n {2}\S+ pw:browser <launching>/
     );
   });
 
@@ -116,7 +116,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
     assert.ok(failure instanceof ColdStartOutlastedItsBound, failure.stack);
     assert.equal(failure.phase, PHASES.COLD_START);
     assert.match(failure.message, /^cold start outlasted its bound of 12000ms while waiting on cold-start:/);
-    assert.match(failure.message, /^browser processes: could not be read \(ps is not here\)\ndaemon stderr:$/m);
+    assert.match(failure.message, /^browser processes: could not be read \(ps is not here\)\nmachine uptime: \d+ s\ndaemon stderr:$/m);
     assertArrivedAtItsBound(afterMs, BOUND_MS);
   });
 
@@ -183,7 +183,7 @@ describe('the processes of a browser are not read', { concurrency: true }, () =>
 
       assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
       assert.equal(failure.phase, PHASES.COMMAND, failure.message);
-      assert.doesNotMatch(failure.message, /browser processes/);
+      assert.doesNotMatch(failure.message, /browser processes|machine uptime/);
       assert.deepEqual(readings, []);
     } finally {
       killSurvivors(pids);

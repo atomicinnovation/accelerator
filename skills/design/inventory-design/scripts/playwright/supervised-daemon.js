@@ -5,7 +5,14 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { describeBrowserProcesses, descendantsOf, readBrowserProcessesOf, readProcessAncestry } from './browser-processes.js';
+import {
+  describeBrowserProcesses,
+  descendantsOf,
+  mainBrowserProcessOf,
+  readBrowserProcessesOf,
+  readProcessAncestry,
+} from './browser-processes.js';
+import { describeMachineUptime, readBrowserWaitOf } from './browser-wait.js';
 import { DaemonDeadline } from './daemon-deadline.js';
 import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
 import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
@@ -18,6 +25,7 @@ const SIGKILL_GRACE_MS = 5000;
 const BROWSER_LAUNCH_LOG_TO_STDERR = { DEBUG: 'pw:browser', DEBUG_FILE: undefined };
 const PRINTED_STDERR_END_CHARS = 8000;
 const BROWSER_PROCESSES_READING_MS = 500;
+const BROWSER_WAIT_READING_MS = 5000;
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -44,7 +52,7 @@ function renderFailure(headline, evidence) {
     `${headline}:`,
     evidence.wait,
     `${SERVER_STOPPED_FILE}: ${evidence.serverStopped ?? 'none'}`,
-    ...(evidence.browserProcesses ?? []),
+    ...(evidence.browser ?? []),
   ];
   const stderr = withoutItsMiddle(evidence.stderr.trimEnd());
   if (stderr) {
@@ -263,6 +271,7 @@ class DaemonSupervision {
     handOffIdentity = (pipe, pid) => pipe.end(`${pid}\n1700000000\np\n${token}\n`),
     routeTo = info => info.url,
     readBrowserProcesses = readBrowserProcessesOf,
+    readBrowserWait = readBrowserWaitOf,
   }) {
     this.#options = {
       token,
@@ -278,6 +287,7 @@ class DaemonSupervision {
       handOffIdentity,
       routeTo,
       readBrowserProcesses,
+      readBrowserWait,
     };
   }
 
@@ -396,7 +406,7 @@ class DaemonSupervision {
       evidence: {
         wait: describeWait({ phase, record, requestId, pid: daemon.pid, now: Date.now() }),
         serverStopped: readServerStopped(daemon.stateDir),
-        browserProcesses: phase === PHASES.COLD_START && this.#failureIsSeen() ? this.#browserProcessesOf(daemon) : null,
+        browser: phase === PHASES.COLD_START && this.#failureIsSeen() ? this.#describeBrowserOf(daemon) : null,
         stderr: daemon.stderr(),
       },
     };
@@ -406,13 +416,28 @@ class DaemonSupervision {
     return !this.#closure && !this.#options.signal?.aborted;
   }
 
-  #browserProcessesOf(daemon) {
+  #describeBrowserOf(daemon) {
+    return [...this.#describeBrowserProcessesOf(daemon), describeMachineUptime()];
+  }
+
+  #describeBrowserProcessesOf(daemon) {
     try {
-      return describeBrowserProcesses(
-        this.#options.readBrowserProcesses(daemon.pid, { limitMs: BROWSER_PROCESSES_READING_MS })
-      );
+      const processes = this.#options.readBrowserProcesses(daemon.pid, { limitMs: BROWSER_PROCESSES_READING_MS });
+      return [
+        ...describeBrowserProcesses(processes),
+        ...this.#describeWaitOf(mainBrowserProcessOf(daemon.pid, processes)),
+      ];
     } catch (error) {
       return [`browser processes: could not be read (${error.message})`];
+    }
+  }
+
+  #describeWaitOf(browser) {
+    if (!browser) return [];
+    try {
+      return this.#options.readBrowserWait(browser.pid, { limitMs: BROWSER_WAIT_READING_MS });
+    } catch (error) {
+      return [`browser wait: could not be read (${error.message})`];
     }
   }
 
