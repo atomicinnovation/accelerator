@@ -28,9 +28,7 @@ impl SectionReader for MarkdownSections {
             .map_err(|_| UnreadableDocument::UnclosedFrontmatter)?
             .body;
         let body_start = document.len() - body.len();
-        Ok(Sections::new(
-            Outline::of(document, body_start).sections(document),
-        ))
+        Ok(Sections::new(Reading::new(document, body_start).finish()))
     }
 }
 
@@ -44,23 +42,16 @@ fn lone_carriage_return(document: &str) -> Option<usize> {
         .map(|index| index + 1)
 }
 
-/// The text above the first heading, then the text below each heading that
-/// stands in no list or quotation.
-struct Outline {
-    above_the_first_heading: Region,
-    headed: Vec<(Heading, Region)>,
-}
-
-struct Heading {
-    level: u8,
-    text: String,
-}
-
-#[derive(Default)]
-struct Region {
-    start: usize,
-    items: Vec<ChecklistItem>,
-    /// Those that are not read to their end yet, the outermost first.
+/// A document that is read up to some place.
+struct Reading<'a> {
+    document: &'a str,
+    /// The text above the first heading, then the text below each heading that
+    /// stands in no list or quotation, up to the current one.
+    finished: Vec<HeadedSection>,
+    current: HeadedSection,
+    /// One for each heading of the current section.
+    levels: Vec<u8>,
+    /// Those that end further on, the outermost first.
     open_items: Vec<OpenItem>,
 }
 
@@ -71,15 +62,20 @@ struct OpenItem {
     nested: Vec<ChecklistItem>,
 }
 
-impl Outline {
-    fn of(document: &str, body_start: usize) -> Self {
-        let mut outline = Self {
-            above_the_first_heading: Region {
-                start: body_start,
-                ..Region::default()
-            },
-            headed: Vec::new(),
-        };
+impl<'a> Reading<'a> {
+    fn new(document: &'a str, body_start: usize) -> Self {
+        Self {
+            document,
+            finished: Vec::new(),
+            current: section_from(document, body_start, Vec::new()),
+            levels: Vec::new(),
+            open_items: Vec::new(),
+        }
+    }
+
+    fn finish(mut self) -> Vec<HeadedSection> {
+        let document = self.document;
+        let body_start = self.current.span.start;
         let mut open = Vec::new();
         for (event, range) in
             events(&ending_in_a_newline(&document[body_start..]))
@@ -88,44 +84,37 @@ impl Outline {
                 ..(body_start + range.end).min(document.len());
             match event {
                 MarkdownEvent::Start(tag) => {
-                    outline.open(document, &open, &tag, range);
+                    self.open(&open, &tag, range);
                     open.push(tag);
                 }
                 MarkdownEvent::End(_) => {
-                    let closed = open.pop();
-                    if closed == Some(MarkdownTag::Item) && in_lists(&open) {
-                        outline.region().close_item(document);
+                    if let Some(tag) = open.pop() {
+                        self.close(&open, &tag);
                     }
                 }
-                leaf => outline.read(&open, leaf, range),
+                leaf => self.read(&open, &leaf, range),
             }
         }
-        outline
+        self.finished.push(self.current);
+        if self.finished[0].items.is_empty() {
+            self.finished.remove(0);
+        }
+        self.finished
     }
 
     fn open(
         &mut self,
-        document: &str,
-        open: &[MarkdownTag],
+        around: &[MarkdownTag],
         tag: &MarkdownTag,
         range: Range<usize>,
     ) {
         match tag {
-            MarkdownTag::Heading(level) if open.is_empty() => {
-                self.headed.push((
-                    Heading {
-                        level: *level,
-                        text: String::new(),
-                    },
-                    Region {
-                        start: line_start(document, range.start),
-                        ..Region::default()
-                    },
-                ));
+            MarkdownTag::Heading(level) if around.is_empty() => {
+                self.start_section(*level, range.start);
             }
-            MarkdownTag::List(_) => self.region().open_block(range.start),
-            MarkdownTag::Item if in_lists(open) => {
-                self.region().open_items.push(OpenItem {
+            MarkdownTag::List(_) => self.end_text(range.start),
+            MarkdownTag::Item if in_lists(around) => {
+                self.open_items.push(OpenItem {
                     range,
                     tick_box: None,
                     first_nested_block: None,
@@ -138,57 +127,91 @@ impl Outline {
 
     fn read(
         &mut self,
-        open: &[MarkdownTag],
-        leaf: MarkdownEvent,
+        around: &[MarkdownTag],
+        leaf: &MarkdownEvent,
         range: Range<usize>,
     ) {
-        match (open, leaf) {
+        match (around, leaf) {
             ([MarkdownTag::Heading(_), ..], leaf) => {
-                if let Some((heading, _)) = self.headed.last_mut() {
-                    heading.text.push_str(visible_text(&leaf));
+                if let Some(heading) = self.current.headings.last_mut() {
+                    heading.push_str(visible_text(leaf));
                 }
             }
             (
-                [around @ .., MarkdownTag::Paragraph] | around,
+                [lists @ .., MarkdownTag::Paragraph] | lists,
                 MarkdownEvent::TaskListMarker(ticked),
-            ) if in_lists(around) => self.region().read_box(ticked, range),
-            (_, MarkdownEvent::CodeBlock { .. }) => {
-                self.region().open_block(range.start);
+            ) if in_lists(lists) => {
+                let state = if *ticked {
+                    BoxState::Ticked
+                } else {
+                    BoxState::Unticked
+                };
+                if let Some(item) = self.open_items.last_mut() {
+                    item.tick_box = Some((state, range));
+                }
             }
+            (_, MarkdownEvent::CodeBlock { .. }) => self.end_text(range.start),
             _ => {}
         }
     }
 
-    fn region(&mut self) -> &mut Region {
-        self.headed
-            .last_mut()
-            .map_or(&mut self.above_the_first_heading, |(_, region)| region)
+    fn close(&mut self, around: &[MarkdownTag], tag: &MarkdownTag) {
+        match tag {
+            MarkdownTag::Heading(_) if around.is_empty() => {
+                if let Some(heading) = self.current.headings.last_mut() {
+                    *heading = plain_text(heading);
+                }
+            }
+            MarkdownTag::Item if in_lists(around) => self.close_item(),
+            _ => {}
+        }
     }
 
-    fn sections(self, document: &str) -> Vec<HeadedSection> {
-        let mut ends = self
-            .headed
-            .iter()
-            .map(|(_, region)| region.start)
-            .chain([document.len()])
-            .collect::<Vec<_>>()
-            .into_iter();
-        let mut end = || ends.next().unwrap_or(document.len());
-        let preamble =
-            self.above_the_first_heading
-                .section(document, Vec::new(), end());
-        let mut path: Vec<Heading> = Vec::new();
-        let headed = self.headed.into_iter().map(|(heading, region)| {
-            path.retain(|above| above.level < heading.level);
-            path.push(heading);
-            let texts = path.iter().map(|at| plain_text(&at.text)).collect();
-            region.section(document, texts, end())
-        });
-        Some(preamble)
-            .filter(|preamble| !preamble.items.is_empty())
-            .into_iter()
-            .chain(headed)
-            .collect()
+    fn start_section(&mut self, level: u8, start: usize) {
+        let start = line_start(self.document, start);
+        self.levels.retain(|above| *above < level);
+        let mut headings = self.current.headings[..self.levels.len()].to_vec();
+        headings.push(String::new());
+        self.levels.push(level);
+        let next = section_from(self.document, start, headings);
+        let mut ended = std::mem::replace(&mut self.current, next);
+        ended.span.end = start;
+        self.finished.push(ended);
+    }
+
+    /// The text of an item ends where a list or a code block in it starts.
+    fn end_text(&mut self, start: usize) {
+        if let Some(item) = self.open_items.last_mut() {
+            item.first_nested_block.get_or_insert(start);
+        }
+    }
+
+    fn close_item(&mut self) {
+        let Some(item) = self.open_items.pop() else {
+            return;
+        };
+        let range = item.range.clone();
+        let parent = self.open_items.last_mut().map(|open| &mut open.nested);
+        let span = if parent.is_some() {
+            without_white_space(self.document, range)
+        } else {
+            whole_lines(self.document, range)
+        };
+        let siblings = parent.unwrap_or(&mut self.current.items);
+        siblings.push(item.read(self.document, span));
+    }
+}
+
+fn section_from(
+    document: &str,
+    start: usize,
+    headings: Vec<String>,
+) -> HeadedSection {
+    HeadedSection {
+        headings,
+        span: start..document.len(),
+        line: document[..start].matches('\n').count() + 1,
+        items: Vec::new(),
     }
 }
 
@@ -205,54 +228,6 @@ fn visible_text(part: &MarkdownEvent) -> &str {
         MarkdownEvent::Text(text) | MarkdownEvent::Code(text) => text,
         MarkdownEvent::SoftBreak | MarkdownEvent::HardBreak => " ",
         _ => "",
-    }
-}
-
-impl Region {
-    /// A list or a code block, which ends the text of the item around it.
-    fn open_block(&mut self, start: usize) {
-        if let Some(item) = self.open_items.last_mut() {
-            item.first_nested_block.get_or_insert(start);
-        }
-    }
-
-    fn read_box(&mut self, ticked: bool, range: Range<usize>) {
-        let state = if ticked {
-            BoxState::Ticked
-        } else {
-            BoxState::Unticked
-        };
-        if let Some(item) = self.open_items.last_mut() {
-            item.tick_box = Some((state, range));
-        }
-    }
-
-    fn close_item(&mut self, document: &str) {
-        let Some(item) = self.open_items.pop() else {
-            return;
-        };
-        let parent = self.open_items.last_mut().map(|open| &mut open.nested);
-        let span = if parent.is_some() {
-            without_white_space(document, item.range.clone())
-        } else {
-            whole_lines(document, item.range.clone())
-        };
-        let siblings = parent.unwrap_or(&mut self.items);
-        siblings.push(item.read(document, span));
-    }
-
-    fn section(
-        self,
-        document: &str,
-        headings: Vec<String>,
-        end: usize,
-    ) -> HeadedSection {
-        HeadedSection {
-            headings,
-            span: self.start..end,
-            line: document[..self.start].matches('\n').count() + 1,
-            items: self.items,
-        }
     }
 }
 

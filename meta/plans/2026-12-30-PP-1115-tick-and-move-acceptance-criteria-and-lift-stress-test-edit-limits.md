@@ -3261,7 +3261,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: where the quotation begins with a list, the text ends in a stray
   `>`.
 - **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
-  `MarkdownTag::List(_) => self.region().open_block(range.start),`
+  `MarkdownTag::List(_) => self.end_text(range.start),`
 - **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_nested_block_inside_a_quotation_ends_the_text_too`
 
 ### D62: Look at both files once more after a move, and put nothing back
