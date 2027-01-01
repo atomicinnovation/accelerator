@@ -20,25 +20,41 @@ from tests.unit.tasks.shared.build_measurement.repositories import (
     JjRepository,
     isolate,
 )
+from tests.unit.tasks.shared.build_measurement.repository_templates import (
+    RepositoryTemplates,
+    TemplatedRepository,
+)
 
 _KEPT_RECORD = {"meta/measurements/build_x.json": "{}"}
 
-type Repository = JjRepository | GitRepository
+
+class _HistoryOfACopy:
+    """Copies the repository from its template at the first question."""
+
+    def __init__(
+        self, repository: TemplatedRepository, adapter: Callable[..., History]
+    ) -> None:
+        self._repository = repository
+        self._adapter = adapter
+
+    def __getattr__(self, name: str):
+        return getattr(self._adapter(self._repository.root), name)
 
 
-def _jj(root: Path) -> tuple[Repository, Callable[..., History]]:
-    return JjRepository(root), JjHistory
+@pytest.fixture(scope="module")
+def templates(new_folder):
+    return RepositoryTemplates(new_folder)
 
 
-def _git(root: Path) -> tuple[Repository, Callable[..., History]]:
-    return GitRepository(root), GitHistory
-
-
-@pytest.fixture(params=[_jj, _git], ids=["jj", "git"])
-def repository(request, monkeypatch, tmp_path):
+@pytest.fixture(
+    params=[(JjRepository, JjHistory), (GitRepository, GitHistory)],
+    ids=["jj", "git"],
+)
+def repository(request, monkeypatch, tmp_path, templates):
     isolate(monkeypatch, tmp_path)
-    repo, history = request.param(tmp_path / "repo")
-    return repo, history(repo.root)
+    kind, adapter = request.param
+    repo = TemplatedRepository(tmp_path / "repo", kind, templates)
+    return repo, _HistoryOfACopy(repo, adapter)
 
 
 def _write(root: Path, relative: str, content: str) -> None:
