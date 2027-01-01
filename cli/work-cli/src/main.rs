@@ -4,8 +4,8 @@
 mod batch_journal;
 mod batch_manifest;
 mod bounded_roots;
+mod checklist_changes;
 mod checklist_refusals;
-mod checklist_request;
 mod checklists;
 mod cli;
 mod config;
@@ -13,7 +13,6 @@ mod corpus_trust;
 mod create;
 mod create_batch;
 mod diff;
-mod distinct_keys;
 mod exit_codes;
 mod finaliser;
 mod finished_run;
@@ -48,9 +47,11 @@ use config_adapters::compose;
 use config_adapters::plugin_root_from_env;
 use config_adapters::Composed;
 use config_adapters::LegacyPolicy;
+use corpus::checklists::BoxState;
 use linear_client::healing::CatalogueHealing;
 use linear_client::healing::FetchUnavailable;
 
+use crate::cli::ChecklistsAction;
 use crate::cli::Cli;
 use crate::cli::Command;
 use crate::resolve::RunOutcome;
@@ -211,12 +212,24 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
     }
 }
 
-fn run_checklists(path: &Path, section: Option<&str>) -> ExitCode {
-    match checklists::list(path, section) {
-        Ok(listing) => {
-            println!("{listing}");
-            ExitCode::SUCCESS
+fn run_checklists(action: &ChecklistsAction) -> ExitCode {
+    let outcome = match action {
+        ChecklistsAction::List { path, section } => {
+            checklists::list(path, section.as_ref())
+                .map(|listing| println!("{listing}"))
         }
+        ChecklistsAction::Tick(named) => {
+            checklist_changes::mark(named, BoxState::Ticked)
+        }
+        ChecklistsAction::Untick(named) => {
+            checklist_changes::mark(named, BoxState::Unticked)
+        }
+        ChecklistsAction::Move { named, to, section } => {
+            checklist_changes::move_to_follow_up(named, to, section)
+        }
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
         Err(refusal) => refusal.report(),
     }
 }
@@ -499,9 +512,7 @@ fn main() -> ExitCode {
         Command::Resolve { input } => run_resolve(&input),
         Command::TemplateHints { field } => run_template_hints(&field),
         Command::Show { path, field } => run_show(&path, field.as_deref()),
-        Command::Checklists { path, section } => {
-            run_checklists(&path, section.as_deref())
-        }
+        Command::Checklists { action } => run_checklists(&action),
         Command::Diff { local, remote } => run_diff(&local, &remote),
         Command::Create(args) => run_create(*args),
         Command::CreateBatch(args) => run_create_batch(&args),

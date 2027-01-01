@@ -7,11 +7,11 @@ Commands:
   resolve           Resolve a user-supplied work-item identifier (a path, a full ID, or a bare number) to a canonical file path
   template-hints    Print the work-item template's hint values for a frontmatter field (e.g. `kind`, `status`, `priority`), one per line. Always exits 0
   show              Print a work item: the whole file, or a single frontmatter field
-  checklists        List the checklists of a work item as JSON: each section with check boxes, its reference and its items. Read-only
+  checklists        List the checklists of a work item, and tick, untick or move their items
   diff              Show a per-section diff between two work-item-shaped files, for conflict-resolution review. `local` is the `-` side, `remote` is the `+` side
   create            Atomically create a new work item under the configured pattern, allocating its own ID unless `--id` names it
   create-batch      Create every item a JSON manifest describes, parents first, each as `create` would, linking each child's `parent` to the ID its parent took
-  update            Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move the items of its checklists
+  update            Atomically apply field/tag/list-field edits to an existing work item's frontmatter
   link-external-id  Write an already-created remote id into a local draft's `external_id` frontmatter field (upsert)
   id                Work-item IDs: canonicalise an existing item's ID, see the IDs allocation would give next, or check an ID for a new item
   list              List work items from the configured directory, filtered and rendered as a table — or as a parent/child tree with `--hierarchy`. Carries a sync-status column when `work.integration` names a tracker. Read-only: never writes a file and never contacts the remote to mutate it
@@ -58,17 +58,33 @@ Options:
   -h, --help           Print help
 
 === accelerator-work checklists --help ===
-List the checklists of a work item as JSON: each section with check boxes, its reference and its items. Read-only.
+List the checklists of a work item, and tick, untick or move their items.
 
-Prints an array of `{"section": …, "headings": […], "nested_boxes": …, "items": […]}` objects in the order of the file, and `[]` when no section has a check box. A section is a heading, at any level, with the text under it up to the next one. Nothing in a code fence, an HTML comment or a quotation counts.
+A section is a heading, at any level, with the text under it up to the next one, and a checklist is a section with a check box. Nothing in a code fence, an HTML comment or a quotation counts.
 
-`section` is the reference: the heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`. It is `null` for a section that no reference names alone, until it has a heading with a name of its own. `headings` has the texts of the headings, the outermost first.
+A section is named by its heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`. An item is named by its section and its number there, as in `acceptance-criteria:3`. `list` gives both.
 
-Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. `work update --checklists` takes these objects as they are printed.
+Usage: accelerator-work checklists <COMMAND>
 
-A box in a nested list is part of the item around it and has no entry. `nested_boxes` counts those of the section: look in the file for their state, and change them there by hand.
+Commands:
+  list    Print the checklists of a work item as JSON. Read-only
+  tick    Tick checklist items, all or none. One that is ticked stays so
+  untick  Untick checklist items, all or none. One that is unticked stays so
+  move    Move checklist items to a section of a follow-up item
+  help    Print this message or the help of the given subcommand(s)
 
-Usage: accelerator-work checklists [OPTIONS] <PATH>
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+=== accelerator-work checklists list --help ===
+Print the checklists of a work item as JSON. Read-only.
+
+Prints an array of `{"section": …, "headings": […], "nested_boxes": …, "items": […]}` objects in the order of the file, and `[]` when no section has a check box. `section` is the reference, or `null` for a section that no reference names alone. `headings` has the texts of the headings, the outermost first.
+
+Each item is a `{"box": …, "number": …, "section": …, "text": …}` object. `box` is `"ticked"`, `"unticked"`, or `null` for an item without a box of its own. `nested_boxes` counts the boxes in the nested lists of the section, which have no entry.
+
+Usage: accelerator-work checklists list [OPTIONS] <PATH>
 
 Arguments:
   <PATH>
@@ -77,6 +93,56 @@ Arguments:
 Options:
       --section <REFERENCE>
           List only the section with this reference, also when it has no check box. A longer reference than needed is accepted
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+=== accelerator-work checklists tick --help ===
+Tick checklist items, all or none. One that is ticked stays so
+
+Usage: accelerator-work checklists tick <PATH> <ITEM>...
+
+Arguments:
+  <PATH>     The work-item file, not a symbolic link to it
+  <ITEM>...  The items, each as `<section>:<number>`
+
+Options:
+  -h, --help  Print help
+
+=== accelerator-work checklists untick --help ===
+Untick checklist items, all or none. One that is unticked stays so
+
+Usage: accelerator-work checklists untick <PATH> <ITEM>...
+
+Arguments:
+  <PATH>     The work-item file, not a symbolic link to it
+  <ITEM>...  The items, each as `<section>:<number>`
+
+Options:
+  -h, --help  Print help
+
+=== accelerator-work checklists move --help ===
+Move checklist items to a section of a follow-up item.
+
+Each goes with its box and every line it holds, after the last item of that section, which must exist. A failed move is undone. If it is cut short or cannot be undone, an item can be left in both files, but the move never takes it from both, and the message, or that of the next attempt, says what each file holds.
+
+A move stops when another program has saved either file since it began, and keeps that save. In the short gap between that check and the write, a save by another program can still be lost, or can take a moved item out of the follow-up, which the move then reports with the text of the item.
+
+Usage: accelerator-work checklists move --to <PATH> --section <REFERENCE> <PATH> <ITEM>...
+
+Arguments:
+  <PATH>
+          The work-item file, not a symbolic link to it
+
+  <ITEM>...
+          The items, each as `<section>:<number>`
+
+Options:
+      --to <PATH>
+          The follow-up, an existing work item
+
+      --section <REFERENCE>
+          The section of the follow-up to move the items to
 
   -h, --help
           Print help (see a summary with '-h')
@@ -149,100 +215,22 @@ Options:
           Print help (see a summary with '-h')
 
 === accelerator-work update --help ===
-Atomically apply field, tag and list-field edits to an existing work item, and tick, untick or move the items of its checklists
+Atomically apply field/tag/list-field edits to an existing work item's frontmatter
 
 Usage: accelerator-work update [OPTIONS] <PATH>
 
 Arguments:
-  <PATH>
-          The work-item file to update
+  <PATH>  The work-item file to update
 
 Options:
-      --set <SETS>
-          A `KEY=VALUE` scalar field to set; repeatable. Rejects `id`/ `work_item_id` and every list-typed field (use `--append`/ `--remove`/`--add-tag`/`--remove-tag` for those instead)
-
-      --add-tag <ADD_TAGS>
-          A tag to add; repeatable
-
-      --remove-tag <REMOVE_TAGS>
-          A tag to remove; repeatable
-
-      --append <APPENDS>
-          A `KEY=VALUE` pair appending `VALUE` to list-typed field `KEY` (`blocks`, `blocked_by`, `derived_from`, `relates_to`); repeatable
-
-      --remove <REMOVES>
-          A `KEY=VALUE` pair removing `VALUE` from list-typed field `KEY`; repeatable
-
-      --checklists <FILE>
-          A JSON file naming the checklist items to tick, to untick and to move
-          to a follow-up item.
-          Applied together with the field changes, or not at all:
-          
-            {
-              "tick": [
-                {
-                  "box": "unticked",
-                  "number": 1,
-                  "section": "acceptance-criteria",
-                  "text": "Given `a`, …"
-                }
-              ],
-              "untick": [
-                {"number": 3, "section": "acceptance-criteria"},
-                {"matching": "part of its text", "section": "release/checks"}
-              ],
-              "move": {
-                "to": {
-                  "path": "meta/work/drafts/draft-k7mq3x-later.md",
-                  "section": "acceptance-criteria"
-                },
-                "items": [{"number": 4, "section": "acceptance-criteria"}]
-              }
-            }
-          
-          Each entry has the `section` that `work checklists` gives, and names
-          one item of it in one of three ways:
-          
-            number, text and box  as `work checklists` listed it; refused when
-                                  its text is gone from the section, its box has
-                                  changed, or several items have its text and
-                                  none its number
-            number                the item at that place in the section now
-            matching              the only one of the section whose text contains
-                                  this part
-          
-          `tick`, `untick` and `move` may each be left out; `move` needs both of
-          its keys. An item named by `number` or `matching` that is already in the
-          wanted state is left as it is. Cannot be used with `--push`: push the
-          work item afterwards.
-          
-          A refusal changes nothing, names its cause and, after `Error: E_…`, its
-          remedy. It exits 2 when the request itself is at fault, 4 when a person
-          has to look at the work items before the next attempt, and 1 otherwise.
-          
-          A moved item goes with its box and every line it holds after the last
-          item of the section that `to` names, which must exist. `path` is an
-          existing work item, and a relative one starts at the working directory.
-          A failed move is undone. If it is cut short or cannot be undone, an item
-          can be left in both files, but the move never takes it from both; the
-          message, or that of the next attempt, says what each file holds. A move
-          also stops when it finds that another program has saved either file since
-          it began, and keeps that save. In the short gap between that check and
-          the write, a save by another program can still be lost, or can take a
-          moved item out of `path`, which the move then reports with the text of
-          the item.
-          
-          Neither file may be named by a symbolic link to it. A link to its
-          directory is followed.
-
-      --push
-          Replace the item's remote issue with its whole rendered content before writing the edit locally. Refused when the item has no `external_id` — see `create --push` for an unsynced item. Unlike `create --push`, a failed push leaves the local file untouched: exit 70 (retryable, unchanged), 71 (terminal, baseline entry cleared so the next `sync` reconciles it as a conflict) or 75 (rejected before sending, unchanged)
-
-      --accept-rewrite
-          Accept the rewrite the tracker left on this item's last push as the tracker's to keep, so sync stops warning of it until a push is rewritten differently. Refused when no rewrite is recorded; changes nothing but the sync baseline
-
-  -h, --help
-          Print help (see a summary with '-h')
+      --set <SETS>                A `KEY=VALUE` scalar field to set; repeatable. Rejects `id`/ `work_item_id` and every list-typed field (use `--append`/ `--remove`/`--add-tag`/`--remove-tag` for those instead)
+      --add-tag <ADD_TAGS>        A tag to add; repeatable
+      --remove-tag <REMOVE_TAGS>  A tag to remove; repeatable
+      --append <APPENDS>          A `KEY=VALUE` pair appending `VALUE` to list-typed field `KEY` (`blocks`, `blocked_by`, `derived_from`, `relates_to`); repeatable
+      --remove <REMOVES>          A `KEY=VALUE` pair removing `VALUE` from list-typed field `KEY`; repeatable
+      --push                      Replace the item's remote issue with its whole rendered content before writing the edit locally. Refused when the item has no `external_id` — see `create --push` for an unsynced item. Unlike `create --push`, a failed push leaves the local file untouched: exit 70 (retryable, unchanged), 71 (terminal, baseline entry cleared so the next `sync` reconciles it as a conflict) or 75 (rejected before sending, unchanged)
+      --accept-rewrite            Accept the rewrite the tracker left on this item's last push as the tracker's to keep, so sync stops warning of it until a push is rewritten differently. Refused when no rewrite is recorded; changes nothing but the sync baseline
+  -h, --help                      Print help
 
 === accelerator-work link-external-id --help ===
 Write an already-created remote id into a local draft's `external_id` frontmatter field (upsert)

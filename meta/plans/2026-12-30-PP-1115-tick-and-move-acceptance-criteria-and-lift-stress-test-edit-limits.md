@@ -1680,6 +1680,15 @@ with its name and its case, and calls `tick`, `untick` or `move`.
 | `a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite`, `the_words_of_acceptance_criteria_name_no_command_and_no_option` | `work_update_has_no_option_for_checklists` |
 | `of_two_causes_the_first_is_reported` | `of_several_items_at_fault_the_first_named_is_refused` in `work`, which stays |
 
+Renamed as they lost their request: `a_request_that_changes_nothing_writes_nothing`
+to `a_change_to_what_is_there_already_writes_nothing`,
+`one_operation_that_is_refused_stops_every_other` to
+`one_item_that_is_refused_stops_every_other`, and
+`frontmatter_that_never_closes_is_reported_before_the_checklists` without its
+last three words. `an_item_is_named_within_its_section_only` is a case of
+`each_refusal_names_the_item_the_cause_and_the_remedy`. New is
+`a_change_without_an_item_or_a_target_is_a_usage_error`.
+
 Before the commits of parts 1 and 2, compare `cargo nextest list` of these
 crates before and after with the tables. A test that is in neither is a mistake.
 
@@ -2585,7 +2594,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   re-key is in progress or a setting is wrong.
 - **Cost**: the caller resolves an ID to a path itself.
 - **Enforced at**: `cli/work-cli/src/main.rs` —
-  `fn run_checklists(path: &Path, section: Option<&str>) -> ExitCode {`
+  `fn run_checklists(action: &ChecklistsAction) -> ExitCode {`
 - **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::lists_each_checklist_with_its_headings_and_items`
 
 ### D6: Name criteria in a JSON request file, never on the command line
@@ -2596,9 +2605,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a criterion holds backticks, `$` and quotes, which a shell would run
   or strip.
 - **Cost**: a tick by hand needs a file.
-- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
-  `pub fn read(path: &Path) -> Result<RequestedChange, String> {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_entry_of_the_listing_names_its_item_whatever_its_text_holds`
+- **Enforced at**: nowhere since D64
+- **Pinned by**: nothing since D64
 
 ### D7: Keep the frontmatter's bytes unless a field changed
 
@@ -2609,9 +2617,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a tick must change one byte. Rendering rewrites quotes and drops
   comments.
 - **Cost**: `work update` has two write paths, and only one normalises.
-- **Enforced at**: `cli/work-cli/src/update.rs` —
-  `fn over(&self, content: String) -> Result<String, String> {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_field_value_that_is_already_there_keeps_the_frontmatter_as_written`
+- **Enforced at**: nowhere since D65
+- **Pinned by**: nothing since D65
 
 ### D8: Refuse a criteria request together with a push
 
@@ -2621,8 +2628,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a push replaces the remote issue before the local write, so one call
   could no longer apply everything or nothing.
 - **Cost**: a second call pushes the item.
-- **Enforced at**: `cli/work-cli/src/cli.rs` — `conflicts_with = "push",`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite`
+- **Enforced at**: nowhere since D65
+- **Pinned by**: nothing since D65
 
 ### D9: Report only the first problem of a malformed request
 
@@ -2633,9 +2640,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   so several faults at once are rare. One line keeps the shape of the other
   refusals.
 - **Cost**: a hand-written request with two faults is corrected in two steps.
-- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
-  `fn parse(text: &str) -> Result<RequestedChange, String> {`
-- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_malformed_entry_is_named_by_its_operation_and_position`
+- **Enforced at**: nowhere since D64
+- **Pinned by**: nothing since D64
 
 ### D10: Refuse a request that repeats a key
 
@@ -2646,9 +2652,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   command would still report success.
 - **Cost**: a small JSON reader of our own, and `serde` as a direct dependency
   of `work-cli`.
-- **Enforced at**: `cli/work-cli/src/distinct_keys.rs` —
-  `if object.contains_key(&key) {`
-- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_repeated_key_is_refused_at_any_depth`
+- **Enforced at**: nowhere since D64
+- **Pinned by**: nothing since D64
 
 ### D11: Refuse to move a criterion whose text the follow-up already holds
 
@@ -2748,7 +2753,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: works on Unix only, as the rest of the CLI does.
 - **Enforced at**: `cli/work-cli/src/item_file.rs` —
   `Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
 
 ### D18: Refuse a follow-up without frontmatter
 
@@ -2758,9 +2763,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a mistyped path could otherwise put a criterion into a document that
   is not a work item, and take it out of the one that is.
 - **Cost**: the source and the follow-up are held to different rules.
-- **Enforced at**: `cli/work-cli/src/update.rs` —
+- **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
   `if split.frontmatter.trim().is_empty() {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_refused_move_changes_neither_item`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::a_refused_move_changes_neither_item`
 
 ### D19: Refuse a move that names no criterion, also beside a tick
 
@@ -2771,9 +2776,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   hide that.
 - **Cost**: a caller leaves `move` out when nothing is to be moved, although an
   empty `tick` or `untick` is accepted.
-- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
-  `if moves.is_empty() {`
-- **Pinned by**: `cli/work-cli/src/checklist_request.rs::a_request_of_the_wrong_shape_names_the_key_at_fault`
+- **Enforced at**: nowhere since D64
+- **Pinned by**: nothing since D64
 
 ### D20: Refuse to change criteria through a symbolic link to an item
 
@@ -2791,8 +2795,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/item_file.rs` —
   `pub fn target_of_link(path: &Path) -> Option<PathBuf> {`
 - **Pinned by**:
-  - `cli/work-cli/tests/cli_update_checklists.rs::a_symbolic_link_to_an_item_is_refused_and_its_file_named`
-  - `cli/work-cli/tests/cli_update_checklists.rs::an_item_in_a_linked_directory_is_ticked`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::a_symbolic_link_to_an_item_is_refused_and_its_file_named`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::an_item_in_a_linked_directory_is_ticked`
 
 ### D21: Read the follow-up again before the source is written
 
@@ -2805,7 +2809,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more read, and one more refusal. The gap between that read and
   the write of the source stays.
 - **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
-  `return Err(MoveFailure::FollowUpChanged);`
+  `if follow_up.found(reader) != Some(FoundOnDisk::NewContent) {`
 - **Pinned by**: `cli/work-adapters/tests/item_changes.rs::a_follow_up_changed_since_its_write_keeps_the_source_as_it_was`
 
 ### D22: Name a misplaced criterion as the unchanged files hold it
@@ -2871,8 +2875,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   caller. `write_move` now takes both locks as an argument, so a second caller
   cannot forget them.
 - **Cost**: a second caller would have to repeat the checks, or move them then.
-- **Enforced at**: `cli/work-cli/src/update.rs` — `fn move_to_follow_up(`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
+- **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
+  `pub fn move_to_follow_up(`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::an_item_is_not_its_own_follow_up_however_it_is_spelt`
 
 ### D27: Name the parts of a change by what they do
 
@@ -2998,7 +3003,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   of a move can be empty.
 - **Cost**: the output is then not a checklist, though the command is called so.
 - **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `let index = find(&sections, reference).map_err(|problem| {`
+  `sections.find(reference).map_err(|problem| {`
 - **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::one_section_is_listed_also_without_a_box_or_an_item`
 
 ### D43: Answer a malformed reference as one that no section has
@@ -3008,9 +3013,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: a usage error, exit 2, for an empty text or a stray `/`
 - **Why**: the user needs the same help, the list of references that exist.
 - **Cost**: the message does not name the empty part.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `.map_err(|_| SectionProblem::NotFound {`
-- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_section_that_is_not_there_is_met_with_the_references_that_are`
+- **Enforced at**: nowhere since D69
+- **Pinned by**: nothing since D69
 
 ### D44: Fit the remedy to the sections that a reference confuses
 
@@ -3105,9 +3109,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a request is copied from the listing. A `null` there means that the
   heading needs a name, and a list of the other references would not say so.
 - **Cost**: one malformed reference has two answers, by where it is given.
-- **Enforced at**: `cli/work-cli/src/checklist_request.rs` —
-  `Some(Value::Null) => Err("'section' is null, as no reference names \`
-- **Pinned by**: `cli/work-cli/src/checklist_request.rs::an_entry_without_a_usable_section_says_so`
+- **Enforced at**: nowhere since D69
+- **Pinned by**: nothing since D69
 
 ### D51: Remove the first command and its option without an alias
 
@@ -3118,8 +3121,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   one template's word.
 - **Cost**: none; nobody uses them.
 - **Enforced at**: `cli/work-cli/src/cli.rs` —
-  `pub checklists: Option<PathBuf>,`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::the_words_of_acceptance_criteria_name_no_command_and_no_option`
+  `pub enum ChecklistsAction {`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::work_update_has_no_option_for_checklists`
 
 ### D52: Word the refusals of a change in a module of their own
 
@@ -3217,7 +3220,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   names either section. Accepting the text would give a section two names.
 - **Cost**: a second attempt with the reference.
 - **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `.and_then(|reference| reference.in_kebab_case())`
+  `.in_kebab_case()`
 - **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_section_given_by_its_heading_is_met_with_its_reference`
 
 ### D59: Name an altered heading without saying how it is altered
@@ -3242,8 +3245,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   for, so its gap is the time to work out one edit.
 - **Cost**: a save within that time is lost, a read-only file is changed, and a
   hard link is split from its file. The pull request names them as limits.
-- **Enforced at**: `cli/work-cli/src/update.rs` —
-  `write(path, &changed)?;`
+- **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
+  `write(path, &after)?;`
 - **Pinned by**: nothing
 
 ### D61: End an item's text at a nested list or code block, not at a quotation
@@ -3308,8 +3311,14 @@ append-only; a changed decision is a new entry that supersedes the old.
   that a shell runs, so the reason for a file is gone with the texts. A person
   can tick an item without one, and the format, its reader and its errors go.
 - **Cost**: a caller that has a text looks its index up in the listing first.
-- **Enforced at**: not built yet; phase 2c, part 1
-- **Pinned by**: not built yet
+- **Enforced at**:
+  - `cli/corpus/src/checklists.rs` —
+    `impl FromStr for ItemReference {`
+  - `cli/work-cli/src/cli.rs` —
+    `pub items: Vec<ItemReference>,`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::an_item_reference_is_read_as_it_is_written`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::items_of_several_sections_are_ticked_together`
 
 ### D65: Change checklists through `work checklists` only, one kind a call
 
@@ -3322,8 +3331,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   for two changes in a call, so two refusals go.
 - **Cost**: ticks and a change of `status` are two calls, and the second can
   fail alone. The skill makes the ticks first and reports what is in place.
-- **Enforced at**: not built yet; phase 2c, part 1
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work-cli/src/cli.rs` —
+  `Tick(NamedItems),`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::work_update_has_no_option_for_checklists`
 
 ### D66: Number the headings that names cannot tell apart
 
@@ -3381,8 +3391,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: one rule and one place, where clap parses the arguments. `null` is a
   name like any other now: nobody copies it into a request.
 - **Cost**: the message for a stray slash does not list the references.
-- **Enforced at**: not built yet; phase 2c, part 1
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work-cli/src/cli.rs` —
+  `section: Option<SectionReference>,`
+- **Pinned by**:
+  - `cli/work-cli/tests/cli_checklist_changes.rs::a_malformed_reference_is_a_usage_error`
+  - `cli/corpus/src/checklists.rs::a_reference_has_no_empty_part`
 
 ### D70: Give each section that a reference confuses its own reference
 

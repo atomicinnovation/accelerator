@@ -24,6 +24,15 @@ impl Refusal {
     }
 }
 
+impl From<String> for Refusal {
+    fn from(cause: String) -> Self {
+        Self {
+            message: format!("Error: {cause}"),
+            code: crate::exit_codes::ERROR,
+        }
+    }
+}
+
 impl From<&RequestedIdRefusal> for Refusal {
     fn from(refusal: &RequestedIdRefusal) -> Self {
         Self {

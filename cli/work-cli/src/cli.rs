@@ -7,6 +7,8 @@ use work::tracker_key::TrackerKey;
 use clap::Args;
 use clap::Parser;
 use clap::Subcommand;
+use corpus::checklists::ItemReference;
+use corpus::checklists::SectionReference;
 
 /// The `accelerator-work` command-line surface: work-item lifecycle
 /// primitives (`create`, `create-batch`, `show`, `checklists`, `resolve`,
@@ -43,36 +45,21 @@ pub enum Command {
         #[arg(long)]
         field: Option<String>,
     },
-    /// List the checklists of a work item as JSON: each section with check
-    /// boxes, its reference and its items. Read-only.
+    /// List the checklists of a work item, and tick, untick or move their
+    /// items.
     ///
-    /// Prints an array of `{"section": …, "headings": […], "nested_boxes": …,
-    /// "items": […]}` objects in the order of the file, and `[]` when no
-    /// section has a check box. A section is a heading, at any level, with the text under it up to
-    /// the next one. Nothing in a code fence, an HTML comment or a quotation
-    /// counts.
+    /// A section is a heading, at any level, with the text under it up to the
+    /// next one, and a checklist is a section with a check box. Nothing in a
+    /// code fence, an HTML comment or a quotation counts.
     ///
-    /// `section` is the reference: the heading in kebab case, as in
+    /// A section is named by its heading in kebab case, as in
     /// `acceptance-criteria`, with the headings above it in front where several
-    /// have that name, as in `release/before-merge`. It is `null` for a section
-    /// that no reference names alone, until it has a heading with a name of its
-    /// own. `headings` has the texts of the headings, the outermost first.
-    ///
-    /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
-    /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
-    /// without a box of its own. `work update --checklists` takes these objects
-    /// as they are printed.
-    ///
-    /// A box in a nested list is part of the item around it and has no entry.
-    /// `nested_boxes` counts those of the section: look in the file for their
-    /// state, and change them there by hand.
+    /// have that name, as in `release/before-merge`. An item is named by its
+    /// section and its number there, as in `acceptance-criteria:3`. `list`
+    /// gives both.
     Checklists {
-        /// The work-item file to read.
-        path: PathBuf,
-        /// List only the section with this reference, also when it has no
-        /// check box. A longer reference than needed is accepted.
-        #[arg(long, value_name = "REFERENCE")]
-        section: Option<String>,
+        #[command(subcommand)]
+        action: ChecklistsAction,
     },
     /// Show a per-section diff between two work-item-shaped files, for
     /// conflict-resolution review. `local` is the `-` side, `remote` is the
@@ -103,8 +90,8 @@ pub enum Command {
     /// `pending` counting as 4 and `declined` as 0; a refused manifest or a
     /// parent cycle exits 2 before anything is written.
     CreateBatch(Box<CreateBatchArgs>),
-    /// Atomically apply field, tag and list-field edits to an existing work
-    /// item, and tick, untick or move the items of its checklists.
+    /// Atomically apply field/tag/list-field edits to an existing work
+    /// item's frontmatter.
     Update(Box<UpdateArgs>),
     /// Write an already-created remote id into a local draft's
     /// `external_id` frontmatter field (upsert).
@@ -238,6 +225,66 @@ pub const RETIRED_NEXT_NUMBER: &str =
     "`work next-number` is now `work id next`";
 pub const RETIRED_CANONICALISE_ID: &str =
     "`work canonicalise-id` is now `work id canonicalise`";
+
+#[derive(Subcommand)]
+pub enum ChecklistsAction {
+    /// Print the checklists of a work item as JSON. Read-only.
+    ///
+    /// Prints an array of `{"section": …, "headings": […], "nested_boxes": …,
+    /// "items": […]}` objects in the order of the file, and `[]` when no
+    /// section has a check box. `section` is the reference, or `null` for a
+    /// section that no reference names alone. `headings` has the texts of the
+    /// headings, the outermost first.
+    ///
+    /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
+    /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
+    /// without a box of its own. `nested_boxes` counts the boxes in the nested
+    /// lists of the section, which have no entry.
+    List {
+        /// The work-item file to read.
+        path: PathBuf,
+        /// List only the section with this reference, also when it has no
+        /// check box. A longer reference than needed is accepted.
+        #[arg(long, value_name = "REFERENCE")]
+        section: Option<SectionReference>,
+    },
+    /// Tick checklist items, all or none. One that is ticked stays so.
+    Tick(NamedItems),
+    /// Untick checklist items, all or none. One that is unticked stays so.
+    Untick(NamedItems),
+    /// Move checklist items to a section of a follow-up item.
+    ///
+    /// Each goes with its box and every line it holds, after the last item of
+    /// that section, which must exist. A failed move is undone. If it is cut
+    /// short or cannot be undone, an item can be left in both files, but the
+    /// move never takes it from both, and the message, or that of the next
+    /// attempt, says what each file holds.
+    ///
+    /// A move stops when another program has saved either file since it began,
+    /// and keeps that save. In the short gap between that check and the write,
+    /// a save by another program can still be lost, or can take a moved item
+    /// out of the follow-up, which the move then reports with the text of the
+    /// item.
+    Move {
+        #[command(flatten)]
+        named: NamedItems,
+        /// The follow-up, an existing work item.
+        #[arg(long, value_name = "PATH")]
+        to: PathBuf,
+        /// The section of the follow-up to move the items to.
+        #[arg(long, value_name = "REFERENCE")]
+        section: SectionReference,
+    },
+}
+
+#[derive(Args)]
+pub struct NamedItems {
+    /// The work-item file, not a symbolic link to it.
+    pub path: PathBuf,
+    /// The items, each as `<section>:<number>`.
+    #[arg(required = true, value_name = "ITEM")]
+    pub items: Vec<ItemReference>,
+}
 
 #[derive(Subcommand)]
 pub enum IdAction {
@@ -376,73 +423,6 @@ pub struct UpdateArgs {
     /// repeatable.
     #[arg(long = "remove", value_parser = parse_key_value)]
     pub removes: Vec<(String, String)>,
-    /// A JSON file naming the checklist items to tick, to untick and to move
-    /// to a follow-up item.
-    /// Applied together with the field changes, or not at all:
-    ///
-    ///   {
-    ///     "tick": [
-    ///       {
-    ///         "box": "unticked",
-    ///         "number": 1,
-    ///         "section": "acceptance-criteria",
-    ///         "text": "Given `a`, …"
-    ///       }
-    ///     ],
-    ///     "untick": [
-    ///       {"number": 3, "section": "acceptance-criteria"},
-    ///       {"matching": "part of its text", "section": "release/checks"}
-    ///     ],
-    ///     "move": {
-    ///       "to": {
-    ///         "path": "meta/work/drafts/draft-k7mq3x-later.md",
-    ///         "section": "acceptance-criteria"
-    ///       },
-    ///       "items": [{"number": 4, "section": "acceptance-criteria"}]
-    ///     }
-    ///   }
-    ///
-    /// Each entry has the `section` that `work checklists` gives, and names
-    /// one item of it in one of three ways:
-    ///
-    ///   number, text and box  as `work checklists` listed it; refused when
-    ///                         its text is gone from the section, its box has
-    ///                         changed, or several items have its text and
-    ///                         none its number
-    ///   number                the item at that place in the section now
-    ///   matching              the only one of the section whose text contains
-    ///                         this part
-    ///
-    /// `tick`, `untick` and `move` may each be left out; `move` needs both of
-    /// its keys. An item named by `number` or `matching` that is already in the
-    /// wanted state is left as it is. Cannot be used with `--push`: push the
-    /// work item afterwards.
-    ///
-    /// A refusal changes nothing, names its cause and, after `Error: E_…`, its
-    /// remedy. It exits 2 when the request itself is at fault, 4 when a person
-    /// has to look at the work items before the next attempt, and 1 otherwise.
-    ///
-    /// A moved item goes with its box and every line it holds after the last
-    /// item of the section that `to` names, which must exist. `path` is an
-    /// existing work item, and a relative one starts at the working directory.
-    /// A failed move is undone. If it is cut short or cannot be undone, an item
-    /// can be left in both files, but the move never takes it from both; the
-    /// message, or that of the next attempt, says what each file holds. A move
-    /// also stops when it finds that another program has saved either file since
-    /// it began, and keeps that save. In the short gap between that check and
-    /// the write, a save by another program can still be lost, or can take a
-    /// moved item out of `path`, which the move then reports with the text of
-    /// the item.
-    ///
-    /// Neither file may be named by a symbolic link to it. A link to its
-    /// directory is followed.
-    #[arg(
-        long,
-        value_name = "FILE",
-        conflicts_with = "push",
-        verbatim_doc_comment
-    )]
-    pub checklists: Option<PathBuf>,
     /// Replace the item's remote issue with its whole rendered content
     /// before writing the edit locally. Refused when the item has no
     /// `external_id` — see `create --push` for an unsynced item. Unlike
@@ -459,8 +439,7 @@ pub struct UpdateArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "sets", "add_tags", "remove_tags", "appends", "removes",
-            "checklists", "push"
+            "sets", "add_tags", "remove_tags", "appends", "removes", "push"
         ]
     )]
     pub accept_rewrite: bool,
@@ -725,7 +704,6 @@ mod tests {
             vec!["--remove-tag", "api"],
             vec!["--append", "blocks=0002"],
             vec!["--remove", "blocks=0002"],
-            vec!["--checklists", "request.json"],
         ] {
             let parsed = Cli::try_parse_from(
                 ["work", "update", "0001.md", "--accept-rewrite"]

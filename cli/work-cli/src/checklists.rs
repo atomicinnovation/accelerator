@@ -1,4 +1,4 @@
-//! Adapter/binary wiring for `work checklists`, which lists the checklists of
+//! Adapter/binary wiring for `work checklists list`, which lists the checklists of
 //! a work item as JSON.
 
 use std::path::Path;
@@ -10,12 +10,11 @@ use corpus::checklists::SectionCandidate;
 use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader as _;
 use corpus::checklists::SectionReference;
-use corpus::checklists::Sections;
 use corpus::checklists::UnreadableDocument;
 use corpus_adapters::checklists::MarkdownSections;
 use serde_json::json;
 
-use crate::exit_codes;
+use crate::item_file::read;
 use crate::refusal::Refusal;
 
 /// The checklists of the work item at `path`, or its one section that
@@ -25,14 +24,17 @@ use crate::refusal::Refusal;
 ///
 /// A [`Refusal`] when the file cannot be read, or `reference` does not name
 /// one section.
-pub fn list(path: &Path, reference: Option<&str>) -> Result<String, Refusal> {
-    let document = contents_of(path)?;
+pub fn list(
+    path: &Path,
+    reference: Option<&SectionReference>,
+) -> Result<String, Refusal> {
+    let document = read(path)?;
     let sections = MarkdownSections
         .read(&document)
         .map_err(|problem| unreadable_document(path, problem))?;
     let listed: Vec<usize> = match reference {
         Some(reference) => {
-            let index = find(&sections, reference).map_err(|problem| {
+            let index = sections.find(reference).map_err(|problem| {
                 section_refusal(&problem, reference, path)
             })?;
             vec![index]
@@ -46,18 +48,12 @@ pub fn list(path: &Path, reference: Option<&str>) -> Result<String, Refusal> {
     Ok(json_array(entries, ""))
 }
 
-pub fn contents_of(path: &Path) -> Result<String, Refusal> {
-    std::fs::read_to_string(path).map_err(|error| {
-        failed(&format!("could not read {}: {error}", path.display()))
-    })
-}
-
 pub fn unreadable_document(
     item: &Path,
     problem: UnreadableDocument,
 ) -> Refusal {
     let item = item.display();
-    failed(&match problem {
+    Refusal::from(match problem {
         UnreadableDocument::UnclosedFrontmatter => format!(
             "YAML frontmatter opened but not closed in {item}. Add a '---' \
              line after the last frontmatter key."
@@ -70,25 +66,9 @@ pub fn unreadable_document(
     })
 }
 
-pub fn failed(cause: &str) -> Refusal {
-    Refusal {
-        message: format!("Error: {cause}"),
-        code: exit_codes::ERROR,
-    }
-}
-
-fn find(sections: &Sections, reference: &str) -> Result<usize, SectionProblem> {
-    reference
-        .parse::<SectionReference>()
-        .map_err(|_| SectionProblem::NotFound {
-            known: sections.references(),
-        })
-        .and_then(|reference| sections.find(&reference))
-}
-
 fn section_refusal(
     problem: &SectionProblem,
-    reference: &str,
+    reference: &SectionReference,
     item: &Path,
 ) -> Refusal {
     match problem {
@@ -102,14 +82,12 @@ fn section_refusal(
 }
 
 pub fn section_not_found(
-    reference: &str,
+    reference: &SectionReference,
     item: &Path,
     known: &[SectionReference],
 ) -> Refusal {
     let meant = reference
-        .parse::<SectionReference>()
-        .ok()
-        .and_then(|reference| reference.in_kebab_case())
+        .in_kebab_case()
         .filter(|reference| known.contains(reference));
     let remedy = if known.is_empty() {
         ", and no heading that names one. Add a heading with that name."
@@ -122,21 +100,21 @@ pub fn section_not_found(
     } else {
         format!(". Use one of the references it has:{}", indented(known))
     };
-    failed(&format!(
+    Refusal::from(format!(
         "E_SECTION_NOT_FOUND: {} has no section '{reference}'{remedy}",
         item.display()
     ))
 }
 
 pub fn section_ambiguous(
-    reference: &str,
+    reference: &SectionReference,
     item: &Path,
     candidates: &[SectionCandidate],
 ) -> Refusal {
     let lines = candidates.iter().map(|candidate| {
         format!("{} (line {})", candidate.reference, candidate.line)
     });
-    failed(&format!(
+    Refusal::from(format!(
         "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}, \
          because its heading stands there more than once:{}\n\
          Use one that stands here once and is not the end of another. To name \

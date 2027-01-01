@@ -1,34 +1,20 @@
 //! Adapter/binary wiring for `work update`: validates every `--set`/
 //! `--append`/`--remove` key before touching anything, then applies the
-//! validated mutations as one `document::Yaml` tree edit, with any change of
-//! checklists as an edit of the text, and performs one atomic write, under a
-//! per-file mkdir-lock. A move of checklist items locks and writes the
-//! follow-up too.
+//! validated mutations as one `document::Yaml` tree edit and performs one
+//! atomic write, under a per-file mkdir-lock.
 
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
 use ::config::ConfigAccess;
-use corpus::lock::ExclusiveLock as _;
-use corpus::lock::HeldLock;
-use corpus::lock::LockName;
-use corpus::AtomicWrite;
-use corpus::StoreError;
-use corpus_adapters::checklists::MarkdownSections;
 use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
-use corpus_adapters::LockdirLock;
 use corpus_adapters::RealFs;
 use document::Mapping;
 use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
-use work::checklists::change_checklists;
-use work::checklists::move_items;
-use work::checklists::BoxChanges;
-use work::checklists::MoveRequest;
-use work::checklists::WorkItemDocuments;
 use work::sync::PushOrigin;
 use work::sync::PushedItem;
 use work::tags::mutate_tags;
@@ -42,32 +28,17 @@ use work::update::ListAction;
 use work::update::ListMutation;
 use work::update::UpdateError;
 use work::update::LIST_FIELDS;
-use work_adapters::item_changes::lock_both;
-use work_adapters::item_changes::write_move;
-use work_adapters::item_changes::ItemChange;
-use work_adapters::item_changes::Move;
 use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
 
-use crate::checklist_refusals::checklist_refusal;
-use crate::checklist_refusals::follow_up_is_source;
-use crate::checklist_refusals::follow_up_not_a_file;
-use crate::checklist_refusals::follow_up_not_an_item;
-use crate::checklist_refusals::follow_up_unreadable;
-use crate::checklist_refusals::item_is_link;
-use crate::checklist_refusals::move_failure;
-use crate::checklist_refusals::request_refusal;
-use crate::checklist_request;
-use crate::checklist_request::RequestedChange;
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::exit_codes;
-use crate::item_file::is_one_file;
-use crate::item_file::target_of_link;
+use crate::item_file::lock;
+use crate::item_file::read;
 use crate::item_file::with_directory;
-use crate::item_file::work_dir_of;
-use crate::item_file::BesideEachFile;
+use crate::item_file::write;
 use crate::refusal::Refusal;
 use crate::report_records::rewrite_block;
 use crate::tracker_registry::SelectionError;
@@ -85,9 +56,8 @@ pub enum RunOutcome {
     PushRetryable(String),
     PushTerminal(String),
     PushRejected(String),
-    /// The identity run an `update --push` needs could not begin, or the
-    /// checklists could not be changed as asked. Nothing was changed, but for
-    /// what the refusal of a move that could not be undone names.
+    /// The identity run an `update --push` needs could not begin; nothing
+    /// was read or written.
     Refused(Refusal),
 }
 
@@ -478,13 +448,6 @@ fn try_run(
         validate_list_key(key)?;
     }
 
-    let request = args
-        .checklists
-        .as_deref()
-        .map(checklist_request::read)
-        .transpose()
-        .map_err(|problem| request_refusal(&problem, &args.path))?;
-
     if args.accept_rewrite {
         return accept_rewrite(start, config, &args.path);
     }
@@ -497,214 +460,23 @@ fn try_run(
     } else {
         None
     };
-    match request {
-        Some(RequestedChange::Move { to, request }) => {
-            move_to_follow_up(args, &with_directory(&to), &request)?;
-            Ok(Vec::new())
-        }
-        Some(RequestedChange::InPlace(request)) => {
-            change_in_place(args, &request)?;
-            Ok(Vec::new())
-        }
-        None => update_fields(start, config, args, registry),
-    }
-}
+    let _guard = lock(&args.path)?;
 
-fn move_to_follow_up(
-    args: &UpdateArgs,
-    follow_up: &Path,
-    request: &MoveRequest,
-) -> Result<(), TryRunError> {
-    let source = &args.path;
-    if !follow_up.is_file() {
-        return Err(follow_up_not_a_file(source, follow_up).into());
-    }
-    if is_one_file(source, follow_up)
-        .map_err(|error| unreadable(source, &error))?
-    {
-        return Err(follow_up_is_source(source, follow_up).into());
-    }
-    refuse_link(source)?;
-    refuse_link(follow_up)?;
-    let locks =
-        lock_both(source, follow_up, &LockdirLock::new(work_dir_of(source)))
-            .map_err(|error| not_locked(&error))?;
-
-    let source_before = read(source)?;
-    let fields = EditedFields::of(&source_before, args)?;
-    let before = WorkItemDocuments {
-        source: source_before,
-        follow_up: read_follow_up(source, follow_up)?,
+    let content = read(&args.path)?;
+    let split = document::split(&content).map_err(|error| error.to_string())?;
+    let mut yaml =
+        document::parse(&content).map_err(|error| error.to_string())?;
+    let Yaml::Mapping(mapping) = &mut yaml else {
+        return Err(TryRunError::Generic(
+            "frontmatter is not a mapping".to_owned(),
+        ));
     };
-    let moved =
-        move_items(&before, request, &MarkdownSections).map_err(|refusal| {
-            checklist_refusal(&refusal, source, Some(follow_up))
-        })?;
-    let source_after = fields.over(moved.after.source)?;
-    write_move(
-        &Move {
-            source: ItemChange {
-                path: source,
-                original: &before.source,
-                content: &source_after,
-            },
-            follow_up: ItemChange {
-                path: follow_up,
-                original: &before.follow_up,
-                content: &moved.after.follow_up,
-            },
-            items: &moved.items,
-        },
-        &locks,
-        &RealFs,
-        &BesideEachFile,
-    )
-    .map_err(|failure| move_failure(&failure, source, follow_up).into())
-}
 
-fn refuse_link(item: &Path) -> Result<(), Refusal> {
-    target_of_link(item)
-        .map_or(Ok(()), |target| Err(item_is_link(item, &target)))
-}
-
-fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
-    let refused =
-        |problem: &str| follow_up_unreadable(source, follow_up, problem);
-    let content = std::fs::read_to_string(follow_up).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            follow_up_not_a_file(source, follow_up)
-        } else {
-            refused(&error.to_string())
-        }
-    })?;
-    let split = document::split(&content)
-        .map_err(|error| refused(&error.to_string()))?;
-    if split.frontmatter.trim().is_empty() {
-        return Err(follow_up_not_an_item(source, follow_up));
-    }
-    let mut frontmatter = document::parse(&content)
-        .map_err(|error| refused(&error.to_string()))?;
-    mapping_of(&mut frontmatter).map_err(|problem| refused(&problem))?;
-    Ok(content)
-}
-
-fn change_in_place(
-    args: &UpdateArgs,
-    request: &BoxChanges,
-) -> Result<(), TryRunError> {
-    let path = &args.path;
-    refuse_link(path)?;
-    let _guard = lock(path)?;
-
-    let content = read(path)?;
-    let fields = EditedFields::of(&content, args)?;
-    let edited = change_checklists(&content, request, &MarkdownSections)
-        .map_err(|refusal| checklist_refusal(&refusal, path, None))?;
-    let changed = fields.over(edited)?;
-    if changed != content {
-        write(path, &changed)?;
-    }
-    Ok(())
-}
-
-fn update_fields(
-    start: &Path,
-    config: &dyn ConfigAccess,
-    args: &UpdateArgs,
-    registry: &dyn TrackerRegistry,
-) -> Result<Vec<String>, TryRunError> {
-    let path = &args.path;
-    let _guard = lock(path)?;
-
-    let content = read(path)?;
-    let mut fields = EditedFields::of(&content, args)?;
-    let mapping = mapping_of(&mut fields.frontmatter)?;
-    let pushed_fields = args.push.then(|| PushedFields {
-        external_id: scalar_string(mapping, "external_id"),
-        id: scalar_string(mapping, "id"),
-        title: scalar_string(mapping, "title"),
-    });
-
-    let rendered = rendered(&content, &fields.frontmatter)?;
-    if let Some(fields) = pushed_fields {
-        return push_update(start, config, registry, fields, &rendered, path);
-    }
-    write(path, &rendered)?;
-    Ok(Vec::new())
-}
-
-fn lock(path: &Path) -> Result<HeldLock, String> {
-    LockdirLock::new(work_dir_of(path))
-        .acquire(&LockName::ForFile(path.to_owned()))
-        .map_err(|error| not_locked(&error))
-}
-
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|error| unreadable(path, &error))
-}
-
-fn unreadable(path: &Path, error: &std::io::Error) -> String {
-    format!("could not read {}: {error}", path.display())
-}
-
-fn not_locked(error: &StoreError) -> String {
-    format!("could not acquire the update lock: {error}")
-}
-
-struct EditedFields {
-    frontmatter: Yaml,
-    is_changed: bool,
-}
-
-impl EditedFields {
-    fn of(content: &str, args: &UpdateArgs) -> Result<Self, String> {
-        let split =
-            document::split(content).map_err(|error| error.to_string())?;
-        let before =
-            document::parse(content).map_err(|error| error.to_string())?;
-        let mut frontmatter = before.clone();
-        apply_fields(mapping_of(&mut frontmatter)?, args, split.frontmatter)?;
-        Ok(Self {
-            is_changed: frontmatter != before,
-            frontmatter,
-        })
-    }
-
-    /// `content` with these fields, its frontmatter as it was written when
-    /// none of them changed.
-    fn over(&self, content: String) -> Result<String, String> {
-        if self.is_changed {
-            rendered(&content, &self.frontmatter)
-        } else {
-            Ok(content)
-        }
-    }
-}
-
-fn mapping_of(yaml: &mut Yaml) -> Result<&mut Mapping, String> {
-    match yaml {
-        Yaml::Mapping(mapping) => Ok(mapping),
-        _ => Err("frontmatter is not a mapping".to_owned()),
-    }
-}
-
-fn rendered(existing: &str, frontmatter: &Yaml) -> Result<String, String> {
-    document::render(Some(existing), frontmatter)
-        .map_err(|error| error.to_string())
-}
-
-/// `frontmatter` is the text `mapping` was parsed from, whose tags are read
-/// as they are written there.
-fn apply_fields(
-    mapping: &mut Mapping,
-    args: &UpdateArgs,
-    frontmatter: String,
-) -> Result<(), String> {
     for (key, value) in &args.sets {
         mapping.set(key.clone(), Yaml::Scalar(Scalar::String(value.clone())));
     }
 
-    let mut current_raw_tags = frontmatter;
+    let mut current_raw_tags = split.frontmatter;
     for tag in &args.add_tags {
         apply_tags(mapping, TagAction::Add, tag, &mut current_raw_tags)?;
     }
@@ -728,13 +500,24 @@ fn apply_fields(
             mapping.set(key.clone(), sequence_of(next));
         }
     }
-    Ok(())
-}
 
-fn write(path: &Path, content: &str) -> Result<(), String> {
-    BesideEachFile
-        .write(path, content.as_bytes())
-        .map_err(|error| error.to_string())
+    let pushed_fields = args.push.then(|| PushedFields {
+        external_id: scalar_string(mapping, "external_id"),
+        id: scalar_string(mapping, "id"),
+        title: scalar_string(mapping, "title"),
+    });
+
+    let rendered = document::render(Some(&content), &yaml)
+        .map_err(|error| error.to_string())?;
+
+    if let Some(fields) = pushed_fields {
+        return push_update(
+            start, config, registry, fields, &rendered, &args.path,
+        );
+    }
+
+    write(&args.path, &rendered)?;
+    Ok(Vec::new())
 }
 
 #[must_use]
@@ -776,6 +559,8 @@ pub fn run(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
+    use corpus::lock::LockName;
+    use corpus_adapters::LockdirLock;
     use std::cell::RefCell;
     use std::collections::HashMap;
 
@@ -851,7 +636,6 @@ mod tests {
             remove_tags: Vec::new(),
             appends: Vec::new(),
             removes: Vec::new(),
-            checklists: None,
             push,
             accept_rewrite: false,
         }
@@ -996,7 +780,16 @@ mod tests {
                 },
             ),
         ))));
-        let args = pushing_nothing_else(item);
+        let args = UpdateArgs {
+            path: item,
+            sets: Vec::new(),
+            add_tags: Vec::new(),
+            remove_tags: Vec::new(),
+            appends: Vec::new(),
+            removes: Vec::new(),
+            push: true,
+            accept_rewrite: false,
+        };
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1449,7 +1242,16 @@ mod tests {
                 },
             )]),
         ))));
-        let args = pushing_nothing_else(item.clone());
+        let args = UpdateArgs {
+            path: item.clone(),
+            sets: Vec::new(),
+            add_tags: Vec::new(),
+            remove_tags: Vec::new(),
+            appends: Vec::new(),
+            removes: Vec::new(),
+            push: true,
+            accept_rewrite: false,
+        };
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1519,7 +1321,16 @@ mod tests {
                 },
             )]),
         ))));
-        let args = pushing_nothing_else(item);
+        let args = UpdateArgs {
+            path: item,
+            sets: Vec::new(),
+            add_tags: Vec::new(),
+            remove_tags: Vec::new(),
+            appends: Vec::new(),
+            removes: Vec::new(),
+            push: true,
+            accept_rewrite: false,
+        };
 
         let outcome = run(root.path(), &config, &args, &registry);
 
@@ -1565,7 +1376,16 @@ mod tests {
                 },
             ),
         ))));
-        let args = pushing_nothing_else(item);
+        let args = UpdateArgs {
+            path: item,
+            sets: Vec::new(),
+            add_tags: Vec::new(),
+            remove_tags: Vec::new(),
+            appends: Vec::new(),
+            removes: Vec::new(),
+            push: true,
+            accept_rewrite: false,
+        };
 
         let outcome = run(root.path(), &config, &args, &registry);
 

@@ -206,16 +206,6 @@ pub fn corpus::checklists::ChecklistItem::eq(&self, other: &corpus::checklists::
 impl core::fmt::Debug for corpus::checklists::ChecklistItem
 pub fn corpus::checklists::ChecklistItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::ChecklistItem
-pub struct corpus::checklists::EmptyReferencePart
-impl core::clone::Clone for corpus::checklists::EmptyReferencePart
-pub fn corpus::checklists::EmptyReferencePart::clone(&self) -> corpus::checklists::EmptyReferencePart
-impl core::cmp::Eq for corpus::checklists::EmptyReferencePart
-impl core::cmp::PartialEq for corpus::checklists::EmptyReferencePart
-pub fn corpus::checklists::EmptyReferencePart::eq(&self, other: &corpus::checklists::EmptyReferencePart) -> bool
-impl core::fmt::Debug for corpus::checklists::EmptyReferencePart
-pub fn corpus::checklists::EmptyReferencePart::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for corpus::checklists::EmptyReferencePart
-impl core::marker::StructuralPartialEq for corpus::checklists::EmptyReferencePart
 pub struct corpus::checklists::HeadedSection
 pub corpus::checklists::HeadedSection::headings: alloc::vec::Vec<alloc::string::String>
 pub corpus::checklists::HeadedSection::items: alloc::vec::Vec<corpus::checklists::ChecklistItem>
@@ -232,6 +222,35 @@ pub fn corpus::checklists::HeadedSection::eq(&self, other: &corpus::checklists::
 impl core::fmt::Debug for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::HeadedSection
+pub struct corpus::checklists::ItemReference
+pub corpus::checklists::ItemReference::number: usize
+pub corpus::checklists::ItemReference::section: corpus::checklists::SectionReference
+impl core::clone::Clone for corpus::checklists::ItemReference
+pub fn corpus::checklists::ItemReference::clone(&self) -> corpus::checklists::ItemReference
+impl core::cmp::Eq for corpus::checklists::ItemReference
+impl core::cmp::PartialEq for corpus::checklists::ItemReference
+pub fn corpus::checklists::ItemReference::eq(&self, other: &corpus::checklists::ItemReference) -> bool
+impl core::fmt::Debug for corpus::checklists::ItemReference
+pub fn corpus::checklists::ItemReference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for corpus::checklists::ItemReference
+pub fn corpus::checklists::ItemReference::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::checklists::ItemReference
+impl core::str::traits::FromStr for corpus::checklists::ItemReference
+pub type corpus::checklists::ItemReference::Err = corpus::checklists::MalformedReference
+pub fn corpus::checklists::ItemReference::from_str(text: &str) -> core::result::Result<Self, Self::Err>
+pub struct corpus::checklists::MalformedReference
+impl core::clone::Clone for corpus::checklists::MalformedReference
+pub fn corpus::checklists::MalformedReference::clone(&self) -> corpus::checklists::MalformedReference
+impl core::cmp::Eq for corpus::checklists::MalformedReference
+impl core::cmp::PartialEq for corpus::checklists::MalformedReference
+pub fn corpus::checklists::MalformedReference::eq(&self, other: &corpus::checklists::MalformedReference) -> bool
+impl core::error::Error for corpus::checklists::MalformedReference
+impl core::fmt::Debug for corpus::checklists::MalformedReference
+pub fn corpus::checklists::MalformedReference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for corpus::checklists::MalformedReference
+pub fn corpus::checklists::MalformedReference::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::checklists::MalformedReference
+impl core::marker::StructuralPartialEq for corpus::checklists::MalformedReference
 pub struct corpus::checklists::SectionCandidate
 pub corpus::checklists::SectionCandidate::line: usize
 pub corpus::checklists::SectionCandidate::reference: corpus::checklists::SectionReference
@@ -257,7 +276,7 @@ impl core::fmt::Display for corpus::checklists::SectionReference
 pub fn corpus::checklists::SectionReference::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::SectionReference
 impl core::str::traits::FromStr for corpus::checklists::SectionReference
-pub type corpus::checklists::SectionReference::Err = corpus::checklists::EmptyReferencePart
+pub type corpus::checklists::SectionReference::Err = corpus::checklists::MalformedReference
 pub fn corpus::checklists::SectionReference::from_str(text: &str) -> core::result::Result<Self, Self::Err>
 pub struct corpus::checklists::Sections(_)
 impl corpus::checklists::Sections

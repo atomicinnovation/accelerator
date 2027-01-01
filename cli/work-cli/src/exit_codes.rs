@@ -168,35 +168,22 @@
 //!   configured, as for `work promote`. Finishing a run, applying a
 //!   preview and discarding never select one.
 //!
-//! `work checklists --section` exits `1`, changing nothing, with
-//! `E_SECTION_NOT_FOUND` for a reference that no section has, listing those the
-//! item has, or `E_SECTION_AMBIGUOUS` for one that fits several, listing the
-//! full reference and the line of each. An item without a check box is no
-//! refusal: the listing is `[]`.
+//! `work checklists` prints `Error: <code>: <what>. <remedy>` for the refusals
+//! below, changing nothing but where the last three say otherwise. The first
+//! item at fault is reported, in the order of the arguments. A file that
+//! cannot be read, locked or, for a tick, written, and broken frontmatter exit
+//! `1` with a plain message and no code:
 //!
-//! `work update --checklists` prints `Error: <code>: <what>. <remedy>` for the
-//! refusals below, changing nothing but where the last three say otherwise.
-//! The first item at fault is reported, in the order that the request names
-//! them.
-//! A file that cannot be read, locked or, for a tick, written, broken
-//! frontmatter and a bad field change exit `1` with a plain message and no
-//! code, as they do without `--checklists`:
-//!
-//! - `2` — `E_CHECKLIST_REQUEST`: the request file is missing, is not JSON,
-//!   names no item, or has an unknown key, a repeated one or a malformed
-//!   entry, as one whose `section` is `null`.
+//! - `2` — from the argument parser, before any file is read: an item without
+//!   a section or a number, or a section with an empty part.
+//! - `1` — `E_SECTION_NOT_FOUND` (no section has the reference; those there are
+//!   listed) and `E_SECTION_AMBIGUOUS` (it fits several, each listed with its
+//!   full reference and its line), for `list --section` too.
 //! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the work item to move to is not a file, or
 //!   has no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either
 //!   work item is named by a symbolic link to it, which a write would
-//!   replace), `E_SECTION_NOT_FOUND` and `E_SECTION_AMBIGUOUS` (as above, in
-//!   either work item), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has no such
-//!   number or text) and `E_CHECKLIST_ITEM_AMBIGUOUS` (several texts of the
-//!   section hold the part, listed beneath with their numbers).
-//! - `4` — `E_CHECKLIST_ITEM_CHANGED`: an item named by its listed entry has
-//!   another box now, its text is gone from the section, or several items have
-//!   its text and none its number, so a person looks again.
-//! - `1` — `E_CHECKLIST_ITEM_CONFLICT` (one item named for more than one of
-//!   tick, untick and move) and `E_CHECKLIST_ITEM_NO_BOX`.
+//!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has no such number)
+//!   and `E_CHECKLIST_ITEM_NO_BOX`.
 //! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
 //!   text of an item to move, as an interrupted move leaves it, or two of
 //!   those to move have the same one.

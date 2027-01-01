@@ -1,5 +1,5 @@
-//! What `work update --checklists` reports when it refuses a request, or when
-//! a move of checklist items fails.
+//! What `work checklists` reports when it refuses to change checklist items, or
+//! when a move of them fails.
 
 use std::cmp::Reverse;
 use std::path::Path;
@@ -21,7 +21,6 @@ use work_adapters::item_changes::MoveFailure;
 use work_adapters::item_changes::MoveObstacle;
 use work_adapters::item_changes::Unrestored;
 
-use crate::checklists::failed;
 use crate::checklists::indented;
 use crate::checklists::section_ambiguous;
 use crate::checklists::section_not_found;
@@ -48,7 +47,7 @@ pub fn checklist_refusal(
             work_item: WorkItemRole::Source,
             reference,
             known,
-        } => section_not_found(&reference.to_string(), source, known),
+        } => section_not_found(reference, source, known),
         ChecklistRefusal::SectionNotFound {
             work_item: WorkItemRole::FollowUp,
             reference,
@@ -60,11 +59,7 @@ pub fn checklist_refusal(
             work_item,
             reference,
             candidates,
-        } => section_ambiguous(
-            &reference.to_string(),
-            in_role(work_item),
-            candidates,
-        ),
+        } => section_ambiguous(reference, in_role(work_item), candidates),
         ChecklistRefusal::NotFound {
             reference,
             items: 0,
@@ -78,7 +73,7 @@ pub fn checklist_refusal(
         ChecklistRefusal::Ambiguous {
             matching,
             candidates,
-        } => failed(&format!(
+        } => Refusal::from(format!(
             "E_CHECKLIST_ITEM_AMBIGUOUS: {} items of one section of {path} \
              contain \"{matching}\". Name the one meant by its number:{}",
             candidates.len(),
@@ -91,28 +86,30 @@ pub fn checklist_refusal(
             previewed,
             candidates,
         } => not_at_its_number(previewed, candidates, source),
-        ChecklistRefusal::TickedAndUnticked { item } => failed(&format!(
+        ChecklistRefusal::TickedAndUnticked { item } => Refusal::from(format!(
             "E_CHECKLIST_ITEM_CONFLICT: the request both ticks and unticks \
              item \"{}\" of {path}. Drop one of the two.",
             described(item)
         )),
-        ChecklistRefusal::MovedAndMarked { item } => failed(&format!(
+        ChecklistRefusal::MovedAndMarked { item } => Refusal::from(format!(
             "E_CHECKLIST_ITEM_CONFLICT: the request moves item \"{}\" of \
              {path} and also ticks or unticks it. Tick or untick it first, \
              list the checklists again, then move it.",
             described(item)
         )),
-        ChecklistRefusal::NoBox { item, nested_boxes } => failed(&format!(
-            "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box {}",
-            described(item),
-            if *nested_boxes == 0 {
-                "to tick or untick. Leave it out of the request, or put \
+        ChecklistRefusal::NoBox { item, nested_boxes } => {
+            Refusal::from(format!(
+                "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box {}",
+                described(item),
+                if *nested_boxes == 0 {
+                    "to tick or untick. Leave it out of the request, or put \
                  `[ ]` after its list marker."
-            } else {
-                "of its own, only boxes in a nested list. Change those in \
+                } else {
+                    "of its own, only boxes in a nested list. Change those in \
                  the file by hand, and leave the item out of the request."
-            }
-        )),
+                }
+            ))
+        }
         ChecklistRefusal::MovedWithSameText { first, second } => {
             for_a_person(&format!(
                 "E_CHECKLIST_ITEM_DUPLICATE: {} and {} of {path} have the \
@@ -140,7 +137,7 @@ pub fn checklist_refusal(
 fn for_a_person(cause: &str) -> Refusal {
     Refusal {
         code: exit_codes::UNRESOLVED,
-        ..failed(cause)
+        ..Refusal::from(cause.to_owned())
     }
 }
 
@@ -179,7 +176,7 @@ fn not_at_its_number(
 
 fn list_again(work_item: &Path) -> String {
     format!(
-        "List the checklists with `accelerator work checklists {}`",
+        "List the checklists with `accelerator work checklists list {}`",
         work_item.display()
     )
 }
@@ -189,7 +186,7 @@ fn target_not_found(
     follow_up: &Path,
     known: &[SectionReference],
 ) -> Refusal {
-    let refusal = section_not_found(&reference.to_string(), follow_up, known);
+    let refusal = section_not_found(reference, follow_up, known);
     if known.is_empty() {
         return refusal;
     }
@@ -205,7 +202,7 @@ fn target_not_found(
 }
 
 fn no_items(section: &SectionReference, work_item: &Path) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "E_CHECKLIST_ITEM_NOT_FOUND: section '{section}' of {} has no items \
          of its own. Items under a heading below it belong to that heading. \
          {}.",
@@ -236,9 +233,9 @@ fn item_not_found(
             }
         ),
     };
-    failed(&format!(
+    Refusal::from(format!(
         "E_CHECKLIST_ITEM_NOT_FOUND: {cause} List its items with \
-         `accelerator work checklists {path} --section {section}`."
+         `accelerator work checklists list {path} --section {section}`."
     ))
 }
 
@@ -258,7 +255,7 @@ fn misplaced<'a>(
 
 fn misplaced_heading(edited: &Path, text: &str) -> Refusal {
     let edited = edited.display();
-    failed(&format!(
+    Refusal::from(format!(
         "E_CHECKLIST_ITEM_MISPLACED: after the change, the heading \"{text}\" \
          would appear, go or read differently in {edited}. There, put a blank \
          line before a line such as `---`, and remove the spaces before an \
@@ -287,7 +284,7 @@ fn misplaced_items(edited: &Path) -> Refusal {
 
 fn misread(edited: &Path, part: &str, indentation: &str) -> Refusal {
     let edited = edited.display();
-    failed(&format!(
+    Refusal::from(format!(
         "E_CHECKLIST_ITEM_MISPLACED: after the change, {part} would not read \
          back as expected in {edited}. Check {indentation}, and look \
          further up in {edited} for a code fence that is not closed or a \
@@ -399,7 +396,7 @@ fn described(item: &NumberedItem) -> String {
 }
 
 pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "E_ITEM_IS_LINK: {} is a symbolic link, so a change of its \
          checklists would replace the link and not reach the file. Name {} \
          instead.",
@@ -409,7 +406,7 @@ pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
 }
 
 pub fn follow_up_not_a_file(source: &Path, follow_up: &Path) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "E_FOLLOW_UP_NOT_FOUND: cannot move checklist items of {}: {} is not an \
          existing file. Correct the path (a relative one starts at the \
          working directory), or create the item first.",
@@ -419,7 +416,7 @@ pub fn follow_up_not_a_file(source: &Path, follow_up: &Path) -> Refusal {
 }
 
 pub fn follow_up_not_an_item(source: &Path, follow_up: &Path) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "E_FOLLOW_UP_NOT_FOUND: cannot move checklist items of {}: {} has no \
          frontmatter, so it is not a work item. Name another file.",
         source.display(),
@@ -428,7 +425,7 @@ pub fn follow_up_not_an_item(source: &Path, follow_up: &Path) -> Refusal {
 }
 
 pub fn follow_up_is_source(source: &Path, follow_up: &Path) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "E_FOLLOW_UP_IS_SOURCE: cannot move checklist items of {}: {} is the same \
          file. Name another item.",
         source.display(),
@@ -441,7 +438,7 @@ pub fn follow_up_unreadable(
     follow_up: &Path,
     problem: &str,
 ) -> Refusal {
-    failed(&format!(
+    Refusal::from(format!(
         "cannot move checklist items of {} to {}: {problem}",
         source.display(),
         follow_up.display()
@@ -466,7 +463,7 @@ pub fn move_failure(
         )),
         MoveFailure::RolledBack {
             cause: MoveObstacle::FailedWrite(error),
-        } => failed(&format!(
+        } => Refusal::from(format!(
             "E_MOVE_UNDONE: no checklist item was moved, and {} and {} are as \
              they were: {}. Correct that cause and run the move again.",
             source.display(),
@@ -604,18 +601,6 @@ fn failed_write(cause: &StoreError) -> String {
             format!("the directory of '{path}' could not be synced: {detail}")
         }
         other => other.to_string(),
-    }
-}
-
-/// A `--checklists` request that cannot be read, refused before the item is.
-pub fn request_refusal(problem: &str, item: &Path) -> Refusal {
-    Refusal {
-        message: format!(
-            "Error: E_CHECKLIST_REQUEST: cannot change the checklists of {}: \
-             {problem}. See `accelerator work update --help`.",
-            item.display()
-        ),
-        code: exit_codes::USAGE,
     }
 }
 
@@ -764,14 +749,14 @@ mod tests {
             2,
             1,
             "section 'parity' of 0001.md has no item 3. List its items with \
-             `accelerator work checklists 0001.md --section parity`.",
+             `accelerator work checklists list 0001.md --section parity`.",
         );
         not_found(
             child(),
             2,
             0,
             "no item of section 'parity' of 0001.md contains \"Child\" (case \
-             counts). List its items with `accelerator work checklists \
+             counts). List its items with `accelerator work checklists list \
              0001.md --section parity`.",
         );
         not_found(
@@ -781,7 +766,7 @@ mod tests {
             "no item of section 'parity' of 0001.md contains \"Child\" (case \
              counts). Its nested lists hold boxes too, which are not searched: \
              change those in the file by hand. List its items with \
-             `accelerator work checklists 0001.md --section parity`.",
+             `accelerator work checklists list 0001.md --section parity`.",
         );
         for item in [ItemNaming::Number(1), child()] {
             not_found(
@@ -790,7 +775,7 @@ mod tests {
                 0,
                 "section 'parity' of 0001.md has no items of its own. Items \
                  under a heading below it belong to that heading. List the \
-                 checklists with `accelerator work checklists 0001.md`.",
+                 checklists with `accelerator work checklists list 0001.md`.",
             );
         }
     }
@@ -1222,7 +1207,7 @@ mod tests {
             "Error: E_SOURCE_CHANGED: another program changed or removed \
              0001.md while its checklist items were moved. 0001.md is as that \
              program left it, and drafts/later.md is as it was. List the \
-             checklists with `accelerator work checklists 0001.md` and run \
+             checklists with `accelerator work checklists list 0001.md` and run \
              the move again.",
         );
     }

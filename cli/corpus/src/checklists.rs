@@ -131,20 +131,71 @@ impl fmt::Display for SectionReference {
     }
 }
 
-/// A text with nothing before, after or between its slashes.
+/// A text of another shape than the reference that it is read as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EmptyReferencePart;
+pub struct MalformedReference {
+    expected: &'static str,
+}
+
+const SECTION_SHAPE: MalformedReference = MalformedReference {
+    expected: "names without an empty one, as in `release/checks`",
+};
+
+const ITEM_SHAPE: MalformedReference = MalformedReference {
+    expected: "`<section>:<index>`, as in `acceptance-criteria:3`",
+};
+
+impl fmt::Display for MalformedReference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "expected {}", self.expected)
+    }
+}
+
+impl std::error::Error for MalformedReference {}
 
 impl FromStr for SectionReference {
-    type Err = EmptyReferencePart;
+    type Err = MalformedReference;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let names: Vec<String> = text.split('/').map(str::to_owned).collect();
         if names.iter().any(String::is_empty) {
-            return Err(EmptyReferencePart);
+            return Err(SECTION_SHAPE);
         }
         Ok(Self(names))
     }
+}
+
+/// An item by its section and its number there, which counts from 1. Written
+/// with a `:` between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemReference {
+    pub section: SectionReference,
+    pub number: usize,
+}
+
+impl fmt::Display for ItemReference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}", self.section, self.number)
+    }
+}
+
+impl FromStr for ItemReference {
+    type Err = MalformedReference;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (section, number) = text.rsplit_once(':').ok_or(ITEM_SHAPE)?;
+        Ok(Self {
+            section: section.parse().map_err(|_| ITEM_SHAPE)?,
+            number: whole_number(number).ok_or(ITEM_SHAPE)?,
+        })
+    }
+}
+
+/// From 1 up, in the one way it is written without a sign or leading zeros.
+fn whole_number(text: &str) -> Option<usize> {
+    text.parse()
+        .ok()
+        .filter(|number: &usize| *number > 0 && number.to_string() == text)
 }
 
 /// `reference` is the full one, up to the outermost heading.
@@ -637,7 +688,61 @@ mod tests {
         for text in ["", "/", "/parity", "release/", "release//parity"] {
             assert_eq!(
                 text.parse::<SectionReference>(),
-                Err(EmptyReferencePart),
+                Err(SECTION_SHAPE),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_item_reference_is_read_as_it_is_written() {
+        for (text, section, number) in [
+            ("parity:3", "parity", 3),
+            ("release/before-merge:1", "release/before-merge", 1),
+            ("checks/2:10", "checks/2", 10),
+            ("Acceptance Criteria:3", "Acceptance Criteria", 3),
+            ("a:b:1", "a:b", 1),
+        ] {
+            let read = text.parse::<ItemReference>();
+
+            assert_eq!(
+                read.as_ref().map(ToString::to_string),
+                Ok(text.to_owned())
+            );
+            assert_eq!(
+                read,
+                Ok(ItemReference {
+                    section: candidate(section, 0).reference,
+                    number
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn an_item_reference_of_another_shape_is_malformed() {
+        for text in [
+            "",
+            ":",
+            "parity",
+            "parity:",
+            ":1",
+            "parity:0",
+            "parity:01",
+            "parity:1.",
+            "parity:.1",
+            "parity:+1",
+            "parity:-1",
+            "parity: 1",
+            "parity:a",
+            "parity:99999999999999999999",
+            "parity:1/",
+            "/parity:1",
+            "release//parity:1",
+        ] {
+            assert_eq!(
+                text.parse::<ItemReference>(),
+                Err(ITEM_SHAPE),
                 "{text:?}"
             );
         }

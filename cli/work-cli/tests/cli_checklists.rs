@@ -1,4 +1,4 @@
-//! CLI-boundary tests for `work checklists`.
+//! CLI-boundary tests for `work checklists list`.
 
 use std::fs;
 use std::path::Path;
@@ -68,7 +68,7 @@ const TWO_FILTERS: &str = "\
 
 fn run(dir: &Path, args: &[&str]) -> Result<Output, TestError> {
     Ok(Command::new(env!("CARGO_BIN_EXE_accelerator-work"))
-        .arg("checklists")
+        .args(["checklists", "list"])
         .args(args)
         .current_dir(dir)
         .output()?)
@@ -194,7 +194,7 @@ fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError
 #[test]
 fn a_section_that_is_not_there_is_met_with_the_references_that_are(
 ) -> Result<(), TestError> {
-    for reference in ["filters", "", "release/", "null"] {
+    for reference in ["filters", "null"] {
         assert_eq!(
             refused(TWO_FILTERS, &["--section", reference])?,
             format!(
