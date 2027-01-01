@@ -1104,25 +1104,27 @@
     "results": [
       {
         "docType": "topic-research",
-        "id": "s",
+        "documentId": "s",
         "mtimeMs": 1700000000000,
         "relPath": "meta/research/topics/s/manifest.md",
         "setId": "s",
         "setRelativePath": "manifest.md",
         "slug": "s",
         "status": null,
-        "title": "Topic"
+        "title": "Topic",
+        "workItemId": null
       },
       {
         "docType": "topic-research",
-        "id": "rich",
+        "documentId": "rich",
         "mtimeMs": 1700000000000,
         "relPath": "meta/research/topics/rich/manifest.md",
         "setId": "rich",
         "setRelativePath": "manifest.md",
         "slug": "rich",
         "status": "researching",
-        "title": "Rich topic"
+        "title": "Rich topic",
+        "workItemId": null
       }
     ]
   },

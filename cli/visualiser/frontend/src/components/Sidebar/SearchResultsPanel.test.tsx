@@ -575,6 +575,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 0,
         setId: null,
         setRelativePath: null,
+        status: null,
         ...ids,
       },
     ]);
@@ -937,7 +938,8 @@ describe("SearchResultsPanel", () => {
       docType,
       title,
       slug: title.toLowerCase(),
-      id: title.toLowerCase(),
+      documentId: title.toLowerCase(),
+      workItemId: null,
       relPath: `meta/${title.toLowerCase()}.md`,
       mtimeMs: 1,
       setId: null,
