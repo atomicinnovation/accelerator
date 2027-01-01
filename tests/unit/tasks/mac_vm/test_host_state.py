@@ -107,6 +107,17 @@ def test_a_thunderbolt_bridge_is_not_a_vm_network():
     assert _state(INTERFACES + bridge).fingerprint != _state().fingerprint
 
 
+def test_mains_power_is_read_from_a_recorded_report():
+    report = (
+        "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; "
+        "finishing charge; 0:06 remaining present: true\n"
+    )
+
+    assert on_mains_power(report)
+    assert not on_mains_power(report.replace("AC", "Battery", 1))
+    assert not on_mains_power("")
+
+
 def test_mains_power_is_read_from_the_first_line():
     assert on_mains_power("Now drawing from 'AC Power'\n -InternalBattery-0\n")
     assert not on_mains_power("Now drawing from 'Battery Power'\n AC Power\n")

@@ -2,6 +2,7 @@ import json
 import select
 import socket
 import struct
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -70,9 +71,12 @@ class Channel:
     def __init__(self, connection: socket.socket) -> None:
         self.connection = connection
 
-    def _receive(self, count: int, seconds: float) -> bytes:
-        self.connection.settimeout(seconds)
+    def _receive(self, count: int, deadline: float) -> bytes:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise ChannelError("no answer in time")
         try:
+            self.connection.settimeout(left)
             return self.connection.recv(count)
         except TimeoutError:
             raise ChannelError("no answer in time") from None
@@ -81,10 +85,11 @@ class Channel:
 
     def read_line(self, seconds: float, longest: int = LONGEST_LINE) -> bytes:
         line = bytearray()
+        deadline = time.monotonic() + seconds
         while not line.endswith(b"\n"):
             if len(line) >= longest:
                 raise ChannelError("a line is too long")
-            byte = self._receive(1, seconds)
+            byte = self._receive(1, deadline)
             if not byte:
                 raise ChannelError("the other end left")
             line += byte
@@ -111,7 +116,7 @@ class Channel:
             if set(fields) != {"word", "reason"}:
                 raise ChannelError("the answer is not one of the fixed ones")
             return Answer(Word(fields["word"]), Reason(fields["reason"]))
-        except ValueError, TypeError:
+        except RecursionError, TypeError, ValueError:
             raise ChannelError(
                 "the answer is not one of the fixed ones"
             ) from None
@@ -128,8 +133,9 @@ class Channel:
         ):
             raise ChannelError("the configuration has a strange length")
         content = bytearray()
+        deadline = time.monotonic() + seconds
         while len(content) < int(length):
-            part = self._receive(int(length) - len(content), seconds)
+            part = self._receive(int(length) - len(content), deadline)
             if not part:
                 raise ChannelError("the configuration is not whole")
             content += part
