@@ -1675,8 +1675,6 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
 
     assert_eq!(via_discovery.0, via_pull.0, "identical id allocation");
     assert_eq!(via_discovery.1, via_pull.1, "identical authored file");
-    // The document-level watermark legitimately differs — a full sync advances
-    // it, a targeted run does not — so compare the per-item baseline entry.
     let (discovery_baseline, _) = work_adapters::sync::baseline::Baseline::read(
         via_discovery.2.as_deref(),
     );
@@ -1691,7 +1689,7 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
 }
 
 #[test]
-fn a_re_run_reconciles_the_pulled_id_and_advances_its_watermark(
+fn a_re_run_reconciles_the_pulled_id_and_leaves_its_entry(
 ) -> Result<(), TestError> {
     let fixture = Fixture::new()?;
     let external = ExternalId::new("ENG-7".to_owned());
@@ -1752,8 +1750,8 @@ fn a_re_run_reconciles_the_pulled_id_and_advances_its_watermark(
             .and_then(work_adapters::sync::baseline::Entry::stamps)
             .expect("the pulled item has a baseline entry")
             .local_synced_at,
-        2_000,
-        "the watermark advanced to the re-run epoch"
+        1_000,
+        "a re-run that did nothing for the item leaves its entry"
     );
     Ok(())
 }
@@ -2606,11 +2604,7 @@ fn an_unsafe_id_writes_no_marker() -> Result<(), TestError> {
     };
     assert_eq!(*operation, SyncOperation::MarkerWrite);
     assert_eq!(detail, "id cannot name a pending-push marker");
-    assert_eq!(
-        *integration_state.writes.borrow(),
-        vec![PathBuf::from(BASELINE_PATH)],
-        "only the run's own baseline finalise is written"
-    );
+    assert!(integration_state.writes.borrow().is_empty());
     assert!(work_items.writes.borrow().is_empty());
     assert!(tracker
         .calls()
@@ -3417,6 +3411,7 @@ struct OrderedRun<'a> {
     direction: SyncDirection,
     orders: &'a BTreeMap<String, PendingPushOrder>,
     mode: RunMode,
+    promote: bool,
 }
 
 impl<'a> OrderedRun<'a> {
@@ -3432,6 +3427,7 @@ impl<'a> OrderedRun<'a> {
             direction: SyncDirection::Bidirectional,
             orders,
             mode: RunMode::Apply,
+            promote: true,
         }
     }
 }
@@ -3480,7 +3476,7 @@ fn run_ordered(
         mode: ordered.mode,
         integrations_root: fixture.dir.path(),
         integration: "jira",
-        promote: true,
+        promote: ordered.promote,
         scope: scoped(),
     };
     run(&sync_ports, &mut store, &request)
@@ -3936,6 +3932,40 @@ fn a_failed_create_leaves_the_items_watermark_where_it_was(
     assert_eq!(row.planned.action(), Action::CreateFromLocal);
     assert!(matches!(row.outcome, ItemOutcome::Failed(_)));
     assert_eq!(stored_watermark(&fixture, "0001"), Some(0));
+    Ok(())
+}
+
+#[test]
+fn an_unsynced_item_that_a_run_did_nothing_for_keeps_its_entry(
+) -> Result<(), TestError> {
+    for (id, direction, promote) in [
+        ("draft-k7mq3x", SyncDirection::Bidirectional, false),
+        ("0001", SyncDirection::PullOnly, true),
+    ] {
+        let fixture = Fixture::new()?;
+        let item = fixture.unsynced_item(id, "Draft one")?;
+        seed_recorded_entry(&fixture, &item)?;
+        let before = fixture.spy.content(BASELINE_PATH);
+        let tracker = RecordingTracker::holding(Vec::new());
+        let author = RecordingAuthor::new(fixture.dir.path());
+
+        let report = run_ordered(
+            &fixture,
+            &tracker,
+            &author,
+            OrderedRun {
+                direction,
+                promote,
+                ..OrderedRun::over(
+                    std::slice::from_ref(&item),
+                    &BTreeMap::new(),
+                )
+            },
+        )?;
+
+        assert_eq!(only_row(&report, id).planned.action(), Action::Noop);
+        assert_eq!(fixture.spy.content(BASELINE_PATH), before, "{id}");
+    }
     Ok(())
 }
 

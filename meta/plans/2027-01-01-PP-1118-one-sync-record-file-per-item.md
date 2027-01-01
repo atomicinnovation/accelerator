@@ -259,8 +259,8 @@ if baseline.get(id).is_some_and(|held| held.records_the_same_sync_as(&entry)) {
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work)'`
-- [ ] `mise run cli:check`
+- [x] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work)'`
+- [x] `mise run cli:check`
 
 #### Manual Verification
 
@@ -702,3 +702,38 @@ first and then the old document.
   `meta/work/PP-1118-stop-sync-record-conflicts-between-branches-that-sync.md`
 - Research:
   `meta/research/codebase/2027-01-01-PP-1118-one-sync-record-file-per-item.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Write an entry only when more than its time changes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - move the time of every settled item at the end of a run, as before
+  - move the time alone, in a file that is not committed
+- **Why**: two branches that each sync cannot merge a time that both moved, and
+  the time only saves a hash of a file that nobody touched.
+- **Cost**: an unchanged item that was touched after its last recorded sync is
+  hashed on every run.
+- **Enforced at**:
+  - `cli/work-adapters/src/sync/baseline.rs` — `pub fn records_the_same_sync_as(&self, other: &Self) -> bool {`
+  - `cli/work-adapters/src/sync/baseline_store.rs` — `held.records_the_same_sync_as(&entry)`
+- **Pinned by**:
+  - `cli/work-adapters/tests/sync_run.rs::a_full_sync_of_unchanged_items_writes_nothing`
+  - `cli/work-adapters/tests/sync_run.rs::an_edit_after_a_sync_that_wrote_nothing_is_reported`
+
+### D2: An item without an entry has the time zero
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the time of the whole document as the fallback
+- **Why**: no run moves that time any more, and such an item is answered before
+  its time is looked at.
+- **Cost**: none.
+- **Enforced at**: `cli/work-adapters/src/sync/fetch.rs` — `stamps.map_or(0, |stamps| stamps.local_synced_at)`
+- **Pinned by**: `cli/work-adapters/tests/sync_fetch.rs::an_item_is_gated_on_the_time_of_its_own_entry`

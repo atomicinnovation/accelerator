@@ -182,8 +182,7 @@ pub enum ItemSelection<'a> {
         pull_ids: &'a [ExternalId],
     },
     /// A whole-corpus run after the identity pass, reconciling only the
-    /// items the pass gathered facts for. Discovery and the document
-    /// watermark behave as under `All`.
+    /// items the pass gathered facts for. Discovery behaves as under `All`.
     Settled {
         items: &'a [LocalItem],
     },
@@ -331,39 +330,18 @@ impl SettledView {
 }
 
 /// Writes the run's baseline bookkeeping: blanks each unreconciled conflict's
-/// local hash, advances the reconciled items' watermarks, and — only for a
-/// whole-corpus run — advances the document-level fallback watermark.
-///
-/// An item left for a human (conflict, skipped-dirty, remote-absent), one
-/// whose remote read was indeterminate, or one whose apply failed keeps the
-/// watermark of the last run that did reconcile it, so a local edit predating
-/// this run is not buried.
+/// local hash, and adds the verdicts on entries that held none.
 fn finalise_baseline(
     baseline: &mut BaselineStore<'_>,
-    reported: &[ReportedItem],
     blank_local_hash: &[String],
     judged: &[(String, PushFidelity)],
-    run_start_epoch: u64,
-    selection: &ItemSelection<'_>,
 ) -> Finalisation {
     let blank_refs: Vec<&str> =
         blank_local_hash.iter().map(String::as_str).collect();
-    let advance_ids: Vec<&str> = reported
-        .iter()
-        .filter(|item| definitively_reconciled(item))
-        .map(|item| item.planned.id())
-        .collect();
-    let advance_document = matches!(
-        selection,
-        ItemSelection::All | ItemSelection::Settled { .. }
-    );
     baseline
         .finalise_run(&RunSettlement {
             blank: &blank_refs,
             judged,
-            advance: &advance_ids,
-            run_start_epoch,
-            advance_document,
         })
         .map_or_else(
             |error| Finalisation::Failed(error.to_string()),
@@ -450,27 +428,6 @@ fn settling_rewrite_notices(
             row.rewrite = suspected_rewrite(entry, item, pushed, knowledge);
         }
     }
-}
-
-/// Whether a run settled `item`, so its watermark may move. A change the run
-/// leaves pending, such as a local edit under `--pull-only`, keeps the old
-/// watermark, or the next run's mtime pre-filter would hide it.
-const fn definitively_reconciled(item: &ReportedItem) -> bool {
-    let deferred = matches!(item.planned.action(), Action::Noop)
-        && matches!(
-            item.planned.state(),
-            SyncState::LocallyModified | SyncState::RemotelyModified
-        );
-    !deferred
-        && !matches!(item.outcome, ItemOutcome::Failed(_))
-        && !matches!(
-            item.planned.action(),
-            Action::Prompt | Action::SkipConflict | Action::SkipDirty
-        )
-        && !matches!(
-            item.planned.state(),
-            SyncState::RemoteAbsent | SyncState::Indeterminate
-        )
 }
 
 /// A local work item whose frontmatter parses, so its title and body can be
@@ -2675,14 +2632,7 @@ fn execute<'a>(
             judging_unjudged_entries(&reported, &recorded, &knowledge)
         })
         .unwrap_or_default();
-    let finalisation = finalise_baseline(
-        baseline,
-        &reported,
-        &blank_local_hash,
-        &judged,
-        run_start_epoch,
-        &request.selection,
-    );
+    let finalisation = finalise_baseline(baseline, &blank_local_hash, &judged);
     if finalisation == Finalisation::Finalised {
         unretired =
             retire_confirmed_adoptions(&adoption_records, ports, baseline);

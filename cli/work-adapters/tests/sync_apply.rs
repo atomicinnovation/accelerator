@@ -895,25 +895,6 @@ fn a_crash_between_side_effect_and_baseline_set_is_recoverable_on_re_run(
 }
 
 #[test]
-fn finalise_advances_the_global_timestamp() -> Result<(), TestError> {
-    let fake = Fake::default();
-    let mut store =
-        BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
-    {
-        store.finalise_run(
-            &work_adapters::sync::baseline_store::RunSettlement {
-                run_start_epoch: 1_700_000_000,
-                advance_document: true,
-                ..work_adapters::sync::baseline_store::RunSettlement::default()
-            },
-        )?;
-    }
-    let (baseline, _) = store.load()?;
-    assert_eq!(baseline.timestamp(), 1_700_000_000);
-    Ok(())
-}
-
-#[test]
 fn a_local_edit_between_classification_and_apply_is_not_absorbed_into_the_baseline(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;

@@ -31,6 +31,7 @@ use work::sync::Resolution;
 use work::sync::SyncDirection;
 use work::sync::SyncState;
 use work_adapters::sync::baseline::Baseline;
+use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::digest;
 use work_adapters::sync::fetch::LocalItem;
@@ -492,6 +493,18 @@ fn run_with<'a>(
     selection: ItemSelection<'a>,
     epoch: u64,
 ) -> Result<RunReport, RunError> {
+    run_in_mode(spy, tracker, dir, corpus, selection, epoch, RunMode::Apply)
+}
+
+fn run_in_mode<'a>(
+    spy: &Spy,
+    tracker: &RecordingTracker,
+    dir: &Path,
+    corpus: &'a [LocalItem],
+    selection: ItemSelection<'a>,
+    epoch: u64,
+    mode: RunMode,
+) -> Result<RunReport, RunError> {
     let clock = FixedClock(epoch);
     let status = AlwaysClean;
     let author = UnusedAuthor;
@@ -516,7 +529,7 @@ fn run_with<'a>(
         pending_push_orders: &BTreeMap::new(),
         max_pulls: tracker::Ceiling::Bounded(25),
         max_pushes: tracker::Ceiling::Bounded(25),
-        mode: RunMode::Apply,
+        mode,
         integrations_root: dir,
         integration: "jira",
         promote: true,
@@ -941,23 +954,189 @@ fn the_fixtures_classify_as_intended() -> Result<(), TestError> {
     Ok(())
 }
 
+fn synced_at(spy: &Spy, id: &str) -> Option<u64> {
+    Baseline::read(spy.content(BASELINE_PATH).as_deref())
+        .0
+        .get(id)
+        .and_then(Entry::stamps)
+        .map(|stamps| stamps.local_synced_at)
+}
+
+fn judged_as_preserved(entry: &str) -> String {
+    let body = entry.strip_suffix('}').expect("an entry is an object");
+    format!("{body},\"rewritten_on_push\":false}}")
+}
+
+/// An item whose two sides are as `entry` recorded them.
+fn unchanged(
+    dir: &Path,
+    index: usize,
+) -> Result<(LocalItem, (ExternalId, RemoteIssue), String), TestError> {
+    let (item, issue, _) = pushable(dir, index)?;
+    let content = std::fs::read_to_string(&item.path)?;
+    let entry = support::split_entry(
+        &item.id,
+        &PlainDialect,
+        &content,
+        projected_body(),
+        STAMP,
+    );
+    Ok((item, issue, entry))
+}
+
+fn unchanged_scenario(items: usize) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let mut held = Vec::new();
+    let mut issues = Vec::new();
+    let mut entries = Vec::new();
+    for index in 1..=items {
+        let (item, issue, entry) = unchanged(dir.path(), index)?;
+        held.push(item);
+        issues.push(issue);
+        entries.push(judged_as_preserved(&entry));
+    }
+    let spy = Spy::default();
+    spy.seed(BASELINE_PATH, &baseline_document(&entries));
+    Ok(Scenario {
+        items: held,
+        tracker: RecordingTracker::holding(issues),
+        spy,
+        dir,
+    })
+}
+
 #[test]
-fn a_full_sync_advances_every_present_entry_watermark_to_the_run_epoch(
-) -> Result<(), TestError> {
-    let scenario = scenario(2, 1)?;
+fn a_full_sync_stamps_only_the_entries_it_records() -> Result<(), TestError> {
+    let mut scenario = scenario(2, 1)?;
+    let (item, issue, entry) = unchanged(scenario.dir.path(), 50)?;
+    let recorded = scenario.spy.content(BASELINE_PATH).expect("a baseline");
+    scenario.spy.seed(
+        BASELINE_PATH,
+        &recorded.replacen("{\"0", &format!("{{{entry},\"0"), 1),
+    );
+    let mut issues = Vec::new();
+    for index in 0..2 {
+        issues.push(pullable(scenario.dir.path(), index + 1)?.1);
+    }
+    issues.push(pushable(scenario.dir.path(), 100)?.1);
+    issues.push(issue);
+    scenario.tracker = RecordingTracker::holding(issues);
+    scenario.items.push(item);
+
     execute(&scenario, 25, 25, RunMode::Apply)
         .map_err(|_| "apply must not refuse within the bounds")?;
 
-    let written = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the run writes the baseline");
-    let occurrences = written.matches("\"local_synced_at\":1700000000").count();
+    for id in ["0001", "0002", "0100"] {
+        assert_eq!(synced_at(&scenario.spy, id), Some(1_700_000_000), "{id}");
+    }
+    assert_eq!(synced_at(&scenario.spy, "0050"), Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_full_sync_of_unchanged_items_writes_nothing() -> Result<(), TestError> {
+    let scenario = unchanged_scenario(2)?;
+    let before = scenario.spy.content(BASELINE_PATH);
+
+    let report = execute(&scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "a run with nothing to do cannot be refused")?;
+
+    assert_eq!(report.finalisation, Finalisation::Finalised);
+    assert!(report
+        .reported
+        .iter()
+        .all(|item| item.planned.state() == SyncState::Synced));
+    assert_eq!(scenario.spy.content(BASELINE_PATH), before);
+    assert_eq!(scenario.spy.write_count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_targeted_sync_of_an_unchanged_item_writes_nothing() -> Result<(), TestError>
+{
+    let scenario = unchanged_scenario(2)?;
+    let before = scenario.spy.content(BASELINE_PATH);
+
+    let report = execute_targeted(
+        &scenario,
+        &scenario.items[..1],
+        SyncDirection::Bidirectional,
+        25,
+        25,
+        RunMode::Apply,
+    )
+    .map_err(|_| "a run with nothing to do cannot be refused")?;
+
+    assert_eq!(report.finalisation, Finalisation::Finalised);
+    assert_eq!(scenario.spy.content(BASELINE_PATH), before);
+    assert_eq!(scenario.spy.write_count(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_edit_after_a_sync_that_wrote_nothing_is_reported() -> Result<(), TestError>
+{
+    let scenario = unchanged_scenario(1)?;
+    let path = &scenario.items[0].path;
+    let run_at = |epoch, mode| {
+        run_in_mode(
+            &scenario.spy,
+            &scenario.tracker,
+            scenario.dir.path(),
+            &scenario.items,
+            ItemSelection::All,
+            epoch,
+            mode,
+        )
+        .map_err(|_| "the run must proceed")
+    };
+    let ahead_of_the_file = mtime_secs(path)? + 100;
+    run_at(ahead_of_the_file, RunMode::Apply)?;
+
+    std::fs::write(
+        path,
+        "---\nstatus: ready\nexternal_id: \"ENG-1\"\n---\n\nEdited body\n",
+    )?;
+    let report = run_at(ahead_of_the_file, RunMode::Preview)?;
+
     assert_eq!(
-        occurrences, 3,
-        "a full sync advances every present entry's watermark together, \
-         exactly as the old global timestamp did"
+        report.reported[0].planned.state(),
+        SyncState::LocallyModified
     );
+    Ok(())
+}
+
+/// One unchanged item, last synced at `epoch`, whose last push was never
+/// judged, so a run has only the verdict to record.
+fn unjudged_scenario(epoch: u64) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let (item, issue, entry) = unchanged(dir.path(), 1)?;
+    let spy = Spy::default();
+    spy.seed(
+        BASELINE_PATH,
+        &baseline_document(&[entry.replace(
+            "\"local_synced_at\":0",
+            &format!("\"local_synced_at\":{epoch}"),
+        )]),
+    );
+    Ok(Scenario {
+        items: vec![item],
+        tracker: RecordingTracker::holding(vec![issue]),
+        spy,
+        dir,
+    })
+}
+
+#[test]
+fn a_verdict_keeps_the_time_of_the_last_sync() -> Result<(), TestError> {
+    let scenario = unjudged_scenario(7)?;
+
+    execute(&scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "a verdict is not a write to the tracker")?;
+
+    let written = scenario.spy.content(BASELINE_PATH).expect("a baseline");
+    assert!(written.contains("\"rewritten_on_push\""), "{written}");
+    assert_eq!(synced_at(&scenario.spy, "0001"), Some(7));
     Ok(())
 }
 
@@ -979,7 +1158,7 @@ fn preview_reports_the_plan_without_writing_anything() -> Result<(), TestError>
     assert_eq!(
         report.finalisation,
         Finalisation::NotAttempted,
-        "preview must not advance the baseline timestamp"
+        "preview must not write the record"
     );
     assert_eq!(
         scenario.spy.content(BASELINE_PATH),
@@ -1207,14 +1386,7 @@ fn an_applied_pull_writes_the_item_and_advances_the_baseline(
         "the pulled file must carry the remote's projected body, got: {written}"
     );
 
-    let baseline = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("baseline must still exist");
-    assert!(
-        baseline.contains("\"timestamp\":1700000000"),
-        "finalise must advance the baseline timestamp, got: {baseline}"
-    );
+    assert_eq!(synced_at(&scenario.spy, "0001"), Some(1_700_000_000));
     Ok(())
 }
 
@@ -1258,7 +1430,7 @@ fn an_unresolved_conflict_blanks_its_local_hash_and_still_finalises(
     // Both sides changed: a stale local hash and a stale remote hash against
     // a stamp that has moved, so the 2x2 verdict is `conflict`, which
     // bidirectional decides `Prompt`.
-    let entry = "\"0009\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"stale\",\"local_hash\":\"stale\"}";
+    let entry = "\"0009\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"stale\",\"local_hash\":\"stale\",\"local_synced_at\":7}";
     let spy = Spy::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
 
@@ -1303,9 +1475,10 @@ fn an_unresolved_conflict_blanks_its_local_hash_and_still_finalises(
         baseline.contains("\"local_hash\":\"\""),
         "an unreconciled conflict must have its local_hash blanked, got: {baseline}"
     );
-    assert!(
-        baseline.contains("\"timestamp\":1700000000"),
-        "the timestamp must still advance alongside the blank"
+    assert_eq!(
+        synced_at(&scenario.spy, "0009"),
+        Some(7),
+        "a blank keeps the time of the last sync"
     );
     Ok(())
 }
@@ -2686,11 +2859,11 @@ fn an_unclassifiable_item_is_reported_as_a_failed_row() -> Result<(), TestError>
 
 #[test]
 fn a_failed_finalise_is_reported_as_failed() -> Result<(), TestError> {
-    let scenario = scenario(0, 0)?;
+    let scenario = unjudged_scenario(0)?;
     scenario.spy.refuse_writes_to(BASELINE_PATH);
 
     let report = execute(&scenario, 25, 25, RunMode::Apply)
-        .map_err(|_| "an empty run proceeds")?;
+        .map_err(|_| "a run with only a verdict to record proceeds")?;
 
     let Finalisation::Failed(reason) = &report.finalisation else {
         panic!("the finalise write failed: {:?}", report.finalisation);

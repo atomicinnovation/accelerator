@@ -43,9 +43,6 @@ pub fn unparseable_copy(baseline: &Path) -> PathBuf {
 pub struct RunSettlement<'a> {
     pub blank: &'a [&'a str],
     pub judged: &'a [(String, PushFidelity)],
-    pub advance: &'a [&'a str],
-    pub run_start_epoch: u64,
-    pub advance_document: bool,
 }
 
 /// Whether accepting `id`'s rewrite found one to accept.
@@ -116,7 +113,8 @@ impl<'a> BaselineStore<'a> {
 
     /// Writes `id`'s entry, its rewrite mark as `change` leaves the one
     /// recorded before, and keeping every key the earlier entry held that
-    /// this build does not know. Returns the baseline as written.
+    /// this build does not know. An entry that would differ only in the time
+    /// of its sync is left as it is. Returns the baseline as it then stands.
     ///
     /// # Errors
     ///
@@ -137,6 +135,12 @@ impl<'a> BaselineStore<'a> {
             }
             (entry, _) => entry,
         };
+        if baseline
+            .get(id)
+            .is_some_and(|held| held.records_the_same_sync_as(&entry))
+        {
+            return Ok(baseline);
+        }
         baseline.set(id, entry);
         self.write_document(&baseline)?;
         Ok(baseline)
@@ -239,20 +243,9 @@ impl<'a> BaselineStore<'a> {
         Ok(Some(baseline))
     }
 
-    /// Forgets the named items' local digests, advances the reconciled items'
-    /// watermarks, and — for a whole-corpus run — advances the document
-    /// timestamp, as one operation: the ordering is load-bearing, and a
-    /// multi-call API could be called in the wrong order or half-called. Every
-    /// mutation reaches one in-memory document before the single write, so a
-    /// failure loses none in isolation.
-    ///
-    /// `judged` holds the verdicts the run reached on entries that recorded
-    /// none. `advance` names the items whose watermark moves to `run_start_epoch` —
-    /// exactly those that reached a definitive reconciled outcome, so an
-    /// unreconciled or indeterminate item keeps the watermark of the last run
-    /// that did reconcile it. `advance_document` is the whole-corpus signal:
-    /// only a run over the full corpus advances the document-level fallback
-    /// watermark, so a targeted run leaves it where the last full sync set it.
+    /// Forgets the named items' local digests and keeps the verdicts the run
+    /// reached on entries that recorded none. An entry that stays as it was is
+    /// not written, and none takes a new time.
     ///
     /// # Errors
     ///
@@ -261,14 +254,9 @@ impl<'a> BaselineStore<'a> {
         &mut self,
         settlement: &RunSettlement<'_>,
     ) -> Result<(), StoreError> {
-        let RunSettlement {
-            blank,
-            judged,
-            advance,
-            run_start_epoch,
-            advance_document,
-        } = *settlement;
+        let RunSettlement { blank, judged } = *settlement;
         let mut baseline = self.load_for_writing()?;
+        let before = baseline.clone();
         for id in blank {
             if let Some(entry) = baseline.get(id).cloned() {
                 baseline.set(id, entry.without_local_digests());
@@ -277,11 +265,8 @@ impl<'a> BaselineStore<'a> {
         for (id, fidelity) in judged {
             baseline.judge(id, fidelity);
         }
-        for id in advance {
-            baseline.advance_watermark(id, run_start_epoch);
-        }
-        if advance_document {
-            baseline.set_timestamp(run_start_epoch);
+        if baseline == before {
+            return Ok(());
         }
         self.write_document(&baseline)
     }
@@ -407,8 +392,6 @@ mod tests {
 
         store.finalise_run(&RunSettlement {
             blank: &["0001"],
-            run_start_epoch: 1,
-            advance_document: true,
             ..RunSettlement::default()
         })?;
 
@@ -447,8 +430,6 @@ mod tests {
 
         store.finalise_run(&RunSettlement {
             blank: &["draft-k7mq3x"],
-            advance: &["draft-k7mq3x"],
-            run_start_epoch: 1,
             ..RunSettlement::default()
         })?;
 
@@ -557,9 +538,6 @@ mod tests {
             |store: &mut BaselineStore<'_>| {
                 store.finalise_run(&RunSettlement {
                     blank: &["0001"],
-                    advance: &["0001"],
-                    run_start_epoch: 9,
-                    advance_document: true,
                     ..RunSettlement::default()
                 })
             },
@@ -766,27 +744,24 @@ mod tests {
     ) -> Result<(), StoreError> {
         let conflicted = "<<<<<<< ours\n{}\n=======\n{}\n>>>>>>> theirs\n";
         for write in [
-            |store: &mut BaselineStore<'_>| {
+            |store: &BaselineStore<'_>| {
                 store
                     .record("0001", recorded_entry(), MarkChange::Keep)
                     .map(drop)
             },
-            |store: &mut BaselineStore<'_>| store.remove("0001"),
-            |store: &mut BaselineStore<'_>| {
-                store.finalise_run(&RunSettlement::default())
-            },
+            |store: &BaselineStore<'_>| store.remove("0001"),
         ] {
             let file = MemoryFile::default();
             file.files
                 .borrow_mut()
                 .insert(PathBuf::from("last-sync.json"), conflicted.to_owned());
-            let mut store = BaselineStore::new(
+            let store = BaselineStore::new(
                 PathBuf::from("last-sync.json"),
                 &file,
                 &file,
             );
 
-            write(&mut store)?;
+            write(&store)?;
 
             assert_eq!(
                 file.files
@@ -811,6 +786,38 @@ mod tests {
 
         assert!(store.accept_rewrite("0001").is_err());
         assert_eq!(*file.writes.borrow(), 0);
+    }
+
+    #[test]
+    fn recording_an_entry_that_differs_only_in_time_writes_nothing(
+    ) -> Result<(), StoreError> {
+        let file = MemoryFile::default();
+        let store =
+            BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
+        let synced_at = |epoch| {
+            Entry::recorded(
+                SyncStamps {
+                    remote_updated_at: RemoteTimestamp::NotRead,
+                    local_synced_at: epoch,
+                },
+                DualRecipeFingerprints {
+                    legacy: LegacyHashes::default(),
+                    split: SplitFingerprints {
+                        local: None,
+                        remote: None,
+                    },
+                },
+            )
+        };
+        store.record("0001", synced_at(1), MarkChange::Agreed)?;
+        let before = stored(&file);
+        *file.writes.borrow_mut() = 0;
+
+        store.record("0001", synced_at(2), MarkChange::Agreed)?;
+
+        assert_eq!(*file.writes.borrow(), 0);
+        assert_eq!(stored(&file), before);
+        Ok(())
     }
 
     #[test]

@@ -394,12 +394,22 @@ impl Entry {
         }
     }
 
-    const fn stamps_mut(&mut self) -> Option<&mut SyncStamps> {
-        match self {
-            Self::Legacy { stamps, .. }
-            | Self::Split(SplitEntry { stamps, .. }) => Some(stamps),
-            Self::Unsupported { .. } => None,
+    /// Whether the two differ at most in the time of the sync.
+    #[must_use]
+    pub fn records_the_same_sync_as(&self, other: &Self) -> bool {
+        other.stamps().map_or_else(
+            || self == other,
+            |stamps| self.clone().synced_at(stamps.local_synced_at) == *other,
+        )
+    }
+
+    const fn synced_at(mut self, epoch: u64) -> Self {
+        if let Self::Legacy { stamps, .. }
+        | Self::Split(SplitEntry { stamps, .. }) = &mut self
+        {
+            stamps.local_synced_at = epoch;
         }
+        self
     }
 }
 
@@ -422,6 +432,7 @@ pub enum Degradation {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Baseline {
     timestamp: u64,
     items: BTreeMap<String, Entry>,
@@ -651,10 +662,6 @@ impl Baseline {
         self.items.remove(id);
     }
 
-    pub const fn set_timestamp(&mut self, epoch: u64) {
-        self.timestamp = epoch;
-    }
-
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Entry> {
         self.items.get(id)
@@ -671,21 +678,6 @@ impl Baseline {
         if let Some(Entry::Split(entry)) = self.items.get_mut(id) {
             entry.mark = entry.mark.after(MarkChange::Judged(fidelity));
         }
-    }
-
-    /// Advances one entry's change-detection watermark. A no-op for an id with
-    /// no entry, or one under an unknown recipe: an item is watermarked only
-    /// once it has a baseline record this binary can write.
-    pub fn advance_watermark(&mut self, id: &str, epoch: u64) {
-        if let Some(stamps) = self.items.get_mut(id).and_then(Entry::stamps_mut)
-        {
-            stamps.local_synced_at = epoch;
-        }
-    }
-
-    #[must_use]
-    pub const fn timestamp(&self) -> u64 {
-        self.timestamp
     }
 }
 
@@ -786,8 +778,10 @@ mod tests {
     }
 
     fn rendered_entry(entry: Entry) -> String {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
+        let mut baseline = Baseline {
+            timestamp: 1_700_000_000,
+            ..Baseline::empty()
+        };
         baseline.set("0001", entry);
         let rendered = baseline.render();
         rendered
@@ -800,7 +794,7 @@ mod tests {
     #[test]
     fn a_missing_baseline_reads_as_empty_with_no_degradation() {
         let (baseline, degradation) = Baseline::read(None);
-        assert_eq!(baseline.timestamp(), 0);
+        assert_eq!(baseline.timestamp, 0);
         assert_eq!(baseline.get("0001"), None);
         assert_eq!(degradation, Degradation::None);
     }
@@ -809,7 +803,7 @@ mod tests {
     fn unparseable_content_reads_as_empty_and_reports_degradation() {
         let (baseline, degradation) =
             Baseline::read(Some("<<<<<<< HEAD\nconflict\n"));
-        assert_eq!(baseline.timestamp(), 0);
+        assert_eq!(baseline.timestamp, 0);
         assert!(matches!(degradation, Degradation::Unparseable { .. }));
     }
 
@@ -818,7 +812,7 @@ mod tests {
         let (baseline, degradation) = Baseline::read(Some(
             r#"{"timestamp":"not-a-number","items":{"0001":{"remote_updated_at":"x","remote_hash":"h","local_hash":"h"}}}"#,
         ));
-        assert_eq!(baseline.timestamp(), 0);
+        assert_eq!(baseline.timestamp, 0);
         assert!(baseline.get("0001").is_some());
         assert_eq!(degradation, Degradation::None);
     }
@@ -840,8 +834,10 @@ mod tests {
 
     #[test]
     fn an_entry_watermark_round_trips_through_render_and_read() {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
+        let mut baseline = Baseline {
+            timestamp: 1_700_000_000,
+            ..Baseline::empty()
+        };
         baseline.set("0001", legacy_entry("", "", 1_699_500_000));
         let (read_back, _) = Baseline::read(Some(&baseline.render()));
         assert_eq!(
@@ -890,8 +886,10 @@ mod tests {
 
     #[test]
     fn render_round_trips_through_read() {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
+        let mut baseline = Baseline {
+            timestamp: 1_700_000_000,
+            ..Baseline::empty()
+        };
         baseline.set(
             "0001",
             Entry::Legacy {
@@ -912,7 +910,7 @@ mod tests {
         let (read_back, degradation) = Baseline::read(Some(&rendered));
 
         assert_eq!(degradation, Degradation::None);
-        assert_eq!(read_back.timestamp(), 1_700_000_000);
+        assert_eq!(read_back.timestamp, 1_700_000_000);
         assert_eq!(read_back.get("0001"), baseline.get("0001"));
     }
 
@@ -1060,16 +1058,29 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_recipe_entry_keeps_its_watermark() {
-        let raw = r#"{"digest_recipe":2,"local_synced_at":5}"#;
-        let (baseline, _) = Baseline::read(Some(&document_with(raw)));
-        let mut baseline = baseline;
-        baseline.advance_watermark("0001", 9);
-        assert_eq!(
-            baseline.render(),
-            document_with(raw),
-            "an entry this binary cannot write is never rewritten"
-        );
+    fn two_entries_record_the_same_sync_when_only_its_time_differs() {
+        let at = |epoch| legacy_entry("r", "l", epoch);
+        let marked = |epoch| match split_entry().synced_at(epoch) {
+            Entry::Split(split) => {
+                Entry::Split(split.with_mark(MarkState::Preserved))
+            }
+            other => other,
+        };
+        let unknown = |raw| read_one(raw).0;
+
+        assert!(at(1).records_the_same_sync_as(&at(2)));
+        assert!(split_entry()
+            .synced_at(1)
+            .records_the_same_sync_as(&split_entry().synced_at(2)));
+        assert!(!at(1).records_the_same_sync_as(&legacy_entry("r", "m", 1)));
+        assert!(!split_entry().records_the_same_sync_as(&marked(1)));
+        assert!(!at(1).records_the_same_sync_as(&split_entry()));
+        let later_recipe = r#"{"digest_recipe":2,"local_synced_at":5}"#;
+        assert!(unknown(later_recipe)
+            .records_the_same_sync_as(&unknown(later_recipe)));
+        assert!(!unknown(later_recipe).records_the_same_sync_as(&unknown(
+            r#"{"digest_recipe":2,"local_synced_at":6}"#
+        )));
     }
 
     #[test]
