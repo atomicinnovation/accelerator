@@ -87,12 +87,13 @@ several items at once will see more re-tests under every definition.
 - **Which merges count.** A merge counts when all of these hold:
   - it is the pull request of another item of the same run, as the run state
     records it, and it merged into the same base branch;
-  - it merged at or after the time the host created the CI run that supplies the
-    pull request's required checks, or the earliest such run if there are
-    several. A re-run of failed jobs keeps the original run's time, since it
-    tests the same merged code again. For a required check with no CI run behind
-    it, such as an external status, the time is when the host recorded that
-    check;
+  - it did not merge more than a minute before the CI run was created that
+    supplies the pull request's required checks, or the earliest such run if
+    there are several. A re-run of failed jobs keeps the original run's time,
+    since it tests the same merged code again. For a required check with no CI
+    run behind it, such as an external status, the time is when the host
+    recorded that check;
+  - the pull request's branch does not already hold the merge;
   - the host's answer, not the run state, says whether and when it merged.
 - **What the watch reads.** The coordinator already gives the watch the run
   directory (`--run`) and the item's record key (`--subject`), the key of its
@@ -138,13 +139,14 @@ several items at once will see more re-tests under every definition.
   cause a third, the coordinator does not dispatch the update. It asks the user,
   by the decision protocol, whether to re-test once more, to merge the pull
   request themselves as it stands, or to pause the item (run item status
-  `paused`) until the user releases it. A release starts the watch again, and
-  the same question follows if the pull request is still stale. A re-test the
-  user allows raises the count too, and every later one needs the user's answer
-  again.
+  `blocked`, with a wait for the user's release) until the user releases it. A
+  release starts the watch again, and the same question follows if the pull
+  request is still stale. A re-test the user allows raises the count too, and
+  every later one needs the user's answer again.
 - **When the staleness check cannot be made,** because the host cannot be
-  reached or the run state cannot be read, the watch does not merge. It says so
-  and tries again at its next poll, until it times out as today. The watch reads
+  reached, the watch does not merge. It says so and tries again at its next
+  poll, until it times out as today. An unreadable run state ends the watch with
+  its own failure status, and nothing is merged. The watch reads
   every page of a pull request's changed paths. When it gets fewer than the
   host's own count of changed files, the list is incomplete: the pull requests
   count as related, and the watch's line and the repair brief say "file list
@@ -197,9 +199,9 @@ that says "when it is read" is checked by reading the document in review.
   checks #371, then it ends with the stale outcome and names #374 and
   `tests/unit/tasks/task_source_scan.py`.
 - [ ] Given each of these alone, when the watch checks, then it merges: the
-  other pull request merged before the CI run was created; it shares no path; it
-  shares only paths under an ignored prefix; it is not an item of the run; it
-  merged into another base branch.
+  other pull request merged more than a minute before the CI run was created; it
+  shares no path; it shares only paths under an ignored prefix; it is not an
+  item of the run; it merged into another base branch.
 - [ ] Given a merge at exactly the time the CI run was created, or a CI run
   whose failed jobs were re-run after the merge, or a merge between the creation
   of two runs that both supply required checks, when the paths overlap, then the
@@ -247,24 +249,26 @@ that says "when it is read" is checked by reading the document in review.
   ends with the stale outcome and does not report the pull request ready; and
   when none is, then it reports the pull request ready, merges nothing, and
   leaves the turn free.
-- [ ] Given the host cannot be reached or the run state cannot be read during
-  the staleness check, then the watch does not merge, says why, and tries again
-  at its next poll; given that lasts until the watch's time limit, then it ends
-  with the existing timeout outcome; and given fewer changed paths than the
-  host's own count of changed files, then the pull requests count as related and
-  the line says the list is incomplete.
-- [ ] Given section 5 of `orchestrate-work/SKILL.md`, when it is read, then the
-  stale outcome raises the item's re-test count in its record and dispatches
-  `/land-pr update`, followed by a new watch, and no other update raises the
-  count.
-- [ ] Given the same section, when it is read, then at a count of two or more
-  the coordinator dispatches nothing and asks the user, by the decision
-  protocol, with the three choices the Requirements give; and a re-test the user
-  allows raises the count.
-- [ ] Given the same section, when it is read, then an item landing starts the
-  watch again for each item waiting for the user's merge; what the user hears
-  for each way that watch ends is as the Requirements list; and an item the user
-  chose to merge as it stands is not watched again.
+- [ ] Given the host cannot be reached during the staleness check, then the
+  watch does not merge, says why, and tries again at its next poll; given that
+  lasts until the watch's time limit, then it ends with the existing timeout
+  outcome; an unreadable run state ends the watch with its own failure status,
+  and nothing is merged; and given fewer changed paths than the host's own count
+  of changed files, then the pull requests count as related and the line says
+  the list is incomplete.
+- [ ] Given section 5 of `orchestrate-work/SKILL.md` and the landing rules that
+  it names, when they are read, then the stale outcome raises the item's re-test
+  count in its record and dispatches `/land-pr update`, followed by a new watch,
+  and no other update raises the count.
+- [ ] Given section 5 and the landing rules that it names, when they are read,
+  then at a count of two or more the coordinator dispatches nothing and asks the
+  user, by the decision protocol, with the three choices the Requirements give;
+  and a re-test the user allows raises the count.
+- [ ] Given section 5 and the landing rules that it names, when they are read,
+  then an item landing starts the watch again for each item waiting for the
+  user's merge; what the user hears for each way that watch ends is as the
+  Requirements list; and an item the user chose to merge as it stands is not
+  watched again.
 - [ ] Given `land-pr/SKILL.md` and the same section, when they are read, then
   `L6` records the ignored prefixes with the other watch options, and the watch
   command passes them, the run directory and the record key.
