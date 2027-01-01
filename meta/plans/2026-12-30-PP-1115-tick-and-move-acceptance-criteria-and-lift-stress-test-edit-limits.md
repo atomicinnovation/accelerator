@@ -344,14 +344,14 @@ ends with its remedy, as those of `work rekey` do.
 | Code | Exit | When | Remedy in the message |
 |---|---|---|---|
 | none, from clap | 2 | An item, a section or an option of the wrong shape, or none | What an item looks like, and `--help` |
-| `E_FOLLOW_UP_NOT_FOUND` | 1 | `--to` is not an existing file, or has no frontmatter | Correct the path, which starts at the working directory when it is relative, or create the item first. No frontmatter: name another file |
+| `E_FOLLOW_UP_NOT_FOUND` | 1 | `--to` is not an existing file, or is no work item, as it has no frontmatter that can be read | Correct the path, or create the work item first. No frontmatter: correct that, or name another file |
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
 | `E_ITEM_IS_LINK` | 1 | A work item is named by a symbolic link to its file | Name the file it leads to |
 | `E_CHECKLISTS_CHANGED` | 4 | The state code is another one than that of `--if-unchanged` | List again, and check what each reference names. The code of now is not given, as it would pass without a look |
-| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | The reference, when the text of a heading was given. Otherwise lists those it has. For a move's target also: no section is created, so add a heading only if none there is the one meant |
-| `E_SECTION_AMBIGUOUS` | 1 | Several sections fit; each is listed with its line and the reference that names it alone | Use that reference. A section without one needs a heading of its own name |
+| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | The reference, when the text of a heading was given. Otherwise lists those it has. For a move's target also: no section is created |
+| `E_SECTION_AMBIGUOUS` | 1 | Several sections fit; each is listed with its line and the reference that names it alone | Use that reference. A section without one has none until it is renamed |
 | `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | The section, or the item around it, has no item at that index | `work checklists list`, which gives the reference of each |
-| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box. Items inside it have references of their own |
+| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box |
 | `E_CHECKLIST_ITEM_NESTED` | 1 | An item to move is nested in another | Move the item around it, by its reference, or edit the file |
 | `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text of an item to move | See "Order of writes" in phase 2 |
 | `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the file and the first section that would read differently, and the likely causes: an indented item, an open code fence, no blank line before a line such as `---` |
@@ -367,9 +367,9 @@ previews and incomplete restores already use.
 
 A file with a carriage return that no line feed follows is refused with exit 1,
 a plain message and its line, by the listing too. An unreadable file and
-frontmatter that never closes have a plain message as well. The frontmatter of a
-follow-up must also be present and sound: a move must not write into a file that
-is not a work item.
+frontmatter that never closes have a plain message as well. A follow-up whose
+frontmatter is missing or broken is `E_FOLLOW_UP_NOT_FOUND`: a move must not
+write into a file that is not a work item.
 
 One failure of a single-file write is not a refusal: `… was replaced but may not
 survive a crash`. The change is in place, the message says so, and no state code
@@ -880,15 +880,9 @@ the failed one first:
    source cannot be, taking the criterion out of the follow-up could leave it in
    neither file.
 
-**The message of `E_MOVE_RESTORE_INCOMPLETE`** names each file left changed and
-what was found in it, and claims nothing else:
-
-- The source is among them: the follow-up holds the criterion; compare the
-  source with it.
-- Only the follow-up is: the source is as it was; look in the follow-up for a
-  leftover copy.
-- In both cases: make sure that one file holds the criterion before deleting it
-  from the other.
+**The message of `E_MOVE_RESTORE_INCOMPLETE`** names both files, and what each
+file left changed holds. It gives one rule for every case: delete an item from
+one file only when the other holds it (D80).
 
 `E_MOVE_UNDONE` always means that nothing changed. A `NotDurable` cause is
 worded there as "its directory could not be synced", not as "was replaced".
@@ -2698,7 +2692,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work/src/checklists.rs` —
   `*item = starting_at(item, moved(item.span.start));`
 - **Pinned by**:
-  - `cli/work/src/checklists.rs::an_item_that_does_not_read_back_as_expected_is_misplaced`
+  - `cli/work-adapters/tests/checklists.rs::an_item_that_does_not_read_back_as_expected_is_misplaced`
   - `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_section`
 
 ### D13: Name the criterion that was absorbed, not the one that absorbed it
@@ -2737,8 +2731,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-adapters/src/item_changes.rs` —
   `return MoveFailure::RestoreIncomplete {`
 - **Pinned by**:
-  - `cli/work-adapters/tests/item_changes.rs::the_follow_up_keeps_the_criterion_when_the_source_is_not_put_back`
-  - `cli/work-adapters/tests/item_changes.rs::a_source_that_is_gone_leaves_the_criterion_in_the_follow_up`
+  - `cli/work-adapters/tests/item_changes.rs::the_follow_up_keeps_the_item_when_the_source_is_not_put_back`
+  - `cli/work-adapters/tests/item_changes.rs::a_source_that_is_gone_or_unreadable_leaves_the_item_in_the_follow_up`
 
 ### D16: Lock the two items in the order of their canonical paths
 
@@ -2776,7 +2770,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   is not a work item, and take it out of the one that is.
 - **Cost**: the source and the follow-up are held to different rules.
 - **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
-  `if split.frontmatter.trim().is_empty() {`
+  `if !fields.entries().is_empty()`
 - **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::a_refused_move_changes_neither_item`
 
 ### D19: Refuse a move that names no criterion, also beside a tick
@@ -3041,7 +3035,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   edit elsewhere.
 - **Enforced at**: `cli/work/src/checklists.rs` —
   `let is_misplaced = |index: &usize| {`
-- **Pinned by**: `cli/work/src/checklists.rs::a_section_that_does_not_read_back_as_expected_is_misplaced`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::a_section_that_does_not_read_back_as_expected_is_misplaced`
 
 ### D46: Name a changed heading before a misplaced item
 
@@ -3082,7 +3076,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   `let copies = follow_up.sections[target_index].items.iter();`
 - **Pinned by**:
   - `cli/work-adapters/tests/checklists.rs::a_text_in_another_section_of_the_follow_up_is_no_copy`
-  - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
+  - `cli/work-adapters/tests/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
 
 ### D49: Name the target section of a move, without a default
 
@@ -3120,7 +3114,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none; nobody uses them.
 - **Enforced at**: `cli/work-cli/src/cli.rs` —
   `pub enum ChecklistsAction {`
-- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::work_update_has_no_option_for_checklists`
+- **Pinned by**: `cli/work-cli/tests/fixtures/cli_surface.golden`
 
 ### D52: Word the refusals of a change in a module of their own
 
@@ -3168,7 +3162,7 @@ append-only; a changed decision is a new entry that supersedes the old.
     `source.mark(item, state)?;`
   - `cli/work/src/checklists.rs` —
     `moves.insert(source.place_of(item)?, item);`
-- **Pinned by**: `cli/work/src/checklists.rs::of_several_items_at_fault_the_first_named_is_refused`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::of_several_items_at_fault_the_first_named_is_refused`
 
 ### D55: Give one remedy for a reference that fits several sections
 
@@ -3221,7 +3215,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a second attempt with the reference.
 - **Enforced at**: `cli/work-cli/src/checklists.rs` —
   `.in_kebab_case()`
-- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_section_given_by_its_heading_is_met_with_its_reference`
+- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_missing_section_names_the_work_item_that_lacks_it`
 
 ### D59: Name an altered heading without saying how it is altered
 
@@ -3284,7 +3278,6 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/work-adapters/tests/item_changes.rs::an_item_gone_from_the_follow_up_after_the_move_is_given_in_full`
   - `cli/work-adapters/tests/item_changes.rs::an_item_back_in_the_source_after_the_move_is_reported`
-  - `cli/work-adapters/tests/item_changes.rs::no_item_is_lost_in_silence_to_a_save_that_the_last_read_can_see`
 
 ### D63: Call the text of a heading that stands more than once ambiguous
 
@@ -3333,7 +3326,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   fail alone. The skill makes the ticks first and reports what is in place.
 - **Enforced at**: `cli/work-cli/src/cli.rs` —
   `Tick(NamedItems),`
-- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::work_update_has_no_option_for_checklists`
+- **Pinned by**: `cli/work-cli/tests/fixtures/cli_surface.golden`
 
 ### D66: Number the headings that names cannot tell apart
 
@@ -3379,7 +3372,7 @@ append-only; a changed decision is a new entry that supersedes the old.
     `fn list_items(`
 - **Pinned by**:
   - `cli/corpus-adapters/tests/checklists.rs::nested_items_are_counted_in_the_item_around_them`
-  - `cli/work/src/checklists.rs::a_nested_item_is_ticked_and_no_box_around_or_in_it`
+  - `cli/work-adapters/tests/checklists.rs::ticking_then_unticking_restores_every_byte`
   - `cli/work-cli/tests/cli_checklist_changes.rs::every_listed_index_names_the_item_it_stands_beside`
 
 ### D68: Guard a change by one code for all checklists of the work item
@@ -3479,7 +3472,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work/src/checklists.rs` —
   `let [number] = reference.index.0[..] else {`
 - **Pinned by**:
-  - `cli/work/src/checklists.rs::a_nested_item_is_not_moved_by_itself`
+  - `cli/work-adapters/tests/checklists.rs::a_nested_item_is_not_moved_by_itself`
   - `cli/work-cli/tests/cli_checklist_changes.rs::a_nested_item_is_ticked_but_not_moved_by_itself`
 
 ### D74: Name the section that would read differently, not the item
@@ -3506,11 +3499,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Supersedes**: D23
 - **Alternatives**: give the numbers from the highest down, as D23 did
 - **Why**: a text does not change when another item is deleted, so no order is
-  needed, and one sentence does for one copy or several. The sentence names the
-  section, as another one may hold the same text.
+  needed, and one sentence does for one copy or several. The reference of each
+  copy names its section, as another one may hold the same text.
 - **Cost**: a person who looks in the wrong section deletes the wrong item.
 - **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
-  `"If an interrupted move left the identical copies, delete each of \`
+  `Delete there, by its text, each copy that is the same and that \`
 - **Pinned by**:
   - `cli/work-cli/src/checklist_refusals.rs::only_an_identical_copy_in_the_follow_up_may_be_deleted`
   - `cli/work-cli/tests/cli_checklist_changes.rs::an_interrupted_move_is_finished_by_following_its_message`
@@ -3540,6 +3533,44 @@ append-only; a changed decision is a new entry that supersedes the old.
   of the two.
 - **Enforced at**: `cli/work/src/checklists.rs` —
   `let mut moves = BTreeMap::new();`
-- **Pinned by**:
-  - `cli/work/src/checklists.rs::two_items_with_one_text_are_moved_together`
-  - `cli/work-cli/tests/cli_checklist_changes.rs::two_items_with_one_text_are_moved_together`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::moved_items_keep_the_order_of_the_source_whatever_their_texts`
+
+### D78: Answer every follow-up that is no work item with one message
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: a message each for no frontmatter, one that never closes, one
+  that is not valid YAML and one that is no mapping
+- **Why**: each has one of two remedies, another path or a correction of the
+  frontmatter, and the message gives both. A file that cannot be read gets the
+  message of every unreadable work item.
+- **Cost**: the message does not say what is wrong in the YAML.
+- **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
+  `_ => Err(follow_up_not_an_item(follow_up)),`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::a_refused_move_changes_neither_item`
+
+### D79: Test the rules of a change once, with the real Markdown reader
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: a second suite in `work`, with a line reader of its own
+- **Why**: the two suites tested the same rules, and the stand-in reader was 100
+  lines that could differ from the real one.
+- **Cost**: `cargo test -p work` alone does not test `work::checklists`.
+- **Enforced at**: `cli/work-adapters/tests/checklists.rs` —
+  `&MarkdownSections,`
+- **Pinned by**: nothing
+
+### D80: Give one piece of advice after a move that could not be undone
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: advice for each of the files that can be gone, unreadable or
+  left changed
+- **Why**: the message says what each file holds, and one rule is right in every
+  case: delete an item from one file only when the other holds it.
+- **Cost**: the message does not say that a file that is gone has to be
+  recovered first.
+- **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
+  `be in both files. Delete it from one only when the other holds it.`
+- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_move_that_could_not_be_undone_names_what_each_file_holds`
