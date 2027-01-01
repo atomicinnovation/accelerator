@@ -12,9 +12,9 @@ kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1103"]
 blocked_by: ["work-item:PP-1109"]
-relates_to: ["work-item:PP-1014", "work-item:PP-1035", "work-item:PP-1106"]
+relates_to: ["work-item:PP-1014", "work-item:PP-1035", "work-item:PP-1106", "work-item:PP-1125"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-30T06:53:54+00:00"
+last_updated: "2027-01-01T16:50:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -299,10 +299,15 @@ that says "when it is read" is checked by reading the document in review.
   request #380 brought the parts that this item needs to `main` on 2026-12-30,
   though PP-1109 itself is still open for a later part. This item also relies on
   three things that PP-1109's own criteria do not state. All three are in the
-  merged change: `update` keeps the user's approval when a rebase changes none
-  of the item's own work, a stacked item whose base merged goes to `update`
-  before its watch, and a deferred item's separate pull request is not stored in
-  `items/<key>/pr`.
+  merged change: `update` can keep the user's approval over a rebase, a stacked
+  item whose base merged goes to `update` before its watch, and a deferred item's
+  separate pull request is not stored in `items/<key>/pr`. PP-1125 (pull request
+  #423, merged on 2027-01-01) has since narrowed the first: an approval covers
+  one commit, and a rebase keeps it only when the pull request's diff is still
+  the approved one. A related merge often changes lines near the item's own, so
+  some re-tests ask the user for the approval again.
+- Order, set by the coordinator on 2026-12-30: PP-1125 (done), this item, then
+  PP-1122.
 - Blocks: PP-1103 (the end-to-end trial), so that the trial runs with this
   check. PP-1103 does not name this item yet. Whoever syncs PP-1103 next adds it
   to its `blocked_by`, its Summary and its preconditions, before the trial is
@@ -340,12 +345,19 @@ that says "when it is read" is checked by reading the document in review.
   a changed base.
 - How it fits PP-1109: its records are keyed by a record key, and
   `items/<key>/pr` holds the item's own pull request. A deferred item's separate
-  pull request is `deferral_pr`, which the staleness check need not read. Its
-  `update` stage keeps the user's approval when a rebase changes none of the
-  item's own code or documents, so a re-test does not ask for the approval
-  again. It also sends a stacked item whose base has merged to `/land-pr update`
+  pull request is `deferral_pr`, which the staleness check need not read. It
+  also sends a stacked item whose base has merged to `/land-pr update`
   before its watch, so that case is updated once, and it is not counted as a
   re-test.
+- How it fits PP-1125: `update` runs `approval.py carry-over` after its push. It
+  keeps the approval when the diff is unchanged, and otherwise the approval
+  lapses and the user is asked again. The watch ends with status 9 when the head
+  is not the approved commit, so the staleness check takes status 10. The watch
+  holds the record's lock from its last reading until the host has answered. The
+  coordinator's landing rules, section 5 of `orchestrate-work` included, now
+  have their detail in `orchestrate-work/reference/landing.md`.
+- #371 and #374 share two paths, `tests/unit/tasks/task_source_scan.py` and
+  `tests/unit/tasks/test_task_source_scan.py`. The watch's line names both.
 - The watch has the run directory and the record key since PP-1109 (`--run` and
   `--subject`). With them it ends, with status 8, once the item's record no
   longer allows the merge, for example when the item is not `running`. So a
@@ -381,5 +393,5 @@ that says "when it is read" is checked by reading the document in review.
 
 - Evidence: pull requests #371 (PP-1104) and #374 (PP-1106)
 - Decision: the user's answer to question 5 on PP-1109, 2026-12-30
-- Related: PP-1014, PP-1035, PP-1103, PP-1104, PP-1106, PP-1109
+- Related: PP-1014, PP-1035, PP-1103, PP-1104, PP-1106, PP-1109, PP-1125
 - Skills: `.claude/skills/land-pr/`, `.claude/skills/orchestrate-work/`
