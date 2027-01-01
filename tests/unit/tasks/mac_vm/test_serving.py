@@ -1,0 +1,538 @@
+import os
+import signal
+import subprocess
+import sys
+import time
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
+from tasks.mac_vm.github import GitHub
+from tasks.mac_vm.registrar_words import Obstacle
+from tasks.mac_vm.serving import OnePlace, Post, main
+from tasks.mac_vm.step_runner import Desk, Notes, StepStoppedError
+from tasks.mac_vm.steps import decide, facts
+from tests.unit.tasks.mac_vm.pretend_github import SECRET, SWITCH, text_of
+from tests.unit.tasks.mac_vm.pretend_keeper import COMMIT, IMAGE
+from tests.unit.tasks.mac_vm.served import Served
+from tests.unit.tasks.mac_vm.stand_ins import VPN_ROUTE
+
+HOUR = 3600
+SWITCH_PATH = f"actions/variables/{SWITCH}"
+
+
+class PretendPerson:
+    def __init__(self) -> None:
+        self.is_a_person = True
+        self.says_yes = True
+        self.lines: list[str] = []
+        self.asked: list[str] = []
+
+    def say(self, text=""):
+        self.lines.append(text)
+
+    def confirm(self, question):
+        self.asked.append(question)
+        return self.says_yes
+
+    @property
+    def text(self):
+        return "\n".join(self.lines)
+
+
+class PretendWork:
+    def version(self):
+        return {"commit": COMMIT, "image": IMAGE}
+
+
+@pytest.fixture
+def served(tmp_path) -> Served:
+    served = Served(tmp_path)
+    served.the_job_runs_for(300)
+    return served
+
+
+@pytest.fixture
+def person() -> PretendPerson:
+    return PretendPerson()
+
+
+@pytest.fixture
+def post(served, person, monkeypatch) -> Post:
+    monkeypatch.setattr(decide, "said_yes", lambda desk: True)
+    monkeypatch.setattr(
+        facts, "only_root_can_change_the_programs", lambda desk: True
+    )
+    monkeypatch.setattr(served.asked, "listen", lambda: None)
+    return Post(
+        desk=Desk(None, person, None, PretendWork()),
+        github=GitHub(served.github),
+        keeper=served.keeper,
+        host=served.mac,
+        notes=served.notes,
+        place=OnePlace(served.folder / "registrar.lock"),
+        log=served.log,
+        label_prefix=MAC_VM_LABEL_PREFIX,
+        clocks=served.clocks,
+        asked=served.asked,
+        sleep=served.world.wait,
+    )
+
+
+def _start(post, hours="1"):
+    return main("", ["start", "--hours", hours], lambda _: post)
+
+
+def _stop(post, *more):
+    return main("", ["stop", *more], lambda _: post)
+
+
+def _changes(served):
+    return [call for call in served.github.calls if call[0] != "GET"]
+
+
+class TestTheStartCommand:
+    def test_it_serves_until_its_end_time(self, served, post, person):
+        assert _start(post, "3") == 0
+
+        assert served.github.registered
+        assert 3 * HOUR <= served.world.passed < 3 * HOUR + 60
+        assert not served.switch_is_on
+        assert served.reasons == [Obstacle.TIME_IS_OVER.value]
+        assert "no\nsample" in person.text
+
+    def test_the_switch_names_the_end_time(self, served, post):
+        seen = []
+        served.world.at(
+            60, lambda: seen.append(served.github.variables[SWITCH])
+        )
+        until = served.world.now() + timedelta(hours=8)
+        served.world.at(90, served.asks_to_stop)
+
+        _start(post, "8")
+
+        assert seen == [text_of(until)]
+
+    @pytest.mark.parametrize(
+        "hours", ["13", "0", "-1", "8.5", "", "nan", "1_2", "99999999", "٣"]
+    )
+    def test_any_other_number_of_hours_is_refused(
+        self, served, post, hours, capsys
+    ):
+        assert _start(post, hours) == 1
+
+        assert served.github.calls == []
+        assert "1 to 12" in capsys.readouterr().err
+
+    def test_twelve_hours_are_the_most(self, served, post):
+        served.world.at(60, served.asks_to_stop)
+
+        assert _start(post, "12") == 0
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            [],
+            ["start"],
+            ["start", "--hours"],
+            ["start", "--hours", "8", "--no-check"],
+            ["start", "--yes", "--hours", "8"],
+            ["stop", "--later"],
+            ["serve"],
+        ],
+    )
+    def test_no_other_word_is_known(self, served, post, words, capsys):
+        assert main("", words, lambda _: post) == 2
+
+        assert served.github.calls == []
+        assert "--hours" in capsys.readouterr().err
+
+    def test_a_no_changes_nothing(self, served, post, person):
+        person.says_yes = False
+
+        assert _start(post) == 1
+
+        assert served.github.calls == []
+
+    def _break(self, name, served, post, person, monkeypatch):
+        match name:
+            case "no person":
+                person.is_a_person = False
+            case "no yes":
+                monkeypatch.setattr(decide, "said_yes", lambda desk: False)
+            case "changed programs":
+                monkeypatch.setattr(
+                    facts,
+                    "only_root_can_change_the_programs",
+                    lambda desk: False,
+                )
+            case "battery":
+                served.mac.mains = False
+            case "VPN":
+                served.mac.routes += VPN_ROUTE
+            case "no keeper":
+                served.keeper.is_there = False
+            case "another keeper":
+                served.keeper.commit = "e" * 40
+            case "another image":
+                served.keeper.image = "e" * 64
+            case "a changed image":
+                served.keeper.sum_now = "e" * 64
+            case "no sum":
+                served.keeper.sum_now = None
+            case "weaker approval":
+                served.github.approval = "first_time_contributors"
+            case "unknown runner":
+                served.github.runners = [{"id": 9, "name": "x", "labels": []}]
+            case "silence":
+                served.github.silent = True
+            case _:
+                raise AssertionError(name)
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "no person",
+            "no yes",
+            "changed programs",
+            "battery",
+            "VPN",
+            "no keeper",
+            "another keeper",
+            "another image",
+            "a changed image",
+            "no sum",
+            "weaker approval",
+            "unknown runner",
+            "silence",
+        ],
+    )
+    def test_the_switch_stays_off_when_it_cannot_serve(
+        self, served, post, person, name, monkeypatch
+    ):
+        self._break(name, served, post, person, monkeypatch)
+
+        assert _start(post) == 1
+
+        assert _changes(served) == []
+        assert not served.switch_is_on
+
+    def test_runners_of_a_crash_go_before_the_switch_is_set(self, served, post):
+        served.runners._note("mac-vm-1-old")
+        served.github.runners = [{"id": 9, "name": "mac-vm-1-old"}]
+        served.world.at(60, served.asks_to_stop)
+
+        assert _start(post) == 0
+
+        assert _changes(served)[0] == ("DELETE", "actions/runners/9")
+        assert ("PATCH", SWITCH_PATH) in _changes(served)[1:]
+
+    def test_a_second_one_is_refused(self, served, post, capsys):
+        with post.place.taken():
+            assert _start(post) == 1
+
+        assert "serves already" in capsys.readouterr().err
+        assert _changes(served) == []
+
+
+class TestTheSwitch:
+    def test_one_that_cannot_be_set_is_cleared_again(self, served, post):
+        served.github.instead["GET", SWITCH_PATH] = (0, b"nonsense")
+
+        assert _start(post) == 1
+
+        assert ("DELETE", SWITCH_PATH) in served.github.calls
+        assert not served.github.registered
+
+    def test_it_is_cleared_before_a_running_job_ends(self, served, post):
+        seen = []
+        served.world.at(200, served.asks_to_stop)
+        served.world.at(
+            230, lambda: seen.append((served.switch_is_on, served.keeper.vms))
+        )
+        served.world.at(230, lambda: seen.append(len(served.keeper.vms)))
+
+        assert _start(post) == 0
+
+        assert seen[0][0] is False
+        assert seen[1] == 1
+        assert served.github.jobs[0]["conclusion"] == "success"
+        assert len(served.github.registered) == 1
+
+    def test_one_that_was_cleared_on_github_lets_the_job_end(
+        self, served, post
+    ):
+        served.world.at(200, served.github.variables.clear)
+        served.world.at(
+            390, lambda: served.github.jobs.append(served.github.new_job(7102))
+        )
+
+        assert _start(post) == 1
+
+        assert served.github.jobs[0]["conclusion"] == "success"
+        assert len(served.github.registered) == 1
+        assert served.reasons == [Obstacle.SWITCH_IS_OFF.value]
+
+    def test_one_that_is_cleared_while_a_machine_starts_gives_no_runner(
+        self, served, post
+    ):
+        served.world.at(30, served.github.variables.clear)
+
+        _start(post)
+
+        assert served.keeper.requests
+        assert not served.github.registered
+
+    @pytest.mark.parametrize(
+        "value", ["", "nonsense", "2020-01-01T00:00:00Z", "2030-01-01T00:00:00Z"]
+    )
+    def test_one_that_is_off_by_the_rules_registers_nothing(
+        self, served, post, value
+    ):
+        served.world.at(
+            30, lambda: served.github.variables.update({SWITCH: value})
+        )
+
+        _start(post)
+
+        assert not served.github.registered
+        assert not served.switch_is_on
+
+    def test_a_later_time_that_somebody_set_changes_no_end(self, served, post):
+        later = text_of(served.world.now() + timedelta(hours=12))
+        served.world.at(
+            400, lambda: served.github.variables.update({SWITCH: later})
+        )
+
+        assert _start(post, "1") == 0
+
+        assert served.world.passed < HOUR + 60
+        assert not served.switch_is_on
+
+    def test_one_that_cannot_be_cleared_is_told(self, served, post, person):
+        served.world.at(400, served.asks_to_stop)
+        served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
+
+        assert _start(post) == 1
+
+        assert "may still be on" in person.text
+        assert SWITCH in person.text
+
+    def test_a_fault_of_this_program_clears_it(
+        self, served, post, person, monkeypatch
+    ):
+        def faulty():
+            raise ZeroDivisionError(SECRET)
+
+        served.world.at(
+            1, lambda: setattr(served.mac, "free_bytes", lambda path: faulty())
+        )
+        served.github.jobs = []
+        served.world.at(
+            40, lambda: served.github.jobs.append(served.github.new_job())
+        )
+
+        assert _start(post) == 1
+
+        assert not served.switch_is_on
+        assert "ZeroDivisionError" in person.text
+        assert SECRET not in person.text
+        assert served.reasons == [Obstacle.FAULT.value]
+
+    def test_a_keeper_that_goes_away_ends_the_service(self, served, post):
+        served.github.jobs = []
+        served.world.at(100, lambda: setattr(served.keeper, "is_there", False))
+        served.world.at(
+            120, lambda: served.github.jobs.append(served.github.new_job())
+        )
+
+        assert _start(post) == 1
+
+        assert not served.switch_is_on
+        assert served.reasons == [Obstacle.KEEPER_IS_AWAY.value]
+
+    def test_ten_minutes_without_github_end_the_service(
+        self, served, post, person
+    ):
+        served.github.jobs = []
+        served.world.at(100, lambda: setattr(served.github, "silent", True))
+
+        assert _start(post) == 1
+
+        assert 600 < served.world.passed < 900
+        assert served.reasons == [Obstacle.GITHUB_IS_SILENT.value]
+        assert "may still be on" in person.text
+
+    def test_a_short_silence_ends_nothing(self, served, post):
+        served.world.at(310, lambda: setattr(served.github, "silent", True))
+        served.world.at(800, lambda: setattr(served.github, "silent", False))
+
+        assert _start(post, "1") == 0
+
+    def test_three_refusals_clear_it_and_say_why(self, served, post):
+        bad = ["accelerator-mac-vm-1-unit"]
+        served.github.jobs = []
+        for number in range(3):
+            served.world.at(
+                60 * number,
+                lambda number=number: served.github.jobs.insert(
+                    0,
+                    served.github.new_job(8000 + number)
+                    | {
+                        "labels": bad,
+                        "created_at": text_of(served.world.now()),
+                    },
+                ),
+            )
+            served.world.at(
+                60 * number + 50, lambda: served.github.jobs.clear()
+            )
+
+        assert _start(post) == 1
+
+        assert not served.switch_is_on
+        assert served.reasons[-1] == Obstacle.THREE_REFUSALS.value
+
+
+class TestTheStop:
+    def test_finish_lets_the_job_end_and_starts_no_other(self, served, post):
+        served.github.jobs.append(
+            served.github.new_job(7102)
+            | {"status": "completed", "conclusion": "skipped"}
+        )
+        served.world.at(200, served.asks_to_stop)
+
+        assert _start(post) == 0
+
+        assert served.github.jobs[0]["conclusion"] == "success"
+        assert len(served.keeper.requests) == 1
+
+    def test_at_once_deletes_the_machine_within_a_minute(self, served, post):
+        seen = []
+        served.world.at(200, lambda: served.asks_to_stop(at_once=True))
+        served.world.at(260, lambda: seen.append(set(served.keeper.vms)))
+
+        assert _start(post) == 0
+        served.world.wait(100)
+
+        assert seen == [set()]
+
+    def test_at_once_removes_a_runner_that_still_waits(self, served, post):
+        served.keeper.when_configured = lambda channel: None
+        served.world.at(80, lambda: served.asks_to_stop(at_once=True))
+
+        assert _start(post) == 0
+
+        assert served.github.registered
+        assert served.github.runners == []
+
+    def test_a_stop_while_a_machine_starts_gives_no_runner(self, served, post):
+        served.world.at(30, served.asks_to_stop)
+
+        assert _start(post) == 0
+
+        assert not served.github.registered
+        assert served.keeper.vms == set()
+
+    def test_the_command_clears_the_switch_also_when_nothing_serves(
+        self, served, post, person
+    ):
+        served.turn_the_switch_on()
+        served.runners._note("mac-vm-1-old")
+        served.github.runners = [{"id": 9, "name": "mac-vm-1-old"}]
+
+        assert _stop(post) == 0
+
+        assert served.github.calls[0] == ("DELETE", SWITCH_PATH)
+        assert not served.switch_is_on
+        assert served.github.runners == []
+        assert "Nothing serves" in person.text
+
+    def test_a_missing_switch_is_no_error(self, served, post):
+        assert _stop(post, "--now") == 0
+
+    def test_the_command_says_when_the_switch_stays(self, served, post, person):
+        served.turn_the_switch_on()
+        served.github.silent = True
+
+        assert _stop(post) == 1
+
+        assert "may still be on" in person.text
+
+    def test_the_command_needs_no_person(self, served, post, person):
+        person.is_a_person = False
+
+        assert _stop(post) == 0
+
+
+_OTHER_WINDOW = """\
+import sys, time
+from pathlib import Path
+from tasks.mac_vm.serving import Asked, OnePlace
+asked = Asked()
+with OnePlace(Path(sys.argv[1])).taken():
+    asked.listen()
+    print("serves", flush=True)
+    until = time.monotonic() + 60
+    while not asked.to_stop and time.monotonic() < until:
+        time.sleep(0.01)
+    print("at once" if asked.at_once else "finish", flush=True)
+"""
+
+
+class TestTheOtherWindow:
+    @pytest.fixture
+    def other(self, tmp_path):
+        process = subprocess.Popen(
+            [sys.executable, "-c", _OTHER_WINDOW, tmp_path / "registrar.lock"],
+            cwd=Path(__file__).parents[4],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert process.stdout.readline() == "serves\n"
+        yield process
+        process.kill()
+        process.wait()
+
+    @pytest.fixture
+    def real_time(self, post):
+        post.sleep = time.sleep
+        return post
+
+    @pytest.mark.parametrize(
+        ("words", "heard"), [([], "finish\n"), (["--now"], "at once\n")]
+    )
+    def test_it_hears_which_stop_was_asked_for(
+        self, served, real_time, other, words, heard
+    ):
+        served.turn_the_switch_on()
+
+        assert _stop(real_time, *words) == 0
+
+        assert other.stdout.readline() == heard
+        assert not served.switch_is_on
+
+    @pytest.mark.parametrize(
+        "name", [signal.SIGINT, signal.SIGHUP, signal.SIGTERM]
+    )
+    def test_an_ordinary_signal_lets_the_job_finish(self, other, name):
+        other.send_signal(name)
+
+        assert other.stdout.readline() == "finish\n"
+
+    def test_it_holds_the_one_place(self, post, other):
+        assert post.place.holder() == other.pid
+        with pytest.raises(StepStoppedError), post.place.taken():
+            pass
+
+
+def test_a_place_that_nobody_holds_names_nobody(tmp_path):
+    place = OnePlace(tmp_path / "registrar.lock")
+    assert place.holder() is None
+
+    with place.taken():
+        assert place.holder() == os.getpid()
+
+    assert place.holder() is None

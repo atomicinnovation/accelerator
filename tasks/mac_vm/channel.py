@@ -71,6 +71,9 @@ class Channel:
     def __init__(self, connection: socket.socket) -> None:
         self.connection = connection
 
+    def close(self) -> None:
+        self.connection.close()
+
     def _receive(self, count: int, deadline: float) -> bytes:
         left = deadline - time.monotonic()
         if left <= 0:
