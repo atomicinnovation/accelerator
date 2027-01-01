@@ -5,10 +5,19 @@ from tempfile import TemporaryDirectory
 
 from invoke import Context, Exit, task
 
+from tasks.shared.npm_licences import (
+    Attribution,
+    UnattributableClosureError,
+    production_attributions,
+)
 from tasks.shared.paths import ATTRIBUTION_ARTEFACT, CLI_DIR, FRONTEND
 
 _MPL = "MPL-2.0"
 _RULE = "-" * 78
+
+ACCEPTED_FRONTEND_LICENCES = frozenset(
+    {"0BSD", "BSD-3-Clause", "ISC", "MIT", "Unlicense"}
+)
 
 
 @dataclass
@@ -156,39 +165,33 @@ def _render_rust(raw: str) -> str:
     return "\n".join(blocks)
 
 
-def _render_frontend(raw: str) -> str:
-    """Render the frontend section from license-checker's JSON output.
+def _render_frontend(packages: list[Attribution]) -> str:
+    """Render the frontend section, one block per package.
 
-    Keyed by `name@version`; each value carries the verbatim `licenseText`, the
-    `copyright` line where the tool could derive one, and the `repository`. An
-    MPL-2.0 package mirrors the Rust §3.2 emission against the npm registry
+    An MPL-2.0 package mirrors the Rust §3.2 emission against the npm registry
     tarball, so the header's blanket §3.2 claim stays true if a copyleft
     frontend dependency ever enters the closure.
     """
-    data = json.loads(raw)
     blocks: list[str] = []
-    for key in sorted(data):
-        entry = data[key]
-        name = entry["name"]
-        version = entry["version"]
-        licence_id = entry.get("licenses") or "(no licence declared)"
-        if isinstance(licence_id, list):
-            licence_id = ", ".join(licence_id)
+    for package in packages:
         source = (
-            entry.get("repository") or f"https://www.npmjs.com/package/{name}"
+            package.repository
+            or f"https://www.npmjs.com/package/{package.name}"
         )
-        text = entry.get("licenseText") or "(no licence text provided)"
         corresponding_source = None
-        if _MPL in licence_id:
-            corresponding_source = [source, _npm_tarball(name, version)]
+        if _MPL in package.licence:
+            corresponding_source = [
+                source,
+                _npm_tarball(package.name, package.version),
+            ]
         blocks.append(
             _block(
-                name=name,
-                version=version,
-                license_id=licence_id,
+                name=package.name,
+                version=package.version,
+                license_id=package.licence,
                 source=source,
-                copyright_line=entry.get("copyright") or None,
-                text=text,
+                copyright_line=package.copyright_line,
+                text=package.text,
                 corresponding_source=corresponding_source,
             )
         )
@@ -247,24 +250,13 @@ def _run_cargo_about(context: Context) -> str:
         return _generated(output, "cargo-about")
 
 
-def _run_license_checker(context: Context) -> str:
-    """Render the frontend production closure as license-checker JSON."""
-    with TemporaryDirectory() as scratch:
-        output = Path(scratch) / "license-checker.json"
-        result = context.run(
-            f"npm --prefix {FRONTEND} run --silent licenses:generate -- "
-            f"--out {output}",
-            warn=True,
-            pty=False,
-            hide=True,
-        )
-        if result.exited != 0:
-            raise Exit(
-                "license-checker failed to render the frontend closure — see "
-                "output above",
-                code=1,
-            )
-        return _generated(output, "license-checker")
+def frontend_attributions(project: Path = FRONTEND) -> list[Attribution]:
+    try:
+        return production_attributions(project, ACCEPTED_FRONTEND_LICENCES)
+    except UnattributableClosureError as error:
+        raise Exit(
+            f"the frontend closure cannot be attributed:\n{error}", code=1
+        ) from error
 
 
 def _generated(output: Path, generator: str) -> str:
@@ -279,13 +271,13 @@ def _generated(output: Path, generator: str) -> str:
 
 def _render(context: Context) -> str:
     rust = _render_rust(_run_cargo_about(context))
-    frontend = _render_frontend(_run_license_checker(context))
+    frontend = _render_frontend(frontend_attributions())
     return _fold(rust, frontend)
 
 
 @task
 def check(context: Context) -> None:
-    """Pin the notices file against a fresh dual-generator render."""
+    """Pin the notices file against a fresh render of both closures."""
     if not ATTRIBUTION_ARTEFACT.exists():
         raise Exit(
             f"{ATTRIBUTION_ARTEFACT} is missing — run "

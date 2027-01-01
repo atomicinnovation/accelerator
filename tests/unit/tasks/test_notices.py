@@ -13,9 +13,10 @@ from tasks.notices import (
     _render_frontend,
     _render_rust,
     _run_cargo_about,
-    _run_license_checker,
     check,
+    frontend_attributions,
 )
+from tasks.shared.npm_licences import Attribution
 from tasks.shared.paths import ATTRIBUTION_ARTEFACT
 
 
@@ -38,116 +39,57 @@ def _about_json(*crates):
     return json.dumps({"licenses": list(licences.values())})
 
 
-def _frontend_json(*packages):
-    payload = {}
-    for pkg in packages:
-        key = f"{pkg['name']}@{pkg['version']}"
-        payload[key] = pkg
-    return json.dumps(payload)
+def _frontend_package(name, version="1.0.0", **fields):
+    return Attribution(
+        **{
+            "name": name,
+            "version": version,
+            "licence": "MIT",
+            "repository": "https://example.test/x",
+            "copyright_line": None,
+            "text": "body",
+            **fields,
+        }
+    )
 
 
 class TestRenderFrontend:
-    def test_sorts_by_name_at_version_and_preserves_multiline_text(self):
-        raw = _frontend_json(
-            {
-                "name": "zeta",
-                "version": "2.0.0",
-                "licenses": "MIT",
-                "repository": "https://example.test/zeta",
-                "copyright": "Copyright (c) 2020 Zeta",
-                "licenseText": 'Line one\nLine "two" with quotes\nLine three',
-            },
-            {
-                "name": "alpha",
-                "version": "1.0.0",
-                "licenses": "ISC",
-                "repository": "https://example.test/alpha",
-                "copyright": "Copyright (c) 2019 Alpha",
-                "licenseText": "Alpha licence body",
-            },
+    def test_renders_each_package_in_the_order_given(self):
+        out = _render_frontend(
+            [
+                _frontend_package(
+                    "alpha",
+                    licence="ISC",
+                    copyright_line="Copyright (c) 2019 Alpha",
+                ),
+                _frontend_package(
+                    "zeta", text='Line one\nLine "two" with quotes'
+                ),
+            ]
         )
-        out = _render_frontend(raw)
-        assert out.index("alpha 1.0.0") < out.index("zeta 2.0.0")
-        assert 'Line "two" with quotes' in out
+        assert out.index("alpha 1.0.0") < out.index("zeta 1.0.0")
+        assert 'Line one\nLine "two" with quotes' in out
         assert "License: ISC" in out
         assert "Copyright: Copyright (c) 2019 Alpha" in out
 
     def test_missing_copyright_omits_the_line_not_the_block(self):
-        raw = _frontend_json(
-            {
-                "name": "no-copyright",
-                "version": "1.0.0",
-                "licenses": "MIT",
-                "repository": "https://example.test/x",
-                "licenseText": "body",
-            }
-        )
-        out = _render_frontend(raw)
+        out = _render_frontend([_frontend_package("no-copyright")])
         assert "no-copyright 1.0.0" in out
         assert "Copyright:" not in out
 
-    def test_missing_licence_text_renders_a_placeholder(self):
-        raw = _frontend_json(
-            {
-                "name": "no-text",
-                "version": "1.0.0",
-                "licenses": "MIT",
-                "repository": "https://example.test/x",
-            }
-        )
-        out = _render_frontend(raw)
-        assert "no-text 1.0.0" in out
-        assert "no licence text provided" in out
+    def test_missing_repository_falls_back_to_the_npm_page(self):
+        out = _render_frontend([_frontend_package("@s/pkg", repository=None)])
+        assert "Source: https://www.npmjs.com/package/@s/pkg" in out
 
-    def test_empty_payload_renders_nothing(self):
-        assert _render_frontend("{}") == ""
-
-    def test_same_name_two_versions_are_both_present_and_ordered(self):
-        raw = _frontend_json(
-            {
-                "name": "dup",
-                "version": "3.0.0",
-                "licenses": "MIT",
-                "repository": "r",
-                "licenseText": "v3",
-            },
-            {
-                "name": "dup",
-                "version": "2.0.0",
-                "licenses": "MIT",
-                "repository": "r",
-                "licenseText": "v2",
-            },
-        )
-        out = _render_frontend(raw)
-        assert out.index("dup 2.0.0") < out.index("dup 3.0.0")
-
-    def test_licences_list_is_joined(self):
-        raw = _frontend_json(
-            {
-                "name": "multi",
-                "version": "1.0.0",
-                "licenses": ["MIT", "ISC"],
-                "repository": "r",
-                "licenseText": "body",
-            }
-        )
-        out = _render_frontend(raw)
-        assert "License: MIT, ISC" in out
+    def test_an_empty_closure_renders_nothing(self):
+        assert _render_frontend([]) == ""
 
     def test_mpl_frontend_package_emits_the_corresponding_source(self):
-        raw = _frontend_json(
-            {
-                "name": "copyleft",
-                "version": "1.2.3",
-                "licenses": "MPL-2.0",
-                "repository": "https://example.test/copyleft",
-                "licenseText": "MPL body",
-            }
+        out = _render_frontend(
+            [_frontend_package("copyleft", "1.2.3", licence="MPL-2.0")]
         )
-        out = _render_frontend(raw)
         assert "MPL-2.0 corresponding source (§3.2):" in out
-        assert "https://example.test/copyleft" in out
+        assert "https://example.test/x" in out
         assert "https://registry.npmjs.org/copyleft/-/copyleft-1.2.3.tgz" in out
 
 
@@ -169,15 +111,7 @@ class TestRenderRust:
             )
         )
         frontend = _render_frontend(
-            _frontend_json(
-                {
-                    "name": "pkg-x",
-                    "version": "1.0.0",
-                    "licenses": "MIT",
-                    "repository": "https://ex.test/x",
-                    "licenseText": "body",
-                }
-            )
+            [_frontend_package("pkg-x", repository="https://ex.test/x")]
         )
         for section in (rust, frontend):
             assert _RULE in section
@@ -232,15 +166,23 @@ class TestGeneratorFailures:
         with pytest.raises(Exit, match="cargo-about"):
             _run_cargo_about(self._ctx(1))
 
-    def test_license_checker_failure_names_the_generator(self):
-        with pytest.raises(Exit, match="license-checker"):
-            _run_license_checker(self._ctx(1))
-
-    def test_license_checker_without_json_object_raises(self):
-        ctx = MagicMock(spec=Context)
-        ctx.run.return_value = MagicMock(exited=0, stdout="no json here")
+    def test_cargo_about_without_json_object_raises(self):
         with pytest.raises(Exit, match="no JSON object"):
-            _run_license_checker(ctx)
+            _run_cargo_about(self._ctx(0))
+
+    def test_an_unattributable_frontend_package_is_named(self, tmp_path):
+        package = tmp_path / "node_modules" / "copyleft"
+        package.mkdir(parents=True)
+        (tmp_path / "package.json").write_text(
+            json.dumps({"dependencies": {"copyleft": "^1"}})
+        )
+        (package / "package.json").write_text(
+            json.dumps(
+                {"name": "copyleft", "version": "1.0.0", "license": "GPL-3.0"}
+            )
+        )
+        with pytest.raises(Exit, match=r"copyleft@1\.0\.0: .*not accepted"):
+            frontend_attributions(tmp_path)
 
 
 _STRADDLING_TEXT = "a" * 989 + "—"
@@ -249,14 +191,14 @@ _STRADDLING_PAYLOAD = json.dumps({"text": _STRADDLING_TEXT}, ensure_ascii=False)
 
 class _StandInGenerator(Context):
     """Runs a stand-in for a generator, emitting `payload` as UTF-8 to the file
-    its command names after `--output-file` or `--out`, or to stdout."""
+    its command names after `--output-file`, or to stdout."""
 
     def __init__(self, source: Path):
         super().__init__()
         self._source = source
 
     def run(self, command, **kwargs):
-        target = re.search(r"--(?:output-file|out) (\S+)", command)
+        target = re.search(r"--output-file (\S+)", command)
         sink = f" > {target.group(1)}" if target else ""
         return super().run(
             f"cat {self._source}{sink}", **kwargs, in_stream=False
@@ -264,7 +206,7 @@ class _StandInGenerator(Context):
 
 
 class TestGeneratorOutput:
-    """The generators' JSON reaches the render whole, a multi-byte character
+    """The generator's JSON reaches the render whole, a multi-byte character
     straddling a 1000-byte read included, under an ASCII locale too."""
 
     @pytest.fixture(autouse=True)
@@ -285,11 +227,6 @@ class TestGeneratorOutput:
 
     def test_cargo_about_output_is_read_whole(self, generator):
         assert json.loads(_run_cargo_about(generator))["text"] == (
-            _STRADDLING_TEXT
-        )
-
-    def test_license_checker_output_is_read_whole(self, generator):
-        assert json.loads(_run_license_checker(generator))["text"] == (
             _STRADDLING_TEXT
         )
 

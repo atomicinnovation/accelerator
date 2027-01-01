@@ -49,9 +49,9 @@ enforcement also spans standalone entity tasks wired directly into the top-level
 `check` (they sit outside the `cli:` roll-up, mirroring `version:*` /
 `github:*`): `deny:check` (cargo-deny supply-chain), `pup:check` (cargo-pup
 architecture), `public-api:check` (cargo-public-api surface pin) and
-`notices:check` (cargo-about + license-checker third-party attribution, paired
-with `notices:update`). `pup:check`/`public-api:check` are the build steps that
-run on the isolated nightly lane — see "The Rust nightly lane" below. `pup.ron` carries one rule per
+`notices:check` (third-party attribution of the `cli/` closure and the frontend
+production tree, paired with `notices:update`). `pup:check`/`public-api:check`
+are the build steps that run on the isolated nightly lane — see "The Rust nightly lane" below. `pup.ron` carries one rule per
 domain boundary plus `vcs_adapters_library_reads_in_process`, which scopes the
 library-backed VCS adapter's imports to a permit list and denies `std::process`
 — see "Library-backed VCS dependency pins" below.
@@ -369,6 +369,14 @@ the `uluru` MPL-2.0 entry as the template. A licence bump that changes the
 distributed closure also changes the shipped attribution notice, so regenerate
 it with `mise run notices:update` (its `accepted` list in `cli/about.toml`
 mirrors this `allow` plus the `uluru` MPL-2.0 exception).
+
+The frontend half of that notice has its own list, `ACCEPTED_FRONTEND_LICENCES`
+in `tasks/notices.py`, pruned the same way. `notices:check` and
+`notices:update` fail, naming every offending package, when a production
+package declares no licence, declares one the list does not accept, ships no
+licence text, or is required but not installed. There is no exception
+mechanism: accept a new permissive licence by adding it to the list, or replace
+the package.
 
 ### Python build-dependency pins
 
