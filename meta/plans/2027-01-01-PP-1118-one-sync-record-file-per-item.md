@@ -396,7 +396,7 @@ documents say so.
 | `recording_an_entry_leaves_the_old_document_alone` | Its bytes are unchanged, and another item is still read from it |
 | `an_own_file_wins_over_the_old_document` | The own entry, also when the old document holds `PP-12` and `pp-12` |
 | `an_entry_of_every_kind_is_read_from_either_place` | With a recipe, without, unknown recipe, marked; unknown keys survive a write |
-| `an_entry_that_differs_from_the_old_document_only_in_time_gets_no_file` | No write |
+| `recording_an_entry_that_differs_only_in_time_writes_nothing` | Neither over an own file nor over the old document |
 | `a_damaged_own_file_hides_the_old_entry` | No entry for it, every other one intact, and the path reported; for markers, a cut-off file, an array, invalid UTF-8 and a read error |
 | `recording_over_a_damaged_own_file_replaces_it` | A whole entry |
 | `a_removal_reaches_both_places` | Neither holds it; every other value is equal, also one that is no object and one with an unknown key |

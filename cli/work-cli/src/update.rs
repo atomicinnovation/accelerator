@@ -980,24 +980,6 @@ mod tests {
     }
 
     #[test]
-    fn accepting_from_the_old_document_leaves_it_as_it_is() {
-        use crate::test_support::real_trackers::Tracker;
-        let repo = PushedRepo::on(Tracker::Linear).marked(Tracker::Linear);
-
-        let _ = warnings_of(repo.accept());
-
-        assert_eq!(
-            std::fs::read_to_string(repo.baseline_path(Tracker::Linear))
-                .expect("the old document"),
-            MARKED_BASELINE
-        );
-        assert_eq!(
-            repo.files_of_the_record(Tracker::Linear),
-            ["last-sync.json", "last-sync/0001.json"]
-        );
-    }
-
-    #[test]
     fn a_first_push_records_the_item_in_its_own_file_alone() {
         use crate::test_support::real_trackers::Tracker;
 

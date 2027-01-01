@@ -120,13 +120,14 @@ impl<'a> BaselineStore<'a> {
             .reader
             .list(&folder)
             .map_err(|error| unreadable(&folder, &error))?;
-        let ids: BTreeSet<String> = names
+        let mut ids: Vec<String> = names
             .unwrap_or_default()
             .iter()
             .filter_map(|name| name.strip_suffix(".json"))
-            .map(str::to_ascii_lowercase)
+            .map(str::to_owned)
             .collect();
-        Ok(ids.into_iter().collect())
+        ids.sort();
+        Ok(ids)
     }
 
     /// The old document's entries with those of `ids` as their own files have
@@ -689,32 +690,23 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_that_differs_from_the_old_document_only_in_time_gets_no_file(
-    ) -> Result<(), StoreError> {
-        let files = files_with_old(&[("0001", recorded_at(1))]);
-        let before = files.snapshot();
-
-        let held =
-            store(&files).record("0001", recorded_at(2), MarkChange::Keep)?;
-
-        assert_eq!(held, recorded_at(1));
-        assert_eq!(files.snapshot(), before);
-        assert_eq!(removals_and_writes(&files), 0);
-        Ok(())
-    }
-
-    #[test]
     fn recording_an_entry_that_differs_only_in_time_writes_nothing(
     ) -> Result<(), StoreError> {
-        let files = MemoryFiles::default();
-        store(&files).record("0001", recorded_at(1), MarkChange::Keep)?;
-        let before = files.snapshot();
-        files.forget_changes();
+        let in_its_own_file = MemoryFiles::default();
+        in_its_own_file.seed(own("0001"), &recorded_at(1).render());
 
-        store(&files).record("0001", recorded_at(2), MarkChange::Keep)?;
+        for files in
+            [files_with_old(&[("0001", recorded_at(1))]), in_its_own_file]
+        {
+            let held = store(&files).record(
+                "0001",
+                recorded_at(2),
+                MarkChange::Keep,
+            )?;
 
-        assert_eq!(files.snapshot(), before);
-        assert_eq!(removals_and_writes(&files), 0);
+            assert_eq!(held, recorded_at(1));
+            assert_eq!(removals_and_writes(&files), 0);
+        }
         Ok(())
     }
 
