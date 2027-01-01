@@ -1,9 +1,8 @@
 from ..step_runner import Check, Desk, Do, Part, Step
 from . import facts
 from .facts import ACCOUNT, IMAGE
-from .u5_base_image import STEP as BASE_IMAGE
 
-_COMMAND = "/opt/ci-vm/u6"
+_COMMAND = "/opt/ci-vm/make-job-image"
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
@@ -29,8 +28,8 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
 
 
 STEP = Step(
-    key="u6",
-    title="Make the job image and start the keeper",
+    key="make-job-image",
+    title="make the job image and start the keeper",
     command=_COMMAND,
     account=ACCOUNT,
     changes=(
@@ -41,9 +40,8 @@ STEP = Step(
     minutes="about 5 minutes of work in 45 minutes",
     undo_text=(
         f"{_COMMAND} --undo stops the keeper and removes its start entry. "
-        "/opt/ci-vm/u5 --undo deletes the images"
+        "/opt/ci-vm/make-base-image --undo deletes the images"
     ),
-    before=BASE_IMAGE,
     parts=_parts,
     undo=_undo,
     undone=(

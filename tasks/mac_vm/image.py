@@ -79,11 +79,17 @@ class Images:
                 f"less than {least_free // GIGABYTE} GB of disk is free"
             )
 
+    def _noted_images(self) -> set[str]:
+        records = (
+            ImageRecord.read(self._layout.image_record),
+            ImageRecord.read(self._layout.old_image_record),
+        )
+        return {record.name for record in records if record is not None}
+
     def _end_what_was_left(self) -> None:
-        current = ImageRecord.read(self._layout.image_record)
+        noted = self._noted_images()
         for vm in self._tart.vms():
-            is_in_use = current is not None and vm.name == current.name
-            if vm.name.startswith(IMAGE) and not is_in_use:
+            if vm.name.startswith(IMAGE) and vm.name not in noted:
                 self._tart.remove(vm.name)
             elif vm.name.startswith((BASE, IMAGE)) and vm.is_running:
                 self._tart.halt(vm.name)
@@ -106,9 +112,12 @@ class Images:
         if watch.reason:
             raise ImageError(watch.reason.value)
 
+    def base_is_begun(self) -> bool:
+        return BASE_VM in self._names()
+
     def make_the_base(self) -> None:
         self._end_what_was_left()
-        is_begun = BASE_VM in self._names()
+        is_begun = self.base_is_begun()
         self._refuse_a_poor_moment(
             LEAST_FREE_BYTES if is_begun else _LEAST_FREE_FOR_A_NEW_BASE
         )
@@ -128,7 +137,7 @@ class Images:
         return image
 
     def accept_the_base(self) -> None:
-        if BASE_VM not in self._names():
+        if not self.base_is_begun():
             raise ImageError("there is no base VM")
         self._end_what_was_left()
         try:
@@ -182,7 +191,9 @@ class Images:
         self._refuse_a_poor_moment()
         base = ImageRecord.read(self._layout.base_record)
         if base is None or base.name not in self._names():
-            raise ImageError("there is no base: run /opt/ci-vm/u5 first")
+            raise ImageError(
+                "there is no base: run /opt/ci-vm/make-base-image first"
+            )
         self._end_what_was_left()
         name = f"{IMAGE}{self._now():%Y%m%d-%H%M}"
         try:
@@ -211,11 +222,9 @@ class Images:
             raise
 
     def prune(self) -> None:
-        current = ImageRecord.read(self._layout.image_record)
+        noted = self._noted_images()
         for name in self._names():
-            if name.startswith(IMAGE) and (
-                current is None or name != current.name
-            ):
+            if name.startswith(IMAGE) and name not in noted:
                 self._tart.remove(name)
         self._delete_the_downloads()
 
@@ -225,8 +234,13 @@ class Images:
                 download.unlink()
 
     def delete_all(self) -> None:
-        self._layout.image_record.unlink(missing_ok=True)
-        self._layout.base_record.unlink(missing_ok=True)
+        for record in (
+            self._layout.image_record,
+            self._layout.base_record,
+            self._layout.old_image_record,
+            self._layout.old_base_record,
+        ):
+            record.unlink(missing_ok=True)
         for name in self._names():
             self._tart.remove(name)
         self.prune()

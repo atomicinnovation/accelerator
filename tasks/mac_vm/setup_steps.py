@@ -2,6 +2,8 @@
 
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
+from itertools import zip_longest
 
 from .setup_work import live_desk
 from .step_runner import (
@@ -9,38 +11,64 @@ from .step_runner import (
     Desk,
     Mode,
     Step,
+    place_of,
     run_step,
     unwind_when_the_terminal_closes,
 )
 from .steps import (
-    u2_licences,
-    u3_account_and_volume,
-    u4_programs,
-    u5_base_image,
-    u6_job_image_and_keeper,
-    u7_wall_tests,
-    u8_decision,
-    x1_upgrade,
-    x2_escape,
-    x3_removal,
+    accept_licences,
+    create_account,
+    decide,
+    emergency_stop,
+    install_programs,
+    make_base_image,
+    make_job_image,
+    remove_everything,
+    test_walls,
+    upgrade_programs,
 )
 
-_IN_ORDER = (
-    u2_licences.STEP,
-    u3_account_and_volume.STEP,
-    u4_programs.STEP,
-    u5_base_image.STEP,
-    u6_job_image_and_keeper.STEP,
-    u7_wall_tests.STEP,
-    u8_decision.STEP,
+
+def _words_on(following: Step) -> str:
+    return (
+        f"Next: {following.heading}. Run {following.command} in "
+        f"{place_of(following)}."
+    )
+
+
+def _in_order(*steps: Step) -> tuple[Step, ...]:
+    placed: list[Step] = []
+    for number, step in enumerate(steps, start=1):
+        place = f"step {number} of {len(steps)}"
+        before = placed[-1] if placed else None
+        placed.append(replace(step, place=place, before=before))
+    return tuple(
+        replace(step, next_step=_words_on(following) if following else "")
+        for step, following in zip_longest(placed, placed[1:])
+        if step
+    )
+
+
+_IN_ORDER = _in_order(
+    accept_licences.STEP,
+    create_account.STEP,
+    install_programs.STEP,
+    make_base_image.STEP,
+    make_job_image.STEP,
+    test_walls.STEP,
+    decide.STEP,
 )
-_AT_ANY_TIME = (x1_upgrade.STEP, x2_escape.STEP, x3_removal.STEP)
+_AT_ANY_TIME = (
+    upgrade_programs.STEP,
+    emergency_stop.STEP,
+    remove_everything.STEP,
+)
 STEPS: tuple[Step, ...] = (*_IN_ORDER, *_AT_ANY_TIME)
 COMING = (
-    ("u9", "Agree to the trial and start it", "phase D"),
-    ("u10", "The rehearsal with the Mac", "phase E"),
-    ("u11", "Agree, and merge the final wiring", "phase E"),
-    ("u12", "The monthly image", "phase F"),
+    ("start-trial", "agree to the trial and start it", "phase D"),
+    ("rehearse-failures", "rehearse the failures of the Mac", "phase E"),
+    ("approve-use", "agree to the use and merge the final wiring", "phase E"),
+    ("renew-job-image", "make the monthly job image", "phase F"),
 )
 _MODES: dict[tuple[str, ...], Mode] = {
     (): Mode.RUN,
@@ -61,25 +89,34 @@ def _place(step: Step) -> str:
 
 
 def overview(desk: Desk) -> str:
-    lines = ["The steps in order, U1 (the approval) being done:"]
+    lines = ["The plan is approved. These steps follow, in this order:"]
     upcoming: Step | None = None
     for step in _IN_ORDER:
         is_done = step.is_complete(desk)
         if not is_done and upcoming is None:
             upcoming = step
-        state = "done" if is_done else "open"
         lines.append(
-            f"  {step.key.upper():<4} {state}  {step.title}: {step.command} "
-            f"({_place(step)})"
+            f"  {step.heading} [{step.state(desk)}] {_place(step)}: "
+            f"{step.command}"
         )
     lines += [
-        f"  {key.upper():<4} later {title}: comes with {phase}"
+        f"  later: {title} ({key}, comes with {phase})"
         for key, title, phase in COMING
     ]
     lines.append("At any time, in your account:")
-    lines += [f"  {step.command}: {step.title}" for step in _AT_ANY_TIME]
+    upgrade = upgrade_programs.STEP
+    is_half_upgraded = not upgrade.is_complete(desk)
+    for step in _AT_ANY_TIME:
+        note = " [half done]" if step is upgrade and is_half_upgraded else ""
+        lines.append(f"  {step.title}: {step.command}{note}")
     lines.append("Each command also takes --check, --print and --undo.")
-    if upcoming:
+    if decide.said_no(desk):
+        lines.append(f"Next: nothing. {decide.NO_MORE}")
+    elif is_half_upgraded and _IN_ORDER[5].is_complete(desk):
+        lines.append(
+            f"Next: {upgrade.command} once more, to delete the old program"
+        )
+    elif upcoming:
         lines.append(f"Next: {upcoming.command} {_place(upcoming)}")
     else:
         lines.append("Next: nothing until the next phase is ready.")

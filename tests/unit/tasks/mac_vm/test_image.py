@@ -9,9 +9,11 @@ import pytest
 from tasks.mac_vm.fetching import FetchError
 from tasks.mac_vm.image import BASE_VM, ImageError, Images
 from tasks.mac_vm.image_record import ImageRecord, sum_of_vm
+from tasks.mac_vm.layout import Layout
 from tasks.mac_vm.network_rules import ALWAYS_CLOSED, blocks_in
 from tasks.mac_vm.network_watch import Timing
 from tasks.mac_vm.pins import Pin
+from tasks.mac_vm.steps.facts import OLD_ROOT
 from tasks.mac_vm.tart import Tart
 from tests.unit.tasks.mac_vm.stand_ins import GIGABYTE, VPN_ROUTE
 
@@ -314,3 +316,52 @@ def test_a_machine_that_a_closed_terminal_left_is_ended_first(
 
     assert left.wait(60) != 0
     assert stand_in.vms == sorted([BASE_VM, record.name])
+
+
+def _with_an_old_program_put_aside(layout, stand_in):
+    stand_in.add("image-20261201-0900", "the old image")
+    old = ImageRecord(
+        "image-20261201-0900",
+        sum_of_vm(layout.disk_of("image-20261201-0900")),
+        NOW,
+        "a" * 40,
+    )
+    layout.old_image_record.parent.mkdir(parents=True)
+    layout.old_image_record.write_text(old.to_json())
+    return old
+
+
+def test_an_upgrade_keeps_the_old_image_until_the_old_program_goes(
+    images, stand_in, layout
+):
+    old = _with_an_old_program_put_aside(layout, stand_in)
+    stand_in.add("image-20261202-0900", "a build that broke off")
+
+    images.make_the_base()
+    (stand_in.state / "shut-down").unlink()
+    images.accept_the_base()
+    new = images.build()
+    images.prune()
+
+    assert stand_in.vms == sorted([BASE_VM, old.name, new.name])
+    assert sum_of_vm(layout.disk_of(old.name)) == old.sum
+    layout.old_image_record.unlink()
+    images.prune()
+    assert stand_in.vms == [BASE_VM, new.name]
+
+
+def test_a_deletion_of_all_images_leaves_no_note_in_the_old_program(
+    images, stand_in, layout
+):
+    _with_an_old_program_put_aside(layout, stand_in)
+    layout.old_base_record.write_text("the old base")
+
+    images.delete_all()
+
+    assert stand_in.vms == []
+    assert not layout.old_image_record.exists()
+    assert not layout.old_base_record.exists()
+
+
+def test_the_old_record_is_where_an_upgrade_puts_it():
+    assert str(Layout().old_image_record) == f"{OLD_ROOT}/run/image.json"

@@ -6,6 +6,7 @@ from ..step_runner import (
     Desk,
     Do,
     Explain,
+    Fact,
     Later,
     Part,
     Step,
@@ -18,14 +19,20 @@ from .made_here import (
     ACCOUNT_MADE,
     GROUP_MADE,
     VOLUME_MADE,
+    Made,
     forget_what_is_gone,
     stop_at_a_namesake,
     volume_is_mounted,
 )
 from .our_folders import ALL_OF_THE_PROGRAMS
-from .u2_licences import STEP as LICENCES
+from .volume_to_delete import (
+    AGREED_IDENTITY,
+    ASK_FOR_ITS_NAME,
+    LOOK_AT_THE_VOLUME,
+    is_agreed,
+)
 
-_COMMAND = "mise run mac-vm:u3"
+_COMMAND = "mise run mac-vm:create-account"
 
 
 def _disk(desk: Desk) -> str:
@@ -41,6 +48,39 @@ def _stop_if_the_account_is_not_apart(desk: Desk) -> None:
         )
 
 
+_HOW_TO_GIVE_IT = (
+    "Open System Settings, Privacy & Security, Full Disk Access, and switch "
+    "the app of this terminal on. Then quit that app and open it again. Each "
+    "program in it gets the right too, so let no agent run there, and take the "
+    "right back after the step"
+)
+
+
+def _stop_without_full_disk_access(desk: Desk) -> None:
+    has_it = facts.has_full_disk_access(desk)
+    if has_it is None:
+        has_it = desk.console.confirm(
+            "This program cannot find out whether this terminal app has Full "
+            f"Disk Access. {_HOW_TO_GIVE_IT}. Does it have the right?"
+        )
+    if not has_it:
+        raise StepStoppedError(
+            "this terminal app has no Full Disk Access, and the last command "
+            f"needs it. {_HOW_TO_GIVE_IT}"
+        )
+
+
+_FULL_DISK_ACCESS = (
+    "Full Disk Access for the app of this terminal, because the last command, "
+    f"tmutil, needs it. {_HOW_TO_GIVE_IT}. If it is not on yet, answer no "
+    "below, switch it on, and run this again"
+)
+_TAKE_IT_BACK = (
+    "If you gave this terminal app Full Disk Access and do not run this again "
+    "now, take it back: System Settings, Privacy & Security, Full Disk Access."
+)
+
+
 def _stop_unless_the_new_volume_is_mounted(desk: Desk) -> None:
     if not volume_is_mounted(desk):
         raise StepStoppedError(f"the new volume is not at {VOLUME}")
@@ -52,7 +92,7 @@ def _stop_while_programs_are_installed(desk: Desk) -> None:
     if any(folder.is_there(desk) for folder in ALL_OF_THE_PROGRAMS):
         raise StepStoppedError(
             "the programs are still installed, and one of them has root's "
-            "right. First run: mise run mac-vm:u4 --undo"
+            "right. First run: mise run mac-vm:install-programs --undo"
         )
 
 
@@ -61,6 +101,10 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         Do(
             "checks that nothing else is named ci-vm",
             stop_at_a_namesake,
+        ),
+        Do(
+            "checks that this terminal app has Full Disk Access",
+            _stop_without_full_disk_access,
         ),
         sudo(
             *("/usr/sbin/dseditgroup", "-o", "create"),
@@ -72,6 +116,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             "The next command asks for a NEW password, for the new account. "
             "Make a long one in your password manager. This program never "
             "sees it.",
+            then="Press Return to go on",
             unless=ACCOUNT_MADE.is_there,
         ),
         sudo(
@@ -105,42 +150,57 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
     )
 
 
-def mount_the_volume(*, may_fail: bool = False) -> Command:
+def mount_the_volume(
+    *, unless: Fact = lambda _: False, may_fail: bool = False
+) -> Command:
     return sudo(
         *("/usr/sbin/diskutil", "mount", VOLUME_MADE.by_identity),
         unless=lambda desk: (
-            VOLUME_MADE.is_not_ours(desk) or volume_is_mounted(desk)
+            unless(desk)
+            or VOLUME_MADE.is_not_ours(desk)
+            or volume_is_mounted(desk)
         ),
         may_fail=may_fail,
     )
 
 
-def delete_the_volume(*, may_fail: bool = False) -> tuple[Command, ...]:
+def delete_the_agreed_volume(*, may_fail: bool = False) -> tuple[Command, ...]:
     return (
         sudo(
             *("/usr/bin/tmutil", "removeexclusion", "-v", VOLUME),
-            unless=facts.negated(volume_is_mounted),
+            unless=lambda desk: (
+                not is_agreed(desk) or not volume_is_mounted(desk)
+            ),
             may_fail=True,
         ),
         sudo(
             *("/usr/sbin/diskutil", "apfs", "deleteVolume"),
-            VOLUME_MADE.by_identity,
-            unless=facts.negated(VOLUME_MADE.is_there),
+            AGREED_IDENTITY,
+            unless=facts.negated(is_agreed),
             may_fail=may_fail,
         ),
     )
 
 
-def delete_the_account(*, may_fail: bool = False) -> tuple[Command, ...]:
+def delete_the_account(
+    *, may_fail: bool = False, leaves_others: bool = False
+) -> tuple[Command, ...]:
+    def stays(made: Made) -> Fact:
+        return facts.negated(
+            facts.surely(made.can_be_deleted)
+            if leaves_others
+            else made.is_there
+        )
+
     return (
         sudo(
             *("/usr/sbin/sysadminctl", "-deleteUser", ACCOUNT_MADE.by_name),
-            unless=facts.negated(ACCOUNT_MADE.is_there),
+            unless=stays(ACCOUNT_MADE),
             may_fail=may_fail,
         ),
         sudo(
             *("/usr/sbin/dseditgroup", "-o", "delete", GROUP_MADE.by_name),
-            unless=facts.negated(GROUP_MADE.is_there),
+            unless=stays(GROUP_MADE),
             may_fail=may_fail,
         ),
     )
@@ -166,8 +226,10 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
             "this step made",
             stop_at_a_namesake,
         ),
+        LOOK_AT_THE_VOLUME,
         SIGN_OUT,
-        *delete_the_volume(),
+        ASK_FOR_ITS_NAME,
+        *delete_the_agreed_volume(),
         *delete_the_account(),
         Do("forgets its note, when all is gone", forget_what_is_gone),
     )
@@ -181,8 +243,8 @@ IS_GONE = (
 )
 
 STEP = Step(
-    key="u3",
-    title="Make the VM account and its volume",
+    key="create-account",
+    title="create the account ci-vm and its volume",
     command=_COMMAND,
     changes=(
         "a new group and a new account named ci-vm, with its home folder",
@@ -190,13 +252,15 @@ STEP = Step(
         "free space of the disk and is left out of Time Machine",
         "no existing account, file or volume",
     ),
+    needs=(_FULL_DISK_ACCESS,),
+    last_word=_TAKE_IT_BACK,
     minutes="about 15 minutes",
     asks_for_the_password=True,
     undo_text=(
         f"{_COMMAND} --undo deletes the volume ci-vm with everything on it, "
-        "the account with its home folder, and the group"
+        "the account with its home folder, and the group. Without Full Disk "
+        "Access, Time Machine keeps an entry about the volume that is gone"
     ),
-    before=LICENCES,
     parts=_parts,
     undo=_undo,
     undone=IS_GONE,

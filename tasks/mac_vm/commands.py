@@ -6,7 +6,7 @@ from .fetching import sum_of
 from .layout import Layout
 from .setup_steps import STEPS, main, overview
 from .setup_work import LiveWork, live_desk
-from .step_runner import Step
+from .step_runner import Step, StepStoppedError
 
 
 @task(default=True)
@@ -21,7 +21,10 @@ def fetch(context: Context) -> None:
     from pathlib import Path
 
     settings = Path.home() / ".config/accelerator-mac-vm"
-    folder = Path(LiveWork(Layout(), settings).fetch())
+    try:
+        folder = Path(LiveWork(Layout(), settings).fetch())
+    except StepStoppedError as error:
+        raise Exit(f"It failed: {error}", code=1) from None
     print(f"The archives are in {folder}")
     for archive in sorted(folder.glob("*.tar.gz")):
         print(f"{sum_of(archive)}  {archive.name.removesuffix('.tar.gz')}")

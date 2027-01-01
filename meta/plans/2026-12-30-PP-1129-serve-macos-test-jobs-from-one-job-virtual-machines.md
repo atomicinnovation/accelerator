@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2026-12-31T18:25:00+00:00"
+last_updated: "2027-01-01T13:18:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -45,10 +45,31 @@ this plan.**
 | Stage 2, trial | stage 3 |
 | Stage 3, use | stage 4 |
 | Phases A to F | the code, in six pull requests |
-| Steps U1 to U12 | what only the maintainer can do |
+| The steps by name | what only the maintainer can do |
 
 "The Mac", "host", "registrar", "keeper", "switch", "choosing job", "watcher",
 "start check" and "rehearsal pull request" mean what the item says.
+
+The steps had numbers at first, and older documents still use them. So do the
+first 48 entries of the Decision Log below.
+
+| Old name | New name | What it is |
+| --- | --- | --- |
+| U1 | approve-plan | Approve the plan and answer the questions |
+| U2 | accept-licences | Step 1 of 7 |
+| U3 | create-account | Step 2 of 7. It makes the account and its volume |
+| U4 | install-programs | Step 3 of 7 |
+| U5 | make-base-image | Step 4 of 7 |
+| U6 | make-job-image | Step 5 of 7. It also starts the keeper |
+| U7 | test-walls | Step 6 of 7 |
+| U8 | decide | Step 7 of 7 |
+| U9 | start-trial | Later: agree to the trial and start it |
+| U10 | rehearse-failures | Later: the rehearsal with the Mac |
+| U11 | approve-use | Later: agree to the use and merge the final wiring |
+| U12 | renew-job-image | Later: the monthly job image |
+| upgrade | upgrade-programs | At any time |
+| escape | emergency-stop | At any time |
+| remove | remove-everything | At any time |
 
 ## Current State Analysis
 
@@ -315,7 +336,7 @@ quick decision, because it needs no machine and can be undone by one commit.
 
 F1 changes three of the item's criteria for the first use: 3 commits instead of
 10, one job instead of three, and the second VM later. F2 then meets them. The
-maintainer decides this with the approval (U1).
+maintainer decides this with the approval (approve-plan).
 
 **Without that decision, the item's order holds:** phase F's jobs and the test
 with two VMs come before stage 3, and the trial compares all three jobs on 10
@@ -767,23 +788,24 @@ command per step**, in an ordinary terminal. `mise run mac-vm:setup` shows the
 state of all steps and names the next one. Each command takes `--print`, which
 only shows the exact commands, `--check` and `--undo`.
 
-| Step | Command | In the account |
+| Step of 7 | Command | In the account |
 | --- | --- | --- |
-| U2 | `mise run mac-vm:u2` | the maintainer's |
-| U3 | `mise run mac-vm:u3` | the maintainer's |
-| U4 | `mise run mac-vm:u4` | the maintainer's |
-| U5 | `/opt/ci-vm/u5` | `ci-vm` |
-| U6 | `/opt/ci-vm/u6` | `ci-vm` |
-| U7 | `mise run mac-vm:u7`, twice, with a restart between | the maintainer's |
-| U8 | `mise run mac-vm:u8` | the maintainer's |
-| Upgrade | `mise run mac-vm:upgrade` | the maintainer's |
-| A job may have got out | `mise run mac-vm:escape` | the maintainer's |
-| Complete removal | `mise run mac-vm:remove` | the maintainer's |
+| 1 | `mise run mac-vm:accept-licences` | the maintainer's |
+| 2 | `mise run mac-vm:create-account` | the maintainer's |
+| 3 | `mise run mac-vm:install-programs` | the maintainer's |
+| 4 | `/opt/ci-vm/make-base-image` | `ci-vm` |
+| 5 | `/opt/ci-vm/make-job-image` | `ci-vm` |
+| 6 | `mise run mac-vm:test-walls`, twice, with a restart between | the maintainer's |
+| 7 | `mise run mac-vm:decide` | the maintainer's |
+| At any time: a new version | `mise run mac-vm:upgrade-programs` | the maintainer's |
+| At any time: a job may have got out | `mise run mac-vm:emergency-stop` | the maintainer's |
+| At any time: complete removal | `mise run mac-vm:remove-everything` | the maintainer's |
 
-Phases D to F add U9 to U12 in the same way: one file in
+Phases D to F add start-trial, rehearse-failures, approve-use and
+renew-job-image in the same way: one file in
 `tasks/mac_vm/steps/`, and one line in `setup_steps.py`.
 
-### U1. Approve the plan and answer the questions (15 minutes)
+### approve-plan: approve the plan and answer the questions (15 minutes)
 
 The questions, each with the recommended answer:
 
@@ -799,29 +821,44 @@ The questions, each with the recommended answer:
 
 It changes nothing on the Mac. The answers and the date go into PP-1129.
 
-### U2. Accept the licences (10 minutes)
+### Step 1, accept-licences: accept the licences (10 minutes)
 
-Run `mise run mac-vm:u2`. It names Tart's and Softnet's licence, and section
-2B(iii) of Apple's macOS licence. It asks whether this use fits, and notes the
-date of the yes.
+Run `mise run mac-vm:accept-licences`. It names Tart's and Softnet's licence,
+and section 2B(iii) of Apple's macOS licence. It asks whether this use fits, and
+notes the date of the yes.
 
-### U3. Make the VM account and its volume (15 minutes, asks for the password)
+### Step 2, create-account: create the VM account and its volume (15 minutes, asks for the password)
 
-Run `mise run mac-vm:u3`. It makes the group, the account and the volume.
+**First give the terminal app Full Disk Access**: System Settings, Privacy &
+Security, Full Disk Access. Then quit that app and open it again. The step's
+last command, `tmutil addexclusion -v`, needs root and this right. Each program
+in that app gets the right too, so let no agent run there, and take the right
+back after the step. The step looks for the right before its first change and
+stops without it.
+
+Run `mise run mac-vm:create-account`. It makes the group, the account and the
+volume.
 
 | | |
 | --- | --- |
 | Changes | One new group, one new account with its home folder. macOS asks for a new password: use a long one from the password manager. One new volume that shares the free space of the disk and can never use more than 150 GB. Time Machine leaves it out. No existing account or volume is changed |
-| Check | `mise run mac-vm:u3 --check`: the account is in neither `staff` nor `admin`, it cannot unlock the disk, and only it may enter the volume |
-| Undo | `mise run mac-vm:u3 --undo`. **This deletes a whole volume at once**, then the account with its home folder and the group |
+| Check | `mise run mac-vm:create-account --check`: the account is in neither `staff` nor `admin`, it cannot unlock the disk, and only it may enter the volume |
+| Undo | `mise run mac-vm:create-account --undo`. **This deletes a whole volume at once**, then the account with its home folder and the group |
 
 If the account is in `staff`, the script stops. The wall between the accounts
 would be weak. Run the undo once now, and then the step again. So the removal is
 known to work while nothing is at stake.
 
+Before the undo and the removal delete the volume, they show its name, UUID,
+size, used space and mount point, and ask for its name. The emergency stop shows them in
+one line and asks yes or no. None of them deletes a volume that macOS starts
+from, that has a role, that holds the home folder, or that is on another disk.
+Without Full Disk Access the undo works too, but Time Machine keeps an entry
+about the volume that is gone.
+
 The step notes the identity (UUID) of the volume, the account and the group that
 it makes. It stops before its first change when one of that name is there and is
-not noted. An undo, the removal and the escape compare the identity before each
+not noted. An undo, the removal and the emergency stop compare the identity before each
 deletion, and delete the volume by it. So nothing that somebody else named
 `ci-vm` is touched, also not when the note is lost. Then only a person can
 delete it by hand. A volume that got another name is still found and deleted. An
@@ -829,16 +866,24 @@ account or group with another name is refused, because macOS deletes it by name.
 The folders in `/opt` are deleted only with the sign of our program in them, or
 with a note.
 
-### U4. Install the pinned programs (15 minutes, asks for the password)
+### Step 3, install-programs: install the pinned programs (15 minutes, asks for the password)
 
-Run `mise run mac-vm:u4`.
+Run `mise run mac-vm:install-programs` in a jj workspace with the merged `main`
+as its parent. The step packs our program with jj from its commit, so it stops in
+a plain git clone.
 
 The archives are checked **after** they are in a folder that only root can
 change. Otherwise a program in the maintainer's account could change them
 between the check and the installation. The script compares three sums with the
-pins, shows all four, and asks one question: does the description of the reviewed
-pull request on GitHub show the same four? With a no, nothing is installed. Tart's
-and Softnet's must be:
+pins, shows all four, and asks one question: are the same four on GitHub? It
+prints the address of each page:
+
+- Tart, Softnet and Python: `tasks/mac_vm/pins.toml` at the commit to install,
+  and the sums that their makers publish.
+- Our program: the description of the pull request that brought this commit, the
+  newest one that changes `tasks/mac_vm`.
+
+With a no, nothing is installed. Tart's and Softnet's must be:
 
 ```text
 5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411  tart
@@ -851,21 +896,23 @@ GitHub's release service gave the same two sums on 30 December 2026.
 | | |
 | --- | --- |
 | Changes | One new folder, `/opt/ci-vm`. Softnet in it has the mode `4750`: the VM account, and nobody else but root, can start it with root rights |
-| Check | `mise run mac-vm:u4 --check`: only root can change the programs |
-| Undo | `mise run mac-vm:u4 --undo` deletes `/opt/ci-vm` |
+| Check | `mise run mac-vm:install-programs --check`: only root can change the programs |
+| Undo | `mise run mac-vm:install-programs --undo` deletes `/opt/ci-vm`. The network setting that Softnet wrote while it ran stays until the removal |
 
 Before this step, an agent reads the archives' file lists. If the layout differs
 from these commands, the printed steps are corrected and reviewed again. The
 program's archive is made from a named, reviewed commit. A second agent builds it
 again and must get the same sum.
 
-### U5. Make the base image (30 minutes of clicks in about 90)
+### Step 4, make-base-image: make the base image (30 minutes of clicks in about 90)
 
 1. Switch to the account `ci-vm` with the user menu, and stay signed in. This
    opens its keychain, which Tart needs.
-2. In Terminal, in that account, run `/opt/ci-vm/u5`. It shows the clicks below,
-   downloads Apple's image (about 20 GB), checks it, makes the VM and opens its
-   window with the network walls already up.
+2. In Terminal, in that account, run `/opt/ci-vm/make-base-image`. It needs
+   macOS 26.7.5 or a later macOS 26, and stops before its first change on
+   another version. It shows the clicks below. Press Return at once and keep
+   them in view. It then downloads Apple's image (about 20 GB), checks it, makes
+   the VM and opens its window with the network walls already up.
 3. In the VM: choose language and country, skip every sign-in and every sharing
    option, and make the user `builder` with any password.
 4. In the VM's Terminal, give the VM name servers of its own, because the walls
@@ -888,37 +935,37 @@ again and must get the same sum.
 
 | | |
 | --- | --- |
-| Changes | About 50 GB on the new volume |
-| Undo | `/opt/ci-vm/u5 --undo`, in that account |
+| Changes | About 50 GB on the new volume. One network setting of the whole Mac: Softnet writes the lease time of macOS's own address service at each start of a VM |
+| Undo | `/opt/ci-vm/make-base-image --undo`, in that account. The network setting needs root, so only `mise run mac-vm:remove-everything` and `mise run mac-vm:emergency-stop` delete it |
 
 **This is the first proof that Tart works in such an account.** If the VM does
 not start, stop here. The maintainer then decides again (open question 5 of the
 item). The time lost is about an hour.
 
-### U6. Make the job image and start the keeper (5 minutes in about 45)
+### Step 5, make-job-image: make the job image and start the keeper (5 minutes in about 45)
 
-In the account `ci-vm`, run `/opt/ci-vm/u6`.
+In the account `ci-vm`, run `/opt/ci-vm/make-job-image`.
 
 | | |
 | --- | --- |
 | Changes | A second image that shares most of its disk with the first. One start entry in that account only, which starts the keeper at its sign-in. The keeper does nothing until the maintainer's account asks |
-| Undo | `/opt/ci-vm/u6 --undo` stops the keeper and removes its start entry. It keeps the images |
+| Undo | `/opt/ci-vm/make-job-image --undo` stops the keeper and removes its start entry. It keeps the images |
 
-### U7. Run the wall tests (20 minutes in about 45, asks for the password)
+### Step 6, test-walls: run the wall tests (20 minutes in about 60, with one restart, asks for the password)
 
-In the maintainer's account, run `mise run mac-vm:u7`. It finds the router by
-itself and shows the other home devices to choose one from. It checks that each
-temporary address is free, adds them, runs the tests, and removes them again,
-also after an error. The report names no address.
+In the maintainer's account, run `mise run mac-vm:test-walls`. It finds the
+router by itself and shows the other home devices to choose one from. It checks
+that each temporary address is free, adds them, runs the tests, and removes them
+again, also after an error. The report names no address.
 
 | | |
 | --- | --- |
 | Changes | Temporary extra addresses on the Mac itself, and test listeners while the test runs. The macOS firewall may ask once whether Python may accept connections |
-| Undo | `mise run mac-vm:u7 --undo`, or a restart. A firewall permission for Python is removed in System Settings, Network, Firewall |
+| Undo | `mise run mac-vm:test-walls --undo`, or a restart. A firewall permission for Python is removed in System Settings, Network, Firewall |
 
-When the walls hold, the script starts one more VM and asks for a restart. Save all
-work first. After it, sign in to both accounts and run `mise run mac-vm:u7` again.
-It looks for a VM that the restart left.
+When the walls hold, the script starts one more VM. It asks for the restart only
+when that VM is ready. Save all work first. After it, sign in to both accounts and run `mise run
+mac-vm:test-walls` again. It looks for a VM that the restart left.
 
 ### The end of stage 1
 
@@ -928,13 +975,19 @@ after several VMs in a row,
 and what a unit test run in a VM took. That run uses a copy of the public
 repository and no GitHub job.
 
-**U8 (5 minutes): yes or no**, with `mise run mac-vm:u8`. Any wall that fails means no. Then the work stops
-and the removal steps are offered.
+**Step 7, decide (5 minutes): yes or no**, with `mise run mac-vm:decide`. Any
+wall that fails means no. Then the work stops and the removal steps are offered.
+`mise run mac-vm:setup` shows the answer itself. Only a yes completes the step,
+so no later step can start after a no. An answer counts only for
+the program, the job image and the run of the wall tests that were judged. After a
+new image, or after newer wall tests, `mise run mac-vm:setup` shows the decision
+as "open again".
 
 #### Automated Verification:
 
-- [ ] `mise run mac-vm:u7` ends with "Done" only when every row is proved, is one of the
-      four special ranges with its rule present and its try failed, or is "not applicable" from the fixed list
+- [ ] `mise run mac-vm:test-walls` ends with "Done" only when every row is
+  proved, is one of the four special ranges with its rule present and its try
+  failed, or is "not applicable" from the fixed list
 
 #### Manual Verification:
 
@@ -1071,7 +1124,7 @@ hang or fail on purpose, and it is never merged.
 
 ## Stage 2: The Trial
 
-### U9. Agree to the trial and start it (5 minutes, then 1 minute a day)
+### start-trial: agree to the trial and start it (5 minutes, then 1 minute a day)
 
 ```bash
 gh auth status
@@ -1082,6 +1135,9 @@ mise run mac-vm:start -- --hours 8
 | --- | --- |
 | Changes | One repository variable, and one runner at a time, only while a job waits. The normal jobs still run, so the trial does not shorten the queue |
 | Undo | `mise run mac-vm:stop -- --now` |
+
+**It needs walls that hold and a yes, both for the present program and image.**
+The step asks `decide` for this and does not read the note itself.
 
 Before it starts, the agent checks that no open child of PP-1014 collects
 samples from pull requests.
@@ -1113,7 +1169,7 @@ Parts 2 and 3 use a separate command, `mac-vm:prove-start-check`. It registers o
 runner for one named run, removes it, and ends. The normal start command has no
 way to switch a check off, and a test holds that.
 
-### U10. The rehearsal with the Mac (40 minutes, over half a day)
+### rehearse-failures: the rehearsal with the Mac (40 minutes, over half a day)
 
 On the rehearsal pull request, once each: the Mac asleep before the job; asleep
 during it; without a network; restarted; a job that hangs; the switch cleared on
@@ -1135,7 +1191,7 @@ rehearsed once: images, variable and registrations go and come back.
 
 ## Stage 3: Use
 
-### U11. Agree, and merge the final wiring (5 minutes)
+### approve-use: agree, and merge the final wiring (5 minutes)
 
 | | |
 | --- | --- |
@@ -1175,9 +1231,9 @@ differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. T
 | Restart | Nothing serves. The keeper deletes old VMs at the sign-in to `ci-vm`. The registrar removes old runners at its start | sign in to `ci-vm`, then start |
 | Heavy local work | One VM uses at most 3 of 16 cores and 7 of 128 GB; two use 6 and 14. The trial measures the effect both ways | stop, if the work or the jobs suffer |
 | Disk | Plan for 120 GB: base 50, job image 15, one VM 15 to 25 each, Apple's image 20 while building. The volume cannot pass 150. Below 50 GB free on the Mac, no VM starts and no image is built | `/opt/ci-vm/program/ci-vm image prune` in the VM account |
-| Every month (U12) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as U6 and U7 |
+| Every month (renew-job-image) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as make-job-image, test-walls and decide |
 | New Tart or Softnet | Never by itself. A pull request changes the pins. For Softnet, it first says whether the open reports are fixed (D42) | the list "Upgrade" below (45 min) |
-| `macos-latest` moves to a new macOS | The switch stays off until a new base exists | U5 and U6 again |
+| `macos-latest` moves to a new macOS | The switch stays off until a new base exists | make-base-image and make-job-image again |
 
 An image that is not rebuilt gives a warning after 45 days and stops after 60.
 GitHub may refuse an old runner program sooner, perhaps after 30 days. Then the
@@ -1191,35 +1247,46 @@ answer into that pull request.
 
 Run `mise run mac-vm:stop` first, once phase D exists. Then:
 
-1. `mise run mac-vm:upgrade`. It waits until `/opt/ci-vm/u6 --undo` was run in
-   the account `ci-vm`, and puts the old program aside. The old images stay.
-2. `mise run mac-vm:u4`, `/opt/ci-vm/u5` (it finds the finished base and needs no
-   clicks), `/opt/ci-vm/u6`, `mise run mac-vm:u7`.
-3. `mise run mac-vm:upgrade` again. Only when the walls hold with the new program,
-   it deletes the old one. For that, `ci-vm` signs out once more.
+1. `mise run mac-vm:upgrade-programs`. It waits until `/opt/ci-vm/make-job-image
+   --undo` was run in the account `ci-vm`, and puts the old program aside. The
+   old images stay, and so does the record of the one in use.
+2. `mise run mac-vm:install-programs`, `/opt/ci-vm/make-base-image` (it finds
+   the finished base and needs no clicks), `/opt/ci-vm/make-job-image`, `mise
+   run mac-vm:test-walls`.
+3. `mise run mac-vm:upgrade-programs` again. Only when the walls hold with the
+   new program, it deletes the old one. For that, `ci-vm` signs out once more.
 
-The way back, at any time before step 3: `mise run mac-vm:upgrade --undo`. The
-registrar's settings keep the old image's sum until step 3, so the old image
-serves again. The registrar refuses a keeper or an image of another version.
+The way back, at any time before step 3: `mise run mac-vm:upgrade-programs
+--undo`. The registrar's settings keep the old image's sum until step 3, so the
+old image serves again. make-base-image, make-job-image and `image prune` keep
+it as long as `/opt/ci-vm-old` is there. Only `/opt/ci-vm/make-base-image
+--undo` deletes it earlier. The registrar refuses a keeper or an image of
+another version.
 
 ### If a job may have got out (15 minutes, asks for the password)
 
-Run `mise run mac-vm:escape` in the maintainer's account. It asks nothing of the VM
-account, because that account may be lost. `--print` shows every command.
+Run `mise run mac-vm:emergency-stop` in the maintainer's account. It asks
+nothing of the VM account, because that account may be lost. `--print` shows
+every command.
 
 1. It waits until the Wi-Fi is off and the network cable is out. It does not go on
    while the Mac has a network.
-2. It takes the account's timed programs away, ends its sessions, and kills its
-   programs until none is left. It copies the keeper's log to
+2. It ends the programs first and compares the notes afterwards, because the notes
+   guard the deletions alone. It takes the account's timed programs away, switches
+   its sign-in off, ends its sessions, and kills its programs until none is left.
+   If there is an account `ci-vm` without a note, it asks once before that, and it
+   leaves the timed programs. It shows the volume and asks once whether it
+   goes. After a no, or when the noted volume is one that the Mac needs, the
+   volume stays and the rest goes on. After a yes, it copies the keeper's log to
    `/var/root/ci-vm-log`, and asks before it goes on when that fails. Then it
    deletes the volume, the programs, the account and the group. A deletion that
    fails does not hold up the next one, and the end says what is left. It asks
-   about an odd lease time in Softnet's network setting. It shows files that the account left elsewhere: delete those by hand.
-   The copied log is the only evidence that is kept. Only root can read it. Treat
-   it as untrusted text.
-3. Restart the Mac. **Stay without a network** until
-   `mise run mac-vm:escape --check` says that the step is done. If it does not, run
-   the step again. Then connect the network.
+   about an odd lease time in Softnet's network setting. It shows files that the
+   account left elsewhere: delete those by hand. The copied log is the only
+   evidence that is kept. Only root can read it. Treat it as untrusted text.
+3. Restart the Mac. **Stay without a network** until `mise run
+   mac-vm:emergency-stop --check` says that the step is done. If it does not,
+   run the step again. Then connect the network.
 4. From any device: delete the variable `ACCELERATOR_MAC_VM_UNTIL` on GitHub, and
    check that no runner is registered.
 5. Set up again only after the cause is known, and from Apple's image. There is no
@@ -1230,15 +1297,16 @@ account, because that account may be lost. `--print` shows every command.
 1. `mise run mac-vm:stop -- --now`, once phase D exists.
 2. A pull request puts the workflow back to GitHub's labels only. The rule in
    the timing tools stays.
-3. `mise run mac-vm:remove` in the maintainer's account. It deletes the switch on
-   GitHub, asks GitHub whether a runner is left, waits until the keeper is removed
-   and `ci-vm` is signed out, and deletes the volume, the programs, the account and
-   the group. It also deletes the network setting that Softnet writes at each
-   start (a lease time for `bootpd`). If the time is not the usual one, it says so
-   and asks first. Last, it
-   reminds of the firewall permission for Python and deletes its notes.
-4. `mise run mac-vm:remove --check` looks for each of these and reports what is
-   left.
+3. `mise run mac-vm:remove-everything` in the maintainer's account. It deletes
+   the switch on GitHub, asks GitHub whether a runner is left, waits until the
+   keeper is removed and `ci-vm` is signed out, asks for the name of the volume,
+   and deletes the volume, the programs, the account and the group. The service
+   ends before the notes are compared. It also
+   deletes the network setting that Softnet writes at each start (a lease time
+   for `bootpd`). If the time is not the usual one, it says so and asks first.
+   Last, it reminds of the firewall permission for Python and deletes its notes.
+4. `mise run mac-vm:remove-everything --check` looks for each of these and
+   reports what is left.
 
 The strict fork approval stays.
 
@@ -1246,22 +1314,23 @@ The strict fork approval stays.
 
 | Step | Time | Changes |
 | --- | --- | --- |
-| U1 Approve and answer | 15 min | nothing |
-| U2 Licences | 10 min | nothing |
+| approve-plan | 15 min | nothing |
+| 1 accept-licences | 10 min | nothing |
 | Read the printed set-up | 20 min | nothing |
-| U3 VM account and volume | 15 min | an account, a group and a disk volume of at most 150 GB |
-| U4 Programs | 15 min | `/opt/ci-vm`, one program with root rights |
-| U5 Base image | 30 min | 50 GB of disk |
-| U6 Job image and keeper | 5 min | an image and a start entry in the VM account |
-| U7 Wall tests | 20 min | temporary addresses |
-| U8 Yes or no | 5 min | nothing |
-| U9 Start the trial | 5 min | the switch, one-job runners |
-| U10 Rehearsal | 40 min | nothing lasting |
-| U11 Agree to use, merge | 5 min | Mac results count |
+| 2 create-account | 15 min | an account, a group and a disk volume of at most 150 GB |
+| 3 install-programs | 15 min | `/opt/ci-vm`, one program with root rights |
+| 4 make-base-image | 30 min | 50 GB of disk |
+| 5 make-job-image | 5 min | an image and a start entry in the VM account |
+| 6 test-walls | 20 min | temporary addresses |
+| 7 decide | 5 min | nothing |
+| start-trial | 5 min | the switch, one-job runners |
+| rehearse-failures | 40 min | nothing lasting |
+| approve-use | 5 min | Mac results count |
 | Phase F | 60 min | a second VM |
-| U12 Monthly | 15 min a month | a new image |
+| renew-job-image | 15 min a month | a new image |
 
-U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
+From approve-plan to decide it takes about 2 hours 15 minutes. To approve-use it
+takes about 3 hours.
 
 ## The risk that remains
 
@@ -1326,12 +1395,12 @@ U1 to U8 take about 2 hours 15 minutes. U1 to U11 take about 3 hours.
 
 | Criteria of PP-1129 | Where |
 | --- | --- |
-| Before anything is installed | U1 |
+| Before anything is installed | approve-plan |
 | Walls: network, devices, account, leftovers, clean-up | Phase C, first table; stage 1 |
 | Walls: the image | Phase C, second table; stage 1 |
 | The host program's own limits | Phases C and D |
 | Who gets in | Phases B and D by test, stage 2 live |
-| The switch | Phases B and E by test, U10 live. Two VMs: phase F |
+| The switch | Phases B and E by test, rehearse-failures live. Two VMs: phase F |
 | Same results | Stage 2 for `test-unit`, phase F for the others |
 | Timing tools | Phase A. The real job: stage 2 |
 | Use and removal | Stage 3, Part D |
@@ -1662,7 +1731,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   old folder is deleted only after `ci-vm` signed out.
 - **Cost**: a damaged installation needs `--undo` first, and an upgrade needs one
   more sign-out.
-- **Enforced at**: `tasks/mac_vm/steps/u4_programs.py` — `sudo("/bin/mv", _NEW, ROOT),`
+- **Enforced at**: `tasks/mac_vm/steps/install_programs.py` — `sudo("/bin/mv", _NEW, ROOT),`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_everything_gets_its_owner_where_only_root_can_look`
 
 ### D24: Call a VM ready only after a page over HTTPS, and refuse no later job
@@ -1732,7 +1801,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   the person says yes. The last check tells what is left, and the notes about it
   stay, so that the step can run again.
 - **Cost**: the text of an error can be some lines above the end.
-- **Enforced at**: `tasks/mac_vm/steps/x2_escape.py` — `*delete_the_volume(may_fail=True),`
+- **Enforced at**: `tasks/mac_vm/steps/emergency_stop.py` — `*delete_the_agreed_volume(may_fail=True),`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_failure_does_not_keep_the_escape_from_the_account`
 
 ### D30: Count a restart only with a VM that was ready before it
@@ -1746,7 +1815,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: when the window is closed long before the restart, the keeper deletes
   that VM itself, and the row still counts. A run without a restart starts a new
   VM.
-- **Enforced at**: `tasks/mac_vm/steps/u7_wall_tests.py` — `def _was_restarted_with_a_vm(desk: Desk) -> bool:`
+- **Enforced at**: `tasks/mac_vm/steps/test_walls.py` — `def _was_restarted_with_a_vm(desk: Desk) -> bool:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_wall_site.py::test_nothing_after_the_restart_counts_only_with_a_vm_before_it`
 
 ### D31: Update the Mac to macOS 26.7.5 before U5, and wait for the maintainer
@@ -1915,7 +1984,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D43: Find what U3 made under any name, and refuse a renamed account
 
 - **Decided in**: the fixes after the second review of PR #399
-- **Status**: active, adds to D22
+- **Status**: active, adds to D22, changed by D59 for the emergency stop
 - **Alternatives**: refuse a renamed volume too; delete a renamed account by its
   new name
 - **Why**: macOS deletes a volume by its identity, so its name does not matter. It
@@ -1999,3 +2068,206 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none
 - **Enforced at**: `tasks/mac_vm/keeper.py` — `has_ended = vm.process.poll() is not None`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_keeper.py::test_the_cause_is_named_although_the_vm_ended_at_the_same_moment`
+
+### D49: Ask for Full Disk Access before the account step changes anything
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active
+- **Alternatives**: let the last command fail and explain it then; leave the
+  volume in Time Machine's list without `-v`, which Apple's manual calls
+  undefined
+- **Why**: `tmutil addexclusion -v` needs root and this right. Without a word on
+  it, the step stopped at its last command, after it had made the account and
+  the volume. The step tries Time Machine's settings file, which macOS shows
+  only to a program with this right. That needs no root and changes nothing.
+- **Cost**: a terminal with this right gives it to each program in it. The step
+  says so and reminds at its end. When the file is not there, the step asks. The
+  refusal was tried with a stand-in only.
+- **Enforced at**: `tasks/mac_vm/steps/create_account.py` — `def _stop_without_full_disk_access(desk: Desk) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_terminal_without_full_disk_access_changes_nothing`
+
+### D50: Name a page for each sum that install-programs asks about
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active
+- **Alternatives**: repeat all four sums in the description of each pull request
+  that changes the program
+- **Why**: the newest such pull request showed only our program's sum, so the
+  honest answer was no. The three pinned sums are in the commit, and do not
+  change with our program.
+- **Cost**: the person opens two pages. A pull request that changes
+  `tasks/mac_vm` must give the new sum in its description.
+- **Enforced at**: `tasks/mac_vm/steps/install_programs.py` — `def _say_where_the_sums_are(desk: Desk) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_question_about_the_sums_says_where_each_one_is`
+
+### D51: Keep the image of a program that an upgrade put aside
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active
+- **Alternatives**: copy the old record into the new folder
+- **Why**: the plan says that the old image serves again after the undo. But
+  make-base-image took it for a leftover, because the new folder has no record
+  yet. The old folder still has one, and it goes with the old program.
+- **Cost**: two job images share the volume until the upgrade ends.
+- **Enforced at**: `tasks/mac_vm/image.py` — `def _noted_images(self) -> set[str]:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_image.py::test_an_upgrade_keeps_the_old_image_until_the_old_program_goes`
+
+### D52: Leave Softnet's network setting to the removal and the emergency stop
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active, adds to D28
+- **Alternatives**: delete it in the undo of make-base-image, or in that of
+  install-programs
+- **Why**: make-base-image causes it, but runs in an account without root's
+  right. The undo of install-programs also serves as a repair, and the next
+  start of a VM would write the setting again. So make-base-image names the
+  setting and the two commands that delete it.
+- **Cost**: whoever takes back one step after the other runs the removal at the
+  end.
+- **Enforced at**: `tasks/mac_vm/steps/make_base_image.py` — `"one network setting of the whole Mac: at each start of a machine, "`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_base_names_the_setting_of_softnet_and_its_removal`
+
+### D53: Complete the decision with a yes only
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active, changed by D60
+- **Alternatives**: count each answer as done, and let start-trial read it
+- **Why**: each step asks whether the one before is complete. A later step could
+  forget to read the answer, and would take a no for a yes.
+  An answer names the commit of the program that was judged, because an upgrade
+  brings other walls.
+- **Cost**: after a no, the step can be run again and asks again. After an
+  upgrade the person decides once more.
+- **Enforced at**: `tasks/mac_vm/steps/decide.py` — `def said_yes(desk: Desk) -> bool:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_no_is_shown_as_a_no_and_completes_nothing`
+
+### D54: Show the noted volume, and delete it only by its name or a yes
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active, adds to D22 and D43
+- **Alternatives**: keep the note where only root can write; compare the name
+  with `ci-vm`
+- **Why**: the note is a plain file that any program of the maintainer's account
+  can change, and the steps deleted whatever it named. The name alone is no
+  proof (D22), and a renamed volume must still go (D43). So `diskutil` shows
+  what the volume is, and the person types its present name. create-account
+  makes a volume without a role, beside macOS on the same disk. A volume with a
+  role, in the start-up group, on another disk or with the home folder is
+  therefore never ours. The command deletes the volume that was shown, also when
+  the note changes after the answer.
+  When the emergency stop refuses a volume, it forgets the note, because its
+  check could otherwise never pass. The undo and the removal ask before they
+  forget it.
+- **Cost**: a plain volume of the maintainer's on the same disk is kept from a
+  changed note only by the person who reads its name. The emergency stop asks one
+  question more. A no or a refusal there keeps the volume, and the rest goes on
+  (D29).
+- **Enforced at**: `tasks/mac_vm/steps/volume_to_delete.py` — `def _reasons_to_keep(volume: Volume, disk: StartUpDisk) -> list[str]:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_changed_note_never_deletes_a_volume_that_the_mac_needs`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_only_the_volumes_own_name_deletes_it`
+
+### D55: Let make-base-image check the version of macOS
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active, adds to D31
+- **Alternatives**: warn and go on
+- **Why**: D31 was held by nothing. make-base-image takes macOS 26.7.5 and each
+  later macOS
+  26. On an older one it names Software Update and stops. On macOS 27 it stops
+  too, because VMs with Softnet may get no network there.
+- **Cost**: a move to macOS 27 needs a change of this check.
+- **Enforced at**: `tasks/mac_vm/steps/make_base_image.py` — `_LEAST_MACOS = (26, 7, 5)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_base_is_not_begun_on_another_macos`
+
+### D56: Stop the removal when the switch on GitHub cannot be read
+
+- **Decided in**: a review of the steps before their first run
+- **Status**: active
+- **Alternatives**: take no answer for "not set", as before
+- **Why**: a sign-in that may read runners but not variables would have left the
+  switch on GitHub without a word.
+- **Cost**: the removal needs a working `gh` sign-in. It already asked for the
+  number of runners.
+- **Enforced at**: `tasks/mac_vm/steps/remove_everything.py` — `if not listed.worked:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_switch_that_cannot_be_read_is_not_taken_for_a_missing_one`
+
+### D57: Call each step by what it does
+
+- **Decided in**: the maintainer's feedback of 1 January 2027
+- **Status**: active
+- **Alternatives**: keep the numbers of the plan; keep them as second names
+- **Why**: "u3" says nothing to the person who runs it. A name says what
+  happens, and `mise run mac-vm:setup` gives the order as "step 3 of 7". The
+  order is in one place, and a test compares the descriptions of the tasks with
+  it. Nobody had run a step, so no old name or old note is read.
+- **Cost**: older documents and the first 48 entries here use the old names. The
+  table under "Names" translates them.
+- **Enforced at**: `tasks/mac_vm/setup_steps.py` — `def _in_order(*steps: Step) -> tuple[Step, ...]:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_each_step_says_which_one_of_how_many_it_is`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_no_text_of_a_step_speaks_in_numbers_of_the_plan`
+
+### D58: Keep the pinned archives, and not Homebrew
+
+- **Decided in**: the maintainer's choice of 1 January 2027
+- **Status**: active
+- **Alternatives**: install Tart, Softnet and Python with Homebrew
+- **Why**: Homebrew was looked at again at the maintainer's wish. The tap
+  `openai/tools` has the same versions and sums. But `/opt/homebrew` belongs to
+  the maintainer's account, so an agent could change a program there. A `brew
+  upgrade` changes the versions without our check, and it drops Softnet's root
+  right. The pinned archives go into a folder that only root can change.
+- **Cost**: a new version needs a pull request that changes the pins.
+- **Enforced at**: `tasks/mac_vm/steps/install_programs.py` — `if name != "program" and found != pinned(name).sha256:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_wrong_sum_installs_nothing`
+
+### D59: End the programs of `ci-vm` before any note is compared
+
+- **Decided in**: the second review of PR #419
+- **Status**: active, changes D43 for the emergency stop
+- **Alternatives**: compare the notes first, as before; find the account by its
+  noted identity
+- **Why**: with a lost note the emergency stop ended at its first check, and the
+  hostile programs ran on. Ending a program deletes nothing, so it needs no note.
+  Only an account without a note is asked about. Its timed programs stay, because
+  taking them away deletes them. The sign-in is switched off with `pwpolicy`,
+  which belongs to the account and goes with it. `launchctl disable` would stay for
+  the next account with the same number. The programs are found by the fixed name
+  `ci-vm` and never by the note. Otherwise a changed note could end the
+  maintainer's own programs. What has no note, or another name, stays, and the rest
+  goes on. A note that names something of the maintainer's or of macOS is wrong and
+  is forgotten, and no step advises a new name for it. A log that cannot be copied
+  keeps the volume after a no, but no longer stops the step (D29). The end says what was ended, what stays and how to delete it. The removal
+  also ends the service before it compares the notes.
+- **Cost**: the programs of an account that was renamed are not ended. The step
+  says so and names the command. Nobody tried
+  `pwpolicy` on a real Mac.
+- **Enforced at**: `tasks/mac_vm/steps/emergency_stop.py` — `_ask_about_an_unknown_account,`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_escape_ends_the_programs_also_without_a_note`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_changed_note_never_ends_the_programs_of_another_account`
+
+### D60: Tie the decision to the walls that were judged
+
+- **Decided in**: the second review of PR #419
+- **Status**: active, changes D53
+- **Alternatives**: tie it to the program's commit alone
+- **Why**: a yes stayed valid after a new image, and after wall tests that failed.
+  The answer now names the program, the image and the run of the tests. It counts
+  only while that run still stands.
+- **Cost**: the monthly image needs a new answer, about 5 minutes.
+- **Enforced at**: `tasks/mac_vm/steps/test_walls.py` — `def walls_that_hold(desk: Desk) -> dict[str, str] | None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_an_answer_counts_only_for_the_walls_that_were_judged`
+
+### D61: Pack our program only in a jj workspace
+
+- **Decided in**: the second review of PR #419
+- **Status**: active
+- **Alternatives**: pack with git as well
+- **Why**: the program is packed with jj. In a plain git clone it failed with an
+  unclear error. In a clone inside a jj workspace, jj would have packed the program
+  of the workspace around it. The folder itself must now be the root of a workspace.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/program_archive.py` — `def _require_a_workspace(folder: Path) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_program_archive.py::test_a_git_clone_inside_a_workspace_is_not_taken_for_it`

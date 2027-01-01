@@ -309,55 +309,55 @@ run = "invoke mac-vm.setup"
 description = "Download the pinned programs for the Mac's virtual machines and print the four sums (networked)"
 run = "invoke mac-vm.fetch"
 
-[tasks."mac-vm:u2"]
-description = "Mac VM step U2: accept the licences (--check, --print, --undo)"
+[tasks."mac-vm:accept-licences"]
+description = "Step 1 of 7 for the Mac's virtual machines: accept the licences (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.u2"
+run = "invoke mac-vm.accept-licences"
 
-[tasks."mac-vm:u3"]
-description = "Mac VM step U3: make the VM account and its volume; asks for the password (--check, --print, --undo)"
+[tasks."mac-vm:create-account"]
+description = "Step 2 of 7 for the Mac's virtual machines: create the account ci-vm and its volume; asks for the password (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.u3"
+run = "invoke mac-vm.create-account"
 
-[tasks."mac-vm:u4"]
-description = "Mac VM step U4: install the pinned programs; asks for the password (--check, --print, --undo)"
+[tasks."mac-vm:install-programs"]
+description = "Step 3 of 7 for the Mac's virtual machines: install the programs; asks for the password (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.u4"
+run = "invoke mac-vm.install-programs"
 
-[tasks."mac-vm:u5"]
-description = "Mac VM step U5: make the base image; runs as /opt/ci-vm/u5 in the account ci-vm (--check, --print)"
+[tasks."mac-vm:make-base-image"]
+description = "Step 4 of 7 for the Mac's virtual machines: make the base image; runs as /opt/ci-vm/make-base-image in the account ci-vm (--check, --print)"
 raw = true
-run = "invoke mac-vm.u5"
+run = "invoke mac-vm.make-base-image"
 
-[tasks."mac-vm:u6"]
-description = "Mac VM step U6: make the job image and start the keeper; runs as /opt/ci-vm/u6 in the account ci-vm (--check, --print)"
+[tasks."mac-vm:make-job-image"]
+description = "Step 5 of 7 for the Mac's virtual machines: make the job image and start the keeper; runs as /opt/ci-vm/make-job-image in the account ci-vm (--check, --print)"
 raw = true
-run = "invoke mac-vm.u6"
+run = "invoke mac-vm.make-job-image"
 
-[tasks."mac-vm:u7"]
-description = "Mac VM step U7: run the wall tests; asks for the password (--check, --print, --undo)"
+[tasks."mac-vm:test-walls"]
+description = "Step 6 of 7 for the Mac's virtual machines: test the walls; asks for the password (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.u7"
+run = "invoke mac-vm.test-walls"
 
-[tasks."mac-vm:u8"]
-description = "Mac VM step U8: decide yes or no after the wall tests (--check, --print, --undo)"
+[tasks."mac-vm:decide"]
+description = "Step 7 of 7 for the Mac's virtual machines: decide yes or no after the wall tests (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.u8"
+run = "invoke mac-vm.decide"
 
-[tasks."mac-vm:upgrade"]
-description = "Change the Mac's virtual machines to new programs; asks for the password (--check, --print, --undo)"
+[tasks."mac-vm:upgrade-programs"]
+description = "Upgrade the programs of the Mac's virtual machines; asks for the password (--check, --print, --undo)"
 raw = true
-run = "invoke mac-vm.upgrade"
+run = "invoke mac-vm.upgrade-programs"
 
-[tasks."mac-vm:escape"]
-description = "A job may have got out: remove the VM account at once; asks for the password (--check, --print)"
+[tasks."mac-vm:emergency-stop"]
+description = "Emergency stop: a job may have got out, so delete the VM account at once; asks for the password (--check, --print)"
 raw = true
-run = "invoke mac-vm.escape"
+run = "invoke mac-vm.emergency-stop"
 
-[tasks."mac-vm:remove"]
-description = "Take the virtual machines and all they need off this Mac; asks for the password (--check, --print)"
+[tasks."mac-vm:remove-everything"]
+description = "Remove the virtual machines and all they need from this Mac; asks for the password (--check, --print)"
 raw = true
-run = "invoke mac-vm.remove"
+run = "invoke mac-vm.remove-everything"
 
 [tasks."test:unit:visualiser"]
 description = "Run visualiser unit tests"

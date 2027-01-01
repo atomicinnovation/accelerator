@@ -13,12 +13,13 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
+from .create_account import SIGN_OUT
 from .facts import ACCOUNT, ARRIVALS, ROOT
 from .our_folders import ARRIVED, PROGRAMS, look_at
-from .u3_account_and_volume import SIGN_OUT
-from .u3_account_and_volume import STEP as ACCOUNT_AND_VOLUME
 
-_COMMAND = "mise run mac-vm:u4"
+_COMMAND = "mise run mac-vm:install-programs"
+_PAGE = "https://github.com/atomicinnovation/accelerator"
+_PINS = "tasks/mac_vm/pins.toml"
 _ARCHIVES = ("tart", "softnet", "python", "program")
 _NEW = f"{ARRIVALS}/new"
 _IN_ROOTS_FOLDER = tuple(f"{ARRIVALS}/{name}.tar.gz" for name in _ARCHIVES)
@@ -52,6 +53,22 @@ def _compare_the_sums(desk: Desk) -> None:
     for name, found in zip(_ARCHIVES, sums, strict=True):
         if name != "program" and found != pinned(name).sha256:
             raise StepStoppedError(f"{name} does not have its pinned sum")
+
+
+def _say_where_the_sums_are(desk: Desk) -> None:
+    say = desk.console.say
+    commit = desk.work.commit_to_install()
+    say("Where to find each sum again, in your browser:")
+    say(f"  tart, softnet, python: {_PAGE}/blob/{commit}/{_PINS}")
+    say("    and where their makers publish them:")
+    for name in _ARCHIVES:
+        if name != "program":
+            say(f"    {pinned(name).published_in}")
+    say("  program: in the pull request that this page names:")
+    say(f"    {_PAGE}/commit/{commit}")
+    say("  That page must name the branch main and a merged pull request. If")
+    say("  it does not, or says that the commit belongs to no branch of this")
+    say("  repository, answer no.")
 
 
 def _own_number(desk: Desk) -> str:
@@ -106,9 +123,13 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             _compare_the_sums,
             (_READ_THE_SUMS,),
         ),
+        Do("says where to find each sum again", _say_where_the_sums_are),
         Question(
-            "Open the description of the reviewed pull request on GitHub, not "
-            "a file on this Mac. Does it show the same four sums?",
+            "Look on GitHub, not in a file on this Mac. The sums of tart, "
+            f"softnet and python are in {_PINS} of the commit to install. The "
+            "sum of program is in the description of the merged pull request "
+            "that brought this commit, the newest one that changes "
+            "tasks/mac_vm. Do you find the same four sums there?",
             "the sums differ, so nothing was installed",
         ),
         sudo(
@@ -150,8 +171,8 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
 
 
 STEP = Step(
-    key="u4",
-    title="Install the pinned programs",
+    key="install-programs",
+    title="install the programs",
     command=_COMMAND,
     changes=(
         "one new folder, /opt/ci-vm, that only root can change",
@@ -159,10 +180,18 @@ STEP = Step(
         "may start it",
         "no Homebrew, and nothing that updates itself",
     ),
+    needs=(
+        "this folder as a jj workspace with the merged main as its parent, "
+        "because jj packs our program from its commit. A plain git clone does "
+        "not do",
+    ),
     minutes="about 15 minutes",
     asks_for_the_password=True,
-    undo_text=f"{_COMMAND} --undo deletes /opt/ci-vm",
-    before=ACCOUNT_AND_VOLUME,
+    undo_text=(
+        f"{_COMMAND} --undo deletes /opt/ci-vm. A network setting that "
+        "Softnet wrote when it ran stays until mise run "
+        "mac-vm:remove-everything"
+    ),
     parts=_parts,
     undo=_undo,
     undone=(

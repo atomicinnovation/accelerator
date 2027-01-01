@@ -32,6 +32,23 @@ def is_missing(path: str) -> Fact:
     return lambda desk: not desk.mac.exists(path)
 
 
+def surely(fact: Fact) -> Fact:
+    """Take what cannot be read for a no."""
+
+    def holds(desk: Desk) -> bool:
+        try:
+            return fact(desk)
+        except StepStoppedError:
+            return False
+
+    return holds
+
+
+def names_of_the_person(desk: Desk) -> set[str]:
+    own = desk.mac.output(["/usr/bin/id", "-un"]).split()
+    return {*own, *desk.mac.output(["/usr/bin/id", "-Gn"]).split()}
+
+
 def negated(fact: Fact) -> Fact:
     return lambda desk: not fact(desk)
 
@@ -46,6 +63,14 @@ def group_number(desk: Desk) -> str:
     )
     _, _, number = text.partition("PrimaryGroupID:")
     return number.strip()
+
+
+def account_number(desk: Desk) -> str:
+    return desk.mac.output(["/usr/bin/id", "-u", ACCOUNT]).strip()
+
+
+def account_exists(desk: Desk) -> bool:
+    return bool(account_number(desk))
 
 
 def account_is_set_apart(desk: Desk) -> bool:
@@ -87,6 +112,20 @@ def volume_is_left_out_of_backups(desk: Desk) -> bool:
     return "[Excluded]" in desk.mac.output(
         ["/usr/bin/tmutil", "isexcluded", VOLUME]
     )
+
+
+_BACKUP_SETTINGS = "/Library/Preferences/com.apple.TimeMachine.plist"
+
+
+def has_full_disk_access(desk: Desk) -> bool | None:
+    """Try a file that macOS shows only with this right, if there is one."""
+    if not desk.mac.exists(_BACKUP_SETTINGS):
+        return None
+    return desk.mac.ask(["/usr/bin/plutil", "-lint", _BACKUP_SETTINGS]).worked
+
+
+def device_of(path: str, desk: Desk) -> str:
+    return desk.mac.output(["/usr/bin/stat", "-L", "-f", "%Sd", path]).strip()
 
 
 def softnet_starts_as_root_for_the_account_alone(desk: Desk) -> bool:

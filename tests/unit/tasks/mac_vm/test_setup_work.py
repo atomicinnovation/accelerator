@@ -8,13 +8,14 @@ import pytest
 from tasks.mac_vm import program, setup_work
 from tasks.mac_vm.layout import Layout
 from tasks.mac_vm.pins import pinned
-from tasks.mac_vm.program_archive import ProgramSources
+from tasks.mac_vm.program_archive import NotAWorkspaceError, ProgramSources
 from tasks.mac_vm.setup_work import LiveWork
 from tasks.mac_vm.step_runner import (
     ClosedFromOutside,
     StepStoppedError,
     unwind_when_the_terminal_closes,
 )
+from tasks.mac_vm.walls import Row
 from tests.unit.tasks.mac_vm.test_walls import PretendSite
 
 SOURCES = ProgramSources(
@@ -37,6 +38,23 @@ def test_a_download_with_a_wrong_sum_is_a_stopped_step(work):
         work.fetch()
 
 
+def test_a_folder_that_is_no_workspace_stops_before_the_download(
+    layout, tmp_path
+):
+    def no_sources():
+        raise NotAWorkspaceError("this is not a jj workspace")
+
+    def no_download(url):
+        raise AssertionError(url)
+
+    settings = tmp_path / "settings"
+    work = LiveWork(layout, settings, sources=no_sources, opener=no_download)
+
+    with pytest.raises(StepStoppedError, match="jj workspace"):
+        work.fetch()
+    assert not settings.exists()
+
+
 def test_the_downloads_are_in_one_new_folder_and_go_again(
     work, monkeypatch, tmp_path
 ):
@@ -51,6 +69,7 @@ def test_the_downloads_are_in_one_new_folder_and_go_again(
     first, second = work.fetch(), work.fetch()
 
     assert first != second
+    assert work.commit_to_install() == SOURCES.commit
     assert sorted(path.name for path in Path(first).iterdir()) == [
         "program.tar.gz",
         "python.tar.gz",
@@ -109,6 +128,26 @@ def test_the_report_of_the_walls_is_kept_without_addresses(
     assert holds
     assert kept == report + "\n"
     assert "192.168.7" not in kept
+
+
+def test_the_report_after_the_restart_keeps_the_one_before(
+    work, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(work, "_site", lambda *given: PretendSite())
+    monkeypatch.setattr(work, "_plain_site", PretendSite)
+    row = Row("nothing after the restart", "-", excuse="not tried")
+    monkeypatch.setattr(
+        setup_work, "rows_after_a_restart", lambda site, held: [row]
+    )
+    work.try_the_walls(None, "192.168.7.30", ())
+    kept = tmp_path / "settings/walls.txt"
+    before = kept.read_text()
+
+    _, report = work.try_after_the_restart("test-1")
+
+    assert kept.read_text() == before
+    after = tmp_path / "settings/walls-after-restart.txt"
+    assert after.read_text() == report + "\n"
 
 
 @pytest.mark.parametrize(

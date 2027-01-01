@@ -9,6 +9,7 @@ import re
 from tasks.mac_vm.step_runner import Answered
 
 SUDO = "/usr/bin/sudo"
+BACKUP_SETTINGS = "/Library/Preferences/com.apple.TimeMachine.plist"
 
 
 @dataclasses.dataclass
@@ -22,6 +23,12 @@ class Entry:
 class Volume:
     name: str
     is_mounted: bool = True
+    roles: tuple[str, ...] = ()
+    device: str = "disk3s9"
+    container: str = "disk3"
+    group: str | None = None
+    used: int = 61_500_000_000
+    limit: int = 150_000_000_000
 
 
 class PretendMac:
@@ -33,6 +40,16 @@ class PretendMac:
             path: Entry("root:wheel")
             for path in ("/opt", "/Volumes", "/Users", "/var/root")
         }
+        self.files[BACKUP_SETTINGS] = Entry("root:wheel", 0o644)
+        self.has_full_disk_access = True
+        self.tmutil_refuses = False
+        self.start_up_info = {
+            "APFSContainerReference": "disk3",
+            "APFSVolumeGroupID": "GROUP-1",
+        }
+        self.unknown_to_info: set[str] = set()
+        self.macos = "26.7.5"
+        self.device_of_the_home = "disk3s5"
         self.groups: dict[str, int] = {"staff": 20, "admin": 80}
         self.users: dict[str, set[str]] = {"tester": {"staff", "admin"}}
         self.identities: dict[str, str] = {
@@ -46,6 +63,8 @@ class PretendMac:
         self.settings: dict[str, object] = {}
         self.processes: set[str] = set()
         self.kills_needed = 1
+        self.timed_programs = False
+        self.cannot_sign_in: set[str] = set()
         self.variables: set[str] = set()
         self.token = "DISABLED"
         self.boot = "1"
@@ -208,21 +227,30 @@ class PretendMac:
     def _diskutil(self, *words, given=None):
         match words:
             case ["info", "-plist", "/"]:
-                return plistlib.dumps(
-                    {"APFSContainerReference": "disk3"}
-                ).decode()
+                return plistlib.dumps(self.start_up_info).decode()
             case ["info", "-plist", path]:
-                return plistlib.dumps(self._mounted_at(path)).decode()
+                return plistlib.dumps(self._info(path)).decode()
             case ["apfs", "list", "-plist"]:
                 return plistlib.dumps(
                     {
                         "Containers": [
                             {
+                                "ContainerReference": container,
+                                "CapacityCeiling": 1_000_000_000_000,
                                 "Volumes": [
-                                    {"Name": v.name, "APFSVolumeUUID": identity}
+                                    {
+                                        "Name": v.name,
+                                        "APFSVolumeUUID": identity,
+                                        "Roles": list(v.roles),
+                                        "DeviceIdentifier": v.device,
+                                        "CapacityInUse": v.used,
+                                        "CapacityQuota": v.limit,
+                                    }
                                     for identity, v in self.volumes.items()
-                                ]
+                                    if v.container == container
+                                ],
                             }
+                            for container in ("disk3", "disk9")
                         ]
                     }
                 ).decode()
@@ -248,19 +276,34 @@ class PretendMac:
                 raise AssertionError(words)
         return None
 
-    def _mounted_at(self, path):
+    def _info(self, asked):
         for identity, volume in self.volumes.items():
-            if volume.is_mounted and path == f"/Volumes/{volume.name}":
-                return {"MountPoint": path, "VolumeUUID": identity}
+            path = f"/Volumes/{volume.name}"
+            if asked in self.unknown_to_info:
+                break
+            is_at_the_path = volume.is_mounted and asked == path
+            if is_at_the_path or asked == identity:
+                group = {"APFSVolumeGroupID": volume.group}
+                return {
+                    "MountPoint": path if volume.is_mounted else "",
+                    "VolumeUUID": identity,
+                    **(group if volume.group else {}),
+                }
         return {"Error": True, "ExitCode": 1}
 
     def _tmutil(self, *words, given=None):
         match words:
+            case ["addexclusion" | "removeexclusion", *_] if (
+                self.tmutil_refuses or not self.has_full_disk_access
+            ):
+                return False
             case ["addexclusion", "-v", path]:
                 self.excluded.add(path)
             case ["removeexclusion", "-v", path]:
                 self.excluded.discard(path)
             case ["isexcluded", path]:
+                if path not in self.files:
+                    return f"[UNKNOWN]   {path}\n"
                 word = "Excluded" if path in self.excluded else "Included"
                 return f"[{word}]  {path}\n"
         return None
@@ -316,7 +359,12 @@ class PretendMac:
             "tart": ["tart.app/Contents/MacOS/tart"],
             "python": ["python/bin/python3"],
             "softnet": ["softnet"],
-            "program": ["program/COMMIT", "program/ci-vm", "u5", "u6"],
+            "program": [
+                "program/COMMIT",
+                "program/ci-vm",
+                "make-base-image",
+                "make-job-image",
+            ],
         }[name]
         for path in made:
             content = "c" * 40 if path.endswith("COMMIT") else ""
@@ -335,8 +383,19 @@ class PretendMac:
         for found in self._under(source):
             self.files[target + found[len(source) :]] = self.files.pop(found)
 
+    def _plutil(self, *words, given=None):
+        assert words == ("-lint", BACKUP_SETTINGS)
+        return self.has_full_disk_access and self.exists(BACKUP_SETTINGS)
+
+    def _sw_vers(self, *words, given=None):
+        assert words == ("-productVersion",)
+        return f"{self.macos}\n"
+
     def _stat(self, *words, given=None):
         path = words[-1]
+        if words[:3] == ("-L", "-f", "%Sd"):
+            assert path == self.home
+            return f"{self.device_of_the_home}\n"
         if path not in self.files:
             return False
         entry = self.files[path]
@@ -372,7 +431,14 @@ class PretendMac:
         return bool(self.processes)
 
     def _crontab(self, *words, given=None):
-        return False
+        assert words == ("-u", "ci-vm", "-r")
+        had_some, self.timed_programs = self.timed_programs, False
+        return had_some
+
+    def _pwpolicy(self, *words, given=None):
+        match words:
+            case ["-u", name, "-disableuser"]:
+                self.cannot_sign_in.add(name)
 
     def _ifconfig(self, *words, given=None):
         match words:

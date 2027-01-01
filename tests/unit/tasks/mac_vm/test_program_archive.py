@@ -7,6 +7,7 @@ import pytest
 
 from tasks.mac_vm.program_archive import (
     LAUNCHERS,
+    NotAWorkspaceError,
     ProgramSources,
     program_archive,
     sources_at,
@@ -18,7 +19,7 @@ SOURCES = ProgramSources(
         "tasks/mac_vm/__init__.py": b"",
         "tasks/mac_vm/program.py": b"print('hello')\n",
         "tasks/mac_vm/commands.py": b"import invoke\n",
-        "tasks/mac_vm/steps/u5_base_image.py": b"",
+        "tasks/mac_vm/steps/make_base_image.py": b"",
     },
 )
 
@@ -39,7 +40,7 @@ def test_the_archive_holds_the_package_the_launchers_and_the_commit():
         "program/COMMIT",
         "program/mac_vm/__init__.py",
         "program/mac_vm/program.py",
-        "program/mac_vm/steps/u5_base_image.py",
+        "program/mac_vm/steps/make_base_image.py",
         *LAUNCHERS,
     }
 
@@ -94,6 +95,38 @@ def test_the_sources_are_those_of_the_last_commit_of_the_program(_repository):
 
     assert sources.files == {"tasks/mac_vm/program.py": b"reviewed"}
     assert len(sources.commit) == 40
+
+
+def test_a_plain_folder_gives_no_sources(tmp_path):
+    with pytest.raises(NotAWorkspaceError, match="jj workspace"):
+        sources_at(None, tmp_path)
+
+
+def test_a_git_clone_inside_a_workspace_is_not_taken_for_it(_repository):
+    clone = _repository / "workspaces" / "clone"
+    (clone / ".git").mkdir(parents=True)
+
+    with pytest.raises(NotAWorkspaceError, match="jj workspace"):
+        sources_at(None, clone)
+
+
+def test_a_mac_without_jj_gives_no_sources(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    with pytest.raises(NotAWorkspaceError, match="jj"):
+        sources_at(None, tmp_path)
+
+
+def test_a_workspace_without_the_program_gives_no_sources(tmp_path):
+    subprocess.run(
+        ["jj", "git", "init", "."],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+    )
+
+    with pytest.raises(NotAWorkspaceError, match="parent"):
+        sources_at(None, tmp_path)
 
 
 def test_a_launcher_starts_the_package_beside_it(tmp_path):
