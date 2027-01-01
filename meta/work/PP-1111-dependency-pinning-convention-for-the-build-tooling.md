@@ -7,11 +7,11 @@ title: "Dependency-pinning convention for the build tooling"
 date: "2026-12-29T23:04:37+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 tags: ["build-system", "dependencies"]
-last_updated: "2026-12-30T06:53:47+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1116"]
@@ -19,7 +19,7 @@ blocks: ["work-item:PP-1116"]
 # PP-1111: Dependency-pinning convention for the build tooling
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -156,11 +156,15 @@ the convention documentation states this next to the rules.
   depends on `lint:uv-lock:check` (`[tasks."build-system:check"]` in
   `mise.toml`). "CI passed" needs that job (the `needs` list of `ci-passed` in
   `.github/workflows/main.yml`).
-- [ ] Given the update mechanism's committed configuration, when it is read,
+- [x] Given the update mechanism's committed configuration, when it is read,
   then it covers only `pyproject.toml` and `uv.lock`, checks daily, allows one
   open version update at a time, one update per pull request, and waits seven
   days after a release before proposing it; and the configuration passes the
   tool's own validator.
+  *Evidence (2026-12-31):* the user looked at the Dependabot tab. It lists
+  `uv.lock` alone and shows no configuration error. Two jobs there say
+  "Dependabot cannot open any more pull requests". That is this file's own limit
+  of one open update at work, because #393 was open.
 - [x] Given the change, when `mise run` runs, then it exits 0.
 
 ## Open Questions

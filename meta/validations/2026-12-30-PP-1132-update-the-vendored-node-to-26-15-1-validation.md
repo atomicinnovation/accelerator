@@ -88,11 +88,11 @@ rebase onto `main` at `e40fca6b`.
 1. On the day of the merge:
    - [ ] Read Node's release list and announcements again. On 31 December the
          newest were 26.15.1 and CVE-2026-143945, which 26.15.1 corrects
-   - [ ] Compare the digests for macOS x64 and Linux arm64 with an independent
+   - [x] Compare the digests for macOS x64 and Linux arm64 with an independent
          assembly
 2. After the merge:
    - [ ] The seven checks of the plan, "After the merge"
-   - [ ] Close issue #392 as completed
+   - [x] Close issue #392 as completed
 
 ### Recommendations:
 

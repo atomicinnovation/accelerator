@@ -14,7 +14,7 @@ parent: "work-item:PP-1024"
 blocked_by: ["work-item:PP-1107", "work-item:PP-1114"]
 relates_to: ["work-item:PP-1080"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-31T20:37:08+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -295,6 +295,20 @@ well before tests start to fail.
 
 A failed test may print no cold start, so the median covers only the ones
 that finished. A run in which most of them do not finish fails anyway.
+
+### After the merge
+
+- **No false warning (2026-12-31).** Run 53045320918 on `main`, the first with the
+  warning: 40 of 40 cases on macOS and on Ubuntu, and no cold-start warning.
+- **The evidence works.** Two later runs of `main` failed on macOS because a
+  browser start hung. Each failure now shows how far the start got:
+
+  | Run | Job | Hung starts | Browser launched after | Then |
+  |---|---|---|---|---|
+  | 53053643987 | 164281714301 | 1 | 61 ms | One process, asleep, 0.05 s of CPU time in 30 s |
+  | 53057749249 | 164295005673 | 2 | 33 and 63 ms | One process each, asleep, 0.02 and 0.03 s in 30 s |
+
+  So these browsers were stuck, not slow. PP-1114 has what is known of the cause.
 
 ## Drafting Notes
 

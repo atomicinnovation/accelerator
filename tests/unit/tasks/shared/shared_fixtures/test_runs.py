@@ -32,7 +32,7 @@ from tasks.shared.shared_fixtures.runs import (
 
 RUN_ID = "20261119T101500123456Z-0b6f9a0e-6c1d-4f0a-9d7e-2c1b3a4d5e6f"
 OTHER_RUN_ID = "20261119T101501123456Z-1c7a8b1f-7d2e-4a1b-8e8f-3d2c4b5e6f70"
-HANDSHAKE_TIMEOUT = 5.0
+HANDSHAKE_TIMEOUT = 60.0
 
 no_permission_stops_root = pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0,

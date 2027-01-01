@@ -7,19 +7,19 @@ title: "Keep the job's identity out of build steps"
 date: "2026-12-30T23:23:36+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1119", "work-item:PP-1126", "work-item:PP-1127"]
 tags: ["ci", "security", "github-actions"]
-last_updated: "2026-12-30T23:23:36+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1138: Keep the job's identity out of build steps
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -76,25 +76,38 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given both variables are set, when any task runs through `mise run`, or a
+- [x] Given both variables are set, when any task runs through `mise run`, or a
       command through `mise exec`, in this repository, then the started program
       has neither. A test shows this with the real mise.
-- [ ] Given every workflow file, when the new test reads the jobs that may
+      *Evidence:* the two variables are `false` in `[env]` of `mise.toml`.
+      `test_a_program_started_through_mise_cannot_request_the_jobs_identity`
+      runs both forms and sees that a third variable still arrives.
+- [x] Given every workflow file, when the new test reads the jobs that may
       request an identity token, then each command of each `run` step,
       including one inside `$(…)`, is `mise run` or `mise exec` with this
       repository's configuration in force, or is on a short list of plain shell
       commands. Any other mise subcommand fails the test.
-- [ ] Given a copy of `main.yml` in which a release job runs cargo, npm, uv,
+      *Evidence:* `test_no_step_of_an_identity_job_starts_a_program_outside_mise`
+      reads every file in `.github/workflows`. The case `mise install` fails.
+- [x] Given a copy of `main.yml` in which a release job runs cargo, npm, uv,
       rustup or pip directly, when the test runs, then it fails and names the
       job and the step.
-- [ ] Given the change, when `main.yml` is compared with its earlier version,
+      *Evidence:* the cases of `test_a_program_started_outside_mise_is_found` and
+      `test_each_identity_job_is_held_to_mise`.
+- [x] Given the change, when `main.yml` is compared with its earlier version,
       then the attestation steps and the permissions are the same.
-- [ ] Given `tasks/README.md`, when its section on the release jobs is read,
+      *Evidence:* this item's commits in #404 change one line in each of ten jobs,
+      the start of the cache key command, and nothing else.
+- [x] Given `tasks/README.md`, when its section on the release jobs is read,
       then it says what is removed, where, and what is not covered.
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
-- [ ] After the merge: given the next ordinary `prerelease` run on `main`, when
+      *Evidence:* the section "The job's identity".
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
+      *Evidence:* run at the top of #404's stack, as its description says.
+- [x] After the merge: given the next ordinary `prerelease` run on `main`, when
       its log is read, then "Prepare prerelease" and "Attest binary provenance"
       have both passed. Nobody starts or approves a run for this.
+      *Evidence (2026-12-31):* run 53029346555, attempt 2, job 164217897274, the
+      first `prerelease` after the merge. Both steps passed.
 
 ## Open Questions
 

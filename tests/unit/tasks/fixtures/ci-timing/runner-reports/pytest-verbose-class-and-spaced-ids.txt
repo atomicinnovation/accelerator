@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /checkout/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/capture/py
+plugins: mock-3.15.1, xdist-3.8.0, anyio-4.14.2
+collecting ... collected 3 items
+
+test_ids.py::TestGroup::test_passes PASSED                               [ 33%]
+test_ids.py::TestGroup::test_fails[a b] FAILED                           [ 66%]
+test_ids.py::test_plain PASSED                                           [100%]
+
+=================================== FAILURES ===================================
+__________________________ TestGroup.test_fails[a b] ___________________________
+
+self = <test_ids.TestGroup object at 0x108fe3d90>, given = 'a b'
+
+    @pytest.mark.parametrize("given", ["a b"])
+    def test_fails(self, given):
+>       assert given == "a"
+E       AssertionError: assert 'a b' == 'a'
+E         
+E         - a
+E         + a b
+
+test_ids.py:10: AssertionError
+=========================== short test summary info ============================
+FAILED test_ids.py::TestGroup::test_fails[a b] - AssertionError: assert 'a b'...
+========================= 1 failed, 2 passed in 0.03s ==========================

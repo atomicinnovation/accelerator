@@ -11,6 +11,10 @@ mise prefix and colour removed:
   a failing test whose node ID and message each hold a spaced hyphen, with
   ``CI=true``, which keeps pytest from trimming the summary line's message to
   the terminal's width.
+- ``pytest-verbose-class-and-spaced-ids.txt`` and
+  ``pytest-verbose-xdist-class-and-spaced-ids.txt``: ``uv run --frozen pytest
+  test_ids.py -v`` (and ``-n 2``) over a passing test in a class, a failing
+  one in it whose parametrised ID holds a space, and a passing plain test.
 - ``nextest.txt``: ``cargo nextest run --retries 2 --status-level all
   --final-status-level all --no-fail-fast`` over a passing, an ignored, a
   failing and a flaky test, with the pinned ``cargo-nextest`` 0.9.138.
@@ -89,6 +93,23 @@ class TestPytestVerbose:
             "test_lane.py::test_a_failing_test",
             "test_lane.py::test_a_passing_test[1]",
             "test_lane.py::test_a_passing_test[2]",
+        ]
+        assert report.runner_reported_run == 3
+
+    @pytest.mark.parametrize(
+        "fixture",
+        [
+            "pytest-verbose-class-and-spaced-ids.txt",
+            "pytest-verbose-xdist-class-and-spaced-ids.txt",
+        ],
+    )
+    def test_class_based_and_spaced_ids_are_named_whole(self, fixture):
+        report = _report(RunnerFormat.PYTEST_VERBOSE, fixture)
+
+        assert sorted(report.tests) == [
+            "test_ids.py::TestGroup::test_fails[a b]",
+            "test_ids.py::TestGroup::test_passes",
+            "test_ids.py::test_plain",
         ]
         assert report.runner_reported_run == 3
 
@@ -482,6 +503,16 @@ class TestTheFirstFailingTest:
                 RunnerFormat.PYTEST_VERBOSE,
                 "pytest-verbose-xdist-spaced-hyphen.txt",
                 SPACED_HYPHEN_TEST,
+            ),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose-class-and-spaced-ids.txt",
+                "test_ids.py::TestGroup::test_fails[a b]",
+            ),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose-xdist-class-and-spaced-ids.txt",
+                "test_ids.py::TestGroup::test_fails[a b]",
             ),
             (RunnerFormat.TAP, "tap-describe.txt", "a daemon > fails loudly"),
             (

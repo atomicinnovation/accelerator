@@ -93,7 +93,7 @@ passed
 ### Manual Testing Required:
 
 1. The question after a lapse:
-  - [ ] A person who does not know the item reads it and finds it clear
+  - [x] A person who does not know the item reads it and finds it clear
 2. Phase 5:
   - [ ] The rehearsal in all fourteen cases
 

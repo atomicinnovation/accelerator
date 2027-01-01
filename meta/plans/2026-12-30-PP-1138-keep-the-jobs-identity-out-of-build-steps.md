@@ -5,7 +5,7 @@ title: "Keep the Job's Identity out of Build Steps Implementation Plan"
 date: "2026-12-30T23:26:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1138"
 parent: "work-item:PP-1138"
 relates_to: ["work-item:PP-1139"]
@@ -151,7 +151,7 @@ A section "The job's identity" beside "The release jobs' caches".
 
 #### Manual Verification
 
-- [ ] After the merge, an ordinary `prerelease` run on `main` passes "Prepare
+- [x] After the merge, an ordinary `prerelease` run on `main` passes "Prepare
       prerelease" and "Attest binary provenance"
 
 ## Migration Notes

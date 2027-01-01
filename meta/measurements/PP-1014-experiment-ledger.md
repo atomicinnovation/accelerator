@@ -2523,6 +2523,283 @@ Notes:
   module once in the rust-cache rule analysis", is the follow-up that
   speeds up both.
 
+#### unit-tasks-xdist-2-ubuntu: run test:unit:tasks across two pytest-xdist workers on ubuntu
+
+- **Loop or stage**: Stage 1, tuning what exists; PP-1041's
+  `test:unit:tasks` slice (PP-1108)
+- **Hypothesis**: running `test:unit:tasks` across 2 xdist workers divides
+  its serial time across the runner's CPUs, which it now leaves idle for
+  most of the job once the shorter lanes finish, so the `Run unit tests`
+  job, whose wall the lane sets, finishes sooner
+- **Predicted saving**: `job:unit-tasks-xdist-2-ubuntu / ubuntu-latest`,
+  per run: fast class 40 s to 95 s, and at least 25 s; slow class 45 s to
+  120 s, and at least 30 s. Read again at the base, after the
+  temporary-folder fix (#413) and before the first push. Derivation in the
+  notes
+- **Falsifier**: in any judged class, the candidate's job median is not
+  below the baseline's minimum (within noise or rejected), or the measured
+  job saving is below that class's lower bound (fast 25 s, slow 30 s), or
+  any task figure regresses under the decision rule (more than 5% and more
+  than 2 s), or any lane's test count falls, or any candidate task fails. A
+  rejection from slower sibling lanes of the same job alone counts as
+  accepted when the job's median falls by more than the sum of the
+  siblings' slowdowns and no task fails; otherwise the user decides. The
+  sum is of each regressed sibling's rise in median, in the class judged
+- **Experiment slug**: `unit-tasks-xdist-2-ubuntu`, never pushed; see the
+  first note
+- **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, the merge of
+  the temporary-folder fix (#413)
+- **Run IDs per arm**: ordinary runs, one job each
+  - baseline: 53048916729, 53053643987, 53055384241, 53057749249,
+    53060002326
+  - candidate: 53055983605, 53058630730, 53060860320
+- **Re-runs**: none
+- **Decision**: rejected by hand, without a verdict of the CI timing tool. No
+  gain is shown, and the falsifier is met in the fast class. The lane stays
+  serial. The coordinator decided this on 2027-01-01, under the user's decision
+  of 31 December to do what is needed to get the runtime down
+- **Speed classes**: fast, 3 baseline and 3 candidate jobs; slow, 2 and 0. Both
+  are too thin to judge
+- **Measured saving**: fast class, medians: 8 s (536 s to 528 s), against a
+  lower bound of 25 s
+- **Pull request**: none merged the change. #414 takes the two workers out
+  again and keeps the test fixes and these records
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes. The first was written on 2026-12-31 after the first reading with two
+workers, the rest before any reading:
+
+- **Judged from ordinary runs, not from an experiment.** Real macOS runs held
+  the experiment queue and nothing was pushed. The pull request's own `Run
+  unit tests` jobs are the candidate readings. The baseline began as the three
+  runs that hold #413 and run the lane serially: 53048916729 (543 s, fast),
+  53053643987 (719 s, slow) and 53055384241 (517 s, fast). Two runs of main
+  came later: 53057749249 (536 s, fast) and 53060002326 (743 s, slow).
+- **What stopped the push**, added on 2027-01-01. The harness refuses while a
+  real macOS job is queued or running, and from 23:12 UTC that was so all but
+  about three minutes. The one attempt with a kept log fell into that gap, at
+  23:46 UTC. The budget refused it: another experiment was in flight, so it
+  would have made 3 runs of at most 2, and 6 jobs of at most 5.
+- The rule for ubuntu, set after the first reading (541 s): no reading shows a
+  loss beyond noise. That is weaker than the falsifier above, which asks for a
+  saving. A gain is claimed only if the readings show one.
+- These readings are not paired. They ran at other times, on other machines
+  and beside other jobs, and are too few for `measure:compare-ci`.
+
+- The temporary-folder fix (#413) removed the scan that made each test of the
+  lane cost more than the one before it. Before it this entry predicted 315 s
+  to 385 s in the fast class and 460 s to 560 s in the slow one. Those
+  figures no longer hold and were replaced before any push.
+- CI figures the prediction rests on: the only two passing `Run unit tests
+  (ubuntu-latest)` jobs that hold the fix, both serial. Seconds:
+
+  | Figure | Fast class, run 53048916729 | Slow class, run 53053643987 |
+  | --- | --- | --- |
+  | Job | 543 | 719 |
+  | `test:unit:tasks` | 482 | 645 |
+  | `test:unit:cli` | 316 | 411 |
+  | `test:unit:frontend` | 55 | 87 |
+  | Chain of the last two | 371 | 498 |
+  | `test:unit:visualiser` | 61 | 89 |
+  | `test:unit:design-automation` | 27 | 28 |
+
+  One job a class is thin. In the 12 jobs of 31 December from before the fix
+  the job's time spread by about 9% in the fast class and 17% in the slow
+  one.
+- Derivation. The job ends with the later of the lane and the
+  `test:unit:cli` then `test:unit:frontend` chain, plus 61 s and 74 s
+  outside both. Two workers bring the lane to 0.55 to 0.68 of its serial
+  time: 265 s to 330 s in the fast class, 355 s to 440 s in the slow one.
+  The chain rises by 5% to 20% under them, to 390 s to 445 s and 525 s to
+  600 s. So the chain and no longer the lane ends the job, at 450 s to 505 s
+  and at 600 s to 675 s.
+- The most two workers can save is the lead of the lane over the chain, 111 s
+  and 147 s, less what they slow the chain by.
+- The lower bounds are about 4% of the job's time. Below them the gain is not
+  worth a lane that no longer runs its tests in order.
+- The chain's predicted rise is itself more than 5% and 2 s, so
+  `measure:compare-ci` may print "rejected" for the sibling lanes alone.
+  The rule in the falsifier then applies.
+- Tests a run, on ubuntu: 15,494 passed and 36 skipped at the base. The
+  baseline's own count is what the guard uses.
+- Local figures from before the fix, at `4cef419a` on a 16-core Mac on
+  2026-12-31. They show
+  that the change works and that no outcome moves, and say nothing about the
+  runners. Each was run once, and pytest's own time is given:
+
+  | Run | Lane | Whole command | Load before and after |
+  | --- | --- | --- | --- |
+  | serial, alone | 712 s | 725 s | 7.7, 5.4 |
+  | `-n 2`, alone | 318 s | 319 s | 5.4, 8.6 |
+  | serial, in `mise run test:unit` | 1,156 s | 1,160 s | 5.5, 10.3 |
+  | `-n 2`, in `mise run test:unit` | 425 s | 428 s | 7.4, 10.2 |
+
+  Other heavy work ran beside the serial roll-up for 17 of its 19 minutes
+  (load 32 on average), so that row is too slow and the two roll-ups are not
+  compared. It also ran for the last minute of `-n 2` alone.
+- `-n 2` alone took less than half the serial time. That fits the
+  temporary-folder scan: each worker has a base folder of its own, with half
+  the directories. The fix takes that part of the gain away: with it, the
+  serial lane took 319 s and `-n 2` 328 s on the same Mac, once each while it
+  was busy.
+- All four runs name the same 15,523 tests with the same outcomes: 15,522
+  passed and 1 skipped, which cannot install uv over the network.
+- Collection of 15,523 tests took 4 s. The first worker ended 4 s before the
+  last alone, and 3 s before it in the roll-up.
+- Push command, from the commit that holds the candidate and this entry:
+  `mise run ci-experiment:push -- --slug unit-tasks-xdist-2-ubuntu --base
+  <base> --candidate <n2-commit> --job test-unit --os ubuntu-latest
+  --measured-lane test:unit:tasks`.
+- Runs expected: 5 landed repetitions per arm in one speed class, at most
+  15 per arm, against the limit of 60 experiment runs a day. Ubuntu is
+  pushed and judged before macOS.
+- The count is judged against this job's lane mix at the base, so a later
+  change to the job's lanes judges it again.
+- Readings, added on 2027-01-01 after the last one. Seconds; the probe is the
+  all-core part of the runner speed line, where less is faster:
+
+  | Run | Workers | Job | Lane | cli | Chain | Single-core | Probe |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 53048916729 | 1 | 543 | 482 | 316 | 371 | 0.056 | 0.63 |
+  | 53055384241 | 1 | 517 | 438 | 286 | 341 | 0.071 | 0.72 |
+  | 53057749249 | 1 | 536 | 465 | 293 | 343 | 0.056 | 0.60 |
+  | 53053643987 | 1 | 719 | 645 | 411 | 498 | 0.091 | 1.04 |
+  | 53060002326 | 1 | 743 | 674 | 434 | 522 | 0.094 | 1.03 |
+  | 53055983605 | 2 | 541 | 447 | 418 | 474 | 0.072 | 0.81 |
+  | 53058630730 | 2 | 528 | 421 | 402 | 455 | 0.070 | 0.79 |
+  | 53060860320 | 2 | 444 | 337 | 335 | 378 | 0.070 | 0.74 |
+
+- Only run 53055384241 has a serial job of a speed like the three with two
+  workers: 517 s against 541 s, 528 s and 444 s. Two are slower and one is
+  faster, so nothing is shown either way.
+- Two workers make the lane a little shorter and `test:unit:cli` longer. The
+  chain then ends the job, as predicted, but it rises by more than the 20%
+  allowed for: 341 s to a median of 455 s on runners of like speed.
+- **Where the gain came from.** #413 gave what PP-1108 looked for. Over the three
+  runs of main before and after it, the job's median fell from 1,282 s to 719 s
+  on ubuntu and from 1,789 s to 1,013 s on macOS. PP-1141 holds those runs.
+
+#### unit-tasks-xdist-2-macos: run test:unit:tasks across two pytest-xdist workers on macOS
+
+- **Loop or stage**: Stage 1, tuning what exists; PP-1041's
+  `test:unit:tasks` slice (PP-1108)
+- **Hypothesis**: as `unit-tasks-xdist-2-ubuntu`
+- **Predicted saving**: `job:unit-tasks-xdist-2-macos / macos-latest`, in
+  the one uncalibrated class on 3 CPUs, per run: between a loss of 65 s
+  and a saving of 70 s, so perhaps none. Read again at the base, after the
+  temporary-folder fix (#413) and before the first push. Derivation in the
+  notes
+- **Falsifier**: as `unit-tasks-xdist-2-ubuntu`, in the one macOS class,
+  with a lower bound of 0 s: a job median that does not fall refutes the
+  hypothesis on macOS. Three repetitions per arm are judged by hand,
+  as the notes say, not by `measure:compare-ci`
+- **Experiment slug**: `unit-tasks-xdist-2-macos`, never pushed; see the
+  first note
+- **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, as
+  `unit-tasks-xdist-2-ubuntu`
+- **Run IDs per arm**: ordinary runs, one job each
+  - baseline: 53048916729, 53055384241, 53053643987, 53060002326,
+    53057749249
+  - candidate: 53060860320, attempts 1, 2 and 3
+- **Re-runs**: attempts 2 and 3 re-ran this job alone, to reach three
+  readings on 3 CPUs. Two more jobs do not count; see the notes
+- **Decision**: rejected by hand, without a verdict of the CI timing tool. The
+  rule is not met: two of the three readings are above 801 s. The lane stays
+  serial, decided as for `unit-tasks-xdist-2-ubuntu`
+- **Speed classes**: one uncalibrated class, 5 baseline and 3 candidate jobs
+- **Measured saving**: medians: 99 s (1,004 s to 905 s), not proved; see the
+  notes. Against the first three baseline jobs alone it was 89 s (994 s)
+- **Pull request**: none merged the change, as for `unit-tasks-xdist-2-ubuntu`
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes. The first was written on 2026-12-31 after the first reading with two
+workers, the rest before any reading:
+
+- **Judged from ordinary runs, not from an experiment**, as
+  `unit-tasks-xdist-2-ubuntu`'s notes say. The rule is still three candidate
+  readings, none with a failed unit test and each faster than the fastest
+  baseline run. The baseline is the three runs that hold #413 and run the
+  lane serially: 53048916729 (801 s), 53055384241 (994 s) and 53053643987
+  (1,004 s). So each reading must be below 801 s. The first reading, 461 s,
+  was known when the baseline was chosen. Two serial runs of main came later,
+  53060002326 (1,013 s) and 53057749249 (1,055 s). They do not move the rule.
+
+- Before the temporary-folder fix (#413) this entry predicted 580 s to 790 s.
+  That no longer holds and was replaced before any push.
+- CI figures the prediction rests on: the only two passing `Run unit tests
+  (macos-latest)` jobs that hold the fix, both serial. Seconds:
+
+  | Figure | Run 53048916729 | Run 53053643987 | Mean |
+  | --- | --- | --- | --- |
+  | Job | 801 | 1,004 | 903 |
+  | `test:unit:tasks` | 707 | 898 | 802 |
+  | `test:unit:cli` | 519 | 687 | 603 |
+  | `test:unit:frontend` | 57 | 73 | 65 |
+  | Chain of the last two | 576 | 760 | 668 |
+  | `test:unit:visualiser` | 123 | 180 | 151 |
+  | `test:unit:design-automation` | 29 | 29 | 29 |
+
+- Derivation, from the means. `test:unit:cli` fills the 3 CPUs for most of
+  the job, so a second worker mostly takes CPU from it. Two workers bring the
+  lane to 0.6 to 0.75 of its serial time, 480 s to 600 s. The chain rises by
+  10% to 30%, to 735 s to 870 s, and ends the job. With the 100 s outside
+  both, the job ends at 835 s to 970 s, against 903 s.
+- The two serial jobs differ by 203 s. A change this small can stay hidden
+  behind that, so three candidate repetitions may well not each beat the
+  fastest baseline. If macOS gains nothing, or loses, the user decides
+  whether it runs two workers.
+- The chain's predicted rise may print "rejected" for the sibling lanes
+  alone, as on ubuntu.
+- Tests a run, on macOS: 15,527 passed and 3 skipped at the base.
+- The local figures are in `unit-tasks-xdist-2-ubuntu`'s notes.
+- Push command, in the background with its output outside the repository:
+  `mise run ci-experiment:push -- --slug unit-tasks-xdist-2-macos --base
+  <base> --candidate <n2-commit> --job test-unit --os macos-latest
+  --measured-lane test:unit:tasks --repetitions 3`. It is pushed only if
+  ubuntu accepts the change.
+- Runs expected: 6, 3 landed repetitions per arm, each its own run, one
+  macOS job at a time. The user decided on 2026-12-31 that 3 candidate
+  repetitions are enough to raise and merge the change, if none fails a test
+  and each is faster than the fastest baseline repetition at the same base.
+  The comparison after the merge gives the full macOS figure, and a
+  regression is reverted.
+- Readings on 3 CPUs, added on 2027-01-01 after the last one. Columns as in
+  `unit-tasks-xdist-2-ubuntu`'s notes:
+
+  | Run | Workers | Job | Lane | cli | Chain | Single-core | Probe |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 53048916729 | 1 | 801 | 707 | 519 | 576 | 0.127 | 0.80 |
+  | 53055384241 | 1 | 994 | 891 | 653 | 743 | 0.119 | 0.90 |
+  | 53053643987 | 1 | 1,004 | 898 | 687 | 760 | 0.117 | 0.85 |
+  | 53060002326 | 1 | 1,013 | 899 | 642 | 726 | 0.131 | 0.80 |
+  | 53057749249 | 1 | 1,055 | 941 | 685 | 770 | 0.123 | 0.85 |
+  | 53060860320, attempt 1 | 2 | 703 | 509 | 562 | 614 | 0.106 | 0.60 |
+  | 53060860320, attempt 2 | 2 | 905 | 667 | 718 | 801 | 0.114 | 0.67 |
+  | 53060860320, attempt 3 | 2 | 907 | 682 | 736 | 807 | 0.127 | 0.67 |
+
+- **The gain is not proved.** All three machines with two workers did the
+  all-core part of the speed probe faster than all five serial ones, by
+  about a fifth. That alone may explain 99 s. Only a paired experiment can
+  tell the two apart.
+- Two jobs do not count. Run 53055983605 took 461 s, but on a machine with 5
+  CPUs. Run 53058630730, on 3 CPUs, failed a test of this lane. Its job
+  stopped at 940 s, when `test:unit:cli` had run about half of its tests.
+- That test, `test_a_refusal_ends_a_worker_that_did_not_start_the_hook_itself`,
+  ended the hook's process group as soon as the hook had killed its parent,
+  sometimes before the hook's second kill. The race is in the serial lane too;
+  a busy machine makes it likely. A delay of 1 s in the hook shows it every
+  time. The test now waits for the second kill and asserts the same.
+- Every reading ran the tests of the base, by the same names, with the same
+  ones skipped, plus the four that the change adds. From the second
+  run on, one case of `test_keeper.py` had another name. That was undone.
+- `measure:check-coverage` over run 53060860320 and two runs of main finds no
+  fallen lane count. It lists 11 tests of this lane per system and 3 checks as
+  missing. Each of the tests is missing from main's own runs too.
+- The first worker ended 35 s to 51 s before the last on macOS, and 12 s on
+  ubuntu.
+
 ## Gate changes
 
 #### test:integration:release-guard: prove the release guard on a test-loopback canary

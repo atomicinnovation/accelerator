@@ -75,7 +75,7 @@ The rules were tried the other way round too: each condition and each group of r
 ### Manual Testing Required:
 
 1. After the merge, on `main`:
-  - [ ] The first prerelease: compare its attestation with its files, as the plan's section "Proof with the first prerelease" says
+  - [x] The first prerelease: compare its attestation with its files, as the plan's section "Proof with the first prerelease" says
   - [ ] The next stable release and the prerelease after it: the same comparison
 
 ### Recommendations

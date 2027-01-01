@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-755", "work-item:PP-778", "work-item:PP-1055", "work-item:PP-1080", "work-item:PP-1074"]
 tags: ["security", "node", "design-tools", "ci"]
-last_updated: "2026-12-30T15:48:50+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -167,10 +167,14 @@ The work has three pull requests, in this order.
       checks it, then the lane fails and names both digests.
 - [x] Given a test runner on one Node version and a driver with another, when a
       lane daemon answers `ping`, then its `node` field is the driver's version.
-- [ ] Given a CI cache saved by a run that built the archives, when the next run
+- [x] Given a CI cache saved by a run that built the archives, when the next run
       restores it, then the lane neither downloads nor builds an archive. An
       automated test makes both impossible and passes. After the merge, a
       person reads the same in the log of the second run on `main`.
+      *Evidence (2026-12-31):* `test_kept_archives_need_neither_the_launcher_nor_a_second_build`.
+      Run 53029346555 built the archives on macOS. The next one, 53045320918, says
+      on both systems "runtime from archives that an earlier run of this lane
+      built".
 - [x] Given `tasks/README.md`, when a developer reads the lane's section, then
       it says when the lane builds the archives, which servers it then needs,
       and which Node the daemons use.
@@ -191,9 +195,13 @@ The work has three pull requests, in this order.
 - [ ] Given Node's security announcements on the day of the merge, when a person
       reads them, then none names a flaw in the pinned version. The pull request
       records the date and the newest announcement read.
-- [ ] Given the pull request, when CI runs, then the design-automation lane
+- [x] Given the pull request, when CI runs, then the design-automation lane
       passes on Linux and macOS with no test skipped, and a daemon reports
       Node `v26.15.1`.
+      *Evidence (2026-12-31):* on Linux in #408, run 53011992321, 39 of 39. A pull
+      request has no macOS job for this lane, so macOS is proved on `main`: run
+      53029346555, job 164201665529, built the archives and passed 40 of 40, none
+      skipped. The lane's `ping` test compares the daemon's Node with the pin.
 - [x] Given a plain `ubuntu:24.04` container, which has no `libatomic`, when
       `accelerator-design executor ping` runs there 60 times with the new
       driver, then it exits 3 with the reason `runtime-libraries-missing` each
@@ -216,15 +224,23 @@ The work has three pull requests, in this order.
       reads the design skills' requirements, then they find macOS 13.5, the
       advice to use macOS 14 or later, glibc 2.28 and `libatomic`. The public
       site follows with the next stable release.
-- [ ] Given the merge, when the next prerelease is made, then
+- [x] Given the merge, when the next prerelease is made, then
       `smoke-runtime` passes on macOS arm64, macOS x64, Linux x64 and Linux
       arm64, and the release has four driver archives with the pinned digests.
-- [ ] Given that prerelease, when a person runs `accelerator cache ensure
+      *Evidence (2026-12-31):* `v1.24.0-pre.156`, run 53029346555. All four
+      `smoke-runtime` jobs passed. The four driver archives of the release have
+      the digests in `pins.toml`, and its `manifest.json` names them.
+- [x] Given that prerelease, when a person runs `accelerator cache ensure
       driver browser` with it, then it exits 0 and the driver's Node reports
       `v26.15.1`.
-- [ ] Given the published prerelease, then a person closes issue #392 with a
+      *Evidence (2026-12-31):* the user ran it with `v1.24.0-pre.157`, which has the
+      same pins, on macOS arm64. It exited 0 with both archives ready, and the
+      driver's Node reports `v26.15.1`.
+- [x] Given the published prerelease, then a person closes issue #392 with a
       comment that names this update. Nobody dispatches the guard: a run by
       hand can open 25 issues, and the daily run gives the same answer.
+      *Evidence (2026-12-31):* closed as completed at 23:17 UTC, on the user's
+      word, with a comment that names this item, #408 and `v1.24.0-pre.156`.
 - [ ] Given the guard's first scheduled run after the merge (daily at 06:17
       UTC), when the person who merged reads its log the same day, then it
       reports none of the 25 findings of issue #392. A newer advisory is new

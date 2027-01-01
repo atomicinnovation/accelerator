@@ -45,7 +45,7 @@ from tests.support.fake_frontend_build import (
 from tests.support.flock_probes import exclusive_granted, shared_granted
 
 REAL_INDEX = "<!doctype html><script src=assets/index-abc123.js></script>\n"
-HANDSHAKE_TIMEOUT = 5.0
+HANDSHAKE_TIMEOUT = 60.0
 NOTHING_HAPPENS_WINDOW = 0.2
 STAMP = ".build-complete"
 

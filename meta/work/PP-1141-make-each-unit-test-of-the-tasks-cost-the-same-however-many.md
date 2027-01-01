@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1106"]
 tags: ["performance", "testing", "build-system"]
-last_updated: "2026-12-31T22:29:32+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -91,10 +91,12 @@ any other change to what the tests do.
   Python loader reads it, shown by a test.
 - [x] Given the change, when `mise run fix`, `mise run check` and the bare
   `mise run` run, then each exits 0 and `mise run fix` changes nothing.
-- [ ] Given the first three `main` runs after the merge and the last three
+- [x] Given the first three `main` runs after the merge and the last three
   before it, when the median time of the lane on hosted Ubuntu and on hosted
   macOS is compared, then it is at least 150 s shorter on Ubuntu and 200 s
   shorter on macOS.
+  *Evidence (2027-01-01):* the lane's median fell by 563 s on Ubuntu and by 772 s
+  on macOS. See "On hosted runners" below.
 
 ## Open Questions
 
@@ -124,6 +126,21 @@ any other change to what the tests do.
   One test is skipped in every run. The change adds 11 tests. The run with two
   workers shows that the tests stay apart. Its load rose to about 20 on the way,
   so its time says little about what two workers gain.
+- **On hosted runners**, the three `main` runs before the merge and the first three
+  after it. Seconds, for the lane and for the job `Run unit tests` that holds it:
+
+  | Run | Lane, Ubuntu | Lane, macOS | Job, Ubuntu | Job, macOS |
+  | --- | --- | --- | --- | --- |
+  | 53002326841, before | 1,208 | 1,671 | 1,282 | 1,789 |
+  | 53029346555, before | 1,285 | 1,641 | 1,353 | 1,756 |
+  | 53045320918, before | 832 | 1,946 | 891 | 2,068 |
+  | 53053643987, after | 645 | 898 | 719 | 1,004 |
+  | 53057749249, after | 465 | 941 | 536 | 1,055 |
+  | 53060002326, after | 674 | 899 | 743 | 1,013 |
+  | Median before | 1,208 | 1,671 | 1,282 | 1,789 |
+  | Median after | 645 | 899 | 719 | 1,013 |
+
+  The macOS machines after the merge all had 3 CPUs.
 - Both loaders gave the same result for all 22 YAML files under `.github/` and
   `tests/`. They differ in one known case: libyaml accepts a tab after a colon,
   as YAML does, and the Python loader refuses it.

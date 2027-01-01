@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-31T15:59:19+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -189,10 +189,10 @@ Out of scope:
       changed release-guard's macOS builds in that window, and the
       coordinator agent is told that the two test names can leave the
       merge watch's flaky list.
-      *So far (2026-12-31):* 4 of 20, all passed, each with all 39 daemon
-      tests: 163562673639 (run 52837570202), 163625317268 (52850997813,
-      attempt 2), 163636873895 (52859425583) and 163676005674 (52868230517,
-      attempt 2).
+      *So far (2027-01-01):* the count starts again after run 53057749249, and
+      stands at 1 of 20: 164302434456 (run 53060002326), 40 of 40. Before that,
+      three runs of `main` failed on a hung browser start: 53002326841,
+      53053643987 and 53057749249. See "Why a start hangs" below.
 
 ## Open Questions
 
@@ -353,6 +353,22 @@ not settle whether the two incomplete ones would have.
 playwright-core load, which the bound does charge, so the two incomplete
 cold starts had spent more than 25999 and 26749 ms. They had spent less than
 their 29000 ms deadline, so 32000 is more than 3 s above both.
+
+#### Why a start hangs (2027-01-01)
+
+A read-only study of 44 macOS integration jobs of 30 and 31 December.
+
+- **The whole hosted machine seems to stall once, about 294 to 318 s after the job
+  starts.** 13 stalls were found, and 11 of them began in that time.
+- **A job meets it only if this lane runs then.** 13 of the 26 jobs whose lane ran
+  at about that time stalled, and none of the other 18. Two jobs had a first start
+  of 4.6 and 4.9 s just after it, which is not counted as a stall.
+- **Most stalls end and only slow the starts down.** When one lasts longer than the
+  bound of 32 s, the test fails.
+- **The cause is not known.** No stack of a hung browser exists yet. Node 26 is not
+  the cause, since the stalls are older.
+- The assumption below that the failures are slow starts and not hung ones is
+  therefore doubtful. Nothing has been changed for it yet.
 
 ## Drafting Notes
 
