@@ -146,6 +146,9 @@ class ReleaseHost:
     def refuse_views(self, count: int) -> None:
         (self.root / "unreadable-views").write_text(str(count))
 
+    def lose(self, name: str) -> None:
+        (self.root / "held" / name).unlink()
+
     def tamper_with(self, name: str) -> None:
         (self.root / "held" / name).write_bytes(b"tampered")
 

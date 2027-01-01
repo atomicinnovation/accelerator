@@ -76,7 +76,8 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 11. Creates a draft GitHub release (`tasks/github.py → create_release`)
 12. Uploads every release asset with one `gh release upload`, until the draft
     holds each file with its local size and digest (`tasks/shared/draft_upload.py`)
-13. Re-verifies each, publishes once (`upload_and_verify_release`)
+13. Downloads and re-verifies the signed files, six checks at a time, and
+    publishes once when all have passed (`upload_and_verify_release`)
 
 ### Release job (stable)
 
@@ -549,6 +550,7 @@ not the shim bytes — is what the drift guard compares.
 | `tasks/release.py`     | Orchestration tasks; `_refuse_under_ci` guard; `_sign`; `_publish`                              |
 | `tasks/attestation.py` | `check_published_files`, which hands the attest step its checksums                              |
 | `tasks/shared/draft_upload.py` | `upload_every_file`, which brings every file onto the draft whole                       |
+| `tasks/shared/concurrent_checks.py` | `run_every_check`, which runs the re-verifications and names each failure          |
 | `tasks/github.py`      | `create_release`, `upload_and_verify_release`, `download_and_verify`                            |
 | `tasks/build.py`       | `server_cross_compile`, `cli_cross_compile`, `create_debug_archives`, `validate_version_coherence` |
 | `tasks/signing.py`     | `sign_file`, `resolve_secret_key`, `sign_staged_binaries`, `keys.generate`                      |
@@ -612,7 +614,8 @@ When a run shows:
 ::error title=Launcher/manifest release v<ver>::AssetVerificationError — draft + tag PRESERVED for triage
 ```
 
-The draft and tag are preserved deliberately. Download the suspect asset
+The draft and tag are preserved deliberately. The job's log names every file
+that failed its check, and why. Download the suspect asset
 out-of-band, compare its SHA-256 against the `sha256` in `manifest.json` on the
 tagged commit, and escalate as a security incident if there is a mismatch. Only run
 `gh release delete v<ver> --cleanup-tag --yes` after triage closes. **Do not**

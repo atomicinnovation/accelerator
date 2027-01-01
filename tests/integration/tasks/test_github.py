@@ -697,6 +697,69 @@ class TestUploadAndVerifyRelease:
         assert "::error" not in output.out + output.err
         assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
 
+    def test_every_file_that_fails_its_check_is_named(
+        self, context, host, mocker, capsys, runner_temp
+    ):
+        tampered = [
+            f"accelerator-{name}-{_PLATFORMS[0]}" for name in ("vcs", "work")
+        ]
+        gone = "manifest.json"
+
+        def damage() -> None:
+            for name in tampered:
+                host.tamper_with(name)
+            host.lose(gone)
+
+        _once_uploaded(mocker, damage)
+
+        with pytest.raises(AssetVerificationError):
+            upload_and_verify_release(context, "1.20.0")
+
+        output = capsys.readouterr().out
+        for name in tampered:
+            assert f"{name}: AssetVerificationError: {name}: expected" in output
+        assert f"{gone}: AssetVerificationError: gh release download" in output
+        assert "3 of 65 checks failed" in output
+        assert host.draft
+        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+
+    def test_every_check_is_over_before_the_release_is_published(
+        self, context, host, mocker
+    ):
+        slow = f"accelerator-shortcut-{_PLATFORMS[-1]}"
+        drafts_seen = []
+
+        def check_signature(_signature, _binary, asset):
+            if asset == slow:
+                time.sleep(1)
+            drafts_seen.append(host.draft)
+
+        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert drafts_seen == [True] * 65
+        assert not host.draft
+
+    def test_an_interrupted_check_leaves_a_draft(
+        self, context, host, mocker, runner_temp
+    ):
+        checking = threading.Event()
+
+        def check_signature(*_):
+            checking.set()
+            time.sleep(0.5)
+
+        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
+        interrupting = _interrupt_when(checking.is_set)
+
+        with pytest.raises(KeyboardInterrupt):
+            upload_and_verify_release(context, "1.20.0")
+
+        interrupting.join()
+        assert host.draft
+        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+
     def test_an_unexpected_failure_of_a_check_keeps_the_draft(
         self, context, host, mocker, runner_temp
     ):

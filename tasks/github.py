@@ -3,10 +3,10 @@ import os
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 import semver
 from invoke import Context, task
@@ -14,6 +14,7 @@ from invoke import Context, task
 if TYPE_CHECKING:
     from tasks.manifest import Manifest
 
+from tasks.shared.concurrent_checks import Check, run_every_check
 from tasks.shared.draft_upload import (
     HostedFile,
     ReleaseHostError,
@@ -179,11 +180,6 @@ def download_and_verify(
 _PRESERVE_MESSAGE = "AssetVerificationError — draft + tag PRESERVED for triage"
 
 
-class _Reverify(NamedTuple):
-    track: str
-    run: Callable[[], None]
-
-
 def _sig(binary: Path) -> Path:
     return binary.with_name(binary.name + ".minisig")
 
@@ -306,13 +302,13 @@ def _release_reverifies(
     tag: str,
     tokens: Iterable[str] = DISPATCHED_SUBBINARIES,
     tree_tokens: Iterable[str] = (),
-) -> list[_Reverify]:
-    items: list[_Reverify] = []
+) -> list[Check]:
+    items: list[Check] = []
     for _triple, platform in TARGETS:
         launcher = cli_binary_path("accelerator", platform)
         items.append(
-            _Reverify(
-                "Launcher/manifest",
+            Check(
+                launcher.name,
                 partial(
                     _reverify_via_shim,
                     context,
@@ -323,8 +319,8 @@ def _release_reverifies(
             )
         )
     items.append(
-        _Reverify(
-            "Launcher/manifest",
+        Check(
+            "manifest.json",
             partial(
                 _reverify_via_shim,
                 context,
@@ -343,7 +339,7 @@ def _tree_artifact_reverifies(
     context: Context,
     tag: str,
     tree_tokens: Iterable[str] = TREE_ARTEFACTS,
-) -> list[_Reverify]:
+) -> list[Check]:
     """Re-verify each tree archive and its `.sealed` attestation.
 
     The archive carries an inline signature in the manifest, so it re-verifies
@@ -355,15 +351,15 @@ def _tree_artifact_reverifies(
     if not names:
         return []
     manifest: Manifest = json.loads(RELEASE_MANIFEST.read_text())
-    items: list[_Reverify] = []
+    items: list[Check] = []
     for name in names:
         entry = manifest["artifacts"][name]
         for _triple, platform in TARGETS:
             archive = tree_artifact_asset_path(name, platform)
             plat = entry["platforms"][platform]
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    archive.name,
                     partial(
                         _reverify_subbinary,
                         context,
@@ -376,8 +372,8 @@ def _tree_artifact_reverifies(
             )
             sealed = archive.name + ".sealed"
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    sealed,
                     partial(
                         _reverify_via_shim,
                         context,
@@ -394,20 +390,20 @@ def _subbinary_reverifies(
     context: Context,
     tag: str,
     tokens: Iterable[str] = DISPATCHED_SUBBINARIES,
-) -> list[_Reverify]:
+) -> list[Check]:
     names = tuple(tokens)
     if not names:
         return []
     manifest: Manifest = json.loads(RELEASE_MANIFEST.read_text())
-    items: list[_Reverify] = []
+    items: list[Check] = []
     for name in names:
         entry = manifest["binaries"][name]
         for _triple, platform in TARGETS:
             asset = subbinary_asset_path(name, platform).name
             plat = entry["platforms"][platform]
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    asset,
                     partial(
                         _reverify_subbinary,
                         context,
@@ -519,17 +515,8 @@ def upload_and_verify_release(context: Context, version: str) -> None:
     reverifies = _release_reverifies(context, tag, tokens, tree_tokens)
     try:
         upload_every_file(GhDraftRelease(tag), uploads)
-        for item in reverifies:
-            try:
-                item.run()
-            except AssetVerificationError:
-                _emit_forensic_alert(
-                    context, tag, item.track, _PRESERVE_MESSAGE
-                )
-                raise
+        run_every_check(reverifies)
         context.run(f"gh release edit {tag} --draft=false", pty=True)
-    except AssetVerificationError:
-        raise
     except Exception, KeyboardInterrupt:
         # Never delete a tag here: by the time this runs, `_publish` has pushed
         # the version bump and the marketplace `source.ref`, so deleting the tag
