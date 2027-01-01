@@ -7,7 +7,7 @@ title: "Re-Test a Pull Request Before Merge When Another Item of the Run Changed
 date: "2026-12-30T06:47:42+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1103"]
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1117: Re-Test a Pull Request Before Merge When Another Item of the Run Changed the Same Files
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -256,31 +256,31 @@ that says "when it is read" is checked by reading the document in review.
   and nothing is merged; and given fewer changed paths than the host's own count
   of changed files, then the pull requests count as related and the line says
   the list is incomplete.
-- [ ] Given section 5 of `orchestrate-work/SKILL.md` and the landing rules that
+- [x] Given section 5 of `orchestrate-work/SKILL.md` and the landing rules that
   it names, when they are read, then the stale outcome raises the item's re-test
   count in its record and dispatches `/land-pr update`, followed by a new watch,
   and no other update raises the count.
-- [ ] Given section 5 and the landing rules that it names, when they are read,
+- [x] Given section 5 and the landing rules that it names, when they are read,
   then at a count of two or more the coordinator dispatches nothing and asks the
   user, by the decision protocol, with the three choices the Requirements give;
   and a re-test the user allows raises the count.
-- [ ] Given section 5 and the landing rules that it names, when they are read,
+- [x] Given section 5 and the landing rules that it names, when they are read,
   then an item landing starts the watch again for each item waiting for the
   user's merge; what the user hears for each way that watch ends is as the
   Requirements list; and an item the user chose to merge as it stands is not
   watched again.
-- [ ] Given `land-pr/SKILL.md` and the same section, when they are read, then
+- [x] Given `land-pr/SKILL.md` and the same section, when they are read, then
   `L6` records the ignored prefixes with the other watch options, and the watch
   command passes them, the run directory and the record key.
 - [x] Given `run_state.py`, when an item's re-test count is stored and the state
   is read again, then the count is the same, and an item without one counts as
   zero.
-- [ ] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they
+- [x] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they
   are read, then `update` lists the stale outcome among its reasons and its
   conflict rules are unchanged; the repair brief carries the merges and shared
   paths that caused a re-test, or "file list incomplete" when the watch said so;
   and the watch options and exit statuses include the new ones.
-- [ ] Given the glossary, when it is read, then it defines the staleness check
+- [x] Given the glossary, when it is read, then it defines the staleness check
   and related pull requests as the Requirements do, and `land-pr` and
   `orchestrate-work` refer to it without defining either again.
 - [x] Given this repository's customisation of `land-pr`, when

@@ -82,22 +82,20 @@ ended the watch with 7.
 
 #### Potential Issues
 
-- When the user has merged and the watch reports it, the wait for that merge
-  stays in the register until the coordinator releases it. Each tick prints
-  `check` for it until then. The rules say to release it when the user says so,
-  but the row for `merged` does not mention it.
+- None left. The review made the row for `merged` in `landing.md` remove the
+  wait for the user's merge, which had stayed in the register.
 
 ### Criteria of the Work Item
 
 - **Proved by tests or commands**: 1 to 17, 22, 25 and 26, as the plan's table
   "Criteria and Evidence" says.
-- **Left open for the review**: 18, 19, 20, 21, 23 and 24. Document tests cover
-  their main points, and the author of the change read them against the
-  Requirements.
+- **Proved by reading**: 18, 19, 20, 21, 23 and 24, by a second reader in the
+  review. For 24, the glossary first gained the earliest of several runs and the
+  check without a run.
 
 ### Manual Testing Required
 
-- [ ] Read `landing.md`, section 5 of `orchestrate-work/SKILL.md`,
+- [x] Read `landing.md`, section 5 of `orchestrate-work/SKILL.md`,
       `land-pr/SKILL.md`, `briefs.md` and the glossary for the six open criteria
 
 ### Recommendations
