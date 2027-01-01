@@ -189,67 +189,67 @@ Unless a criterion says otherwise, it is checked by the script tests of
 `land-pr` and `orchestrate-work`, with the host's answers faked. A criterion
 that says "when it is read" is checked by reading the document in review.
 
-- [ ] Given a pull request whose required checks passed, when another item's
+- [x] Given a pull request whose required checks passed, when another item's
   pull request merged into the same base after that CI run was created and
   changed one of the same paths, then the watch does not merge, prints a line
   naming that pull request and the shared path, and ends with the stale outcome.
-- [ ] Given the changed paths of #371 at commit `a9d6826d9e` and of #374, both
+- [x] Given the changed paths of #371 at commit `a9d6826d9e` and of #374, both
   recorded as items of one run with base `main`, with #371's CI run created at
   2026-12-30T01:08:57Z and #374 merged at 2026-12-30T03:01:36Z, when the watch
   checks #371, then it ends with the stale outcome and names #374 and
   `tests/unit/tasks/task_source_scan.py`.
-- [ ] Given each of these alone, when the watch checks, then it merges: the
+- [x] Given each of these alone, when the watch checks, then it merges: the
   other pull request merged more than a minute before the CI run was created; it
   shares no path; it shares only paths under an ignored prefix; it is not an
   item of the run; it merged into another base branch.
-- [ ] Given a merge at exactly the time the CI run was created, or a CI run
+- [x] Given a merge at exactly the time the CI run was created, or a CI run
   whose failed jobs were re-run after the merge, or a merge between the creation
   of two runs that both supply required checks, when the paths overlap, then the
   merge counts.
-- [ ] Given a base that requires no CI check, and another watch holding the
+- [x] Given a base that requires no CI check, and another watch holding the
   turn, when the watch is ready, and a related item of the run has merged since,
   then it merges without waiting for the turn.
-- [ ] Given two counted merges that share different paths with the pull request,
+- [x] Given two counted merges that share different paths with the pull request,
   when the watch checks, then its one line names both, each with its own shared
   paths.
-- [ ] Given each of these, when the watch checks, then the pull requests are
+- [x] Given each of these, when the watch checks, then the pull requests are
   related: one renamed a file and the other changed its old path; one renamed a
   file to a path the other changed; one deleted a file the other changed; both
   added the same path.
-- [ ] Given a required check that is an external status with no CI run, when a
+- [x] Given a required check that is an external status with no CI run, when a
   related item merged after the host recorded that status, then the merge
   counts.
-- [ ] Given two pull requests of more than 100 changed files each, whose only
+- [x] Given two pull requests of more than 100 changed files each, whose only
   shared path is not among the first 100 of either, when the watch checks, then
   they are related and the line names that path.
-- [ ] Given no ignored prefixes in the watch options, when the only shared path
+- [x] Given no ignored prefixes in the watch options, when the only shared path
   is under `meta/`, then the pull requests are related.
-- [ ] Given an item recorded in the run state, and merged, only after the watch
+- [x] Given an item recorded in the run state, and merged, only after the watch
   started, when the watch checks, then that merge counts, even when the run
   state does not yet show the item as landed.
-- [ ] Given two watches of one run, both with `--merge`, whose related pull
+- [x] Given two watches of one run, both with `--merge`, whose related pull
   requests target the same base, are both ready, and had their CI runs created
   before either merged, when the second becomes ready while the first is between
   its staleness check and its merge, then exactly one merges and the other ends
   with the stale outcome.
-- [ ] Given a host that accepts a merge but shows the pull request merged only
+- [x] Given a host that accepts a merge but shows the pull request merged only
   at a later read, when a second watch is ready, then it neither checks nor
   merges until the first shows as merged.
-- [ ] Given a pull request whose watch waits for its turn, when a required check
+- [x] Given a pull request whose watch waits for its turn, when a required check
   has failed by the time the turn comes, then the watch ends with the
   failing-checks outcome; and when a new head's checks are pending, then it does
   not merge, gives up the turn and goes on polling.
-- [ ] Given a watch whose merge was refused, whose staleness check could not be
+- [x] Given a watch whose merge was refused, whose staleness check could not be
   made, which was killed during its turn, or which reached its time limit while
   the host still did not show its merge, then the next attempt of another watch
   to take the turn succeeds, with no expiry period and no clean-up by the
   coordinator; and given a watch still waiting for its turn at its time limit,
   then it ends as timed out without merging.
-- [ ] Given a watch without `--merge`, when a counted merge is related, then it
+- [x] Given a watch without `--merge`, when a counted merge is related, then it
   ends with the stale outcome and does not report the pull request ready; and
   when none is, then it reports the pull request ready, merges nothing, and
   leaves the turn free.
-- [ ] Given the host cannot be reached during the staleness check, then the
+- [x] Given the host cannot be reached during the staleness check, then the
   watch does not merge, says why, and tries again at its next poll; given that
   lasts until the watch's time limit, then it ends with the existing timeout
   outcome; an unreadable run state ends the watch with its own failure status,
@@ -272,7 +272,7 @@ that says "when it is read" is checked by reading the document in review.
 - [ ] Given `land-pr/SKILL.md` and the same section, when they are read, then
   `L6` records the ignored prefixes with the other watch options, and the watch
   command passes them, the run directory and the record key.
-- [ ] Given `run_state.py`, when an item's re-test count is stored and the state
+- [x] Given `run_state.py`, when an item's re-test count is stored and the state
   is read again, then the count is the same, and an item without one counts as
   zero.
 - [ ] Given `land-pr/SKILL.md` and the repair brief in `briefs.md`, when they
@@ -283,10 +283,10 @@ that says "when it is read" is checked by reading the document in review.
 - [ ] Given the glossary, when it is read, then it defines the staleness check
   and related pull requests as the Requirements do, and `land-pr` and
   `orchestrate-work` refer to it without defining either again.
-- [ ] Given this repository's customisation of `land-pr`, when
+- [x] Given this repository's customisation of `land-pr`, when
   `accelerator config context --skill land-pr` runs, then its output names
   `meta/` and `.accelerator/state/` as ignored prefixes.
-- [ ] Given the change, when `mise run check` runs from the repository root and
+- [x] Given the change, when `mise run check` runs from the repository root and
   the skills' script tests run as `orchestrate-work/reference/contributing.md`
   says, then both pass.
 

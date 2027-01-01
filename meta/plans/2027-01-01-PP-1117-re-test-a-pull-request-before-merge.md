@@ -5,7 +5,7 @@ title: "Re-Test a Pull Request Before Its Merge Implementation Plan"
 date: "2027-01-01T16:55:49+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1117"
 parent: "work-item:PP-1117"
 derived_from: ["codebase-research:2026-12-30-PP-1117-re-test-a-pull-request-before-merge"]
@@ -450,7 +450,7 @@ wait and sets the item `blocked`.
 
 #### Automated Verification
 
-- [ ] The gates pass
+- [x] The gates pass
 
 #### Manual Verification
 
@@ -502,7 +502,7 @@ and `ask` in `recovery-and-hand-over.md`; `contributing.md`.
 
 #### Automated Verification
 
-- [ ] The gates pass
+- [x] The gates pass
 - [x] `OW/SKILL.md` stays below 19,300 bytes
 
 ---
@@ -533,14 +533,14 @@ D2 in the text of `update`, then the scripts together.
 
 #### Automated Verification
 
-- [ ] The gates pass
-- [ ] `mise run` exits 0
+- [x] The gates pass
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Every case of the rehearsal ends as described, and is written up in the
+- [x] Every case of the rehearsal ends as described, and is written up in the
       validation
-- [ ] The item's wording is settled ("Where the Item's Text No Longer Fits")
+- [x] The item's wording is settled ("Where the Item's Text No Longer Fits")
 
 ---
 
@@ -1835,8 +1835,8 @@ Where the code or the tests differ from the plan, by phase.
 - **Phase 3**: none in the script. Its tests also cover an outage after a merge
   without an answer, which keeps the turn, and a record that somebody else
   holds, which frees it.
-- **The gates**: the three suites ran in every phase, and `mise run check` once,
-  after Phase 3.
+- **The gates**: the three suites ran in every phase, and `mise run check` after
+  Phase 3 and after Phase 6, not after each phase.
 - **Phase 4**: `retest.py` splits the log at line feeds only and reads past bytes
   that are no text, so that neither a path with a line separator nor a line cut
   off within a character hides the reason.
