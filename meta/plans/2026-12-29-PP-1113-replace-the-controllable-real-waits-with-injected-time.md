@@ -5,14 +5,14 @@ title: "Replace the Controllable Real Waits in the Design-Automation Unit Suites
 date: "2026-12-29T23:35:04+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1113"
 parent: "work-item:PP-1113"
 derived_from: ["codebase-research:2026-12-29-PP-1113-daemon-durations-and-injection-seams"]
 tags: ["build-system", "design-automation", "tests", "node-test", "test-timing"]
-revision: "2f436fd22ba83918d5daad2b381d19d0daa05749"
+revision: "afa9e0ffa50dc2ce3971ad7d8a155143c740f8c4"
 repository: "accelerator"
-last_updated: "2026-12-30T00:10:00+00:00"
+last_updated: "2027-01-01T10:58:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,56 +25,66 @@ Today the daemon and its test supervisor hard-code several durations.
 After this plan:
 
 - the daemon reads two grace durations from its environment;
-- the supervisor takes a SIGKILL grace and a timer clock as options.
+- the supervisor takes a SIGKILL grace and a clock as options.
 
 Each new value defaults to today's and is capped there, so production
 behaviour does not change. PP-1113's controllable cases then move to
 injected time, test-first, one suite group per phase. A named set of
 real-timing cases keeps its real durations.
 
-**This plan targets PP-1107's post-split layout.** That layout lives in
-the `opt-design-automation` workspace, change `pvvwzkqrmpqx`, and is not
-yet merged. Implementation starts only once PP-1107 is on `main`
-(Phase 1). Line numbers below come from that layout and will move; case
-names are the stable referents.
+The supervisor's clock also cures a flake. On a starved runner a daemon
+can take more than 6 s to start. Today that start-up spends the whole 6 s
+deadline of a case that tests something else. Phase 4 stops those cases'
+clock while a daemon starts.
+
+Line numbers below are those of `main` at `afa9e0ff`. Case names are the
+stable referents.
 
 Paths: `P` = `skills/design/inventory-design/scripts/playwright`, `L` =
 `P/lib`.
 
 ## Current State Analysis
 
-The findings below come from
-`meta/research/codebase/2026-12-29-PP-1113-daemon-durations-and-injection-seams.md`.
+The findings come from
+`meta/research/codebase/2026-12-29-PP-1113-daemon-durations-and-injection-seams.md`,
+checked again against `afa9e0ff` (see "Verification notes → Re-check").
 
 - **The daemon hard-codes two durations.**
-  - The forced exit after shutdown is a bare `3000`
-    (`L/daemon.js:226`). It is armed after `await browser?.close()`.
+  - The forced exit after shutdown is a bare `3000` (`L/daemon.js:228`).
+    It is armed after `await browser?.close()`.
   - The backstop's `WALL_CLOCK_GRACE_MS = 2000` (`:37`, armed at
-    `:320`) is copied by hand into `L/__fixtures__/forked-daemon.js:16`.
+    `:322`) is copied by hand into `L/__fixtures__/forked-daemon.js:21`.
+    The forced exit is copied as `DAEMON_FORCED_EXIT_MS` into
+    `L/__fixtures__/test-timing.js`.
 - **The daemon can only be configured through its environment.**
   `startDaemon({ stateDir })` takes no durations. `budgetFrom`
-  (`:105-117`) validates and clamps env budgets; its tests are at
-  `L/daemon.test.js:617-659`.
+  (`:105-117`) validates and clamps env budgets. Its tests start at
+  `L/daemon.test.js:632`.
 - **The supervisor hard-codes `SIGKILL_GRACE_MS = 5000`**
-  (`P/supervised-daemon.js:15`).
-  - It is armed by a raw `setTimeout` in `ForkedDaemon.stop` (`:168`),
+  (`P/supervised-daemon.js:17`).
+  - It is armed by a raw `setTimeout` in `ForkedDaemon.stop` (`:176`),
     after `#settle` has cleared the supervision's timers.
   - Every other timer goes through `#after`/`#every`/`#clear`
-    (`:285-304`), and `#clear` calls both `clearTimeout` and
+    (`:303-322`), and `#clear` calls both `clearTimeout` and
     `clearInterval`.
-  - The only clock reading, `Date.now()` in `#diagnose` (`:349`), is
-    compared with the daemon's real stamps.
+- **The supervisor reads two clocks.**
+  - Its deadline is measured on `performance.now()`, at the start of
+    `run` (`:286`) and in every `#checkDeadline` (`:346`). When the
+    deadline's timer fires, `DaemonDeadline` works out the time left and
+    re-arms if any is left. So replaceable timers alone cannot move the
+    deadline: the clock must supply the monotonic reading too.
+  - `Date.now()` (`:356`, `:397`, `:509`) is compared with the daemon's
+    real stamps. It stays real.
+- **Start-up is charged to a supervised case's deadline.** A cold start
+  extends the deadline by what it spent. A start-up does not.
 - **Two existing guards constrain the new variables.**
   - Every `ACCELERATOR_PLAYWRIGHT_*` variable in `daemon.js` must be in
-    `PROTOCOL.md`'s Environment Variables table
-    (`L/daemon.test.js:364-369`).
+    `PROTOCOL.md` (`L/daemon.test.js:379-385`).
   - The launcher forwards only `IDLE`, `WALL_CLOCK` and
     `BROWSER_ACQUISITION` (`cli/design-adapters/src/process.rs:56-63`).
-- **Three of Requirement 3's cases cannot be cut without shortening a
-  margin.** For each, the only cut shortens an acquisition budget that
-  alone guards an earlier phase, and PP-1113 treats that budget as a
-  margin. Under PP-1113's Requirement 3 rule they are re-classified
-  margin-bound (Phase 1).
+- **The lane's wall time is now `supervised-daemon.test.js`'s.** It runs
+  alone in 23.1 s and the lane in 23.2 s. Two of its top-level
+  `describe`s each pay a 6 s deadline and a 5 s SIGKILL grace in turn.
 
 ## Desired End State
 
@@ -93,18 +103,22 @@ The findings below come from
 - `superviseDaemons` accepts `sigkillGraceMs`, with default and ceiling
   5000. Any value that is not a positive integer throws synchronously,
   before a fork.
-- It also accepts `clock`, which defaults to the global timers.
+- It also accepts `clock`, which defaults to the global timers and
+  `performance.now()`.
 - Both reach `ForkedDaemon`.
 
 **The cases:**
 
-- 18 cases are converted, along with `daemon.test.js`'s pause and four
-  Requirement 4 items. Each has a recorded red run under a named
-  mutation.
-- Three cases are re-classified margin-bound.
+- No supervised case fails because a daemon started slowly, unless
+  start-up or the forced exit is what it tests.
+- 16 of Requirement 3's cases and case parts are converted, along with
+  `daemon.test.js`'s pause and the SIGKILL-grace parts of Requirement 4.
+  Each has a recorded red run under a named mutation.
+- Two cases were converted on `main` already. Five are margin-bound and
+  keep their real waits.
 - The named real-timing set and every shared fixture default are
   unchanged.
-- The lane runs at least 231 cases across at least the suite floor, and
+- The lane runs at least 291 cases across at least the suite floor, and
   skips none.
 
 **The record:** the verification notes carry the before and after
@@ -119,17 +133,19 @@ in "Verification notes", and `mise run`.
   "may only shorten" (`L/daemon.js:105-117`).
 - `daemon-test-declaration.js` spreads its config into
   `superviseDaemons` before it sets `deadlineMs`
-  (`P/daemon-test-declaration.js:16-24`).
-- `forkedDaemon`'s per-case `extraEnv` wins over its defaults
-  (`L/__fixtures__/forked-daemon.js:105-123`), and
-  `supervisionAgainstTheFakeBrowser` spreads per-case options last
-  (`L/__fixtures__/supervised-daemons.js:18-27`).
+  (`P/daemon-test-declaration.js:24-32`).
+- `forkedDaemon`'s per-case `extraEnv` wins over its defaults, and
+  `supervisionAgainstTheFakeBrowser` spreads per-case options last.
 - The fake browser is spawned `detached`, so it leads its own process
   group. `#killWithItsBrowser` kills that group whole
-  (`P/supervised-daemon.js:172-178`).
+  (`P/supervised-daemon.js:180-186`).
 - `events.once` sees only events that have not yet fired.
   `L/daemon.test.js`'s `forkDaemon` must therefore capture the exit at
   fork time, as `withDaemon` does.
+- A start-up of 6.2 s, injected by handing the identity over late, fails
+  42 of the 55 cases in the four supervised suites today. With a
+  throwaway build of Phases 3 and 4, two still failed, and both are
+  accounted for (see "Verification notes → The flake").
 
 ### Invariants this plan keeps
 
@@ -142,17 +158,14 @@ in "Verification notes", and `mise run`.
   never settles never arms it. A daemon whose requests the supervisor
   destroys (its client uses `agent: false`) leaves through
   `server.close`.
-- **Timing gaps keep their slack.**
-  - A fake delay that a signal must interrupt is at least 1000 ms.
-  - A forced exit that must outlast a fake delay is that delay + 700 ms.
-  - Both timers run in the daemon process.
-- **A manual-clock supervision never fires its kill grace.** So
-  manual-clock cases fork only daemons that die on SIGTERM. A red run
-  that leaks a fork reaps it in `t.after(() => killSurvivors(pids))`,
-  which node:test runs even after a timeout. The pids are taken from
-  `handOffIdentity`'s second argument.
-- **The time-of-day reading is never faked.** The clock interface has
-  no `now`.
+- **A window in which a signal must reach a daemon is not shortened.** A
+  starved runner has held a daemon back for more than 5 s.
+- **A forked daemon is always reaped.** A case that advances a clock by
+  hand keeps the pids of what it forks and calls `killSurvivors(pids)`,
+  in `t.after` where a red run can time out. In Phase 4's cases the clock
+  runs on after every start-up, so the supervisor's own SIGKILL reaps.
+- **The time-of-day reading is never faked.** The clock interface offers
+  only the monotonic reading.
 
 ## What We're NOT Doing
 
@@ -168,6 +181,8 @@ in "Verification notes", and `mise run`.
   `WALL_CLOCK_GRACE_MS` in `forked-daemon.js`. Having the real-timing
   cases read the daemon's default from one place is a follow-up,
   recorded in the verification notes.
+- Extending a production deadline by a start-up. The integration lane's
+  daemon tests keep charging start-up to their deadline.
 - Making `START_UP_POLL_MS` injectable.
 - The integration lane, the lane's concurrency and the suite layout.
 
@@ -177,98 +192,91 @@ in "Verification notes", and `mise run`.
 
 - Production seams come first, each red then green, behind its
   defaults: the daemon in Phase 2, the supervisor in Phase 3.
-- Then one phase per suite group (Phases 4–7). For each converted case:
-  1. Record its before figures (Phase 1).
-  2. Change only its injected values or its wait. Each changed duration
+- Phase 4 uses the supervisor's clock to cure the flake. In this plan it
+  depends on Phase 3 alone, so it can land early. It also waits for the
+  correction described in "A second flake", which edits the same suite.
+- Then one phase per suite group (Phases 5–8). For each converted case:
+  1. Change only its injected values or its wait. Each changed duration
      becomes a named constant in the case, and the values it depends on
-     are derived from it. For example:
-     `const slowLaunchMs = 1000; const forcedExitOutlastingTheLaunchMs = slowLaunchMs + 700;`
-  3. Run it green.
-  4. Apply the named mutation to production code and see the case fail.
+     are derived from it.
+  2. Run it green.
+  3. Apply the named mutation to production code and see the case fail.
      Record the run and how it failed: an assertion, or a timeout plus
      manual clean-up.
-  5. Revert the mutation.
+  4. Revert the mutation.
 - Each phase ends with the lane green and `mise run check` clean. Every
-  phase is its own revertible change. Phases 4–7 depend only on
-  Phases 2–3.
+  phase is its own revertible change. Phase 5 depends on Phase 2,
+  Phase 6 on Phase 3, Phase 7 on Phase 3, and Phase 8 on none.
 
 **Red runs:** a new export is added first as a stub that returns a wrong
 value. Each test then fails on its own assertion, rather than the whole
 ESM file failing to link.
 
-**Assert counts:** recorded by hand per case, before and after. The
-count includes the `assert*` helpers (`assertBetween`,
+**Assert counts:** recorded per case, before and after. The count
+includes the `assert*` helpers (`assertBetween`,
 `assertArrivedAtItsBound`), and each changed assertion is listed beside
 its replacement.
 
 **Measurement procedure** (PP-1107's):
 
 - Run on one Mac, with node from `mise`.
-- Start only when the one-minute load average is below 16, and record
-  the load.
+- Take a place with the coordinator's `heavy.py`. Start only when the
+  one-minute load average is below 16, and record the load.
 - First check that no `ACCELERATOR_PLAYWRIGHT_*_GRACE_MS` is set in the
   environment: `env | grep _GRACE_MS` prints nothing.
 - Run each suite alone three times, from `P`:
   `node --test --test-reporter=tap lib/<suite>.test.js`. Record the
   median wall time and each case's median TAP `duration_ms`.
-- Run the lane with `mise run test:unit:design-automation`.
+- Run the lane three times with `mise run test:unit:design-automation`.
 
-## Phase 1: Rebase, re-check and baseline
+## Phase 1: Restack, re-check and baseline
 
 ### Overview
 
-Rebase onto the `main` that contains PP-1107, confirm the case lists
-still hold, and measure.
+Restack onto today's `main`, confirm the case lists still hold, and
+measure.
 
 ### Changes Required:
 
-#### 1. Rebase and re-check
+#### 1. Restack and re-check
 
-- Rebase onto `main@origin` once PP-1107 has merged. The PP-1107
-  reference in the work item's frontmatter then resolves.
-- Compare PP-1113's Requirements 3–5 with PP-1107's merged
-  classification and verification notes. Record any difference. Remove
-  or re-examine any case that PP-1107 converted or re-classified.
-- Confirm that PP-1080 has changed no duration, deadline, bound or
-  supervisor timing since 2026-12-29. Record any difference.
+- Restack onto `main@origin`, which contains PP-1107 (#375), PP-1114
+  (#379), PP-1132 (#408), PP-1121 (#409, #411) and #412.
+- Compare PP-1113's Requirements 3–5 with the merged classification and
+  with the code. Record each difference.
 
-#### 2. Re-classification under the acquisition-budget margin
+#### 2. Re-classification
 
-Record these three cases as margin-bound in "Verification notes →
-Classification":
-
-- **"a page setup that wedges is answered by the acquisition budget,
-  and the wall clock, started once the page is ready, never fires"**:
-  its 4000 ms budget alone guards import and launch on the way to page
-  setup.
-- **"a wedged page setup is answered as timed out in page setup, its
-  browser closed, and the next command launches afresh"**: the shared
-  `budget = 1000` alone guards import and launch.
-- **"a command whose browser acquisition timed out reports no cold
-  start"**: its 500 ms budget alone guards the load before the launch.
-  Below that budget the timeout fires in loading, and the case passes by
-  another path.
+Record in "Verification notes → Classification" which cases are already
+converted and which are margin-bound.
 
 #### 3. Baseline
 
-Apply the measurement procedure to six suites: `daemon-lifetime`,
-`daemon-browser-acquisition`, `supervised-daemon`,
-`supervised-daemon-phases`, `daemon-test-declaration` and `daemon`.
+Apply the measurement procedure to the eight suites this plan touches:
+`daemon-lifetime`, `daemon-browser-acquisition`, `supervised-daemon`,
+`supervised-daemon-phases`, `supervised-daemon-cold-start`,
+`supervised-daemon-browser-processes`, `daemon-test-declaration` and
+`daemon`.
 
 - Keep the lane's TAP at
-  `meta/measurements/<date>-PP-1113-baseline-lane-all.tap`.
+  `meta/measurements/2027-01-01-PP-1113-baseline-lane-all.tap`.
 - Record each converted case's median `duration_ms` and assert count.
+
+#### 4. The newest flake
+
+Read unit-test run 53068072378 and record its cause and whether the
+plan covers it.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md` exits 0
-- [ ] `mise run test:unit:design-automation` passes with at least 231 cases
+- [x] `accelerator corpus frontmatter validate --file meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md` exits 0
+- [x] `mise run test:unit:design-automation` passes with at least 291 cases
 
 #### Manual Verification:
 
-- [ ] The verification notes record the re-check, the three re-classifications and the baseline, each with its commit
+- [x] The verification notes record the re-check, the re-classifications, the flake and the baseline, with the commit measured
 
 ---
 
@@ -350,22 +358,27 @@ daemon's lifetime". Both fail while the daemon still arms its defaults.
 
 - **"a daemon stopped mid-launch exits at its forced-exit grace, before
   the launch arrives"**
-  - Run `withDaemon` with `FAKE_PLAYWRIGHT_LAUNCH_MS: '3000'`,
-    `FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1'` and
-    `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300'`.
-  - Send a cold command. Wait until `browser_launch_began_at_ms` is
-    stamped, then send SIGTERM. Await `exited(CONTENTION_ALLOWANCE_MS)`.
-  - Assert `daemon.browserEvents('close') === 0`.
+  - The fake browser gains a switch, `FAKE_PLAYWRIGHT_SIGTERM_AT_LAUNCH`,
+    unset by default. It sends its own process SIGTERM as a launch begins.
+    A signal from the test would have to land inside the launch, and a
+    starved runner has held a process back for more than 5 s.
+  - Run `withDaemon` with that switch, `FAKE_PLAYWRIGHT_LAUNCH_MS: '3000'`
+    and `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300'`.
+  - Send a cold command, and await
+    `exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS)`.
+  - Assert `daemon.browserEvents('close') === 0`, and that the stop record's
+    reason is `sigterm`.
   - Why it fails today: under the default, the launch's sleep and the
     forced exit are both 3000 ms timers in one process, and the sleep is
     armed first. Node fires same-duration timers in the order they were
     armed, and runs microtasks between callbacks. So the abandoned
-    launch always arrives, and is closed, before the exit. The 2700 ms
-    gap is the green run's margin.
+    launch always arrives, and is closed, before the exit.
 - **"a backstop fires at its wall-clock grace"**
   - Set `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '100'` and
     `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: '200'`.
-  - Send a warm `evaluation(1500)`.
+  - Send `evaluation(1500)` as the first command. Its backstop starts
+    once the page is ready, so both timers run in the daemon from one
+    moment.
   - Assert the answer is `wall-clock-exceeded`.
   - Why it fails today: with the default 2000 ms grace, the evaluation
     answers `done` at 1500 ms, before the backstop's 2100 ms.
@@ -375,10 +388,8 @@ These add two cases to the lane; no floor falls.
 #### 2. Production (`L/daemon.js`)
 
 - **Constants and resolver.**
-  - Replace `WALL_CLOCK_GRACE_MS` with `WALL_CLOCK_GRACE_DEFAULT_MS =
-    2000`.
-  - Move the existing rationale comment onto it, trimmed to the point
-    that still holds: the grace sits outside the budget ceiling.
+  - Rename `WALL_CLOCK_GRACE_MS` to `WALL_CLOCK_GRACE_DEFAULT_MS`, with
+    its rationale comment.
   - Add `FORCED_EXIT_GRACE_DEFAULT_MS = 3000` and the export below.
 
 ```js
@@ -408,13 +419,13 @@ export function daemonGracesFrom(env, warn) {
   - is not forwarded by `accelerator design executor`;
   - is outside the Stability Commitment.
 
-  The exact shape is pass-back Q4. Until these rows exist, the existing
-  check at `L/daemon.test.js:364-369` fails.
-- **Existing prose.** In the wall-clock row and the Daemon Lifetime
-  prose, "2000 ms" and "3000 ms" stay as they are, because they are the
-  defaults. Add "(the default)" after each.
+  Until these rows exist, the existing check at
+  `L/daemon.test.js:379-385` fails.
+- **Existing prose.** "2000 ms" and "3000 ms" in the wall-clock row and
+  the Daemon Lifetime prose stay as they are. They are what every
+  production daemon uses.
 - **No CHANGELOG entry.** Nothing a caller can set or see changes, and
-  production daemons never receive the variables (pass-back Q4).
+  production daemons never receive the variables.
 
 ### Success Criteria:
 
@@ -437,7 +448,8 @@ export function daemonGracesFrom(env, warn) {
 ### Overview
 
 The supervisor takes `sigkillGraceMs` and `clock` per supervision. It
-arms every timer on that clock, the kill grace included.
+arms every timer on that clock, the kill grace included, and measures its
+deadline on it.
 
 ### Changes Required:
 
@@ -446,32 +458,44 @@ arms every timer on that clock, the kill grace included.
 **The clock contract:**
 
 - A clock provides `setTimeout(fn, ms)`, `clearTimeout(handle)`,
-  `setInterval(fn, ms)` and `clearInterval(handle)`.
+  `setInterval(fn, ms)`, `clearInterval(handle)` and `monotonicNow()`.
 - No function relies on `this`.
 - Each clear accepts any handle the clock returned, of either kind, and
   does nothing for a handle it does not know.
 
 **The two clocks:**
 
-- `recordingClock()` delegates to the global timers. It records every
-  delay armed, and every handle cleared or fired.
-- `manualClock()` keeps a list of timers.
-  - `advanceBy(ms)` fires every timer due up to the target, in deadline
-    order. Ties fire in the order they were armed.
-  - A timer armed during an advance fires in the same call if it falls
-    due within the target. Intervals re-arm.
-  - `letPendingCallbacksRun()` awaits `setImmediate`.
+- `recordingClock()` delegates to the global timers and
+  `performance.now()`. It records every delay armed, and every handle
+  cleared or fired.
+- `manualClock()` starts at 0 and stands still.
+  - `advanceBy(ms)` fires every timeout due up to the target, in
+    deadline order, with `monotonicNow()` reading that timeout's due
+    time. It throws while the clock runs on. Ties fire in the order they were armed. A timeout armed during
+    an advance fires in the same call if it falls due within the target.
+  - `runOn()` lets time pass at its real pace from the present reading.
+    `standStill()` stops it again. Calling either twice changes nothing.
+  - **Intervals always run in real time.** The supervisor's one interval
+    polls the disk for a real daemon's start-up, which happens whatever
+    the clock reads. PP-1113 asks for the poll to come from the clock, so
+    it stays in the contract, with this exception.
+  - One clock has both modes because Phase 4's fixture needs both: it
+    stands still, advances past the deadline if a start-up hangs, and
+    runs on.
 
 **Their tests, written first.** Each name starts with "a manual clock"
 or "a recording clock", so `--filter "manual clock|recording clock"`
 selects exactly these:
 
-- A timer due at t fires on `advanceBy(t)` and not on `advanceBy(t − 1)`.
-- An interval fires repeatedly.
-- A cleared timer never fires.
+- A timeout due at t fires on `advanceBy(t)` and not on `advanceBy(t − 1)`.
+- A cleared timeout never fires.
 - Clearing an interval with `clearTimeout` stops it.
-- Timers fire in deadline order.
-- A timer armed by a callback during an advance fires within it.
+- Timeouts fire in deadline order, each reading its own due time.
+- A timeout armed by a callback during an advance fires within it.
+- An interval keeps firing while the clock stands still.
+- A clock that runs on fires a timeout once its remaining time has
+  passed, and one told to stand still again does not.
+- Advancing a clock that runs on is refused.
 - The recording clock records each delay and still fires the timer.
 
 #### 2. Failing tests first (`L/supervised-daemon.test.js`, new describe "a supervision's timing", `{ concurrency: true }`)
@@ -479,22 +503,28 @@ selects exactly these:
 - **"a supervision arms its deadline on the clock it is given"**
   - Use a `manualClock`, a body that never ends, and `deadlineMs:
     DEADLINE_MS`.
-  - After `advanceBy(DEADLINE_MS − 1)` and `letPendingCallbacksRun()`,
-    the supervision is pending.
-  - After `advanceBy(1)`, it rejects with `DaemonDeadlinePassed`.
+  - `assertRejectsExactlyAt(clock, boundMs, supervision)`, new beside
+    `assertArrivedAtItsBound`, does the check and returns the failure. It
+    advances to one millisecond before the bound, lets one `setImmediate`
+    pass and asserts that nothing has settled. It then advances by 1, lets
+    one more pass and asserts that the supervision **has** rejected.
+    Awaiting the rejection instead would accept a late one on real time.
+  - The failure is a `DaemonDeadlinePassed`.
+  - It has two red runs: today, and with timers from the clock but the
+    deadline still on `performance.now()`. In the second the timer fires
+    and re-arms.
 - **"a supervision polls for its daemon's start-up on its clock, and
   clears what it armed"**
   - Use a `recordingClock`, a daemon started against the fake browser,
     and a body that returns.
   - An interval of 25 ms is armed.
-  - Once the supervision settles, every timer armed on the clock has
-    been cleared or has fired. The exception is the kill grace, which is
-    cleared when the daemon exits.
-- **"a stopped daemon is killed after the SIGKILL grace it is given"**
+  - Once the supervision settles and the daemon has gone, every timer
+    armed on the clock has been cleared or has fired.
+- **"stopping a daemon arms its kill at the SIGKILL grace it is given"**
   - As above, with `sigkillGraceMs: 700`.
   - The recorded delays include 700.
-- **"a stopped daemon is killed five seconds after SIGTERM unless the
-  grace is shortened"**
+- **"stopping a daemon arms its kill five seconds after SIGTERM unless
+  the grace is shortened"**
   - As above, with no `sigkillGraceMs`, and again with `sigkillGraceMs:
     9000`.
   - Both record 5000.
@@ -502,7 +532,8 @@ selects exactly these:
   before any daemon starts"**
   - For each of `0`, `-1`, `1.5`, `'500'` and `NaN`,
     `assert.throws(() => superviseDaemons(…))` throws a `TypeError`
-    whose message gives the value and its type (`got "500" (string)`).
+    whose message gives the value and its type (`got '500' (string)`,
+    `got NaN (number)`).
   - The body is never called.
   - The throw is synchronous on purpose. It matches
     `daemonTestsAgainst`'s synchronous refusal of a bad timeout.
@@ -514,29 +545,25 @@ selects exactly these:
     never fires.
 
 **Diagnosis stamp.** The stamp stays real by construction, because the
-clock contract has no `now`. It is pinned in the existing case "an answer
-that never arrives is named in its reply"
-(`supervised-daemon-phases.test.js`), whose timing does not change.
-
-- The case gains a `recordingClock()` and one assertion: the diagnosis's
-  "…ms ago" lies between 0 and the real time elapsed since the command
-  was sent.
-- The mutation that must fail it: `now: 0` in `#diagnose`.
-- This is an added assertion on a margin-bound case, recorded as such.
+clock offers no time of day. The existing case "an answer that never
+arrives is named in its reply" (`supervised-daemon-phases.test.js`) pins
+it with one added assertion: the diagnosis's "…ms ago" lies between 0 and
+the real time elapsed since the command was sent. The mutation that must
+fail it: `now: 0` in `#diagnose`.
 
 #### 3. Production (`P/supervised-daemon.js`)
 
 - `DaemonSupervision` gains two options:
   - `sigkillGraceMs = SIGKILL_GRACE_MS`, refused if invalid and capped
     at the default, in the constructor, by the function below;
-  - `clock = { setTimeout, clearTimeout, setInterval, clearInterval }`,
-    built from the globals.
+  - `clock = REAL_CLOCK`, built from the globals and
+    `monotonicNow: () => performance.now()`.
 
 ```js
 function sigkillGraceWithinItsDefault(requestedMs) {
   if (!Number.isInteger(requestedMs) || requestedMs <= 0) {
     throw new TypeError(
-      `a SIGKILL grace must be a positive whole number of milliseconds, got ${JSON.stringify(requestedMs)} (${typeof requestedMs})`
+      `a SIGKILL grace must be a positive whole number of milliseconds, got ${inspect(requestedMs)} (${typeof requestedMs})`
     );
   }
   return Math.min(requestedMs, SIGKILL_GRACE_MS);
@@ -544,19 +571,19 @@ function sigkillGraceWithinItsDefault(requestedMs) {
 ```
 
 - `#after`, `#every` and `#clear` call `this.#options.clock.…`.
+- `run` and `#checkDeadline` read `clock.monotonicNow()`. `Date.now()`
+  stays where the supervisor compares it with a daemon's stamps.
 - `tasks/test/unit.py`'s `_EXPECTED_DESIGN_AUTOMATION_SUITES` rises
-  21 → 22 for `supervision-clocks.test.js`, once the floor test
-  (`test_the_unit_design_automation_suite_floor_counts_every_suite_in_the_tree`)
-  has gone red. The case floor stays at 231, as PP-1107's user decision
-  set it, and is not lowered.
-- `ForkedDaemon` is built with
-  `{ stateDir, env, handOffIdentity, clock, sigkillGraceMs }`.
+  25 → 26 for `supervision-clocks.test.js`, once
+  `test_the_unit_design_automation_suite_floor_counts_every_suite_file`
+  has gone red. The case floor stays at 291 until Phase 9.
+- `ForkedDaemon` also takes `clock` and `sigkillGraceMs`.
   - `stop()` arms
     `clock.setTimeout(() => this.#killWithItsBrowser(), sigkillGraceMs)`.
   - `exited` clears that timer with `clock.clearTimeout`.
 - `clock` and `sigkillGraceMs` are test seams.
   - `daemonTestsAgainst`'s config spread lets a declared test pass
-    them; Phase 6 uses this for `sigkillGraceMs`.
+    them. Phase 7 uses this for `sigkillGraceMs`.
   - No production caller passes either.
 
 ### Success Criteria:
@@ -564,7 +591,7 @@ function sigkillGraceWithinItsDefault(requestedMs) {
 #### Automated Verification:
 
 - [ ] The clock fixture's tests fail first and then pass: `mise run test:unit:design-automation --filter "manual clock|recording clock"`
-- [ ] The suite-floor test goes red at the new file and passes once the floor is 22: `mise run test:unit:tasks --filter "suite_floor"`
+- [ ] The suite-floor test goes red at the new file and passes once the floor is 26: `mise run test:unit:tasks --filter "suite_floor"`
 - [ ] The supervisor tests fail before the production change and pass after; the characterisation test is pinned by its mutation instead: `mise run test:unit:design-automation --filter "a supervision's timing"`
 - [ ] The lane and the integration lane pass
 - [ ] No suite uses `mock.timers`: `grep -rn "mock.timers" skills/design/inventory-design/scripts/playwright` prints nothing
@@ -577,7 +604,120 @@ function sigkillGraceWithinItsDefault(requestedMs) {
 
 ---
 
-## Phase 4: The forked-daemon suites
+## Phase 4: Start-up off the supervised cases' clock
+
+### Overview
+
+A supervised case whose subject is not start-up runs on a clock that
+stands still while one of its daemons starts. Its deadline then measures
+only what the case tests. `DEADLINE_MS` does not change.
+
+### Changes Required:
+
+#### 1. The fixture, test-first (`L/__fixtures__/supervised-daemons.js`)
+
+Two functions beside `supervisedRejection`:
+
+- `superviseApartFromStartUp(options, exercise)` is `superviseDaemons` on
+  a `manualClock()` that runs on, but stands still while any
+  `startDaemon` is pending. It wraps the body's `startDaemon`, counts the
+  starts under way, and lets the clock run on when the last one settles.
+  - **A start-up that hangs still fails by name.** The clock holds the
+    deadline and the start-up budget, so the fixture limits each hold in
+    real time (`startUpLimitMs`, by default
+    `2 * CONTENTION_ALLOWANCE_MS`). At the limit it advances the clock
+    past the deadline and the cold-start bound. The supervisor then
+    rejects with its own start-up diagnosis and stops the daemon, and the
+    clock runs on so that its SIGKILL can follow.
+- `rejectionApartFromStartUp(options, exercise)` is the same for
+  `supervisedRejection`. Its `afterMs` is the clock's reading, so a bound
+  is judged without the start-up.
+
+`supervisionAgainstTheFakeBrowser` and `supervisedRejection` do not
+change, so a real-timing case cannot pick the clock up by accident.
+
+Failing tests first, in a new describe "a supervision timed apart from
+start-up" in `L/supervised-daemon.test.js`. Each hands the identity over
+1000 ms late, through `handOffIdentity`:
+
+- **"a daemon that starts more slowly than the deadline does not spend
+  it"**: `deadlineMs: 500`. The body returns once `startDaemon` settles,
+  and the supervision passes.
+- **"two daemons starting at once hold the clock until both have
+  started"**: as above, with the second identity 1000 ms after the first.
+- **"the deadline still passes once the daemon has started"**:
+  `deadlineMs: 500`, a command that never settles. The rejection is a
+  `DaemonDeadlinePassed` whose `afterMs` is about 500.
+- **"a daemon that never starts is named in start-up at the start-up
+  limit, and is stopped"**: no identity is handed over and
+  `startUpLimitMs` is 200. The phase is start-up and the pid goes.
+
+The first three send no command that must be answered inside 500 ms, so
+they are steady on a starved runner.
+
+The red run is a stub that only calls `superviseDaemons`: the first two
+then fail in start-up. That is the flake, made certain. The mutation for
+the third is a clock that never runs on, and for the fourth a fixture
+without the limit.
+
+#### 2. The cases
+
+Each case below calls the new function in place of the old one. Its own
+timeout still runs in real time, so it gains `CONTENTION_ALLOWANCE_MS`
+for each daemon the case starts in turn. Nothing else in it changes.
+
+- `supervised-daemon-browser-processes.test.js`: nine of its 10, through
+  `hungLaunch` and the direct calls. "when the test ends with a cold start
+  still running" is left out. Another change corrects it (see
+  "Verification notes → A second flake").
+- `supervised-daemon-cold-start.test.js`: the 12 of its first describe.
+- `supervised-daemon-phases.test.js`, six: "a launch that never
+  returns…", "a load of playwright-core that never finishes…", "a page
+  setup that never finishes…", "a command that never settles…", "an
+  answer that never arrives…" and "a daemon stopped while its answer is
+  withheld…".
+- `supervised-daemon.test.js`, 14:
+  - in its first describe: "a daemon starts in its own state directory…",
+    "a body's own failure…", "a body's result…", "a supervision's
+    directories are removed…", "a daemon that goes idle…", "an aborted
+    test…" and "a passed deadline…";
+  - the four on the Node a suite names, through `launchesOfOneDaemon`;
+  - the launch log case and the two that report a cold start.
+
+These keep their real wait:
+
+- "a daemon stopped during a launch that never returns loses the
+  connection before the deadline" is in the named real-timing set.
+- "a daemon that never starts up…", "a daemon that does not start within
+  its start-up budget…" and "a daemon that exits during start-up…" test
+  start-up.
+- The cases in `daemon-lifetime`, `daemon-browser-acquisition` and
+  `daemon.test.js` fork without the supervisor. Their start-up has a
+  limit of its own (`DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS`), and
+  none failed in the run above.
+
+#### 3. The lane's documentation (`tasks/README.md`, "The design-automation unit lane")
+
+- Say that a supervised case's deadline stands still while its daemons
+  start, and name the function that does it.
+- Record that a start-up outlasted 6 s on macOS on 1 January 2027.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- [ ] The first two fixture tests fail against the stub, the other two fail under their mutations, and all four pass after: `mise run test:unit:design-automation --filter "timed apart from start-up"`
+- [ ] The lane passes; `mise run check` exits 0
+- [ ] `jj diff` changes no real-timing case, no `DEADLINE_MS`, bound, allowance or fixture default
+
+#### Manual Verification:
+
+- [ ] With every supervised daemon's identity handed over 6200 ms late, by an uncommitted edit of the fixture, the 41 cases above pass. The notes record the run
+- [ ] The verification notes record the red runs and the mutation run
+
+---
+
+## Phase 5: The forked-daemon suites
 
 ### Overview
 
@@ -593,28 +733,33 @@ This phase converts `daemon-lifetime.test.js` and
 
 ### Changes Required:
 
-**File**: `L/daemon-lifetime.test.js` (idle budgets unchanged)
+**File**: `L/daemon-lifetime.test.js`. Every idle budget stays at
+`IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS` (5000), called `budget`
+here.
 
 | Case | Change | Ordering the mutation relies on, and slack | Mutation that must fail it |
 |---|---|---|---|
 | a signal stop records the request it interrupted | `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300'` | none; the stop record is written before the forced exit | `writeServerStopped` records `requests_in_flight: 0` |
-| an answered command is the daemon's last activity | `evaluation(3000)` → `evaluation(500)`, with the bound derived from that constant | last activity ≥ send + 500 − 50; 450 ms against a stamp taken at acceptance | `recordActivity()` moved from request end to acceptance |
-| a cold start that outlasts the idle budget is answered | `FAKE_PLAYWRIGHT_LAUNCH_MS` 8000 → 4500 (idle 4000) | the idle timer fires 500 ms before the launch ends | `disarmIdleTimer()` on acceptance deleted |
-| a command that outlasts the idle budget is answered | `evaluation(8000)` → `evaluation(4500)` (idle 4000) | 500 ms, as above | as above |
-| idle time counts from the last response | `evaluation(4000)` → `evaluation(2500)` (idle 2000) | 500 ms | as above |
-| a late request is served and restarts the idle period | `evaluation(6000)` → `evaluation(3500)`; the 500 ms lateness and idle 3000 are kept | 1000 ms | `recordActivity()` at request end deleted |
-| an overlapping request does not end the idle period early, and both ending lets the daemon go idle | `evaluation(5000)` → `evaluation(3500)` (idle 2000) | about 1500 ms, less the overlapping command's round trip | the `requestsInFlight === 0` check deleted |
+| an answered command is the daemon's last activity | `duration` 3000 → 500 | last activity ≥ send + 500 − 50; 450 ms against a stamp taken at acceptance | `recordActivity()` moved from request end to acceptance |
+| a cold start that outlasts the idle budget is answered | `FAKE_PLAYWRIGHT_LAUNCH_MS` 8000 → `budget + 500` | the idle timer fires at least 500 ms before the launch ends | `disarmIdleTimer()` on acceptance deleted |
+| a command that outlasts the idle budget is answered | `evaluation(8000)` → `evaluation(budget + 500)` | 500 ms, as above | as above |
+| idle time counts from the last response | `duration` `budget + 2000` → `budget + 500` | 500 ms | as above |
+| a late request is served and restarts the idle period | `duration` `budget + 1500` → `budget + 500`; the 500 ms lateness is kept | 1000 ms | `recordActivity()` at request end deleted |
+| an overlapping request does not end the idle period early, and both ending lets the daemon go idle | `duration` `budget + 2000` → `budget + 1000` | 1000 ms, less the overlapping command's round trip | the `requestsInFlight === 0` check deleted |
 
-**File**: `L/daemon-browser-acquisition.test.js` (`budget = 1000` unchanged)
+**File**: `L/daemon-browser-acquisition.test.js`. `budget` stays at
+`CONTENTION_ALLOWANCE_MS` (5000).
 
 | Case | Change | Ordering and slack | Mutation |
 |---|---|---|---|
-| a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command | `sleep(budget + 500)` → read the cold request's `received_at_ms` from `daemon.requestPhases()`, then sleep until `received_at_ms + budget + 200` | the expiry runs at least 200 ms before the warm command, measured from the daemon's own stamp | the expiry closes the launched browser and its `clearTimeout` is removed |
-| an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record | `FAKE_PLAYWRIGHT_LAUNCH_MS` 3000 → 2500, `FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1'` | the late browser arrives about 1500 ms after the budget | `closeQuietly(browser)` instead of `closeQuietly(launched)` |
-| a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium | `FAKE_PLAYWRIGHT_IMPORT_MS` 2500 → 1500 | 500 ms past the budget | `if (abandoned) return UNSETTLED` deleted |
-| a cold command that ignores its timeout is stopped by a backstop started once its page is ready | launch 1500 → 1000; wall clock → 100; inject `const wallClockGraceMs = 200` as `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS`; the bound uses that constant, not the fixture copy | the backstop fires 300 ms after page-ready, against a mutation that arms it at receipt (1000 ms earlier) | the wall clock is armed at receipt instead of at page-ready |
-| a daemon stopped during a slow launch closes the browser when it arrives, and exits | `const slowLaunchMs = 1000`; forced-exit grace `slowLaunchMs + 700`; also assert that the request record has no `page_ready_at_ms` (abandoned path only) | SIGTERM lands within 1000 ms of launch-begin; the forced exit comes 700 ms after the launch | `if (abandoned) closeQuietly(launched)` deleted |
-| a daemon stopped while playwright-core loads launches no Chromium once the load ends | `const slowLoadMs = 1000`; forced-exit grace `slowLoadMs + 700` | as above | `if (abandoned) return UNSETTLED` deleted |
+| a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command | `sleep(budget + 500)` → read the cold request's `received_at_ms` from `daemon.requestPhases()`, then sleep until `received_at_ms + budget + 200`; the warm command becomes `evaluation(0)`, whose answer a closed browser takes away; also assert `browserEvents('close') === 0` | the expiry is due at least 100 ms before the warm command, measured from the daemon's own stamp; the acquisition begins within 100 ms of the receipt | the expiry closes the launched browser and its `clearTimeout` is removed |
+| an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record | `launchMs` `budget + 2000` → `budget + 1500`; the last warm command becomes `evaluation(0)`, as above | the late browser arrives about 1500 ms after the budget | `closeQuietly(browser)` instead of `closeQuietly(launched)` |
+| a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium | `loadMs` `budget + 1500` → `budget + 500` | 500 ms past the budget | `if (abandoned) return UNSETTLED` deleted |
+| a cold command that ignores its timeout is stopped by a backstop started once its page is ready | `launchMs` 1500 → 500; `wallClock` 1000 → 100; inject `const wallClockGraceMs = 200` as `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS`; `backstop` uses that constant, not the fixture copy | the backstop fires 300 ms after page-ready; one armed at receipt fires 200 ms before the page is ready | the wall clock is armed at receipt instead of at page-ready |
+
+In both of the first two cases `WARM_UP` cannot tell a closed browser from
+an open one: the fake browser's race answers a plain value first. The
+expected result changes from `0` to `'done'`, which the notes list.
 
 ### Success Criteria:
 
@@ -633,34 +778,45 @@ This phase converts `daemon-lifetime.test.js` and
 
 ---
 
-## Phase 5: The supervised-daemon suites
+## Phase 6: The supervised-daemon suites
 
 ### Overview
 
 This phase converts the cases listed below in
-`supervised-daemon-phases.test.js` and `supervised-daemon.test.js`, two
-of them on a `manualClock`. `DEADLINE_MS`, `CASE_TIMEOUT_MS` and
-`supervisionAgainstTheFakeBrowser`'s defaults are unchanged.
+`supervised-daemon-phases.test.js` and `supervised-daemon.test.js`. Each
+runs on a `manualClock()` that the case advances, so its deadline and its
+kill grace pass at once, whatever the load. `DEADLINE_MS`,
+`CASE_TIMEOUT_MS` and `supervisionAgainstTheFakeBrowser`'s defaults are
+unchanged.
 
 ### Changes Required:
 
 | Case | Change | Assertion changed (listed in the notes) | Mutation |
 |---|---|---|---|
-| a daemon that never starts up is named in start-up at the deadline | `clock: manualClock()`. Once the fork is seen: `advanceBy(DEADLINE_MS − 1)`, `letPendingCallbacksRun()`, assert still pending, then `advanceBy(1)`. The child dies on SIGTERM, and the pid `eventually` stays real | `assertArrivedAtItsBound(afterMs, DEADLINE_MS)` → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" (one assertion becomes two) | delete `this.#pendingWaits.add(pendingWait)` |
-| a daemon that does not start within its start-up budget fails start-up at once | `startUpMs` 1000 → 200; the bound is against 200 | none | arm the start-up budget with `deadlineMs` |
-| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it | `clock: manualClock()`. The body awaits a gate the test opens after `advanceBy(DEADLINE_MS)`, then tries `startDaemon`. The 100 ms sleep for an unhandled rejection to surface stays. `handOffIdentity` records each forked pid, and `t.after` reaps them | the bound → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" | `#refuseIfClosed` returns without throwing. Expect a timeout: on a manual clock the leaked fork never finishes starting up. `t.after` reaps it |
-| a daemon wedged in its shutdown neither delays the deadline nor survives it | `sigkillGraceMs: 500`. The case timeout and the death `eventually` replace their `5000 +` terms with `500 +`. Its close never settles, so the forced exit is never reached and the grace order cannot invert | none | delete the SIGKILL timer in `ForkedDaemon.stop` |
-| a daemon wedged in its shutdown takes its browser's processes with it when it is killed | as above | none | `#killWithItsBrowser` kills only the daemon (descendants loop removed); the browser group and its helper survive |
+| a daemon that never starts up is named in start-up at the deadline | Once the fork is seen: `assertRejectsExactlyAt(clock, DEADLINE_MS, …)`. The child dies on SIGTERM, and the pid `eventually` stays real | `assertArrivedAtItsBound(afterMs, DEADLINE_MS)` → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" | delete `this.#pendingWaits.add(pendingWait)` |
+| a daemon that does not start within its start-up budget fails start-up at once | `startUpMs` stays 1000. As above, at 1000 | the bound → "pending at 999" and "rejected at 1000" | arm the start-up budget with `deadlineMs` |
+| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it | The body awaits a gate the test opens after the deadline has passed, then tries `startDaemon`. The 100 ms sleep for an unhandled rejection to surface stays. `handOffIdentity` records each forked pid, and `t.after` reaps them. The case waits for the body to end or for a first fork, whichever comes first | the bound → "pending at `DEADLINE_MS − 1`" and "rejected at `DEADLINE_MS`" | `#refuseIfClosed` returns without throwing, so `forks` is 1 |
+| a daemon wedged in its shutdown neither delays the deadline nor survives it | The fake browser's log tells when the hung command has started. `assertRejectsExactlyAt(clock, DEADLINE_MS, …)`. Then wait, in real time, for `close` in the log: the daemon is now wedged. `advanceBy(4999)`, a real 100 ms, still alive. `advanceBy(1)`: the pid `eventually` goes | the bound → "rejected at `DEADLINE_MS`" and "alive until 5000 ms after it" | delete the SIGKILL timer in `ForkedDaemon.stop`; then, apart, arm it at 4000. Also, without `FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES`, the case must fail |
+| a daemon wedged in its shutdown takes its browser's processes with it when it is killed | As above, in `assertAWedgedDaemonTakesItsBrowserWithIt` | none | `#killWithItsBrowser` kills only the daemon (descendants loop removed); the browser group and its helper survive |
+| takes its browser's processes with it ("a wedged daemon killed where ps knows no process state") | None of its own: it runs the same helper | none | as above |
 
-These are the Requirement 3 cases plus the two Requirement 4
-SIGKILL-grace parts. The `DEADLINE_MS` part of the two wedged-shutdown
-cases, and the browser-pid `eventually` inside the body, are unchanged.
+- The two wedged-shutdown cases are Requirement 4's. Their 5 s grace is
+  now measured exactly, at 4999 and 5000, instead of waited out. None of
+  them needs `sigkillGraceMs`.
+- A wedged daemon's close never settles, so it never arms its forced
+  exit. Only SIGKILL ends it. The wait for `close` matters: without it
+  SIGTERM and SIGKILL would arrive together and nothing would be wedged.
+- The real 100 ms gives a process killed too early time to be reaped; an
+  unreaped one still looks alive. A slow runner cannot fail it.
+- In these cases the daemon really starts: the poll runs in real time
+  while the clock stands still. A daemon that never started would hold
+  the case until its own timeout, and `t.after` reaps it.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Each converted case passes alone (`--filter`), and the two manual-clock cases have a TAP `duration_ms` below 1000 ms
+- [ ] Each converted case passes alone (`--filter`) with a TAP `duration_ms` below 1000 ms
 - [ ] The lane passes; `mise run check` exits 0
 - [ ] `jj diff` changes no `DEADLINE_MS`, `CASE_TIMEOUT_MS`, fixture default or real-timing case
 
@@ -674,7 +830,7 @@ cases, and the browser-pid `eventually` inside the body, are unchanged.
 
 ---
 
-## Phase 6: The declared daemon test
+## Phase 7: The declared daemon test
 
 ### Overview
 
@@ -685,8 +841,8 @@ pass. Its hung-command deadline stays real.
 
 **File**: `L/__fixtures__/daemon-test-declaration/suite.js`
 
-- Add `sigkillGraceMs: 1000` to the config it passes to
-  `daemonTestsAgainst`. That is the only change, and it is the one the
+- Add `sigkillGraceMs: GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS`
+  (1000) to the config it passes to `daemonTestsAgainst`. That is the only change, and it is the one the
   work item's exception for `suite.js` allows.
 - The verification notes record why the grace order cannot invert for
   the nested daemons. The wedged-close daemon never arms its forced
@@ -697,10 +853,10 @@ pass. Its hung-command deadline stays real.
 
 **File**: `L/daemon-test-declaration.test.js`
 
-- `runDeclaredSuite` gains an `execFile` `timeout` below the case's
-  timeout. A hung nested run is then killed and the case's `finally` is
-  reached. The case reads the pid log there and `killSurvivors` reaps
-  the daemons.
+- `runDeclaredSuite` gains an `execFile` `timeout` of its own per case,
+  below that case's timeout (30 s here, 90 s for `slow-cold-starts.js`).
+  A hung nested run is then killed, and the case's `finally` reads the
+  pid log and reaps the daemons with `killSurvivors`.
 
 **Mutations:**
 
@@ -721,57 +877,51 @@ pass. Its hung-command deadline stays real.
 
 - [ ] The verification notes record:
   - the red run;
-  - the case's median before and after (about 8.5 s → about 4.5 s expected);
+  - the case's median before and after (11.4 s → about 7.5 s expected);
   - that no daemon survives the red run
 
 ---
 
-## Phase 7: `daemon.test.js`
+## Phase 8: `daemon.test.js`
 
 ### Overview
 
-Replace each fixed pause or sleep with a wait on the thing it waits for,
-and scale down one load. No production code changes.
+Replace the fixed pause with a wait on the thing it waits for, and scale
+down one load. No production code changes. The two fixed sleeps the work
+item also names were replaced by #375.
 
 ### Changes Required:
 
 **File**: `L/daemon.test.js`
 
-- **`withTmpDir` owns its forks.**
+- **`withTmpDir` comes to own its forks.**
   - `withTmpDir(async ({ dir, forkDaemon }) => …)` passes the directory
     and a `forkDaemon` bound to it. It registers each child together with
     an `exited` promise captured at fork time. It resolves to the body's
     value once teardown has passed (`recordedLaunchOptions` returns
     through it).
-  - Teardown runs once the body's outcome is known. For each child that
-    has not exited, it sends SIGTERM and awaits `exited`. It then asserts
-    that `process.kill(pid, 0)` throws `ESRCH`, and finally calls
-    `rmSync`.
-  - A failing body's error is rethrown first, so a teardown failure
-    never masks it.
-  - The 300 ms pause goes. Cases that already await exit, or send
-    SIGKILL, keep doing so, and the teardown then finds those children
-    already exited.
+  - Order: capture the body's outcome, always tear down, then throw the
+    body's error if there is one, else the teardown's.
+  - Teardown: for each child that has not exited, send SIGTERM and await
+    `exited`. Then assert that `process.kill(pid, 0)` throws `ESRCH`, and
+    finally call `rmSync`.
+  - The cases' own `finally` blocks that send SIGTERM go. "a daemon whose
+    handoff never arrives exits without publishing" forks directly and
+    awaits the exit itself, so it stays as it is.
+  - It is renamed `withForkedDaemons`.
+  - `CLEAN_UP_PAUSE_MS` goes, and `CASE_TIMEOUT_MS` counts
+    `DAEMON_FORCED_EXIT_MS` in its place. Cases that already await exit,
+    or send SIGKILL, keep doing so, and the teardown then finds those
+    children already exited.
   - Red run: drop the await in teardown. The `ESRCH` assertion then
     fails immediately after SIGTERM.
-- **"daemon-stop writes server-stopped.json and removes state files"**
-  - `sleep(2000)` → `eventually(() => existsSync(stoppedPath),
-    CONTENTION_ALLOWANCE_MS)`, imported from
-    `./__fixtures__/test-timing.js`.
-  - Mutation: delete `writeServerStopped`.
-- **"idle timer shuts down daemon and writes server-stopped.json"**
-  - `sleep(1500)` → `eventually`, as above.
-  - Mutation: delete `armIdleTimer()` at listen.
-  - Raise its case timeout from 5000 to `2 * CONTENTION_ALLOWANCE_MS +
-    1000`. That covers start-up, the `eventually` and the new teardown,
-    so the red run fails with the `eventually` message and not a timeout.
 - **"Playwright's launch timeout is the acquisition budget left at the
   launch, plus one second"**
-  - Load 1000 → 200. The budget stays at 2500, which keeps its slack
-    over the load.
-  - The expected range becomes `[1000, 3300]`.
+  - `SLOW_LOAD_MS` 1000 → 200. The budget stays `SLOW_LOAD_MS +
+    CONTENTION_ALLOWANCE_MS`, which keeps its slack over the load, and
+    the assertion is unchanged: `[1000, 6000]`.
   - Mutation: `timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS`, which
-    gives 3500.
+    gives 6200.
 
 The file stays sequential, because it patches `console.error`.
 
@@ -779,7 +929,7 @@ The file stays sequential, because it patches `console.error`.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation --filter "daemon-stop|idle timer|launch timeout"` passes
+- [ ] `mise run test:unit:design-automation --filter "launch timeout"` passes
 - [ ] The lane passes; `mise run check` exits 0
 
 #### Manual Verification:
@@ -788,12 +938,14 @@ The file stays sequential, because it patches `console.error`.
 
 ---
 
-## Phase 8: Measure after and prove stability
+## Phase 9: Measure after and prove stability
 
 ### Changes Required:
 
-- Apply the measurement procedure to the six suites and to the lane.
+- Apply the measurement procedure to the eight suites and to the lane.
   Keep the TAP at `meta/measurements/<date>-PP-1113-final-lane-all.tap`.
+- Raise `_EXPECTED_DESIGN_AUTOMATION_CASES` to the lane's executed total,
+  which its comment calls "today's".
 - Run `mise run test:unit:design-automation` 20 times in a row.
 - On the pull request's head, get at least 2 passing CI `test-unit` jobs
   per OS. A job that fails in another lane is recorded and replaced.
@@ -802,7 +954,7 @@ The file stays sequential, because it patches `console.error`.
 
 #### Automated Verification:
 
-- [ ] 20 consecutive local lane runs pass, each with at least 231 cases, at least the suite floor, and no skips
+- [ ] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -818,11 +970,11 @@ The file stays sequential, because it patches `console.error`.
 | "a warm-up pays the slow first launch itself…" | `launchMs ≥ SLOW_FIRST_LAUNCH_MS − 50` |
 | "without a warm-up…" | the deadline at `FOLLOWING_TEST_DEADLINE_MS` |
 | "a warm-up whose launch never returns…" | the rejection between `deadlineMs − 50` and `+ allowance` |
-| "a command that ignores its timeout still stops the daemon at its own backstop…" | `shutdown_began ≥ sentAt + 3000 − 50` |
-| "the backstop's answer is the one recorded…" | the recorded answer is the backstop's, at the wall clock plus the default grace |
-| "a launch that outlasts its budget…" | the sleep to `sentAt + budget + grace + 50` |
-| "a daemon stopped during a launch that never returns…" | `afterMs < DEADLINE_MS` |
-| the declared test's hung command | `durationMs ≥ 2950` |
+| "a command that ignores its timeout still stops the daemon at its own backstop…" | `shutdown_began ≥ sentAt + 5000 − 50` |
+| "the backstop's answer is the one recorded…" | `response_sent ≥ sentAt + wall clock + 2000 − 50` |
+| "a launch that outlasts its budget…" | the sleep to `sentAt + wall clock + grace + 50`, and the budget's answer at 5000 ms |
+| "a daemon stopped during a launch that never returns…" | `afterMs < deadlineMs` (9000) |
+| the declared test's hung command | `durationMs ≥ 6000 − 50` |
 
 ---
 
@@ -841,6 +993,8 @@ The file stays sequential, because it patches `console.error`.
   - the grace given, the default and the cap;
   - refusal of bad values;
   - a characterisation test of the real-timer default.
+- **Supervision apart from start-up**: a start-up slower than the
+  deadline, the deadline after it, and two starts at once.
 - **Diagnoses on the real clock**: an added assertion on an existing
   case.
 
@@ -852,27 +1006,29 @@ The file stays sequential, because it patches `console.error`.
 
 ### Real-timing set:
 
-- Untouched. The diff checks in Phases 4–7 cover its cases and the
+- Untouched. The diff checks in Phases 4–8 cover its cases and the
   shared fixtures.
 
 ## Performance Considerations
 
-Approximate savings per suite, run alone (from PP-1107's research and
-the values above):
+Expected run-alone times. Most suites run their cases at once, so a
+suite's time is its slowest case's, and some conversions shorten a case
+but not its suite:
 
-| Suite | Saving |
-|---|---|
-| `daemon-lifetime` | about 11 s |
-| `daemon-browser-acquisition` | about 4 s |
-| `supervised-daemon` | about 9 s |
-| `supervised-daemon-phases` | about 6 s (the new diagnosis assertion adds no time) |
-| `daemon-test-declaration` | about 4 s |
-| `daemon` | about 6 s |
+| Suite | Before | Expected | What sets it afterwards |
+|---|---|---|---|
+| `daemon-lifetime` | 12.3 s | about 11 s | the idle budget, after a command that outlasts it |
+| `daemon-browser-acquisition` | 7.1 s | 7.1 s | the real-timing acquisition case |
+| `supervised-daemon` | 23.1 s | about 8 s | the deadline cases Phase 4 keeps in real time |
+| `supervised-daemon-phases` | 6.1 s | 6.1 s | as above |
+| `supervised-daemon-cold-start` | 13.6 s | 13.6 s | its 12 s bound |
+| `supervised-daemon-browser-processes` | 18.2 s | 18.2 s | its 12 s bound, then a 6 s deadline |
+| `daemon-test-declaration` | 11.5 s | about 10 s | the slow-cold-start suite |
+| `daemon` | 11.5 s | about 6.5 s | the idle case's 5 s budget |
 
-The lane's wall time is set by the real
-`browser-warm-up-slow-first-launch` suite, so the lane is not expected to
-get faster. The two new ordering tests add about 1.5 s to
-`daemon-lifetime`.
+The lane is 23.2 s today, set by `supervised-daemon`. It should fall to
+about 18 s, set by `supervised-daemon-browser-processes`. The two new
+ordering tests run beside longer cases and add nothing to their suite.
 
 ## Migration Notes
 
@@ -884,18 +1040,168 @@ One exposure remains: a developer's shell or a CI job that sets a
 forks, including the real-timing set. The measurement procedure checks
 for this.
 
-## Assumptions
-
-- PP-1107's split files and fixtures merge as they stand in
-  `opt-design-automation`. Phase 1 re-checks this.
-
 ## Verification notes
 
-(Filled in during implementation.)
+### Re-check
+
+Base `afa9e0ff`, 1 January 2027. What changed since this plan was
+written, and what it changed here:
+
+| Change on `main` | Effect on this plan |
+|---|---|
+| #375 (PP-1107) merged with longer limits than the layout this plan was written from. Idle budgets are 5000 (were 2000–4000), the acquisition `budget` is 5000 (was 1000), the real backstop cases use 3000 + 2000, and the declared test's hung command waits 6000 | every value in Phases 5, 7, 8 and 9 recomputed |
+| #375 replaced the fixed sleeps in "daemon-stop writes server-stopped.json…" and "idle timer shuts down daemon…" with `eventually` | both taken out of Phase 8 |
+| #375 starts every suite at once; the floors are 25 suites and 291 cases (292 run) | floors corrected; the suite floor goes to 26 |
+| #379 (PP-1114) measures the deadline on `performance.now()` and re-arms while time is left | the clock gains `monotonicNow`; without it no manual clock can pass a deadline |
+| #379 added `supervised-daemon-cold-start.test.js` and `slow-cold-starts.js` | its cases join Phase 4 |
+| #408 (PP-1132) moved the shipped Node to 26; the unit lane runs on mise's 22.23.4 | none; `ForkedDaemon` now also takes `node` |
+| #409, #411 (PP-1121) added `supervised-daemon-browser-processes.test.js` and a third case that waits out the SIGKILL grace, "takes its browser's processes with it" | the first joins Phase 4, the second Phase 6 |
+| #412 measures idle periods on the daemon's monotonic clock | the idle cases' assertions read `since_last_activity_ms`; the mutations still hold |
+| PP-1080 is still in progress | it has changed no duration since 29 December beyond the changes above |
+
+Nothing in `main` has added a grace, a clock or an injected time. No
+phase is done already.
 
 ### Classification
 
+| Case | Class | Reason |
+|---|---|---|
+| "daemon-stop writes server-stopped.json and removes state files" | converted by #375 | it polls for the stop record |
+| "idle timer shuts down daemon and writes server-stopped.json" | converted by #375 | as above; what remains is the idle budget, a margin |
+| "a page setup that wedges is answered by the acquisition budget…" | margin-bound | its 5000 ms budget alone guards import and launch on the way to page setup |
+| "a wedged page setup is answered as timed out in page setup…" | margin-bound | the shared `budget` alone guards import and launch |
+| "a command whose browser acquisition timed out reports no cold start" | margin-bound | it waits only its 500 ms budget, which alone guards the load before the launch |
+| "a daemon stopped during a slow launch closes the browser when it arrives, and exits" | margin-bound | its 2000 ms launch is the window SIGTERM must land in. The forced exit must outlast what is left of it. Shortening both would save 1 s and make the case less steady on a starved runner |
+| "a daemon stopped while playwright-core loads launches no Chromium once the load ends" | margin-bound | as above, for its 1500 ms load |
+
+The last two are Requirement 4's whole cases. An earlier version of this
+plan converted them with a 1000 ms window. The flake below is why it no
+longer does.
+
+### The flake
+
+Run 53068072378, macOS unit job 164328826445, on 1 January 2027. The
+branch was `pp-1108-xdist-two-workers`, which also ran the `tasks` tests
+in two processes. Its design-automation files equal `main`'s.
+
+- **What failed:** 19 of 292 cases, in four suites: 4 in
+  `browser-processes`, 8 in `cold-start`, 3 in `phases` and 4 in
+  `supervised-daemon`. Five of them name the phase `unrecorded`: three in
+  `browser-processes` and two in `phases`.
+- **Why:** start-up was slow, and nothing hung. Where the log allows the
+  sum, the daemons took 5.8 to 6.9 s to start and receive their first
+  command. The runner was installing npm packages, building the frontend
+  and compiling Rust at the time. Start-up is charged to the 6000 ms
+  deadline, so the deadline passed just as the first command arrived.
+  `unrecorded` means the daemon had published its address but had not
+  yet read the request. `start-up`, `command` and `cold-start` in the
+  other failures are the same overrun, seen a moment earlier or later.
+- **Would the plan's seams have cured it?** Not as they were used. Only
+  cases that passed in that run were to get a clock. Phase 4 is the
+  addition: the same clock, stopped while a daemon starts.
+- **Evidence:** a throwaway build of Phases 3 and 4 outside the
+  repository, made before the plan review added the start-up limit, with every identity handed over 6200 ms late:
+
+| Suite | Failures today | With the clock |
+|---|---|---|
+| `supervised-daemon` | 14 of 22 | 1: two starts in one 16 s case timeout, which Phase 4 lengthens |
+| `supervised-daemon-phases` | 7 of 10 | 1: the real-timing case |
+| `supervised-daemon-cold-start` | 11 of 13 | 0 |
+| `supervised-daemon-browser-processes` | 10 of 10 | 0 |
+
+  With no delay, both builds passed all 55 cases.
+- **What stays exposed:** one of the 19, "a daemon stopped during a
+  launch that never returns loses the connection before the deadline".
+  PP-1113 names it in the real-timing set, where no case may take a
+  clock. The suites that fork without the supervisor still allow 6000 ms
+  for a start-up, and a case's own timeout still runs in real time.
+- **What the clock does not do:** it does not make the runner faster.
+  `tasks/README.md` names a fallback for a start-up that really fails,
+  `--test-concurrency=4` on macOS. That is the lane's concurrency, which
+  PP-1113 leaves out of scope.
+
+### A second flake
+
+Run 53126185927 on `main` at `afa9e0ff`, macOS: "when the test ends with a
+cold start still running" failed after 210 ms with `unrecorded` where it
+expects `cold-start`. Start-up was fast, so this is not the flake above,
+and no clock cures it.
+
+- That case is corrected on its own, in another workspace. This plan does
+  not touch it.
+- **The pattern:** the supervisor reads the request's record for a
+  diagnosis after it has begun to stop the daemon. The record, or its
+  directory, may no longer be what the case saw.
+- **Here:** "when the test is aborted, because nobody sees that failure"
+  also takes its diagnosis after the stop begins. Phase 4 changes only its
+  clock. Before Phase 4 starts, look at the correction, and carry it over
+  if it applies there. No new case of this plan reads a phase from a
+  diagnosis taken after the supervision has settled.
+
 ### Baseline
+
+Commit `6a120553`, whose code is `main`'s at `afa9e0ff`. One Mac,
+node 22.23.4, one-minute load 3.7 to 6.1, no `_GRACE_MS` variable set.
+
+| Suite, run alone | Runs (s) | Median |
+|---|---|---|
+| `daemon-lifetime` | 12.28, 12.28, 12.28 | 12.28 |
+| `daemon-browser-acquisition` | 7.13, 7.14, 7.16 | 7.14 |
+| `supervised-daemon` | 23.10, 23.05, 23.03 | 23.05 |
+| `supervised-daemon-phases` | 6.14, 6.12, 6.15 | 6.14 |
+| `supervised-daemon-cold-start` | 13.66, 13.62, 13.63 | 13.63 |
+| `supervised-daemon-browser-processes` | 18.18, 18.18, 18.17 | 18.18 |
+| `daemon-test-declaration` | 11.50, 11.47, 11.49 | 11.49 |
+| `daemon` | 11.98, 11.46, 11.47 | 11.47 |
+
+The lane: 23.09, 23.24 and 23.23 s, median 23.23 s; 292 pass, none fail,
+none skipped, each time. The second run's TAP is at
+`meta/measurements/2027-01-01-PP-1113-baseline-lane-all.tap`.
+
+| Case | Median ms | Asserts |
+|---|---|---|
+| a signal stop records the request it interrupted | 3115 | 5 |
+| an answered command is the daemon's last activity | 3118 | 2 |
+| a cold start that outlasts the idle budget is answered | 8097 | 1 |
+| a command that outlasts the idle budget is answered | 8096 | 1 |
+| idle time counts from the last response | 12090 | 6 |
+| a late request is served and restarts the idle period | 12119 | 4 |
+| an overlapping request does not end the idle period early, and both ending lets the daemon go idle | 12115 | 5 |
+| a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command | 5573 | 6 |
+| an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record | 7087 | 7 |
+| a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium | 6578 | 6 |
+| a cold command that ignores its timeout is stopped by a backstop started once its page is ready | 4569 | 3 |
+| a daemon that never starts up is named in start-up at the deadline | 6085 | 4 |
+| a daemon that does not start within its start-up budget fails start-up at once | 1033 | 3 |
+| a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it | 6606 | 6 |
+| a daemon wedged in its shutdown neither delays the deadline nor survives it | 11076 | 2 |
+| a daemon wedged in its shutdown takes its browser's processes with it when it is killed | 11076 | 0 |
+| takes its browser's processes with it | 11057 | 0 |
+| runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon | 11449 | 10 |
+| Playwright's launch timeout is the acquisition budget left at the launch, plus one second | 1728 | 2 |
+
+Two of the wedged-shutdown cases share one helper, whose three `assert`
+and `eventually` checks sit outside the cases' own bodies. Most of
+`daemon.test.js`'s forking cases take 0.34 to 0.39 s, of which 0.3 s is
+the pause.
+
+### Differences from the work item
+
+The work item itself is not changed. These need its owner's agreement or
+a later edit through the work-item skills:
+
+- Its floors (21 suites, 231 cases) are now 25 and 291.
+- Two of Requirement 3's cases are converted already, and three are
+  margin-bound. Requirement 4's two whole cases stay real.
+- A bound judged on a manual clock carries no `CONTENTION_ALLOWANCE_MS`,
+  which the seventh criterion asks of every replaced bound. It is exact,
+  because no real time passes in it. This holds for the five cases of
+  Phase 6 that replace a bound.
+- Phase 4 touches cases PP-1113 puts out of scope as margin-bound. It
+  shortens no margin: it takes the start-up out of what the margin has to
+  cover.
+- Phase 6 passes the deadline of the two wedged-shutdown cases on the
+  clock as well. PP-1113 asked only for their SIGKILL grace.
 
 ### Red runs
 
@@ -907,6 +1213,8 @@ for this.
 
 - Work item: `meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md`
 - Research: `meta/research/codebase/2026-12-29-PP-1113-daemon-durations-and-injection-seams.md`
-- Review: `meta/reviews/plans/2026-12-29-PP-1113-replace-the-controllable-real-waits-with-injected-time-review-1.md`
-- PP-1107 plan and research (in `opt-design-automation` until merged)
-- `L/daemon.test.js:617-659`: the `budgetFrom` test pattern
+- Review: `meta/reviews/plans/2026-12-29-PP-1113-replace-the-controllable-real-waits-with-injected-time-review-1.md`,
+  and `…-review-2.md` for the plan as it is now
+- PP-1107: `meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
+- PP-1114: `meta/plans/2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline.md`
+- `L/daemon.test.js:632-675`: the `budgetFrom` test pattern
