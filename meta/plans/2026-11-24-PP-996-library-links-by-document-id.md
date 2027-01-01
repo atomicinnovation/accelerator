@@ -24,7 +24,7 @@ schema_version: 1
 Every visualiser link to a library document is keyed on the document's
 frontmatter `id`, falling back to its filename's stem, and built by one link
 builder. Every library URL is resolved by one resolver that matches `id`,
-then slug, then stem. This fixes links to topic-research sets and design
+then stem, then slug. This fixes links to topic-research sets and design
 inventories, which today all point at `/library/<type>/manifest` or
 `/library/<type>/inventory` and open whichever entry sorts first by path
 (PP-996). It also fixes links to documents that share a descriptive slug,
@@ -83,8 +83,8 @@ such as `x-review-1` and `x-review-2`.
     with `documentId` from `documentIdOf`;
   - `libraryHref(link)`, rendering that target with the router's
     `interpolatePath`;
-  - `resolveLibraryDocument(entries, documentId)`, matching `id`, then slug,
-    then stem, each as a separate pass over the listing;
+  - `resolveLibraryDocument(entries, documentId)`, matching `id`, then stem,
+    then slug, each as a separate pass over the listing;
   - `descriptiveSlugOf(entry)`, the `slug ?? stem` that related items show
     and not-found suggestions rank by. It is a human-facing label, never an
     address; links always carry `documentIdOf`.
@@ -136,10 +136,6 @@ steps under Testing Strategy.
   showed the stem; that equals the stem for any document without an `id`).
 - Reading non-string `id` values. Validation rejects an unquoted `id`, so
   the field is `None` for one.
-- Guaranteeing that a stem link round-trips for a document with no `id`.
-  Its stem can equal another document's slug, and the slug pass then opens
-  that document. Validation requires an `id`, so only an invalid corpus is
-  exposed.
 
 ## Implementation Approach
 
@@ -250,7 +246,7 @@ index entry.
 
 ---
 
-## Phase 2: Resolve library URLs by `id`, slug, then stem
+## Phase 2: Resolve library URLs by `id`, stem, then slug
 
 ### Overview
 
@@ -280,8 +276,8 @@ now opens it.
 - The URL segment matches an entry's `id`.
 - The `id` wins over another entry whose slug equals it, even when the slug
   entry sorts first.
-- The slug matches when no `id` does. The stem matches when neither does.
-- The slug wins over another entry whose stem equals it, even when the stem
+- The stem matches when no `id` does. The slug matches when neither does.
+- The stem wins over another entry whose slug equals it, even when the slug
   entry sorts first.
 - `review-2`'s stem opens `review-2` when `review-1` and `review-2` share a
   slug.
@@ -298,8 +294,8 @@ export function resolveLibraryDocument(
 ): IndexEntry | undefined {
   return (
     entries.find((e) => e.id === documentId) ??
-    entries.find((e) => e.slug === documentId) ??
-    entries.find((e) => filenameStemOf(e.relPath) === documentId)
+    entries.find((e) => filenameStemOf(e.relPath) === documentId) ??
+    entries.find((e) => e.slug === documentId)
   );
 }
 ```
@@ -846,10 +842,36 @@ Existing URLs keep working: slug and stem URLs resolve through the
 resolver's later passes, unless another document of the same type has that
 slug or stem as its `id`, in which case the `id` pass opens that document.
 The corpus's id conventions (`ADR-NNNN`, `PP-NNN`, dated stems, directory
-names) make such a collision unlikely. Likewise a stem URL whose stem
-equals another document's slug now always opens the slug match, where the
+names) make such a collision unlikely. Likewise a slug URL whose slug
+equals another document's stem now always opens the stem match, where the
 single pass opened whichever sorted first. Bookmarked `/library/topic-research/manifest` URLs
 keep opening the first set until PP-998. No data migration is needed.
+
+## Changes Made in Review
+
+Two reviews of PR #265 changed what the phases above describe. Where they
+differ, this section holds.
+
+- **Resolver order.** The phases first had the slug pass before the stem
+  pass. The first review reversed them, so that a link built from a stem
+  opens its own document. The text above now gives the order built.
+- **The server decides the whole address.** `IndexEntry` and
+  `SearchResultRow` carry `documentId`, never null, in place of `id`. It is
+  the frontmatter `id` while no other document of the type lays claim to
+  it, by its own `id` or by its path. Otherwise it is the name the path
+  gives: a manifest's directory, `drafts/<stem>` for a draft work item, or
+  the filename stem. `documentIdOf` is gone, and the browser derives a name
+  only for a server that predates the field.
+- **A shared `id` is explained.** `frontmatterId` is served beside
+  `documentId`, and a URL holding an `id` that several documents share
+  lists them.
+- **The activity feed fetches no listing.** `/api/activity` gives each row
+  its document's `documentId` as it is read, and the feed refetches on each
+  change. Phase 4's lookup, `use-activity-row-documents.ts`, is gone. This
+  does PP-1004's work here.
+- **Not-found suggestions** match the document id as well as the slug.
+- **Search results and suggestions** show the work item ID or the document
+  id, as related items and lifecycle cards do.
 
 ## References
 
