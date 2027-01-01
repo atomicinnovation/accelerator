@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate, setTimeout as sleep } from 'node:timers/promises';
 
 import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
@@ -15,6 +15,7 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { readServerInfo } from './state.js';
 import { manualClock, recordingClock } from './__fixtures__/supervision-clocks.js';
 import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
 import {
@@ -629,5 +630,37 @@ describe('a supervision timed apart from start-up', { concurrency: true }, () =>
     assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
     assert.equal(failure.phase, PHASES.START_UP);
     await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
+  });
+});
+
+describe('a supervision timed apart from start-up, in a test process that is held', () => {
+  test('a daemon that starts while nothing else can run has started in time', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const startUpLimitMs = 1000;
+    let stateDir;
+
+    async function holdTheEventLoopPastTheLimit() {
+      const limitPassesAt = Date.now() + startUpLimitMs;
+      for (let turn = 0; turn < 5; turn += 1) await setImmediate();
+      const givenUpAt = limitPassesAt + CONTENTION_ALLOWANCE_MS;
+      const hasStarted = () => Boolean(readServerInfo(stateDir)?.url);
+      while (Date.now() <= limitPassesAt || (!hasStarted() && Date.now() < givenUpAt));
+    }
+
+    const daemon = await superviseApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({
+        startUpLimitMs,
+        baseEnv: dir => {
+          stateDir = dir;
+          return {};
+        },
+      }),
+      async daemons => {
+        const starting = daemons.startDaemon();
+        await holdTheEventLoopPastTheLimit();
+        return starting;
+      }
+    );
+
+    assert.ok(daemon.info.url);
   });
 });

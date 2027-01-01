@@ -1428,3 +1428,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   stop.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `limit = setTimeout(passTheDeadline, startUpLimitMs);`
 - **Pinned by**: `lib/supervised-daemon.test.js::a daemon that never starts is named in start-up at the start-up limit, and is stopped`
+
+### D13: A daemon that started while the test process was held has started
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: lengthen the start-up limit by the longest diagnosis
+- **Why**: a diagnosis reads the browser's state synchronously, for up to 5 s
+  on macOS once PP-1143 merges, and holds every other case of its suite
+  meanwhile. Afterwards the limit and the supervisor's poll are both overdue.
+  Node runs the earlier one first, and that is the poll, so the daemon counts
+  as started. The limit can stay as it is.
+- **Cost**: a start-up that hangs while the process is held is named only once
+  the process is free again.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `limit = setTimeout(passTheDeadline, startUpLimitMs);`
+- **Pinned by**: `lib/supervised-daemon.test.js::a daemon that starts while nothing else can run has started in time`
