@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1115-work-item-criteria-and-stre
 tags: ["work-cli", "work-items", "skills", "evals"]
 revision: "e5047fc899609488d0b8e8a5bd59c6aa770df24e"
 repository: "accelerator"
-last_updated: "2027-01-01T18:10:01+00:00"
+last_updated: "2027-01-01T21:05:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2001,7 +2001,7 @@ at a move and at the comparison, as
       commit before this phase shows nothing for either
 - [x] The diff of `cli/` against the commit before this phase removes more lines
       than it adds, by about 1,000 as estimated; say why when it is under 700
-- [ ] The full run exits 0: `mise run`
+- [x] The full run exits 0: `mise run`
 
 #### Manual Verification
 
