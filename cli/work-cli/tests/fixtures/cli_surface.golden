@@ -102,26 +102,28 @@ Options:
 === accelerator-work checklists tick --help ===
 Tick checklist items, all or none. One that is ticked stays so
 
-Usage: accelerator-work checklists tick <PATH> <ITEM>...
+Usage: accelerator-work checklists tick [OPTIONS] <PATH> <ITEM>...
 
 Arguments:
   <PATH>     The work-item file, not a symbolic link to it
   <ITEM>...  The items, each as `<section>:<index>`
 
 Options:
-  -h, --help  Print help
+      --if-unchanged <STATE>  Refuse, exit 4, when the checklists of the work item have another `state` by now than the one that `list` gave. Each change prints the state that it leaves, for the next one
+  -h, --help                  Print help
 
 === accelerator-work checklists untick --help ===
 Untick checklist items, all or none. One that is unticked stays so
 
-Usage: accelerator-work checklists untick <PATH> <ITEM>...
+Usage: accelerator-work checklists untick [OPTIONS] <PATH> <ITEM>...
 
 Arguments:
   <PATH>     The work-item file, not a symbolic link to it
   <ITEM>...  The items, each as `<section>:<index>`
 
 Options:
-  -h, --help  Print help
+      --if-unchanged <STATE>  Refuse, exit 4, when the checklists of the work item have another `state` by now than the one that `list` gave. Each change prints the state that it leaves, for the next one
+  -h, --help                  Print help
 
 === accelerator-work checklists move --help ===
 Move checklist items to a section of a follow-up item.
@@ -130,7 +132,7 @@ Each goes with its box and every line it holds, its nested items too, after the 
 
 A move stops when another program has saved either file since it began, and keeps that save. In the short gap between that check and the write, a save by another program can still be lost, or can take a moved item out of the follow-up, which the move then reports with the text of the item.
 
-Usage: accelerator-work checklists move --to <PATH> --section <REFERENCE> <PATH> <ITEM>...
+Usage: accelerator-work checklists move [OPTIONS] --to <PATH> --section <REFERENCE> <PATH> <ITEM>...
 
 Arguments:
   <PATH>
@@ -140,6 +142,9 @@ Arguments:
           The items, each as `<section>:<index>`
 
 Options:
+      --if-unchanged <STATE>
+          Refuse, exit 4, when the checklists of the work item have another `state` by now than the one that `list` gave. Each change prints the state that it leaves, for the next one
+
       --to <PATH>
           The follow-up, an existing work item
 

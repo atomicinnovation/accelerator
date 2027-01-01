@@ -108,10 +108,19 @@ impl Item {
         self.work(&move_of(PATH, follow_up, items))
     }
 
+    fn listing(&self) -> Result<Value, TestError> {
+        let output = self.work(&["checklists", "list", PATH])?;
+        Ok(serde_json::from_slice(&output.stdout)?)
+    }
+
+    fn state(&self) -> Result<String, TestError> {
+        let listing = self.listing()?;
+        Ok(listing["state"].as_str().ok_or("no state")?.to_owned())
+    }
+
     /// The reference and the box of each item that is listed.
     fn listed(&self) -> Result<Vec<(String, Value)>, TestError> {
-        let output = self.work(&["checklists", "list", PATH])?;
-        let listing: Value = serde_json::from_slice(&output.stdout)?;
+        let listing = self.listing()?;
         let mut listed = Vec::new();
         for section in listing["checklists"].as_array().ok_or("no list")? {
             let name = section["section"].as_str().ok_or("no reference")?;
@@ -131,6 +140,12 @@ impl Item {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty(), "{output:?}");
         assert_eq!(fs::read_to_string(self.path())?, expected);
+        self.assert_state_printed(output)
+    }
+
+    fn assert_state_printed(&self, output: &Output) -> Result<(), TestError> {
+        let printed = String::from_utf8(output.stdout.clone())?;
+        assert_eq!(printed, format!("{}\n", self.state()?));
         Ok(())
     }
 
@@ -194,6 +209,91 @@ fn every_listed_index_names_the_item_it_stands_beside() -> Result<(), TestError>
     }
     assert_eq!(before.len(), 10);
     Ok(())
+}
+
+fn guarded<'a>(command: &[&'a str], state: &'a str) -> Vec<&'a str> {
+    [command, &["--if-unchanged", state]].concat()
+}
+
+#[test]
+fn three_changes_in_turn_are_each_guarded_by_the_code_before(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let edited = LATER.replace("None.", "Edited since the listing.");
+    fs::write(&pair.follow_up, &edited)?;
+    let mut state = pair.item.state()?;
+
+    for command in [
+        vec!["checklists", "tick", PATH, "searching:1"],
+        vec!["checklists", "untick", PATH, "searching:2"],
+        move_of(PATH, SIBLING, &["searching:2"]),
+    ] {
+        let output = pair.item.work(&guarded(&command, &state))?;
+        assert!(output.status.success(), "{output:?}");
+        state = String::from_utf8(output.stdout)?.trim_end().to_owned();
+    }
+
+    assert_eq!(state, pair.item.state()?);
+    pair.assert_hold(
+        &without_the_second().replace("[ ] Searches by t", "[x] Searches by t"),
+        &edited.replace(
+            "the items\n",
+            "the items\n- [ ] Lists the\n  matching items\n",
+        ),
+    )
+}
+
+#[test]
+fn checklists_that_have_changed_are_refused_before_any_item_is_looked_up(
+) -> Result<(), TestError> {
+    let listed = Item::holding(ITEM)?.state()?;
+    let source = ITEM.replace("- [ ] Agreed with the team\n", "- [x] Agreed\n");
+    let pair = Pair::holding(&source, SIBLING, LATER)?;
+    let move_first = move_of(PATH, SIBLING, &["searching:1"]);
+
+    for command in [
+        ["checklists", "tick", PATH, "searching:1"].as_slice(),
+        &["checklists", "tick", PATH, "searching:2"],
+        &["checklists", "untick", PATH, "gone:1"],
+        &move_first,
+    ] {
+        let output = pair.item.work(&guarded(command, &listed))?;
+
+        assert_reported(
+            &output,
+            4,
+            &[
+                "E_CHECKLISTS_CHANGED: the checklists of \
+                 work/0001-search.md have changed",
+                &format!("listed with the state '{listed}'"),
+                "`accelerator work checklists list work/0001-search.md`",
+            ],
+        )?;
+        pair.assert_hold(&source, LATER)?;
+    }
+
+    let unguarded = pair.item.tick(&["searching:1"])?;
+    pair.assert_moved(
+        &unguarded,
+        &source.replace("[ ] Searches by title", "[x] Searches by title"),
+        LATER,
+    )
+}
+
+#[test]
+fn a_change_outside_the_checklists_keeps_their_state() -> Result<(), TestError>
+{
+    let item = Item::holding(ITEM)?;
+    let state = item.state()?;
+    let edited = ITEM.replace("status: ready", "status: done");
+    fs::write(item.path(), &edited)?;
+
+    let output = item.tick(&["searching:1", "--if-unchanged", &state])?;
+
+    item.assert_applied(
+        &output,
+        &edited.replace("[ ] Searches by title", "[x] Searches by title"),
+    )
 }
 
 #[test]
@@ -455,7 +555,8 @@ impl Pair {
     ) -> Result<(), TestError> {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty(), "{output:?}");
-        self.assert_hold(source, follow_up)
+        self.assert_hold(source, follow_up)?;
+        self.item.assert_state_printed(output)
     }
 }
 
@@ -901,19 +1002,18 @@ fn start(dir: &Path, command: &[&str]) -> Result<Child, TestError> {
         .spawn()?)
 }
 
-/// Reading a pipe waits for its writer, which stops the tick between its
-/// reading and its writing.
-#[test]
-fn a_tick_holds_the_lock_of_its_work_item_while_it_reads(
-) -> Result<(), TestError> {
-    let item = Item::holding(ITEM)?;
+/// The output of a command that reads `content` from a pipe in place of the
+/// work item, and whether the item was locked when it was read. Reading a pipe
+/// waits for its writer, which stops the command there.
+fn run_on_a_pipe(
+    item: &Item,
+    command: &[&str],
+    content: &str,
+) -> Result<(Output, bool), TestError> {
     let path = item.path();
     fs::remove_file(&path)?;
     assert!(Command::new("mkfifo").arg(&path).status()?.success());
-    let mut child = start(
-        item.dir.path(),
-        &["checklists", "tick", PATH, "searching:1"],
-    )?;
+    let mut child = start(item.dir.path(), command)?;
 
     let pipe = path.clone();
     let writer = std::thread::spawn(move || {
@@ -922,12 +1022,30 @@ fn a_tick_holds_the_lock_of_its_work_item_while_it_reads(
     wait_for(&mut child, || writer.is_finished())?;
     let is_locked = path.with_extension("md.lockdir").exists();
     let mut pipe = writer.join().map_err(|_| "the writer panicked")??;
-    pipe.write_all(ITEM.as_bytes())?;
+    pipe.write_all(content.as_bytes())?;
     drop(pipe);
-    let output = child.wait_with_output()?;
+    Ok((child.wait_with_output()?, is_locked))
+}
 
+#[test]
+fn a_work_item_is_locked_before_it_is_read_or_its_state_compared(
+) -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+    let state = pair.item.state()?;
+    let tick = ["checklists", "tick", PATH, "searching:1"];
+
+    let (moved, is_locked) = run_on_a_pipe(
+        &pair.item,
+        &guarded(&move_of(PATH, SIBLING, &["searching:1"]), "another"),
+        ITEM,
+    )?;
+    assert!(is_locked, "the source of a move was read without its lock");
+    assert_reported(&moved, 4, &["E_CHECKLISTS_CHANGED"])?;
+
+    let (ticked, is_locked) =
+        run_on_a_pipe(&pair.item, &guarded(&tick, &state), ITEM)?;
     assert!(is_locked, "the work item was read without its lock");
-    item.assert_applied(&output, &first_ticked())
+    pair.item.assert_applied(&ticked, &first_ticked())
 }
 
 /// Waits until `started` holds of the command that `child` runs.

@@ -50,7 +50,12 @@ pub fn list(
     ))
 }
 
-/// A code that is the same as long as every reference and every item is.
+/// The code of the state that the checklists in `document` have.
+pub fn state_code(document: &str, path: &Path) -> Result<String, Refusal> {
+    Ok(state_of(&sections_of(document, path)?))
+}
+
+/// The same as long as every reference and every item is.
 fn state_of(sections: &Sections) -> String {
     let entries: String = (0..sections.all().len())
         .map(|index| entry(sections, index))

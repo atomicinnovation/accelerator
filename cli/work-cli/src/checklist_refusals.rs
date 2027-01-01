@@ -165,6 +165,16 @@ fn described(item: &NamedItem) -> String {
     format!("{} {tick_box}{}", item.reference, item.text)
 }
 
+pub fn checklists_changed(item: &Path, listed: &str) -> Refusal {
+    let item = item.display();
+    for_a_person(&format!(
+        "E_CHECKLISTS_CHANGED: the checklists of {item} have changed since \
+         they were listed with the state '{listed}'. Nothing was changed. List \
+         them again with `accelerator work checklists list {item}`, and check \
+         what each reference names before you run this again."
+    ))
+}
+
 pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
     Refusal::from(format!(
         "E_ITEM_IS_LINK: {} is a symbolic link, so a change of its \

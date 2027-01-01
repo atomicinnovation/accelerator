@@ -289,6 +289,11 @@ pub struct NamedItems {
     /// The items, each as `<section>:<index>`.
     #[arg(required = true, value_name = "ITEM")]
     pub items: Vec<ItemReference>,
+    /// Refuse, exit 4, when the checklists of the work item have another
+    /// `state` by now than the one that `list` gave. Each change prints the
+    /// state that it leaves, for the next one.
+    #[arg(long, value_name = "STATE")]
+    pub if_unchanged: Option<String>,
 }
 
 #[derive(Subcommand)]

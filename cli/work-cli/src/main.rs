@@ -54,6 +54,7 @@ use linear_client::healing::FetchUnavailable;
 use crate::cli::ChecklistsAction;
 use crate::cli::Cli;
 use crate::cli::Command;
+use crate::item_file::BesideEachFile;
 use crate::resolve::RunOutcome;
 
 fn current_dir() -> Result<std::path::PathBuf, kernel::Error> {
@@ -213,23 +214,30 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
 }
 
 fn run_checklists(action: &ChecklistsAction) -> ExitCode {
-    let outcome = match action {
+    let printed = match action {
         ChecklistsAction::List { path, section } => {
             checklists::list(path, section.as_ref())
-                .map(|listing| println!("{listing}"))
         }
         ChecklistsAction::Tick(named) => {
-            checklist_changes::mark(named, BoxState::Ticked)
+            checklist_changes::mark(named, BoxState::Ticked, &BesideEachFile)
         }
         ChecklistsAction::Untick(named) => {
-            checklist_changes::mark(named, BoxState::Unticked)
+            checklist_changes::mark(named, BoxState::Unticked, &BesideEachFile)
         }
         ChecklistsAction::Move { named, to, section } => {
-            checklist_changes::move_to_follow_up(named, to, section)
+            checklist_changes::move_to_follow_up(
+                named,
+                to,
+                section,
+                &BesideEachFile,
+            )
         }
     };
-    match outcome {
-        Ok(()) => ExitCode::SUCCESS,
+    match printed {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
         Err(refusal) => refusal.report(),
     }
 }

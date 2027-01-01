@@ -185,6 +185,8 @@
 //!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has nothing at that
 //!   index), `E_CHECKLIST_ITEM_NO_BOX` and `E_CHECKLIST_ITEM_NESTED` (an item
 //!   to move stands in another, and moves only with that).
+//! - `4` — `E_CHECKLISTS_CHANGED`: the checklists have another state than the
+//!   one given with `--if-unchanged`, looked at before any reference.
 //! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
 //!   text of an item to move, as an interrupted move leaves it.
 //! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back

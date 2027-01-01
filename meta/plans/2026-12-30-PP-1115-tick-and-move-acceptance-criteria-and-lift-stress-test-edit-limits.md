@@ -1971,6 +1971,9 @@ option. Each prints the code that the next `list` gives. For a move, a change of
 the follow-up since does not count. A unit test gives the function that makes
 the change a file that is saved over after the write, and finds the code of the
 written text.
+`a_tick_holds_the_lock_of_its_work_item_while_it_reads` also looks
+at a move and at the comparison, as
+`a_work_item_is_locked_before_it_is_read_or_its_state_compared`.
 
 #### 8. Changelog, documentation and description
 
@@ -3244,7 +3247,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a save within that time is lost, a read-only file is changed, and a
   hard link is split from its file. The pull request names them as limits.
 - **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
-  `write(path, &after)?;`
+  `.write(path, after.as_bytes())`
 - **Pinned by**: nothing
 
 ### D61: End an item's text at a nested list or code block, not at a quotation
@@ -3394,11 +3397,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a tick elsewhere in the work item since the preview stops the
   change, where D1 let it through. The skill lists again, which costs a second
   question.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `fn state_of(sections: &Sections) -> String {`
+- **Enforced at**:
+  - `cli/work-cli/src/checklists.rs` —
+    `fn state_of(sections: &Sections) -> String {`
+  - `cli/work-cli/src/checklist_changes.rs` —
+    `fn refuse_another_state(`
 - **Pinned by**:
   - `cli/work-cli/tests/cli_checklists.rs::the_state_is_another_after_any_change_that_a_reference_or_an_item_shows`
   - `cli/work-cli/tests/cli_checklists.rs::the_state_is_the_same_after_any_other_change`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::checklists_that_have_changed_are_refused_before_any_item_is_looked_up`
 
 ### D69: Answer a malformed reference as a usage error everywhere
 
@@ -3441,8 +3448,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   matter.
 - **Cost**: a target with a heading index, such as `checks/2`, can have become
   another section of that name. The item is then in the wrong one, and not lost.
-- **Enforced at**: not built yet; phase 2c, part 7
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work-cli/src/checklist_changes.rs` —
+  `refuse_another_state(named, &source_before, source)?;`
+- **Pinned by**: `cli/work-cli/tests/cli_checklist_changes.rs::three_changes_in_turn_are_each_guarded_by_the_code_before`
 
 ### D72: Read a number behind names in both ways, and refuse a clash
 
