@@ -1640,24 +1640,45 @@ fn build_entry(
 }
 
 fn publish_document_ids(entries: &mut HashMap<PathBuf, IndexEntry>) {
-    let mut holders: HashMap<(DocTypeKey, &str), usize> = HashMap::new();
-    for entry in entries.values() {
-        if let Some(id) = entry.frontmatter_id.as_deref() {
-            *holders.entry((entry.r#type, id)).or_insert(0) += 1;
-        }
-    }
-    let shared: HashSet<(DocTypeKey, String)> = holders
-        .into_iter()
-        .filter(|(_, count)| *count > 1)
-        .map(|((kind, id), _)| (kind, id.to_owned()))
-        .collect();
+    let claims = DocumentIdClaims::of(entries.values());
     for entry in entries.values_mut() {
-        let unique_frontmatter_id = entry
-            .frontmatter_id
-            .clone()
-            .filter(|id| !shared.contains(&(entry.r#type, id.clone())));
-        entry.document_id =
-            unique_frontmatter_id.or_else(|| manifest_directory_of(entry));
+        entry.document_id = claims
+            .uncontested_id_of(entry)
+            .or_else(|| manifest_directory_of(entry));
+    }
+}
+
+/// Who lays claim to each id within a doc type: the documents whose
+/// frontmatter gives it, and the one it would fall back to naming.
+struct DocumentIdClaims {
+    claimants: HashMap<(DocTypeKey, String), HashSet<PathBuf>>,
+}
+
+impl DocumentIdClaims {
+    fn of<'entries>(
+        entries: impl Iterator<Item = &'entries IndexEntry>,
+    ) -> Self {
+        let mut claimants: HashMap<_, HashSet<PathBuf>> = HashMap::new();
+        for entry in entries {
+            let claimed = entry
+                .frontmatter_id
+                .clone()
+                .into_iter()
+                .chain(manifest_directory_of(entry));
+            for id in claimed {
+                claimants
+                    .entry((entry.r#type, id))
+                    .or_default()
+                    .insert(entry.path.clone());
+            }
+        }
+        Self { claimants }
+    }
+
+    fn uncontested_id_of(&self, entry: &IndexEntry) -> Option<String> {
+        let id = entry.frontmatter_id.clone()?;
+        let claimants = self.claimants.get(&(entry.r#type, id.clone()))?;
+        (claimants.len() == 1).then_some(id)
     }
 }
 
@@ -2037,6 +2058,36 @@ mod document_id_tests {
                 .await
                 .as_deref(),
             Some("prompt-caching"),
+        );
+    }
+
+    #[tokio::test]
+    async fn an_id_that_is_another_sets_directory_name_is_withheld() {
+        let corpus = Corpus::of(&[
+            (
+                "meta/research/topics/2025-agents/manifest.md",
+                "---\nid: \"agents\"\n---\n",
+            ),
+            (
+                "meta/research/topics/agents/manifest.md",
+                "---\ntitle: \"Agents\"\n---\n",
+            ),
+        ])
+        .await;
+
+        assert_eq!(
+            corpus
+                .id_at("meta/research/topics/2025-agents/manifest.md")
+                .await
+                .as_deref(),
+            Some("2025-agents"),
+        );
+        assert_eq!(
+            corpus
+                .id_at("meta/research/topics/agents/manifest.md")
+                .await
+                .as_deref(),
+            Some("agents"),
         );
     }
 
