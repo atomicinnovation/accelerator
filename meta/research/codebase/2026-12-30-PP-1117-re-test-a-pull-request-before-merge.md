@@ -13,7 +13,7 @@ topic: "Re-testing a pull request before its merge when another item of the run 
 tags: ["research", "codebase", "skills", "orchestration", "land-pr", "ci", "github"]
 revision: "51a301ba21ea71e911c7c4b5f09e3559b9ef3f31"
 repository: "accelerator"
-last_updated: "2026-12-30T14:45:02+00:00"
+last_updated: "2027-01-01T16:50:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,6 +30,28 @@ item's own commits sit
 Paths under `orchestrate-work/`, `land-pr/`, `advance-work-item/` and
 `report-progress/` are in `.claude/skills/`. A permalink is
 `https://github.com/atomicinnovation/accelerator/blob/51a301ba21ea71e911c7c4b5f09e3559b9ef3f31/<path>#L<line>`.
+
+## Update of 2027-01-01, after PP-1125 merged
+
+The findings below describe `main` at `51a301ba`. Checked again at `002ccfc3`:
+
+- **Room.** `orchestrate-work/SKILL.md` has 18,900 bytes, so 1,099 are free, not
+  32. The exit-status table and the approval rules are in
+  `orchestrate-work/reference/landing.md`. Open question 7 is settled.
+- **Exit statuses.** 9 is taken, and the document tests now read two digits. The
+  trap described below is gone.
+- **The watch** judges a pull request in `judge` and merges in
+  `merge_when_allowed`. It holds a lock on the run directory from its last
+  reading of the record until GitHub has answered the merge. The run's lock is
+  no directory any more: it is an `flock` that the system releases. So the turn
+  needs a lock file of its own beside it.
+- **The approval** is a commit. `update` moves it with `approval.py carry-over`
+  when the diff is unchanged.
+- **The evidence.** #371 at `a9d6826d9e` and #374 share two files, not one:
+  `task_source_scan.py` and its test, `test_task_source_scan.py`.
+- **The coordinator accepted** the recommendations of open questions 1 to 6.
+
+The line numbers below are those of the older commit.
 
 ## Research question
 
