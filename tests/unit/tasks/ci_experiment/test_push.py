@@ -1088,10 +1088,10 @@ def test_an_aa_experiments_landed_repetitions_follow_each_attempts_run(
 
 
 def test_a_top_up_also_named_on_git_is_counted_once_in_planning(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, experiment_templates
 ):
     isolate(monkeypatch, tmp_path)
-    topped_up = a_top_up_also_named_on_git(tmp_path)
+    topped_up = a_top_up_also_named_on_git(tmp_path, experiment_templates)
 
     outcome = push_experiment(
         ExperimentRequest(

@@ -4,7 +4,7 @@ from typing import Any, Self, override
 
 import yaml
 
-from .yaml_documents import load_yaml
+from .yaml_documents import SafeDumper, load_yaml
 
 RUST_CACHE_ACTION = "Swatinem/rust-cache"
 MISE_ACTION = "jdx/mise-action"
@@ -200,19 +200,19 @@ class _TriggersKey(str):
         return super().__new__(cls, TRIGGERS_KEY)
 
 
-class _WorkflowDumper(yaml.SafeDumper):
+class _WorkflowDumper(SafeDumper):
     @override
     def ignore_aliases(self, data: object) -> bool:
         return True
 
 
 def _represent_triggers_key(
-    dumper: yaml.SafeDumper, _: _TriggersKey
+    dumper: SafeDumper, _: _TriggersKey
 ) -> yaml.ScalarNode:
     return dumper.represent_scalar("tag:yaml.org,2002:bool", TRIGGERS_KEY)
 
 
-def _represent_text(dumper: yaml.SafeDumper, text: str) -> yaml.ScalarNode:
+def _represent_text(dumper: SafeDumper, text: str) -> yaml.ScalarNode:
     style = "|" if "\n" in text else None
     return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
 

@@ -1,10 +1,13 @@
 """Real jj and git repositories in a test's tmp_path, isolated from the
 contributor's own configuration."""
 
+import copy
 import os
+import shutil
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -52,7 +55,17 @@ def _move(root: Path, source: str, target: str) -> None:
     (root / source).rename(destination)
 
 
-class JjRepository:
+class _CopyableRepository:
+    root: Path
+
+    def copied_to(self, root: Path) -> Self:
+        shutil.copytree(self.root, root, symlinks=True)
+        copied = copy.copy(self)
+        copied.root = root
+        return copied
+
+
+class JjRepository(_CopyableRepository):
     def __init__(self, root: Path) -> None:
         require("jj")
         self.root = root
@@ -84,7 +97,7 @@ class JjRepository:
         )
 
 
-class GitRepository:
+class GitRepository(_CopyableRepository):
     def __init__(self, root: Path) -> None:
         require("git")
         self.root = root

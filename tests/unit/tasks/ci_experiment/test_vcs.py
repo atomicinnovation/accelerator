@@ -1,4 +1,5 @@
 import dataclasses
+import shutil
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -39,9 +40,62 @@ from tests.unit.tasks.shared.build_measurement.repositories import isolate
 
 
 @pytest.fixture
-def experiment(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch):
     isolate(monkeypatch, tmp_path)
-    return Experiment(tmp_path)
+
+
+@pytest.fixture
+def experiment(tmp_path, isolated, experiment_templates):
+    return experiment_templates.plain.copied_to(tmp_path)
+
+
+@pytest.fixture
+def topped_up(tmp_path, isolated, experiment_templates):
+    return experiment_templates.topped_up.copied_to(tmp_path)
+
+
+def _new_folder(parent: Path, name: str) -> Path:
+    folder = parent / name
+    folder.mkdir()
+    return folder
+
+
+def _contents(folder: Path) -> dict[Path, bytes]:
+    return {
+        path.relative_to(folder): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_a_copied_experiment_works_alone_once_its_template_is_gone(
+    tmp_path, isolated
+):
+    template = Experiment(_new_folder(tmp_path, "template"))
+    copied = template.copied_to(_new_folder(tmp_path, "copy"))
+    shutil.rmtree(template.tmp_path)
+
+    copied.repository.push_attempts([copied.attempt(Arm.CANDIDATE)])
+
+    (attempt,) = copied.repository.history(SLUG, Arm.CANDIDATE).attempts
+    assert attempt.commit == copied.remote_commit(attempt.branch)
+    assert copied.jj("workspace", "root") == str(copied.root.resolve())
+
+
+def test_work_in_a_copied_experiment_does_not_reach_its_template(
+    experiment, experiment_templates
+):
+    built = experiment_templates.plain
+    before = _contents(built.tmp_path)
+    experiment.jj("describe", "-r", experiment.candidate, "-m", "amended")
+
+    experiment.repository.push_attempts([experiment.attempt(Arm.BASELINE)])
+
+    assert experiment.remote_branches() == [
+        "ci-experiment/aa-check/baseline/1",
+        "main",
+    ]
+    assert _contents(built.tmp_path) == before
 
 
 def test_each_attempt_sits_on_the_base_with_its_arms_tree_and_workflow(
@@ -330,8 +384,8 @@ def _attempts_read_keeping(
     return attempts
 
 
-def test_an_attempt_also_named_on_git_is_read_once(experiment):
-    _, top_up = experiment.push_top_up(reps=(6, 7))
+def test_an_attempt_also_named_on_git_is_read_once(topped_up):
+    experiment, top_up = topped_up.experiment, topped_up.top_up
     attempt_two = experiment.branch(Arm.CANDIDATE, 2)
     experiment.leave_on_git(top_up, attempt_two)
 
@@ -343,8 +397,8 @@ def test_an_attempt_also_named_on_git_is_read_once(experiment):
     assert attempts == [1, 2]
 
 
-def test_an_attempt_named_on_every_remote_is_read_once(experiment):
-    _, top_up = experiment.push_top_up(reps=(6, 7))
+def test_an_attempt_named_on_every_remote_is_read_once(topped_up):
+    experiment, top_up = topped_up.experiment, topped_up.top_up
     attempt_two = experiment.branch(Arm.CANDIDATE, 2)
     experiment.add_remote("third")
     experiment.push_to(top_up, attempt_two, remote="third")
@@ -362,8 +416,8 @@ def test_an_attempt_named_on_every_remote_is_read_once(experiment):
     assert attempts == [1, 2]
 
 
-def test_another_attempts_name_on_git_adds_no_attempt(experiment):
-    _, top_up = experiment.push_top_up(reps=(6, 7))
+def test_another_attempts_name_on_git_adds_no_attempt(topped_up):
+    experiment, top_up = topped_up.experiment, topped_up.top_up
     attempt_two = experiment.branch(Arm.CANDIDATE, 2)
     attempt_three = experiment.branch(Arm.CANDIDATE, 3)
     experiment.leave_on_git(top_up, attempt_three)
@@ -379,8 +433,8 @@ def test_another_attempts_name_on_git_adds_no_attempt(experiment):
     assert attempts == [1, 2]
 
 
-def test_attempts_off_origin_are_not_in_the_history(experiment):
-    experiment.push_top_up(reps=(6, 7))
+def test_attempts_off_origin_are_not_in_the_history(topped_up):
+    experiment = topped_up.experiment
     attempt_three = experiment.branch(Arm.CANDIDATE, 3)
     attempt_four = experiment.branch(Arm.CANDIDATE, 4)
     on_git_only = experiment.local.commit({"three.txt": "3\n"}, "three")
