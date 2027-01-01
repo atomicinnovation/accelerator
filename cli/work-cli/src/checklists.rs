@@ -35,7 +35,7 @@ pub fn list(
     let listed: Vec<usize> = match reference {
         Some(reference) => {
             let index = sections.find(reference).map_err(|problem| {
-                section_refusal(&problem, reference, path)
+                section_refusal(reference, &problem, path)
             })?;
             vec![index]
         }
@@ -66,9 +66,9 @@ pub fn unreadable_document(
     })
 }
 
-fn section_refusal(
-    problem: &SectionProblem,
+pub fn section_refusal(
     reference: &SectionReference,
+    problem: &SectionProblem,
     item: &Path,
 ) -> Refusal {
     match problem {
@@ -81,7 +81,7 @@ fn section_refusal(
     }
 }
 
-pub fn section_not_found(
+fn section_not_found(
     reference: &SectionReference,
     item: &Path,
     known: &[SectionReference],
@@ -106,7 +106,7 @@ pub fn section_not_found(
     ))
 }
 
-pub fn section_ambiguous(
+fn section_ambiguous(
     reference: &SectionReference,
     item: &Path,
     candidates: &[SectionCandidate],

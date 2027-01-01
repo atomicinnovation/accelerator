@@ -1764,14 +1764,29 @@ pub fn move_items(
 | `an_item_of_an_unnamed_section_is_named_by_its_heading_and_line`, `a_misplaced_heading_is_named_with_its_likely_cause`, `a_change_that_moves_no_item_and_no_heading_is_misplaced_as_a_whole` | `a_misplaced_section_is_named_with_the_likely_causes`, which takes the place of `a_misplaced_item_is_named_with_its_likely_cause` too |
 | `several_identical_copies_are_deleted_from_the_highest_number_down` | `only_an_identical_copy_in_the_follow_up_may_be_deleted`, with two of them, and the section in the message |
 
+Further tests went while this was built, as another has their case:
+`items_are_numbered_from_one_with_their_white_space_folded` and
+`a_non_breaking_space_is_not_folded`, since `work` no longer numbers or folds;
+`references_are_read_against_the_document_before_any_edit`, since a tick moves
+nothing; `naming_an_item_twice_is_naming_it_once`,
+`a_number_outside_the_items_is_not_found`,
+`an_item_of_another_section_is_not_found`,
+`an_item_lost_from_the_read_back_is_misplaced` and
+`a_heading_that_does_not_read_back_as_expected_is_misplaced`, which are cases of
+the tests beside them; and in `work-adapters`
+`an_item_that_stays_is_not_nested_by_the_removal_of_another` and
+`a_move_that_would_make_or_swallow_a_heading_names_it`, which are rows of
+`a_move_that_would_not_read_back_names_the_section`.
+
 These get a new case. In `work`, `one_request_changes_items_of_several_sections`
-and `references_are_read_against_the_document_before_any_edit` tick only, and
+becomes `items_of_several_sections_are_ticked_in_one_change`, and in part 3
 `a_nested_box_may_come_or_go_with_the_item_around_it` becomes its opposite,
 `a_nested_item_that_is_lost_or_changed_is_misplaced`, as items are compared with
 `==`. In `work-cli`,
 `an_item_without_a_box_of_its_own_says_whether_it_holds_nested_ones` becomes
 `an_item_without_a_box_is_named_with_what_to_do`, and
-`an_item_that_is_not_there_says_where_else_to_look` has one message for every
+`an_item_that_is_not_there_says_where_else_to_look` becomes
+`an_item_that_is_not_there_says_where_to_look`, with one message for every
 index.
 
 The tests of the read-back keep each of their faults, and expect the section. So
@@ -2543,10 +2558,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   meant.
 - **Cost**: a criterion moved within the section since the preview is changed
   without a word about the move.
-- **Enforced at**: `cli/work/src/checklists.rs` — `fn index_of_previewed(`
-- **Pinned by**:
-  - `cli/work/src/checklists.rs::a_previewed_item_is_followed_to_its_new_number`
-  - `cli/work/src/checklists.rs::of_two_equal_texts_the_one_at_the_previewed_number_is_meant`
+- **Enforced at**: nowhere since D68
+- **Pinned by**: nothing since D68
 
 ### D2: Look at the whole request before choosing the refusal to report
 
@@ -2569,8 +2582,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: when the criterion has moved as well, its old number holds another
   one, which would tell the user nothing about the change of box.
 - **Cost**: the message can show another number than the one previewed.
-- **Enforced at**: `cli/work/src/checklists.rs` — `.or(at_number)`
-- **Pinned by**: `cli/work/src/checklists.rs::a_box_that_differs_from_the_preview_shows_that_item_now`
+- **Enforced at**: nowhere since D68
+- **Pinned by**: nothing since D68
 
 ### D4: Read criteria with the Markdown parser, not line by line
 
@@ -2666,11 +2679,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   person can say which, and a guess could lose lines that exist nowhere else.
 - **Cost**: after an interrupted move, the user deletes the copy by hand before
   running the move again.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `fn refuse_held(`
-- **Pinned by**:
-  - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
-  - `cli/work-adapters/tests/checklists.rs::an_item_the_follow_up_holds_is_compared_line_by_line`
+- **Enforced at**: nowhere since D48
+- **Pinned by**: nothing since D48
 
 ### D12: Work out where each criterion must lie after an edit, and check that
 
@@ -2683,10 +2693,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   source text, and one check serves ticks and moves.
 - **Cost**: every edit has to keep the expected places in step with the text.
 - **Enforced at**: `cli/work/src/checklists.rs` —
-  `*now = starting_at(now, moved(now.span.start));`
+  `*item = starting_at(item, moved(item.span.start));`
 - **Pinned by**:
   - `cli/work/src/checklists.rs::an_item_that_does_not_read_back_as_expected_is_misplaced`
-  - `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_item_out_of_place`
+  - `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_section`
 
 ### D13: Name the criterion that was absorbed, not the one that absorbed it
 
@@ -2696,9 +2706,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: an indented criterion changes how the one above it reads. The one
   above is in order, and its indentation is not what the user has to correct.
 - **Cost**: none known.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `let is_absorbed = |place: &ItemPlace| {`
-- **Pinned by**: `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_item_out_of_place`
+- **Enforced at**: nowhere since D74
+- **Pinned by**: nothing since D74
 
 ### D14: Write the follow-up before the source
 
@@ -2821,9 +2830,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   another criterion, or to none. A moved criterion's lines are in the source,
   where its indentation has to be corrected. D13 still decides which one it is.
 - **Cost**: the message names two files when a moved criterion is misplaced.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `let item = self.edited_at(place).before.clone();`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::an_item_out_of_place_is_named_as_the_unchanged_files_hold_it`
+- **Enforced at**: nowhere since D74
+- **Pinned by**: nothing since D74
 
 ### D23: Give the order of the steps wherever a remedy uses numbers
 
@@ -2834,11 +2842,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   move, or a second deletion by its old number, would hit another criterion. So
   the tick goes first, and copies are deleted from the highest number down.
 - **Cost**: longer messages.
-- **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
-  `identical.sort_unstable_by_key(|held| Reverse(held.number));`
-- **Pinned by**:
-  - `cli/work-cli/src/checklist_refusals.rs::several_identical_copies_are_deleted_from_the_highest_number_down`
-  - `cli/work-cli/tests/cli_update_checklists.rs::a_refused_move_changes_neither_item`
+- **Enforced at**: nowhere since D75
+- **Pinned by**: nothing since D75
 
 ### D24: List the criteria that share a previewed text, and guess none
 
@@ -2849,9 +2854,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   edit that nobody had made. The code stays `E_CRITERION_CHANGED`, as the
   remedy is the same: list and preview again.
 - **Cost**: one code with two messages.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `return Err(ChecklistRefusal::NotAtItsNumber {`
-- **Pinned by**: `cli/work-cli/tests/cli_update_checklists.rs::a_listed_text_now_at_several_other_numbers_is_not_guessed`
+- **Enforced at**: nowhere since D68
+- **Pinned by**: nothing since D68
 
 ### D25: End an added line as the section's heading ends
 
@@ -2889,8 +2893,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   allowed, so it is `MovedWithSameText`. `Conflict` is two refusals,
   `TickedAndUnticked` and `MovedAndMarked`, as their remedies differ.
 - **Cost**: the code blocks above show the first names.
-- **Enforced at**: `cli/work/src/checklists.rs` — `pub struct BoxChanges {`
-- **Pinned by**: `cli/work/tests/fixtures/public-api.txt`
+- **Enforced at**: nowhere since D64
+- **Pinned by**: nothing since D64
 
 ### D34: Speak of sections, checklists and checklist items
 
@@ -3039,10 +3043,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a parser that read an untouched section in two ways would stop an
   edit elsewhere.
 - **Enforced at**: `cli/work/src/checklists.rs` —
-  `let is_changed = |index: &usize| expected.get(*index) != found.get(*index);`
-- **Pinned by**:
-  - `cli/work/src/checklists.rs::a_heading_that_does_not_read_back_as_expected_is_misplaced`
-  - `cli/work/src/checklists.rs::a_section_that_does_not_read_back_as_expected_is_misplaced`
+  `let is_misplaced = |index: &usize| {`
+- **Pinned by**: `cli/work/src/checklists.rs::a_section_that_does_not_read_back_as_expected_is_misplaced`
 
 ### D46: Name a changed heading before a misplaced item
 
@@ -3052,9 +3054,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a heading that comes or goes also moves the items below it. The
   heading is the cause, and its remedy, a blank line, is another one.
 - **Cost**: an item that is misplaced as well is not named.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `if let Some(heading) = changed_heading(&self.sections, found) {`
-- **Pinned by**: `cli/work/src/checklists.rs::a_heading_that_does_not_read_back_as_expected_is_misplaced`
+- **Enforced at**: nowhere since D74
+- **Pinned by**: nothing since D74
 
 ### D47: Name an item of an unnamed section by its heading and line
 
@@ -3064,9 +3065,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a request cannot name such an item, but a read-back can. A number
   would look like a reference that a request accepts.
 - **Cost**: messages name a section in two forms.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `|| SectionName::Unreferenced {`
-- **Pinned by**: `cli/work/src/checklists.rs::an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line`
+- **Enforced at**: nowhere since D74
+- **Pinned by**: nothing since D74
 
 ### D48: Look for a copy of a moved item in the target section only
 
@@ -3082,7 +3082,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: when an interrupted move is repeated into another section, the first
   copy goes unnoticed. Nothing is lost.
 - **Enforced at**: `cli/work/src/checklists.rs` —
-  `for held_place in follow_up.places_in(target) {`
+  `let copies = follow_up.sections[target_index].items.iter();`
 - **Pinned by**:
   - `cli/work-adapters/tests/checklists.rs::a_text_in_another_section_of_the_follow_up_is_no_copy`
   - `cli/work/src/checklists.rs::a_text_the_follow_up_holds_is_refused_and_compared`
@@ -3095,7 +3095,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   left out
 - **Why**: a default hides a guess. The skill proposes a section and shows it.
 - **Cost**: a request by hand is one key longer.
-- **Enforced at**: `cli/work/src/checklists.rs` — `pub target: SectionReference,`
+- **Enforced at**: `cli/work-cli/src/cli.rs` —
+  `/// The section of the follow-up to move the items to.`
 - **Pinned by**:
   - `cli/work-adapters/tests/checklists.rs::items_of_two_sections_move_into_one_of_another_name`
   - `cli/work-adapters/tests/checklists.rs::a_target_that_no_reference_names_alone_is_refused`
@@ -3165,8 +3166,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: each message is right by itself, and only one was ever shown. The
   order of the request is easier to follow, and the rule takes no code.
 - **Cost**: a request with two faults can name the less basic one first.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `let place = source.place_of(reference)?;`
+- **Enforced at**:
+  - `cli/work/src/checklists.rs` —
+    `source.mark(item, state)?;`
+  - `cli/work/src/checklists.rs` —
+    `moves.insert(source.place_of(item)?, item);`
 - **Pinned by**: `cli/work/src/checklists.rs::of_several_items_at_fault_the_first_named_is_refused`
 
 ### D55: Give one remedy for a reference that fits several sections
@@ -3231,8 +3235,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the text of the heading shows which it is, and all three have one
   remedy.
 - **Cost**: the reader compares the text with the file.
-- **Enforced at**: `cli/work/src/checklists.rs` — `Heading(String),`
-- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_misplaced_heading_is_named_with_its_likely_cause`
+- **Enforced at**: nowhere since D74
+- **Pinned by**: nothing since D74
 
 ### D60: Leave a tick's write, file modes and hard links as in a field change
 
@@ -3460,8 +3464,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   with their tests, for a refusal that leaves both files as they were.
 - **Cost**: with several items in one move, the user looks for the indented one,
   or moves them one at a time.
-- **Enforced at**: not built yet; phase 2c, part 2
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `heading: section`
+- **Pinned by**:
+  - `cli/work-cli/src/checklist_refusals.rs::a_misplaced_section_is_named_with_the_likely_causes`
+  - `cli/work-adapters/tests/checklists.rs::a_move_that_would_not_read_back_names_the_section`
 
 ### D75: Have copies deleted by their text, not by their number
 
@@ -3473,8 +3480,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   needed, and one sentence does for one copy or several. The sentence names the
   section, as another one may hold the same text.
 - **Cost**: a person who looks in the wrong section deletes the wrong item.
-- **Enforced at**: not built yet; phase 2c, part 2
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
+  `"If an interrupted move left the identical copies, delete each of \`
+- **Pinned by**:
+  - `cli/work-cli/src/checklist_refusals.rs::only_an_identical_copy_in_the_follow_up_may_be_deleted`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::an_interrupted_move_is_finished_by_following_its_message`
 
 ### D76: Make the call for ticks that change nothing when fields follow
 
@@ -3499,5 +3509,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   stand in the follow-up as they stood in the source.
 - **Cost**: an interrupted move of both is met with each copy listed for each
   of the two.
-- **Enforced at**: not built yet; phase 2c, part 2
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let mut moves = BTreeMap::new();`
+- **Pinned by**:
+  - `cli/work/src/checklists.rs::two_items_with_one_text_are_moved_together`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::two_items_with_one_text_are_moved_together`

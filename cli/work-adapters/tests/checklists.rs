@@ -1,18 +1,15 @@
 //! How a change of checklist items leaves the Markdown of the work items it
 //! is made to.
 
+use corpus::checklists::BoxState;
+use corpus::checklists::ItemReference;
+use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader as _;
 use corpus::checklists::SectionReference;
 use corpus_adapters::checklists::MarkdownSections;
-use work::checklists::change_checklists;
+use work::checklists::mark_items;
 use work::checklists::move_items;
-use work::checklists::BoxChanges;
 use work::checklists::ChecklistRefusal;
-use work::checklists::ItemNaming;
-use work::checklists::ItemReference;
-use work::checklists::MisplacedPart;
-use work::checklists::MoveRequest;
-use work::checklists::SectionName;
 use work::checklists::WorkItemDocuments;
 use work::checklists::WorkItemRole;
 
@@ -27,22 +24,14 @@ fn ticked(
     document: &str,
     item: ItemReference,
 ) -> Result<String, ChecklistRefusal> {
-    let changes = BoxChanges {
-        ticks: vec![item],
-        unticks: Vec::new(),
-    };
-    change_checklists(document, &changes, &MarkdownSections)
+    mark_items(document, &[item], BoxState::Ticked, &MarkdownSections)
 }
 
 fn unticked(
     document: &str,
     item: ItemReference,
 ) -> Result<String, ChecklistRefusal> {
-    let changes = BoxChanges {
-        ticks: Vec::new(),
-        unticks: vec![item],
-    };
-    change_checklists(document, &changes, &MarkdownSections)
+    mark_items(document, &[item], BoxState::Unticked, &MarkdownSections)
 }
 
 #[test]
@@ -75,39 +64,20 @@ fn reference(text: &str) -> SectionReference {
 fn numbered(section: &str, number: usize) -> ItemReference {
     ItemReference {
         section: reference(section),
-        item: ItemNaming::Number(number),
+        number,
     }
-}
-
-fn numbers(numbers: &[usize]) -> Vec<ItemReference> {
-    numbers
-        .iter()
-        .map(|number| numbered("acceptance-criteria", *number))
-        .collect()
 }
 
 fn moved(
     source: &str,
     follow_up: &str,
     moves: &[usize],
-    ticks: &[usize],
 ) -> Result<WorkItemDocuments, ChecklistRefusal> {
-    move_items(
-        &WorkItemDocuments {
-            source: source.to_owned(),
-            follow_up: follow_up.to_owned(),
-        },
-        &MoveRequest {
-            moves: numbers(moves),
-            target: reference("acceptance-criteria"),
-            changes: BoxChanges {
-                ticks: numbers(ticks),
-                unticks: Vec::new(),
-            },
-        },
-        &MarkdownSections,
-    )
-    .map(|moved| moved.after)
+    let moves: Vec<_> = moves
+        .iter()
+        .map(|number| ("acceptance-criteria", *number))
+        .collect();
+    moved_to(source, follow_up, &moves, "acceptance-criteria")
 }
 
 fn assert_moved(
@@ -118,7 +88,7 @@ fn assert_moved(
     expected_follow_up: &str,
 ) {
     assert_eq!(
-        moved(source, follow_up, moves, &[]),
+        moved(source, follow_up, moves),
         Ok(WorkItemDocuments {
             source: expected_source.to_owned(),
             follow_up: expected_follow_up.to_owned(),
@@ -177,7 +147,7 @@ fn taking_an_item_out_leaves_no_doubled_blank_line() {
         ("- a\n\n## Next\n", vec![1], "## Next\n"),
     ] {
         assert_eq!(
-            moved(&item(source), &item("- z\n"), &moves, &[])
+            moved(&item(source), &item("- z\n"), &moves)
                 .map(|after| after.source),
             Ok(item(left)),
             "moving {moves:?} of {source:?}"
@@ -231,22 +201,6 @@ fn moved_items_keep_their_order_whatever_the_request_order() {
         &[4, 2],
         &item("- [ ] a\n- [ ] c\n- [ ] e\n"),
         &item("- [ ] z\n- [ ] b\n- [x] d\n"),
-    );
-}
-
-#[test]
-fn numbers_of_a_move_and_a_tick_both_count_from_the_file_as_it_was() {
-    assert_eq!(
-        moved(
-            &item("- [ ] a\n- [ ] b\n- [ ] c\n"),
-            &item("- [ ] z\n"),
-            &[2],
-            &[3]
-        ),
-        Ok(WorkItemDocuments {
-            source: item("- [ ] a\n- [x] c\n"),
-            follow_up: item("- [ ] z\n- [ ] b\n"),
-        })
     );
 }
 
@@ -313,40 +267,40 @@ fn an_ordered_item_moves_after_a_bullet_list() {
 }
 
 #[test]
-fn a_move_that_would_not_read_back_names_the_item_out_of_place() {
-    for (source, follow_up, text) in [
-        ("  - [ ] indented\n", item("- a\n"), "indented"),
-        ("- first\n  - n\n", item("1. a\n\n  Prose.\n"), "first"),
-        ("- a\n", item("```\nnever closed\n"), "a"),
-        ("- a\n", item("<!--\nnever closed\n"), "a"),
+fn a_move_that_would_not_read_back_names_the_section() {
+    use WorkItemRole::{FollowUp, Source};
+
+    let source = |items: &str| format!("# Search\n\n{items}");
+    let follow_up = |rest: &str| format!("# Later\n{rest}");
+    for (items, rest, moved, work_item, heading) in [
+        ("  - [ ] indented\n", "\n- a\n", 1, FollowUp, "Later"),
+        (
+            "- first\n  - n\n",
+            "\n1. a\n\n  Prose.\n",
+            1,
+            FollowUp,
+            "Later",
+        ),
+        ("- a\n", "\n```\nnever closed\n", 1, FollowUp, "Later"),
+        ("- a\n", "\n<!--\nnever closed\n", 1, FollowUp, "Later"),
+        ("- a\n", "  ## Swallowed\n\n- b\n", 1, FollowUp, "Later"),
+        ("- a\n - b\n  - would nest\n", "", 2, Source, "Search"),
+        ("Would be a heading.\n- a\n---\n", "", 1, Source, "Search"),
     ] {
-        let refusal = moved(&item(source), &follow_up, &[1], &[]);
-
-        let Err(ChecklistRefusal::Misplaced {
-            work_item: WorkItemRole::FollowUp,
-            part: Some(MisplacedPart::Item(item)),
-        }) = &refusal
-        else {
-            unreachable!("{source:?} gave {refusal:?}");
-        };
-        assert_eq!(item.work_item, WorkItemRole::Source);
-        assert_eq!(item.item.text, text);
+        assert_eq!(
+            moved_to(
+                &source(items),
+                &follow_up(rest),
+                &[("search", moved)],
+                "later"
+            ),
+            Err(ChecklistRefusal::Misplaced {
+                work_item,
+                heading: Some(heading.to_owned()),
+            }),
+            "{items:?} to {rest:?}"
+        );
     }
-}
-
-#[test]
-fn an_item_that_stays_is_not_nested_by_the_removal_of_another() {
-    let refusal = moved(&item("- a\n - b\n  - c\n"), &item("- z\n"), &[2], &[]);
-
-    let Err(ChecklistRefusal::Misplaced {
-        work_item: WorkItemRole::Source,
-        part: Some(MisplacedPart::Item(item)),
-    }) = &refusal
-    else {
-        unreachable!("{refusal:?}");
-    };
-    assert_eq!(item.work_item, WorkItemRole::Source);
-    assert_eq!((item.item.number, &*item.item.text), (3, "c"));
 }
 
 #[test]
@@ -361,9 +315,9 @@ fn an_item_the_follow_up_holds_is_compared_line_by_line() {
         ("- [ ] a\n  - other\n", false),
         ("- [ ] a\n", false),
     ] {
-        let refusal = moved(&source, &item(held), &[1], &[]);
+        let refusal = moved(&source, &item(held), &[1]);
 
-        let Err(ChecklistRefusal::AlreadyHeld { items }) = &refusal else {
+        let Err(ChecklistRefusal::AlreadyHeld(items)) = &refusal else {
             unreachable!("{held:?} gave {refusal:?}");
         };
         let compared: Vec<_> = items.iter().map(|held| held.is_same).collect();
@@ -383,14 +337,11 @@ fn moved_to(
             source: source.to_owned(),
             follow_up: follow_up.to_owned(),
         },
-        &MoveRequest {
-            moves: moves
-                .iter()
-                .map(|(section, number)| numbered(section, *number))
-                .collect(),
-            target: reference(target),
-            changes: BoxChanges::default(),
-        },
+        &moves
+            .iter()
+            .map(|(section, number)| numbered(section, *number))
+            .collect::<Vec<_>>(),
+        &reference(target),
         &MarkdownSections,
     )
     .map(|moved| moved.after)
@@ -515,24 +466,6 @@ fn a_section_emptied_between_two_others_keeps_its_heading() {
 }
 
 #[test]
-fn one_text_moved_from_two_sections_is_refused_with_both() {
-    let refusal = moved_to(
-        "# One\n\n- [ ] Same\n\n# Two\n\n- [x] Same\n",
-        "# Later\n",
-        &[("two", 1), ("one", 1)],
-        "later",
-    );
-
-    let Err(ChecklistRefusal::MovedWithSameText { first, second }) = refusal
-    else {
-        unreachable!("{refusal:?}");
-    };
-    let named = |name: &str| SectionName::Reference(reference(name));
-    assert_eq!((first.section, first.number), (named("one"), 1));
-    assert_eq!((second.section, second.number), (named("two"), 1));
-}
-
-#[test]
 fn a_text_in_another_section_of_the_follow_up_is_no_copy() {
     let follow_up = "# Later\n\n- [ ] a\n\n# Release\n\n- [ ] Tests pass\n";
 
@@ -571,49 +504,25 @@ fn an_item_whose_only_box_is_nested_moves_between_sections_without_one() {
 }
 
 #[test]
-fn a_move_that_would_make_or_swallow_a_heading_names_it() {
-    for (source, follow_up, work_item, text) in [
-        (
-            "# Search\n\nProse.\n- [ ] m\n---\n",
-            "# Later\n",
-            WorkItemRole::Source,
-            "Prose.",
-        ),
-        (
-            "# Search\n\n- [ ] m\n",
-            "# Later\n  ## Sub\n\n- [ ] a\n",
-            WorkItemRole::FollowUp,
-            "Sub",
-        ),
-    ] {
-        assert_eq!(
-            moved_to(source, follow_up, &[("search", 1)], "later"),
-            Err(ChecklistRefusal::Misplaced {
-                work_item,
-                part: Some(MisplacedPart::Heading(text.to_owned())),
-            })
-        );
-    }
-}
-
-#[test]
 fn a_target_that_no_reference_names_alone_is_refused() {
     let source = "# Search\n\n- [ ] m\n";
     let follow_up = "# ???\n\n# Same\n\n# Same\n\n# Other\n";
 
     assert_eq!(
         moved_to(source, follow_up, &[("search", 1)], "later"),
-        Err(ChecklistRefusal::SectionNotFound {
+        Err(ChecklistRefusal::Section {
             work_item: WorkItemRole::FollowUp,
             reference: reference("later"),
-            known: vec![reference("other")],
+            problem: SectionProblem::NotFound {
+                known: vec![reference("other")],
+            },
         })
     );
     assert!(matches!(
         moved_to(source, follow_up, &[("search", 1)], "same"),
-        Err(ChecklistRefusal::SectionAmbiguous {
+        Err(ChecklistRefusal::Section {
             work_item: WorkItemRole::FollowUp,
-            candidates,
+            problem: SectionProblem::Ambiguous { candidates },
             ..
         }) if candidates.len() == 2
     ));

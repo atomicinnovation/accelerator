@@ -1,80 +1,20 @@
-//! The checklist items of a work item: how a request names one, the changes it
-//! makes to their boxes, and their move to a follow-up item.
+//! The changes to the checklist items of a work item: their boxes, and their
+//! move to a follow-up item.
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 use std::ops::Range;
 
 use corpus::checklists::length_without_blank_end;
-use corpus::checklists::plain_text;
 use corpus::checklists::BoxState;
 use corpus::checklists::ChecklistItem;
 use corpus::checklists::HeadedSection;
-use corpus::checklists::SectionCandidate;
+use corpus::checklists::ItemReference;
 use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader;
 use corpus::checklists::SectionReference;
 use corpus::checklists::Sections;
 use corpus::checklists::TickBox;
 use corpus::checklists::UnreadableDocument;
-
-const fn mark_of(state: BoxState) -> &'static str {
-    match state {
-        BoxState::Ticked => "x",
-        BoxState::Unticked => " ",
-    }
-}
-
-fn starting_at(item: &ChecklistItem, start: usize) -> ChecklistItem {
-    ChecklistItem {
-        tick_box: item.tick_box.map(|tick_box| TickBox {
-            state_offset: tick_box.state_offset - item.span.start + start,
-            ..tick_box
-        }),
-        span: start..start + item.span.len(),
-        ..item.clone()
-    }
-}
-
-fn is_read_as(found: &ChecklistItem, expected: &ChecklistItem) -> bool {
-    found.span == expected.span
-        && found.tick_box == expected.tick_box
-        && found.text == expected.text
-}
-
-/// An item, by the section that holds it and by what tells it from the others
-/// there.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ItemReference {
-    pub section: SectionReference,
-    pub item: ItemNaming,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ItemNaming {
-    Number(usize),
-    Matching(String),
-    Previewed {
-        number: usize,
-        text: String,
-        state: Option<BoxState>,
-    },
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BoxChanges {
-    pub ticks: Vec<ItemReference>,
-    pub unticks: Vec<ItemReference>,
-}
-
-/// The items to move to a section of a follow-up item, and the changes to make
-/// to those that stay.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MoveRequest {
-    pub moves: Vec<ItemReference>,
-    pub target: SectionReference,
-    pub changes: BoxChanges,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkItemDocuments {
@@ -95,48 +35,21 @@ pub enum WorkItemRole {
     FollowUp,
 }
 
+/// An item as it was before the change, by the reference that was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SectionName {
-    /// The shortest one that names the section alone.
-    Reference(SectionReference),
-    /// No reference names the section alone. Without a heading, it is the text
-    /// above the first one.
-    Unreferenced {
-        heading: Option<String>,
-        line: usize,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NumberedItem {
-    pub section: SectionName,
-    pub number: usize,
+pub struct NamedItem {
+    pub reference: ItemReference,
     pub text: String,
     pub state: Option<BoxState>,
 }
 
-/// An item as the work item that holds it has it before the change.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlacedItem {
-    pub work_item: WorkItemRole,
-    pub item: NumberedItem,
-}
-
-/// An item to move, beside one the follow-up already has with its text.
+/// An item to move whose text the target section already holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldItem {
-    pub moved: NumberedItem,
-    pub held: NumberedItem,
+    pub item: NamedItem,
+    pub copy: ItemReference,
     /// Whether the two are the same in every line and in the box.
     pub is_same: bool,
-}
-
-/// What would not read back as expected after a change.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MisplacedPart {
-    /// The text of one that would appear, go or read differently.
-    Heading(String),
-    Item(PlacedItem),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,87 +58,50 @@ pub enum ChecklistRefusal {
         work_item: WorkItemRole,
         problem: UnreadableDocument,
     },
-    SectionNotFound {
+    Section {
         work_item: WorkItemRole,
         reference: SectionReference,
-        known: Vec<SectionReference>,
+        problem: SectionProblem,
     },
-    SectionAmbiguous {
-        work_item: WorkItemRole,
-        reference: SectionReference,
-        candidates: Vec<SectionCandidate>,
-    },
-    /// `items` and `nested_boxes` are how many the section holds.
-    NotFound {
-        reference: ItemReference,
-        items: usize,
-        nested_boxes: usize,
-    },
-    Ambiguous {
-        matching: String,
-        candidates: Vec<NumberedItem>,
-    },
-    Changed {
-        previewed: NumberedItem,
-        now: Option<Box<NumberedItem>>,
-    },
-    /// Several items have the previewed text, and none its number.
-    NotAtItsNumber {
-        previewed: NumberedItem,
-        candidates: Vec<NumberedItem>,
-    },
-    TickedAndUnticked {
-        item: NumberedItem,
-    },
-    MovedAndMarked {
-        item: NumberedItem,
-    },
-    /// `nested_boxes` is how many the lists inside the item hold.
-    NoBox {
-        item: NumberedItem,
-        nested_boxes: usize,
-    },
-    MovedWithSameText {
-        first: NumberedItem,
-        second: Box<NumberedItem>,
-    },
-    AlreadyHeld {
-        items: Vec<HeldItem>,
-    },
-    /// `work_item` would not read back as expected after the change.
+    NotFound(ItemReference),
+    NoBox(NamedItem),
+    AlreadyHeld(Vec<HeldItem>),
+    /// A section of `work_item` would not read back as expected after the
+    /// change. Without a heading, it is the text above the first one.
     Misplaced {
         work_item: WorkItemRole,
-        part: Option<MisplacedPart>,
+        heading: Option<String>,
     },
 }
 
-/// Ticks and unticks the items `request` names, changing nothing else.
+/// Gives the box of each of `items` the state `state`, changing nothing else.
 ///
 /// # Errors
 ///
-/// The first [`ChecklistRefusal`] met, looking at the items in the order that
-/// `request` names them.
-pub fn change_checklists(
+/// The first [`ChecklistRefusal`] met, looking at the items in their order.
+pub fn mark_items(
     document: &str,
-    request: &BoxChanges,
+    items: &[ItemReference],
+    state: BoxState,
     reader: &dyn SectionReader,
 ) -> Result<String, ChecklistRefusal> {
     let mut source =
         EditedDocument::read(WorkItemRole::Source, document, reader)?;
-    let marks = marks(&source, request)?;
-    source.mark(marks);
+    for item in items {
+        source.mark(item, state)?;
+    }
     source.read_back(reader)
 }
 
-/// Moves the items `request` names out of the source and to the end of the
-/// follow-up's target section, and makes its other changes to the source.
+/// Moves `items` out of the source and to the end of the follow-up's `target`.
 ///
 /// # Errors
 ///
-/// As [`change_checklists`], for either document.
+/// As [`mark_items`], for either document.
 pub fn move_items(
     before: &WorkItemDocuments,
-    request: &MoveRequest,
+    items: &[ItemReference],
+    target: &SectionReference,
     reader: &dyn SectionReader,
 ) -> Result<MovedItems, ChecklistRefusal> {
     let mut source =
@@ -236,25 +112,19 @@ pub fn move_items(
         reader,
     )?;
 
-    let marks = marks(&source, &request.changes)?;
-    let moves = request
-        .moves
-        .iter()
-        .map(|reference| source.place_of(reference))
-        .collect::<Result<BTreeSet<_>, _>>()?;
-    if let Some(place) = moves.iter().find(|place| marks.contains_key(place)) {
-        return Err(ChecklistRefusal::MovedAndMarked {
-            item: source.item_at(*place).clone(),
-        });
+    let mut moves = BTreeMap::new();
+    for item in items {
+        moves.insert(source.place_of(item)?, item);
     }
-    refuse_same_text(&source, &moves)?;
-    let target = follow_up.find(&request.target)?;
-    refuse_held(&source, &moves, &follow_up, target)?;
+    let target_index = follow_up.find(target)?;
+    let held = held_items(&source, &moves, &follow_up, target, target_index);
+    if !held.is_empty() {
+        return Err(ChecklistRefusal::AlreadyHeld(held));
+    }
 
-    source.mark(marks);
-    let taken = source.take_out(&moves);
+    let taken = source.take_out(moves.into_keys());
     let items = taken.iter().map(|taken| taken.lines.clone()).collect();
-    follow_up.append(target, taken);
+    follow_up.append(target_index, taken);
     Ok(MovedItems {
         after: WorkItemDocuments {
             source: source.read_back(reader)?,
@@ -264,174 +134,51 @@ pub fn move_items(
     })
 }
 
-/// The state each named item is to have.
-fn marks(
+fn held_items(
     source: &EditedDocument,
-    request: &BoxChanges,
-) -> Result<BTreeMap<ItemPlace, BoxState>, ChecklistRefusal> {
-    let ticks = request.ticks.iter().map(|named| (named, BoxState::Ticked));
-    let unticks = request
-        .unticks
-        .iter()
-        .map(|named| (named, BoxState::Unticked));
-    let mut marks = BTreeMap::new();
-    for (reference, state) in ticks.chain(unticks) {
-        let place = source.place_of(reference)?;
-        let item = source.item_at(place).clone();
-        if item.state.is_none() {
-            return Err(ChecklistRefusal::NoBox {
-                item,
-                nested_boxes: source.edited_at(place).now.nested_boxes,
-            });
-        }
-        if marks.insert(place, state).is_some_and(|by| by != state) {
-            return Err(ChecklistRefusal::TickedAndUnticked { item });
-        }
-    }
-    Ok(marks)
-}
-
-fn refuse_same_text(
-    source: &EditedDocument,
-    moves: &BTreeSet<ItemPlace>,
-) -> Result<(), ChecklistRefusal> {
-    let mut by_text = BTreeMap::new();
-    for second in moves.iter().map(|place| source.item_at(*place)) {
-        if let Some(first) = by_text.insert(&second.text, second) {
-            return Err(ChecklistRefusal::MovedWithSameText {
-                first: first.clone(),
-                second: Box::new(second.clone()),
-            });
-        }
-    }
-    Ok(())
-}
-
-fn refuse_held(
-    source: &EditedDocument,
-    moves: &BTreeSet<ItemPlace>,
+    moves: &BTreeMap<ItemPlace, &ItemReference>,
     follow_up: &EditedDocument,
-    target: usize,
-) -> Result<(), ChecklistRefusal> {
-    let mut items = Vec::new();
-    for &place in moves {
-        let to_move = source.item_at(place);
-        for held_place in follow_up.places_in(target) {
-            let held = follow_up.item_at(held_place);
-            if held.text == to_move.text {
-                items.push(HeldItem {
-                    moved: to_move.clone(),
-                    held: held.clone(),
-                    is_same: without_line_ending(source.lines_of(place))
-                        == without_line_ending(follow_up.lines_of(held_place)),
+    target: &SectionReference,
+    target_index: usize,
+) -> Vec<HeldItem> {
+    let mut held = Vec::new();
+    for (place, reference) in moves {
+        let item = source.item_at(*place);
+        let copies = follow_up.sections[target_index].items.iter();
+        for (index, copy) in copies.enumerate() {
+            if copy.text == item.text {
+                held.push(HeldItem {
+                    item: named(reference, item),
+                    copy: ItemReference {
+                        section: target.clone(),
+                        number: index + 1,
+                    },
+                    is_same: without_line_ending(source.lines_of(item))
+                        == without_line_ending(follow_up.lines_of(copy)),
                 });
             }
         }
     }
-    if items.is_empty() {
-        Ok(())
-    } else {
-        Err(ChecklistRefusal::AlreadyHeld { items })
-    }
+    held
 }
 
-/// The index of the one item of `section` that `reference` names.
-fn index_of(
-    section: &EditedSection,
-    reference: &ItemReference,
-) -> Result<usize, ChecklistRefusal> {
-    let items: Vec<_> =
-        section.items.iter().map(|item| &item.before.item).collect();
-    let not_found = || ChecklistRefusal::NotFound {
+fn named(reference: &ItemReference, item: &ChecklistItem) -> NamedItem {
+    NamedItem {
         reference: reference.clone(),
-        items: items.len(),
-        nested_boxes: section
-            .items
-            .iter()
-            .map(|item| item.now.nested_boxes)
-            .sum(),
-    };
-    match &reference.item {
-        ItemNaming::Number(number) => number
-            .checked_sub(1)
-            .filter(|index| *index < items.len())
-            .ok_or_else(not_found),
-        ItemNaming::Matching(part) => {
-            let part = plain_text(part);
-            let candidates =
-                indices_where(&items, |item| item.text.contains(&part));
-            match candidates.as_slice() {
-                [] => Err(not_found()),
-                [index] => Ok(*index),
-                several => Err(ChecklistRefusal::Ambiguous {
-                    matching: part,
-                    candidates: chosen(&items, several),
-                }),
-            }
-        }
-        ItemNaming::Previewed {
-            number,
-            text,
-            state,
-        } => index_of_previewed(
-            &items,
-            NumberedItem {
-                section: section.name.clone(),
-                number: *number,
-                text: plain_text(text),
-                state: *state,
-            },
-        ),
+        text: item.text.clone(),
+        state: item.tick_box.map(|tick_box| tick_box.state),
     }
 }
 
-fn index_of_previewed(
-    items: &[&NumberedItem],
-    previewed: NumberedItem,
-) -> Result<usize, ChecklistRefusal> {
-    let with_text = indices_where(items, |item| item.text == previewed.text);
-    let at_number = previewed.number.checked_sub(1);
-    let meant = match with_text.as_slice() {
-        [] => None,
-        [index] => Some(*index),
-        several => {
-            let at_its_number =
-                several.iter().find(|index| Some(**index) == at_number);
-            let Some(index) = at_its_number else {
-                return Err(ChecklistRefusal::NotAtItsNumber {
-                    previewed,
-                    candidates: chosen(items, several),
-                });
-            };
-            Some(*index)
-        }
-    };
-    match meant {
-        Some(index) if items[index].state == previewed.state => Ok(index),
-        _ => Err(ChecklistRefusal::Changed {
-            now: meant
-                .or(at_number)
-                .and_then(|index| items.get(index))
-                .map(|item| Box::new((*item).clone())),
-            previewed,
+fn starting_at(item: &ChecklistItem, start: usize) -> ChecklistItem {
+    ChecklistItem {
+        tick_box: item.tick_box.map(|tick_box| TickBox {
+            state_offset: tick_box.state_offset - item.span.start + start,
+            ..tick_box
         }),
+        span: start..start + item.span.len(),
+        ..item.clone()
     }
-}
-
-fn indices_where(
-    items: &[&NumberedItem],
-    is_meant: impl Fn(&NumberedItem) -> bool,
-) -> Vec<usize> {
-    items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| is_meant(item))
-        .map(|(index, _)| index)
-        .collect()
-}
-
-fn chosen(items: &[&NumberedItem], indices: &[usize]) -> Vec<NumberedItem> {
-    indices.iter().map(|index| items[*index].clone()).collect()
 }
 
 /// A document while its items are edited, and the sections it must read back
@@ -440,19 +187,7 @@ struct EditedDocument {
     role: WorkItemRole,
     text: String,
     before: Sections,
-    sections: Vec<EditedSection>,
-}
-
-struct EditedSection {
-    name: SectionName,
-    headings: Vec<String>,
-    span: Range<usize>,
-    items: Vec<EditedItem>,
-}
-
-struct EditedItem {
-    before: PlacedItem,
-    now: ChecklistItem,
+    sections: Vec<HeadedSection>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -469,7 +204,7 @@ struct Gap {
 }
 
 struct TakenItem {
-    item: EditedItem,
+    item: ChecklistItem,
     lines: String,
 }
 
@@ -485,26 +220,11 @@ impl EditedDocument {
                 problem,
             }
         })?;
-        let sections = before
-            .all()
-            .iter()
-            .enumerate()
-            .map(|(index, section)| {
-                let name = before.reference_of(index).map_or_else(
-                    || SectionName::Unreferenced {
-                        heading: section.headings.last().cloned(),
-                        line: section.line,
-                    },
-                    SectionName::Reference,
-                );
-                EditedSection::of(section, role, name)
-            })
-            .collect();
         Ok(Self {
             role,
             text: document.to_owned(),
+            sections: before.all().to_vec(),
             before,
-            sections,
         })
     }
 
@@ -513,22 +233,10 @@ impl EditedDocument {
         reference: &SectionReference,
     ) -> Result<usize, ChecklistRefusal> {
         self.before.find(reference).map_err(|problem| {
-            let (work_item, reference) = (self.role, reference.clone());
-            match problem {
-                SectionProblem::NotFound { known } => {
-                    ChecklistRefusal::SectionNotFound {
-                        work_item,
-                        reference,
-                        known,
-                    }
-                }
-                SectionProblem::Ambiguous { candidates } => {
-                    ChecklistRefusal::SectionAmbiguous {
-                        work_item,
-                        reference,
-                        candidates,
-                    }
-                }
+            ChecklistRefusal::Section {
+                work_item: self.role,
+                reference: reference.clone(),
+                problem,
             }
         })
     }
@@ -538,60 +246,59 @@ impl EditedDocument {
         reference: &ItemReference,
     ) -> Result<ItemPlace, ChecklistRefusal> {
         let section = self.find(&reference.section)?;
-        let item = index_of(&self.sections[section], reference)?;
-        Ok(ItemPlace { section, item })
+        reference
+            .number
+            .checked_sub(1)
+            .filter(|index| *index < self.sections[section].items.len())
+            .map(|item| ItemPlace { section, item })
+            .ok_or_else(|| ChecklistRefusal::NotFound(reference.clone()))
     }
 
-    fn places(&self) -> impl Iterator<Item = ItemPlace> + '_ {
-        (0..self.sections.len()).flat_map(|section| self.places_in(section))
-    }
-
-    fn places_in(&self, section: usize) -> impl Iterator<Item = ItemPlace> {
-        (0..self.sections[section].items.len())
-            .map(move |item| ItemPlace { section, item })
-    }
-
-    /// The item as it was before any edit.
-    fn item_at(&self, place: ItemPlace) -> &NumberedItem {
-        &self.edited_at(place).before.item
-    }
-
-    fn edited_at(&self, place: ItemPlace) -> &EditedItem {
+    fn item_at(&self, place: ItemPlace) -> &ChecklistItem {
         &self.sections[place.section].items[place.item]
     }
 
-    fn lines_of(&self, place: ItemPlace) -> &str {
-        &self.text[self.edited_at(place).now.span.clone()]
+    fn lines_of(&self, item: &ChecklistItem) -> &str {
+        &self.text[item.span.clone()]
     }
 
-    fn mark(&mut self, marks: BTreeMap<ItemPlace, BoxState>) {
-        for (ItemPlace { section, item }, state) in marks {
-            let now = &mut self.sections[section].items[item].now;
-            if let Some(tick_box) = &mut now.tick_box {
-                if tick_box.state != state {
-                    tick_box.state = state;
-                    let at = tick_box.state_offset;
-                    self.text.replace_range(at..=at, mark_of(state));
-                }
-            }
+    fn mark(
+        &mut self,
+        reference: &ItemReference,
+        state: BoxState,
+    ) -> Result<(), ChecklistRefusal> {
+        let place = self.place_of(reference)?;
+        let item = &mut self.sections[place.section].items[place.item];
+        let Some(tick_box) = &mut item.tick_box else {
+            return Err(ChecklistRefusal::NoBox(named(reference, item)));
+        };
+        if tick_box.state != state {
+            tick_box.state = state;
+            let at = tick_box.state_offset;
+            let mark = match state {
+                BoxState::Ticked => "x",
+                BoxState::Unticked => " ",
+            };
+            self.text.replace_range(at..=at, mark);
         }
+        Ok(())
     }
 
-    fn take_out(&mut self, places: &BTreeSet<ItemPlace>) -> Vec<TakenItem> {
-        let mut taken: Vec<_> = places
-            .iter()
-            .rev()
-            .map(|place| self.take_out_one(*place))
-            .collect();
+    fn take_out(
+        &mut self,
+        places: impl DoubleEndedIterator<Item = ItemPlace>,
+    ) -> Vec<TakenItem> {
+        let mut taken: Vec<_> =
+            places.rev().map(|place| self.take_out_one(place)).collect();
         taken.reverse();
         taken
     }
 
     /// Takes one of the blank lines too when the item stood between two.
     fn take_out_one(&mut self, place: ItemPlace) -> TakenItem {
-        let lines = self.lines_of(place).to_owned();
         let item = self.sections[place.section].items.remove(place.item);
-        let Range { start, mut end } = item.now.span;
+        let lines = self.lines_of(&item).to_owned();
+        let Range { start, mut end } = item.span;
         let line_before = self.text[..start].split_inclusive('\n').next_back();
         let line_after = self.text[end..].split_inclusive('\n').next();
         if let (Some(before), Some(after)) = (line_before, line_after) {
@@ -620,9 +327,9 @@ impl EditedDocument {
                 affected.span.start = moved(affected.span.start);
             }
             affected.span.end = moved(affected.span.end);
-            for EditedItem { now, .. } in &mut affected.items {
-                if now.span.start >= replaced.end {
-                    *now = starting_at(now, moved(now.span.start));
+            for item in &mut affected.items {
+                if item.span.start >= replaced.end {
+                    *item = starting_at(item, moved(item.span.start));
                 }
             }
         }
@@ -639,12 +346,12 @@ impl EditedDocument {
         } = self.gap_after_the_last(section, newline);
         let mut added = before;
         let mut items = Vec::new();
-        for TakenItem { mut item, lines } in taken {
-            item.now = starting_at(&item.now, replaced.start + added.len());
+        for TakenItem { item, lines } in taken {
+            let mut item = starting_at(&item, replaced.start + added.len());
             added.push_str(&lines);
             if !lines.ends_with('\n') {
                 added.push_str(newline);
-                item.now.span.end += newline.len();
+                item.span.end += newline.len();
             }
             items.push(item);
         }
@@ -678,8 +385,7 @@ impl EditedDocument {
         section: usize,
         newline: &'static str,
     ) -> Gap {
-        let items = &mut self.sections[section].items;
-        let Some(EditedItem { now: last, .. }) = items.last_mut() else {
+        let Some(last) = self.sections[section].items.last_mut() else {
             return self.gap_for_the_first(section, newline);
         };
         let at = last.span.end;
@@ -716,104 +422,30 @@ impl EditedDocument {
         self,
         reader: &dyn SectionReader,
     ) -> Result<String, ChecklistRefusal> {
-        let misplaced = |part| ChecklistRefusal::Misplaced {
+        let found = reader.read(&self.text);
+        let found = found.as_ref().map_or(&[][..], Sections::all);
+        let is_misplaced = |index: &usize| {
+            !matches!(
+                (found.get(*index), self.sections.get(*index)),
+                (Some(found), Some(expected)) if is_read_as(found, expected)
+            )
+        };
+        let count = found.len().max(self.sections.len());
+        let Some(index) = (0..count).find(is_misplaced) else {
+            return Ok(self.text);
+        };
+        let section = self.sections.get(index).or_else(|| found.get(index));
+        Err(ChecklistRefusal::Misplaced {
             work_item: self.role,
-            part,
-        };
-        let found = reader.read(&self.text).map_err(|_| misplaced(None))?;
-        let found = found.all();
-        if let Some(heading) = changed_heading(&self.sections, found) {
-            return Err(misplaced(Some(heading)));
-        }
-        if let Some(place) = self.first_out_of_place(found) {
-            let item = self.edited_at(place).before.clone();
-            return Err(misplaced(Some(MisplacedPart::Item(item))));
-        }
-        let is_as_expected =
-            self.sections.iter().zip(found).all(|(expected, found)| {
-                found.span == expected.span
-                    && found.items.len() == expected.items.len()
-            });
-        if is_as_expected {
-            Ok(self.text)
-        } else {
-            Err(misplaced(None))
-        }
-    }
-
-    /// The item that was read as part of another, or else the first that was
-    /// read differently.
-    fn first_out_of_place(&self, found: &[HeadedSection]) -> Option<ItemPlace> {
-        let starts: BTreeSet<_> = found
-            .iter()
-            .flat_map(|section| &section.items)
-            .map(|item| item.span.start)
-            .collect();
-        let is_absorbed = |place: &ItemPlace| {
-            !starts.contains(&self.edited_at(*place).now.span.start)
-        };
-        let is_read_differently = |place: &ItemPlace| {
-            !found
-                .get(place.section)
-                .and_then(|section| section.items.get(place.item))
-                .is_some_and(|found| {
-                    is_read_as(found, &self.edited_at(*place).now)
-                })
-        };
-        self.places()
-            .find(is_absorbed)
-            .or_else(|| self.places().find(is_read_differently))
+            heading: section
+                .and_then(|section| section.headings.last().cloned()),
+        })
     }
 }
 
-impl EditedSection {
-    fn of(
-        section: &HeadedSection,
-        work_item: WorkItemRole,
-        name: SectionName,
-    ) -> Self {
-        let items = section
-            .items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| EditedItem {
-                before: PlacedItem {
-                    work_item,
-                    item: NumberedItem {
-                        section: name.clone(),
-                        number: index + 1,
-                        text: item.text.clone(),
-                        state: item.tick_box.map(|tick_box| tick_box.state),
-                    },
-                },
-                now: item.clone(),
-            })
-            .collect();
-        Self {
-            name,
-            headings: section.headings.clone(),
-            span: section.span.clone(),
-            items,
-        }
-    }
-}
-
-/// The first heading that is not read as expected, by its text or by those
-/// above it.
-fn changed_heading(
-    expected: &[EditedSection],
-    found: &[HeadedSection],
-) -> Option<MisplacedPart> {
-    let expected: Vec<_> =
-        expected.iter().map(|section| &section.headings).collect();
-    let found: Vec<_> = found.iter().map(|section| &section.headings).collect();
-    let is_changed = |index: &usize| expected.get(*index) != found.get(*index);
-    let index = (0..expected.len().max(found.len())).find(is_changed)?;
-    let is_added = found.len() > expected.len();
-    let headings = if is_added { &found } else { &expected }[index];
-    Some(MisplacedPart::Heading(
-        headings.last().cloned().unwrap_or_default(),
-    ))
+fn is_read_as(found: &HeadedSection, expected: &HeadedSection) -> bool {
+    (&found.headings, &found.span, &found.items)
+        == (&expected.headings, &expected.span, &expected.items)
 }
 
 const fn is_blank(line: &str) -> bool {
@@ -830,6 +462,9 @@ fn without_line_ending(lines: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+
+    use corpus::checklists::plain_text;
+    use corpus::checklists::SectionCandidate;
 
     use super::*;
 
@@ -940,57 +575,23 @@ Outro
             .unwrap_or_else(|_| unreachable!("{reference} is no reference"))
     }
 
-    fn within(reference: &str, item: ItemReference) -> ItemReference {
-        ItemReference {
-            section: section(reference),
-            ..item
-        }
+    fn at(reference: &str) -> ItemReference {
+        reference
+            .parse()
+            .unwrap_or_else(|_| unreachable!("{reference} is no reference"))
     }
 
-    fn number(number: usize) -> ItemReference {
-        named(ItemNaming::Number(number))
+    fn all(references: &[&str]) -> Vec<ItemReference> {
+        references.iter().copied().map(at).collect()
     }
 
-    fn matching(text: &str) -> ItemReference {
-        named(ItemNaming::Matching(text.to_owned()))
-    }
-
-    fn previewed(
-        number: usize,
-        text: &str,
-        state: Option<BoxState>,
-    ) -> ItemReference {
-        named(ItemNaming::Previewed {
-            number,
-            text: text.to_owned(),
-            state,
-        })
-    }
-
-    fn named(item: ItemNaming) -> ItemReference {
-        ItemReference {
-            section: section("search"),
-            item,
-        }
-    }
-
-    fn numbered(
-        number: usize,
-        text: &str,
-        state: Option<BoxState>,
-    ) -> NumberedItem {
-        numbered_in("search", number, text, state)
-    }
-
-    fn numbered_in(
+    fn named_item(
         reference: &str,
-        number: usize,
         text: &str,
         state: Option<BoxState>,
-    ) -> NumberedItem {
-        NumberedItem {
-            section: SectionName::Reference(section(reference)),
-            number,
+    ) -> NamedItem {
+        NamedItem {
+            reference: at(reference),
             text: text.to_owned(),
             state,
         }
@@ -998,331 +599,63 @@ Outro
 
     fn tick(
         document: &str,
-        ticks: Vec<ItemReference>,
+        references: &[&str],
     ) -> Result<String, ChecklistRefusal> {
-        change(document, ticks, Vec::new())
+        mark_items(document, &all(references), BoxState::Ticked, &LineReader)
     }
 
     fn untick(
         document: &str,
-        unticks: Vec<ItemReference>,
+        references: &[&str],
     ) -> Result<String, ChecklistRefusal> {
-        change(document, Vec::new(), unticks)
-    }
-
-    fn change(
-        document: &str,
-        ticks: Vec<ItemReference>,
-        unticks: Vec<ItemReference>,
-    ) -> Result<String, ChecklistRefusal> {
-        change_checklists(document, &BoxChanges { ticks, unticks }, &LineReader)
+        mark_items(document, &all(references), BoxState::Unticked, &LineReader)
     }
 
     fn with_first_ticked() -> String {
         DOCUMENT.replace("[ ] Searches by title", "[x] Searches by title")
     }
 
-    fn all_numbered(
-        document: &str,
-    ) -> Result<Vec<NumberedItem>, ChecklistRefusal> {
-        let document =
-            EditedDocument::read(WorkItemRole::Source, document, &LineReader)?;
-        Ok(document
-            .places()
-            .map(|place| document.item_at(place).clone())
-            .collect())
-    }
-
-    #[test]
-    fn items_are_numbered_from_one_with_their_white_space_folded() {
-        assert_eq!(
-            all_numbered(DOCUMENT),
-            Ok(vec![
-                numbered(1, "Searches by title", Some(BoxState::Unticked)),
-                numbered(2, "Lists the matching items", Some(BoxState::Ticked)),
-                numbered(3, "Has no box", None),
-                numbered(4, "Searches by author", Some(BoxState::Unticked)),
-            ])
-        );
-    }
-
-    #[test]
-    fn a_non_breaking_space_is_not_folded() {
-        let document = "# Search\n- [ ] a\u{a0} \tb\n";
-
-        assert_eq!(
-            all_numbered(document),
-            Ok(vec![numbered(1, "a\u{a0} b", Some(BoxState::Unticked))])
-        );
-        assert!(matches!(
-            tick(document, vec![matching("a b")]),
-            Err(ChecklistRefusal::NotFound { .. })
-        ));
-    }
-
-    #[test]
-    fn each_way_of_naming_ticks_the_item_it_names() {
-        for reference in [
-            number(1),
-            matching("by title"),
-            previewed(1, "Searches by title", Some(BoxState::Unticked)),
-        ] {
-            assert_eq!(
-                tick(DOCUMENT, vec![reference.clone()]),
-                Ok(with_first_ticked()),
-                "{reference:?}"
-            );
-        }
-    }
-
     #[test]
     fn unticking_clears_the_box() {
         assert_eq!(
-            untick(DOCUMENT, vec![number(2)]),
+            untick(DOCUMENT, &["search:2"]),
             Ok(DOCUMENT.replace("[x]", "[ ]"))
-        );
-    }
-
-    #[test]
-    fn a_part_that_spans_a_wrapped_line_matches() {
-        for part in ["the matching", "the\n  matching", "the \t matching"] {
-            assert_eq!(
-                untick(DOCUMENT, vec![matching(part)]),
-                Ok(DOCUMENT.replace("[x]", "[ ]")),
-                "{part:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_part_that_matches_nothing_is_not_found() {
-        for part in ["Exports", "searches by title"] {
-            assert_eq!(
-                tick(DOCUMENT, vec![matching(part)]),
-                Err(ChecklistRefusal::NotFound {
-                    reference: matching(part),
-                    items: 4,
-                    nested_boxes: 0,
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn a_part_that_matches_several_lists_them_with_their_numbers() {
-        assert_eq!(
-            tick(DOCUMENT, vec![matching("Searches by")]),
-            Err(ChecklistRefusal::Ambiguous {
-                matching: "Searches by".to_owned(),
-                candidates: vec![
-                    numbered(1, "Searches by title", Some(BoxState::Unticked)),
-                    numbered(4, "Searches by author", Some(BoxState::Unticked)),
-                ],
-            })
-        );
-    }
-
-    #[test]
-    fn a_number_outside_the_items_is_not_found() {
-        for outside in [0, 5] {
-            assert_eq!(
-                tick(DOCUMENT, vec![number(outside)]),
-                Err(ChecklistRefusal::NotFound {
-                    reference: number(outside),
-                    items: 4,
-                    nested_boxes: 0,
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn a_previewed_item_is_followed_to_its_new_number() {
-        let grown = DOCUMENT.replace("Intro\n", "Intro\n- [ ] Added above\n");
-
-        assert_eq!(
-            tick(
-                &grown,
-                vec![previewed(
-                    1,
-                    "Searches by title",
-                    Some(BoxState::Unticked)
-                )]
-            ),
-            Ok(grown.replace("[ ] Searches by title", "[x] Searches by title"))
-        );
-    }
-
-    #[test]
-    fn a_previewed_text_is_compared_with_its_white_space_folded() {
-        assert_eq!(
-            untick(
-                DOCUMENT,
-                vec![previewed(
-                    2,
-                    "Lists  the\nmatching items ",
-                    Some(BoxState::Ticked)
-                )]
-            ),
-            Ok(DOCUMENT.replace("[x]", "[ ]"))
-        );
-    }
-
-    #[test]
-    fn of_two_equal_texts_the_one_at_the_previewed_number_is_meant() {
-        let twins = "# Search\n- [ ] Same\n- [ ] Same\n- [ ] Other\n";
-        let same =
-            |number| vec![previewed(number, "Same", Some(BoxState::Unticked))];
-
-        assert_eq!(
-            tick(twins, same(2)),
-            Ok("# Search\n- [ ] Same\n- [x] Same\n- [ ] Other\n".to_owned())
-        );
-        assert_eq!(
-            tick(twins, same(3)),
-            Err(ChecklistRefusal::NotAtItsNumber {
-                previewed: numbered(3, "Same", Some(BoxState::Unticked)),
-                candidates: vec![
-                    numbered(1, "Same", Some(BoxState::Unticked)),
-                    numbered(2, "Same", Some(BoxState::Unticked)),
-                ],
-            })
-        );
-    }
-
-    #[test]
-    fn a_previewed_text_that_is_gone_shows_what_the_number_holds_now() {
-        for (at, now) in [
-            (3, Some(Box::new(numbered(3, "Has no box", None)))),
-            (9, None),
-        ] {
-            assert_eq!(
-                tick(
-                    DOCUMENT,
-                    vec![previewed(at, "Reworded", Some(BoxState::Unticked))]
-                ),
-                Err(ChecklistRefusal::Changed {
-                    previewed: numbered(
-                        at,
-                        "Reworded",
-                        Some(BoxState::Unticked)
-                    ),
-                    now,
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn a_previewed_part_of_a_text_is_not_that_text() {
-        assert!(matches!(
-            tick(
-                DOCUMENT,
-                vec![previewed(1, "Searches", Some(BoxState::Unticked))]
-            ),
-            Err(ChecklistRefusal::Changed { .. })
-        ));
-    }
-
-    #[test]
-    fn a_box_that_differs_from_the_preview_shows_that_item_now() {
-        for (at, state) in [(1, Some(BoxState::Ticked)), (4, None)] {
-            assert_eq!(
-                tick(DOCUMENT, vec![previewed(at, "Searches by title", state)]),
-                Err(ChecklistRefusal::Changed {
-                    previewed: numbered(at, "Searches by title", state),
-                    now: Some(Box::new(numbered(
-                        1,
-                        "Searches by title",
-                        Some(BoxState::Unticked)
-                    ))),
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn ticking_and_unticking_one_item_conflicts() {
-        assert_eq!(
-            change(DOCUMENT, vec![number(1)], vec![matching("title")]),
-            Err(ChecklistRefusal::TickedAndUnticked {
-                item: numbered(
-                    1,
-                    "Searches by title",
-                    Some(BoxState::Unticked)
-                )
-            })
         );
     }
 
     #[test]
     fn an_item_without_a_box_is_neither_ticked_nor_unticked() {
-        let refusal = Err(ChecklistRefusal::NoBox {
-            item: numbered(3, "Has no box", None),
-            nested_boxes: 0,
-        });
+        let refusal = Err(ChecklistRefusal::NoBox(named_item(
+            "search:3",
+            "Has no box",
+            None,
+        )));
 
-        assert_eq!(tick(DOCUMENT, vec![number(1), number(3)]), refusal);
-        assert_eq!(untick(DOCUMENT, vec![number(3)]), refusal);
+        assert_eq!(tick(DOCUMENT, &["search:1", "search:3"]), refusal);
+        assert_eq!(untick(DOCUMENT, &["search:3"]), refusal);
     }
 
     #[test]
     fn a_box_already_in_the_wanted_state_is_left_alone() {
         let capital = DOCUMENT.replace("[x]", "[X]");
 
-        assert_eq!(tick(&capital, vec![number(2)]), Ok(capital.clone()));
-        assert_eq!(untick(DOCUMENT, vec![number(1)]), Ok(DOCUMENT.to_owned()));
+        assert_eq!(tick(&capital, &["search:2"]), Ok(capital.clone()));
+        assert_eq!(untick(DOCUMENT, &["search:1"]), Ok(DOCUMENT.to_owned()));
         assert_eq!(
-            tick(DOCUMENT, vec![number(1), number(2)]),
+            tick(DOCUMENT, &["search:1", "search:2", "search:1"]),
             Ok(with_first_ticked())
-        );
-    }
-
-    #[test]
-    fn naming_an_item_twice_is_naming_it_once() {
-        assert_eq!(
-            tick(DOCUMENT, vec![number(1), matching("title"), number(1)]),
-            Ok(with_first_ticked())
-        );
-    }
-
-    #[test]
-    fn references_are_read_against_the_document_before_any_edit() {
-        assert_eq!(
-            change(
-                DOCUMENT,
-                vec![
-                    number(1),
-                    previewed(
-                        4,
-                        "Searches by author",
-                        Some(BoxState::Unticked)
-                    )
-                ],
-                vec![previewed(
-                    2,
-                    "Lists the matching items",
-                    Some(BoxState::Ticked)
-                )]
-            ),
-            Ok(DOCUMENT
-                .replace("[x]", "[-]")
-                .replace("[ ]", "[x]")
-                .replace("[-]", "[ ]"))
         );
     }
 
     #[test]
     fn of_several_items_at_fault_the_first_named_is_refused() {
-        let gone = || previewed(1, "Gone", None);
-
         assert!(matches!(
-            change(DOCUMENT, vec![number(3), gone()], vec![number(9)]),
-            Err(ChecklistRefusal::NoBox { .. })
+            tick(DOCUMENT, &["search:1", "search:3", "search:9"]),
+            Err(ChecklistRefusal::NoBox(_))
         ));
         assert!(matches!(
-            change(DOCUMENT, vec![gone(), number(3)], vec![number(9)]),
-            Err(ChecklistRefusal::Changed { .. })
+            tick(DOCUMENT, &["search:1", "search:9", "search:3"]),
+            Err(ChecklistRefusal::NotFound(_))
         ));
     }
 
@@ -1341,124 +674,51 @@ Outro
 ";
 
     #[test]
-    fn each_way_of_naming_counts_within_the_section_it_names() {
-        for reference in [
-            number(1),
-            matching("by title"),
-            previewed(1, "Searches by title", Some(BoxState::Unticked)),
-        ] {
-            assert_eq!(
-                tick(SECTIONS, vec![within("release", reference.clone())]),
-                Ok(SECTIONS.replace(
-                    "Release\n- [ ] Searches",
-                    "Release\n- [x] Searches"
-                )),
-                "{reference:?}"
-            );
-        }
+    fn an_index_counts_within_the_section_it_stands_behind() {
+        assert_eq!(
+            tick(SECTIONS, &["release:1"]),
+            Ok(SECTIONS
+                .replace("Release\n- [ ] Searches", "Release\n- [x] Searches"))
+        );
+        assert_eq!(
+            tick(SECTIONS, &["search:3"]),
+            Err(ChecklistRefusal::NotFound(at("search:3")))
+        );
     }
 
     #[test]
-    fn one_request_changes_items_of_several_sections() {
+    fn items_of_several_sections_are_ticked_in_one_change() {
         assert_eq!(
-            change(
-                SECTIONS,
-                vec![number(2), within("search/speed", number(1))],
-                vec![within("release", number(2))]
-            ),
+            tick(SECTIONS, &["release:1", "search:2", "search/speed:1"]),
             Ok(SECTIONS
                 .replace("[ ] Lists", "[x] Lists")
                 .replace("[ ] Answers", "[x] Answers")
-                .replace("[x] Has", "[ ] Has"))
+                .replace("Release\n- [ ]", "Release\n- [x]"))
         );
     }
 
     #[test]
     fn an_item_named_through_two_references_is_named_once() {
         assert_eq!(
-            tick(
-                SECTIONS,
-                vec![
-                    within("speed", number(1)),
-                    within("search/speed", number(1))
-                ]
-            ),
+            tick(SECTIONS, &["speed:1", "search/speed:1"]),
             Ok(SECTIONS.replace("[ ] Answers", "[x] Answers"))
         );
-    }
-
-    #[test]
-    fn an_item_of_another_section_is_not_found() {
-        for reference in [number(3), matching("changelog"), matching("Above")] {
-            assert_eq!(
-                tick(SECTIONS, vec![reference.clone()]),
-                Err(ChecklistRefusal::NotFound {
-                    reference,
-                    items: 2,
-                    nested_boxes: 0,
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn a_refusal_says_that_boxes_stand_where_no_item_is_named() {
-        let document = "# Search\n- Group\n  - [ ] Child\n  - [x] Other\n\
-                        - [ ] a\n# Empty\n";
-
         assert_eq!(
-            tick(document, vec![number(3)]),
-            Err(ChecklistRefusal::NotFound {
-                reference: number(3),
-                items: 2,
-                nested_boxes: 2,
-            })
-        );
-        assert_eq!(
-            tick(document, vec![within("empty", number(1))]),
-            Err(ChecklistRefusal::NotFound {
-                reference: within("empty", number(1)),
-                items: 0,
-                nested_boxes: 0,
-            })
-        );
-        assert!(matches!(
-            tick(document, vec![number(1)]),
-            Err(ChecklistRefusal::NoBox {
-                nested_boxes: 2,
-                ..
-            })
-        ));
-    }
-
-    #[test]
-    fn a_previewed_item_that_stands_in_another_section_now_has_changed() {
-        let state = Some(BoxState::Ticked);
-
-        assert_eq!(
-            untick(
-                SECTIONS,
-                vec![previewed(2, "Has a changelog entry", state)]
-            ),
-            Err(ChecklistRefusal::Changed {
-                previewed: numbered(2, "Has a changelog entry", state),
-                now: Some(Box::new(numbered(
-                    2,
-                    "Lists the items",
-                    Some(BoxState::Unticked)
-                ))),
-            })
+            move_between(SECTIONS, FOLLOW_UP, &["speed:1", "search/speed:1"]),
+            move_between(SECTIONS, FOLLOW_UP, &["speed:1"])
         );
     }
 
     #[test]
     fn a_section_that_is_not_there_is_refused_with_those_that_are() {
         assert_eq!(
-            tick(SECTIONS, vec![within("speedy", number(1))]),
-            Err(ChecklistRefusal::SectionNotFound {
+            tick(SECTIONS, &["speedy:1"]),
+            Err(ChecklistRefusal::Section {
                 work_item: WorkItemRole::Source,
                 reference: section("speedy"),
-                known: ["search", "speed", "release"].map(section).to_vec(),
+                problem: SectionProblem::NotFound {
+                    known: ["search", "speed", "release"].map(section).to_vec(),
+                },
             })
         );
     }
@@ -1466,22 +726,22 @@ Outro
     #[test]
     fn a_reference_that_fits_two_sections_is_refused_with_both() {
         let document = "# One\n## Speed\n- [ ] a\n# Two\n## Speed\n";
+        let candidate = |reference, line| SectionCandidate {
+            reference: section(reference),
+            line,
+        };
 
         assert_eq!(
-            tick(document, vec![within("speed", number(1))]),
-            Err(ChecklistRefusal::SectionAmbiguous {
+            tick(document, &["speed:1"]),
+            Err(ChecklistRefusal::Section {
                 work_item: WorkItemRole::Source,
                 reference: section("speed"),
-                candidates: vec![
-                    SectionCandidate {
-                        reference: section("one/speed"),
-                        line: 2,
-                    },
-                    SectionCandidate {
-                        reference: section("two/speed"),
-                        line: 5,
-                    },
-                ],
+                problem: SectionProblem::Ambiguous {
+                    candidates: vec![
+                        candidate("one/speed", 2),
+                        candidate("two/speed", 5),
+                    ],
+                },
             })
         );
     }
@@ -1489,7 +749,7 @@ Outro
     #[test]
     fn a_document_whose_frontmatter_never_closes_is_unreadable() {
         assert_eq!(
-            tick("---\n# Search\n- [ ] a\n", vec![number(1)]),
+            tick("---\n# Search\n- [ ] a\n", &["search:1"]),
             Err(ChecklistRefusal::Unreadable {
                 work_item: WorkItemRole::Source,
                 problem: UnreadableDocument::UnclosedFrontmatter,
@@ -1497,237 +757,133 @@ Outro
         );
     }
 
-    fn misreading(
+    fn assert_misplaced(
         document: &str,
         misread: impl Fn(&mut Vec<HeadedSection>),
-    ) -> Result<String, ChecklistRefusal> {
-        change_checklists(
-            document,
-            &BoxChanges {
-                ticks: vec![number(1)],
-                unticks: Vec::new(),
-            },
-            &MisreadsTheChange {
-                misread,
-                has_read: RefCell::new(false),
-            },
-        )
-    }
+        heading: Option<&str>,
+    ) {
+        let reader = MisreadsTheChange {
+            misread,
+            has_read: RefCell::new(false),
+        };
+        let change =
+            mark_items(document, &[at("search:1")], BoxState::Ticked, &reader);
 
-    fn misplaced(
-        part: Option<MisplacedPart>,
-    ) -> Result<String, ChecklistRefusal> {
-        Err(ChecklistRefusal::Misplaced {
-            work_item: WorkItemRole::Source,
-            part,
-        })
-    }
-
-    fn misplaced_item(item: NumberedItem) -> Result<String, ChecklistRefusal> {
-        misplaced(Some(MisplacedPart::Item(PlacedItem {
-            work_item: WorkItemRole::Source,
-            item,
-        })))
-    }
-
-    fn misplaced_heading(text: &str) -> Result<String, ChecklistRefusal> {
-        misplaced(Some(MisplacedPart::Heading(text.to_owned())))
-    }
-
-    #[test]
-    fn an_item_that_does_not_read_back_as_expected_is_misplaced() {
-        let second =
-            || numbered(2, "Lists the matching items", Some(BoxState::Ticked));
-        let misreadings: [fn(&mut ChecklistItem); 3] = [
-            |item| item.text.push_str("and more"),
-            |item| item.tick_box = None,
-            |item| item.span.end += 1,
-        ];
-
-        for (case, misread) in misreadings.into_iter().enumerate() {
-            assert_eq!(
-                misreading(DOCUMENT, |sections| {
-                    misread(&mut sections[0].items[1]);
-                }),
-                misplaced_item(second()),
-                "misreading {case}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_item_lost_from_the_read_back_is_misplaced() {
         assert_eq!(
-            misreading(DOCUMENT, |sections| {
-                sections[0].items.pop();
-            }),
-            misplaced_item(numbered(
-                4,
-                "Searches by author",
-                Some(BoxState::Unticked)
-            ))
+            change,
+            Err(ChecklistRefusal::Misplaced {
+                work_item: WorkItemRole::Source,
+                heading: heading.map(str::to_owned),
+            })
         );
     }
 
     #[test]
-    fn an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line() {
-        for (section, name, text) in [
-            (
-                0,
-                SectionName::Unreferenced {
-                    heading: None,
-                    line: 1,
-                },
-                "Above every heading",
-            ),
-            (
-                4,
-                SectionName::Unreferenced {
-                    heading: Some("???".to_owned()),
-                    line: 10,
-                },
-                "Below a heading without a name",
-            ),
-        ] {
-            assert_eq!(
-                misreading(SECTIONS, |sections| {
-                    sections[section].items[0].tick_box = None;
-                }),
-                misplaced_item(NumberedItem {
-                    section: name,
-                    number: 1,
-                    text: text.to_owned(),
-                    state: Some(BoxState::Unticked),
-                })
+    fn an_item_that_does_not_read_back_as_expected_is_misplaced() {
+        let misreadings: [fn(&mut Vec<ChecklistItem>); 5] = [
+            |items| items[1].text.push_str("and more"),
+            |items| items[1].tick_box = None,
+            |items| items[1].span.end += 1,
+            |items| {
+                items.pop();
+            },
+            |items| items.push(items[1].clone()),
+        ];
+
+        for misread in misreadings {
+            assert_misplaced(
+                DOCUMENT,
+                |sections| misread(&mut sections[0].items),
+                Some("Search"),
             );
         }
     }
 
     #[test]
     fn a_section_that_does_not_read_back_as_expected_is_misplaced() {
-        let misreadings: [fn(&mut Vec<HeadedSection>); 2] = [
-            |sections| sections[3].span.end -= 1,
-            |sections| {
-                let copy = sections[2].items[0].clone();
-                sections[2].items.push(copy);
-            },
-        ];
-
-        for misread in misreadings {
-            assert_eq!(misreading(SECTIONS, misread), misplaced(None));
-        }
-    }
-
-    #[test]
-    fn a_heading_that_does_not_read_back_as_expected_is_misplaced() {
         type Misreading = fn(&mut Vec<HeadedSection>);
-        let misreadings: [(Misreading, &str); 5] = [
+        let misreadings: [(Misreading, Option<&str>); 9] = [
+            (|sections| sections[3].span.end -= 1, Some("Release")),
+            (|sections| sections[0].items[0].tick_box = None, None),
+            (|sections| sections[4].items[0].tick_box = None, Some("???")),
             (
-                |sections| {
-                    let mut added = sections[2].clone();
-                    added.headings.push("Added".to_owned());
-                    added.items.clear();
-                    sections.insert(3, added);
-                },
-                "Added",
+                |sections| sections.insert(3, sections[2].clone()),
+                Some("Release"),
             ),
+            (|sections| sections.push(sections[2].clone()), Some("Speed")),
             (
                 |sections| {
                     sections.remove(2);
                 },
-                "Speed",
+                Some("Speed"),
             ),
             (
                 |sections| {
                     sections.pop();
                 },
-                "???",
+                Some("???"),
             ),
             (
                 |sections| sections[3].headings[0].push_str(" it"),
-                "Release",
+                Some("Release"),
             ),
             (
                 |sections| {
                     sections[2].headings.remove(0);
                 },
-                "Speed",
+                Some("Speed"),
             ),
         ];
 
-        for (misread, text) in misreadings {
-            assert_eq!(misreading(SECTIONS, misread), misplaced_heading(text));
+        for (misread, heading) in misreadings {
+            assert_misplaced(SECTIONS, misread, heading);
         }
-    }
-
-    #[test]
-    fn a_nested_box_may_come_or_go_with_the_item_around_it() {
-        assert!(misreading(SECTIONS, |sections| {
-            sections[1].items[0].nested_boxes += 1;
-        })
-        .is_ok());
     }
 
     const FOLLOW_UP: &str = "# Later\n- [ ] Exports the items\nEnd\n";
 
-    fn move_between(
+    fn moved(
         source: &str,
         follow_up: &str,
-        request: &MoveRequest,
-    ) -> Result<WorkItemDocuments, ChecklistRefusal> {
+        references: &[&str],
+    ) -> Result<MovedItems, ChecklistRefusal> {
         move_items(
             &WorkItemDocuments {
                 source: source.to_owned(),
                 follow_up: follow_up.to_owned(),
             },
-            request,
+            &all(references),
+            &section("later"),
             &LineReader,
         )
-        .map(|moved| moved.after)
     }
 
-    fn moving(moves: Vec<ItemReference>) -> MoveRequest {
-        MoveRequest {
-            moves,
-            target: section("later"),
-            changes: BoxChanges::default(),
-        }
+    fn move_between(
+        source: &str,
+        follow_up: &str,
+        references: &[&str],
+    ) -> Result<WorkItemDocuments, ChecklistRefusal> {
+        moved(source, follow_up, references).map(|moved| moved.after)
     }
 
     #[test]
     fn a_moved_item_leaves_the_source_and_joins_the_follow_up() {
-        for reference in [
-            number(2),
-            matching("the matching"),
-            previewed(2, "Lists the matching items", Some(BoxState::Ticked)),
-        ] {
-            assert_eq!(
-                move_between(DOCUMENT, FOLLOW_UP, &moving(vec![reference])),
-                Ok(WorkItemDocuments {
-                    source: DOCUMENT
-                        .replace("- [x] Lists the\n  matching items\n", ""),
-                    follow_up: FOLLOW_UP.replace(
-                        "End",
-                        "- [x] Lists the\n  matching items\nEnd"
-                    ),
-                })
-            );
-        }
+        assert_eq!(
+            move_between(DOCUMENT, FOLLOW_UP, &["search:2"]),
+            Ok(WorkItemDocuments {
+                source: DOCUMENT
+                    .replace("- [x] Lists the\n  matching items\n", ""),
+                follow_up: FOLLOW_UP
+                    .replace("End", "- [x] Lists the\n  matching items\nEnd"),
+            })
+        );
     }
 
     #[test]
     fn the_lines_of_each_moved_item_are_given() {
-        let moved = move_items(
-            &WorkItemDocuments {
-                source: DOCUMENT.to_owned(),
-                follow_up: FOLLOW_UP.to_owned(),
-            },
-            &moving(vec![number(4), number(2)]),
-            &LineReader,
-        );
-
         assert_eq!(
-            moved.map(|moved| moved.items),
+            moved(DOCUMENT, FOLLOW_UP, &["search:4", "search:2"])
+                .map(|moved| moved.items),
             Ok(vec![
                 "- [x] Lists the\n  matching items\n".to_owned(),
                 "- [ ] Searches by author\n".to_owned(),
@@ -1737,14 +893,9 @@ Outro
 
     #[test]
     fn moved_items_keep_the_order_of_the_source() {
-        let moved = move_between(
-            DOCUMENT,
-            FOLLOW_UP,
-            &moving(vec![number(4), number(1), matching("by author")]),
-        );
-
         assert_eq!(
-            moved.map(|after| after.follow_up),
+            move_between(DOCUMENT, FOLLOW_UP, &["search:4", "search:1"])
+                .map(|after| after.follow_up),
             Ok(FOLLOW_UP.replace(
                 "End",
                 "- [ ] Searches by title\n- [ ] Searches by author\nEnd"
@@ -1753,120 +904,46 @@ Outro
     }
 
     #[test]
-    fn the_items_that_stay_are_ticked_in_the_same_change() {
-        let after = move_between(
-            DOCUMENT,
-            FOLLOW_UP,
-            &MoveRequest {
-                moves: vec![number(1)],
-                target: section("later"),
-                changes: BoxChanges {
-                    ticks: vec![number(4)],
-                    unticks: vec![number(2)],
-                },
-            },
-        );
-
-        assert_eq!(
-            after.map(|after| after.source),
-            Ok("# Search\nIntro\n- [ ] Lists the\n  matching items\n- Has no box\n\
-                - [x] Searches by author\nOutro\n"
-                .to_owned())
-        );
-    }
-
-    #[test]
-    fn moving_and_marking_one_item_conflicts() {
-        let already_ticked =
-            numbered(2, "Lists the matching items", Some(BoxState::Ticked));
-        for changes in [
-            BoxChanges {
-                ticks: vec![number(2)],
-                unticks: Vec::new(),
-            },
-            BoxChanges {
-                ticks: Vec::new(),
-                unticks: vec![matching("matching")],
-            },
-        ] {
-            let request = MoveRequest {
-                moves: vec![number(2)],
-                target: section("later"),
-                changes,
-            };
-
-            assert_eq!(
-                move_between(DOCUMENT, FOLLOW_UP, &request),
-                Err(ChecklistRefusal::MovedAndMarked {
-                    item: already_ticked.clone()
-                })
-            );
-        }
-    }
-
-    #[test]
-    fn two_moved_items_with_one_text_are_refused() {
-        let twins = "# Search\n- [ ] Same\n- [x] Same\n- [ ] Other\n";
+    fn two_items_with_one_text_are_moved_together() {
+        let twins = "- [ ] Same\n- [x] Same\n";
 
         assert_eq!(
             move_between(
-                twins,
+                &format!("# Search\n{twins}- [ ] Other\n"),
                 FOLLOW_UP,
-                &moving(vec![number(2), number(3), number(1)])
+                &["search:2", "search:1"]
             ),
-            Err(ChecklistRefusal::MovedWithSameText {
-                first: numbered(1, "Same", Some(BoxState::Unticked)),
-                second: Box::new(numbered(2, "Same", Some(BoxState::Ticked))),
+            Ok(WorkItemDocuments {
+                source: "# Search\n- [ ] Other\n".to_owned(),
+                follow_up: FOLLOW_UP.replace("End", &format!("{twins}End")),
             })
-        );
-        assert!(
-            move_between(twins, FOLLOW_UP, &moving(vec![number(2)])).is_ok()
         );
     }
 
     #[test]
     fn a_text_the_follow_up_holds_is_refused_and_compared() {
-        for (held, state, is_same) in [
-            (
-                "- [x] Lists the\n  matching items\n",
-                BoxState::Ticked,
-                true,
-            ),
-            ("- [x] Lists the\n  matching items", BoxState::Ticked, true),
-            (
-                "- [x] Lists the\n  matching items\r\n",
-                BoxState::Ticked,
-                true,
-            ),
-            (
-                "- [ ] Lists the\n  matching items\n",
-                BoxState::Unticked,
-                false,
-            ),
-            ("- [x] Lists the matching items\n", BoxState::Ticked, false),
+        for (held, is_same) in [
+            ("- [x] Lists the\n  matching items\n", true),
+            ("- [x] Lists the\n  matching items", true),
+            ("- [x] Lists the\n  matching items\r\n", true),
+            ("- [ ] Lists the\n  matching items\n", false),
+            ("- [x] Lists the matching items\n", false),
         ] {
             assert_eq!(
                 move_between(
                     DOCUMENT,
                     &format!("# Later\n- a\n{held}"),
-                    &moving(vec![number(1), number(2)])
+                    &["search:1", "search:2"]
                 ),
-                Err(ChecklistRefusal::AlreadyHeld {
-                    items: vec![HeldItem {
-                        moved: numbered(
-                            2,
-                            "Lists the matching items",
-                            Some(BoxState::Ticked)
-                        ),
-                        held: numbered_in(
-                            "later",
-                            2,
-                            "Lists the matching items",
-                            Some(state)
-                        ),
-                        is_same,
-                    }],
-                }),
+                Err(ChecklistRefusal::AlreadyHeld(vec![HeldItem {
+                    item: named_item(
+                        "search:2",
+                        "Lists the matching items",
+                        Some(BoxState::Ticked)
+                    ),
+                    copy: at("later:2"),
+                    is_same,
+                }])),
                 "{held:?}"
             );
         }
@@ -1877,26 +954,34 @@ Outro
         let refusal = move_between(
             DOCUMENT,
             "# Later\n- [ ] Searches by author\n- [ ] Searches by title\n",
-            &moving(vec![number(1), number(4)]),
+            &["search:1", "search:4"],
         );
 
-        let Err(ChecklistRefusal::AlreadyHeld { items }) = refusal else {
+        let Err(ChecklistRefusal::AlreadyHeld(items)) = refusal else {
             unreachable!("{refusal:?}");
         };
         let pairs: Vec<_> = items
-            .iter()
-            .map(|pair| (pair.moved.number, pair.held.number))
+            .into_iter()
+            .map(|held| (held.item.reference, held.copy))
             .collect();
-        assert_eq!(pairs, [(1, 2), (4, 1)]);
+        assert_eq!(
+            pairs,
+            [
+                (at("search:1"), at("later:2")),
+                (at("search:4"), at("later:1"))
+            ]
+        );
     }
 
     #[test]
     fn a_refusal_names_the_work_item_whose_section_it_is_about() {
         let not_found = |work_item, reference, known: &[&str]| {
-            Err(ChecklistRefusal::SectionNotFound {
+            Err(ChecklistRefusal::Section {
                 work_item,
                 reference: section(reference),
-                known: known.iter().copied().map(section).collect(),
+                problem: SectionProblem::NotFound {
+                    known: known.iter().copied().map(section).collect(),
+                },
             })
         };
         for (source, follow_up, refusal) in [
@@ -1920,23 +1005,17 @@ Outro
                 }),
             ),
         ] {
-            assert_eq!(
-                move_between(source, follow_up, &moving(vec![number(1)])),
-                refusal
-            );
+            assert_eq!(move_between(source, follow_up, &["search:1"]), refusal);
         }
     }
 
     #[test]
     fn a_target_that_fits_two_sections_is_refused_for_the_follow_up() {
         assert!(matches!(
-            move_between(
-                DOCUMENT,
-                "# Later\n# Later\n",
-                &moving(vec![number(1)])
-            ),
-            Err(ChecklistRefusal::SectionAmbiguous {
+            move_between(DOCUMENT, "# Later\n# Later\n", &["search:1"]),
+            Err(ChecklistRefusal::Section {
                 work_item: WorkItemRole::FollowUp,
+                problem: SectionProblem::Ambiguous { .. },
                 ..
             })
         ));
@@ -1948,26 +1027,11 @@ Outro
                          ## Deeper\n- [ ] three\n# Last\n- [ ] four\n";
 
         assert_eq!(
-            move_between(
-                SECTIONS,
-                follow_up,
-                &MoveRequest {
-                    moves: vec![
-                        within("release", number(2)),
-                        within("search", number(2)),
-                    ],
-                    target: section("later"),
-                    changes: BoxChanges {
-                        ticks: vec![within("release", number(1))],
-                        unticks: Vec::new(),
-                    },
-                }
-            ),
+            move_between(SECTIONS, follow_up, &["release:2", "search:2"]),
             Ok(WorkItemDocuments {
                 source: SECTIONS
                     .replace("- [ ] Lists the items\n", "")
-                    .replace("- [x] Has a changelog entry\n", "")
-                    .replace("Release\n- [ ]", "Release\n- [x]"),
+                    .replace("- [x] Has a changelog entry\n", ""),
                 follow_up: follow_up.replace(
                     "- [ ] two\n",
                     "- [ ] two\n- [ ] Lists the items\n- [x] Has a \

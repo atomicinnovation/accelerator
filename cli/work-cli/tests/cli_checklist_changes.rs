@@ -281,16 +281,15 @@ fn each_refusal_names_the_item_the_cause_and_the_remedy(
             "searching:9",
             [
                 "E_CHECKLIST_ITEM_NOT_FOUND",
-                "section 'searching' of work/0001-search.md has no item 9",
-                "`accelerator work checklists list work/0001-search.md \
-                 --section searching`",
+                "work/0001-search.md has no item `searching:9`",
+                "`accelerator work checklists list work/0001-search.md`",
             ],
         ),
         (
             "speed:1",
             [
                 "E_CHECKLIST_ITEM_NO_BOX",
-                "speed 1. Is fast",
+                "\"speed:1 Is fast\"",
                 "put `[ ]` after its list marker",
             ],
         ),
@@ -298,7 +297,7 @@ fn each_refusal_names_the_item_the_cause_and_the_remedy(
             "notes:1",
             [
                 "E_CHECKLIST_ITEM_NOT_FOUND",
-                "section 'notes'",
+                "has no item `notes:1`",
                 "`accelerator work checklists list work/0001-search.md`",
             ],
         ),
@@ -506,7 +505,7 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             LATER.to_owned(),
             "searching:9",
             1,
-            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "has no item 9"],
+            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "no item `searching:9`"],
         ),
         (
             "---\nid: \"0002\"\n---\n\n# Later\n".to_owned(),
@@ -528,7 +527,10 @@ fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
             holding("```\nnever closed\n"),
             "searching:2",
             1,
-            vec!["E_CHECKLIST_ITEM_MISPLACED", "0002-later.md"],
+            vec![
+                "E_CHECKLIST_ITEM_MISPLACED",
+                "'Acceptance Criteria' of work/0002-later.md",
+            ],
         ),
         (
             "## Acceptance Criteria\n\n- [ ] a\n".to_owned(),
@@ -616,26 +618,18 @@ fn a_file_with_a_lone_carriage_return_is_named_and_kept(
 }
 
 #[test]
-fn an_item_out_of_place_is_named_as_the_unchanged_files_hold_it(
+fn a_section_out_of_place_is_named_and_both_files_are_kept(
 ) -> Result<(), TestError> {
-    for (section, moved, parts) in [
+    for (section, moved, named) in [
         (
-            "- [ ] one\n- [ ] two\n\nProse.\n\n  - [x] three\n",
-            "acceptance-criteria:3",
-            [
-                "item \"acceptance-criteria 3. [x] three\" of work/0001-search.md",
-                "in work/0002-later.md",
-                "indentation",
-            ],
+            "- [ ] one\n\nProse.\n\n  - [x] indented\n",
+            "acceptance-criteria:2",
+            "section 'Acceptance Criteria' of work/0002-later.md",
         ),
         (
             "Prose.\n1. [ ] one\n2. [ ] two\n",
             "acceptance-criteria:1",
-            [
-                "item \"acceptance-criteria 2. [ ] two\" of work/0001-search.md",
-                "in work/0001-search.md",
-                "a missing blank line",
-            ],
+            "section 'Acceptance Criteria' of work/0001-search.md",
         ),
     ] {
         let source = format!("## Acceptance Criteria\n\n{section}");
@@ -643,36 +637,28 @@ fn an_item_out_of_place_is_named_as_the_unchanged_files_hold_it(
 
         let output = pair.item.move_to(SIBLING, &[moved])?;
 
-        assert_reported(
-            &output,
-            1,
-            &[&["E_CHECKLIST_ITEM_MISPLACED"], &parts[..]].concat(),
-        )?;
+        assert_reported(&output, 1, &["E_CHECKLIST_ITEM_MISPLACED", named])?;
         pair.assert_hold(&source, LATER)?;
     }
     Ok(())
 }
 
 #[test]
-fn two_moved_items_with_one_text_are_refused() -> Result<(), TestError> {
-    let twins = "## Acceptance Criteria\n\n- [ ] Same\n- [ ] Same\n";
-    let pair = Pair::holding(twins, SIBLING, LATER)?;
+fn two_items_with_one_text_are_moved_together() -> Result<(), TestError> {
+    let twins = "- [ ] Same\n- [x] Same\n";
+    let source = format!("## Acceptance Criteria\n\n{twins}- [ ] Other\n");
+    let pair = Pair::holding(&source, SIBLING, LATER)?;
 
     let output = pair.item.move_to(
         SIBLING,
         &["acceptance-criteria:1", "acceptance-criteria:2"],
     )?;
 
-    assert_reported(
+    pair.assert_moved(
         &output,
-        4,
-        &[
-            "E_CHECKLIST_ITEM_DUPLICATE",
-            "item 1 of acceptance-criteria and item 2 of",
-            "0001-search.md",
-        ],
-    )?;
-    pair.assert_hold(twins, LATER)
+        &source.replace(twins, ""),
+        &LATER.replace("the items\n", &format!("the items\n{twins}")),
+    )
 }
 
 #[test]
@@ -842,8 +828,8 @@ fn an_interrupted_move_is_finished_by_following_its_message(
         4,
         &[
             "E_CHECKLIST_ITEM_DUPLICATE",
-            "delete item 2 of acceptance-criteria from work/0002-later.md \
-             and run the move again",
+            "delete each of them from section `acceptance-criteria` of \
+             work/0002-later.md by its text, and run the move again",
         ],
     )?;
     pair.assert_hold(ITEM, &later_with_the_second())?;

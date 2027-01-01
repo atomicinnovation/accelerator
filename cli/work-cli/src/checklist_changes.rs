@@ -4,17 +4,13 @@
 use std::path::Path;
 
 use corpus::checklists::BoxState;
-use corpus::checklists::ItemReference;
 use corpus::checklists::SectionReference;
 use corpus_adapters::checklists::MarkdownSections;
 use corpus_adapters::LockdirLock;
 use corpus_adapters::RealFs;
 use document::Yaml;
-use work::checklists::change_checklists;
+use work::checklists::mark_items;
 use work::checklists::move_items;
-use work::checklists::BoxChanges;
-use work::checklists::ItemNaming;
-use work::checklists::MoveRequest;
 use work::checklists::WorkItemDocuments;
 use work_adapters::item_changes::lock_both;
 use work_adapters::item_changes::write_move;
@@ -41,16 +37,6 @@ use crate::item_file::write;
 use crate::item_file::BesideEachFile;
 use crate::refusal::Refusal;
 
-fn numbered(items: &[ItemReference]) -> Vec<work::checklists::ItemReference> {
-    items
-        .iter()
-        .map(|item| work::checklists::ItemReference {
-            section: item.section.clone(),
-            item: ItemNaming::Number(item.number),
-        })
-        .collect()
-}
-
 /// Gives the box of each named item `state`, and writes nothing when each has
 /// it already.
 pub fn mark(named: &NamedItems, state: BoxState) -> Result<(), Refusal> {
@@ -59,16 +45,8 @@ pub fn mark(named: &NamedItems, state: BoxState) -> Result<(), Refusal> {
     let _guard = lock(path)?;
 
     let before = read(path)?;
-    let (ticks, unticks) = match state {
-        BoxState::Ticked => (numbered(&named.items), Vec::new()),
-        BoxState::Unticked => (Vec::new(), numbered(&named.items)),
-    };
-    let after = change_checklists(
-        &before,
-        &BoxChanges { ticks, unticks },
-        &MarkdownSections,
-    )
-    .map_err(|refusal| checklist_refusal(&refusal, path, None))?;
+    let after = mark_items(&before, &named.items, state, &MarkdownSections)
+        .map_err(|refusal| checklist_refusal(&refusal, path, None))?;
     if after != before {
         write(path, &after)?;
     }
@@ -100,14 +78,10 @@ pub fn move_to_follow_up(
         source: read(source)?,
         follow_up: read_follow_up(source, follow_up)?,
     };
-    let request = MoveRequest {
-        moves: numbered(&named.items),
-        target: target.clone(),
-        changes: BoxChanges::default(),
-    };
-    let moved = move_items(&before, &request, &MarkdownSections).map_err(
-        |refusal| checklist_refusal(&refusal, source, Some(follow_up)),
-    )?;
+    let moved = move_items(&before, &named.items, target, &MarkdownSections)
+        .map_err(|refusal| {
+            checklist_refusal(&refusal, source, Some(follow_up))
+        })?;
     write_move(
         &Move {
             source: ItemChange {

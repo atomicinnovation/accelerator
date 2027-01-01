@@ -1,20 +1,14 @@
 //! What `work checklists` reports when it refuses to change checklist items, or
 //! when a move of them fails.
 
-use std::cmp::Reverse;
 use std::path::Path;
 
 use corpus::checklists::BoxState;
-use corpus::checklists::SectionReference;
+use corpus::checklists::SectionProblem;
 use corpus::StoreError;
 use work::checklists::ChecklistRefusal;
 use work::checklists::HeldItem;
-use work::checklists::ItemNaming;
-use work::checklists::ItemReference;
-use work::checklists::MisplacedPart;
-use work::checklists::NumberedItem;
-use work::checklists::PlacedItem;
-use work::checklists::SectionName;
+use work::checklists::NamedItem;
 use work::checklists::WorkItemRole;
 use work_adapters::item_changes::FoundOnDisk;
 use work_adapters::item_changes::MoveFailure;
@@ -22,8 +16,7 @@ use work_adapters::item_changes::MoveObstacle;
 use work_adapters::item_changes::Unrestored;
 
 use crate::checklists::indented;
-use crate::checklists::section_ambiguous;
-use crate::checklists::section_not_found;
+use crate::checklists::section_refusal;
 use crate::checklists::unreadable_document;
 use crate::exit_codes;
 use crate::refusal::Refusal;
@@ -43,92 +36,40 @@ pub fn checklist_refusal(
         ChecklistRefusal::Unreadable { work_item, problem } => {
             unreadable_document(in_role(work_item), *problem)
         }
-        ChecklistRefusal::SectionNotFound {
-            work_item: WorkItemRole::Source,
-            reference,
-            known,
-        } => section_not_found(reference, source, known),
-        ChecklistRefusal::SectionNotFound {
-            work_item: WorkItemRole::FollowUp,
-            reference,
-            known,
-        } => {
-            target_not_found(reference, in_role(&WorkItemRole::FollowUp), known)
-        }
-        ChecklistRefusal::SectionAmbiguous {
+        ChecklistRefusal::Section {
             work_item,
             reference,
-            candidates,
-        } => section_ambiguous(reference, in_role(work_item), candidates),
-        ChecklistRefusal::NotFound {
-            reference,
-            items: 0,
-            nested_boxes: _,
-        } => no_items(&reference.section, source),
-        ChecklistRefusal::NotFound {
-            reference,
-            items: _,
-            nested_boxes,
-        } => item_not_found(reference, *nested_boxes, source),
-        ChecklistRefusal::Ambiguous {
-            matching,
-            candidates,
-        } => Refusal::from(format!(
-            "E_CHECKLIST_ITEM_AMBIGUOUS: {} items of one section of {path} \
-             contain \"{matching}\". Name the one meant by its number:{}",
-            candidates.len(),
-            indented(candidates.iter().map(described))
-        )),
-        ChecklistRefusal::Changed { previewed, now } => {
-            changed(previewed, now.as_deref(), source)
+            problem,
+        } => {
+            let mut refusal =
+                section_refusal(reference, problem, in_role(work_item));
+            let has_sections = matches!(
+                problem,
+                SectionProblem::NotFound { known } if !known.is_empty()
+            );
+            if has_sections && *work_item == WorkItemRole::FollowUp {
+                refusal.message.push_str(
+                    "\nA move creates no section: add a heading only if no \
+                     section there is the one meant.",
+                );
+            }
+            refusal
         }
-        ChecklistRefusal::NotAtItsNumber {
-            previewed,
-            candidates,
-        } => not_at_its_number(previewed, candidates, source),
-        ChecklistRefusal::TickedAndUnticked { item } => Refusal::from(format!(
-            "E_CHECKLIST_ITEM_CONFLICT: the request both ticks and unticks \
-             item \"{}\" of {path}. Drop one of the two.",
+        ChecklistRefusal::NotFound(reference) => Refusal::from(format!(
+            "E_CHECKLIST_ITEM_NOT_FOUND: {path} has no item `{reference}`. \
+             `accelerator work checklists list {path}` gives the reference of \
+             each."
+        )),
+        ChecklistRefusal::NoBox(item) => Refusal::from(format!(
+            "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box to \
+             tick or untick. Leave it out, or put `[ ]` after its list marker.",
             described(item)
         )),
-        ChecklistRefusal::MovedAndMarked { item } => Refusal::from(format!(
-            "E_CHECKLIST_ITEM_CONFLICT: the request moves item \"{}\" of \
-             {path} and also ticks or unticks it. Tick or untick it first, \
-             list the checklists again, then move it.",
-            described(item)
-        )),
-        ChecklistRefusal::NoBox { item, nested_boxes } => {
-            Refusal::from(format!(
-                "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box {}",
-                described(item),
-                if *nested_boxes == 0 {
-                    "to tick or untick. Leave it out of the request, or put \
-                 `[ ]` after its list marker."
-                } else {
-                    "of its own, only boxes in a nested list. Change those in \
-                 the file by hand, and leave the item out of the request."
-                }
-            ))
-        }
-        ChecklistRefusal::MovedWithSameText { first, second } => {
-            for_a_person(&format!(
-                "E_CHECKLIST_ITEM_DUPLICATE: {} and {} of {path} have the \
-                 same text, \"{}\", and the target section in {} can take \
-                 only one of them. Move one, and leave the other out of the \
-                 request.",
-                placed(first),
-                placed(second),
-                first.text,
-                in_role(&WorkItemRole::FollowUp).display()
-            ))
-        }
-        ChecklistRefusal::AlreadyHeld { items } => {
+        ChecklistRefusal::AlreadyHeld(items) => {
             already_held(items, source, in_role(&WorkItemRole::FollowUp))
         }
-        ChecklistRefusal::Misplaced { work_item, part } => {
-            misplaced(in_role(work_item), part.as_ref(), |holder| {
-                in_role(holder)
-            })
+        ChecklistRefusal::Misplaced { work_item, heading } => {
+            misplaced(heading.as_deref(), in_role(work_item))
         }
     }
 }
@@ -141,39 +82,6 @@ fn for_a_person(cause: &str) -> Refusal {
     }
 }
 
-fn changed(
-    previewed: &NumberedItem,
-    now: Option<&NumberedItem>,
-    work_item: &Path,
-) -> Refusal {
-    let now = now.map_or_else(
-        || format!("there is no item {} now", previewed.number),
-        |now| format!("the section now holds \"{}\"", described(now)),
-    );
-    for_a_person(&format!(
-        "E_CHECKLIST_ITEM_CHANGED: item \"{}\" of {} has changed since the \
-         preview: {now}. {} and preview again.",
-        described(previewed),
-        work_item.display(),
-        list_again(work_item)
-    ))
-}
-
-fn not_at_its_number(
-    previewed: &NumberedItem,
-    candidates: &[NumberedItem],
-    work_item: &Path,
-) -> Refusal {
-    for_a_person(&format!(
-        "E_CHECKLIST_ITEM_CHANGED: item \"{}\" of {} is no longer at that \
-         number, and several have its text:{}\n{} and preview again.",
-        described(previewed),
-        work_item.display(),
-        indented(candidates.iter().map(described)),
-        list_again(work_item)
-    ))
-}
-
 fn list_again(work_item: &Path) -> String {
     format!(
         "List the checklists with `accelerator work checklists list {}`",
@@ -181,114 +89,17 @@ fn list_again(work_item: &Path) -> String {
     )
 }
 
-fn target_not_found(
-    reference: &SectionReference,
-    follow_up: &Path,
-    known: &[SectionReference],
-) -> Refusal {
-    let refusal = section_not_found(reference, follow_up, known);
-    if known.is_empty() {
-        return refusal;
-    }
-    Refusal {
-        message: format!(
-            "{}\nA move creates no section: add a heading to {} only if no \
-             section there is the one meant.",
-            refusal.message,
-            follow_up.display()
-        ),
-        ..refusal
-    }
-}
-
-fn no_items(section: &SectionReference, work_item: &Path) -> Refusal {
+fn misplaced(heading: Option<&str>, edited: &Path) -> Refusal {
+    let section = heading.map_or_else(
+        || "text above the first heading".to_owned(),
+        |heading| format!("section '{heading}'"),
+    );
     Refusal::from(format!(
-        "E_CHECKLIST_ITEM_NOT_FOUND: section '{section}' of {} has no items \
-         of its own. Items under a heading below it belong to that heading. \
-         {}.",
-        work_item.display(),
-        list_again(work_item)
-    ))
-}
-
-fn item_not_found(
-    reference: &ItemReference,
-    nested_boxes: usize,
-    work_item: &Path,
-) -> Refusal {
-    let ItemReference { section, item } = reference;
-    let path = work_item.display();
-    let cause = match item {
-        ItemNaming::Number(number) | ItemNaming::Previewed { number, .. } => {
-            format!("section '{section}' of {path} has no item {number}.")
-        }
-        ItemNaming::Matching(part) => format!(
-            "no item of section '{section}' of {path} contains \"{part}\" \
-             (case counts).{}",
-            if nested_boxes == 0 {
-                ""
-            } else {
-                " Its nested lists hold boxes too, which are not searched: \
-                 change those in the file by hand."
-            }
-        ),
-    };
-    Refusal::from(format!(
-        "E_CHECKLIST_ITEM_NOT_FOUND: {cause} List its items with \
-         `accelerator work checklists list {path} --section {section}`."
-    ))
-}
-
-fn misplaced<'a>(
-    edited: &Path,
-    part: Option<&MisplacedPart>,
-    path_in: impl Fn(&WorkItemRole) -> &'a Path,
-) -> Refusal {
-    match part {
-        Some(MisplacedPart::Heading(text)) => misplaced_heading(edited, text),
-        Some(MisplacedPart::Item(PlacedItem { work_item, item })) => {
-            misplaced_item(edited, path_in(work_item), item)
-        }
-        None => misplaced_items(edited),
-    }
-}
-
-fn misplaced_heading(edited: &Path, text: &str) -> Refusal {
-    let edited = edited.display();
-    Refusal::from(format!(
-        "E_CHECKLIST_ITEM_MISPLACED: after the change, the heading \"{text}\" \
-         would appear, go or read differently in {edited}. There, put a blank \
-         line before a line such as `---`, and remove the spaces before an \
-         indented heading."
-    ))
-}
-
-/// `holder` is the file that has the item now, where its own lines are to be
-/// corrected.
-fn misplaced_item(
-    edited: &Path,
-    holder: &Path,
-    item: &NumberedItem,
-) -> Refusal {
-    let holder = holder.display();
-    misread(
-        edited,
-        &format!("item \"{}\" of {holder}", described(item)),
-        &format!("its indentation in {holder}"),
-    )
-}
-
-fn misplaced_items(edited: &Path) -> Refusal {
-    misread(edited, "the checklists", "the indentation of their items")
-}
-
-fn misread(edited: &Path, part: &str, indentation: &str) -> Refusal {
-    let edited = edited.display();
-    Refusal::from(format!(
-        "E_CHECKLIST_ITEM_MISPLACED: after the change, {part} would not read \
-         back as expected in {edited}. Check {indentation}, and look \
-         further up in {edited} for a code fence that is not closed or a \
-         missing blank line."
+        "E_CHECKLIST_ITEM_MISPLACED: after the change, the {section} of {} \
+         would not read back as expected. Look there, and at the items to be \
+         moved, for an item that is indented, a code fence that is not \
+         closed, or a line such as `---` without a blank line before it.",
+        edited.display()
     ))
 }
 
@@ -297,102 +108,47 @@ fn already_held(
     source: &Path,
     follow_up: &Path,
 ) -> Refusal {
-    let cases = items.iter().map(
-        |HeldItem {
-             moved,
-             held,
-             is_same,
-         }| {
-            let (moved, held) = (described(moved), placed(held));
-            if *is_same {
-                format!("\"{moved}\" is {held} there, the same in every line")
-            } else {
-                format!(
-                    "\"{moved}\" has the text of {held} there, but its box or \
+    let follow_up = follow_up.display();
+    let cases = items.iter().map(|held| {
+        let (item, copy) = (described(&held.item), &held.copy);
+        if held.is_same {
+            format!("\"{item}\" is `{copy}` there, the same in every line")
+        } else {
+            format!(
+                "\"{item}\" has the text of `{copy}` there, but its box or \
                  its other lines differ"
-                )
-            }
-        },
-    );
-    let differs = items.iter().any(|item| !item.is_same);
-    let advice: Vec<_> = deletion_of_copies(items, follow_up)
-        .into_iter()
-        .chain(differs.then(|| {
-            "Compare each item that differs with its copy, and merge them by \
-             hand."
-                .to_owned()
-        }))
-        .collect();
+            )
+        }
+    });
+    let deletion = items.iter().find(|held| held.is_same).map(|held| {
+        format!(
+            "If an interrupted move left the identical copies, delete each of \
+             them from section `{}` of {follow_up} by its text, and run the \
+             move again. If not, leave those items out.",
+            held.copy.section
+        )
+    });
+    let comparison = items.iter().any(|held| !held.is_same).then(|| {
+        "Compare each item that differs with its copy, and merge them by hand."
+            .to_owned()
+    });
+    let advice: Vec<_> = deletion.into_iter().chain(comparison).collect();
     for_a_person(&format!(
-        "E_CHECKLIST_ITEM_DUPLICATE: {} already holds items to be moved from \
-         {}:{}\n{}",
-        follow_up.display(),
+        "E_CHECKLIST_ITEM_DUPLICATE: {follow_up} already holds items to be \
+         moved from {}:{}\n{}",
         source.display(),
         indented(cases),
         advice.join(" ")
     ))
 }
 
-fn deletion_of_copies(items: &[HeldItem], follow_up: &Path) -> Option<String> {
-    let mut identical: Vec<_> = items
-        .iter()
-        .filter(|item| item.is_same)
-        .map(|item| &item.held)
-        .collect();
-    identical.sort_unstable_by_key(|held| Reverse(held.number));
-    let follow_up = follow_up.display();
-    match identical.as_slice() {
-        [] => None,
-        [held] => Some(format!(
-            "If an interrupted move left the identical copy there, delete {} \
-             from {follow_up} and run the move again. If not, leave it out of \
-             the request.",
-            placed(held)
-        )),
-        [held, ..] => Some(format!(
-            "If an interrupted move left the identical copies there, delete \
-             items {} of {} from {follow_up}, in that order as each deletion \
-             renumbers those below it, and run the move again. If not, leave \
-             them out of the request.",
-            identical
-                .iter()
-                .map(|held| held.number.to_string())
-                .collect::<Vec<_>>()
-                .join(", "),
-            named(&held.section)
-        )),
-    }
-}
-
-fn named(section: &SectionName) -> String {
-    match section {
-        SectionName::Reference(reference) => reference.to_string(),
-        SectionName::Unreferenced {
-            heading: Some(heading),
-            line,
-        } => format!("'{heading}' (line {line})"),
-        SectionName::Unreferenced { heading: None, .. } => {
-            "(above the first heading)".to_owned()
-        }
-    }
-}
-
-fn placed(item: &NumberedItem) -> String {
-    format!("item {} of {}", item.number, named(&item.section))
-}
-
-fn described(item: &NumberedItem) -> String {
+fn described(item: &NamedItem) -> String {
     let tick_box = match item.state {
         Some(BoxState::Ticked) => "[x] ",
         Some(BoxState::Unticked) => "[ ] ",
         None => "",
     };
-    format!(
-        "{} {}. {tick_box}{}",
-        named(&item.section),
-        item.number,
-        item.text
-    )
+    format!("{} {tick_box}{}", item.reference, item.text)
 }
 
 pub fn item_is_link(item: &Path, target: &Path) -> Refusal {
@@ -608,7 +364,9 @@ fn failed_write(cause: &StoreError) -> String {
 mod tests {
     use std::path::PathBuf;
 
+    use corpus::checklists::ItemReference;
     use corpus::checklists::SectionCandidate;
+    use corpus::checklists::SectionReference;
     use corpus::checklists::UnreadableDocument;
 
     use super::*;
@@ -636,207 +394,98 @@ mod tests {
             .unwrap_or_else(|_| unreachable!("{text} is no reference"))
     }
 
-    fn numbered(
-        number: usize,
-        state: Option<BoxState>,
-        text: &str,
-    ) -> NumberedItem {
-        numbered_in("parity", number, state, text)
+    fn at(text: &str) -> ItemReference {
+        text.parse()
+            .unwrap_or_else(|_| unreachable!("{text} is no reference"))
     }
 
-    fn numbered_in(
-        section: &str,
-        number: usize,
+    fn named_item(
+        reference: &str,
         state: Option<BoxState>,
         text: &str,
-    ) -> NumberedItem {
-        NumberedItem {
-            section: SectionName::Reference(reference(section)),
-            number,
+    ) -> NamedItem {
+        NamedItem {
+            reference: at(reference),
             text: text.to_owned(),
             state,
         }
     }
 
     #[test]
-    fn a_misplaced_item_is_named_with_its_likely_cause() {
-        assert_refusal(
-            &ChecklistRefusal::Misplaced {
-                work_item: WorkItemRole::FollowUp,
-                part: Some(MisplacedPart::Item(PlacedItem {
-                    work_item: WorkItemRole::Source,
-                    item: numbered(2, Some(BoxState::Ticked), "Lists"),
-                })),
-            },
-            exit_codes::ERROR,
-            "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, item \
-             \"parity 2. [x] Lists\" of 0001.md would not read back as \
-             expected in drafts/later.md. Check its indentation in 0001.md, \
-             and look further up in drafts/later.md for a code fence that is \
-             not closed or a missing blank line.",
-        );
-    }
-
-    #[test]
-    fn an_item_of_an_unnamed_section_is_named_by_its_heading_and_line() {
-        for (heading, named) in [
-            (Some("???"), "\"'???' (line 7) 1. a\""),
-            (None, "\"(above the first heading) 1. a\""),
-        ] {
-            let refusal = refused(&ChecklistRefusal::NoBox {
-                item: NumberedItem {
-                    section: SectionName::Unreferenced {
-                        heading: heading.map(str::to_owned),
-                        line: 7,
-                    },
-                    ..numbered(1, None, "a")
-                },
-                nested_boxes: 0,
-            });
-
-            assert!(refusal.message.contains(named), "{refusal:?}");
-        }
-    }
-
-    #[test]
-    fn an_item_without_a_box_of_its_own_says_whether_it_holds_nested_ones() {
-        for (nested_boxes, rest) in [
-            (
-                0,
-                "to tick or untick. Leave it out of the request, or put `[ ]` \
-                 after its list marker.",
-            ),
-            (
-                2,
-                "of its own, only boxes in a nested list. Change those in the \
-                 file by hand, and leave the item out of the request.",
-            ),
+    fn a_misplaced_section_is_named_with_the_likely_causes() {
+        for (heading, section) in [
+            (Some("Acceptance Criteria"), "section 'Acceptance Criteria'"),
+            (None, "text above the first heading"),
         ] {
             assert_refusal(
-                &ChecklistRefusal::NoBox {
-                    item: numbered(1, None, "Group"),
-                    nested_boxes,
+                &ChecklistRefusal::Misplaced {
+                    work_item: WorkItemRole::FollowUp,
+                    heading: heading.map(str::to_owned),
                 },
                 exit_codes::ERROR,
                 &format!(
-                    "Error: E_CHECKLIST_ITEM_NO_BOX: item \"parity 1. Group\" \
-                     of 0001.md has no box {rest}"
+                    "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, the \
+                     {section} of drafts/later.md would not read back as \
+                     expected. Look there, and at the items to be moved, for \
+                     an item that is indented, a code fence that is not \
+                     closed, or a line such as `---` without a blank line \
+                     before it."
                 ),
             );
         }
     }
 
     #[test]
-    fn an_item_that_is_not_there_says_where_else_to_look() {
-        let not_found = |item, items, nested_boxes, rest: &str| {
-            assert_refusal(
-                &ChecklistRefusal::NotFound {
-                    reference: ItemReference {
-                        section: reference("parity"),
-                        item,
-                    },
-                    items,
-                    nested_boxes,
-                },
-                exit_codes::ERROR,
-                &format!("Error: E_CHECKLIST_ITEM_NOT_FOUND: {rest}"),
-            );
-        };
-        let child = || ItemNaming::Matching("Child".to_owned());
-
-        not_found(
-            ItemNaming::Number(3),
-            2,
-            1,
-            "section 'parity' of 0001.md has no item 3. List its items with \
-             `accelerator work checklists list 0001.md --section parity`.",
-        );
-        not_found(
-            child(),
-            2,
-            0,
-            "no item of section 'parity' of 0001.md contains \"Child\" (case \
-             counts). List its items with `accelerator work checklists list \
-             0001.md --section parity`.",
-        );
-        not_found(
-            child(),
-            2,
-            1,
-            "no item of section 'parity' of 0001.md contains \"Child\" (case \
-             counts). Its nested lists hold boxes too, which are not searched: \
-             change those in the file by hand. List its items with \
-             `accelerator work checklists list 0001.md --section parity`.",
-        );
-        for item in [ItemNaming::Number(1), child()] {
-            not_found(
-                item,
-                0,
-                0,
-                "section 'parity' of 0001.md has no items of its own. Items \
-                 under a heading below it belong to that heading. List the \
-                 checklists with `accelerator work checklists list 0001.md`.",
-            );
-        }
-    }
-
-    #[test]
-    fn a_misplaced_heading_is_named_with_its_likely_cause() {
+    fn an_item_without_a_box_is_named_with_what_to_do() {
         assert_refusal(
-            &ChecklistRefusal::Misplaced {
-                work_item: WorkItemRole::Source,
-                part: Some(MisplacedPart::Heading("Prose.".to_owned())),
-            },
+            &ChecklistRefusal::NoBox(named_item("parity:1", None, "Group")),
             exit_codes::ERROR,
-            "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, the \
-             heading \"Prose.\" would appear, go or read differently in \
-             0001.md. There, put a blank line before a line such as `---`, \
-             and remove the spaces before an indented heading.",
+            "Error: E_CHECKLIST_ITEM_NO_BOX: item \"parity:1 Group\" of \
+             0001.md has no box to tick or untick. Leave it out, or put \
+             `[ ]` after its list marker.",
         );
     }
 
     #[test]
-    fn a_change_that_moves_no_item_and_no_heading_is_misplaced_as_a_whole() {
+    fn an_item_that_is_not_there_says_where_to_look() {
         assert_refusal(
-            &ChecklistRefusal::Misplaced {
-                work_item: WorkItemRole::FollowUp,
-                part: None,
-            },
+            &ChecklistRefusal::NotFound(at("parity:3")),
             exit_codes::ERROR,
-            "Error: E_CHECKLIST_ITEM_MISPLACED: after the change, the \
-             checklists would not read back as expected in drafts/later.md. \
-             Check the indentation of their items, and look further up in \
-             drafts/later.md for a code fence that is not closed or a \
-             missing blank line.",
+            "Error: E_CHECKLIST_ITEM_NOT_FOUND: 0001.md has no item \
+             `parity:3`. `accelerator work checklists list 0001.md` gives the \
+             reference of each.",
         );
     }
 
     #[test]
     fn a_missing_section_names_the_work_item_that_lacks_it() {
-        let missing =
-            |work_item, known: &[&str]| ChecklistRefusal::SectionNotFound {
+        let missing = |work_item, given: &str, known: &[&str]| {
+            ChecklistRefusal::Section {
                 work_item,
-                reference: reference("speed"),
-                known: known.iter().copied().map(reference).collect(),
-            };
+                reference: reference(given),
+                problem: SectionProblem::NotFound {
+                    known: known.iter().copied().map(reference).collect(),
+                },
+            }
+        };
 
         assert_refusal(
-            &missing(WorkItemRole::Source, &["parity", "two/notes"]),
+            &missing(WorkItemRole::Source, "speed", &["parity", "two/notes"]),
             exit_codes::ERROR,
             "Error: E_SECTION_NOT_FOUND: 0001.md has no section 'speed'. Use \
              one of the references it has:\n    parity\n    two/notes",
         );
         assert_refusal(
-            &missing(WorkItemRole::FollowUp, &["parity", "two/notes"]),
+            &missing(WorkItemRole::FollowUp, "speed", &["parity", "two/notes"]),
             exit_codes::ERROR,
             "Error: E_SECTION_NOT_FOUND: drafts/later.md has no section \
              'speed'. Use one of the references it has:\
              \n    parity\n    two/notes\n\
-             A move creates no section: add a heading to drafts/later.md \
-             only if no section there is the one meant.",
+             A move creates no section: add a heading only if no section there \
+             is the one meant.",
         );
         assert_refusal(
-            &missing(WorkItemRole::FollowUp, &[]),
+            &missing(WorkItemRole::FollowUp, "speed", &[]),
             exit_codes::ERROR,
             "Error: E_SECTION_NOT_FOUND: drafts/later.md has no section \
              'speed', and no heading that names one. Add a heading with \
@@ -847,16 +496,12 @@ mod tests {
             (
                 WorkItemRole::FollowUp,
                 FOLLOW_UP,
-                "\nA move creates no section: add a heading to \
-                 drafts/later.md only if no section there is the one meant.",
+                "\nA move creates no section: add a heading only if no section \
+                 there is the one meant.",
             ),
         ] {
             assert_refusal(
-                &ChecklistRefusal::SectionNotFound {
-                    work_item,
-                    reference: reference("Two/Notes"),
-                    known: vec![reference("parity"), reference("two/notes")],
-                },
+                &missing(work_item, "Two/Notes", &["parity", "two/notes"]),
                 exit_codes::ERROR,
                 &format!(
                     "Error: E_SECTION_NOT_FOUND: {path} has no section \
@@ -882,10 +527,12 @@ mod tests {
                 });
 
             assert_refusal(
-                &ChecklistRefusal::SectionAmbiguous {
+                &ChecklistRefusal::Section {
                     work_item,
                     reference: reference("speed"),
-                    candidates: candidates.to_vec(),
+                    problem: SectionProblem::Ambiguous {
+                        candidates: candidates.to_vec(),
+                    },
                 },
                 exit_codes::ERROR,
                 &format!(
@@ -920,69 +567,52 @@ mod tests {
     }
 
     #[test]
-    fn two_moved_items_with_one_text_are_named_by_section_and_number() {
-        assert_refusal(
-            &ChecklistRefusal::MovedWithSameText {
-                first: numbered(2, Some(BoxState::Unticked), "Same"),
-                second: Box::new(numbered_in(
-                    "release/speed",
-                    5,
-                    Some(BoxState::Ticked),
-                    "Same",
-                )),
-            },
-            exit_codes::UNRESOLVED,
-            "Error: E_CHECKLIST_ITEM_DUPLICATE: item 2 of parity and item 5 \
-             of release/speed of 0001.md have the same text, \"Same\", and \
-             the target section in drafts/later.md can take only one of \
-             them. Move one, and leave the other out of the request.",
-        );
-    }
-
-    fn held(number: usize, at: usize, is_same: bool) -> HeldItem {
-        let text = format!("Text {number}");
-        HeldItem {
-            moved: numbered(number, Some(BoxState::Unticked), &text),
-            held: numbered_in("later", at, Some(BoxState::Unticked), &text),
-            is_same,
-        }
-    }
-
-    #[test]
     fn only_an_identical_copy_in_the_follow_up_may_be_deleted() {
-        assert_refusal(
-            &ChecklistRefusal::AlreadyHeld {
-                items: vec![held(2, 7, true), held(3, 8, false)],
-            },
-            exit_codes::UNRESOLVED,
-            "Error: E_CHECKLIST_ITEM_DUPLICATE: drafts/later.md already \
-             holds items to be moved from 0001.md:\n    \
-             \"parity 2. [ ] Text 2\" is item 7 of later there, the same in \
-             every line\n    \
-             \"parity 3. [ ] Text 3\" has the text of item 8 of later there, \
-             but its box or its other lines differ\n\
-             If an interrupted move left the identical copy there, delete \
-             item 7 of later from drafts/later.md and run the move again. If \
-             not, leave it out of the request. Compare each item that \
-             differs with its copy, and merge them by hand.",
-        );
-    }
-
-    #[test]
-    fn several_identical_copies_are_deleted_from_the_highest_number_down() {
-        let refusal = refused(&ChecklistRefusal::AlreadyHeld {
-            items: vec![held(1, 4, true), held(2, 9, true), held(3, 7, true)],
-        });
-
-        assert!(
-            refusal.message.ends_with(
-                "\nIf an interrupted move left the identical copies there, \
-                 delete items 9, 7, 4 of later from drafts/later.md, in that \
-                 order as each deletion renumbers those below it, and run \
-                 the move again. If not, leave them out of the request."
+        let held = |item: &str, copy: &str, is_same| HeldItem {
+            item: named_item(item, Some(BoxState::Unticked), "Text"),
+            copy: at(copy),
+            is_same,
+        };
+        let deletion = "If an interrupted move left the identical copies, \
+                        delete each of them from section `later` of \
+                        drafts/later.md by its text, and run the move again. \
+                        If not, leave those items out.";
+        let comparison = "Compare each item that differs with its copy, and \
+                          merge them by hand.";
+        let same =
+            "\n    \"parity:1 [ ] Text\" is `later:7` there, the same in \
+                    every line";
+        let differs = "\n    \"parity:3 [ ] Text\" has the text of `later:8` \
+                       there, but its box or its other lines differ";
+        for (items, rest) in [
+            (
+                vec![
+                    held("parity:1", "later:7", true),
+                    held("parity:1", "later:7", true),
+                ],
+                format!("{same}{same}\n{deletion}"),
             ),
-            "{refusal:?}"
-        );
+            (
+                vec![held("parity:3", "later:8", false)],
+                format!("{differs}\n{comparison}"),
+            ),
+            (
+                vec![
+                    held("parity:1", "later:7", true),
+                    held("parity:3", "later:8", false),
+                ],
+                format!("{same}{differs}\n{deletion} {comparison}"),
+            ),
+        ] {
+            assert_refusal(
+                &ChecklistRefusal::AlreadyHeld(items),
+                exit_codes::UNRESOLVED,
+                &format!(
+                    "Error: E_CHECKLIST_ITEM_DUPLICATE: drafts/later.md \
+                     already holds items to be moved from 0001.md:{rest}"
+                ),
+            );
+        }
     }
 
     fn disk_full(path: &str) -> StoreError {

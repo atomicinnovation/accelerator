@@ -185,8 +185,7 @@
 //!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has no such number)
 //!   and `E_CHECKLIST_ITEM_NO_BOX`.
 //! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
-//!   text of an item to move, as an interrupted move leaves it, or two of
-//!   those to move have the same one.
+//!   text of an item to move, as an interrupted move leaves it.
 //! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back
 //!   as the expected headings and items) and `E_MOVE_UNDONE` (a write failed,
 //!   and both work items are as they were).
