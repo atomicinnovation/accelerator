@@ -639,9 +639,12 @@ describe('a supervision timed apart from start-up, in a test process that is hel
     const startUpLimitMs = 1000;
     let stateDir;
 
-    async function holdTheEventLoopPastTheLimit() {
-      const limitPassesAt = Date.now() + startUpLimitMs;
+    async function letTheIdentityLeaveThisProcess() {
       for (let turn = 0; turn < 5; turn += 1) await setImmediate();
+    }
+
+    function holdTheEventLoopPastTheLimit() {
+      const limitPassesAt = Date.now() + startUpLimitMs;
       const givenUpAt = limitPassesAt + CONTENTION_ALLOWANCE_MS;
       const hasStarted = () => Boolean(readServerInfo(stateDir)?.url);
       while (Date.now() <= limitPassesAt || (!hasStarted() && Date.now() < givenUpAt));
@@ -657,7 +660,8 @@ describe('a supervision timed apart from start-up, in a test process that is hel
       }),
       async daemons => {
         const starting = daemons.startDaemon();
-        await holdTheEventLoopPastTheLimit();
+        await letTheIdentityLeaveThisProcess();
+        holdTheEventLoopPastTheLimit();
         return starting;
       }
     );
