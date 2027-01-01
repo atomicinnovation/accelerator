@@ -117,7 +117,7 @@ checked again against `afa9e0ff` (see "Verification notes → Re-check").
 - Two cases were converted on `main` already. Five are margin-bound and
   keep their real waits.
 - The named real-timing set and every shared fixture default are
-  unchanged.
+  unchanged, but for the start-up of one case of the set (D1).
 - The lane runs at least 291 cases across at least the suite floor, and
   skips none.
 
@@ -671,11 +671,15 @@ for each daemon the case starts in turn. Nothing else in it changes.
   still running" is left out. Another change corrects it (see
   "Verification notes → A second flake").
 - `supervised-daemon-cold-start.test.js`: the 12 of its first describe.
-- `supervised-daemon-phases.test.js`, six: "a launch that never
+- `supervised-daemon-phases.test.js`, seven: "a launch that never
   returns…", "a load of playwright-core that never finishes…", "a page
   setup that never finishes…", "a command that never settles…", "an
-  answer that never arrives…" and "a daemon stopped while its answer is
-  withheld…".
+  answer that never arrives…", "a daemon stopped while its answer is
+  withheld…" and, from the real-timing set, "a daemon stopped during a
+  launch that never returns loses the connection before the deadline". In
+  the last the clock stands still for the start-up only (D1). Its
+  `afterMs < deadlineMs` is then judged on a clock that has run at its
+  real pace since the daemon started.
 - `supervised-daemon.test.js`, 14:
   - in its first describe: "a daemon starts in its own state directory…",
     "a body's own failure…", "a body's result…", "a supervision's
@@ -686,8 +690,7 @@ for each daemon the case starts in turn. Nothing else in it changes.
 
 These keep their real wait:
 
-- "a daemon stopped during a launch that never returns loses the
-  connection before the deadline" is in the named real-timing set.
+- The rest of the named real-timing set.
 - "a daemon that never starts up…", "a daemon that does not start within
   its start-up budget…" and "a daemon that exits during start-up…" test
   start-up.
@@ -708,11 +711,11 @@ These keep their real wait:
 
 - [ ] The first two fixture tests fail against the stub, the other two fail under their mutations, and all four pass after: `mise run test:unit:design-automation --filter "timed apart from start-up"`
 - [ ] The lane passes; `mise run check` exits 0
-- [ ] `jj diff` changes no real-timing case, no `DEADLINE_MS`, bound, allowance or fixture default
+- [ ] `jj diff` changes no real-timing case but the start-up of the one D1 names, and no `DEADLINE_MS`, bound, allowance or fixture default
 
 #### Manual Verification:
 
-- [ ] With every supervised daemon's identity handed over 6200 ms late, by an uncommitted edit of the fixture, the 41 cases above pass. The notes record the run
+- [ ] With every supervised daemon's identity handed over 6200 ms late, by an uncommitted edit of the fixture, the 42 cases above pass. The notes record the run
 - [ ] The verification notes record the red runs and the mutation run
 
 ---
@@ -1110,10 +1113,9 @@ in two processes. Its design-automation files equal `main`'s.
 | `supervised-daemon-browser-processes` | 10 of 10 | 0 |
 
   With no delay, both builds passed all 55 cases.
-- **What stays exposed:** one of the 19, "a daemon stopped during a
-  launch that never returns loses the connection before the deadline".
-  PP-1113 names it in the real-timing set, where no case may take a
-  clock. The suites that fork without the supervisor still allow 6000 ms
+- **What stays exposed:** none of the 19, now that D1 lets "a daemon
+  stopped during a launch that never returns loses the connection before
+  the deadline" take the clock for its start-up. The suites that fork without the supervisor still allow 6000 ms
   for a start-up, and a case's own timeout still runs in real time.
 - **What the clock does not do:** it does not make the runner faster.
   `tasks/README.md` names a fallback for a start-up that really fails,
@@ -1187,10 +1189,10 @@ the pause.
 
 ### Differences from the work item
 
-The work item itself is not changed. These need its owner's agreement or
-a later edit through the work-item skills:
+The work item was brought in line with this plan on 1 January 2027 (D2).
+It differed in these points:
 
-- Its floors (21 suites, 231 cases) are now 25 and 291.
+- Its floors were 21 suites and 231 cases; they are now 25 and 291.
 - Two of Requirement 3's cases are converted already, and three are
   margin-bound. Requirement 4's two whole cases stay real.
 - A bound judged on a manual clock carries no `CONTENTION_ALLOWANCE_MS`,
@@ -1218,3 +1220,46 @@ a later edit through the work-item skills:
 - PP-1107: `meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`
 - PP-1114: `meta/plans/2026-12-29-PP-1114-stop-charging-the-cold-start-to-the-daemon-deadline.md`
 - `L/daemon.test.js:632-675`: the `budgetFrom` test pattern
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: One real-timing case takes the clock for its daemon's start-up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the case wholly real, and exposed to a start-up
+  slower than 6 s
+- **Why**: "a daemon stopped during a launch that never returns loses the
+  connection before the deadline" failed in the run Phase 4 answers.
+  Start-up is not what it tests. Everything it asserts about timing comes
+  after the start-up and stays on real time.
+- **Cost**: the named real-timing set has one exception to explain.
+- **Enforced at**: `meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md` — `may stand still while its daemon starts, and only then.`
+  (the code follows in Phase 4)
+
+### D2: The work item follows the re-checked plan
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave PP-1113 as written and list the differences here
+- **Why**: a validator reads the work item. Its floors, its case lists and
+  its contention allowance on every bound no longer held.
+- **Cost**: the work item was edited after it was ready. Its tracker copy
+  is behind until the next sync.
+- **Enforced at**: `meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md` — `7. **Take start-up off the supervised cases' deadline.**`
+
+### D3: The lane's concurrency stays as it is
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `--test-concurrency=4` on macOS, now
+- **Why**: fewer suites at once would only make a slow start-up rarer.
+  Phase 4 stops a start-up from failing the case at all.
+- **Cost**: until Phase 4 lands, a start-up over 6 s still fails cases. The
+  suites that fork without the supervisor keep that limit afterwards.
+- **Enforced at**: `tasks/README.md` — `The fallback is `--test-concurrency=4` on macOS.`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::_DESIGN_AUTOMATION_LANES`
