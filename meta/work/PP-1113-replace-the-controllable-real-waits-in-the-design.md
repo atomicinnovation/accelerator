@@ -13,7 +13,7 @@ priority: "medium"
 blocked_by: ["work-item:PP-1107"]
 relates_to: ["work-item:PP-1107", "work-item:PP-1080"]
 tags: ["build-system", "design-automation", "tests", "performance"]
-last_updated: "2026-12-30T00:32:00+00:00"
+last_updated: "2027-01-01T11:13:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,7 +38,13 @@ supervisor take those durations from injected configuration (today's
 values as defaults), gives the supervisor's in-process timing a
 replaceable clock, and converts the controllable cases to injected time,
 while a small named set of real-timing tests keeps proving the real
-behaviour.
+behaviour. The same clock also stands still while a supervised case's
+daemon starts, so that a slow start-up no longer fails a case that tests
+something else.
+
+The case lists and floors below were brought up to `main` at `afa9e0ff`
+on 1 January 2027. The counts in this summary and in the context are those
+of 29 December 2026.
 
 ## Context
 
@@ -79,6 +85,10 @@ estimates per-case cuts from a few hundred milliseconds to about 5 s
 (the SIGKILL-grace parts); no lane wall-time target is set, because
 the slow-first-launch suite, which stays real, sets the lane's wall
 time.
+
+On 1 January 2027 a macOS job also failed 19 of 292 cases in four
+supervised suites. Nothing hung: daemons took 5.8 to 6.9 s to start, and a
+start-up is charged to a case's 6 s deadline. Requirement 7 cures that.
 
 **What must not move.** PP-1080 fixed the daemon tests timing out in
 their cold starts on slow macOS runners; its cold-start tests are why
@@ -131,6 +141,7 @@ named timing constant that includes the allowance), *real-timing*,
 2. **A replaceable clock for in-process logic.** The supervisor's timers
    (its deadline, start-up budget, start-up poll and kill grace) come
    from a clock passed per supervision, defaulting to the real timers.
+   The deadline is measured on the monotonic reading of the same clock.
    The time of day it stamps diagnoses with stays real, because
    diagnoses subtract it from the forked daemon's real stamps. No global
    timer mock is used. Cases wholly decided in process ("a body that
@@ -153,15 +164,11 @@ named timing constant that includes the allowance), *real-timing*,
      is answered"; "a command that outlasts the idle budget is answered";
      "idle time counts from the last response"; "a late request is served
      and restarts the idle period"; "an overlapping request does not end
-     the idle period early, and both ending lets the daemon go idle"; "a
-     page setup that wedges is answered by the acquisition budget, and the
-     wall clock, started once the page is ready, never fires".
-   - `daemon-browser-acquisition.test.js`: "a wedged page setup is
-     answered as timed out in page setup, its browser closed, and the next
-     command launches afresh"; "a fast cold start's budget, once its time
-     has passed, neither closes the browser nor touches a later warm
-     command"; "an abandoned launch that arrives late neither replaces nor
-     closes the next command's browser, nor touches its record"; "a load
+     the idle period early, and both ending lets the daemon go idle".
+   - `daemon-browser-acquisition.test.js`: "a fast cold start's budget,
+     once its time has passed, neither closes the browser nor touches a
+     later warm command"; "an abandoned launch that arrives late neither
+     replaces nor closes the next command's browser, nor touches its record"; "a load
      of playwright-core that outlasts its budget is answered as timed out
      in launch, and its attempt never launches Chromium"; "a cold command
      that ignores its timeout is stopped by a backstop started once its
@@ -171,32 +178,46 @@ named timing constant that includes the allowance), *real-timing*,
      within its start-up budget fails start-up at once".
    - `supervised-daemon.test.js`: "a body that overruns with no daemon
      wait pending is stopped at the deadline, and can start no daemon
-     after it"; "a command whose browser acquisition timed out reports no
-     cold start".
+     after it".
    - `daemon.test.js`: the fixed pause after every forking case
-     (`withTmpDir`); "daemon-stop writes server-stopped.json and removes
-     state files"; "idle timer shuts down daemon and writes
-     server-stopped.json"; "Playwright's launch timeout is the
-     acquisition budget left at the launch, plus one second".
+     (`withTmpDir`); "Playwright's launch timeout is the acquisition
+     budget left at the launch, plus one second".
    - `daemon-test-declaration.test.js`: the SIGKILL-grace part of "runs
      under node --test, failing before its timeout named by phase,
      reporting cold starts and leaving no daemon" (the hung command's
      deadline stays real).
+
+   Five cases of the first list are no longer in it:
+   - PP-1107 converted `daemon.test.js`'s "daemon-stop writes
+     server-stopped.json and removes state files" and "idle timer shuts
+     down daemon and writes server-stopped.json".
+   - Three are margin-bound, because their browser-acquisition budget
+     alone guards an earlier phase: "a page setup that wedges is answered
+     by the acquisition budget, and the wall clock, started once the page
+     is ready, never fires" (`daemon-lifetime`); "a wedged page setup is
+     answered as timed out in page setup, its browser closed, and the next
+     command launches afresh" (`daemon-browser-acquisition`); and "a
+     command whose browser acquisition timed out reports no cold start"
+     (`supervised-daemon`).
 4. **Re-classify the cases whose classification rested on a duration
    this item makes injectable**, and convert those that come out
-   controllable, under Requirement 3's rules: the SIGKILL-grace part of
-   `supervised-daemon.test.js`'s "a daemon wedged in its shutdown
-   neither delays the deadline nor survives it" and "a daemon wedged in
-   its shutdown takes its browser's processes with it when it is
-   killed" (only their SIGKILL-grace part; their `DEADLINE_MS` part
-   stays); and, whole, `daemon-browser-acquisition.test.js`'s "a daemon stopped during a
+   controllable, under Requirement 3's rules: `supervised-daemon.test.js`'s
+   "a daemon wedged in its shutdown neither delays the deadline nor
+   survives it", "a daemon wedged in its shutdown takes its browser's
+   processes with it when it is killed" and "takes its browser's
+   processes with it" (their SIGKILL grace; `DEADLINE_MS` keeps its value,
+   and both may pass on the replaceable clock); and, whole,
+   `daemon-browser-acquisition.test.js`'s "a daemon stopped during a
    slow launch closes the browser when it arrives, and exits" and "a
    daemon stopped while playwright-core loads launches no Chromium once
    the load ends" (PP-1107 called both margin-bound only because the
-   forced exit was hard-coded). A case that stays real records why.
+   forced exit was hard-coded). The last two stay real: their fake delay
+   is the window in which SIGTERM must reach the daemon, and a starved
+   runner has held a daemon back for more than 5 s. A case that stays real
+   records why.
 5. **Keep a named real-timing set.** These cases stay on the real clock
    with the real production durations, and no deadline, bound or margin
-   they use is changed:
+   they use is changed, with the one exception named below:
    - `browser-warm-up-slow-first-launch.test.js`: "a warm-up pays the
      slow first launch itself and reports it, so the following test is
      answered in time"; "without a warm-up, the slow first launch fails
@@ -212,7 +233,9 @@ named timing constant that includes the allowance), *real-timing*,
      budget is answered as timed out, its late browser closed, and the
      next command launches afresh".
    - `supervised-daemon-phases.test.js`: "a daemon stopped during a launch
-     that never returns loses the connection before the deadline".
+     that never returns loses the connection before the deadline". A clock
+     may stand still while its daemon starts, and only then. Everything the
+     case asserts about timing is measured after that, in real time.
    - `daemon-test-declaration.test.js`: the hung-command part of "runs
      under node --test, failing before its timeout named by phase,
      reporting cold starts and leaving no daemon".
@@ -227,6 +250,17 @@ named timing constant that includes the allowance), *real-timing*,
    each side (the median is compared), before the first change and
    after the last, with the commits measured. The pause in
    `daemon.test.js` is measured as that suite's run-alone time.
+7. **Take start-up off the supervised cases' deadline.** A supervised case
+   whose subject is not start-up runs on a clock that stands still while
+   one of its daemons starts and runs at its real pace otherwise, so its
+   deadline measures only what it tests. This covers, in
+   `supervised-daemon-browser-processes`, `supervised-daemon-cold-start`,
+   `supervised-daemon-phases` and `supervised-daemon`, the cases the
+   plan's start-up phase lists, margin-bound ones among them. No value
+   changes: `DEADLINE_MS`, every bound and every allowance stay. A
+   start-up that hangs is still stopped at a limit in real time, and is
+   named as start-up. A case that tests start-up keeps its start-up on the
+   deadline.
 
 Out of scope:
 
@@ -235,9 +269,11 @@ Out of scope:
   `DIAGNOSIS_ALLOWANCE_MS`, or any other margin.
 - The margin-bound cases PP-1107 classified (the idle-margin cases in
   `daemon-lifetime.test.js` and the `DEADLINE_MS`-bound cases in the
-  supervised-daemon suites), except the parts Requirement 4 names.
+  supervised-daemon suites), except what Requirements 4 and 7 name.
 - `test:integration:design-automation` and the real-Chromium tests.
 - The lane's concurrency and suite layout (PP-1107's).
+  `--test-concurrency=4` on macOS stays the fallback if a start-up still
+  fails a case after Requirement 7.
 
 ## Acceptance Criteria
 
@@ -285,8 +321,10 @@ Out of scope:
       PP-1107's classification names (`WL-start-up`, `WL-idle`, `WL-seen`,
       `SD-deadline`, `SD-bound`, `BW-following`, `BW-warm-up`) and every
       browser-acquisition budget that is the only guard on an earlier
-      phase is unchanged, any replaced bound still includes
-      `CONTENTION_ALLOWANCE_MS`, the case has no fewer `assert` calls than
+      phase is unchanged, any bound still judged in real time includes
+      `CONTENTION_ALLOWANCE_MS`, any bound judged on a clock the case
+      advances is exact (pending one millisecond before it, settled at
+      it), the case has no fewer `assert` calls than
       before (a changed assertion is listed beside its replacement), and
       the median of three TAP `duration_ms` readings after, from its suite
       run alone, is below the median of three before.
@@ -294,7 +332,10 @@ Out of scope:
       read, then it is classified with its reason and is either converted
       or records why it stays real.
 - [ ] Given the named real-timing set, when the diff is read, then none of
-      its cases injects a duration or a clock; the shared fixtures they
+      its cases injects a duration or a clock, except the clock that
+      stands still for the start-up of "a daemon stopped during a launch
+      that never returns loses the connection before the deadline"; the
+      shared fixtures they
       use (`forked-daemon.js`, `supervised-daemons.js`, `warm-up-runner.js`,
       `daemon-test-declaration/suite.js`) gain no default for a new
       duration or a clock, apart from the SIGKILL grace `suite.js` passes
@@ -305,14 +346,19 @@ Out of scope:
       list each case of the named real-timing set with the assertion that
       measures it on a real clock.
 - [ ] Given the lane after the change, when it runs, then it executes at
-      least 231 cases across at least the suite floor in
-      `tasks/test/unit.py` and skips none; neither floor is lowered; and
+      least 291 cases across at least 25 suites, the floors in
+      `tasks/test/unit.py` at `afa9e0ff`, and skips none; neither floor is
+      lowered; and
       every case name is unchanged unless the rename is recorded in the
       plan's verification notes with its old and new name.
 - [ ] Given the final code, when `test:unit:design-automation` runs 20
       times in a row locally, then it passes every time; and at least 2
       CI `test-unit` jobs per OS (Ubuntu and macOS) on the pull request's
       head pass it.
+- [ ] Given every supervised daemon started later than `DEADLINE_MS`,
+      when the cases of Requirement 7 run, then they pass; and given a
+      daemon that never starts, when such a case runs, then it fails at
+      the start-up limit, named as start-up, and leaves no daemon.
 - [ ] The verification notes record Requirement 6's before and after
       measurements.
 - [ ] `mise run` exits 0.
@@ -360,21 +406,18 @@ Out of scope:
   started by the launcher never see them, because its allowlist clears
   the environment.
 - Converted idle-bound cases still take at least their idle budget
-  (about 2–5.5 s each), since the idle budgets are margins; their saving
+  (5 s each), since the idle budgets are margins; their saving
   is partial.
 - A browser-acquisition budget that is the only guard on load and
-  launch ("a wedged page setup is answered as timed out in page
-  setup…", "a fast cold start's budget…", "a page setup that wedges is
-  answered by the acquisition budget…") is treated as a margin: those
-  cases lose only their extra sleeps and fake delays.
+  launch, as in "a fast cold start's budget…", is treated as a margin:
+  that case loses only its extra sleep.
 - A change to the unit job's CPU load (such as `test:unit:tasks` under
   pytest-xdist) or to the lane's concurrency after PP-1107's post-merge
   observation, landing in this item's window, means the CI runs are
   repeated and the measurements annotated.
-- The scope is 21 cases plus `daemon.test.js`'s pause (Requirement 3),
-  two whole cases and two SIGKILL-grace case parts (Requirement 4), more
-  than the "about 19" of the request that raised this item (the user,
-  2026-12-29), which counted PP-1107's research.
+- The scope is 16 cases plus `daemon.test.js`'s pause (Requirement 3),
+  three SIGKILL-grace cases (Requirement 4) and the start-up of the
+  supervised cases Requirement 7 covers.
   The named real-timing set includes "without a warm-up, the slow first
   launch fails the following test in its cold start", which PP-1107
   classed margin-bound: it is a cold-start test and stays real either
@@ -410,8 +453,7 @@ Out of scope:
   which relies on the 3000 ms forced exit.
 - Requirement 4's two forced-exit cases see the late browser close
   (2000 ms launch) and the import end (1500 ms) only because the forced
-  exit is 3000 ms: shorten the forced exit and the fake delay together,
-  keeping the forced exit above the delay.
+  exit is 3000 ms. Both stay real.
 - `t.mock.timers` patches the process's globals, so it would freeze
   concurrent siblings; the replaceable clock is passed per supervision.
 
@@ -427,13 +469,17 @@ Out of scope:
   `daemon.test.js` polling) stay one item: they share one before/after
   measurement and one real-timing proof, and the plan gives each its
   own phase, so each can be reverted alone.
-- Requirement 4 adds two cases and two case parts beyond the request's "about 19"
-  because their classification depended on the durations this item
-  makes injectable; leaving them unexamined would leave PP-1107's
+- Requirement 4 examines cases beyond the request's "about 19" because
+  their classification depended on the durations this item makes injectable; leaving them unexamined would leave PP-1107's
   reasoning stale.
 - `daemon-latest-request-record`'s backstop case stays wholly real,
   although PP-1107 called its fixed `sleep(lateBy + 1000)` controllable:
   the request's count excludes it and it belongs to the backstop proof.
+
+- The body was brought in line with the re-checked plan on 1 January
+  2027, with the coordinator's approval: Requirement 7 was added, the
+  floors and case lists are today's, and a bound judged on an advanced
+  clock is exact.
 
 ## References
 
