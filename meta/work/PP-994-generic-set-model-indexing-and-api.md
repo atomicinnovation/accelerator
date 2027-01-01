@@ -166,9 +166,9 @@ PP-998.
 - Carry a set's `id`, its root's frontmatter `id`, on every row that names
   a root or a member, so no client derives a link from a root's filename.
   Those rows are the type listing, search results, related items, and the
-  member API. An activity row and a change event each carry a path and no
-  `id`: the activity feed finds a set's entry from the type listing, as
-  PP-996 has it.
+  member API. An activity row carries the `documentId` of the document at
+  its path when the feed is read, so a set's row carries the set's `id`.
+  A change event carries a path and no `id`.
 - Serve a set's root and members through the **member API**: each document
   with its parsed frontmatter, each asset with its path, size, and
   modification time. The name stands for this capability whichever endpoint
@@ -401,8 +401,8 @@ PP-998.
   paging, and paths are plain set-relative strings, which settles PP-134's
   own question on listing screenshots.
 - Awaiting the author's confirmation, and stated as settled in
-  Requirements until then: an activity row and a change event carry no
-  set `id`.
+  Requirements until then: a change event carries no set `id`. An
+  activity row carries one since PP-996 gave every row a `documentId`.
 - Settled on 2026-11-24: a doc root may not equal or sit under another
   configured doc root, and configuration refuses one that does.
 
@@ -434,9 +434,9 @@ PP-998.
   blocking it; if that entry shape is not settled in time, the API shape
   carries sources as an extension point it does not define.
 - Independent of PP-996, the bug whose fix builds every library link from
-  the document's `id`: either may land first. PP-996's activity feed looks
-  a set's entry up in the type listing by the row's path, in both orders,
-  so this story keeps a set's activity row identified by its root's path.
+  the document's `id`: either may land first. A set's activity row is
+  identified by its root's path, and carries the `documentId` of that
+  root, which is the set's `id`.
 - Follow-up: PP-1003 reads `relates_to` for every doc type, members
   included; this story does not wait on it.
 - Contract with the research crate: the topic-research shape is declared
@@ -461,7 +461,8 @@ PP-998.
 - Existing consumers of the search and activity responses: the frontend's
   search results panel and activity feed. Both keep working unchanged: a
   member's search row is an ordinary row whose link key is its set's
-  `id`, and a set's activity row is identified by its root, as today.
+  `id`, and a set's activity row is identified by its root and carries
+  the set's `id`.
 
 ## Assumptions
 

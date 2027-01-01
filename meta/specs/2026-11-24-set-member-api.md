@@ -107,7 +107,10 @@ visualiser's contract.
   related items. A related item that is a member carries `setId`.
 - **Activity** keeps one row per set, identified by the root's path. The
   row's action is the root's latest own action, and its time is the
-  latest change to the root or any member. Activity rows carry no `id`.
+  latest change to the root or any member. A row carries the
+  `documentId` of the document at its path when the feed is read, so a
+  set's row carries the set's `id`; it is `null` once that document is
+  gone.
 - **The library's latest time** for a set counts its root, its members,
   its assets and the removals the server has observed. Removals are
   remembered in memory only, so after a restart the latest time falls
