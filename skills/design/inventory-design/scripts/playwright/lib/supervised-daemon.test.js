@@ -65,69 +65,102 @@ function fakeBrowserLog() {
   };
 }
 
-const WEDGED_CASE_TIMEOUT_MS = DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS;
+const SIGKILL_GRACE_MS = 5000;
+const WEDGED_CASE_TIMEOUT_MS = DEADLINE_MS + SIGKILL_GRACE_MS + 2 * CONTENTION_ALLOWANCE_MS;
 
-async function assertAWedgedDaemonTakesItsBrowserWithIt() {
+function pidsOfTheBrowserIn(log) {
+  return log.lines()
+    .map(line => line.match(/^browser(?:-helper)?-pid (\d+)$/))
+    .filter(Boolean)
+    .map(([, pid]) => Number(pid));
+}
+
+async function assertAWedgedDaemonEndsExactlyAtItsSigkillGrace(t, log, { env = {}, untilWedgeable = () => {} } = {}) {
+  const clock = manualClock();
   const pids = [];
-  const log = fakeBrowserLog();
-  const browserPids = () =>
-    log.lines()
-      .map(line => line.match(/^browser(?:-helper)?-pid (\d+)$/))
-      .filter(Boolean)
-      .map(([, pid]) => Number(pid));
-  try {
-    const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
-      const daemon = await daemons.startDaemon({
-        ...log.env,
-        FAKE_PLAYWRIGHT_BROWSER_PROCESS: '1',
-        FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1',
-      });
-      pids.push(daemon.pid);
-      await daemon.send(WARM_UP);
-      await eventually(() => browserPids().length === 2, CONTENTION_ALLOWANCE_MS, "the browser's processes did not start");
-      await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
-    });
-
-    assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
-    await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
-    await eventually(
-      () => !browserPids().some(isAlive),
-      CONTENTION_ALLOWANCE_MS,
-      `the browser's processes ${browserPids().filter(isAlive).join(', ')} outlived the daemon`
-    );
-  } finally {
-    killSurvivors([...pids, ...browserPids()]);
+  t.after(() => {
+    killSurvivors([...pids, ...pidsOfTheBrowserIn(log)]);
     log.remove();
-  }
+  });
+  const supervision = superviseDaemons(supervisionAgainstTheFakeBrowser({ clock }), async daemons => {
+    const daemon = await daemons.startDaemon({ ...log.env, FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1', ...env });
+    pids.push(daemon.pid);
+    await daemon.send(WARM_UP);
+    await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+  });
+  const hungCommandStarted = eventually(
+    () => log.lines().filter(line => line === 'evaluate').length === 2,
+    START_UP_LIMIT_MS + CONTENTION_ALLOWANCE_MS,
+    'the hung command did not start'
+  );
+  await Promise.race([hungCommandStarted, supervision]);
+  await untilWedgeable();
+
+  const failure = await assertRejectsExactlyAt(clock, DEADLINE_MS, supervision);
+
+  assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+  await eventually(() => log.lines().includes('close'), CONTENTION_ALLOWANCE_MS, 'the daemon did not begin its shutdown');
+  clock.advanceBy(SIGKILL_GRACE_MS - 1);
+  await sleep(100);
+  assert.ok(isAlive(pids[0]), 'the wedged daemon ended before its SIGKILL grace had passed');
+  clock.advanceBy(1);
+  await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
+}
+
+async function assertAWedgedDaemonTakesItsBrowserWithIt(t) {
+  const log = fakeBrowserLog();
+  const browserPids = () => pidsOfTheBrowserIn(log);
+
+  await assertAWedgedDaemonEndsExactlyAtItsSigkillGrace(t, log, {
+    env: { FAKE_PLAYWRIGHT_BROWSER_PROCESS: '1' },
+    untilWedgeable: () =>
+      eventually(() => browserPids().length === 2, CONTENTION_ALLOWANCE_MS, "the browser's processes did not start"),
+  });
+
+  await eventually(
+    () => !browserPids().some(isAlive),
+    CONTENTION_ALLOWANCE_MS,
+    `the browser's processes ${browserPids().filter(isAlive).join(', ')} outlived the daemon`
+  );
 }
 
 describe('a supervision settles on time and leaves no daemon behind', { concurrency: true }, () => {
-  test('a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it', { timeout: CASE_TIMEOUT_MS }, async t => {
+    const clock = manualClock();
+    const pids = [];
+    t.after(() => killSurvivors(pids));
     const unhandled = [];
     const recordUnhandled = reason => unhandled.push(reason);
     process.on('unhandledRejection', recordUnhandled);
-    let forks = 0;
-    const bodyEnded = Promise.withResolvers();
+    const deadlineHasPassed = Promise.withResolvers();
+    const bodyEndedOrForked = Promise.withResolvers();
     try {
-      const { failure, afterMs } = await supervisedRejection(
-        supervisionAgainstTheFakeBrowser({ handOffIdentity: () => { forks += 1; } }),
+      const supervision = superviseDaemons(
+        supervisionAgainstTheFakeBrowser({
+          clock,
+          handOffIdentity: (_pipe, pid) => {
+            pids.push(pid);
+            bodyEndedOrForked.resolve();
+          },
+        }),
         async daemons => {
           try {
-            await sleep(DEADLINE_MS + 500);
+            await deadlineHasPassed.promise;
             await daemons.startDaemon();
           } finally {
-            bodyEnded.resolve();
+            bodyEndedOrForked.resolve();
           }
         }
       );
-      await bodyEnded.promise;
+      const failure = await assertRejectsExactlyAt(clock, DEADLINE_MS, supervision);
+      deadlineHasPassed.resolve();
+      await bodyEndedOrForked.promise;
       await sleep(100);
 
       assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
       assert.equal(failure.phase, null);
       assert.match(failure.message, /no daemon wait was pending/);
-      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
-      assert.equal(forks, 0);
+      assert.equal(pids.length, 0);
       assert.deepEqual(unhandled, []);
     } finally {
       process.off('unhandledRejection', recordUnhandled);
@@ -314,33 +347,21 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test('a daemon wedged in its shutdown neither delays the deadline nor survives it', { timeout: DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS }, async () => {
-    const pids = [];
-    try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
-        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1' });
-        pids.push(daemon.pid);
-        await daemon.send(WARM_UP);
-        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
-      });
-
-      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
-      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
-      await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
-    } finally {
-      killSurvivors(pids);
-    }
-  });
+  test(
+    'a daemon wedged in its shutdown neither delays the deadline nor survives it',
+    { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS },
+    t => assertAWedgedDaemonEndsExactlyAtItsSigkillGrace(t, fakeBrowserLog())
+  );
 
   test(
     "a daemon wedged in its shutdown takes its browser's processes with it when it is killed",
-    { timeout: WEDGED_CASE_TIMEOUT_MS },
+    { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS },
     assertAWedgedDaemonTakesItsBrowserWithIt
   );
 });
 
 describe('a wedged daemon killed where ps knows no process state', () => {
-  test("takes its browser's processes with it", { timeout: WEDGED_CASE_TIMEOUT_MS }, async () => {
+  test("takes its browser's processes with it", { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async t => {
     const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-ps-'));
     const inherited = process.env.PATH;
     writeFileSync(
@@ -350,7 +371,7 @@ describe('a wedged daemon killed where ps knows no process state', () => {
     );
     process.env.PATH = `${dir}:${inherited}`;
     try {
-      await assertAWedgedDaemonTakesItsBrowserWithIt();
+      await assertAWedgedDaemonTakesItsBrowserWithIt(t);
     } finally {
       process.env.PATH = inherited;
       rmSync(dir, { recursive: true, force: true });

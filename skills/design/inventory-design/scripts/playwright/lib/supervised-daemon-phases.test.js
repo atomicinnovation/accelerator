@@ -2,7 +2,12 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, createServer } from 'node:net';
 
-import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed } from '../supervised-daemon.js';
+import {
+  DaemonConnectionLost,
+  DaemonDeadlinePassed,
+  DaemonStartUpFailed,
+  superviseDaemons,
+} from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
 import { readRequestPhases } from './state.js';
 import {
@@ -14,6 +19,7 @@ import {
 import { holdTheEventLoopUntilEnded, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
+  assertRejectsExactlyAt,
   CASE_TIMEOUT_MS,
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
@@ -22,10 +28,10 @@ import {
   START_UP_LIMIT_MS,
   STATUS,
   superviseApartFromStartUp,
-  supervisedRejection,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
+import { manualClock } from './__fixtures__/supervision-clocks.js';
 
 async function withReplyWithholdingRelay(exercise) {
   const sockets = new Set();
@@ -68,42 +74,40 @@ function untilAnswered(stateDir, command) {
 }
 
 describe('a supervised daemon wait that does not complete names its phase', { concurrency: true }, () => {
-  test('a daemon that never starts up is named in start-up at the deadline', { timeout: CASE_TIMEOUT_MS }, async () => {
+  async function assertStartUpIsGivenUpExactlyAt(t, boundMs, { Failure, startUpMs }) {
+    const clock = manualClock();
     const pids = [];
-    try {
-      const { failure, afterMs } = await supervisedRejection(
-        supervisionAgainstTheFakeBrowser({ handOffIdentity: (_pipe, pid) => pids.push(pid) }),
-        daemons => daemons.startDaemon()
-      );
+    t.after(() => killSurvivors(pids));
+    const forked = Promise.withResolvers();
+    const supervision = superviseDaemons(
+      supervisionAgainstTheFakeBrowser({
+        clock,
+        startUpMs,
+        handOffIdentity: (_pipe, pid) => {
+          pids.push(pid);
+          forked.resolve();
+        },
+      }),
+      daemons => daemons.startDaemon()
+    );
+    await forked.promise;
 
-      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
-      assert.equal(failure.phase, PHASES.START_UP);
-      assert.match(failure.message, /waiting on start-up/);
-      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
-      await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
-    } finally {
-      killSurvivors(pids);
-    }
+    const failure = await assertRejectsExactlyAt(clock, boundMs, supervision);
+
+    assert.ok(failure instanceof Failure, failure.stack);
+    assert.equal(failure.phase, PHASES.START_UP);
+    await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
+    return failure;
+  }
+
+  test('a daemon that never starts up is named in start-up at the deadline', { timeout: CASE_TIMEOUT_MS }, async t => {
+    const failure = await assertStartUpIsGivenUpExactlyAt(t, DEADLINE_MS, { Failure: DaemonDeadlinePassed });
+
+    assert.match(failure.message, /waiting on start-up/);
   });
 
-  test('a daemon that does not start within its start-up budget fails start-up at once', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const pids = [];
-    try {
-      const { failure, afterMs } = await supervisedRejection(
-        supervisionAgainstTheFakeBrowser({
-          startUpMs: 1000,
-          handOffIdentity: (_pipe, pid) => pids.push(pid),
-        }),
-        daemons => daemons.startDaemon()
-      );
-
-      assert.ok(failure instanceof DaemonStartUpFailed, failure.stack);
-      assert.equal(failure.phase, PHASES.START_UP);
-      assertArrivedAtItsBound(afterMs, 1000);
-      await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
-    } finally {
-      killSurvivors(pids);
-    }
+  test('a daemon that does not start within its start-up budget fails start-up at once', { timeout: CASE_TIMEOUT_MS }, async t => {
+    await assertStartUpIsGivenUpExactlyAt(t, 1000, { Failure: DaemonStartUpFailed, startUpMs: 1000 });
   });
 
   test('a launch that never returns is named in cold start, with its request and command', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
@@ -256,8 +260,8 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a daemon that exits during start-up fails start-up at once, with its stderr', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const { failure, afterMs } = await supervisedRejection(
+  test('a daemon that exits during start-up fails start-up at once, with its stderr', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
+    const { failure, afterMs } = await rejectionApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ handOffIdentity: pipe => pipe.end('not an identity\n') }),
       daemons => daemons.startDaemon()
     );
