@@ -65,7 +65,7 @@ def _launched(unpacked: Path, launcher: str, *arguments: str):
     )
 
 
-@pytest.mark.parametrize("step", ["u5", "u6"])
+@pytest.mark.parametrize("step", ["make-base-image", "make-job-image"])
 def test_the_vm_accounts_steps_run_from_the_archive_alone(unpacked, step):
     done = _launched(unpacked, step, "--print")
 
@@ -81,18 +81,26 @@ def test_the_program_runs_from_the_archive_alone(unpacked):
 
 
 def test_each_step_is_one_file_in_one_folder():
-    named = {
-        name.partition("_")[0]
-        for path in (FOLDER / "steps").glob("[ux]*.py")
-        for name in [path.stem]
+    files = {
+        path.stem
+        for path in (FOLDER / "steps").glob("*.py")
+        if "\nSTEP = Step(" in path.read_text()
     }
 
-    assert named == {"u2", "u3", "u4", "u5", "u6", "u7", "u8", "x1", "x2", "x3"}
-    assert len(STEPS) == len(named)
+    assert {step.key.replace("-", "_") for step in STEPS} == files
+
+
+def test_each_step_is_started_by_its_own_name():
+    for step in STEPS:
+        beginning = {
+            "ci-vm": "/opt/ci-vm/",
+            "the maintainer's account": "mise run mac-vm:",
+        }[step.account]
+        assert step.command == f"{beginning}{step.key}"
 
 
 def test_no_step_without_a_terminal_starts_anything(unpacked):
-    done = _launched(unpacked, "u5")
+    done = _launched(unpacked, "make-base-image")
 
     assert done.returncode == 1
     assert "Shall this start" not in done.stdout

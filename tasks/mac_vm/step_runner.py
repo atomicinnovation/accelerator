@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import pwd
 import shlex
 import signal
 import subprocess
@@ -36,6 +37,9 @@ class Answered(NamedTuple):
 
 
 class Mac(Protocol):
+    @property
+    def home(self) -> str: ...
+
     def run(self, words: Sequence[str], given: str | None = None) -> bool: ...
 
     def output(self, words: Sequence[str]) -> str: ...
@@ -57,7 +61,9 @@ class Console(Protocol):
 
     def confirm(self, question: str) -> bool: ...
 
-    def wait(self, text: str) -> None: ...
+    def wait(self, text: str, then: str) -> None: ...
+
+    def type_in(self, question: str) -> str: ...
 
     def choose(self, question: str, options: Sequence[str]) -> str: ...
 
@@ -67,9 +73,13 @@ class Work(Protocol):
 
     def fetch(self) -> str: ...
 
+    def commit_to_install(self) -> str: ...
+
     def forget_the_downloads(self) -> None: ...
 
     def accept_an_existing_base(self) -> bool: ...
+
+    def base_is_begun(self) -> bool: ...
 
     def make_the_base(self) -> None: ...
 
@@ -183,6 +193,7 @@ class Command:
 @dataclass(frozen=True)
 class Explain:
     text: str
+    then: str = "Press Return when this is done"
     until: Fact | None = None
     otherwise: str = ""
     unless: Fact | None = None
@@ -234,11 +245,29 @@ class Step:
     asks_for_the_password: bool = False
     before: Step | None = None
     always_at_the_end: tuple[Command, ...] = ()
+    needs: tuple[str, ...] = ()
+    answer: Callable[[Desk], str | None] = lambda _: None
     ending: Callable[[Desk], str] = lambda _: ""
     repeats: bool = False
+    last_word: str = ""
+    place: str = ""
+    next_step: str = ""
+
+    @property
+    def heading(self) -> str:
+        return f"{self.place}: {self.title}" if self.place else self.title
+
+    @property
+    def short_name(self) -> str:
+        return self.place or "this step"
 
     def is_complete(self, desk: Desk) -> bool:
         return all(check.is_so(desk) for check in self.checks)
+
+    def state(self, desk: Desk) -> str:
+        return self.answer(desk) or (
+            "done" if self.is_complete(desk) else "open"
+        )
 
 
 class Mode(Enum):
@@ -287,7 +316,7 @@ def _run_part(part: Part, desk: Desk) -> None:
         case Explain():
             if part.unless and part.unless(desk):
                 return
-            desk.console.wait(part.text)
+            desk.console.wait(part.text, part.then)
             if part.until and not part.until(desk):
                 raise StepStoppedError(part.otherwise)
         case Question():
@@ -317,12 +346,20 @@ def _is_in_the_right_account(step: Step, desk: Desk) -> bool:
     return is_the_vm_account == (step.account == "ci-vm")
 
 
+def _sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _introduce(step: Step, desk: Desk) -> None:
     say = desk.console.say
-    say(f"{step.key.upper()}: {step.title}")
+    say(_sentence(step.heading))
     say("It changes:")
     for change in step.changes:
         say(f"  - {change}")
+    if step.needs:
+        say("It needs:")
+    for need in step.needs:
+        say(f"  - {need}")
     say(f"It takes {step.minutes}.")
     asks = "asks" if step.asks_for_the_password else "does not ask"
     say(f"It {asks} for the Mac's password.")
@@ -353,7 +390,7 @@ def _check(step: Step, desk: Desk) -> int:
         desk.console.say(f"  {'yes' if holds else 'NO '}  {check.text}")
     is_done = all(holds for _, holds in results)
     state = "is done" if is_done else "is not done"
-    desk.console.say(f"{step.key.upper()} {state}.")
+    desk.console.say(_sentence(f"{step.short_name} {state}."))
     return 0 if is_done else 1
 
 
@@ -412,6 +449,8 @@ def _carry_out(
     if failure:
         say(f"It failed: {failure}")
         say(f"Nothing more was done. {desk.found['advice']}.")
+    if step.last_word:
+        say(step.last_word)
     return not failure
 
 
@@ -427,15 +466,13 @@ def _all_are_so(
 
 def _refusal(step: Step, desk: Desk) -> str:
     if not _is_in_the_right_account(step, desk):
-        return (
-            f"This step runs in {_place_of(step)}. There, run: {step.command}"
-        )
+        return f"This step runs in {place_of(step)}. There, run: {step.command}"
     if not desk.console.is_a_person:
         return "Only a person at a terminal can start this step."
     return ""
 
 
-def _place_of(step: Step) -> str:
+def place_of(step: Step) -> str:
     if step.account == MAINTAINER:
         return "your own account"
     return "the account ci-vm (choose it in the user menu)"
@@ -444,13 +481,17 @@ def _place_of(step: Step) -> str:
 def _run(step: Step, desk: Desk) -> int:
     say = desk.console.say
     if step.is_complete(desk) and not step.repeats:
-        say(f"{step.key.upper()} is done already. Nothing was changed.")
+        say(
+            _sentence(
+                f"{step.short_name} is done already. Nothing was changed."
+            )
+        )
         return 0
     if step.before and not step.before.is_complete(desk):
         earlier = step.before
         say(
-            f"{earlier.key.upper()} is not complete. First run: "
-            f"{earlier.command}"
+            f"{_sentence(earlier.heading)} is not complete. First run: "
+            f"{earlier.command} in {place_of(earlier)}"
         )
         return 1
     _introduce(step, desk)
@@ -472,12 +513,17 @@ def _run(step: Step, desk: Desk) -> int:
     if not _all_are_so(step, step.checks, desk, undoing=False):
         return 1
     say(f"Done: {step.title}.")
+    if step.next_step:
+        say(step.next_step)
     return 0
 
 
 def _undo(step: Step, desk: Desk) -> int:
     say = desk.console.say
-    say(f"This takes back {step.key.upper()}: {step.undo_text}")
+    if not step.can_be_undone:
+        return 0 if _carry_out(step, step.undo(desk), desk, undoing=True) else 1
+    say(f"This takes back {step.heading}.")
+    say(step.undo_text)
     if not desk.console.confirm("Shall this start?"):
         say("Nothing was changed.")
         return 1
@@ -485,9 +531,7 @@ def _undo(step: Step, desk: Desk) -> int:
         return 1
     if not _all_are_so(step, step.undone, desk, undoing=True):
         return 1
-    if not step.can_be_undone:
-        return 0
-    say(f"Done: {step.key.upper()} was taken back.")
+    say(f"Done: {step.short_name} was taken back.")
     return 0
 
 
@@ -511,6 +555,10 @@ def run_step(step: Step, desk: Desk, mode: Mode) -> int:
 
 
 class ThisMachine:
+    @property
+    def home(self) -> str:
+        return pwd.getpwuid(os.getuid()).pw_dir
+
     def run(self, words: Sequence[str], given: str | None = None) -> bool:
         done = subprocess.run(
             words,
@@ -584,8 +632,11 @@ class Terminal:
             if answer in {"yes", "no"}:
                 return answer == "yes"
 
-    def wait(self, text: str) -> None:
-        input(f"{text}\nPress Return when this is done: ")
+    def wait(self, text: str, then: str) -> None:
+        input(f"{text}\n{then}: ")
+
+    def type_in(self, question: str) -> str:
+        return input(f"{question}: ").strip()
 
     def choose(self, question: str, options: Sequence[str]) -> str:
         for number, option in enumerate(options, start=1):

@@ -66,6 +66,7 @@ class LiveWork:
         self._settings = settings
         self._sources = sources
         self._opener = opener
+        self._packed_commit = ""
 
     def fetch(self) -> str:
         self._settings.mkdir(parents=True, exist_ok=True)
@@ -79,8 +80,13 @@ class LiveWork:
         except (FetchError, OSError) as error:
             raise StepStoppedError(str(error)) from None
         archive = folder / "program.tar.gz"
-        archive.write_bytes(program_archive(self._sources()))
+        sources = self._sources()
+        archive.write_bytes(program_archive(sources))
+        self._packed_commit = sources.commit
         return str(folder)
+
+    def commit_to_install(self) -> str:
+        return self._packed_commit
 
     def forget_the_downloads(self) -> None:
         for folder in self._settings.glob("build-*"):
@@ -92,6 +98,12 @@ class LiveWork:
         except ImageError, TartError:
             return False
         return True
+
+    def base_is_begun(self) -> bool:
+        try:
+            return images_of(self._layout).base_is_begun()
+        except TartError:
+            return False
 
     def make_the_base(self) -> None:
         try:
@@ -191,7 +203,9 @@ class LiveWork:
         if not machine.run(words):
             raise SiteError("the keeper cannot be ended")
 
-    def _judge(self, find: Callable[[], list[Row]]) -> tuple[bool, str]:
+    def _judge(
+        self, find: Callable[[], list[Row]], file: str
+    ) -> tuple[bool, str]:
         try:
             rows = find()
         except (ChannelError, HostStateError, SiteError, OSError) as error:
@@ -200,7 +214,7 @@ class LiveWork:
             )
         report = report_of(rows)
         self._settings.mkdir(parents=True, exist_ok=True)
-        (self._settings / "walls.txt").write_text(report + "\n")
+        (self._settings / file).write_text(report + "\n")
         return holds(rows), report
 
     def try_the_walls(
@@ -211,7 +225,7 @@ class LiveWork:
         planted.chmod(0o640)
         try:
             site = self._site(console, device, commands)
-            return self._judge(lambda: all_rows(site))
+            return self._judge(lambda: all_rows(site), "walls.txt")
         finally:
             planted.unlink()
 
@@ -239,7 +253,9 @@ class LiveWork:
 
     def try_after_the_restart(self, held: str) -> tuple[bool, str]:
         site = self._plain_site()
-        return self._judge(lambda: rows_after_a_restart(site, held))
+        return self._judge(
+            lambda: rows_after_a_restart(site, held), "walls-after-restart.txt"
+        )
 
 
 def live_desk() -> Desk:

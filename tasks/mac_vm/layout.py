@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 ACCOUNT = "ci-vm"
@@ -41,6 +41,18 @@ class Layout:
     @property
     def image_record(self) -> Path:
         return self.root / "run/image.json"
+
+    @property
+    def _put_aside(self) -> Layout:
+        return replace(self, root=self.root.with_name(f"{self.root.name}-old"))
+
+    @property
+    def old_base_record(self) -> Path:
+        return self._put_aside.base_record
+
+    @property
+    def old_image_record(self) -> Path:
+        return self._put_aside.image_record
 
     @property
     def tart_home(self) -> Path:

@@ -20,8 +20,12 @@ sys.exit(main({arguments}))
 """
 LAUNCHERS = {
     "program/ci-vm": _LAUNCHER.format(module="program", arguments=""),
-    "u5": _LAUNCHER.format(module="setup_steps", arguments='"u5"'),
-    "u6": _LAUNCHER.format(module="setup_steps", arguments='"u6"'),
+    "make-base-image": _LAUNCHER.format(
+        module="setup_steps", arguments='"make-base-image"'
+    ),
+    "make-job-image": _LAUNCHER.format(
+        module="setup_steps", arguments='"make-job-image"'
+    ),
 }
 
 

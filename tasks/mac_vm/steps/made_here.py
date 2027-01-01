@@ -1,4 +1,4 @@
-"""What U3 made, told from its namesakes by an identity that stays."""
+"""What these steps made, told from its namesakes by an identity that stays."""
 
 import plistlib
 from collections.abc import Callable
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from ..step_runner import Desk, Later, NotOursError, StepStoppedError
 from .facts import ACCOUNT, VOLUME
 
-_NOTE = "u3"
+_NOTE = "create-account"
 
 
 type _NameOfEach = dict[str, str]
@@ -83,6 +83,14 @@ class Made:
             [identity] = named
             notes = desk.notes.read(_NOTE)
             desk.notes.write(_NOTE, {**notes, self.kind: identity})
+
+    def forget(self, desk: Desk) -> None:
+        notes = desk.notes.read(_NOTE)
+        rest = {k: v for k, v in notes.items() if k != self.kind}
+        if rest:
+            desk.notes.write(_NOTE, rest)
+        else:
+            desk.notes.forget(_NOTE)
 
     def stop_at_a_namesake(self, desk: Desk) -> None:
         if self.is_there(desk) and not self.is_ours(desk):

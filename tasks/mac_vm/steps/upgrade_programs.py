@@ -9,6 +9,7 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
+from .create_account import SIGN_OUT
 from .facts import LEAVING, OLD_ROOT, ROOT
 from .our_folders import (
     LEAVING_PROGRAMS,
@@ -16,16 +17,15 @@ from .our_folders import (
     PROGRAMS,
     look_at,
 )
-from .u3_account_and_volume import SIGN_OUT
-from .u7_wall_tests import STEP as WALL_TESTS
+from .test_walls import STEP as WALL_TESTS
 
-_COMMAND = "mise run mac-vm:upgrade"
+_COMMAND = "mise run mac-vm:upgrade-programs"
 _has_an_old_program = facts.exists(OLD_ROOT)
 _no_keeper = facts.negated(facts.keeper_answers)
 
 STOP_THE_KEEPER = Explain(
-    "Switch to the account ci-vm with the user menu, run /opt/ci-vm/u6 --undo "
-    "there, and come back to this account.",
+    "Switch to the account ci-vm with the user menu, run "
+    "/opt/ci-vm/make-job-image --undo there, and come back to this account.",
     until=_no_keeper,
     otherwise="the keeper still runs",
     unless=_no_keeper,
@@ -36,8 +36,9 @@ def _stop_until_the_walls_hold(desk: Desk) -> None:
     if not WALL_TESTS.is_complete(desk):
         raise StepStoppedError(
             "the new program is not proved yet. The old one is kept. Run in "
-            "this order: mise run mac-vm:u4, /opt/ci-vm/u5, /opt/ci-vm/u6, "
-            "mise run mac-vm:u7"
+            "this order: mise run mac-vm:install-programs, "
+            "/opt/ci-vm/make-base-image, /opt/ci-vm/make-job-image, "
+            "mise run mac-vm:test-walls"
         )
 
 
@@ -99,21 +100,22 @@ def _ending(desk: Desk) -> str:
         return "Done: the upgrade is complete and the old program is gone."
     return (
         "Done: the old program is put aside. Now run, in this order: mise run "
-        "mac-vm:u4 in this account, /opt/ci-vm/u5 and /opt/ci-vm/u6 in the "
-        "account ci-vm, mise run mac-vm:u7 in this account, and "
+        "mac-vm:install-programs in this account, /opt/ci-vm/make-base-image "
+        "and /opt/ci-vm/make-job-image in the account ci-vm, mise run "
+        "mac-vm:test-walls in this account, and "
         f"{_COMMAND} once more."
     )
 
 
 STEP = Step(
-    key="upgrade",
-    title="Change to a new version of the programs",
+    key="upgrade-programs",
+    title="upgrade the programs to a new version",
     command=_COMMAND,
     changes=(
         "first run: /opt/ci-vm is renamed to /opt/ci-vm-old and nothing serves",
         "second run, after the new walls hold: /opt/ci-vm-old is deleted",
     ),
-    minutes="about 45 minutes with the steps U4 to U7",
+    minutes="about 45 minutes with steps 3 to 6",
     asks_for_the_password=True,
     undo_text=f"{_COMMAND} --undo puts the old program back, until the second "
     "run has deleted it",

@@ -15,6 +15,14 @@ def test_each_step_has_one_command_that_reaches_the_terminal(mise, key):
     assert "depends" not in task
 
 
+@pytest.mark.parametrize("step", STEPS, ids=lambda step: step.key)
+def test_the_description_of_a_command_gives_the_steps_place(mise, step):
+    description = mise["tasks"][f"mac-vm:{step.key}"]["description"]
+
+    assert description.lower().startswith(step.place)
+    assert step.place or not description.startswith("Step")
+
+
 def test_a_refused_step_ends_with_an_error(monkeypatch):
     asked = []
 
@@ -25,9 +33,9 @@ def test_a_refused_step_ends_with_an_error(monkeypatch):
     monkeypatch.setattr(commands, "main", refusing)
 
     with pytest.raises(Exit):
-        commands.ns["u3"].body(None, print_=True, undo=True)
+        commands.ns["create-account"].body(None, print_=True, undo=True)
 
-    assert asked == [("u3", ["--print", "--undo"])]
+    assert asked == [("create-account", ["--print", "--undo"])]
 
 
 def _typing(monkeypatch, *answers):
@@ -47,6 +55,21 @@ def test_a_choice_is_one_of_the_numbers(monkeypatch):
     _typing(monkeypatch, "0", "3", "b", "2")
 
     assert Terminal().choose("Which?", ["a", "b"]) == "b"
+
+
+def test_a_pause_says_what_the_return_does(monkeypatch):
+    prompts = []
+    monkeypatch.setattr("builtins.input", prompts.append)
+
+    Terminal().wait("Read this.", "Press Return to go on")
+
+    assert prompts == ["Read this.\nPress Return to go on: "]
+
+
+def test_a_name_is_taken_as_it_was_typed(monkeypatch):
+    _typing(monkeypatch, " Ci-Vm ")
+
+    assert Terminal().type_in("Which one?") == "Ci-Vm"
 
 
 def test_a_pipe_is_no_person(monkeypatch):

@@ -89,6 +89,20 @@ def volume_is_left_out_of_backups(desk: Desk) -> bool:
     )
 
 
+_BACKUP_SETTINGS = "/Library/Preferences/com.apple.TimeMachine.plist"
+
+
+def has_full_disk_access(desk: Desk) -> bool | None:
+    """Try a file that macOS shows only with this right, if there is one."""
+    if not desk.mac.exists(_BACKUP_SETTINGS):
+        return None
+    return desk.mac.ask(["/usr/bin/plutil", "-lint", _BACKUP_SETTINGS]).worked
+
+
+def device_of(path: str, desk: Desk) -> str:
+    return desk.mac.output(["/usr/bin/stat", "-L", "-f", "%Sd", path]).strip()
+
+
 def softnet_starts_as_root_for_the_account_alone(desk: Desk) -> bool:
     found = owner_and_mode(SOFTNET)(desk)
     return found == f"root:{ACCOUNT}:4750"

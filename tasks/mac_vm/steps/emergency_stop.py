@@ -13,22 +13,22 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
+from .create_account import (
+    IS_GONE,
+    delete_the_account,
+    delete_the_agreed_volume,
+    mount_the_volume,
+)
 from .facts import ACCOUNT, LEAVING, OLD_ROOT, ROOT, VOLUME
 from .made_here import (
     ACCOUNT_MADE,
-    VOLUME_MADE,
     forget_what_is_gone,
     stop_at_a_namesake,
 )
 from .our_folders import ALL_OF_THE_PROGRAMS
-from .u3_account_and_volume import (
-    IS_GONE,
-    delete_the_account,
-    delete_the_volume,
-    mount_the_volume,
-)
+from .volume_to_delete import ASK_AT_ONCE, is_agreed
 
-_COMMAND = "mise run mac-vm:escape"
+_COMMAND = "mise run mac-vm:emergency-stop"
 _LOG = "/var/root/ci-vm-log"
 _ROUNDS = 30
 _no_account = facts.negated(ACCOUNT_MADE.is_there)
@@ -111,7 +111,7 @@ def _name_the_folders_that_stay(desk: Desk) -> None:
 
 def _forget_the_notes(desk: Desk) -> None:
     forget_what_is_gone(desk)
-    for key in ("u7", "u8", "addresses"):
+    for key in ("test-walls", "decide", "addresses"):
         desk.notes.forget(key)
 
 
@@ -124,7 +124,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         ),
         Do(
             "checks that the volume, the account and the group are those that "
-            "U3 made",
+            "these steps made",
             stop_at_a_namesake,
         ),
         _END_THE_TIMED_PROGRAMS,
@@ -137,14 +137,15 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             (*_KILL, _END_THE_TIMED_PROGRAMS),
             unless=_no_account,
         ),
-        mount_the_volume(may_fail=True),
+        ASK_AT_ONCE,
+        mount_the_volume(unless=facts.negated(is_agreed), may_fail=True),
         Do(
             "keeps the keeper's log for root alone",
             _keep_the_log,
             (_COPY_THE_LOG,),
-            unless=VOLUME_MADE.is_not_ours,
+            unless=facts.negated(is_agreed),
         ),
-        *delete_the_volume(may_fail=True),
+        *delete_the_agreed_volume(may_fail=True),
         *(
             part
             for folder in ALL_OF_THE_PROGRAMS
@@ -164,12 +165,17 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         *facts.forget_softnets_setting(),
         Do("forgets the notes about the deleted parts", _forget_the_notes),
         Explain(
-            "If there were files elsewhere, delete them by hand. Then "
-            "restart the Mac, still without a network. After it, run "
-            f"{_COMMAND} --check. Connect the network only when that says "
-            "that the step is done. On GitHub, from any device, delete the "
-            "variable ACCELERATOR_MAC_VM_UNTIL if it exists, and check that "
-            "no runner is registered."
+            "What is left for you:\n"
+            "  1. Delete the files that were named above, if there are any.\n"
+            "  2. Restart the Mac, still without a network.\n"
+            f"  3. Run {_COMMAND} --check. If it does not say that the step is "
+            f"done, run {_COMMAND} again.\n"
+            "  4. Connect the network only when it says so.\n"
+            "  5. On GitHub, from any device, delete the variable "
+            "ACCELERATOR_MAC_VM_UNTIL if it exists, and check that no runner "
+            "is registered.",
+            then="Press Return now to see whether something could not be "
+            "deleted, and restart after that",
         ),
     )
 
@@ -177,24 +183,27 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
 def _undo(desk: Desk) -> tuple[Part, ...]:
     return (
         Explain(
-            "This cannot be taken back. Set up again from mise run mac-vm:u3, "
-            "only after the cause is known."
+            "This cannot be taken back. Set up again from mise run "
+            "mac-vm:create-account, only after the cause is known.",
+            then="Press Return to end",
         ),
     )
 
 
 STEP = Step(
-    key="escape",
-    title="A job may have got out: remove the VM account at once",
+    key="emergency-stop",
+    title="emergency stop: a job may have got out, so delete the VM account",
     command=_COMMAND,
     changes=(
         "the account ci-vm, its volume with all machines, its home folder "
         "and /opt/ci-vm are deleted",
-        "a copy of the keeper's log is kept for root alone",
+        "a copy of the keeper's log is kept for root alone, when the volume "
+        "goes",
     ),
     minutes="about 15 minutes",
     asks_for_the_password=True,
-    undo_text="this cannot be undone; the set-up starts again at U3",
+    undo_text="this cannot be undone; the set-up starts again at "
+    "mise run mac-vm:create-account",
     can_be_undone=False,
     parts=_parts,
     undo=_undo,

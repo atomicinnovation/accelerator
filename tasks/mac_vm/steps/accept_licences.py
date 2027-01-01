@@ -10,7 +10,9 @@ Read these three licences in your browser:
 
 
 def _note(desk: Desk) -> None:
-    desk.notes.write("u2", {"accepted": datetime.now(UTC).isoformat()})
+    desk.notes.write(
+        "accept-licences", {"accepted": datetime.now(UTC).isoformat()}
+    )
 
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
@@ -25,25 +27,33 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
 
 
 def _undo(desk: Desk) -> tuple[Part, ...]:
-    return (Do("forgets the noted yes", lambda desk: desk.notes.forget("u2")),)
+    return (
+        Do(
+            "forgets the noted yes",
+            lambda desk: desk.notes.forget("accept-licences"),
+        ),
+    )
 
 
 STEP = Step(
-    key="u2",
-    title="Accept the licences",
-    command="mise run mac-vm:u2",
+    key="accept-licences",
+    title="accept the licences",
+    command="mise run mac-vm:accept-licences",
     changes=("nothing on the Mac; it notes the date of your yes",),
     minutes="about 10 minutes",
-    undo_text="mise run mac-vm:u2 --undo forgets the noted yes",
+    undo_text="mise run mac-vm:accept-licences --undo forgets the noted yes",
     parts=_parts,
     undo=_undo,
     undone=(
-        Check("the yes is forgotten", lambda desk: not desk.notes.read("u2")),
+        Check(
+            "the yes is forgotten",
+            lambda desk: not desk.notes.read("accept-licences"),
+        ),
     ),
     checks=(
         Check(
             "you accepted the licences",
-            lambda desk: bool(desk.notes.read("u2")),
+            lambda desk: bool(desk.notes.read("accept-licences")),
         ),
     ),
 )

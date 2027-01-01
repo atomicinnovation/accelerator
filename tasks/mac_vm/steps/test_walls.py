@@ -18,9 +18,8 @@ from ..step_runner import (
 from ..walls import TEMPORARY
 from . import facts
 from .facts import ACCOUNT
-from .u6_job_image_and_keeper import STEP as JOB_IMAGE
 
-_COMMAND = "mise run mac-vm:u7"
+_COMMAND = "mise run mac-vm:test-walls"
 _NEIGHBOUR = re.compile(r"\((\d+\.\d+\.\d+\.\d+)\) at (?!\(incomplete\))")
 _OWN_NETWORK = re.compile(r"^\s+inet (\S+) .*?netmask (0x[0-9a-f]{8})")
 PLANTED = "ci-vm-wall-test.txt"
@@ -109,7 +108,7 @@ def _choose_the_device(desk: Desk) -> None:
 
 def _note(desk: Desk, **more: str | bool) -> None:
     version = desk.work.version() or {}
-    desk.notes.write("u7", {**version, **more})
+    desk.notes.write("test-walls", {**version, **more})
 
 
 def _try_the_walls(desk: Desk) -> None:
@@ -118,7 +117,7 @@ def _try_the_walls(desk: Desk) -> None:
     )
     desk.console.say(report)
     if not holds:
-        desk.notes.forget("u7")
+        desk.notes.forget("test-walls")
         raise StepStoppedError(
             "at least one wall is open or not proved. Show the table to the "
             "agent, and do not go on"
@@ -127,7 +126,7 @@ def _try_the_walls(desk: Desk) -> None:
 
 
 def _try_after_the_restart(desk: Desk) -> None:
-    held = desk.notes.read("u7")["held"]
+    held = desk.notes.read("test-walls")["held"]
     holds, report = desk.work.try_after_the_restart(held)
     desk.console.say(report)
     if not holds:
@@ -137,18 +136,20 @@ def _try_after_the_restart(desk: Desk) -> None:
 
 def _is_noted_for_this_version(desk: Desk) -> bool:
     version = desk.work.version()
-    note = desk.notes.read("u7")
+    note = desk.notes.read("test-walls")
     return version is not None and all(
         note.get(name) == value for name, value in version.items()
     )
 
 
 def waits_for_the_restart(desk: Desk) -> bool:
-    return _is_noted_for_this_version(desk) and "held" in desk.notes.read("u7")
+    return _is_noted_for_this_version(desk) and "held" in desk.notes.read(
+        "test-walls"
+    )
 
 
 def _was_restarted_with_a_vm(desk: Desk) -> bool:
-    note = desk.notes.read("u7")
+    note = desk.notes.read("test-walls")
     return bool(note.get("held")) and note["session"] != _session(desk)
 
 
@@ -193,18 +194,27 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
     )
 
 
+def _ask_for_the_restart(desk: Desk, vm: str, session: str) -> None:
+    _note(desk, held=vm, session=session)
+    desk.console.say(
+        "It is ready. Leave this window open and restart the Mac now, from the "
+        "Apple menu. Then sign in to both accounts and run "
+        f"{_COMMAND} again."
+    )
+
+
 def _hold_until_the_restart(desk: Desk) -> str:
     if not waits_for_the_restart(desk):
         return ""
     desk.console.say(
-        "The walls hold. One thing is left. A machine starts now. Leave this "
-        "window open and restart the Mac from the Apple menu. Then sign in to "
-        f"both accounts and run {_COMMAND} again."
+        "The walls hold. One thing is left: a restart while a machine runs. "
+        "That machine starts now. Do not restart yet. This window says when it "
+        "is ready."
     )
     session = _session(desk)
     try:
         desk.work.hold_a_vm_until_the_restart(
-            lambda vm: _note(desk, held=vm, session=session)
+            lambda vm: _ask_for_the_restart(desk, vm, session)
         )
     except ClosedFromOutside:
         raise
@@ -229,7 +239,7 @@ def remove_the_addresses() -> tuple[Command, ...]:
 
 
 def _forget(desk: Desk) -> None:
-    desk.notes.forget("u7")
+    desk.notes.forget("test-walls")
     desk.notes.forget("addresses")
 
 
@@ -238,14 +248,15 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
 
 
 STEP = Step(
-    key="u7",
-    title="Run the wall tests",
+    key="test-walls",
+    title="test the walls",
     command=_COMMAND,
     changes=(
         "eleven temporary extra addresses on the Mac itself, which the step "
         "removes at its end",
         "test machines and test listeners, while the test runs",
-        "perhaps one firewall permission for Python",
+        "perhaps one lasting firewall permission for Python, which you take "
+        "back by hand after the step",
     ),
     minutes="about 20 minutes of work in 60 minutes, with one restart",
     asks_for_the_password=True,
@@ -254,12 +265,13 @@ STEP = Step(
         "restart. The firewall permission is in System Settings, Network, "
         "Firewall"
     ),
-    before=JOB_IMAGE,
     parts=_parts,
     undo=_undo,
     undone=(
         Check("the temporary addresses are gone", _addresses_are_gone),
-        Check("the result is forgotten", lambda d: not d.notes.read("u7")),
+        Check(
+            "the result is forgotten", lambda d: not d.notes.read("test-walls")
+        ),
     ),
     always_at_the_end=remove_the_addresses(),
     ending=_hold_until_the_restart,
@@ -270,7 +282,7 @@ STEP = Step(
         ),
         Check(
             "no machine was left after a restart",
-            lambda desk: bool(desk.notes.read("u7").get("restarted")),
+            lambda desk: bool(desk.notes.read("test-walls").get("restarted")),
         ),
     ),
 )
