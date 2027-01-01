@@ -14,9 +14,11 @@ import {
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { manualClock, recordingClock } from './__fixtures__/supervision-clocks.js';
 import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
 import {
   assertArrivedAtItsBound,
+  assertRejectsExactlyAt,
   CASE_TIMEOUT_MS,
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
@@ -472,5 +474,59 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
 
     assert.equal(answer.error, 'browser-acquisition-timeout', JSON.stringify(answer));
     assert.deepEqual(coldStarts, []);
+  });
+});
+
+describe("a supervision's timing", { concurrency: true }, () => {
+  const DEADLINE_NO_START_UP_REACHES_MS = CASE_TIMEOUT_MS;
+  const neverEnding = () => new Promise(() => {});
+
+  async function timersOfAPassingSupervision(options) {
+    const clock = recordingClock();
+    const { stateDir } = await superviseDaemons(
+      supervisionAgainstTheFakeBrowser({
+        deadlineMs: DEADLINE_NO_START_UP_REACHES_MS,
+        clock,
+        ...options,
+      }),
+      daemons => daemons.startDaemon()
+    );
+    await eventually(
+      () => !existsSync(stateDir),
+      5000 + CONTENTION_ALLOWANCE_MS,
+      'the daemon had not gone'
+    );
+    return clock.timers();
+  }
+
+  function delaysOf(kind, timers) {
+    return timers.filter(timer => timer.kind === kind).map(({ delayMs }) => delayMs);
+  }
+
+  test('a supervision arms its deadline on the clock it is given', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const clock = manualClock();
+    const failure = await assertRejectsExactlyAt(
+      clock,
+      DEADLINE_MS,
+      superviseDaemons(supervisionAgainstTheFakeBrowser({ clock }), neverEnding)
+    );
+
+    assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+  });
+
+  test("a supervision polls for its daemon's start-up on its clock, and clears what it armed", { timeout: WEDGED_CASE_TIMEOUT_MS }, async () => {
+    const timers = await timersOfAPassingSupervision();
+
+    assert.deepEqual(delaysOf('interval', timers), [25]);
+    assert.deepEqual(timers.filter(({ ended }) => !ended), []);
+  });
+
+  test('a supervision given no clock arms its timers on the real ones', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const { afterMs } = await supervisedRejection(
+      supervisionAgainstTheFakeBrowser({ deadlineMs: 300 }),
+      neverEnding
+    );
+
+    assertArrivedAtItsBound(afterMs, 300);
   });
 });

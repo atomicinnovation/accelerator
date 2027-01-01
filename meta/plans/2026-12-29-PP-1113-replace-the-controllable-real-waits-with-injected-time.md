@@ -1226,6 +1226,9 @@ repository.
 | ten of the twelve clock tests | clocks that do nothing | six on an assertion, four because the time they wait for never comes |
 | a manual clock never fires a cleared timeout; stops an interval cleared as a timeout | clears that do nothing | each on its assertion |
 | the suite floor counts every suite file | the new suite file | `26 == 25` |
+| a supervision arms its deadline on the clock it is given | the supervisor without a clock; again with its timers on the clock and its deadline on `performance.now()` | both times `the supervision was still pending at 6000ms` |
+| a supervision polls for its daemon's start-up on its clock, and clears what it armed | the supervisor without a clock; again with the poll on the global `setInterval`; again with the kill never cleared | on its first assertion, its first and its second |
+| a supervision given no clock arms its timers on the real ones (passes before the change) | a default clock whose `setTimeout` never fires | the rejection never comes |
 
 ### Runs after each phase
 
@@ -1336,3 +1339,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a case cannot hold the poll back.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervision-clocks.js` — `setInterval: (act, delayMs) => setInterval(act, delayMs),`
 - **Pinned by**: `lib/supervision-clocks.test.js::a manual clock that stands still keeps its intervals firing`
+
+### D8: The supervision's clock is monotonic and offers no time of day
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - replace the timers alone, which cannot move a deadline measured on
+    `performance.now()`
+  - put `Date.now()` on the clock too
+- **Why**: the supervisor compares the time of day with the stamps a real
+  daemon writes, so a clock that moved it would falsify every diagnosis.
+- **Cost**: a case on a manual clock still reads real ages in a diagnosis.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `monotonicNow: () => performance.now(),`
+- **Pinned by**:
+  - `lib/supervised-daemon.test.js::a supervision arms its deadline on the clock it is given`
+  - `lib/supervised-daemon-phases.test.js::an answer that never arrives is named in its reply`
+
+### D9: A bound on an advanced clock is exact
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: await the rejection and judge when it arrived
+- **Why**: awaiting would accept a rejection that came late on real time.
+  The check looks one millisecond before the bound and again at it.
+- **Cost**: the supervisor must settle within one turn of the event loop.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export async function assertRejectsExactlyAt(clock, boundMs, supervision) {`
+- **Pinned by**: `lib/supervised-daemon.test.js::a supervision arms its deadline on the clock it is given`

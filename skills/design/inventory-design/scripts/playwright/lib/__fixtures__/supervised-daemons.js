@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 
 import { superviseDaemons } from '../../supervised-daemon.js';
 import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, TIMER_GRANULARITY_MS } from './test-timing.js';
@@ -44,4 +45,20 @@ export function assertArrivedAtItsBound(afterMs, boundMs) {
     afterMs >= boundMs - TIMER_GRANULARITY_MS && afterMs <= boundMs + CONTENTION_ALLOWANCE_MS,
     `the rejection arrived after ${afterMs}ms, expected about ${boundMs}ms`
   );
+}
+
+export async function assertRejectsExactlyAt(clock, boundMs, supervision) {
+  let outcome = null;
+  supervision.then(
+    () => { outcome = { passed: true }; },
+    failure => { outcome = { failure }; }
+  );
+  clock.advanceBy(boundMs - 1);
+  await setImmediate();
+  assert.equal(outcome, null, `the supervision settled before ${boundMs}ms`);
+  clock.advanceBy(1);
+  await setImmediate();
+  assert.ok(outcome, `the supervision was still pending at ${boundMs}ms`);
+  assert.ok(!outcome.passed, 'the supervision settled without rejecting');
+  return outcome.failure;
 }
