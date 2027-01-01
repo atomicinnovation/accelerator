@@ -2,6 +2,7 @@
 
 import copy
 import dataclasses
+import functools
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -203,6 +204,7 @@ type FailurePlace = tuple[Arm, int, str]
 FLAKE_OUTSIDE_THE_MEASURED_LANE = RepetitionFailure()
 
 
+@functools.cache
 def candidate_pipeline() -> str:
     pipeline = Workflow.load(MAIN_TEXT)
     document = copy.deepcopy(pipeline.document)
@@ -259,6 +261,7 @@ def experiment_candidate_files() -> dict[str, str]:
     return {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"}
 
 
+@functools.cache
 def generated_workflow(
     branch: ExperimentBranch,
     first: int,

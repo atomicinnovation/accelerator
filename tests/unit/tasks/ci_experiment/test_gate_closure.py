@@ -211,3 +211,26 @@ def test_the_judgement_of_failed_repetitions_is_outside_the_gate():
     assert not {"failed_repetitions", "failed_repetition_records"} & (
         gate_closure(running_harness())
     )
+
+
+def test_the_closure_follows_a_module_whose_imports_change():
+    harness = {"gate.py": "from . import guard", "guard.py": "", "gh.py": ""}
+    assert gate_closure(harness) == {"gate", "guard"}
+
+    harness["guard.py"] = "from .gh import gh_failure"
+
+    assert gate_closure(harness) == {"gate", "guard", "gh"}
+
+
+def test_an_unchanged_module_is_parsed_once(monkeypatch):
+    parsed = []
+    real_parse = ast.parse
+    monkeypatch.setattr(
+        ast, "parse", lambda source: parsed.append(source) or real_parse(source)
+    )
+    harness = {"gate.py": "from . import guard  # once", "guard.py": "# once"}
+
+    first = gate_closure(harness)
+
+    assert gate_closure(harness) == first == {"gate", "guard"}
+    assert sorted(parsed) == sorted(harness.values())

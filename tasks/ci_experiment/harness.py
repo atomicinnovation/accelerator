@@ -1,4 +1,5 @@
 import ast
+import functools
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -22,7 +23,8 @@ def gate_closure(harness: Mapping[str, str]) -> set[str]:
     return closure
 
 
-def _relative_imports(source: str) -> set[str]:
+@functools.cache
+def _relative_imports(source: str) -> frozenset[str]:
     imported: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom) and node.level:
@@ -30,4 +32,4 @@ def _relative_imports(source: str) -> set[str]:
                 imported.add(node.module.split(".")[0])
             else:
                 imported |= {alias.name for alias in node.names}
-    return imported
+    return frozenset(imported)
