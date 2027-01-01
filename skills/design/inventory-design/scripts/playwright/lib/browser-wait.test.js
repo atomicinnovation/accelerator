@@ -1,12 +1,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describeMachineUptime, readBrowserWaitOf } from '../browser-wait.js';
-import { CONTENTION_ALLOWANCE_MS } from './__fixtures__/test-timing.js';
+import { CONTENTION_ALLOWANCE_MS, eventually } from './__fixtures__/test-timing.js';
 
 const SAMPLED = `Analysis of sampling chrome-headless-shell (pid 18352) every 1 millisecond
 Process:         chrome-headless-shell [18352]
@@ -57,6 +57,11 @@ function namedWaitOf(pid) {
   } catch {
     return false;
   }
+}
+
+function isHeldStill(pid) {
+  const { stdout } = spawnSync('ps', ['-o', 'state=', '-p', String(pid)], { encoding: 'utf8' });
+  return stdout.trim().startsWith('T');
 }
 
 function onLinux(files) {
@@ -153,10 +158,11 @@ describe('what a browser waits for', { concurrency: true }, () => {
     assert.deepEqual(readBrowserWaitOf(18352, { platform: 'freebsd', limitMs: CONTENTION_ALLOWANCE_MS }), []);
   });
 
-  test("is read by this system's own means from a process held still", { timeout: 4 * CONTENTION_ALLOWANCE_MS }, () => {
+  test("is read by this system's own means from a process held still", { timeout: 5 * CONTENTION_ALLOWANCE_MS }, async () => {
     const held = spawn('/bin/sleep', ['600'], { stdio: 'ignore' });
     try {
       held.kill('SIGSTOP');
+      await eventually(() => isHeldStill(held.pid), CONTENTION_ALLOWANCE_MS, 'the process was not held still');
       const lines = readBrowserWaitOf(held.pid, { limitMs: 3 * CONTENTION_ALLOWANCE_MS });
 
       if (process.platform === 'darwin') assert.match(lines[1], /^  \d+ Thread_\d+/);

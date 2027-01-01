@@ -1470,6 +1470,23 @@ Three mutations, each on a copy outside the repository, fail the warm-up case:
 | a supervisor's deadline 8 s late | `the warm-up rejected after 14060ms` |
 | daemons that are never stopped | `the warm-up left its daemon running` |
 
+### A fourth flake, not about time
+
+The unit job 164650397822 of #425, on Ubuntu: "is read by this system's own
+means from a process held still" (`browser-wait`) failed after 25 ms with
+`false !== true`. It belongs to no phase, and has a commit of its own.
+
+- **Cause:** the case sends SIGSTOP and reads at once, but the signal takes
+  effect later. A process that still runs names no wait. The case reads the
+  wait twice, and the process stopped between the two.
+- **Proof:** in a Linux container with two CPUs and six processes that spin,
+  the two readings differed 20 times in 1,147, never once `ps` had shown the
+  process as stopped. After waiting for that state they agreed 189 times in
+  189, and each named a wait. The case itself failed 2 of 45 runs there
+  before, and none of 37 after.
+- **Correction:** the case waits until `ps` shows the process as stopped. Its
+  timeout grows by that wait's limit.
+
 ### After
 
 Phases 5 and 6, each suite alone three times, as in "Baseline" but at a
