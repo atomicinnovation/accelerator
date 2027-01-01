@@ -56,6 +56,7 @@ pub fn length_without_blank_end(text: &str) -> usize {
     text.len() - blank_end
 }
 
+/// Whether any of `items` has a box, or any nested in them.
 fn hold_a_box(items: &[ChecklistItem]) -> bool {
     items
         .iter()
@@ -75,12 +76,6 @@ pub struct HeadedSection {
 }
 
 impl HeadedSection {
-    /// Whether any list of the section holds a box, nested lists included.
-    #[must_use]
-    pub fn holds_a_box(&self) -> bool {
-        hold_a_box(&self.items)
-    }
-
     /// `None` when its own heading has no name.
     fn full_reference(&self) -> Option<SectionReference> {
         name_of(self.headings.last()?)?;
@@ -146,7 +141,8 @@ const SECTION_SHAPE: MalformedReference = MalformedReference {
 };
 
 const ITEM_SHAPE: MalformedReference = MalformedReference {
-    expected: "`<section>:<index>`, as in `acceptance-criteria:3`",
+    expected: "`<section>:<index>` with an index from 1, as in \
+               `acceptance-criteria:3`",
 };
 
 impl fmt::Display for MalformedReference {
@@ -245,12 +241,12 @@ impl Sections {
         &self.0
     }
 
-    /// The sections with a box, each with its index in [`all`](Self::all).
+    /// The sections with a box, also in a nested list, each with its index in [`all`](Self::all).
     pub fn checklists(&self) -> impl Iterator<Item = (usize, &HeadedSection)> {
         self.0
             .iter()
             .enumerate()
-            .filter(|(_, section)| section.holds_a_box())
+            .filter(|(_, section)| hold_a_box(&section.items))
     }
 
     /// The shortest names that fit the section at `index` alone. When none do,
@@ -277,8 +273,7 @@ impl Sections {
     }
 
     /// The shortest reference of each section that has one.
-    #[must_use]
-    pub fn references(&self) -> Vec<SectionReference> {
+    fn references(&self) -> Vec<SectionReference> {
         (0..self.0.len())
             .filter_map(|index| self.reference_of(index))
             .collect()

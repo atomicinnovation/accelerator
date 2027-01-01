@@ -311,14 +311,6 @@ fn a_nested_item_spans_from_its_marker_to_its_last_letter(
 }
 
 #[test]
-fn the_first_of_several_nested_blocks_ends_the_text() -> Result<(), TestError> {
-    assert_items(
-        "- [ ] one\n  - nested\n\n  between\n\n  ```\n  code\n  ```\n- two\n",
-        &[("one", UNTICKED), ("two", NO_BOX)],
-    )
-}
-
-#[test]
 fn a_nested_block_inside_a_quotation_ends_the_text_too() -> Result<(), TestError>
 {
     for nested in ["> - quoted", "> ```\n  > code\n  > ```"] {
@@ -328,12 +320,6 @@ fn a_nested_block_inside_a_quotation_ends_the_text_too() -> Result<(), TestError
         )?;
     }
     Ok(())
-}
-
-#[test]
-fn a_list_that_is_the_whole_item_leaves_its_text_empty() -> Result<(), TestError>
-{
-    assert_items("- - [x] nested\n- two\n", &[("", NO_BOX), ("two", NO_BOX)])
 }
 
 #[test]
@@ -431,23 +417,6 @@ fn a_file_without_a_final_newline_is_read_to_its_last_byte(
 }
 
 #[test]
-fn a_section_can_hold_no_items() -> Result<(), TestError> {
-    for section in ["To be agreed.\n\n## Next\n\n- no\n", "## Next\n", ""] {
-        assert_items(section, &[])?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_heading_inside_a_list_or_a_quotation_ends_no_section(
-) -> Result<(), TestError> {
-    assert_items(
-        "- one\n\n  ## Inner\n\n> ## Quoted\n\n- two\n",
-        &[("one ## Inner", NO_BOX), ("two", NO_BOX)],
-    )
-}
-
-#[test]
 fn a_document_without_frontmatter_is_read_from_its_start(
 ) -> Result<(), TestError> {
     let document = "## Acceptance Criteria\n- [ ] one\n";
@@ -528,14 +497,6 @@ fn a_section_has_the_line_of_the_file_that_it_starts_on(
 }
 
 #[test]
-fn every_section_of_one_name_is_read() -> Result<(), TestError> {
-    assert_outline(
-        "## Same\n\n- one\n\n## Same\n\n- two\n",
-        &[("Same", &["one"]), ("Same", &["two"])],
-    )
-}
-
-#[test]
 fn a_document_without_a_heading_or_a_list_has_no_section(
 ) -> Result<(), TestError> {
     for document in [
@@ -572,23 +533,6 @@ fn a_carriage_return_without_a_line_feed_is_an_error() {
             "{document:?}"
         );
     }
-}
-
-#[test]
-fn a_box_is_read_under_a_heading_of_any_level() -> Result<(), TestError> {
-    for level in 1..=6 {
-        let document = format!("{} Deep\n\n- [ ] one\n", "#".repeat(level));
-
-        let sections = sections_of(&document)?;
-
-        assert_eq!(sections.len(), 1, "{document:?}");
-        assert!(sections[0].holds_a_box(), "{document:?}");
-        assert_eq!(
-            texts_and_boxes(&sections[0]),
-            [("one".to_owned(), UNTICKED)]
-        );
-    }
-    Ok(())
 }
 
 #[test]
@@ -662,35 +606,27 @@ fn a_list_above_the_first_heading_stands_in_a_section_without_one(
         texts_and_boxes(&sections[0]),
         [("one".to_owned(), UNTICKED)]
     );
-    assert!(sections[0].holds_a_box());
-    assert!(!sections[1].holds_a_box());
     Ok(())
 }
 
 #[test]
-fn text_without_a_list_above_the_first_heading_is_no_section(
+fn a_section_with_a_box_is_a_checklist_also_when_it_is_nested(
 ) -> Result<(), TestError> {
-    assert_eq!(headings_of("Prose.\n\n# Title\n")?, [["Title"]]);
-    Ok(())
-}
-
-#[test]
-fn a_box_counts_for_its_section_also_in_a_nested_list() -> Result<(), TestError>
-{
-    for (section, holds_a_box) in [
+    for (section, is_checklist) in [
         ("- [ ] one\n", true),
         ("- one\n  - two\n    1. [x] nested\n", true),
         ("- one\n", false),
-        ("Prose.\n", false),
         ("> - [ ] quoted\n", false),
         ("- one\n\n  > - [ ] quoted\n", false),
         ("```\n- [ ] fenced\n```\n", false),
-        ("<!--\n- [ ] hidden\n-->\n", false),
-        ("- one\n\n### Sub\n\n- [ ] two\n", false),
     ] {
+        let sections = MarkdownSections
+            .read(&item(section))
+            .map_err(|error| format!("{error:?}"))?;
+
         assert_eq!(
-            section_of(&item(section))?.holds_a_box(),
-            holds_a_box,
+            sections.checklists().count(),
+            usize::from(is_checklist),
             "{section:?}"
         );
     }

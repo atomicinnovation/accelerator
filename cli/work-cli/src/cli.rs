@@ -260,16 +260,12 @@ pub enum ChecklistsAction {
     ///
     /// Each goes with its box and every line it holds, its nested items too,
     /// after the last item of that section, which must exist. A nested item
-    /// does not move by itself. A failed move is undone. If it is cut
-    /// short or cannot be undone, an item can be left in both files, but the
-    /// move never takes it from both, and the message, or that of the next
-    /// attempt, says what each file holds.
+    /// does not move by itself.
     ///
-    /// A move stops when another program has saved either file since it began,
-    /// and keeps that save. In the short gap between that check and the write,
-    /// a save by another program can still be lost, or can take a moved item
-    /// out of the follow-up, which the move then reports with the text of the
-    /// item.
+    /// A failed move is undone. One that is cut short can leave an item in both
+    /// files, never in neither, and the next attempt says so. Save neither file
+    /// in another program meanwhile: most such saves stop the move, but one
+    /// just before a write can be lost.
     Move {
         #[command(flatten)]
         named: NamedItems,
@@ -286,12 +282,11 @@ pub enum ChecklistsAction {
 pub struct NamedItems {
     /// The work-item file, not a symbolic link to it.
     pub path: PathBuf,
-    /// The items, each as `<section>:<index>`.
+    /// The items, each as `<section>:<index>`, as in `checks:3`.
     #[arg(required = true, value_name = "ITEM")]
     pub items: Vec<ItemReference>,
-    /// Refuse, exit 4, when the checklists of the work item have another
-    /// `state` by now than the one that `list` gave. Each change prints the
-    /// state that it leaves, for the next one.
+    /// Refuse, exit 4, when the checklists no longer have this `state`, as
+    /// `list` gave it. Each change prints the state that it leaves.
     #[arg(long, value_name = "STATE")]
     pub if_unchanged: Option<String>,
 }

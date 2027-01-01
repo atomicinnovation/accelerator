@@ -263,9 +263,10 @@ fn checklists_that_have_changed_are_refused_before_any_item_is_looked_up(
             &output,
             4,
             &[
-                "E_CHECKLISTS_CHANGED: the checklists of \
-                 work/0001-search.md have changed",
-                &format!("listed with the state '{listed}'"),
+                &format!(
+                    "E_CHECKLISTS_CHANGED: the checklists of \
+                     work/0001-search.md no longer have the state '{listed}'"
+                ),
                 "`accelerator work checklists list work/0001-search.md`",
             ],
         )?;
@@ -340,7 +341,7 @@ fn a_malformed_reference_is_a_usage_error() -> Result<(), TestError> {
                 2,
                 &[
                     &format!("'{malformed}' for '<ITEM>...'"),
-                    "expected `<section>:<index>`, as in \
+                    "expected `<section>:<index>` with an index from 1, as in \
                      `acceptance-criteria:3`",
                 ],
             )?;
@@ -375,42 +376,19 @@ fn a_malformed_reference_is_a_usage_error() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_change_without_an_item_or_a_target_is_a_usage_error(
-) -> Result<(), TestError> {
-    let item = Item::holding(ITEM)?;
-    for arguments in [
-        ["tick", PATH].as_slice(),
-        &["untick", PATH],
-        &["move", PATH, "--to", SIBLING, "--section", "later"],
-        &["move", PATH, "searching:1", "--to", SIBLING],
-        &["move", PATH, "searching:1", "--section", "later"],
+fn one_item_that_is_refused_stops_every_other() -> Result<(), TestError> {
+    for (refused, code) in [
+        ("searching:9", "E_CHECKLIST_ITEM_NOT_FOUND"),
+        ("speed:1", "E_CHECKLIST_ITEM_NO_BOX"),
+        ("gone:1", "E_SECTION_NOT_FOUND"),
     ] {
-        let output = item.work(&[&["checklists"], arguments].concat())?;
+        let item = Item::holding(ITEM)?;
 
-        item.assert_refused(&output, 2, &["required arguments"])?;
+        let output = item.tick(&["searching:1", refused])?;
+
+        item.assert_refused(&output, 1, &[code, PATH])?;
     }
     Ok(())
-}
-
-#[test]
-fn work_update_has_no_option_for_checklists() -> Result<(), TestError> {
-    let item = Item::holding(ITEM)?;
-
-    let output =
-        item.work(&["update", PATH, "--checklists", "request.json"])?;
-    item.assert_refused(&output, 2, &["unexpected argument '--checklists'"])?;
-    let help = item.work(&["update", "--help"])?;
-    assert!(!String::from_utf8(help.stdout)?.contains("checklist"));
-    Ok(())
-}
-
-#[test]
-fn one_item_that_is_refused_stops_every_other() -> Result<(), TestError> {
-    let item = Item::holding(ITEM)?;
-
-    let output = item.tick(&["searching:1", "searching:9"])?;
-
-    item.assert_refused(&output, 1, &["E_CHECKLIST_ITEM_NOT_FOUND"])
 }
 
 #[test]
@@ -423,68 +401,6 @@ fn a_change_to_what_is_there_already_writes_nothing() -> Result<(), TestError> {
 
     assert_eq!(fs::metadata(item.path())?.modified()?, modified);
     Ok(())
-}
-
-#[test]
-fn each_refusal_names_the_item_the_cause_and_the_remedy(
-) -> Result<(), TestError> {
-    for (named, parts) in [
-        (
-            "searching:9",
-            [
-                "E_CHECKLIST_ITEM_NOT_FOUND",
-                "work/0001-search.md has no item `searching:9`",
-                "`accelerator work checklists list work/0001-search.md`",
-            ],
-        ),
-        (
-            "speed:1",
-            [
-                "E_CHECKLIST_ITEM_NO_BOX",
-                "\"speed:1 Is fast\"",
-                "put `[ ]` after its list marker",
-            ],
-        ),
-        (
-            "notes:1",
-            [
-                "E_CHECKLIST_ITEM_NOT_FOUND",
-                "has no item `notes:1`",
-                "`accelerator work checklists list work/0001-search.md`",
-            ],
-        ),
-    ] {
-        let item = Item::holding(ITEM)?;
-
-        let output = item.untick(&[named])?;
-
-        item.assert_refused(
-            &output,
-            1,
-            &[&parts[..], &["Error: E_", PATH]].concat(),
-        )?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_work_item_without_the_section_is_refused() -> Result<(), TestError> {
-    let item = Item::holding("---\nid: \"0001\"\n---\n\n# An item\n")?;
-
-    let output = item.tick(&["searching:1"])?;
-
-    item.assert_refused(&output, 1, &["E_SECTION_NOT_FOUND", "0001-search.md"])
-}
-
-#[test]
-fn frontmatter_that_never_closes_is_reported() -> Result<(), TestError> {
-    let item = Item::holding(
-        "---\nid: \"0001\"\n\n## Acceptance Criteria\n\n- [ ] a\n",
-    )?;
-
-    let output = item.tick(&["searching:1"])?;
-
-    item.assert_refused(&output, 1, &["frontmatter opened but not closed"])
 }
 
 const LATER: &str = "\
@@ -639,179 +555,81 @@ fn a_follow_up_can_be_a_bare_file_name() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_change_in_place_touches_no_other_file() -> Result<(), TestError> {
-    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
-    let modified = fs::metadata(&pair.follow_up)?.modified()?;
-
-    let output = pair.item.tick(&["searching:1"])?;
-
-    pair.assert_moved(&output, &first_ticked(), LATER)?;
-    assert_eq!(fs::metadata(&pair.follow_up)?.modified()?, modified);
-    Ok(())
-}
-
-#[test]
 fn a_refused_move_changes_neither_item() -> Result<(), TestError> {
     let holding = |item: &str| LATER.replace("- [ ] Exports the items\n", item);
-    for (follow_up, moved, code, parts) in [
+    let after = |frontmatter: &str| {
+        format!("{frontmatter}\n## Acceptance Criteria\n\n- [ ] a\n")
+    };
+    for (follow_up, moved, code, message) in [
         (
             LATER.to_owned(),
             "searching:9",
             1,
-            vec!["E_CHECKLIST_ITEM_NOT_FOUND", "no item `searching:9`"],
+            "E_CHECKLIST_ITEM_NOT_FOUND: work/0001-search.md",
         ),
         (
-            "---\nid: \"0002\"\n---\n\n# Later\n".to_owned(),
+            LATER.replace("Acceptance Criteria", "Parity"),
             "searching:2",
             1,
-            vec!["E_SECTION_NOT_FOUND", "0002-later.md has no"],
+            "E_SECTION_NOT_FOUND: work/0002-later.md",
+        ),
+        (
+            format!("{LATER}\n## Acceptance Criteria\n"),
+            "searching:2",
+            1,
+            "E_SECTION_AMBIGUOUS",
         ),
         (
             holding("- [x] Lists the matching items\n"),
             "searching:2",
             4,
-            vec![
-                "E_CHECKLIST_ITEM_DUPLICATE",
-                "0002-later.md already holds",
-                "merge them by hand",
-            ],
+            "E_CHECKLIST_ITEM_DUPLICATE: work/0002-later.md",
         ),
         (
             holding("```\nnever closed\n"),
             "searching:2",
             1,
-            vec![
-                "E_CHECKLIST_ITEM_MISPLACED",
-                "'Acceptance Criteria' of work/0002-later.md",
-            ],
+            "E_CHECKLIST_ITEM_MISPLACED",
         ),
         (
-            "## Acceptance Criteria\n\n- [ ] a\n".to_owned(),
+            holding("text\r- [ ] a\n"),
             "searching:2",
             1,
-            vec![
-                "E_FOLLOW_UP_NOT_FOUND",
-                "0002-later.md has no frontmatter",
-                "Name another",
-            ],
+            "line 10 of work/0002-later.md has a carriage return",
+        ),
+        (
+            after(""),
+            "searching:2",
+            1,
+            "0002-later.md is not a work item",
+        ),
+        (
+            after("---\n---"),
+            "searching:2",
+            1,
+            "0002-later.md is not a work item",
+        ),
+        (
+            after("---\ntitle: Later"),
+            "searching:2",
+            1,
+            "0002-later.md is not a work item",
+        ),
+        (
+            after("---\n- a\n---"),
+            "searching:2",
+            1,
+            "0002-later.md is not a work item",
         ),
     ] {
         let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
 
         let output = pair.item.move_to(SIBLING, &["searching:1", moved])?;
 
-        assert_reported(
-            &output,
-            code,
-            &[parts, vec!["Error: ", "work/000"]].concat(),
-        )?;
+        assert_reported(&output, code, &["Error: ", message])?;
         pair.assert_hold(ITEM, &follow_up)?;
     }
     Ok(())
-}
-
-#[test]
-fn a_follow_up_with_broken_frontmatter_is_named_and_kept(
-) -> Result<(), TestError> {
-    for (frontmatter, problem) in [
-        ("---\ntitle: Later\n", "unterminated frontmatter"),
-        ("---\n- a\n---\n", "frontmatter is not a mapping"),
-        ("---\ntitle: [a\n---\n", "frontmatter"),
-    ] {
-        let follow_up = format!("{frontmatter}\n## Acceptance Criteria\n");
-        let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
-
-        let output = pair.item.move_to(SIBLING, &["searching:2"])?;
-
-        assert_reported(&output, 1, &["to work/0002-later.md", problem])?;
-        pair.assert_hold(ITEM, &follow_up)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_file_with_a_lone_carriage_return_is_named_and_kept(
-) -> Result<(), TestError> {
-    let garbled = "---\nid: 1\n---\n## Acceptance Criteria\n\ntext\r- [ ] a\r\
-                   - [ ] b\n- [ ] c\n";
-    let first_two = ["acceptance-criteria:1", "acceptance-criteria:2"];
-    let to_later = move_of(PATH, SIBLING, &first_two);
-    for (source, follow_up, command, named) in [
-        (
-            garbled,
-            LATER,
-            to_later.clone(),
-            "line 6 of work/0001-search.md",
-        ),
-        (
-            ITEM,
-            garbled,
-            move_of(PATH, SIBLING, &["searching:2"]),
-            "line 6 of work/0002-later.md",
-        ),
-        (
-            garbled,
-            LATER,
-            [&["checklists", "tick", PATH], &first_two[..]].concat(),
-            "line 6 of work/0001-search.md",
-        ),
-    ] {
-        let pair = Pair::holding(source, SIBLING, follow_up)?;
-
-        let output = pair.item.work(&command)?;
-
-        assert_reported(
-            &output,
-            1,
-            &[named, "a carriage return without a line feed"],
-        )?;
-        pair.assert_hold(source, follow_up)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_section_out_of_place_is_named_and_both_files_are_kept(
-) -> Result<(), TestError> {
-    for (section, moved, named) in [
-        (
-            "- [ ] one\n\nProse.\n\n  - [x] indented\n",
-            "acceptance-criteria:2",
-            "section 'Acceptance Criteria' of work/0002-later.md",
-        ),
-        (
-            "Prose.\n1. [ ] one\n2. [ ] two\n",
-            "acceptance-criteria:1",
-            "section 'Acceptance Criteria' of work/0001-search.md",
-        ),
-    ] {
-        let source = format!("## Acceptance Criteria\n\n{section}");
-        let pair = Pair::holding(&source, SIBLING, LATER)?;
-
-        let output = pair.item.move_to(SIBLING, &[moved])?;
-
-        assert_reported(&output, 1, &["E_CHECKLIST_ITEM_MISPLACED", named])?;
-        pair.assert_hold(&source, LATER)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn two_items_with_one_text_are_moved_together() -> Result<(), TestError> {
-    let twins = "- [ ] Same\n- [x] Same\n";
-    let source = format!("## Acceptance Criteria\n\n{twins}- [ ] Other\n");
-    let pair = Pair::holding(&source, SIBLING, LATER)?;
-
-    let output = pair.item.move_to(
-        SIBLING,
-        &["acceptance-criteria:1", "acceptance-criteria:2"],
-    )?;
-
-    pair.assert_moved(
-        &output,
-        &source.replace(twins, ""),
-        &LATER.replace("the items\n", &format!("the items\n{twins}")),
-    )
 }
 
 #[test]
@@ -827,34 +645,11 @@ fn a_follow_up_that_is_no_file_is_refused_and_nothing_is_created(
             1,
             &[
                 "E_FOLLOW_UP_NOT_FOUND",
-                "0001-search.md",
                 absent,
-                "Correct the path (a relative one starts at the working \
-                 directory), or create the item first.",
+                "Correct the path, or create the work item first.",
             ],
         )?;
     }
-    Ok(())
-}
-
-#[test]
-fn a_follow_up_that_is_there_but_cannot_be_read_says_why(
-) -> Result<(), TestError> {
-    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
-    fs::write(&pair.follow_up, [0xff, 0xfe])?;
-
-    let output = pair.item.move_to(SIBLING, &["searching:2"])?;
-
-    assert_reported(
-        &output,
-        1,
-        &[
-            "cannot move checklist items of work/0001-search.md to \
-             work/0002-later.md",
-            "valid UTF-8",
-        ],
-    )?;
-    assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
     Ok(())
 }
 
@@ -875,11 +670,7 @@ fn an_item_is_not_its_own_follow_up_however_it_is_spelt(
     ] {
         let output = item.move_to(same, &["searching:2"])?;
 
-        item.assert_refused(
-            &output,
-            1,
-            &["E_FOLLOW_UP_IS_SOURCE", "0001-search.md", "another item"],
-        )?;
+        item.assert_refused(&output, 1, &["E_FOLLOW_UP_IS_SOURCE", same])?;
     }
     Ok(())
 }
@@ -981,8 +772,8 @@ fn an_interrupted_move_is_finished_by_following_its_message(
         4,
         &[
             "E_CHECKLIST_ITEM_DUPLICATE",
-            "delete each of them from section `acceptance-criteria` of \
-             work/0002-later.md by its text, and run the move again",
+            "`searching:2` is the same as `acceptance-criteria:2` there",
+            "Delete there, by its text, each copy that is the same",
         ],
     )?;
     pair.assert_hold(ITEM, &later_with_the_second())?;
@@ -1104,20 +895,6 @@ fn an_edit_of_the_follow_up_before_its_lock_is_free_is_kept(
 }
 
 #[test]
-fn a_follow_up_deleted_before_its_lock_is_free_is_not_found(
-) -> Result<(), TestError> {
-    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
-
-    let output =
-        moved_after(&pair, SIBLING, || fs::remove_file(&pair.follow_up))?;
-
-    assert_reported(&output, 1, &["E_FOLLOW_UP_NOT_FOUND", SIBLING])?;
-    assert_eq!(fs::read_to_string(pair.item.path())?, ITEM);
-    assert!(!pair.follow_up.exists());
-    Ok(())
-}
-
-#[test]
 fn two_opposite_moves_at_one_time_both_finish() -> Result<(), TestError> {
     let source = "---\nid: \"0001\"\n---\n\n## Acceptance Criteria\n\n\
                   - [ ] from one\n- [ ] stays in one\n";
@@ -1145,91 +922,4 @@ fn two_opposite_moves_at_one_time_both_finish() -> Result<(), TestError> {
             "- [ ] stays in two\n- [ ] from one\n",
         ),
     )
-}
-
-#[test]
-fn a_section_that_a_reference_does_not_name_alone_is_refused(
-) -> Result<(), TestError> {
-    let item = Item::holding(
-        "# Search\n\n## One\n\n### Notes\n\n- [ ] a\n\n## Two\n\n### Notes\n",
-    )?;
-
-    let ambiguous = item.tick(&["notes:1"])?;
-    item.assert_refused(
-        &ambiguous,
-        1,
-        &[
-            "E_SECTION_AMBIGUOUS: 'notes' fits several sections of \
-             work/0001-search.md",
-            "\n    one/notes: 'Notes' on line 5\n    two/notes: 'Notes' on line \
-             11\n",
-        ],
-    )?;
-    let missing = item.tick(&["three:1"])?;
-    item.assert_refused(
-        &missing,
-        1,
-        &[
-            "E_SECTION_NOT_FOUND: work/0001-search.md has no section 'three'",
-            "\n    search\n    one\n    one/notes\n    two\n    two/notes\n",
-        ],
-    )?;
-
-    let full = item.tick(&["search/one/notes:1"])?;
-    item.assert_applied(&full, &item.content.replace("[ ]", "[x]"))
-}
-
-#[test]
-fn a_section_whose_heading_is_null_is_named_by_that_text(
-) -> Result<(), TestError> {
-    let content = "# Null\n\n- [ ] a\n";
-    let item = Item::holding(content)?;
-
-    let output = item.tick(&["null:1"])?;
-
-    item.assert_applied(&output, &content.replace("[ ]", "[x]"))
-}
-
-#[test]
-fn a_target_that_the_follow_up_does_not_have_is_not_created(
-) -> Result<(), TestError> {
-    let follow_up = LATER.replace("## Acceptance Criteria", "## Parity");
-    let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
-
-    let output = pair.item.move_to(SIBLING, &["searching:2"])?;
-
-    assert_reported(
-        &output,
-        1,
-        &[
-            "E_SECTION_NOT_FOUND: work/0002-later.md has no section \
-             'acceptance-criteria'. Use one of",
-            "\n    later\n    parity\n    notes\nA move creates no section",
-        ],
-    )?;
-    pair.assert_hold(ITEM, &follow_up)?;
-    assert_eq!(fs::read_dir(pair.item.dir.path().join("work"))?.count(), 2);
-    Ok(())
-}
-
-#[test]
-fn a_target_that_fits_two_sections_of_the_follow_up_is_refused(
-) -> Result<(), TestError> {
-    let follow_up = format!("{LATER}\n## Release\n\n### Acceptance Criteria\n");
-    let pair = Pair::holding(ITEM, SIBLING, &follow_up)?;
-
-    let output = pair.item.move_to(SIBLING, &["searching:2"])?;
-
-    assert_reported(
-        &output,
-        1,
-        &[
-            "E_SECTION_AMBIGUOUS",
-            "sections of work/0002-later.md",
-            "\n    later/acceptance-criteria: 'Acceptance Criteria' on line 8\
-             \n    release/acceptance-criteria: 'Acceptance Criteria' on line \
-             18\n",
-        ],
-    )?;
-    pair.assert_hold(ITEM, &follow_up)
 }

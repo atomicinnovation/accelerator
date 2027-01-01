@@ -6,7 +6,7 @@ pub work::checklists::ChecklistRefusal::Misplaced
 pub work::checklists::ChecklistRefusal::Misplaced::heading: core::option::Option<alloc::string::String>
 pub work::checklists::ChecklistRefusal::Misplaced::work_item: work::checklists::WorkItemRole
 pub work::checklists::ChecklistRefusal::NestedMove(corpus::checklists::ItemReference)
-pub work::checklists::ChecklistRefusal::NoBox(work::checklists::NamedItem)
+pub work::checklists::ChecklistRefusal::NoBox(corpus::checklists::ItemReference)
 pub work::checklists::ChecklistRefusal::NotFound(corpus::checklists::ItemReference)
 pub work::checklists::ChecklistRefusal::Section
 pub work::checklists::ChecklistRefusal::Section::problem: corpus::checklists::SectionProblem
@@ -38,7 +38,8 @@ impl core::marker::StructuralPartialEq for work::checklists::WorkItemRole
 pub struct work::checklists::HeldItem
 pub work::checklists::HeldItem::copy: corpus::checklists::ItemReference
 pub work::checklists::HeldItem::is_same: bool
-pub work::checklists::HeldItem::item: work::checklists::NamedItem
+pub work::checklists::HeldItem::item: corpus::checklists::ItemReference
+pub work::checklists::HeldItem::text: alloc::string::String
 impl core::clone::Clone for work::checklists::HeldItem
 pub fn work::checklists::HeldItem::clone(&self) -> work::checklists::HeldItem
 impl core::cmp::Eq for work::checklists::HeldItem
@@ -58,18 +59,6 @@ pub fn work::checklists::MovedItems::eq(&self, other: &work::checklists::MovedIt
 impl core::fmt::Debug for work::checklists::MovedItems
 pub fn work::checklists::MovedItems::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::checklists::MovedItems
-pub struct work::checklists::NamedItem
-pub work::checklists::NamedItem::reference: corpus::checklists::ItemReference
-pub work::checklists::NamedItem::state: core::option::Option<corpus::checklists::BoxState>
-pub work::checklists::NamedItem::text: alloc::string::String
-impl core::clone::Clone for work::checklists::NamedItem
-pub fn work::checklists::NamedItem::clone(&self) -> work::checklists::NamedItem
-impl core::cmp::Eq for work::checklists::NamedItem
-impl core::cmp::PartialEq for work::checklists::NamedItem
-pub fn work::checklists::NamedItem::eq(&self, other: &work::checklists::NamedItem) -> bool
-impl core::fmt::Debug for work::checklists::NamedItem
-pub fn work::checklists::NamedItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for work::checklists::NamedItem
 pub struct work::checklists::WorkItemDocuments
 pub work::checklists::WorkItemDocuments::follow_up: alloc::string::String
 pub work::checklists::WorkItemDocuments::source: alloc::string::String

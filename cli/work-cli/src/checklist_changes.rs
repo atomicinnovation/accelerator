@@ -23,7 +23,6 @@ use crate::checklist_refusals::checklists_changed;
 use crate::checklist_refusals::follow_up_is_source;
 use crate::checklist_refusals::follow_up_not_a_file;
 use crate::checklist_refusals::follow_up_not_an_item;
-use crate::checklist_refusals::follow_up_unreadable;
 use crate::checklist_refusals::item_is_link;
 use crate::checklist_refusals::move_failure;
 use crate::checklists::state_code;
@@ -72,12 +71,12 @@ pub fn move_to_follow_up(
     let source = &with_directory(&named.path);
     let follow_up = &with_directory(follow_up);
     if !follow_up.is_file() {
-        return Err(follow_up_not_a_file(source, follow_up));
+        return Err(follow_up_not_a_file(follow_up));
     }
     if is_one_file(source, follow_up)
         .map_err(|error| unreadable(source, &error))?
     {
-        return Err(follow_up_is_source(source, follow_up));
+        return Err(follow_up_is_source(follow_up));
     }
     refuse_link(source)?;
     refuse_link(follow_up)?;
@@ -89,7 +88,7 @@ pub fn move_to_follow_up(
     refuse_another_state(named, &source_before, source)?;
     let before = WorkItemDocuments {
         source: source_before,
-        follow_up: read_follow_up(source, follow_up)?,
+        follow_up: read_follow_up(follow_up)?,
     };
     let moved = move_items(&before, &named.items, target, &MarkdownSections)
         .map_err(|refusal| {
@@ -135,25 +134,14 @@ fn refuse_link(item: &Path) -> Result<(), Refusal> {
         .map_or(Ok(()), |target| Err(item_is_link(item, &target)))
 }
 
-fn read_follow_up(source: &Path, follow_up: &Path) -> Result<String, Refusal> {
-    let refused =
-        |problem: &str| follow_up_unreadable(source, follow_up, problem);
-    let content = std::fs::read_to_string(follow_up).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            follow_up_not_a_file(source, follow_up)
-        } else {
-            refused(&error.to_string())
-        }
-    })?;
-    let split = document::split(&content)
-        .map_err(|error| refused(&error.to_string()))?;
-    if split.frontmatter.trim().is_empty() {
-        return Err(follow_up_not_an_item(source, follow_up));
-    }
+/// A mistyped path would otherwise put items into a file of another kind.
+fn read_follow_up(follow_up: &Path) -> Result<String, Refusal> {
+    let content = read(follow_up)?;
     match document::parse(&content) {
-        Ok(Yaml::Mapping(_)) => Ok(content),
-        Ok(_) => Err(refused("frontmatter is not a mapping")),
-        Err(error) => Err(refused(&error.to_string())),
+        Ok(Yaml::Mapping(fields)) if !fields.entries().is_empty() => {
+            Ok(content)
+        }
+        _ => Err(follow_up_not_an_item(follow_up)),
     }
 }
 

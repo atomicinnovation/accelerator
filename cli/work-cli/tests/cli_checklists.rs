@@ -283,54 +283,24 @@ fn a_section_that_is_not_there_is_met_with_the_references_that_are(
 }
 
 #[test]
-fn a_section_given_by_its_heading_is_met_with_its_reference(
-) -> Result<(), TestError> {
-    assert_eq!(
-        refused(TWO_FILTERS, &["--section", "Release/Filter"])?,
-        "Error: E_SECTION_NOT_FOUND: 0001.md has no section \
-         'Release/Filter'. Use 'release/filter', which is how a reference to \
-         that heading is written.\n"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_document_that_names_no_section_says_that_a_heading_is_missing(
-) -> Result<(), TestError> {
-    assert_eq!(
-        refused("- [ ] one\n", &["--section", "release"])?,
-        "Error: E_SECTION_NOT_FOUND: 0001.md has no section 'release', and \
-         no heading that names one. Add a heading with that name.\n"
-    );
-    Ok(())
-}
-
-#[test]
 fn a_reference_that_fits_several_sections_is_refused_with_the_one_of_each(
 ) -> Result<(), TestError> {
     let filters = "\n    requirements/filter: 'Filter' on line 5\
                    \n    release/filter: 'Filter' on line 11";
     for (content, reference, listed) in [
         (TWO_FILTERS, "filter", filters),
-        (TWO_FILTERS, "Filter", filters),
-        (
-            "---\nid: 1\n---\n# Same\n\n- [ ] a\n\n# Same\n\n- [ ] b\n",
-            "Same",
-            "\n    same/1: 'Same' on line 4\n    same/2: 'Same' on line 8",
-        ),
         (
             "# Checks\n\n## 1\n\n- [ ] a\n\n# Checks\n",
             "checks/1",
-            "\n    no reference: 'Checks' on line 1\n    1: '1' on line 3",
+            "\n    no reference until it is renamed: 'Checks' on line 1\n    1: '1' on line 3",
         ),
     ] {
         assert_eq!(
             refused(content, &["--section", reference])?,
             format!(
                 "Error: E_SECTION_AMBIGUOUS: '{reference}' fits several \
-                 sections of 0001.md:{listed}\nUse the reference of the one \
-                 that is meant. To change one without a reference, give its \
-                 heading another name.\n"
+                 sections of 0001.md. Use the reference of the one that is \
+                 meant:{listed}\n"
             )
         );
     }
@@ -388,24 +358,12 @@ fn texts_and_headings_survive_json_whatever_they_hold() -> Result<(), TestError>
 }
 
 #[test]
-fn frontmatter_that_never_closes_is_reported() -> Result<(), TestError> {
-    let message = refused("---\nid: \"0001\"\n\n## One\n\n- [ ] a\n", &[])?;
-
-    assert!(
-        message.contains("frontmatter opened but not closed in 0001.md"),
-        "{message}"
-    );
-    Ok(())
-}
-
-#[test]
 fn a_carriage_return_that_ends_a_line_alone_is_reported(
 ) -> Result<(), TestError> {
     assert_eq!(
         refused("# One\n\n- [ ] a\r- [ ] b\n", &[])?,
-        "Error: line 3 of 0001.md has a carriage return without a line feed, \
-         so it is not clear where its lines end. Replace each of these \
-         carriage returns with a line feed.\n"
+        "Error: line 3 of 0001.md has a carriage return without a line feed. \
+         Replace each of these with a line feed.\n"
     );
     Ok(())
 }

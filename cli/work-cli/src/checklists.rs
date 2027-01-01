@@ -83,8 +83,7 @@ pub fn unreadable_document(
         ),
         UnreadableDocument::LoneCarriageReturn { line } => format!(
             "line {line} of {item} has a carriage return without a line \
-             feed, so it is not clear where its lines end. Replace each of \
-             these carriage returns with a line feed."
+             feed. Replace each of these with a line feed."
         ),
     })
 }
@@ -116,10 +115,7 @@ fn section_not_found(
         ", and no heading that names one. Add a heading with that name."
             .to_owned()
     } else if let Some(meant) = meant {
-        format!(
-            ". Use '{meant}', which is how a reference to that heading is \
-             written."
-        )
+        format!(". Use '{meant}'.")
     } else {
         format!(". Use one of the references it has:{}", indented(known))
     };
@@ -140,15 +136,15 @@ fn section_ambiguous(
             line,
             reference,
         } = candidate;
-        let reference = reference
-            .as_ref()
-            .map_or_else(|| "no reference".to_owned(), ToString::to_string);
+        let reference = reference.as_ref().map_or_else(
+            || "no reference until it is renamed".to_owned(),
+            ToString::to_string,
+        );
         format!("{reference}: '{heading}' on line {line}")
     });
     Refusal::from(format!(
-        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n\
-         Use the reference of the one that is meant. To change one without a \
-         reference, give its heading another name.",
+        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}. Use \
+         the reference of the one that is meant:{}",
         item.display(),
         indented(lines)
     ))

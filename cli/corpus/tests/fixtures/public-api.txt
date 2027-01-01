@@ -211,8 +211,6 @@ pub corpus::checklists::HeadedSection::headings: alloc::vec::Vec<alloc::string::
 pub corpus::checklists::HeadedSection::items: alloc::vec::Vec<corpus::checklists::ChecklistItem>
 pub corpus::checklists::HeadedSection::line: usize
 pub corpus::checklists::HeadedSection::span: core::ops::range::Range<usize>
-impl corpus::checklists::HeadedSection
-pub fn corpus::checklists::HeadedSection::holds_a_box(&self) -> bool
 impl core::clone::Clone for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::clone(&self) -> corpus::checklists::HeadedSection
 impl core::cmp::Eq for corpus::checklists::HeadedSection
@@ -296,7 +294,6 @@ pub fn corpus::checklists::Sections::checklists(&self) -> impl core::iter::trait
 pub fn corpus::checklists::Sections::find(&self, reference: &corpus::checklists::SectionReference) -> core::result::Result<usize, corpus::checklists::SectionProblem>
 pub const fn corpus::checklists::Sections::new(sections: alloc::vec::Vec<corpus::checklists::HeadedSection>) -> Self
 pub fn corpus::checklists::Sections::reference_of(&self, index: usize) -> core::option::Option<corpus::checklists::SectionReference>
-pub fn corpus::checklists::Sections::references(&self) -> alloc::vec::Vec<corpus::checklists::SectionReference>
 impl core::clone::Clone for corpus::checklists::Sections
 pub fn corpus::checklists::Sections::clone(&self) -> corpus::checklists::Sections
 impl core::cmp::Eq for corpus::checklists::Sections

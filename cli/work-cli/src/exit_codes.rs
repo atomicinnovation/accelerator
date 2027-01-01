@@ -169,39 +169,32 @@
 //!   preview and discarding never select one.
 //!
 //! `work checklists` prints `Error: <code>: <what>. <remedy>` for the refusals
-//! below, changing nothing but where the last three say otherwise. The first
-//! item at fault is reported, in the order of the arguments. A file that
-//! cannot be read, locked or, for a tick, written, and broken frontmatter exit
-//! `1` with a plain message and no code:
+//! below, and reports the first item at fault, in the order of the arguments.
+//! A file that cannot be read, locked or, for a tick, written exits `1` with a
+//! plain message:
 //!
-//! - `2` — from the argument parser, before any file is read: an item without
-//!   a section or an index, or a section with an empty part.
-//! - `1` — `E_SECTION_NOT_FOUND` (no section has the reference; those there are
-//!   listed) and `E_SECTION_AMBIGUOUS` (it fits several, each listed with its
-//!   line and its own reference), for `list --section` too.
-//! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the work item to move to is not a file, or
-//!   has no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either
-//!   work item is named by a symbolic link to it, which a write would
-//!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has nothing at that
-//!   index), `E_CHECKLIST_ITEM_NO_BOX` and `E_CHECKLIST_ITEM_NESTED` (an item
-//!   to move stands in another, and moves only with that).
-//! - `4` — `E_CHECKLISTS_CHANGED`: the checklists have another state than the
-//!   one given with `--if-unchanged`, looked at before any reference.
+//! - `2` — from the argument parser: an item without a section or an index, or
+//!   a section with an empty part.
+//! - `1` — `E_SECTION_NOT_FOUND` and `E_SECTION_AMBIGUOUS` (the reference fits
+//!   several sections), for `list --section` too.
+//! - `1` — `E_FOLLOW_UP_NOT_FOUND` (not a file, or not a work item),
+//!   `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (a write would replace the
+//!   link), `E_CHECKLIST_ITEM_NOT_FOUND`, `E_CHECKLIST_ITEM_NO_BOX`,
+//!   `E_CHECKLIST_ITEM_NESTED` (an item to move stands in another) and
+//!   `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back as
+//!   expected).
+//! - `1` — `E_MOVE_UNDONE`: a write failed, and both work items are as they
+//!   were.
+//! - `4` — `E_CHECKLISTS_CHANGED`: another state than that of
+//!   `--if-unchanged`, looked at before any reference.
 //! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
 //!   text of an item to move, as an interrupted move leaves it.
-//! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back
-//!   as the expected headings and items) and `E_MOVE_UNDONE` (a write failed,
-//!   and both work items are as they were).
-//! - `4` — `E_SOURCE_CHANGED`: a program that takes no lock changed or removed
-//!   the source during the move. It is left so, and the follow-up is as it
-//!   was.
-//! - `4` — `E_FOLLOW_UP_CHANGED`: such a program changed or removed the
-//!   follow-up. It is left so, perhaps with a copy, and the move did not
-//!   change the source.
+//! - `4` — `E_SOURCE_CHANGED` and `E_FOLLOW_UP_CHANGED`: a program that takes
+//!   no lock changed that work item during the move. It is left so; the source
+//!   keeps its items, and the follow-up can hold a copy in the second case.
 //! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and a work item could
-//!   not be put back. The message names each one left changed and what it
-//!   holds; the move itself never leaves a checklist item in neither.
-//! - `4` — `E_MOVE_SAVED_OVER`: such a program saved over a finished move, so
+//!   not be put back. The message says what each one left changed holds.
+//! - `4` — `E_MOVE_SAVED_OVER`: another program saved over a finished move, so
 //!   that the follow-up lacks moved items, whose lines are printed, or the
 //!   source holds them again. Both are left so.
 //!
