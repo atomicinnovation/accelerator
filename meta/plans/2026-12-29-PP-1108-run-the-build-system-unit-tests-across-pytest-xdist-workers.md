@@ -5,7 +5,7 @@ title: "Run the Build-System Unit Tests Across pytest-xdist Workers Implementati
 date: "2026-12-29T18:04:31+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "superseded"
 work_item_id: "work-item:PP-1108"
 parent: "work-item:PP-1108"
 derived_from: ["codebase-research:2026-12-29-PP-1108-running-the-build-system-unit-tests-under-xdist"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1041", "work-item:PP-1014", "work-item:PP-1049", "wor
 tags: ["build-system", "ci", "performance", "test-parallelism", "pytest-xdist"]
 revision: "c0be0851e35185fa57de1e9b229d0b82f360f236"
 repository: "accelerator"
-last_updated: "2026-12-31T23:30:00+00:00"
+last_updated: "2027-01-01T03:11:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -21,6 +21,12 @@ schema_version: 1
 # Run the Build-System Unit Tests Across pytest-xdist Workers Implementation Plan
 
 ## Overview
+
+**Ended on 2027-01-01 without two workers.** The readings prove no gain, so the
+lane stays serial on both systems (D12). #413 (PP-1141) gave the gain that this
+plan looked for. Steps 1, 2 and 8 of Phase 3 are taken back, and Phase 4 does
+not happen. The raised limits, the race fix and the reader's tests stay. The
+rest of this text is the plan as it was carried out until then.
 
 Approved by the coordinator under the user's decisions of 29 December.
 Reduced to two workers by the user's decision of 31 December (D7 to D9).
@@ -986,3 +992,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   set after the first reading. The comparison after the merge gives the
   figures that count.
 - **Enforced at**: no code; the notes of both ledger entries
+
+### D12: Keep the lane serial on both systems
+
+- **Decided in**: implementation (the coordinator, 1 January 2027, under the
+  user's decision of 31 December to do what is needed to get the runtime down)
+- **Status**: active; ends D7, D9 and D10, and Phase 4
+- **Alternatives**:
+  - merge two workers and compare 8 runs of main per system afterwards
+  - two workers on macOS alone
+  - wait for a quiet evening and push the paired experiments
+- **Why**: on ubuntu the job's median goes from 536 s to 528 s. On macOS it goes
+  from 1,004 s to 905 s, but the machines with two workers were about a fifth
+  faster. Two workers also made a hidden race in a test fail in CI.
+- **Cost**: a gain of up to about 100 s on macOS may exist and stay unused.
+- **Enforced at**: `tasks/test/unit.py` — `uv run --frozen pytest
+  tests/unit/tasks -v`
+- **Pinned by**:
+  `tests/unit/tasks/test_pytest_lanes.py::test_an_unfiltered_lane_runs_its_command_unchanged`

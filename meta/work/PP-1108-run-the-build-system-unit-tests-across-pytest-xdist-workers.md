@@ -7,21 +7,21 @@ title: "Run the build-system unit tests across pytest-xdist workers"
 date: "2026-12-29T17:28:33+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "abandoned"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1041"
 blocked_by: ["work-item:PP-1083"]
 relates_to: ["work-item:PP-1022", "work-item:PP-1014", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1045", "work-item:PP-956", "work-item:PP-1024"]
 tags: ["build-system", "ci", "performance", "test-parallelism"]
-last_updated: "2026-12-31T22:47:44+00:00"
+last_updated: "2027-01-01T03:11:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1108: Run the build-system unit tests across pytest-xdist workers
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Abandoned
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -34,6 +34,10 @@ it is the critical path of the `test-unit` job on both OSes: a median of about
 pytest-xdist workers, so that the `test-unit` job on ubuntu and on macOS
 finishes sooner, with every test still run under the same pytest node ID, in
 the same lane, with the same filter and reporting contracts.
+
+**Outcome (2027-01-01): abandoned. Two workers show no proved gain, so the
+lane stays serial on both systems.** The gain that this item looked for came
+from PP-1141 (#413). See "Outcome" below.
 
 ## Context
 
@@ -112,6 +116,10 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
 
 "Passed back" throughout means raised to the user for decision.
 
+*(Most of these are not met, and are left unticked deliberately. The item is
+abandoned: no experiment was pushed, and the lane keeps one worker. The three
+ticked ones hold for what #414 merges.)*
+
 - [ ] Given the lane's command, when `mise run test:unit:tasks` runs, then
       pytest runs `tests/unit/tasks -v` across 2 xdist workers under
       `--dist load` (or as the user's recorded decision under Requirement 1
@@ -128,7 +136,7 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       -v` of the change's commit are compared, then their passed and skipped
       node IDs are identical. A mismatch on the xdist side from a flake
       counts as a mismatch.
-- [ ] Given the change's whole diff (tests, conftests, `pyproject.toml`
+- [x] Given the change's whole diff (tests, conftests, `pyproject.toml`
       including `addopts`, the lane command and the workflow), when it is
       inspected, then it adds no `skip`, `skipif`, `xfail`, deselection,
       flaky or rerun marker or flag (`--reruns`, a rerun plugin),
@@ -146,13 +154,13 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       `mise run test:unit` runs of the change on the implementer's machine
       (the roll-up, so the lane runs beside its sibling lanes), then the
       lane passes in all 10.
-- [ ] Given `mise run test:unit:tasks --filter 'ci_experiment or
+- [x] Given `mise run test:unit:tasks --filter 'ci_experiment or
       build_measurement'`, when it runs, then it runs exactly the tests a
       serial `pytest tests/unit/tasks -k 'ci_experiment or
       build_measurement'` selects; and given an expression selecting none,
       when it runs, then the lane exits non-zero with the existing "nothing
       selected" message.
-- [ ] Given a committed fixture log of an xdist `pytest -v` run in which one
+- [x] Given a committed fixture log of an xdist `pytest -v` run in which one
       test fails, when the CI timing tool's reader reads it, then it names
       the failing test by its serial node ID, and passed plus failed from the
       `N passed, M failed` summary equals the number of per-test records it
@@ -193,6 +201,36 @@ decision rule, and a post-merge comparison of the next 8 qualifying runs.
       record, as PP-1014's loop sets out: a regression is recorded as a
       post-merge shortfall and a revert is proposed to the user, not judged
       here.
+
+## Outcome
+
+Recorded on 2027-01-01. The coordinator decided it under the user's decision of
+31 December to do "whatever is needed to get the runtime down".
+
+- **The hypothesis is not confirmed.** The `Run unit tests` job took, in
+  seconds:
+
+  | Runner | One worker | Two workers | Medians |
+  | --- | --- | --- | --- |
+  | Ubuntu, fast | 517, 536, 543 | 444, 528, 541 | 536 to 528 |
+  | Ubuntu, slow | 719, 743 | None | No comparison |
+  | macOS, 3 CPUs | 801, 994, 1,004, 1,013, 1,055 | 703, 905, 907 | 1,004 to 905 |
+
+- **Ubuntu:** the 8 s are far below the 25 s that the ledger asked for.
+- **macOS:** the three machines with two workers were also about a fifth faster
+  in the all-core speed probe. That alone may explain the difference. The rule
+  was that each reading is below 801 s, and two of three are not.
+- **Two macOS jobs do not count:** 461 s on a machine with 5 CPUs, and a job of
+  940 s that failed a test.
+- **No experiment was pushed.** So the readings are not paired, and a small gain
+  on macOS stays possible. The ledger says what stopped the push.
+- **PP-1141 gave the gain.** It ended the scan that made each test cost more than
+  the one before. The job's median over three runs of `main` fell from 1,282 s
+  to 719 s on Ubuntu and from 1,789 s to 1,013 s on macOS. It also took away most
+  of what a second worker could save.
+- **What stays from this item (#414):** the fix of a race in
+  `mac_vm/test_start_hook.py`, the raised limits that only guard against a hang,
+  the reader's tests with two recorded logs, and these records.
 
 ## Open Questions
 

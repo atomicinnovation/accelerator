@@ -2550,27 +2550,37 @@ Notes:
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, the merge of
   the temporary-folder fix (#413)
 - **Run IDs per arm**: ordinary runs, one job each
-  - baseline: 53048916729, 53053643987, 53055384241
+  - baseline: 53048916729, 53053643987, 53055384241, 53057749249,
+    53060002326
   - candidate: 53055983605, 53058630730, 53060860320
 - **Re-runs**: none
-- **Decision**: no gain shown; the falsifier is met in the fast class.
-  Whether the lane changes is the user's decision
-- **Speed classes**: fast, 2 baseline and 3 candidate jobs; slow, 1 and 0. Both
+- **Decision**: rejected by hand, without a verdict of the CI timing tool. No
+  gain is shown, and the falsifier is met in the fast class. The lane stays
+  serial. The coordinator decided this on 2027-01-01, under the user's decision
+  of 31 December to do what is needed to get the runtime down
+- **Speed classes**: fast, 3 baseline and 3 candidate jobs; slow, 2 and 0. Both
   are too thin to judge
-- **Measured saving**: fast class, medians: 2 s (530 s to 528 s), against a
+- **Measured saving**: fast class, medians: 8 s (536 s to 528 s), against a
   lower bound of 25 s
-- **Pull request**: #414, open
+- **Pull request**: none merged the change. #414 takes the two workers out
+  again and keeps the test fixes and these records
 - **Post-merge comparison**: not merged
-- **Status**: open
+- **Status**: complete
 
 Notes. The first was written on 2026-12-31 after the first reading with two
 workers, the rest before any reading:
 
 - **Judged from ordinary runs, not from an experiment.** Real macOS runs held
   the experiment queue and nothing was pushed. The pull request's own `Run
-  unit tests` jobs are the candidate readings. The baseline is the three runs
-  that hold #413 and run the lane serially: 53048916729 (543 s, fast),
-  53053643987 (719 s, slow) and 53055384241 (517 s, fast).
+  unit tests` jobs are the candidate readings. The baseline began as the three
+  runs that hold #413 and run the lane serially: 53048916729 (543 s, fast),
+  53053643987 (719 s, slow) and 53055384241 (517 s, fast). Two runs of main
+  came later: 53057749249 (536 s, fast) and 53060002326 (743 s, slow).
+- **What stopped the push**, added on 2027-01-01. The harness refuses while a
+  real macOS job is queued or running, and from 23:12 UTC that was so all but
+  about three minutes. The one attempt with a kept log fell into that gap, at
+  23:46 UTC. The budget refused it: another experiment was in flight, so it
+  would have made 3 runs of at most 2, and 6 jobs of at most 5.
 - The rule for ubuntu, set after the first reading (541 s): no reading shows a
   loss beyond noise. That is weaker than the falsifier above, which asks for a
   saving. A gain is claimed only if the readings show one.
@@ -2653,7 +2663,9 @@ workers, the rest before any reading:
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | 53048916729 | 1 | 543 | 482 | 316 | 371 | 0.056 | 0.63 |
   | 53055384241 | 1 | 517 | 438 | 286 | 341 | 0.071 | 0.72 |
+  | 53057749249 | 1 | 536 | 465 | 293 | 343 | 0.056 | 0.60 |
   | 53053643987 | 1 | 719 | 645 | 411 | 498 | 0.091 | 1.04 |
+  | 53060002326 | 1 | 743 | 674 | 434 | 522 | 0.094 | 1.03 |
   | 53055983605 | 2 | 541 | 447 | 418 | 474 | 0.072 | 0.81 |
   | 53058630730 | 2 | 528 | 421 | 402 | 455 | 0.070 | 0.79 |
   | 53060860320 | 2 | 444 | 337 | 335 | 378 | 0.070 | 0.74 |
@@ -2664,6 +2676,9 @@ workers, the rest before any reading:
 - Two workers make the lane a little shorter and `test:unit:cli` longer. The
   chain then ends the job, as predicted, but it rises by more than the 20%
   allowed for: 341 s to a median of 455 s on runners of like speed.
+- **Where the gain came from.** #413 gave what PP-1108 looked for. Over the three
+  runs of main before and after it, the job's median fell from 1,282 s to 719 s
+  on ubuntu and from 1,789 s to 1,013 s on macOS. PP-1141 holds those runs.
 
 #### unit-tasks-xdist-2-macos: run test:unit:tasks across two pytest-xdist workers on macOS
 
@@ -2684,17 +2699,20 @@ workers, the rest before any reading:
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, as
   `unit-tasks-xdist-2-ubuntu`
 - **Run IDs per arm**: ordinary runs, one job each
-  - baseline: 53048916729, 53055384241, 53053643987
+  - baseline: 53048916729, 53055384241, 53053643987, 53060002326,
+    53057749249
   - candidate: 53060860320, attempts 1, 2 and 3
 - **Re-runs**: attempts 2 and 3 re-ran this job alone, to reach three
   readings on 3 CPUs. Two more jobs do not count; see the notes
-- **Decision**: the rule is not met: two of the three readings are above 801 s.
-  Whether the lane changes is the user's decision
-- **Speed classes**: one uncalibrated class, 3 baseline and 3 candidate jobs
-- **Measured saving**: medians: 89 s (994 s to 905 s), not proved; see the notes
-- **Pull request**: #414, open
+- **Decision**: rejected by hand, without a verdict of the CI timing tool. The
+  rule is not met: two of the three readings are above 801 s. The lane stays
+  serial, decided as for `unit-tasks-xdist-2-ubuntu`
+- **Speed classes**: one uncalibrated class, 5 baseline and 3 candidate jobs
+- **Measured saving**: medians: 99 s (1,004 s to 905 s), not proved; see the
+  notes. Against the first three baseline jobs alone it was 89 s (994 s)
+- **Pull request**: none merged the change, as for `unit-tasks-xdist-2-ubuntu`
 - **Post-merge comparison**: not merged
-- **Status**: open
+- **Status**: complete
 
 Notes. The first was written on 2026-12-31 after the first reading with two
 workers, the rest before any reading:
@@ -2705,7 +2723,8 @@ workers, the rest before any reading:
   baseline run. The baseline is the three runs that hold #413 and run the
   lane serially: 53048916729 (801 s), 53055384241 (994 s) and 53053643987
   (1,004 s). So each reading must be below 801 s. The first reading, 461 s,
-  was known when the baseline was chosen.
+  was known when the baseline was chosen. Two serial runs of main came later,
+  53060002326 (1,013 s) and 53057749249 (1,055 s). They do not move the rule.
 
 - Before the temporary-folder fix (#413) this entry predicted 580 s to 790 s.
   That no longer holds and was replaced before any push.
@@ -2754,13 +2773,15 @@ workers, the rest before any reading:
   | 53048916729 | 1 | 801 | 707 | 519 | 576 | 0.127 | 0.80 |
   | 53055384241 | 1 | 994 | 891 | 653 | 743 | 0.119 | 0.90 |
   | 53053643987 | 1 | 1,004 | 898 | 687 | 760 | 0.117 | 0.85 |
+  | 53060002326 | 1 | 1,013 | 899 | 642 | 726 | 0.131 | 0.80 |
+  | 53057749249 | 1 | 1,055 | 941 | 685 | 770 | 0.123 | 0.85 |
   | 53060860320, attempt 1 | 2 | 703 | 509 | 562 | 614 | 0.106 | 0.60 |
   | 53060860320, attempt 2 | 2 | 905 | 667 | 718 | 801 | 0.114 | 0.67 |
   | 53060860320, attempt 3 | 2 | 907 | 682 | 736 | 807 | 0.127 | 0.67 |
 
 - **The gain is not proved.** All three machines with two workers did the
-  all-core part of the speed probe faster than all three serial ones, by
-  about a fifth. That alone may explain 89 s. Only a paired experiment can
+  all-core part of the speed probe faster than all five serial ones, by
+  about a fifth. That alone may explain 99 s. Only a paired experiment can
   tell the two apart.
 - Two jobs do not count. Run 53055983605 took 461 s, but on a machine with 5
   CPUs. Run 53058630730, on 3 CPUs, failed a test of this lane. Its job
