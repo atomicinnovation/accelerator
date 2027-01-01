@@ -2,6 +2,7 @@
 //! each lies in the file.
 
 use corpus::checklists::BoxState;
+use corpus::checklists::ChecklistItem;
 use corpus::checklists::HeadedSection;
 use corpus::checklists::SectionReader as _;
 use corpus::checklists::UnreadableDocument;
@@ -40,6 +41,34 @@ fn texts_and_boxes(section: &HeadedSection) -> Vec<(String, Option<BoxState>)> {
             let state = item.tick_box.map(|tick_box| tick_box.state);
             (item.text.clone(), state)
         })
+        .collect()
+}
+
+/// Each item of the section, nested ones behind their parent, as its index, its
+/// box and its text.
+fn indexed(section: &str) -> Result<Vec<String>, TestError> {
+    fn list(items: &[ChecklistItem], around: &str, listed: &mut Vec<String>) {
+        for (at, item) in items.iter().enumerate() {
+            let index = format!("{around}{}", at + 1);
+            let tick_box = match item.tick_box.map(|tick_box| tick_box.state) {
+                TICKED => "[x] ",
+                UNTICKED => "[ ] ",
+                NO_BOX => "",
+            };
+            listed.push(format!("{index} {tick_box}{}", item.text));
+            list(&item.nested, &format!("{index}."), listed);
+        }
+    }
+
+    let mut listed = Vec::new();
+    list(&section_of(&item(section))?.items, "", &mut listed);
+    Ok(listed)
+}
+
+fn with_nested(items: &[ChecklistItem]) -> Vec<&ChecklistItem> {
+    items
+        .iter()
+        .flat_map(|item| [vec![item], with_nested(&item.nested)].concat())
         .collect()
 }
 
@@ -155,12 +184,12 @@ fn every_form_of_box_is_read() -> Result<(), TestError> {
 fn the_state_offset_is_the_byte_between_the_brackets() -> Result<(), TestError>
 {
     let document = item(
-        "- [ ] é\n  1. [ ] nested\n- [x] two\n  * three\n-\t\t[ ] tabs\n\
-         -   \t[X] spaces and a tab\n",
+        "- [ ] é\n  1. [x] nested\n     * [X] in it\n- [x] two\n  * three\n\
+         -\t\t[ ] tabs\n-   \t[X] spaces and a tab\n\n  - [ ] after a gap\n",
     );
 
-    let states: Vec<_> = section_of(&document)?
-        .items
+    let section = section_of(&document)?;
+    let states: Vec<_> = with_nested(&section.items)
         .into_iter()
         .filter_map(|item| item.tick_box)
         .map(|tick_box| {
@@ -169,7 +198,7 @@ fn the_state_offset_is_the_byte_between_the_brackets() -> Result<(), TestError>
         })
         .collect();
 
-    assert_eq!(states, ["[ ]", "[x]", "[ ]", "[X]"]);
+    assert_eq!(states, ["[ ]", "[x]", "[X]", "[x]", "[ ]", "[X]", "[ ]"]);
     Ok(())
 }
 
@@ -192,23 +221,92 @@ fn wrapped_lines_belong_to_the_item() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_nested_list_ends_the_text_and_its_boxes_do_not_count(
+fn a_nested_list_ends_the_text_and_has_items_of_its_own(
 ) -> Result<(), TestError> {
-    let document = item(
-        "- one:\n  - [x] nested\n\n  after it\n- [ ] two\n  1. [x] nested\n",
-    );
+    let section = "- one:\n  - [x] nested\n\n  after it\n- [ ] two\n  \
+                   1. [x] nested\n";
 
     assert_eq!(
-        items_of(&document)?,
-        [("one:".to_owned(), NO_BOX), ("two".to_owned(), UNTICKED)]
+        indexed(section)?,
+        ["1 one:", "1.1 [x] nested", "2 [ ] two", "2.1 [x] nested"]
     );
     assert_eq!(
-        sources_of(&document)?,
+        sources_of(&item(section))?,
         [
             "- one:\n  - [x] nested\n\n  after it\n",
             "- [ ] two\n  1. [x] nested\n"
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn nested_items_are_counted_in_the_item_around_them() -> Result<(), TestError> {
+    for (section, expected) in [
+        (
+            "1. one\n   - a\n   1. b\n      * c\n2. two\n",
+            vec!["1 one", "1.1 a", "1.2 b", "1.2.1 c", "2 two"],
+        ),
+        (
+            "- one\n\n  ```\n  - [ ] no\n  ```\n\n  - a\n",
+            vec!["1 one", "1.1 a"],
+        ),
+        (
+            "- one\n  - a\n\n  between\n\n  - b\n  + c\n",
+            vec!["1 one", "1.1 a", "1.2 b", "1.3 c"],
+        ),
+        (
+            "- one\n  - a\nlazy\n  - b\n",
+            vec!["1 one", "1.1 a lazy", "1.2 b"],
+        ),
+        (
+            "- - a\n  - b\n- two\n",
+            vec!["1 ", "1.1 a", "1.2 b", "2 two"],
+        ),
+        (
+            "- one\n  - a\n    > - q\n  - b\n",
+            vec!["1 one", "1.1 a >", "1.2 b"],
+        ),
+        ("- a\n\t- b\n\t\t- c\n", vec!["1 a", "1.1 b", "1.1.1 c"]),
+        (
+            "1. one\n  - two\n2. three\n",
+            vec!["1 one", "2 two", "3 three"],
+        ),
+        ("- one\n  2. two\n", vec!["1 one 2. two"]),
+    ] {
+        assert_eq!(indexed(section)?, expected, "{section:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_block_ends_the_text_of_the_item_it_stands_in_only() -> Result<(), TestError>
+{
+    assert_eq!(
+        indexed(
+            "- one\n  - [ ] a\n    goes on\n\n    and on\n\n        code\n\n  \
+             ```\n  code\n  ```\n  - [x] b\n"
+        )?,
+        ["1 one", "1.1 [ ] a goes on and on", "1.2 [x] b"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_nested_item_spans_from_its_marker_to_its_last_letter(
+) -> Result<(), TestError> {
+    let section = "- one\n\t- a\n\t  goes on\n\n\n\t- [x] b\n\t\t- c";
+    for section in [section.to_owned(), section.replace('\n', "\r\n")] {
+        let document = item(&section);
+
+        let items = section_of(&document)?.items;
+        let sources: Vec<_> = with_nested(&items)[1..]
+            .iter()
+            .map(|item| document[item.span.clone()].replace("\r\n", "\n"))
+            .collect();
+
+        assert_eq!(sources, ["- a\n\t  goes on", "- [x] b\n\t\t- c", "- c"]);
+    }
     Ok(())
 }
 
@@ -596,20 +694,6 @@ fn a_box_counts_for_its_section_also_in_a_nested_list() -> Result<(), TestError>
             "{section:?}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn an_item_counts_the_boxes_of_its_nested_lists() -> Result<(), TestError> {
-    let section = section_of(&item(
-        "- [ ] one\n- two\n  - [ ] a\n    1. [x] b\n\n  ```\n  - [ ] c\n  ```\n\n  \
-         > - [ ] d\n- [x] three\n  - [ ] e\n",
-    ))?;
-
-    let counts: Vec<_> =
-        section.items.iter().map(|item| item.nested_boxes).collect();
-    assert_eq!(counts, [0, 2, 1]);
-    assert_eq!(section.nested_boxes(), 3);
     Ok(())
 }
 

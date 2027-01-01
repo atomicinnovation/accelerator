@@ -1844,6 +1844,7 @@ levels deep, once as the source of a move and once as the follow-up.
 `a_nested_list_ends_the_text_and_has_items_of_its_own`.
 `a_nested_item_that_is_lost_or_changed_is_misplaced` covers text, box and depth.
 `an_item_counts_the_boxes_of_its_nested_lists` goes, as the table says more.
+The item with nested boxes that moves is `nested_items_go_with_the_one_around_them`.
 
 #### 4. Number the headings that names cannot tell apart
 
@@ -2979,11 +2980,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a nested list belongs to the item around it and moves with it. A
   section left out would hide boxes from the user.
 - **Cost**: such a box is seen in no listing and cannot be ticked by itself.
-- **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
-  `let is_the_items_own = matches!(`
-- **Pinned by**:
-  - `cli/corpus-adapters/tests/checklists.rs::a_box_counts_for_its_section_also_in_a_nested_list`
-  - `cli/corpus-adapters/tests/checklists.rs::a_nested_list_ends_the_text_and_its_boxes_do_not_count`
+- **Enforced at**: nowhere since D67
+- **Pinned by**: nothing since D67
 
 ### D41: Take a heading's text as a reader sees it, on one line
 
@@ -3263,7 +3261,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: where the quotation begins with a list, the text ends in a stray
   `>`.
 - **Enforced at**: `cli/corpus-adapters/src/checklists.rs` —
-  `[MarkdownTag::List(_), MarkdownTag::Item, ..],`
+  `MarkdownTag::List(_) => self.region().open_block(range.start),`
 - **Pinned by**: `cli/corpus-adapters/tests/checklists.rs::a_nested_block_inside_a_quotation_ends_the_text_too`
 
 ### D62: Look at both files once more after a move, and put nothing back
@@ -3365,8 +3363,14 @@ append-only; a changed decision is a new entry that supersedes the old.
   open, and such a box could only be changed by hand. A parent's box is not set
   from those of its items: whether it follows from them is for the user to say.
 - **Cost**: a parent can be ticked while an item in it is open.
-- **Enforced at**: not built yet; phase 2c, parts 3, 5 and 6
-- **Pinned by**: not built yet
+- **Enforced at**:
+  - `cli/corpus/src/checklists.rs` —
+    `pub nested: Vec<Self>,`
+  - `cli/corpus-adapters/src/checklists.rs` —
+    `let parent = self.open_items.last_mut().map(|open| &mut open.nested);`
+- **Pinned by**:
+  - `cli/corpus-adapters/tests/checklists.rs::nested_items_are_counted_in_the_item_around_them`
+  - `cli/corpus-adapters/tests/checklists.rs::a_nested_list_ends_the_text_and_has_items_of_its_own`
 
 ### D68: Guard a change by one code for all checklists of the work item
 

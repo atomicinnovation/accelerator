@@ -194,6 +194,26 @@ fn a_moved_item_keeps_the_blank_lines_around_its_new_place() {
 }
 
 #[test]
+fn a_file_may_end_in_a_nested_item_without_a_line_break() {
+    let deep = "- [ ] a\n  - [ ] b\n    - [x] c";
+
+    assert_moved(
+        &item(&format!("- m\n{deep}")),
+        &item("- z\n"),
+        &[2],
+        &item("- m\n"),
+        &item(&format!("- z\n{deep}\n")),
+    );
+    assert_moved(
+        &item("- m\n"),
+        &item(deep),
+        &[1],
+        &item(""),
+        &item(&format!("{deep}\n- m\n")),
+    );
+}
+
+#[test]
 fn moved_items_keep_their_order_whatever_the_request_order() {
     assert_moved(
         &item("- [ ] a\n- [ ] b\n- [ ] c\n- [x] d\n- [ ] e\n"),

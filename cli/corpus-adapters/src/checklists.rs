@@ -59,14 +59,16 @@ struct Heading {
 #[derive(Default)]
 struct Region {
     start: usize,
-    items: Vec<TopLevelItem>,
+    items: Vec<ChecklistItem>,
+    /// Those that are not read to their end yet, the outermost first.
+    open_items: Vec<OpenItem>,
 }
 
-struct TopLevelItem {
+struct OpenItem {
     range: Range<usize>,
     tick_box: Option<(BoxState, Range<usize>)>,
-    nested_boxes: usize,
     first_nested_block: Option<usize>,
+    nested: Vec<ChecklistItem>,
 }
 
 impl Outline {
@@ -90,7 +92,10 @@ impl Outline {
                     open.push(tag);
                 }
                 MarkdownEvent::End(_) => {
-                    open.pop();
+                    let closed = open.pop();
+                    if closed == Some(MarkdownTag::Item) && in_lists(&open) {
+                        outline.region().close_item(document);
+                    }
                 }
                 leaf => outline.read(&open, leaf, range),
             }
@@ -105,29 +110,28 @@ impl Outline {
         tag: &MarkdownTag,
         range: Range<usize>,
     ) {
-        match (open, tag) {
-            ([], MarkdownTag::Heading(level)) => self.headed.push((
-                Heading {
-                    level: *level,
-                    text: String::new(),
-                },
-                Region {
-                    start: line_start(document, range.start),
-                    ..Region::default()
-                },
-            )),
-            ([MarkdownTag::List(_)], MarkdownTag::Item) => {
-                self.region().items.push(TopLevelItem {
-                    range: line_start(document, range.start)..range.end,
+        match tag {
+            MarkdownTag::Heading(level) if open.is_empty() => {
+                self.headed.push((
+                    Heading {
+                        level: *level,
+                        text: String::new(),
+                    },
+                    Region {
+                        start: line_start(document, range.start),
+                        ..Region::default()
+                    },
+                ));
+            }
+            MarkdownTag::List(_) => self.region().open_block(range.start),
+            MarkdownTag::Item if in_lists(open) => {
+                self.region().open_items.push(OpenItem {
+                    range,
                     tick_box: None,
-                    nested_boxes: 0,
                     first_nested_block: None,
+                    nested: Vec::new(),
                 });
             }
-            (
-                [MarkdownTag::List(_), MarkdownTag::Item, ..],
-                MarkdownTag::List(_),
-            ) => self.region().nest(range.start),
             _ => {}
         }
     }
@@ -144,13 +148,13 @@ impl Outline {
                     heading.text.push_str(visible_text(&leaf));
                 }
             }
-            (_, MarkdownEvent::TaskListMarker(ticked)) => {
-                self.region().read_box(open, ticked, range);
-            }
             (
-                [MarkdownTag::List(_), MarkdownTag::Item, ..],
-                MarkdownEvent::CodeBlock { .. },
-            ) => self.region().nest(range.start),
+                [around @ .., MarkdownTag::Paragraph] | around,
+                MarkdownEvent::TaskListMarker(ticked),
+            ) if in_lists(around) => self.region().read_box(ticked, range),
+            (_, MarkdownEvent::CodeBlock { .. }) => {
+                self.region().open_block(range.start);
+            }
             _ => {}
         }
     }
@@ -161,18 +165,20 @@ impl Outline {
             .map_or(&mut self.above_the_first_heading, |(_, region)| region)
     }
 
-    fn sections(&self, document: &str) -> Vec<HeadedSection> {
+    fn sections(self, document: &str) -> Vec<HeadedSection> {
         let mut ends = self
             .headed
             .iter()
             .map(|(_, region)| region.start)
-            .chain([document.len()]);
+            .chain([document.len()])
+            .collect::<Vec<_>>()
+            .into_iter();
         let mut end = || ends.next().unwrap_or(document.len());
         let preamble =
             self.above_the_first_heading
                 .section(document, Vec::new(), end());
-        let mut path: Vec<&Heading> = Vec::new();
-        let headed = self.headed.iter().map(|(heading, region)| {
+        let mut path: Vec<Heading> = Vec::new();
+        let headed = self.headed.into_iter().map(|(heading, region)| {
             path.retain(|above| above.level < heading.level);
             path.push(heading);
             let texts = path.iter().map(|at| plain_text(&at.text)).collect();
@@ -186,6 +192,13 @@ impl Outline {
     }
 }
 
+/// Whether nothing but lists and their items is open, as around an item that
+/// counts.
+fn in_lists(open: &[MarkdownTag]) -> bool {
+    open.iter()
+        .all(|tag| matches!(tag, MarkdownTag::List(_) | MarkdownTag::Item))
+}
+
 /// What a reader sees of a part of a heading.
 fn visible_text(part: &MarkdownEvent) -> &str {
     match part {
@@ -196,48 +209,40 @@ fn visible_text(part: &MarkdownEvent) -> &str {
 }
 
 impl Region {
-    fn nest(&mut self, start: usize) {
-        if let Some(item) = self.items.last_mut() {
+    /// A list or a code block, which ends the text of the item around it.
+    fn open_block(&mut self, start: usize) {
+        if let Some(item) = self.open_items.last_mut() {
             item.first_nested_block.get_or_insert(start);
         }
     }
 
-    fn read_box(
-        &mut self,
-        open: &[MarkdownTag],
-        ticked: bool,
-        range: Range<usize>,
-    ) {
-        let Some(item) = self
-            .items
-            .last_mut()
-            .filter(|_| !open.contains(&MarkdownTag::BlockQuote))
-        else {
-            return;
-        };
-        let is_the_items_own = matches!(
-            open,
-            [MarkdownTag::List(_), MarkdownTag::Item]
-                | [
-                    MarkdownTag::List(_),
-                    MarkdownTag::Item,
-                    MarkdownTag::Paragraph
-                ]
-        );
-        if is_the_items_own {
-            let state = if ticked {
-                BoxState::Ticked
-            } else {
-                BoxState::Unticked
-            };
-            item.tick_box = Some((state, range));
+    fn read_box(&mut self, ticked: bool, range: Range<usize>) {
+        let state = if ticked {
+            BoxState::Ticked
         } else {
-            item.nested_boxes += 1;
+            BoxState::Unticked
+        };
+        if let Some(item) = self.open_items.last_mut() {
+            item.tick_box = Some((state, range));
         }
     }
 
+    fn close_item(&mut self, document: &str) {
+        let Some(item) = self.open_items.pop() else {
+            return;
+        };
+        let parent = self.open_items.last_mut().map(|open| &mut open.nested);
+        let span = if parent.is_some() {
+            without_white_space(document, item.range.clone())
+        } else {
+            whole_lines(document, item.range.clone())
+        };
+        let siblings = parent.unwrap_or(&mut self.items);
+        siblings.push(item.read(document, span));
+    }
+
     fn section(
-        &self,
+        self,
         document: &str,
         headings: Vec<String>,
         end: usize,
@@ -246,16 +251,13 @@ impl Region {
             headings,
             span: self.start..end,
             line: document[..self.start].matches('\n').count() + 1,
-            items: self.items.iter().map(|item| item.read(document)).collect(),
+            items: self.items,
         }
     }
 }
 
-impl TopLevelItem {
-    fn read(&self, document: &str) -> ChecklistItem {
-        let span = self.range.start
-            ..self.range.start
-                + length_without_blank_end(&document[self.range.clone()]);
+impl OpenItem {
+    fn read(self, document: &str, span: Range<usize>) -> ChecklistItem {
         let text_start = self.tick_box.as_ref().map_or_else(
             || span.start + marker_length(&document[span.clone()]),
             |(_, range)| range.end,
@@ -266,14 +268,26 @@ impl TopLevelItem {
             .clamp(text_start, span.end);
         ChecklistItem {
             text: plain_text(&document[text_start..text_end]),
-            tick_box: self.tick_box.as_ref().map(|(state, range)| TickBox {
-                state: *state,
+            tick_box: self.tick_box.map(|(state, range)| TickBox {
+                state,
                 state_offset: range.end - 2,
             }),
-            nested_boxes: self.nested_boxes,
+            nested: self.nested,
             span,
         }
     }
+}
+
+/// Without the blank lines that end it.
+fn whole_lines(document: &str, range: Range<usize>) -> Range<usize> {
+    let start = line_start(document, range.start);
+    start..start + length_without_blank_end(&document[start..range.end])
+}
+
+fn without_white_space(document: &str, range: Range<usize>) -> Range<usize> {
+    let text = document[range.clone()].trim_ascii_start();
+    let start = range.end - text.len();
+    start..start + text.trim_ascii_end().len()
 }
 
 /// A `- [ ]` that ends the input without a newline is not read as a box.

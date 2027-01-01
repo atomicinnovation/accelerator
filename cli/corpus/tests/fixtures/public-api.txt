@@ -194,7 +194,7 @@ pub fn corpus::checklists::UnreadableDocument::fmt(&self, f: &mut core::fmt::For
 impl core::marker::Copy for corpus::checklists::UnreadableDocument
 impl core::marker::StructuralPartialEq for corpus::checklists::UnreadableDocument
 pub struct corpus::checklists::ChecklistItem
-pub corpus::checklists::ChecklistItem::nested_boxes: usize
+pub corpus::checklists::ChecklistItem::nested: alloc::vec::Vec<Self>
 pub corpus::checklists::ChecklistItem::span: core::ops::range::Range<usize>
 pub corpus::checklists::ChecklistItem::text: alloc::string::String
 pub corpus::checklists::ChecklistItem::tick_box: core::option::Option<corpus::checklists::TickBox>

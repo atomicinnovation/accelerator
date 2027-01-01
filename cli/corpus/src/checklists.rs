@@ -21,14 +21,15 @@ pub struct TickBox {
     pub state_offset: usize,
 }
 
-/// `text` is a [`plain_text`]. `span` covers whole lines and leaves out the
-/// blank lines that follow.
+/// `text` is a [`plain_text`]. `span` leaves out the blank lines that follow.
+/// It covers whole lines, but for a nested item, where it has no white space at
+/// either end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChecklistItem {
     pub text: String,
     pub tick_box: Option<TickBox>,
-    /// How many boxes the lists inside it hold, at any depth.
-    pub nested_boxes: usize,
+    /// The items directly inside it.
+    pub nested: Vec<Self>,
     pub span: Range<usize>,
 }
 
@@ -55,6 +56,16 @@ pub fn length_without_blank_end(text: &str) -> usize {
     text.len() - blank_end
 }
 
+/// How many of `items` have a box, those nested in them included.
+fn boxes_in(items: &[ChecklistItem]) -> usize {
+    items
+        .iter()
+        .map(|item| {
+            usize::from(item.tick_box.is_some()) + boxes_in(&item.nested)
+        })
+        .sum()
+}
+
 /// A heading and the text below it up to the next one, or the text above the
 /// first heading, which has no `headings`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,14 +81,13 @@ pub struct HeadedSection {
 impl HeadedSection {
     #[must_use]
     pub fn nested_boxes(&self) -> usize {
-        self.items.iter().map(|item| item.nested_boxes).sum()
+        self.items.iter().map(|item| boxes_in(&item.nested)).sum()
     }
 
     /// Whether any list of the section holds a box, nested lists included.
     #[must_use]
     pub fn holds_a_box(&self) -> bool {
-        self.nested_boxes() > 0
-            || self.items.iter().any(|item| item.tick_box.is_some())
+        boxes_in(&self.items) > 0
     }
 
     /// `None` when its own heading has no name.
@@ -355,16 +365,26 @@ mod tests {
             headings: path.iter().map(|text| (*text).to_owned()).collect(),
             span: 0..0,
             line,
-            items: vec![item(None, 1)],
+            items: vec![item(Vec::new()), item(vec![boxed_item()])],
         }
     }
 
-    fn item(tick_box: Option<TickBox>, nested_boxes: usize) -> ChecklistItem {
+    fn item(nested: Vec<ChecklistItem>) -> ChecklistItem {
         ChecklistItem {
             text: String::new(),
-            tick_box,
-            nested_boxes,
+            tick_box: None,
+            nested,
             span: 0..0,
+        }
+    }
+
+    fn boxed_item() -> ChecklistItem {
+        ChecklistItem {
+            tick_box: Some(TickBox {
+                state: BoxState::Ticked,
+                state_offset: 0,
+            }),
+            ..item(Vec::new())
         }
     }
 
@@ -510,7 +530,7 @@ mod tests {
         .all()
         .to_vec();
         let with_every_box = references(&Sections::new(all.clone()));
-        all[0].items = vec![item(None, 0)];
+        all[0].items = vec![item(vec![item(Vec::new())])];
 
         let with_one_box = Sections::new(all);
 

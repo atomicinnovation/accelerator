@@ -171,13 +171,19 @@ fn named(reference: &ItemReference, item: &ChecklistItem) -> NamedItem {
 }
 
 fn starting_at(item: &ChecklistItem, start: usize) -> ChecklistItem {
+    let moved = |at: usize| at - item.span.start + start;
     ChecklistItem {
+        text: item.text.clone(),
         tick_box: item.tick_box.map(|tick_box| TickBox {
-            state_offset: tick_box.state_offset - item.span.start + start,
+            state_offset: moved(tick_box.state_offset),
             ..tick_box
         }),
-        span: start..start + item.span.len(),
-        ..item.clone()
+        nested: item
+            .nested
+            .iter()
+            .map(|inner| starting_at(inner, moved(inner.span.start)))
+            .collect(),
+        span: start..moved(item.span.end),
     }
 }
 
@@ -479,7 +485,7 @@ Outro
 ";
 
     /// Reads each line starting with `#` as a heading, and each starting with
-    /// `- ` as an item, with the indented lines that follow it.
+    /// `- ` as an item, with the lines that follow it two spaces deeper.
     struct LineReader;
 
     impl SectionReader for LineReader {
@@ -512,17 +518,7 @@ Outro
                     });
                 } else if let Some(section) = sections.last_mut() {
                     section.span.end = end;
-                    if let Some(item) = line.strip_prefix("- ") {
-                        section.items.push(read_item(item, start, end));
-                    } else if line.starts_with("  ") {
-                        if let Some(last) = section.items.last_mut() {
-                            last.text =
-                                plain_text(&format!("{} {line}", last.text));
-                            last.nested_boxes +=
-                                usize::from(line.starts_with("  - ["));
-                            last.span.end = end;
-                        }
-                    }
+                    read_line(&mut section.items, line, start);
                 }
                 start = end;
             }
@@ -530,6 +526,22 @@ Outro
                 sections.remove(0);
             }
             Ok(Sections::new(sections))
+        }
+    }
+
+    fn read_line(items: &mut Vec<ChecklistItem>, line: &str, start: usize) {
+        let end = start + line.len();
+        if let Some(item) = line.strip_prefix("- ") {
+            items.push(read_item(item, start, end));
+        } else if let (Some(inner), Some(last)) =
+            (line.strip_prefix("  "), items.last_mut())
+        {
+            last.span.end = end;
+            if inner.trim_start().starts_with("- ") {
+                read_line(&mut last.nested, inner, start + 2);
+            } else {
+                last.text = plain_text(&format!("{} {inner}", last.text));
+            }
         }
     }
 
@@ -545,7 +557,7 @@ Outro
                 state,
                 state_offset: start + 3,
             }),
-            nested_boxes: 0,
+            nested: Vec::new(),
             span: start..end,
         }
     }
@@ -840,6 +852,39 @@ Outro
         }
     }
 
+    const NESTED: &str = "\
+# Search
+- [ ] Sorts
+  - [ ] by title
+    - [x] in both directions
+  - [ ] by author
+- [ ] Filters
+";
+
+    #[test]
+    fn a_nested_item_that_is_lost_or_changed_is_misplaced() {
+        let misreadings: [fn(&mut Vec<ChecklistItem>); 5] = [
+            |nested| {
+                nested.pop();
+            },
+            |nested| nested[0].text.push_str("and more"),
+            |nested| nested[0].nested[0].tick_box = None,
+            |nested| nested[0].nested[0].span.start += 1,
+            |nested| {
+                let deepest = nested[0].nested.remove(0);
+                nested.insert(1, deepest);
+            },
+        ];
+
+        for misread in misreadings {
+            assert_misplaced(
+                NESTED,
+                |sections| misread(&mut sections[0].items[0].nested),
+                Some("Search"),
+            );
+        }
+    }
+
     const FOLLOW_UP: &str = "# Later\n- [ ] Exports the items\nEnd\n";
 
     fn moved(
@@ -877,6 +922,21 @@ Outro
                     .replace("End", "- [x] Lists the\n  matching items\nEnd"),
             })
         );
+    }
+
+    #[test]
+    fn nested_items_go_with_the_one_around_them() {
+        let moved = "- [ ] Sorts\n  - [ ] by title\n    - [x] in both \
+                     directions\n  - [ ] by author\n";
+
+        assert_eq!(
+            move_between(NESTED, FOLLOW_UP, &["search:1"]),
+            Ok(WorkItemDocuments {
+                source: NESTED.replace(moved, ""),
+                follow_up: FOLLOW_UP.replace("End", &format!("{moved}End")),
+            })
+        );
+        assert!(move_between(NESTED, FOLLOW_UP, &["search:2"]).is_ok());
     }
 
     #[test]
