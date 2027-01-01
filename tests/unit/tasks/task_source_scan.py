@@ -3,9 +3,9 @@ import dataclasses
 import itertools
 import re
 import shlex
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 
-from tests.unit.tasks.module_syntax import per_source, syntax_tree
+from tests.unit.tasks.module_syntax import per_source, syntax_nodes, syntax_tree
 
 _BUILD_ENVIRONMENT_PARSER = "parse_build_environment"
 _COMPILING_SUBCOMMAND = (
@@ -33,11 +33,11 @@ def environment_assignments(source: str) -> list[EnvironmentAssignment]:
 def _environment_assignments(
     source: str,
 ) -> tuple[EnvironmentAssignment, ...]:
-    tree = syntax_tree(source)
-    constants = _module_string_constants(tree)
+    nodes = syntax_nodes(source)
+    constants = _module_string_constants(syntax_tree(source))
     return tuple(
         EnvironmentAssignment(variable, node.lineno)
-        for node, name in _assigned_names(tree)
+        for node, name in _assigned_names(nodes)
         if (variable := _string_value(name, constants)) is not None
     )
 
@@ -51,7 +51,7 @@ def _build_environment_merges(source: str) -> tuple[int, ...]:
     return tuple(
         sorted(
             node.lineno
-            for node in ast.walk(syntax_tree(source))
+            for node in syntax_nodes(source)
             if isinstance(node, ast.Call)
             and _called_name(node) == _BUILD_ENVIRONMENT_PARSER
         )
@@ -70,13 +70,13 @@ def cargo_invocations(source: str) -> list[CargoInvocation]:
 
 @per_source
 def _cargo_invocations(source: str) -> tuple[CargoInvocation, ...]:
-    tree = syntax_tree(source)
-    not_invocations = _docstrings(tree) | _f_string_parts(tree)
+    nodes = syntax_nodes(source)
+    not_invocations = _docstrings(nodes) | _f_string_parts(nodes)
     return tuple(
         sorted(
             (
                 CargoInvocation(text, node.lineno)
-                for node in ast.walk(tree)
+                for node in nodes
                 if node not in not_invocations
                 and (text := _invocation_text(node)) is not None
                 and _COMPILING_CARGO_CALL.match(text)
@@ -87,10 +87,10 @@ def _cargo_invocations(source: str) -> tuple[CargoInvocation, ...]:
     )
 
 
-def _docstrings(tree: ast.Module) -> set[ast.AST]:
+def _docstrings(nodes: Sequence[ast.AST]) -> set[ast.AST]:
     return {
         body[0].value
-        for node in ast.walk(tree)
+        for node in nodes
         if isinstance(
             node,
             ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
@@ -101,10 +101,10 @@ def _docstrings(tree: ast.Module) -> set[ast.AST]:
     }
 
 
-def _f_string_parts(tree: ast.Module) -> set[ast.AST]:
+def _f_string_parts(nodes: Sequence[ast.AST]) -> set[ast.AST]:
     return {
         part
-        for node in ast.walk(tree)
+        for node in nodes
         if isinstance(node, ast.JoinedStr)
         for part in node.values
     }
@@ -131,8 +131,10 @@ def _invocation_text(node: ast.AST) -> str | None:
     return None
 
 
-def _assigned_names(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST]]:
-    for node in ast.walk(tree):
+def _assigned_names(
+    nodes: Sequence[ast.AST],
+) -> Iterator[tuple[ast.AST, ast.AST]]:
+    for node in nodes:
         match node:
             case ast.Dict(keys=keys):
                 yield from ((node, key) for key in keys if key is not None)
@@ -277,13 +279,13 @@ def config_overrides(source: str) -> list[ConfigOverride]:
 
 @per_source
 def _config_overrides(source: str) -> tuple[ConfigOverride, ...]:
-    tree = syntax_tree(source)
-    constants = _module_string_constants(tree)
-    read: set[ast.AST] = _docstrings(tree) | _f_string_parts(tree)
+    nodes = syntax_nodes(source)
+    constants = _module_string_constants(syntax_tree(source))
+    read: set[ast.AST] = _docstrings(nodes) | _f_string_parts(nodes)
     overrides = [
-        *_overrides_in_argument_sequences(tree, constants, read),
-        *_overrides_in_call_arguments(tree, constants, read),
-        *_overrides_in_command_strings(tree, read),
+        *_overrides_in_argument_sequences(nodes, constants, read),
+        *_overrides_in_call_arguments(nodes, constants, read),
+        *_overrides_in_command_strings(nodes, read),
     ]
     return tuple(sorted(overrides, key=lambda override: override.line))
 
@@ -295,9 +297,9 @@ class _Item:
 
 
 def _overrides_in_argument_sequences(
-    tree: ast.Module, constants: Mapping[str, str], read: set[ast.AST]
+    nodes: Sequence[ast.AST], constants: Mapping[str, str], read: set[ast.AST]
 ) -> Iterator[ConfigOverride]:
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Tuple | ast.List):
             continue
         items = [
@@ -314,9 +316,9 @@ def _overrides_in_argument_sequences(
 
 
 def _overrides_in_call_arguments(
-    tree: ast.Module, constants: Mapping[str, str], read: set[ast.AST]
+    nodes: Sequence[ast.AST], constants: Mapping[str, str], read: set[ast.AST]
 ) -> Iterator[ConfigOverride]:
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Call):
             continue
         arguments = node.args
@@ -351,9 +353,9 @@ def _is_flag_argument(argument: ast.expr, constants: Mapping[str, str]) -> bool:
 
 
 def _overrides_in_command_strings(
-    tree: ast.Module, read: set[ast.AST]
+    nodes: Sequence[ast.AST], read: set[ast.AST]
 ) -> Iterator[ConfigOverride]:
-    for node in ast.walk(tree):
+    for node in nodes:
         if node in read or not isinstance(node, ast.Constant | ast.JoinedStr):
             continue
         text = _invocation_text(node)
@@ -488,14 +490,14 @@ def runner_bypasses(source: str) -> list[RunnerBypass]:
 
 @per_source
 def _runner_bypasses(source: str) -> tuple[RunnerBypass, ...]:
-    tree = syntax_tree(source)
-    invoke_names = _names_bound_to_the_invoke_module(tree)
-    context_names = {"Context"} | _names_imported_from_invoke(tree, "Context")
+    nodes = syntax_nodes(source)
+    invoke_names = _names_bound_to_the_invoke_module(nodes)
+    context_names = {"Context"} | _names_imported_from_invoke(nodes, "Context")
     return tuple(
         sorted(
             (
                 RunnerBypass(description, node.lineno)
-                for node in ast.walk(tree)
+                for node in nodes
                 if (
                     description := _bypass_description(
                         node, invoke_names, context_names
@@ -528,20 +530,22 @@ def _bypass_description(
     return None
 
 
-def _names_bound_to_the_invoke_module(tree: ast.Module) -> set[str]:
+def _names_bound_to_the_invoke_module(nodes: Sequence[ast.AST]) -> set[str]:
     return {
         alias.asname or alias.name
-        for node in ast.walk(tree)
+        for node in nodes
         if isinstance(node, ast.Import)
         for alias in node.names
         if alias.name == "invoke"
     }
 
 
-def _names_imported_from_invoke(tree: ast.Module, name: str) -> set[str]:
+def _names_imported_from_invoke(
+    nodes: Sequence[ast.AST], name: str
+) -> set[str]:
     return {
         alias.asname or alias.name
-        for node in ast.walk(tree)
+        for node in nodes
         if isinstance(node, ast.ImportFrom) and node.module in _INVOKE_MODULES
         for alias in node.names
         if alias.name == name

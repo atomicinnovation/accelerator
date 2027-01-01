@@ -10,6 +10,7 @@ from tests.unit.tasks.mise_task_graph import invoke_body
 from tests.unit.tasks.module_syntax import (
     forgotten_with_per_source_memos,
     per_source,
+    syntax_nodes,
     syntax_tree,
 )
 
@@ -236,7 +237,7 @@ type _ImportStatement = _ModuleImport | _FromImport
 @per_source
 def _import_statements(source: str) -> tuple[_ImportStatement, ...]:
     statements: list[_ImportStatement] = []
-    for node in ast.walk(syntax_tree(source)):
+    for node in syntax_nodes(source):
         match node:
             case ast.Import(names=names):
                 statements.append(

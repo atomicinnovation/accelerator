@@ -27,3 +27,8 @@ def forget_per_source_memos() -> None:
 @per_source
 def syntax_tree(source: str) -> ast.Module:
     return ast.parse(source)
+
+
+@per_source
+def syntax_nodes(source: str) -> tuple[ast.AST, ...]:
+    return tuple(ast.walk(syntax_tree(source)))
