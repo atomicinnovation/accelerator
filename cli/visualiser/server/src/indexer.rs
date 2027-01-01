@@ -449,11 +449,12 @@ impl Indexer {
             &self.project_root,
         );
 
+        publish_document_ids(&mut entries);
+
         // Hold all six write locks simultaneously and replace contents
         // so readers never observe a partial (entries, secondary)
         // snapshot. Always acquire in the same order: entries → adr →
         // work_item → plans → reviews_by_target → work_item_refs_by_target.
-        publish_document_ids(&mut entries);
         let mut entries_w = self.entries.write().await;
         let mut adr_w = self.adr_by_id.write().await;
         let mut work_item_w = self.work_item_by_identity_key.write().await;
