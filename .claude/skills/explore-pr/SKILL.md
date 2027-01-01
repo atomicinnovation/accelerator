@@ -291,7 +291,8 @@ the conditions that would change it, from the reconciled findings and CI.
 
 ```bash
 python3 {skill dir}/scripts/build.py {workspace}
-node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {workspace}/shots
+python3 {skill dir}/scripts/build.py {workspace} --hosted {workspace}/hosted
+node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --hosted {workspace}/hosted --shots {workspace}/shots
 ```
 
 - The build must exit 0, which it does once no `warning:` remains (content
@@ -320,10 +321,9 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
 - **Standalone**: `{workspace}/explore-pr-{number}.html` opens by
   double-click and works offline; only the web fonts need the network. Give
   its absolute path.
-- **Hosted**: run `python3 {skill dir}/scripts/build.py {workspace} --hosted
-  {workspace}/hosted`, then publish `{workspace}/hosted/index.html` with the
-  Artifact tool, following its own rules, with every `.json` file the build
-  names in its summary line as supporting files and the capabilities
+- **Hosted**: publish `{workspace}/hosted/index.html`, as step 9 built it, with
+  the Artifact tool, following its own rules, with every `.json` file that
+  build names in its summary line as supporting files and the capabilities
   `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
   {"path": "activity", "read": "owner", "write": "owner"},
   {"path": "asks", "read": "owner", "write": "owner"}]}, "user": {}}`.

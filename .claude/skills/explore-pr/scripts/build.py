@@ -5209,6 +5209,14 @@ def embedded_fonts() -> str:
     return f"<style>{''.join(faces)}</style>"
 
 
+def complete_document(page: str) -> str:
+    """Return the page inside the document head and body both layouts need."""
+    head, separator, body = page.partition("</style>")
+    if not separator:
+        head, body = "", page
+    return f"{SKELETON_HEAD}{head}{separator}</head><body>{body}{SKELETON_TAIL}"
+
+
 def standalone(
     page: str,
     content: dict,
@@ -5235,10 +5243,7 @@ def standalone(
     page = with_page_models(
         page.replace(MODELS_MARKER, embedded_fonts() + MODELS_MARKER), views
     )
-    head, separator, body = page.partition("</style>")
-    if not separator:
-        head, body = "", page
-    return f"{SKELETON_HEAD}{head}{separator}</head><body>{body}{SKELETON_TAIL}"
+    return complete_document(page)
 
 
 def hosted(
@@ -5257,7 +5262,7 @@ def hosted(
     page = page.replace(TITLE_PLACEHOLDER, html.escape(title))
     page = with_views(page.replace(DATA_MARKER, ""), views)
     page = with_page_models(page, views)
-    (out_dir / "index.html").write_text(page)
+    (out_dir / "index.html").write_text(complete_document(page))
     data = {
         "content.json": content,
         "diff.json": diff,

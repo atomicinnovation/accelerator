@@ -418,17 +418,23 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             assert html.index(model) < html.index("window.APP"), model
 
 
-def test_the_standalone_page_is_a_complete_document(script):
+def test_both_layouts_are_the_same_complete_document(tmp_path, script):
     build = script("build")
 
-    html = build.standalone(PAGE, {}, {}, [], {}, "PR 9 Explorer")
+    page = build.standalone(PAGE, {}, {}, [], {}, "PR 9 Explorer")
+    build.hosted(PAGE, tmp_path, {}, {}, [], "PR 9 Explorer")
 
-    head = html[: html.index("</head>")]
-    assert html.startswith("<!doctype html>")
-    assert "<title>PR 9 Explorer</title>" in head
-    assert "body { color: red }" in head
-    assert "[hidden]{display:none!important}" in head
-    assert html.rstrip().endswith("</html>")
+    for html in (page, (tmp_path / "index.html").read_text()):
+        head = html[: html.index("</head>")]
+        assert html.startswith('<!doctype html><html lang="en-GB">')
+        assert '<meta charset="utf-8">' in head
+        assert "width=device-width,initial-scale=1,viewport-fit=cover" in head
+        assert "padding-top:env(safe-area-inset-top)" in head
+        assert "<title>PR 9 Explorer</title>" in head
+        assert "body { color: red }" in head
+        assert "[hidden]{display:none!important}" in head
+        assert "body{margin:0" in head
+        assert html.rstrip().endswith("</body></html>")
 
 
 def test_inlined_code_cannot_close_its_script_element(script):
