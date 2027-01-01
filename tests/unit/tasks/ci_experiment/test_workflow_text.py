@@ -2,23 +2,15 @@ import pytest
 import yaml
 
 from tasks.ci_experiment import workflow as workflow_module
-from tasks.ci_experiment.branches import Arm, ExperimentBranch
-from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
-from tasks.ci_experiment.generator import (
-    experiment_workflow,
-    oses_of,
-    supported_job_ids,
-)
-from tasks.ci_experiment.run_plan import RepetitionRange
+from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.workflow import Workflow, _WorkflowDumper
 from tasks.shared.paths import REPO_ROOT
-
-_PIPELINE = REPO_ROOT / ".github/workflows/main.yml"
-_COMMITTED = sorted(
-    path
-    for folder in (".github/workflows", "tests/unit/tasks/fixtures")
-    for path in (REPO_ROOT / folder).rglob("*.yml")
+from tests.unit.tasks.ci_experiment.known_workflows import (
+    COMMITTED_WORKFLOWS,
+    REPEATABLE_JOBS,
+    generated_for,
 )
+
 _UNUSUAL_TEXTS = [
     "",
     "on",
@@ -54,24 +46,10 @@ def _written_by_python(workflow: Workflow) -> str:
         return workflow.dump()
 
 
-def _generated(job_id: str, cache_policy: CachePolicy) -> Workflow:
-    pipeline = Workflow.load(_PIPELINE.read_text())
-    return experiment_workflow(
-        pipeline,
-        ExperimentDesign(
-            branch=ExperimentBranch("probe", Arm.CANDIDATE, 3),
-            job_id=job_id,
-            oses=oses_of(pipeline.jobs[job_id]),
-            repetitions=RepetitionRange(1, 5),
-            max_parallel=2,
-            timeout_minutes=None,
-            cache_policy=cache_policy,
-        ),
-    )
-
-
 @pytest.mark.parametrize(
-    "path", _COMMITTED, ids=lambda path: str(path.relative_to(REPO_ROOT))
+    "path",
+    COMMITTED_WORKFLOWS,
+    ids=lambda path: str(path.relative_to(REPO_ROOT)),
 )
 def test_both_dumpers_write_a_committed_workflow_alike(path):
     workflow = Workflow.load(path.read_text())
@@ -79,12 +57,10 @@ def test_both_dumpers_write_a_committed_workflow_alike(path):
     assert workflow.dump() == _written_by_python(workflow)
 
 
-@pytest.mark.parametrize(
-    "job_id", supported_job_ids(Workflow.load(_PIPELINE.read_text()))
-)
+@pytest.mark.parametrize("job_id", REPEATABLE_JOBS)
 @pytest.mark.parametrize("cache_policy", CachePolicy)
 def test_both_dumpers_write_a_generated_workflow_alike(job_id, cache_policy):
-    workflow = _generated(job_id, cache_policy)
+    workflow = generated_for(job_id, cache_policy)
 
     assert workflow.dump() == _written_by_python(workflow)
 
