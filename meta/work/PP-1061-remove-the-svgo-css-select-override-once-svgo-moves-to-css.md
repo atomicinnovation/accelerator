@@ -13,7 +13,7 @@ priority: "low"
 derived_from: ["plan:2026-12-22-PP-1060-resolving-the-domutils-and-es-toolkit-advisories"]
 relates_to: ["work-item:PP-1060", "work-item:PP-1055"]
 tags: ["docs", "dependencies", "svgo", "css-select"]
-last_updated: "2026-12-22T22:45:00+00:00"
+last_updated: "2027-01-01T16:04:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,30 +28,33 @@ schema_version: 1
 
 PP-1060 cleared the `domutils` advisories by replacing the flat `svgo`
 override in `docs-site/package.json` with one scoped to `svgo@4.1.0` that
-moves the `css-select` `svgo` uses from `^6` to `^7.0.0`. The override is a
-workaround for `svgo@4.1.0` declaring `css-select ^6.0.0`; once a released
-`svgo` declares any other `css-select` range, the override should be
-removed or revisited, so the docs tree follows what `svgo` itself declares
-again.
+moves the `css-select` `svgo` uses from `^6` to `^7.0.0`. The same override
+later took `css-what` from `^7` to `^8.1.0`, to clear the `css-what`
+advisories. The override is a workaround for `svgo@4.1.0` declaring
+`css-select ^6.0.0` and `css-what ^7.0.0`; once a released `svgo` declares
+any other range for either, the override should be removed or revisited, so
+the docs tree follows what `svgo` itself declares again.
 
 ## Context
 
 `svgo@4.1.0` depends on `css-select ^6.0.0`, which depends on
 `domutils ^3`, the release line GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr
-were published against. PP-1060 replaced the override with
+were published against. It also depends on `css-what ^7.0.0`, whose 7.0.0
+Dependabot reports three advisories for. The override is now
 
 ```json
 "svgo@4.1.0": {
-  "css-select": "^7.0.0"
+  "css-select": "^7.0.0",
+  "css-what": "^8.1.0"
 }
 ```
 
 which locks `css-select@7.0.0` and with it `domutils@4.1.2`,
-`dom-serializer@3.2.0`, `domhandler@6.0.1` and `domelementtype@3.0.0`
-beneath `svgo` only. The docs build loads none of these packages (Astro
-calls `svgo` only when an `svgOptimizer` is configured, and none is), so
-the override changes no page. `svgo` still resolves to 4.1.0 through
-`astro`'s own `svgo ^4.1.0`, its only dependent.
+`dom-serializer@3.2.0`, `domhandler@6.0.1`, `domelementtype@3.0.0` and one
+`css-what@8.1.0` beneath `svgo` only. The docs build loads none of these
+packages (Astro calls `svgo` only when an `svgOptimizer` is configured, and
+none is), so the override changes no page. `svgo` still resolves to 4.1.0
+through `astro`'s own `svgo ^4.1.0`, its only dependent.
 
 Dependabot raises no version-update pull requests for a transitive package
 such as `svgo`'s `css-select`, so nothing will prompt for this removal: it
@@ -59,13 +62,14 @@ needs a periodic check of `npm view svgo dependencies`. Because the
 override is scoped to `svgo@4.1.0`, it stops applying once the locked
 `svgo` moves; if that `svgo` still declares `css-select ^6`, `domutils`
 falls back to 3.x and the docs audit fails, which also prompts this
-item.
+item. `css-what` falls back to 7.x in the same way.
 
 ## Requirements
 
 - Periodically run `npm view svgo dependencies` (for example when
   touching `docs-site` dependencies, or during routine dependency
-  maintenance) and compare its `css-select` range with `^6.0.0`.
+  maintenance) and compare its `css-select` range with `^6.0.0` and its
+  `css-what` range with `^7.0.0`.
 - If the docs audit fails on `domutils` because the locked `svgo` moved
   past 4.1.0 and the scoped override lapsed, take this item up then.
 - Once a released `svgo` declares a `css-select` range other than `^6`:
@@ -74,6 +78,8 @@ item.
     resolves `css-select` through `svgo`'s own declaration;
   - otherwise, revisit the override: keep, narrow or replace it, and
     record why.
+- Keep the `css-what` line for as long as `svgo` declares a range that
+  admits no `css-what` from 8.1.0 on, whatever happens to `css-select`.
 - Leave `docs-site/audit-ignores.toml` empty; the removal must not bring
   back any high or critical advisory.
 
@@ -86,7 +92,9 @@ item.
   request).
 - [ ] Given the revised manifest, when the lock is re-written, then
   `npm ls domutils` inside `docs-site/` lists only `domutils` `>=4.1.0`,
-  with nothing marked `invalid`, `missing` or `overridden` beneath `svgo`.
+  and `npm ls css-what` only `css-what` `>=8.1.0`, with nothing marked
+  `invalid`, `missing` or, once the whole override is gone, `overridden`
+  beneath `svgo`.
 - [ ] Given the revised lock, when `mise run docs:audit:check` runs, then
   it exits 0 with `docs-site/audit-ignores.toml` still `ignore = []`.
 - [ ] Given the revised lock, when `mise run docs:build` runs, then its

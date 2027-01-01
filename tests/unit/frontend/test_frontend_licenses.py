@@ -1,11 +1,11 @@
 """Guard the omission direction of the frontend attribution closure.
 
-The notices artefact renders the `--production` node_modules tree, an
+The notices artefact renders the production node_modules tree, an
 over-approximation of what Vite bundles. The one unsafe gap is the reverse: a
 runtime dependency mis-declared under `devDependencies`, which Vite ships in the
-bundle but `--production` omits from the notices. This asserts every third-party
-module actually in the built bundle's module graph resolves to a package in the
-`--production` closure.
+bundle but the production closure leaves out of the notices. This asserts every
+third-party module actually in the built bundle's module graph resolves to a
+package in the production closure.
 
 The bundle graph is read from a throwaway sourcemap build in a temp directory,
 never from the shipped `dist/` (whose bytes are embedded in the release binary,
@@ -18,13 +18,11 @@ import subprocess
 
 import pytest
 
+from tasks.notices import frontend_attributions
 from tasks.shared.paths import FRONTEND
 
 _NODE_MODULES = "/node_modules/"
 _VITE = FRONTEND / "node_modules" / ".bin" / "vite"
-_LICENSE_CHECKER = (
-    FRONTEND / "node_modules" / ".bin" / "license-checker-rseidelsohn"
-)
 
 
 def _package_of(source: str) -> str | None:
@@ -41,16 +39,11 @@ def _bundle_packages(sources: list[str]) -> set[str]:
     return {package for s in sources if (package := _package_of(s))}
 
 
-def _closure_packages(license_json: str) -> set[str]:
-    data = json.loads(license_json)
-    return {entry["name"] for entry in data.values()}
-
-
 def _assert_covered(bundle: set[str], closure: set[str]) -> None:
     missing = bundle - closure
     if missing:
         raise AssertionError(
-            "bundled modules absent from the --production licence closure "
+            "bundled modules absent from the production licence closure "
             f"(a runtime dep mis-declared under devDependencies?): "
             f"{sorted(missing)}"
         )
@@ -91,20 +84,8 @@ def bundle_and_closure(tmp_path_factory) -> tuple[set[str], set[str]]:
     for path in maps:
         sources.extend(json.loads(path.read_text())["sources"])
 
-    licences = _run(
-        [
-            str(_LICENSE_CHECKER),
-            "--production",
-            "--json",
-            "--relativeLicensePath",
-            "--excludePrivatePackages",
-            "--customPath",
-            "license-format.json",
-        ]
-    )
-    assert licences.returncode == 0, licences.stderr
-    payload = licences.stdout[licences.stdout.find("{") :]
-    return _bundle_packages(sources), _closure_packages(payload)
+    closure = {package.name for package in frontend_attributions()}
+    return _bundle_packages(sources), closure
 
 
 def test_every_bundled_module_is_in_the_production_closure(bundle_and_closure):

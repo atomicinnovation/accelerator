@@ -385,7 +385,7 @@ flag "--filter <expression>" help="pytest -k expression selecting the tests to r
 run = 'invoke test.unit.tasks ${usage_filter+--filter="$usage_filter"}'
 
 [tasks."test:unit:frontend-licenses"]
-description = "Guard that every module in the built frontend bundle resolves to the --production licence closure (its own sourcemap build; no shipped dist/ dependency)"
+description = "Guard that every module in the built frontend bundle resolves to the production licence closure (its own sourcemap build; no shipped dist/ dependency)"
 depends = ["deps:install:node", "deps:install:python"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'closure'"
@@ -947,7 +947,7 @@ depends = ["deps:install:public-api"]
 run = "invoke public-api.update"
 
 [tasks."notices:check"]
-description = "Pin the third-party notices artefact against a fresh dual-generator render (cargo-about + license-checker)"
+description = "Pin the third-party notices artefact against a fresh render of the cli/ closure and the frontend production tree"
 depends = ["deps:install:node", "deps:install:cargo-about", "deps:install:cargo-sources"]
 run = "invoke notices.check"
 
