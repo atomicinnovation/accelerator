@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, type Mock, vi } from "vitest";
@@ -528,7 +528,7 @@ describe("LibraryTypeView markSeen wiring", () => {
   it("child-doc URL does NOT bump T", async () => {
     const handle = mockHandle();
     renderAt("/library/work-items/some-slug", handle);
-    await Promise.resolve();
+    await waitFor(() => expect(fetchModule.fetchDocs).toHaveBeenCalled());
     expect(handle.markSeen).not.toHaveBeenCalled();
   });
 
