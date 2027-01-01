@@ -7,20 +7,20 @@ title: "Activity Rows Carry Their Library Address"
 date: "2026-11-24T21:22:40+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "abandoned"
 kind: "task"
 priority: "medium"
 blocked_by: ["work-item:PP-996"]
 relates_to: ["work-item:PP-994", "work-item:PP-998"]
 tags: []
-last_updated: "2026-11-24T21:22:40+00:00"
+last_updated: "2027-01-01T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1004: Activity Rows Carry Their Library Address
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Abandoned
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -107,6 +107,17 @@ the rest of the address rule (the stem fallback) to the server.
   behaviour beyond faster, more reliable links.
 - Kept the address rule's stem fallback in the frontend for now. That is the
   smaller step, and the open question asks whether to go further.
+
+- **2027-01-01 — abandoned, done by PP-996.** The author's review of PR #265
+  asked for this work in that PR. It differs from the requirements above:
+  - A row's id is found when `/api/activity` is read, not taken when the
+    event is emitted. An id kept from the event would have left an earlier
+    row of a since-deleted document linked, against the fourth criterion,
+    and would have gone stale when another document's edit changed it.
+  - The `doc-changed` event carries no id. The feed refetches its five rows
+    on each event instead of building a row from it.
+  - The server decides the whole address, stem included, which answers the
+    open question.
 
 ## References
 
