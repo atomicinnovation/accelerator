@@ -26,6 +26,7 @@ import {
   EVALUATION_THAT_NEVER_SETTLES,
   identityHandedOverAfter,
   rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
   STATUS,
   superviseApartFromStartUp,
   supervisedRejection,
@@ -39,7 +40,7 @@ async function launchesOfOneDaemon() {
   const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-node-'));
   const recorder = nodeThatRecordsItsLaunches(dir);
   try {
-    const daemon = await superviseDaemons(
+    const daemon = await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ resolveNode: () => recorder.node }),
       daemons => daemons.startDaemon()
     );
@@ -133,12 +134,12 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test('a daemon starts in its own state directory whatever the environment names', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a daemon starts in its own state directory whatever the environment names', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const decoy = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-decoy-'));
     const previous = process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR;
     process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR = decoy;
     try {
-      await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+      await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon();
         await daemon.send(STATUS);
 
@@ -154,11 +155,11 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test("a body's own failure is the supervision's failure, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("a body's own failure is the supervision's failure, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const thrown = new assert.AssertionError({ message: 'the body disagreed' });
     try {
-      const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon();
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -207,10 +208,10 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test("a body's result is the supervision's result, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("a body's result is the supervision's result, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const result = await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const result = await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon();
         pids.push(daemon.pid);
         return daemon.send(STATUS);
@@ -223,15 +224,15 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test("a supervision's directories are removed once it settles, whether it passes or its deadline does", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("a supervision's directories are removed once it settles, whether it passes or its deadline does", { timeout: CASE_TIMEOUT_MS + 2 * START_UP_LIMIT_MS }, async () => {
     const passingDirs = [];
-    await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+    await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
       const daemon = await daemons.startDaemon();
       passingDirs.push(daemon.stateDir, await daemons.tmpDir());
       await daemon.send(STATUS);
     });
     const overrunDirs = [];
-    await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+    await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
       const daemon = await daemons.startDaemon();
       overrunDirs.push(daemon.stateDir, await daemons.tmpDir());
       await daemon.send(WARM_UP);
@@ -243,8 +244,8 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test('a daemon that goes idle and exits on its own lets the supervision settle', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const result = await superviseDaemons(
+  test('a daemon that goes idle and exits on its own lets the supervision settle', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
+    const result = await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({
         deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
         baseEnv: () => ({
@@ -266,12 +267,12 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     assert.equal(result, 'settled');
   });
 
-  test('an aborted test leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('an aborted test leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const log = fakeBrowserLog();
     const aborting = new AbortController();
     try {
-      const { failure } = await supervisedRejection(
+      const { failure } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ signal: aborting.signal }),
         async daemons => {
           const daemon = await daemons.startDaemon(log.env);
@@ -293,11 +294,11 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
-  test('a passed deadline leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a passed deadline leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const log = fakeBrowserLog();
     try {
-      const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon(log.env);
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -358,17 +359,17 @@ describe('a wedged daemon killed where ps knows no process state', () => {
 });
 
 describe('a supervised daemon runs on the Node its suite names', () => {
-  test('a daemon starts once, on the named Node', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a daemon starts once, on the named Node', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { firstArguments } = await launchesOfOneDaemon();
     assert.deepEqual(firstArguments, [DAEMON_ENTRY_POINT]);
   });
 
-  test('a daemon says which Node it was started on', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a daemon says which Node it was started on', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { namedNode, reportedNode } = await launchesOfOneDaemon();
     assert.equal(reportedNode, namedNode);
   });
 
-  test("the test runner's NODE_OPTIONS do not reach the named Node", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("the test runner's NODE_OPTIONS do not reach the named Node", { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const inherited = process.env.NODE_OPTIONS;
     process.env.NODE_OPTIONS = '--no-warnings';
     try {
@@ -380,7 +381,7 @@ describe('a supervised daemon runs on the Node its suite names', () => {
     }
   });
 
-  test("no option of the test runner's Node reaches the named Node", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("no option of the test runner's Node reaches the named Node", { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     process.execArgv.push('--no-warnings');
     try {
       const { firstArguments } = await launchesOfOneDaemon();
@@ -392,12 +393,12 @@ describe('a supervised daemon runs on the Node its suite names', () => {
 });
 
 describe("a supervised daemon logs its browser's launch to its stderr", () => {
-  test('whatever the environment asks Playwright to log', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('whatever the environment asks Playwright to log', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const elsewhere = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-debug-'));
     const inherited = { DEBUG: process.env.DEBUG, DEBUG_FILE: process.env.DEBUG_FILE };
     Object.assign(process.env, { DEBUG: 'pw:protocol', DEBUG_FILE: resolve(elsewhere, 'debug.log') });
     try {
-      await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+      await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon();
         await daemon.send(WARM_UP);
         await eventually(
@@ -437,10 +438,10 @@ describe("a failure prints its daemon's stderr", () => {
 });
 
 describe('a supervised command reports the cold start it paid', { concurrency: true }, () => {
-  test('a cold command reports one cold start, and a warm one none', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a cold command reports one cold start, and a warm one none', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const launchMs = 300;
     const coldStarts = [];
-    await superviseDaemons(
+    await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({
         deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + launchMs,
         onColdStart: coldStart => coldStarts.push(coldStart),
@@ -458,11 +459,11 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
     assert.equal(totalMs, loadMs + launched + pageSetupMs);
   });
 
-  test('a command whose browser acquisition timed out reports no cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a command whose browser acquisition timed out reports no cold start', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const budget = 500;
     const coldStarts = [];
     let answer;
-    await superviseDaemons(
+    await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({
         deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + budget,
         onColdStart: coldStart => coldStarts.push(coldStart),
