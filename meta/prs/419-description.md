@@ -11,9 +11,9 @@ parent: "work-item:PP-1129"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/419"
 pr_number: 419
 tags: ["ci", "macos", "security", "usability"]
-revision: "b0e47165da491326f701071aa680e1cb8271d07f"
+revision: "fa05d2eabd210e3bc0e1a46267e53f9c3381853d"
 repository: "accelerator"
-last_updated: "2027-01-01T12:28:35+00:00"
+last_updated: "2027-01-01T13:24:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -64,8 +64,9 @@ the programs". There are no second names.
   keeps it for the way back. An image stays as long as the old program is there.
 - `make-base-image` said that it changes "nothing else". It now names the lease
   time that Softnet writes for the whole Mac, and the two commands that delete it.
-- A "no" in `decide` counted as done. Only a yes does now, and only for the program
-  that was judged. `mac-vm:setup` shows the answer. The step names the file with the
+- A "no" in `decide` counted as done. Only a yes does now, and only for the program,
+  the job image and the run of the wall tests that were judged. After a new image or
+  newer wall tests, `mac-vm:setup` shows "open again". The step names the file with the
   table of the walls, which the run after the restart no longer overwrites.
 - The undo of `create-account`, `remove-everything` and `emergency-stop` deleted
   whatever volume a plain file named. They now show its name, UUID, size, used space
@@ -75,12 +76,18 @@ the programs". There are no second names.
   names such a volume can be forgotten, so that no step is stuck on it.
 - `make-base-image` checks for macOS 26.7.5 or a later macOS 26.
 - `remove-everything` stops when GitHub does not say whether the switch is set.
+- `emergency-stop` ended nothing when its note was lost. It now ends every program
+  of the account `ci-vm` and switches its sign-in off before it compares any note.
+  The notes guard the deletions alone. It asks once when the account has no note, and
+  says at the end what was ended, what stays and how to delete it. `remove-everything`
+  also ends the service first.
+- `install-programs` stops in a plain git clone. See below.
 - Each step ends with the next one and its account. `test-walls` asks for the
   restart only when its machine is ready. `mac-vm:setup` shows an upgrade that is
   half done.
 
 The network rules, the pins and the keeper are unchanged. The plan has the new
-names, the new texts and the decisions D49 to D58.
+names, the new texts and the decisions D49 to D61.
 
 ## The four SHA-256 sums for `install-programs`
 
@@ -89,12 +96,16 @@ names, the new texts and the decisions D49 to D58.
 | tart | `5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411` | `tasks/mac_vm/pins.toml`, unchanged |
 | softnet | `8469759f9cdfaaba52a150b629877985129308461702bc074c3ad7727837db82` | `tasks/mac_vm/pins.toml`, unchanged |
 | python | `1484d8e95022ead98930a7adb668a33f318c23e99ac148b416d8b9c31f37fcd9` | `tasks/mac_vm/pins.toml`, unchanged |
-| program | `96db77175c9397832d12b05e23090584e23d20f028a3e2335b61c7909764f249` | only here; packed from commit `b19b6c22` |
+| program | `50657454e133f6984af878debc226cbef945756ef00cb10f4d3160e4dd6b4e65` | only here; packed from commit `f0add1f2` |
 
 The program's archive names its commit, so **its sum is right only while commit
-`b19b6c22` keeps its id**. Merge this pull request with a merge commit. A
+`f0add1f2` keeps its id**. Merge this pull request with a merge commit. A
 rebase or a squash gives another sum. `mise run mac-vm:fetch` prints all four and
 installs nothing.
+
+**Run these steps in a jj workspace with the merged `main` as its parent.** jj
+packs the program from its commit, so `install-programs` and `mac-vm:fetch` stop in
+a plain git clone.
 
 ## Context
 
@@ -113,7 +124,7 @@ installs nothing.
 - [x] `mise run fix` changes nothing. `mise run check` and the bare `mise run` exit
       0.
 - [ ] No step has run on a Mac. The refusal without Full Disk Access was tried
-      with a stand-in only.
+      with a stand-in only, and so was the command that switches the sign-in off.
 
 ## Notes for Reviewers
 
