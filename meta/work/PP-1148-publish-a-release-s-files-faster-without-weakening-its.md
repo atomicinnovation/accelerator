@@ -66,10 +66,10 @@ request later.
    - the attested files are the published files (PP-1135)
    - push, then draft, then upload, then checks, then publish
    - no failure deletes a tag or a draft
-5. A cancelled job publishes nothing. Its draft stays. A person who runs the
-   upload step again for the same version completes it, as `RELEASING.md`
-   describes today. Re-running the job does not complete an old draft: the next
-   run cuts the next version, as PP-1033 says.
+5. A cancelled job publishes nothing. Its draft stays. The upload step run again
+   for the same version, with the same signed files, completes it. A CI job keeps
+   those files only while it runs, so a draft that it leaves is abandoned, as
+   today. Re-running the job cuts the next version, as PP-1033 says.
 
 Out of scope: what is built, the signing, permissions, environments, approval
 gates and triggers.
@@ -101,11 +101,9 @@ Before the merge:
       then every check ends, the log names each failed file, and the release is
       still a draft.
 - [ ] Given an interrupt during the upload or during the checks, when finalise
-      ends, then the release is still a draft. Given a second run for the same
       ends, then the release is still a draft. Given the upload step run again for
-      that version, then every file is there and it is published.
- every file is there and it is
-      published.
+      that version, with the same signed files still on disk, then every file is
+      there and it is published.
 - [ ] Given a shallow clone with the workflow's fetch settings and a `main` that
       has moved, when prepare pulls, then the clone is at the newest `main` and
       holds no other branch.
@@ -153,8 +151,7 @@ None.
 - GitHub also allows in general no more than 500 such requests an hour. Runs that
   follow each other without a gap upload up to about 400 files an hour once this
   is in place, and a stable release among them could bring more. If that limit
-  holds longer than the waits, the job fails and the draft stays. A person then
-  completes it.
+  holds longer than the waits, the job fails and the draft is abandoned.
 
 ## Technical Notes
 
