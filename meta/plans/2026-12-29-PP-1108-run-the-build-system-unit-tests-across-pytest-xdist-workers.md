@@ -181,8 +181,8 @@ limit would then hide a missing kill.
 At line 218 `configuration_limit` and `answer_limit` are the last two
 values, at 669 the last two before `network_limit`, and at 820 only the last
 is raised: the one before it is the limit under test. In that test the
-malformed configuration must be refused at once and not after its limit, so
-that limit goes from 60 s to 600 s and stays far above the client's 60 s.
+malformed configuration must be refused at once and not after its limit of
+60 s, so the client's last `read_answer(20)` asserts behaviour and stays.
 
 These assert speed or behaviour. They stay as they are:
 
@@ -195,6 +195,7 @@ These assert speed or behaviour. They stay as they are:
 | `shared/build_measurement/test_samplers.py:193` `tick_timeout` | 0.2 s | a slow tick becomes a gap; a later tick must start Python within it | 0.3 / 0.6 s |
 | `mac_vm/test_tart.py:234` | under 10 s | an ended VM is not waited for | 1.1 / 1.4 s |
 | `mac_vm/test_keeper.py:570,593` `server.join(20)` | 20 s | a stop ends the VM before its job limit of 30 s does | macOS only, 1.8 s |
+| `mac_vm/test_keeper.py:826` `read_answer(20)` | 20 s | a malformed configuration is refused at once, not after 60 s | 2.5 / 4.9 s |
 | `mac_vm/test_keeper.py:573` | under 15 s | a stop ends the VM at once | macOS only, 1.7 s |
 | `mac_vm/test_keeper.py:804` | under 5 s | the keeper reads the clock that counts sleep | macOS only, 0.1 s |
 
