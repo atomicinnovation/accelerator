@@ -1065,7 +1065,7 @@ while a job runs: the job ends, and no new one starts.
 
 - [x] Every limit in the item's criterion "The host program's own limits" has a
       test
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
