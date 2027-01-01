@@ -710,3 +710,12 @@ def test_the_evals_expect_the_delivery_question_only_with_a_choice():
         "about delivery when an artifact can be published" in each
         for each in texts["/explore-pr 170"]
     )
+
+
+def test_the_smoke_check_is_given_the_hosted_layout_it_serves():
+    verifying = flowed(document("SKILL.md"))
+    verifying = verifying[verifying.index("### 9. Build and verify") :]
+    verifying = verifying[: verifying.index("### 10. Deliver")]
+
+    built = verifying.index("build.py {workspace} --hosted {workspace}/hosted")
+    assert built < verifying.index("--hosted {workspace}/hosted --shots")

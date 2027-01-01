@@ -1,4 +1,4 @@
-// Usage: node smoke.js PAGE.html [--shots DIR]
+// Usage: node smoke.js PAGE.html [--hosted DIR] [--shots DIR]
 // Set CHROME to choose the browser.
 //
 // Opens a built explore-pr page from file:// in headless Chrome, visits every
@@ -159,12 +159,17 @@
 // listed in Your notes and in its records copy; markup in it shows as text.
 // Keep in the deck marks a seeded answer's question kept, and every decision
 // and finding card offers Ask.
+// Given the hosted layout's folder, it serves that on 127.0.0.1 and visits every
+// route at 1280 and 390 pixels, failing when an element with the `hidden`
+// attribute is displayed, or the page has a gap round it, is in quirks mode, is
+// not read as UTF-8 or is laid out wider than the screen.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -179,12 +184,16 @@ const CHROME_CANDIDATES = [
 ];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const USAGE = 'usage: node smoke.js PAGE.html [--shots DIR]';
+const USAGE = 'usage: node smoke.js PAGE.html [--hosted DIR] [--shots DIR]';
 
 function args(argv) {
-  const out = { page: null, shots: null };
+  const out = { page: null, hosted: null, shots: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--shots') out.shots = argv[++i];
+    else if (argv[i] === '--hosted') {
+      out.hosted = argv[++i];
+      if (!out.hosted) throw new Error(`--hosted needs the folder build.py wrote\n${USAGE}`);
+    }
     else if (argv[i].startsWith('--')) throw new Error(`unknown option ${argv[i]}\n${USAGE}`);
     else out.page = argv[i];
   }
@@ -3189,6 +3198,70 @@ async function reloadProbe(cdp, page) {
   };
 }
 
+const HOSTED_FILES = {
+  'index.html': 'text/html',
+  'content.json': 'application/json',
+  'diff.json': 'application/json',
+  'symbols.json': 'application/json',
+  'commits.json': 'application/json',
+};
+const HOSTED_WIDTHS = [1280, 390];
+
+async function serveHosted(folder) {
+  const server = http.createServer((request, response) => {
+    const name = new URL(request.url, 'http://127.0.0.1').pathname.slice(1) || 'index.html';
+    const file = Object.hasOwn(HOSTED_FILES, name) && path.join(folder, name);
+    if (!file || !fs.existsSync(file)) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { 'content-type': HOSTED_FILES[name] }).end(fs.readFileSync(file));
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    close: () => { server.close(); server.closeAllConnections(); },
+  };
+}
+
+const SHOWN_THOUGH_HIDDEN = `[...document.querySelectorAll('[hidden]')].filter(element => element.getClientRects().length)
+  .map(element => element.localName + (element.id ? '#' + element.id : '') + [...element.classList].map(name => '.' + name).join(''))`;
+
+const framingFaults = width => `(() => {
+  const { left, right } = document.body.getBoundingClientRect();
+  const laidOut = document.documentElement.clientWidth;
+  return [
+    (left !== 0 || right !== laidOut) && 'a gap round the page',
+    document.compatMode !== 'CSS1Compat' && 'quirks mode',
+    document.characterSet !== 'UTF-8' && 'not read as UTF-8',
+    laidOut > ${width} && 'laid out ' + laidOut + 'px wide',
+  ].filter(Boolean);
+})()`;
+
+async function hostedLayout(cdp, folder) {
+  const server = await serveHosted(folder);
+  const layout = { routes: 0, shownThoughHidden: [], misframed: [] };
+  try {
+    for (const width of HOSTED_WIDTHS) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: width < 500 });
+      await cdp.send('Page.navigate', { url: `${server.url}?width=${width}#overview` });
+      for (let i = 0; i < 50 && !(await cdp.evaluate(`location.search === '?width=${width}' && !!(window.ExplorePR && window.ExplorePR.routes().length)`)); i++) await sleep(100);
+      const routes = await cdp.evaluate('window.ExplorePR ? window.ExplorePR.routes() : []');
+      layout.routes = routes.length;
+      if (!routes.length) break;
+      for (const route of routes) {
+        await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
+        await sleep(300);
+        for (const element of await cdp.evaluate(SHOWN_THOUGH_HIDDEN)) layout.shownThoughHidden.push({ width, route, element });
+      }
+      const faults = await cdp.evaluate(framingFaults(width));
+      if (faults.length) layout.misframed.push({ width, faults });
+    }
+  } finally {
+    server.close();
+  }
+  return layout;
+}
+
+const hostedLayoutHolds = layout => !!layout.skipped || (layout.routes > 0 && !layout.shownThoughHidden.length && !layout.misframed.length);
+
 async function captureWholePage(cdp, directory, name) {
   const file = shotPath(directory, name);
   if (!file) return false;
@@ -3317,6 +3390,7 @@ async function main() {
       await sleep(500);
       await captureViewport(cdp, options.shots, 'overview-phone');
     }
+    report.hosted = options.hosted ? await hostedLayout(cdp, path.resolve(options.hosted)) : { skipped: 'no --hosted folder given' };
   } finally {
     await cdp.close();
   }
@@ -3453,7 +3527,7 @@ async function main() {
   const returnMark = report.returnMark || {};
   const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.refusedShots.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = hostedLayoutHolds(report.hosted) && skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.refusedShots.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
@@ -3461,4 +3535,4 @@ async function main() {
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 2; });
 
-module.exports = { captureViewport, captureWholePage, swapHost };
+module.exports = { captureViewport, captureWholePage, hostedLayout, hostedLayoutHolds, serveHosted, swapHost };
