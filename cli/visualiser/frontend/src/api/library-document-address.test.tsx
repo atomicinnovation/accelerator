@@ -45,6 +45,19 @@ describe("resolveLibraryDocument", () => {
     expect(resolveLibraryDocument([bySlug, byId], "x")).toBe(byId);
   });
 
+  it("prefers an id match over an earlier entry whose stem is the document id", () => {
+    const byStem = makeIndexEntry({
+      relPath: "meta/plans/foo.md",
+      documentId: "foo-plan",
+    });
+    const byId = makeIndexEntry({
+      relPath: "meta/plans/2026-02-02-bar.md",
+      documentId: "foo",
+    });
+
+    expect(resolveLibraryDocument([byStem, byId], "foo")).toBe(byId);
+  });
+
   it("matches a slug when no id matches", () => {
     const plan = makeIndexEntry({
       relPath: "meta/plans/2026-01-01-foo.md",
