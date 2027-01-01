@@ -245,7 +245,7 @@ Nothing uses it yet.
 #### Automated Verification
 
 - [x] The new tests fail before the module exists, and pass after it
-- [ ] The gates pass
+- [x] The gates pass
 
 ---
 
@@ -349,7 +349,7 @@ documents and sync records there, and CI barely reads them.
 
 #### Automated Verification
 
-- [ ] The gates pass
+- [x] The gates pass
 - [x] `accelerator config context --skill land-pr` names both prefixes
 
 #### Manual Verification
@@ -397,7 +397,7 @@ documents and sync records there, and CI barely reads them.
 
 #### Automated Verification
 
-- [ ] The gates pass
+- [x] The gates pass
 - [x] `OW/tests/test_withdrawal_during_a_merge.py` passes unchanged. It covers
       the merge without a turn
 
@@ -1835,6 +1835,8 @@ Where the code or the tests differ from the plan, by phase.
 - **Phase 3**: none in the script. Its tests also cover an outage after a merge
   without an answer, which keeps the turn, and a record that somebody else
   holds, which frees it.
+- **The gates**: the three suites ran in every phase, and `mise run check` once,
+  after Phase 3.
 
 ## Decision Log
 
