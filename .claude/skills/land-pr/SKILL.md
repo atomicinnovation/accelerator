@@ -183,10 +183,12 @@ The base moved: the pull request is behind it, conflicts with it, is stale (see
 ## Stage: repair
 
 The watch ended with failing checks, a refused merge, or requested
-changes. The brief carries the watch's last line and exit status.
+changes. The brief carries the watch's last line and exit status, and the merges
+that caused the last re-test.
 
 1. Find the cause from the failed checks' logs, the merge refusal or the
-   review, in this subagent. Write the diagnosis to the step report.
+   review, in this subagent. After a re-test, look first for a clash with the
+   merges that the brief names. Write the diagnosis to the step report.
 2. A failure the project documents as transient that the watch did not
    rerun: rerun it, and propose adding it to the skill's customisation in
    the step report.

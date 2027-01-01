@@ -454,7 +454,7 @@ wait and sets the item `blocked`.
 
 #### Manual Verification
 
-- [ ] The three choices read as the item's Requirements give them
+- [x] The three choices read as the item's Requirements give them
 
 ---
 
@@ -1837,6 +1837,9 @@ Where the code or the tests differ from the plan, by phase.
   holds, which frees it.
 - **The gates**: the three suites ran in every phase, and `mise run check` once,
   after Phase 3.
+- **Phase 4**: `retest.py` splits the log at line feeds only and reads past bytes
+  that are no text, so that neither a path with a line separator nor a line cut
+  off within a character hides the reason.
 
 ## Decision Log
 
@@ -1967,3 +1970,49 @@ Numbers from D26 on are decisions made while implementing.
 - **Pinned by**:
   - `.claude/skills/land-pr/tests/test_merge_turn.py::test_a_merge_without_an_answer_keeps_the_turn`
   - `.claude/skills/land-pr/tests/test_merge_turn.py::test_an_outage_after_a_merge_without_an_answer_keeps_the_turn`
+
+### D12: Count re-tests in a script, in one write with the next step
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: two `set` calls that the landing rules describe
+- **Why**: an interruption between two writes would lose the count, the step or
+  the question.
+- **Cost**: one more script.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/retest.py` — `def _counted(item: dict[str, object], reason: str) -> dict[str, object]:`
+  - `.claude/skills/orchestrate-work/scripts/retest.py` — `MOST_RETESTS = 2`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_retest.py::test_a_re_test_is_recorded_in_one_write`
+  - `.claude/skills/orchestrate-work/tests/test_retest.py::test_a_stale_end_at_the_limit_is_put_to_the_user`
+
+### D13: Take the reason from the events log, never from an argument
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: pass the watch's last line to the command
+- **Why**: the line holds file names from outside, which would pass through a
+  shell command.
+- **Cost**: a watch without `--events` cannot be counted.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/retest.py` — `def what_made_it_stale(run_dir: Path, key: str, pr: object) -> str:`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_retest.py::test_the_last_stale_line_of_the_items_own_pull_request_is_taken`
+
+### D23: Wait longer for the record than a merge may take
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the ten seconds of every other change
+- **Why**: another watch may hold the record while it merges.
+- **Cost**: the coordinator can wait 70 seconds for one command.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `PATIENCE_WITH_A_MERGE = 70.0`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_retest.py::test_a_count_waits_longer_than_a_merge_may_take`
+
+### D25: Write the time and the count into the question at the limit
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a question without them
+- **Why**: a recovery could take an older answer to the same words for a new one.
+- **Cost**: the script has to recognise its own question by a pattern.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/retest.py` — `"{at}, after {count} re-tests: re-test once more, merge it as it stands, "`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_retest.py::test_every_re_test_beyond_the_limit_is_asked_about_again`

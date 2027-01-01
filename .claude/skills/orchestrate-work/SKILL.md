@@ -262,7 +262,8 @@ the watch options for the item in `items/<key>/watch`. Then:
    no longer allows the merge. Run it in the background, so each line it prints
    arrives as a notification.
 3. **On the watch's exit status**, act on its row in `landing.md` ("The watch's
-   exit status").
+   exit status"). It also says how a stale pull request is re-tested, at most
+   twice without the user.
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

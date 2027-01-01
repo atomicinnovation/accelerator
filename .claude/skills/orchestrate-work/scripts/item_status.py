@@ -15,6 +15,7 @@ STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
 ANOTHER_HEAD = "head {} is not the approved commit {}"
+STALE = "stale: {}"
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
@@ -70,6 +71,10 @@ def has_a_standing_wait(
         for name, wait in state.get("waits", {}).items()
         if name != released
     )
+
+
+def is_being_watched(item: dict[str, object]) -> bool:
+    return item["status"] == "running" and item.get("next") == WATCH_STEP
 
 
 def has_an_open_live_session(item: dict[str, object]) -> bool:
@@ -192,6 +197,10 @@ def commit_to_merge(
     if not requires_approval(key, item, settings):
         return None
     return approval_of(item)["commit"]
+
+
+def retests_of(item: dict[str, object]) -> int:
+    return item.get("re_tests", 0)
 
 
 def what_ends_the_watch(

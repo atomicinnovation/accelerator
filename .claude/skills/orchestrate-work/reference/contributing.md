@@ -18,8 +18,8 @@
   before using it anywhere else.
 - **One definition of what a record means.** `scripts/item_status.py` says what
   an item's record means for the run: settled, deferred, closed, waited for,
-  approved, or overtaken by its deferral. `run_state.py`, `recovery.py` and
-  `approval.py` import it, and so do `watch_pr.py` of `/land-pr` and
+  approved, or overtaken by its deferral. `run_state.py`, `recovery.py`,
+  `approval.py` and `retest.py` import it, and so do `watch_pr.py` of `/land-pr` and
   `render_progress.py` of `/report-progress`, each from its own location. Never
   keep a second set of statuses.
 - **A rule about the record belongs in a script.** `run_state.py tick`,

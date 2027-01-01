@@ -82,6 +82,7 @@ UPDATE_STAGE = "update"
 NO_COMMIT = "an approval that named no commit"
 ENDED_BY_CONTINUING = ("needs_user", "paused_for")
 MISSING = object()
+PATIENCE_WITH_A_MERGE = 70.0
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
 HANDOVER_TICKS = 40

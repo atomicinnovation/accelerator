@@ -64,6 +64,7 @@ sys.path.insert(
 
 from item_status import (
     ANOTHER_HEAD,
+    STALE,
     approval_of,
     commit_to_merge,
     requires_approval,
@@ -681,7 +682,7 @@ class Watch:
             self.reporter.say(f"staleness not checked: {error}")
             return None
         if stale:
-            self.reporter.say(f"stale: {'; '.join(map(str, stale))}")
+            self.reporter.say(STALE.format("; ".join(map(str, stale))))
             return STALE_RESULT
         return self.merge_or_report_ready(pr)
 

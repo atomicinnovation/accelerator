@@ -78,12 +78,17 @@ from item_status import (
     requires_approval,
 )
 from now import utc_now
-from run_state import COORDINATOR, UnknownItemError, amend_item, read
+from run_state import (
+    COORDINATOR,
+    PATIENCE_WITH_A_MERGE,
+    UnknownItemError,
+    amend_item,
+    read,
+)
 
 THE_RUN = "the run"
 WITHDRAWN_BY = {"run": THE_RUN, "user": THE_USER, "closing": THE_CLOSING}
 WHAT_AN_ANSWER_DEPENDS_ON = ("questions", "pr", "approved", "lapsed_approval")
-PATIENCE_OF_A_WITHDRAWAL = 70.0
 ROUND_START = re.compile(r"^Asked:", re.MULTILINE)
 COMMIT_LINE = re.compile(r"^Commit: (\S+)$", re.MULTILINE)
 TRIES_OF_A_NEW_APPROVAL = 3
@@ -206,7 +211,7 @@ def withdraw(
             landing.key,
             withdrawn,
             at,
-            PATIENCE_OF_A_WITHDRAWAL,
+            PATIENCE_WITH_A_MERGE,
         )
     except TimeoutError as held:
         raise NothingChangedError(

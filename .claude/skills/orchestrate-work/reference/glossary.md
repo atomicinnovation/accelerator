@@ -377,6 +377,8 @@ touches.
   check and merge. The watch holds it until the host shows the merge or refuses
   it. The system frees it when the watch ends, however it ends, so no file needs
   cleaning up.
+- **Re-test** — the `update` that a stale pull request gets, and the CI run that
+  follows. An item gets two without the user; `items/<key>/re_tests` counts them.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,
