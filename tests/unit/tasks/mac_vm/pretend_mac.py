@@ -10,6 +10,31 @@ from tasks.mac_vm.step_runner import Answered
 
 SUDO = "/usr/bin/sudo"
 BACKUP_SETTINGS = "/Library/Preferences/com.apple.TimeMachine.plist"
+PROGRAMS_WITHOUT_A_SESSION = (
+    "/usr/libexec/containermanagerd",
+    "/usr/sbin/distnoted",
+    "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks"
+    "/Metadata.framework/Versions/A/Support/mdbulkimport",
+    "/usr/sbin/cfprefsd",
+    "/usr/libexec/lsd",
+    "/usr/libexec/trustd",
+)
+ROUTES_OF_VERSION_6_WITHOUT_A_NETWORK = """\
+Internet6:
+Destination        Gateway            Flags         Netif Expire
+default            fe80::%utun0       UGcIg         utun0
+default            fe80::%utun1       UGcIg         utun1
+::1                ::1                UHL             lo0
+"""
+NEIGHBOURS = """\
+? (169.254.255.255) at ff:ff:ff:ff:ff:ff on en11 [ethernet]
+? (192.168.7.1) at (incomplete) on en0 [ethernet]
+? (192.168.7.20) at 2:0:0:0:0:1 on en0 ifscope permanent [ethernet]
+? (192.168.7.30) at 2:0:0:0:0:2 on en0 ifscope [ethernet]
+? (192.168.7.255) at ff:ff:ff:ff:ff:ff on en0 ifscope [ethernet]
+? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]
+? (239.255.255.250) at 1:0:5e:7f:ff:fa on en0 ifscope permanent [ethernet]
+"""
 
 
 @dataclasses.dataclass
@@ -62,6 +87,10 @@ class PretendMac:
         self.aliases: set[str] = set()
         self.settings: dict[str, object] = {}
         self.processes: set[str] = set()
+        self.services = set(PROGRAMS_WITHOUT_A_SESSION)
+        self.unanswered_questions = 0
+        self.links: dict[str, str] = {}
+        self.new_folders = 0
         self.kills_needed = 1
         self.timed_programs = False
         self.cannot_sign_in: set[str] = set()
@@ -71,6 +100,7 @@ class PretendMac:
         self.way_out_of_version_6 = ""
         self.while_running: dict[str, object] = {}
         self.online = True
+        self.cards = ""
         self.way_out = "gateway: 192.168.7.1\ninterface: en0\n"
         self.new_users_join = set()
         self.commands: list[tuple[str, ...]] = []
@@ -338,9 +368,30 @@ class PretendMac:
             if source not in self.files:
                 return False
             name = source.rsplit("/", 1)[-1]
-            inside = self.files.get(target) and target.endswith("install")
+            inside = target in self.files and (
+                target.endswith("install") or "ci-vm-log." in target
+            )
             path = f"{target}/{name}" if inside else target
+            if path in self.links:
+                self.add(self.links[path], self.files[source].content)
+                continue
             self.add(path, self.files[source].content, "root:wheel", 0o644)
+            if source in self.links:
+                self.links[path] = self.links[source]
+        return True
+
+    def _mktemp(self, *words, given=None):
+        option, template = words
+        assert option == "-d"
+        self.new_folders += 1
+        path = template.replace("XXXXXX", str(self.new_folders))
+        self.add(path, "", "root:wheel", 0o700)
+        return f"{path}\n"
+
+    def _rmdir(self, path, given=None):
+        if self._under(path) != [path]:
+            return False
+        del self.files[path]
         return True
 
     def _shasum(self, *words, given=None):
@@ -399,10 +450,20 @@ class PretendMac:
         if path not in self.files:
             return False
         entry = self.files[path]
-        return f"{entry.owner}:{entry.mode:o}\n"
+        owner, _, group = entry.owner.partition(":")
+        told = {
+            "%Su": owner,
+            "%Sg": group,
+            "%Mp": f"{entry.mode >> 9:o}",
+            "%Lp": f"{entry.mode & 0o777:o}",
+        }
+        return re.sub("%..", lambda part: told[part[0]], words[1]) + "\n"
 
     def _find(self, *words, given=None):
         root = words[0]
+        if words[1:] == ("-maxdepth", "0", "-type", "d"):
+            is_one = root in self.files and root not in self.links
+            return f"{root}\n" if is_one else ""
         if "-user" in words and "root" not in words:
             return ""
         return "".join(
@@ -419,12 +480,15 @@ class PretendMac:
         killed = bool(self.processes)
         self.kills_needed -= 1
         if self.kills_needed <= 0:
-            self.processes = set()
+            self.processes = self.services = set()
         return killed
 
     def _ps(self, *words, given=None):
+        running = self.processes | (
+            self.services if "ci-vm" in self.users else set()
+        )
         return "root root /sbin/launchd\n" + "".join(
-            f"ci-vm ci-vm {p}\n" for p in sorted(self.processes)
+            f"ci-vm ci-vm {p}\n" for p in sorted(running)
         )
 
     def _launchctl(self, *words, given=None):
@@ -432,6 +496,9 @@ class PretendMac:
 
     def _crontab(self, *words, given=None):
         assert words == ("-u", "ci-vm", "-r")
+        if given is None:
+            self.unanswered_questions += 1
+            return True
         had_some, self.timed_programs = self.timed_programs, False
         return had_some
 
@@ -447,18 +514,18 @@ class PretendMac:
             case ["lo0", "-alias", address]:
                 self.aliases.discard(address)
             case ["lo0"]:
-                return "".join(f"\tinet {a} netmask\n" for a in self.aliases)
+                return "".join(
+                    f"\tinet {a} netmask 0xffffffff\n" for a in self.aliases
+                )
             case ["-a"]:
                 return (
                     "en0: flags=1<UP>\n\tinet 192.168.7.20 netmask 0xffffff00\n"
+                    + self.cards
                 )
         return None
 
     def _netstat(self, *words, given=None):
-        return (
-            "Internet6:\n"
-            "default  fe80::%utun0  UGcIg  utun0\n" + self.way_out_of_version_6
-        )
+        return ROUTES_OF_VERSION_6_WITHOUT_A_NETWORK + self.way_out_of_version_6
 
     def _route(self, *words, given=None):
         return self.way_out if self.online else False
@@ -482,7 +549,7 @@ class PretendMac:
         return None
 
     def _arp(self, *words, given=None):
-        return "? (192.168.7.30) at 1:2:3:4:5:6 on en0 ifscope [ethernet]\n"
+        return NEIGHBOURS
 
     def _cat(self, *words, given=None):
         return True

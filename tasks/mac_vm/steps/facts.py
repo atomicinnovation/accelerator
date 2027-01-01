@@ -3,6 +3,7 @@
 import plistlib
 from collections.abc import Callable
 
+from ..host_state import is_vm_network
 from ..step_runner import (
     Command,
     Desk,
@@ -84,13 +85,31 @@ def account_cannot_unlock_the_disk(desk: Desk) -> bool:
     )
 
 
-def account_is_signed_out(desk: Desk) -> bool:
+def programs_of(account: str, desk: Desk) -> list[str]:
     listed = desk.mac.ask(["/bin/ps", "-axo", "ruser=,user=,comm="])
     if not listed.worked:
         raise StepStoppedError("the list of programs cannot be read")
-    return not any(
-        ACCOUNT in line.split()[:2] for line in listed.text.splitlines()
+    rows = [line.split(maxsplit=2) for line in listed.text.splitlines()]
+    return [" ".join(row[2:]) for row in rows if account in row[:2]]
+
+
+def account_runs_nothing(desk: Desk) -> bool:
+    return not programs_of(ACCOUNT, desk)
+
+
+_FOLDERS_OF_MACOS = ("/System/Library/", "/usr/libexec/", "/usr/sbin/")
+_SIGNS_OF_USE = ("/loginwindow.app/", "/Virtualization.framework/")
+
+
+def _runs_without_a_session(program: str) -> bool:
+    return program.startswith(_FOLDERS_OF_MACOS) and not any(
+        sign in program for sign in _SIGNS_OF_USE
     )
+
+
+def account_is_signed_out(desk: Desk) -> bool:
+    """Leave out what macOS runs for an account that nobody signed in to."""
+    return all(map(_runs_without_a_session, programs_of(ACCOUNT, desk)))
 
 
 def keeper_answers(desk: Desk) -> bool:
@@ -99,13 +118,13 @@ def keeper_answers(desk: Desk) -> bool:
 
 def owner_and_mode(path: str) -> Callable[[Desk], str]:
     return lambda desk: desk.mac.output(
-        ["/usr/bin/stat", "-f", "%Su:%Sg:%Lp", path]
+        ["/usr/bin/stat", "-f", "%Su:%Sg:%Mp%Lp", path]
     ).strip()
 
 
 def volume_belongs_to_the_account(desk: Desk) -> bool:
     found = owner_and_mode(VOLUME)(desk)
-    return found == f"{ACCOUNT}:{ACCOUNT}:700"
+    return found == f"{ACCOUNT}:{ACCOUNT}:0700"
 
 
 def volume_is_left_out_of_backups(desk: Desk) -> bool:
@@ -159,13 +178,21 @@ def _leads_out(route: str) -> bool:
     # macOS keeps routes of version 6 through its own tunnels without a network.
     match route.split():
         case ["default", _, _, interface, *_]:
-            return not interface.startswith("utun")
+            return not (
+                interface.startswith("utun") or is_vm_network(interface)
+            )
         case _:
             return False
 
 
+def _has_a_way_out_of_version_4(desk: Desk) -> bool:
+    told = desk.mac.output(["/sbin/route", "-n", "get", "default"])
+    _, _, interface = told.partition("interface:")
+    return bool(interface) and not is_vm_network(interface.split()[0])
+
+
 def is_offline(desk: Desk) -> bool:
-    if "interface:" in desk.mac.output(["/sbin/route", "-n", "get", "default"]):
+    if _has_a_way_out_of_version_4(desk):
         return False
     version_6 = desk.mac.ask(["/usr/sbin/netstat", "-rn", "-f", "inet6"])
     return version_6.worked and not any(

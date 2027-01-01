@@ -39,7 +39,10 @@ bridge100: flags=8a63<UP,BROADCAST,SMART,RUNNING> mtu 1500
 \tinet 192.168.64.1 netmask 0xffffff00 broadcast 192.168.64.255
 vmenet0: flags=8963<UP,BROADCAST,RUNNING> mtu 1500
 """
-VM_ROUTE = "192.168.64         link#30            UC              bridge100\n"
+VM_ROUTE = """\
+default            link#30            UCSIg           bridge100      !
+192.168.64         link#30            UC              bridge100      !
+"""
 TUNNEL_INTERFACE = """\
 utun9: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1420
 \tinet 10.9.0.2 --> 10.9.0.1 netmask 0xffffffff

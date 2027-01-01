@@ -10,6 +10,7 @@ from ..step_runner import (
 )
 from . import facts
 from .create_account import (
+    END_WHAT_IS_LEFT,
     IS_GONE,
     SIGN_OUT,
     delete_the_account,
@@ -84,6 +85,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
         LOOK_AT_THE_VOLUME,
         look_at(*ALL_OF_THE_PROGRAMS, ARRIVED),
         SIGN_OUT,
+        *END_WHAT_IS_LEFT,
         ASK_FOR_ITS_NAME,
         *delete_the_agreed_volume(),
         *delete_the_programs(),

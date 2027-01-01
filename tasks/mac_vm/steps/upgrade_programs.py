@@ -9,7 +9,7 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .create_account import SIGN_OUT
+from .create_account import END_WHAT_IS_LEFT, SIGN_OUT
 from .facts import LEAVING, OLD_ROOT, ROOT
 from .our_folders import (
     LEAVING_PROGRAMS,
@@ -47,6 +47,7 @@ def _delete_what_leaves() -> tuple[Part, ...]:
     return (
         look_at(LEAVING_PROGRAMS),
         SIGN_OUT,
+        *END_WHAT_IS_LEFT,
         *LEAVING_PROGRAMS.delete(),
     )
 
@@ -86,6 +87,7 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
                 is_whole(desk) or facts.account_is_signed_out(desk)
             ),
         ),
+        *(() if is_whole(desk) else END_WHAT_IS_LEFT),
         look_at(PROGRAMS, OLD_PROGRAMS),
         *PROGRAMS.delete(unless=is_whole),
         sudo("/bin/mv", OLD_ROOT, ROOT, unless=is_whole),
