@@ -1232,6 +1232,7 @@ repository.
 | stopping a daemon arms its kill at the SIGKILL grace it is given | the supervisor without the option; again with the option ignored | 700 is not among the delays armed |
 | stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened | the supervisor without a clock; again with no cap on the grace | no delay recorded; 9000 is armed |
 | a SIGKILL grace that is not a positive whole number is refused before any daemon starts | the supervisor without the option | `Missing expected exception (TypeError)` |
+| an answer that never arrives is named in its reply (one assertion added; passes before) | `now: 0` in `#diagnose` | the answer is a negative number of ms ago |
 
 ### Runs after each phase
 

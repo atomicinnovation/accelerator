@@ -176,6 +176,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
   });
 
   test('an answer that never arrives is named in its reply', { timeout: CASE_TIMEOUT_MS }, async () => {
+    let sentAt;
     const pids = [];
     try {
       await withReplyWithholdingRelay(async routeTo => {
@@ -184,12 +185,16 @@ describe('a supervised daemon wait that does not complete names its phase', { co
           async daemons => {
             const daemon = await daemons.startDaemon();
             pids.push(daemon.pid);
+            sentAt = Date.now();
             await daemon.send(STATUS);
           }
         );
+        const sinceSentMs = Date.now() - sentAt;
 
         assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
         assert.equal(failure.phase, PHASES.REPLY);
+        const [, answeredMsAgo] = failure.message.match(/was answered (-?\d+)ms ago/);
+        assert.ok(answeredMsAgo >= 0 && answeredMsAgo <= sinceSentMs, failure.message);
         assertArrivedAtItsBound(afterMs, DEADLINE_MS);
       });
     } finally {
