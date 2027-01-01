@@ -33,13 +33,12 @@ request #391, which is not merged.** Phases 1 and 2 built the command for one
 section, `## Acceptance Criteria`. On 2026-12-30 the user chose checklists by
 section, and phases 2a and 2b turned the code to that. On 2027-01-01 the user
 reviewed #391 and chose items by index, changed by `work checklists`: phase 2c
-does that, and is the only phase of #391 still to build. Phases 1 to 2b stay
+did that, and is the last phase of #391. Phases 1 to 2b stay
 below as the record of what was built. Where they differ from "The command's
 interface", "Refusals" and phase 2c, those three are right.
 
 Two reviews of #391 changed the code again. The code blocks of phases 1 to 2b
-show the first forms. The Decision Log has the current rules; an entry that
-phase 2c replaces is marked superseded already, though its code is still there.
+show the first forms. The Decision Log has the current rules.
 
 ## Decisions
 
@@ -198,7 +197,7 @@ Strategy".
 | 2. Move in the CLI (built) | 1 | no | #391 |
 | 2a. Read sections, list checklists (built) | 2 | no | #391 |
 | 2b. Tick, untick and move by section (built) | 2a | no | #391 |
-| 2c. Items by index, changed by `work checklists` | 2b | no | #391, then it waits for the user's yes |
+| 2c. Items by index, changed by `work checklists` (built) | 2b | no | #391, then it waits for the user's yes |
 | 3. `/update-work-item` | 2c, and 4 for one sentence | 8 evals | its own, with its runs |
 | 4. `/stress-test-work-item` | nothing | 11 evals | its own, with its runs |
 
@@ -1997,26 +1996,26 @@ at a move and at the comparison, as
 
 #### Automated Verification
 
-- [ ] The gates of every part pass after the last one
-- [ ] `item_changes.rs` and its tests are as they were: `jj diff` from the
+- [x] The gates of every part pass after the last one
+- [x] `item_changes.rs` and its tests are as they were: `jj diff` from the
       commit before this phase shows nothing for either
-- [ ] The diff of `cli/` against the commit before this phase removes more lines
+- [x] The diff of `cli/` against the commit before this phase removes more lines
       than it adds, by about 1,000 as estimated; say why when it is under 700
 - [ ] The full run exits 0: `mise run`
 
 #### Manual Verification
 
-- [ ] Over all of `meta/work/`, with the built command on scratch copies: every
+- [x] Over all of `meta/work/`, with the built command on scratch copies: every
       reference that is not `null` lists its own section; every item with a box
       is ticked and unticked by its reference, nested ones in PP-84 and PP-97
       among them, and the bytes compared; every top-level item of a checklist is
       moved to a follow-up with the same headings, as in phase 2b.
-- [ ] Each of these faults, put in by hand, fails a test: the number counted
+- [x] Each of these faults, put in by hand, fails a test: the number counted
       through all sections instead of those the names fit; a clash answered with
       the first reading; the parent ticked in place of the child; nested offsets
       not shifted after a move; headings left out of the code; the code compared
       before the lock; the printed code read from the file.
-- [ ] Each new message says what to do without reading the source.
+- [x] Each new message says what to do without reading the source.
 
 ---
 
