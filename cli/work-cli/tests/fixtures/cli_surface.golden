@@ -62,7 +62,9 @@ List the checklists of a work item, and tick, untick or move their items.
 
 A section is a heading, at any level, with the text under it up to the next one, and a checklist is a section with a check box. Nothing in a code fence, an HTML comment or a quotation counts.
 
-A section is named by its heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`, or with a number behind it where those are the same too, as in `checks/2`. An item is named by its section and its number there, as in `acceptance-criteria:3`. `list` gives both.
+A section is named by its heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`, or with a number behind it where those are the same too, as in `checks/2`.
+
+An item is named by its section and its index there, which counts from 1: `acceptance-criteria:3` is the third item, and `checks/2:1.2` the second one inside the first of the second `Checks`. It is not the number that an ordered list shows. `list` gives both.
 
 Usage: accelerator-work checklists <COMMAND>
 
@@ -104,7 +106,7 @@ Usage: accelerator-work checklists tick <PATH> <ITEM>...
 
 Arguments:
   <PATH>     The work-item file, not a symbolic link to it
-  <ITEM>...  The items, each as `<section>:<number>`
+  <ITEM>...  The items, each as `<section>:<index>`
 
 Options:
   -h, --help  Print help
@@ -116,7 +118,7 @@ Usage: accelerator-work checklists untick <PATH> <ITEM>...
 
 Arguments:
   <PATH>     The work-item file, not a symbolic link to it
-  <ITEM>...  The items, each as `<section>:<number>`
+  <ITEM>...  The items, each as `<section>:<index>`
 
 Options:
   -h, --help  Print help
@@ -124,7 +126,7 @@ Options:
 === accelerator-work checklists move --help ===
 Move checklist items to a section of a follow-up item.
 
-Each goes with its box and every line it holds, after the last item of that section, which must exist. A failed move is undone. If it is cut short or cannot be undone, an item can be left in both files, but the move never takes it from both, and the message, or that of the next attempt, says what each file holds.
+Each goes with its box and every line it holds, its nested items too, after the last item of that section, which must exist. A nested item does not move by itself. A failed move is undone. If it is cut short or cannot be undone, an item can be left in both files, but the move never takes it from both, and the message, or that of the next attempt, says what each file holds.
 
 A move stops when another program has saved either file since it began, and keeps that save. In the short gap between that check and the write, a save by another program can still be lost, or can take a moved item out of the follow-up, which the move then reports with the text of the item.
 
@@ -135,7 +137,7 @@ Arguments:
           The work-item file, not a symbolic link to it
 
   <ITEM>...
-          The items, each as `<section>:<number>`
+          The items, each as `<section>:<index>`
 
 Options:
       --to <PATH>

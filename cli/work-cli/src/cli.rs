@@ -55,9 +55,12 @@ pub enum Command {
     /// A section is named by its heading in kebab case, as in
     /// `acceptance-criteria`, with the headings above it in front where several
     /// have that name, as in `release/before-merge`, or with a number behind it
-    /// where those are the same too, as in `checks/2`. An item is named by its
-    /// section and its number there, as in `acceptance-criteria:3`. `list`
-    /// gives both.
+    /// where those are the same too, as in `checks/2`.
+    ///
+    /// An item is named by its section and its index there, which counts from
+    /// 1: `acceptance-criteria:3` is the third item, and `checks/2:1.2` the
+    /// second one inside the first of the second `Checks`. It is not the number
+    /// that an ordered list shows. `list` gives both.
     Checklists {
         #[command(subcommand)]
         action: ChecklistsAction,
@@ -255,8 +258,9 @@ pub enum ChecklistsAction {
     Untick(NamedItems),
     /// Move checklist items to a section of a follow-up item.
     ///
-    /// Each goes with its box and every line it holds, after the last item of
-    /// that section, which must exist. A failed move is undone. If it is cut
+    /// Each goes with its box and every line it holds, its nested items too,
+    /// after the last item of that section, which must exist. A nested item
+    /// does not move by itself. A failed move is undone. If it is cut
     /// short or cannot be undone, an item can be left in both files, but the
     /// move never takes it from both, and the message, or that of the next
     /// attempt, says what each file holds.
@@ -282,7 +286,7 @@ pub enum ChecklistsAction {
 pub struct NamedItems {
     /// The work-item file, not a symbolic link to it.
     pub path: PathBuf,
-    /// The items, each as `<section>:<number>`.
+    /// The items, each as `<section>:<index>`.
     #[arg(required = true, value_name = "ITEM")]
     pub items: Vec<ItemReference>,
 }

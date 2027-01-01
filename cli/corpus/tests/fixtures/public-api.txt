@@ -222,8 +222,19 @@ pub fn corpus::checklists::HeadedSection::eq(&self, other: &corpus::checklists::
 impl core::fmt::Debug for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::HeadedSection
+pub struct corpus::checklists::ItemIndex(pub alloc::vec::Vec<usize>)
+impl core::clone::Clone for corpus::checklists::ItemIndex
+pub fn corpus::checklists::ItemIndex::clone(&self) -> corpus::checklists::ItemIndex
+impl core::cmp::Eq for corpus::checklists::ItemIndex
+impl core::cmp::PartialEq for corpus::checklists::ItemIndex
+pub fn corpus::checklists::ItemIndex::eq(&self, other: &corpus::checklists::ItemIndex) -> bool
+impl core::fmt::Debug for corpus::checklists::ItemIndex
+pub fn corpus::checklists::ItemIndex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for corpus::checklists::ItemIndex
+pub fn corpus::checklists::ItemIndex::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::checklists::ItemIndex
 pub struct corpus::checklists::ItemReference
-pub corpus::checklists::ItemReference::number: usize
+pub corpus::checklists::ItemReference::index: corpus::checklists::ItemIndex
 pub corpus::checklists::ItemReference::section: corpus::checklists::SectionReference
 impl core::clone::Clone for corpus::checklists::ItemReference
 pub fn corpus::checklists::ItemReference::clone(&self) -> corpus::checklists::ItemReference

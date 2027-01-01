@@ -2,6 +2,7 @@
 //! is made to.
 
 use corpus::checklists::BoxState;
+use corpus::checklists::ItemIndex;
 use corpus::checklists::ItemReference;
 use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader as _;
@@ -64,7 +65,7 @@ fn reference(text: &str) -> SectionReference {
 fn numbered(section: &str, number: usize) -> ItemReference {
     ItemReference {
         section: reference(section),
-        number,
+        index: ItemIndex(vec![number]),
     }
 }
 

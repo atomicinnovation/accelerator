@@ -157,6 +157,17 @@ fn a_tick_changes_one_byte_and_the_untick_restores_it() -> Result<(), TestError>
 }
 
 #[test]
+fn a_nested_item_is_ticked_but_not_moved_by_itself() -> Result<(), TestError> {
+    let pair = Pair::holding(ITEM, SIBLING, LATER)?;
+
+    let moved = pair.item.move_to(SIBLING, &["speed:2", "speed:2.1"])?;
+    assert_reported(&moved, 1, &["E_CHECKLIST_ITEM_NESTED", "Move `speed:2`"])?;
+    pair.assert_hold(ITEM, LATER)?;
+    let ticked = pair.item.tick(&["speed:2.1"])?;
+    pair.assert_moved(&ticked, &ITEM.replace("[ ] nested", "[x] nested"), LATER)
+}
+
+#[test]
 fn items_of_several_sections_are_ticked_together() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
@@ -174,7 +185,8 @@ fn items_of_several_sections_are_ticked_together() -> Result<(), TestError> {
 fn a_malformed_reference_is_a_usage_error() -> Result<(), TestError> {
     let pair = Pair::holding(ITEM, SIBLING, LATER)?;
     for verb in ["tick", "untick", "move"] {
-        for malformed in ["searching", "searching:", "searching:0", "a//b:1"] {
+        for malformed in ["searching", "searching:", "searching:1.0", "a//b:1"]
+        {
             let target: &[&str] = match verb {
                 "move" => &["--to", SIBLING, "--section", "later"],
                 _ => &[],

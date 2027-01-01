@@ -5,6 +5,7 @@ pub work::checklists::ChecklistRefusal::AlreadyHeld(alloc::vec::Vec<work::checkl
 pub work::checklists::ChecklistRefusal::Misplaced
 pub work::checklists::ChecklistRefusal::Misplaced::heading: core::option::Option<alloc::string::String>
 pub work::checklists::ChecklistRefusal::Misplaced::work_item: work::checklists::WorkItemRole
+pub work::checklists::ChecklistRefusal::NestedMove(corpus::checklists::ItemReference)
 pub work::checklists::ChecklistRefusal::NoBox(work::checklists::NamedItem)
 pub work::checklists::ChecklistRefusal::NotFound(corpus::checklists::ItemReference)
 pub work::checklists::ChecklistRefusal::Section

@@ -4,6 +4,8 @@
 use std::path::Path;
 
 use corpus::checklists::BoxState;
+use corpus::checklists::ItemIndex;
+use corpus::checklists::ItemReference;
 use corpus::checklists::SectionProblem;
 use corpus::StoreError;
 use work::checklists::ChecklistRefusal;
@@ -62,9 +64,21 @@ pub fn checklist_refusal(
         )),
         ChecklistRefusal::NoBox(item) => Refusal::from(format!(
             "E_CHECKLIST_ITEM_NO_BOX: item \"{}\" of {path} has no box to \
-             tick or untick. Leave it out, or put `[ ]` after its list marker.",
+             tick or untick. Leave it out, or put `[ ]` after its list marker. \
+             Items inside it have references of their own.",
             described(item)
         )),
+        ChecklistRefusal::NestedMove(reference) => {
+            let around = ItemReference {
+                index: ItemIndex(reference.index.0[..1].to_vec()),
+                ..reference.clone()
+            };
+            Refusal::from(format!(
+                "E_CHECKLIST_ITEM_NESTED: `{reference}` of {path} is nested in \
+                 another item, and moves only with that. Move `{around}`, or \
+                 edit the file by hand."
+            ))
+        }
         ChecklistRefusal::AlreadyHeld(items) => {
             already_held(items, source, in_role(&WorkItemRole::FollowUp))
         }
@@ -364,7 +378,6 @@ fn failed_write(cause: &StoreError) -> String {
 mod tests {
     use std::path::PathBuf;
 
-    use corpus::checklists::ItemReference;
     use corpus::checklists::SectionCandidate;
     use corpus::checklists::SectionReference;
     use corpus::checklists::UnreadableDocument;
@@ -442,7 +455,19 @@ mod tests {
             exit_codes::ERROR,
             "Error: E_CHECKLIST_ITEM_NO_BOX: item \"parity:1 Group\" of \
              0001.md has no box to tick or untick. Leave it out, or put \
-             `[ ]` after its list marker.",
+             `[ ]` after its list marker. Items inside it have references of \
+             their own.",
+        );
+    }
+
+    #[test]
+    fn a_nested_item_to_move_is_named_with_the_one_that_can() {
+        assert_refusal(
+            &ChecklistRefusal::NestedMove(at("parity:3.1.2")),
+            exit_codes::ERROR,
+            "Error: E_CHECKLIST_ITEM_NESTED: `parity:3.1.2` of 0001.md is \
+             nested in another item, and moves only with that. Move \
+             `parity:3`, or edit the file by hand.",
         );
     }
 

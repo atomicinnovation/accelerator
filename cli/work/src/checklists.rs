@@ -8,6 +8,7 @@ use corpus::checklists::length_without_blank_end;
 use corpus::checklists::BoxState;
 use corpus::checklists::ChecklistItem;
 use corpus::checklists::HeadedSection;
+use corpus::checklists::ItemIndex;
 use corpus::checklists::ItemReference;
 use corpus::checklists::SectionProblem;
 use corpus::checklists::SectionReader;
@@ -65,6 +66,8 @@ pub enum ChecklistRefusal {
     },
     NotFound(ItemReference),
     NoBox(NamedItem),
+    /// A move takes an item only with those around it.
+    NestedMove(ItemReference),
     AlreadyHeld(Vec<HeldItem>),
     /// A section of `work_item` would not read back as expected after the
     /// change. Without a heading, it is the text above the first one.
@@ -151,7 +154,7 @@ fn held_items(
                     item: named(reference, item),
                     copy: ItemReference {
                         section: target.clone(),
-                        number: index + 1,
+                        index: ItemIndex(vec![index + 1]),
                     },
                     is_same: without_line_ending(source.lines_of(item))
                         == without_line_ending(follow_up.lines_of(copy)),
@@ -167,6 +170,19 @@ fn named(reference: &ItemReference, item: &ChecklistItem) -> NamedItem {
         reference: reference.clone(),
         text: item.text.clone(),
         state: item.tick_box.map(|tick_box| tick_box.state),
+    }
+}
+
+fn item_within<'a>(
+    items: &'a mut [ChecklistItem],
+    index: &[usize],
+) -> Option<&'a mut ChecklistItem> {
+    let (number, inside) = index.split_first()?;
+    let item = items.get_mut(number.checked_sub(1)?)?;
+    if inside.is_empty() {
+        Some(item)
+    } else {
+        item_within(&mut item.nested, inside)
     }
 }
 
@@ -251,9 +267,11 @@ impl EditedDocument {
         &self,
         reference: &ItemReference,
     ) -> Result<ItemPlace, ChecklistRefusal> {
+        let [number] = reference.index.0[..] else {
+            return Err(ChecklistRefusal::NestedMove(reference.clone()));
+        };
         let section = self.find(&reference.section)?;
-        reference
-            .number
+        number
             .checked_sub(1)
             .filter(|index| *index < self.sections[section].items.len())
             .map(|item| ItemPlace { section, item })
@@ -273,8 +291,11 @@ impl EditedDocument {
         reference: &ItemReference,
         state: BoxState,
     ) -> Result<(), ChecklistRefusal> {
-        let place = self.place_of(reference)?;
-        let item = &mut self.sections[place.section].items[place.item];
+        let section = self.find(&reference.section)?;
+        let items = &mut self.sections[section].items;
+        let Some(item) = item_within(items, &reference.index.0) else {
+            return Err(ChecklistRefusal::NotFound(reference.clone()));
+        };
         let Some(tick_box) = &mut item.tick_box else {
             return Err(ChecklistRefusal::NoBox(named(reference, item)));
         };
@@ -861,6 +882,51 @@ Outro
   - [ ] by author
 - [ ] Filters
 ";
+
+    #[test]
+    fn a_nested_item_is_ticked_and_no_box_around_or_in_it() {
+        for (reference, text) in [
+            ("search:1.1", "by title"),
+            ("search:1.2", "by author"),
+            ("search:1", "Sorts"),
+        ] {
+            assert_eq!(
+                tick(NESTED, &[reference]),
+                Ok(NESTED
+                    .replace(&format!("[ ] {text}"), &format!("[x] {text}")))
+            );
+        }
+        assert_eq!(
+            tick(NESTED, &["search:1", "search:1.1", "search:1.1.1"]),
+            Ok(NESTED
+                .replace("[ ] Sorts", "[x] Sorts")
+                .replace("[ ] by title", "[x] by title"))
+        );
+    }
+
+    #[test]
+    fn a_nested_item_that_is_not_there_is_not_found() {
+        for missing in ["search:1.3", "search:1.2.1", "search:2.1"] {
+            assert_eq!(
+                tick(NESTED, &["search:1", missing]),
+                Err(ChecklistRefusal::NotFound(at(missing)))
+            );
+        }
+    }
+
+    #[test]
+    fn a_nested_item_is_not_moved_by_itself() {
+        for moves in [
+            ["search:1.2"].as_slice(),
+            &["search:1", "search:1.2"],
+            &["search:2", "search:1.2"],
+        ] {
+            assert_eq!(
+                move_between(NESTED, FOLLOW_UP, moves),
+                Err(ChecklistRefusal::NestedMove(at("search:1.2")))
+            );
+        }
+    }
 
     #[test]
     fn a_nested_item_that_is_lost_or_changed_is_misplaced() {

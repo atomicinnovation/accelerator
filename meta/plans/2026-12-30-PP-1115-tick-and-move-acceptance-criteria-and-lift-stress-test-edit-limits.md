@@ -3371,9 +3371,11 @@ append-only; a changed decision is a new entry that supersedes the old.
     `pub nested: Vec<Self>,`
   - `cli/corpus-adapters/src/checklists.rs` —
     `let parent = self.open_items.last_mut().map(|open| &mut open.nested);`
+  - `cli/work/src/checklists.rs` —
+    `fn item_within<`
 - **Pinned by**:
   - `cli/corpus-adapters/tests/checklists.rs::nested_items_are_counted_in_the_item_around_them`
-  - `cli/corpus-adapters/tests/checklists.rs::a_nested_list_ends_the_text_and_has_items_of_its_own`
+  - `cli/work/src/checklists.rs::a_nested_item_is_ticked_and_no_box_around_or_in_it`
 
 ### D68: Guard a change by one code for all checklists of the work item
 
@@ -3461,8 +3463,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   it takes, which makes it easy to check. Another indentation would change them,
   in lists and code blocks inside the item too.
 - **Cost**: such an item is moved by hand.
-- **Enforced at**: not built yet; phase 2c, part 5
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let [number] = reference.index.0[..] else {`
+- **Pinned by**:
+  - `cli/work/src/checklists.rs::a_nested_item_is_not_moved_by_itself`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::a_nested_item_is_ticked_but_not_moved_by_itself`
 
 ### D74: Name the section that would read differently, not the item
 

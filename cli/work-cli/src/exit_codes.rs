@@ -175,15 +175,16 @@
 //! `1` with a plain message and no code:
 //!
 //! - `2` — from the argument parser, before any file is read: an item without
-//!   a section or a number, or a section with an empty part.
+//!   a section or an index, or a section with an empty part.
 //! - `1` — `E_SECTION_NOT_FOUND` (no section has the reference; those there are
 //!   listed) and `E_SECTION_AMBIGUOUS` (it fits several, each listed with its
 //!   line and its own reference), for `list --section` too.
 //! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the work item to move to is not a file, or
 //!   has no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either
 //!   work item is named by a symbolic link to it, which a write would
-//!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has no such number)
-//!   and `E_CHECKLIST_ITEM_NO_BOX`.
+//!   replace), `E_CHECKLIST_ITEM_NOT_FOUND` (the section has nothing at that
+//!   index), `E_CHECKLIST_ITEM_NO_BOX` and `E_CHECKLIST_ITEM_NESTED` (an item
+//!   to move stands in another, and moves only with that).
 //! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
 //!   text of an item to move, as an interrupted move leaves it.
 //! - `1` — `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back

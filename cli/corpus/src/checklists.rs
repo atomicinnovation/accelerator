@@ -178,17 +178,29 @@ impl FromStr for SectionReference {
     }
 }
 
-/// An item by its section and its number there, which counts from 1. Written
-/// with a `:` between them.
+/// The place of an item among those directly inside the same one, behind the
+/// places of the items around it, the outermost first. Each counts from 1.
+/// Written with a `.` between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemIndex(pub Vec<usize>);
+
+impl fmt::Display for ItemIndex {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let numbers: Vec<_> = self.0.iter().map(usize::to_string).collect();
+        formatter.write_str(&numbers.join("."))
+    }
+}
+
+/// An item by its section and its index there. Written with a `:` between them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemReference {
     pub section: SectionReference,
-    pub number: usize,
+    pub index: ItemIndex,
 }
 
 impl fmt::Display for ItemReference {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}:{}", self.section, self.number)
+        write!(formatter, "{}:{}", self.section, self.index)
     }
 }
 
@@ -196,10 +208,11 @@ impl FromStr for ItemReference {
     type Err = MalformedReference;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let (section, number) = text.rsplit_once(':').ok_or(ITEM_SHAPE)?;
+        let (section, index) = text.rsplit_once(':').ok_or(ITEM_SHAPE)?;
+        let numbers: Option<_> = index.split('.').map(whole_number).collect();
         Ok(Self {
             section: section.parse().map_err(|_| ITEM_SHAPE)?,
-            number: whole_number(number).ok_or(ITEM_SHAPE)?,
+            index: ItemIndex(numbers.ok_or(ITEM_SHAPE)?),
         })
     }
 }
@@ -893,12 +906,14 @@ mod tests {
 
     #[test]
     fn an_item_reference_is_read_as_it_is_written() {
-        for (text, section, number) in [
-            ("parity:3", "parity", 3),
-            ("release/before-merge:1", "release/before-merge", 1),
-            ("checks/2:10", "checks/2", 10),
-            ("Acceptance Criteria:3", "Acceptance Criteria", 3),
-            ("a:b:1", "a:b", 1),
+        for (text, section, index) in [
+            ("parity:3", "parity", vec![3]),
+            ("release/before-merge:1", "release/before-merge", vec![1]),
+            ("checks/2:10", "checks/2", vec![10]),
+            ("Acceptance Criteria:3", "Acceptance Criteria", vec![3]),
+            ("a:b:1", "a:b", vec![1]),
+            ("parity:1.2", "parity", vec![1, 2]),
+            ("checks/2:3.1.12", "checks/2", vec![3, 1, 12]),
         ] {
             let read = text.parse::<ItemReference>();
 
@@ -910,7 +925,7 @@ mod tests {
                 read,
                 Ok(ItemReference {
                     section: reference(section),
-                    number
+                    index: ItemIndex(index)
                 })
             );
         }
@@ -928,6 +943,9 @@ mod tests {
             "parity:01",
             "parity:1.",
             "parity:.1",
+            "parity:1..2",
+            "parity:1.0",
+            "parity:1.a",
             "parity:+1",
             "parity:-1",
             "parity: 1",
