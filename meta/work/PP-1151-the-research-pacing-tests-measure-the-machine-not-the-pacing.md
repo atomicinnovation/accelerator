@@ -7,20 +7,20 @@ title: "The research pacing tests measure the machine, not the pacing"
 date: "2027-01-01T18:35:38+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-891", "work-item:PP-1120"]
 tags: ["research", "tests", "flakes", "ci"]
-last_updated: "2027-01-01T18:35:38+00:00"
+last_updated: "2027-01-01T20:13:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1151: The research pacing tests measure the machine, not the pacing
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -100,13 +100,13 @@ it records and the waits it asks for.
 
 ## Acceptance Criteria
 
-- [ ] Given a mock server that sees the first request 300 ms late, when the
+- [x] Given a mock server that sees the first request 300 ms late, when the
       killed-call test runs, then it fails as it was and passes as fixed.
-- [ ] Given a mock server that sees every request 300 ms late, when the two
+- [x] Given a mock server that sees every request 300 ms late, when the two
       "without needless waits" tests and the two "resumes promptly" tests run,
       then `public_pool_calls_start_without_needless_waits` fails as it was,
       and all four pass as fixed.
-- [ ] Given each of these faults in the product, one at a time, when the
+- [x] Given each of these faults in the product, one at a time, when the
       real-time tests of `research-cli` run, then at least one fails:
       - no margin after a killed call, and one that is 1 s too long;
       - an arXiv interval of 2.9 s;
@@ -119,13 +119,13 @@ it records and the waits it asks for.
       - four polite slots, and two;
       - a deferral 1 s too long, and one not shared with other calls;
       - a call that takes a free turn only after three more admission polls.
-- [ ] Given 200 busy processes on the machine, when the tests of `research-cli`
+- [x] Given 200 busy processes on the machine, when the tests of `research-cli`
       run 20 times through `mise run test:unit:cli`, each run limited to 10
       minutes, then none fails and none is retried.
-- [ ] `cli/.config/nextest.toml` retries no test of `research-cli`.
-- [ ] No file that is compiled into the released binary changes what it does:
+- [x] `cli/.config/nextest.toml` retries no test of `research-cli`.
+- [x] No file that is compiled into the released binary changes what it does:
       the only source changed is behind the `test-loopback` feature.
-- [ ] `mise run fix` changes nothing, and `mise run check` and the bare
+- [x] `mise run fix` changes nothing, and `mise run check` and the bare
       `mise run` exit 0.
 
 ## Open Questions
