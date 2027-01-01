@@ -7,7 +7,7 @@ its path, its modes and names, and every added, removed and unchanged line.
 import hashlib
 import json
 import re
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 
 FILE_START = b"diff --git "
@@ -166,14 +166,13 @@ def digest_of(parts: Mapping[str, Part]) -> str:
 def differing_paths(
     approved: Mapping[str, Part],
     present: Mapping[str, Part],
-    content_ignored: Collection[str] = (),
+    content_ignored: Callable[[str], bool] = lambda _: False,
 ) -> list[str]:
     before, after = (
         {
             path: part
             for path, part in parts.items()
-            if path not in content_ignored
-            or part["shape"] not in CONTENT_SHAPES
+            if not content_ignored(path) or part["shape"] not in CONTENT_SHAPES
         }
         for parts in (approved, present)
     )

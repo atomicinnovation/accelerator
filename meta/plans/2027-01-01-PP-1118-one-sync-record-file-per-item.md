@@ -737,3 +737,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `cli/work-adapters/src/sync/fetch.rs` — `stamps.map_or(0, |stamps| stamps.local_synced_at)`
 - **Pinned by**: `cli/work-adapters/tests/sync_fetch.rs::an_item_is_gated_on_the_time_of_its_own_entry`
+
+### D3: An approval outlives an added or changed entry file, not a deleted one
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - ignore every path below `last-sync/`
+  - keep `last-sync.json` as the only ignored path
+- **Why**: a sync commit adds and changes entry files and nothing else there. A
+  deletion, a deeper path or another tracker's entry is not what a sync commit
+  makes, so it needs a look.
+- **Cost**: a re-key between approval and merge asks for a new approval.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/approved_diff.py` — `def is_sync_record(path: str, tracker: str) -> bool:`
+  - `.claude/skills/orchestrate-work/scripts/diff_fingerprint.py` — `CONTENT_SHAPES = (["mode 100644"], ["new file mode 100644"])`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_entry_of_the_sync_record_keeps_the_approval`
+  - `.claude/skills/orchestrate-work/tests/test_approval.py::test_any_other_change_beside_the_entries_ends_the_approval`

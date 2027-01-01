@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from approval_forge import (
     NOT_FOUND,
@@ -23,7 +23,7 @@ from diff_fingerprint import (
     fingerprint_of,
 )
 
-SYNC_RECORD = ".accelerator/state/integrations/{}/last-sync.json"
+INTEGRATIONS = ".accelerator/state/integrations"
 SECONDS_BETWEEN_READS = 10
 READS_AFTER_A_PUSH = 6
 DIFFS_AFTER_A_PUSH = 3
@@ -62,10 +62,11 @@ class Landing:
     def paths_not_covered(
         self, approval: dict[str, object], pull_request: PullRequest
     ) -> list[str]:
+        tracker = self.tracker()
         return differing_paths(
             self._approved_parts(approval),
             self._whole_diff_after_a_push(pull_request),
-            {SYNC_RECORD.format(self.tracker())},
+            lambda path: is_sync_record(path, tracker),
         )
 
     def paths_that_differ(
@@ -132,6 +133,15 @@ class Landing:
     def _parts_file(self, commit: str) -> Path:
         item = self.run_dir / "items" / self.key
         return item / "approved-diffs" / f"{commit}.json"
+
+
+def is_sync_record(path: str, tracker: str) -> bool:
+    record = PurePosixPath(INTEGRATIONS, tracker, "last-sync")
+    entry = PurePosixPath(path)
+    return bool(tracker) and (
+        entry == record.with_suffix(".json")
+        or (entry.parent == record and entry.suffix == ".json")
+    )
 
 
 def configured_tracker() -> str:

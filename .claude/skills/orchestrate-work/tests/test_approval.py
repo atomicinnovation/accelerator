@@ -9,7 +9,9 @@ A, B, C, D = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 AT = "2026-03-04T05:06:07+00:00"
 LATER = "2026-03-04T06:06:07+00:00"
 ALWAYS = 10**9
-SYNC = ".accelerator/state/integrations/linear/last-sync.json"
+INTEGRATIONS = ".accelerator/state/integrations"
+LINEAR = f"{INTEGRATIONS}/linear"
+SYNC = f"{LINEAR}/last-sync.json"
 
 
 def a_file(path, line="new", number=1):
@@ -525,6 +527,77 @@ def test_a_sync_commit_that_changes_another_file_ends_the_approval(run):
     run.push(B, a_file("a.py") + a_file(SYNC) + a_file("meta/work/x.md"))
 
     assert lapse_after(run)[1]["files"] == ["meta/work/x.md"]
+
+
+def a_new_file(path):
+    return (
+        f"diff --git a/{path} b/{path}\nnew file mode 100644\n"
+        f"index 0000000..2222222\n--- /dev/null\n+++ b/{path}\n"
+        "@@ -0,0 +1 @@\n+new\n"
+    ).encode()
+
+
+def a_deleted_file(path):
+    return (
+        f"diff --git a/{path} b/{path}\ndeleted file mode 100644\n"
+        f"index 1111111..0000000\n--- a/{path}\n+++ /dev/null\n"
+        "@@ -1 +0,0 @@\n-old\n"
+    ).encode()
+
+
+def push_counted(run, change):
+    run.push(B, a_file("a.py") + change)
+    lines = change.splitlines()
+    run.forge.counted[B] = (
+        2,
+        1 + lines.count(b"+new"),
+        1 + lines.count(b"-old"),
+    )
+
+
+@pytest.mark.parametrize("change", [a_file, a_new_file])
+def test_an_entry_of_the_sync_record_keeps_the_approval(run, change):
+    run.give()
+    push_counted(run, change(f"{LINEAR}/last-sync/pp-1.json"))
+
+    assert run.carry_over(B) == (0, f"approved {B}")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        a_deleted_file(f"{LINEAR}/last-sync/pp-1.json"),
+        a_deleted_file(f"{LINEAR}/last-sync.json"),
+        a_new_file(f"{LINEAR}/last-sync/note.md"),
+        a_new_file(f"{LINEAR}/last-sync/a/b.json"),
+        a_new_file(f"{LINEAR}/last-sync/..json/x.json"),
+        a_file(f"{LINEAR}/catalogue.json"),
+        a_new_file(f"{INTEGRATIONS}/jira/last-sync/pp-1.json"),
+    ],
+    ids=[
+        "deleted-entry",
+        "deleted-document",
+        "no-entry",
+        "deeper",
+        "deeper-with-dots",
+        "beside-the-record",
+        "another-tracker",
+    ],
+)
+def test_any_other_change_beside_the_entries_ends_the_approval(run, change):
+    run.give()
+    push_counted(run, change)
+
+    assert lapse_after(run)[0].startswith("lapsed: the diff differs: ")
+
+
+def test_without_a_tracker_no_folder_is_a_sync_record(run):
+    run.tracker = lambda: ""
+    run.give()
+    entry = f"{INTEGRATIONS}/last-sync/pp-1.json"
+    push_counted(run, a_new_file(entry))
+
+    assert lapse_after(run)[1]["files"] == [entry]
 
 
 @pytest.mark.parametrize("tracker", ["", "jira"], ids=["none", "another"])
