@@ -2,7 +2,6 @@ import { legacyDocumentIdOf } from "./library-document-address";
 import { normaliseSelection } from "./query-keys";
 import type {
   ActivityEvent,
-  ActivityResponse,
   DocType,
   DocTypeKey,
   IndexEntry,
@@ -236,6 +235,16 @@ export async function fetchLifecycleCluster(
   return normaliseCluster(body);
 }
 
+type WireActivityEvent = Omit<ActivityEvent, "documentId"> & {
+  documentId?: string | null;
+};
+
+/** A server that predates addressed rows leaves each to its path. */
+function normaliseActivityEvent(raw: WireActivityEvent): ActivityEvent {
+  const { documentId = legacyDocumentIdOf(raw.path) } = raw;
+  return { ...raw, documentId };
+}
+
 export async function fetchActivity(limit: number): Promise<ActivityEvent[]> {
   const r = await fetch(
     `/api/activity?limit=${encodeURIComponent(String(limit))}`,
@@ -245,8 +254,8 @@ export async function fetchActivity(limit: number): Promise<ActivityEvent[]> {
       r.status,
       `GET /api/activity?limit=${limit}: ${r.status}`,
     );
-  const body: ActivityResponse = await r.json();
-  return body.events;
+  const body: { events: WireActivityEvent[] } = await r.json();
+  return body.events.map(normaliseActivityEvent);
 }
 
 export interface SearchResult {

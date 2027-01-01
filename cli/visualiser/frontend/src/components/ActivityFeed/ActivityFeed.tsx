@@ -1,4 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { fetchActivity, fetchTypes } from "../../api/fetch";
@@ -10,12 +14,10 @@ import {
   DOC_TYPE_LABELS,
   type DocTypeKey,
   isPhysicalDocTypeKey,
-  type SseEvent,
 } from "../../api/types";
 import { useDocEventsContext } from "../../api/use-doc-events";
 import { Glyph } from "../Glyph/Glyph";
 import styles from "./ActivityFeed.module.css";
-import { useActivityRowDocuments } from "./use-activity-row-documents";
 
 const LIMIT = 5;
 
@@ -28,18 +30,12 @@ function activityRowId(event: ActivityEvent): string {
   return `${event.timestamp}|${event.path}|${event.action}`;
 }
 
-function dedupeAndSortRows(rows: ActivityEvent[]): ActivityEvent[] {
-  const seen = new Set<string>();
-  const out: ActivityEvent[] = [];
-  for (const r of rows) {
-    const k = activityRowId(r);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(r);
-  }
-  // RFC-3339 ISO strings sort lexicographically as time.
-  out.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  return out;
+/** A query still loading ignores an invalidation and answers with what the
+ *  server knew before the change, so its request is abandoned first. */
+async function refetchActivity(queryClient: QueryClient): Promise<void> {
+  const queryKey = queryKeys.activity(LIMIT);
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
 }
 
 function ActivityRowContent({
@@ -91,7 +87,7 @@ export function ActivityFeed() {
     docTypes?.find((t) => t.key === key)?.label ?? DOC_TYPE_LABELS[key] ?? key;
 
   const { connectionState, subscribe } = useDocEventsContext();
-  const [live, setLive] = useState<ActivityEvent[]>([]);
+  const queryClient = useQueryClient();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -99,43 +95,18 @@ export function ActivityFeed() {
     return () => clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    const unsub = subscribe((event: SseEvent) => {
-      if (event.type !== "doc-changed") return;
-      if (
-        typeof event.action !== "string" ||
-        typeof event.timestamp !== "string" ||
-        (event.action as string) === "" ||
-        event.timestamp === ""
-      ) {
-        console.warn(
-          "[activity-feed] dropping doc-changed event with missing/empty " +
-            "action or timestamp — likely cross-version dev drift OR a server " +
-            "serialisation regression",
-          event,
-        );
-        return;
-      }
-      setLive((prev) =>
-        [
-          {
-            action: event.action,
-            docType: event.docType,
-            path: event.path,
-            timestamp: event.timestamp,
-          },
-          ...prev,
-        ].slice(0, LIMIT),
-      );
-    });
-    return unsub;
-  }, [subscribe]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type !== "doc-changed") return;
+        void refetchActivity(queryClient);
+      }),
+    [subscribe, queryClient],
+  );
 
-  const rows = dedupeAndSortRows([...live, ...(initial ?? [])]).slice(0, LIMIT);
-  const documentOf = useActivityRowDocuments(rows);
+  const rows = initial ?? [];
   const isLive = connectionState === "open";
-  const isEmptyHistory =
-    isSuccess && (initial?.length ?? 0) === 0 && live.length === 0;
+  const isEmptyHistory = isSuccess && rows.length === 0;
 
   return (
     <section aria-labelledby="activity-heading" className={styles.section}>
@@ -154,7 +125,6 @@ export function ActivityFeed() {
       ) : (
         <ul className={styles.list}>
           {rows.map((r) => {
-            const entry = documentOf(r);
             const label = labelFor(r.docType);
             const file = basename(r.path);
             const content = (
@@ -162,9 +132,12 @@ export function ActivityFeed() {
             );
             return (
               <li key={activityRowId(r)}>
-                {entry ? (
+                {r.documentId !== null ? (
                   <Link
-                    {...libraryLink(entry)}
+                    {...libraryLink({
+                      type: r.docType,
+                      documentId: r.documentId,
+                    })}
                     className={`${styles.row} ${styles.linkedRow}`}
                     aria-label={`${label}, ${r.action}, ${file}`}
                   >

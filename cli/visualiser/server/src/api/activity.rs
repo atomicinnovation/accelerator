@@ -10,6 +10,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::activity_feed::{ActivityEvent, CAPACITY};
+use crate::indexer::Indexer;
 use crate::server::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -18,8 +19,28 @@ pub(crate) struct LimitParam {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActivityRow {
+    #[serde(flatten)]
+    event: ActivityEvent,
+    /// What the library calls the document now at the event's path; `None`
+    /// when none is there. Found on each read, since an event's document can
+    /// be deleted, or called something else, after the event.
+    document_id: Option<String>,
+}
+
+impl ActivityRow {
+    async fn of(event: ActivityEvent, indexer: &Indexer) -> Self {
+        let path = indexer.project_root().join(&event.path);
+        let document_id =
+            indexer.get(&path).await.map(|entry| entry.document_id);
+        Self { event, document_id }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct ActivityResponse {
-    events: Vec<ActivityEvent>,
+    events: Vec<ActivityRow>,
 }
 
 /// `GET /api/activity?limit=N` — returns up to `min(N, CAPACITY)` recent
@@ -39,7 +60,10 @@ pub(crate) async fn activity(
     Query(params): Query<LimitParam>,
 ) -> Json<ActivityResponse> {
     let limit = params.limit.unwrap_or(CAPACITY).min(CAPACITY);
-    let events = state.activity_feed.recent(limit);
+    let mut events = Vec::with_capacity(limit);
+    for event in state.activity_feed.recent(limit) {
+        events.push(ActivityRow::of(event, &state.indexer).await);
+    }
     Json(ActivityResponse { events })
 }
 

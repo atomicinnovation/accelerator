@@ -230,10 +230,9 @@ export interface ActivityEvent {
   docType: DocTypeKey;
   path: string;
   timestamp: string;
-}
-
-export interface ActivityResponse {
-  events: ActivityEvent[];
+  /** What the library's URLs call the document now at `path`; null when none
+   *  is there. */
+  documentId: string | null;
 }
 
 export interface SseDocInvalidEvent {

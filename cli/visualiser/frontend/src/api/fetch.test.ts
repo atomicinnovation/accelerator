@@ -486,6 +486,26 @@ describe("fetchLifecycleCluster", () => {
 });
 
 describe("fetchActivity", () => {
+  it("names a row from a server that predates addressed rows by its stem", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        events: [
+          {
+            action: "edited",
+            docType: "plans",
+            path: "meta/plans/2026-01-01-foo.md",
+            timestamp: "2026-05-13T00:00:00Z",
+          },
+        ],
+      }),
+    });
+
+    const [row] = await fetchActivity(5);
+
+    expect(row.documentId).toBe("2026-01-01-foo");
+  });
+
   it("GETs /api/activity?limit=N and returns events array", async () => {
     const events = [
       {
@@ -493,6 +513,7 @@ describe("fetchActivity", () => {
         docType: "plans",
         path: "a",
         timestamp: "2026-05-13T00:00:00Z",
+        documentId: null,
       },
     ];
     mockFetch.mockResolvedValueOnce({
