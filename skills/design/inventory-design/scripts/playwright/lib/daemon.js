@@ -181,6 +181,8 @@ export async function startDaemon({ stateDir }) {
     }
   );
 
+  const { forcedExitGraceMs } = daemonGracesFrom(process.env, warn);
+
   const requestPhases = requestPhaseRecorder({ stateDir, warn });
   requestPhases.forgetPredecessor();
 
@@ -241,8 +243,9 @@ export async function startDaemon({ stateDir }) {
     for (const attempt of pendingAcquisitions) attempt.abandon();
     try { await browser?.close(); } catch {}
 
-    server.close(() => process.exit(reason === 'wall-clock' ? 2 : 0));
-    setTimeout(() => process.exit(reason === 'wall-clock' ? 2 : 0), 3000).unref();
+    const exit = () => process.exit(reason === 'wall-clock' ? 2 : 0);
+    server.close(exit);
+    setTimeout(exit, forcedExitGraceMs).unref();
   }
 
   // ------ Idle timer ------------------------------------------------------

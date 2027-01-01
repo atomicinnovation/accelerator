@@ -10,6 +10,7 @@ import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  DAEMON_FORCED_EXIT_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
@@ -64,6 +65,29 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         'shutdown began'
       );
     });
+  });
+
+  test('a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives', { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300',
+          FAKE_PLAYWRIGHT_LAUNCH_MS: String(DAEMON_FORCED_EXIT_MS),
+          FAKE_PLAYWRIGHT_SIGTERM_AT_LAUNCH: '1',
+        },
+      },
+      async daemon => {
+        const interrupted = daemon.send(WARM_UP).catch(error => error);
+        await daemon.exited(DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS);
+        await interrupted;
+        const record = await daemon.stopRecord(CONTENTION_ALLOWANCE_MS);
+
+        assert.equal(record.reason, 'sigterm');
+        assert.equal(daemon.browserEvents('launch'), 1);
+        assert.equal(daemon.browserEvents('close'), 0, 'the launch arrived before the exit');
+      }
+    );
   });
 
   test('a daemon that stops with no traffic records start-up as its last activity', { timeout: 30000 }, async () => {

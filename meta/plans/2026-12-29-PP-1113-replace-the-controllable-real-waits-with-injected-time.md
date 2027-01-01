@@ -1214,6 +1214,7 @@ Phase 2. The TAP files are in the coordinator's
 |---|---|---|
 | the four resolver tests | a stub that returns `{}` | each on its own assertion |
 | PROTOCOL.md documents every command the daemon dispatches | `daemon.js` naming the variables, `PROTOCOL.md` not | `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS undocumented` |
+| a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives | the hard-coded 3000 ms | `the launch arrived before the exit`, 1 !== 0 |
 
 ### After
 
@@ -1283,3 +1284,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a test that needs a longer grace has to change the default.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `budgetFrom(env[name], { defaultMs, ceilingMs: defaultMs, name, warn });`
 - **Pinned by**: `lib/daemon.test.js::a daemon's graces cannot be lengthened past their defaults`
+
+### D5: The fake browser signals its own daemon as its launch begins
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: send SIGTERM from the test once the launch is seen
+- **Why**: a signal from the test must land inside the launch, and a starved
+  runner has held a process back for more than 5 s.
+- **Cost**: one more switch in the fake browser.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `if (switches.sigtermAtLaunch) process.kill(process.pid, 'SIGTERM');`
+- **Pinned by**: `lib/daemon-lifetime.test.js::a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives`
