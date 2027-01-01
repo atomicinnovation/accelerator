@@ -202,9 +202,9 @@ The terms used below:
   `a//b`. Any other text is looked up, so `Acceptance Criteria` is a section
   that does not exist, and the message gives the reference it stands for. Exit 4
   means that a person has to look again: the state code differs, the text of an
-  item to move is already in the target section or is that of another item to
-  move, or another program or a failed undo left the files of a move in doubt. Each has a code word of its own
-  in the message. Every other refusal exits 1.
+  item to move is already in the target section, or another program or a failed
+  undo left the files of a move in doubt. Each has a code word of its own in the
+  message. Every other refusal exits 1.
 - No command of `accelerator work` but these three changes a checklist. `work
   update` has no option for it.
 - The words of the command, its messages and its codes are "section",
@@ -277,7 +277,8 @@ The terms used below:
     its heading. A follow-up that does not end in a newline gets one before the
     moved lines;
   - several items moved in one call go to one target section, in the order they
-    had in the source, whatever order the call names them in;
+    had in the source, whatever order the call names them in, also when two of
+    them have the same text;
   - no operation adds, renames or removes a section;
   - `last_updated` and `last_updated_by` do not change, as they do not for the
     field changes of `accelerator work update` today;
@@ -295,7 +296,7 @@ The terms used below:
   reference has another shape; the state code given is not that of the work
   item; no section has the reference, or several fit it, in the source or in the
   follow-up; the section has no item at the index; the item to tick or untick
-  has no box; a nested item is to be moved; two moved items have the same text;
+  has no box; a nested item is to be moved;
   the sections and checklist items of either file would not read back as
   expected after the change; a work item is named by a symbolic link to its
   file, which a write would replace, while a link to its directory is followed;
@@ -465,8 +466,8 @@ the sweep and the sessions, with the commit they ran on and what they found.
   follows the prose after one blank line; and given a source section whose only
   item is moved, then its heading stays.
 - [ ] Given a request to move items 4 and 2 of a section, in that order, when it
-  is applied, then the target section ends with 2 followed by 4, and the source
-  keeps its other items in order.
+  is applied, then the target section ends with 2 followed by 4, also when the
+  two have the same text, and the source keeps its other items in order.
 - [ ] Given a move whose target section the follow-up does not have, when it is
   attempted, then the command exits non-zero, names the follow-up, lists the
   references it has, says that no section is created, and neither file is
@@ -481,14 +482,13 @@ the sweep and the sessions, with the commit they ran on and what they found.
   and names each file and what it holds.
 - [ ] Given each remaining refusal in the Requirements (an index that the
   section does not have; a tick or untick of an item with no box; a nested item
-  named in a move, also beside its parent; two moved items with the same text; a
-  file with a lone carriage return; a follow-up that is the source, under any
+  named in a move, also beside its parent; a file with a lone carriage return; a follow-up that is the source, under any
   spelling of its path, does not exist or has no frontmatter; a target reference
   that fits several sections of the follow-up; a target section that already
   holds the same text; a work item named by a symbolic link to its file; a moved
   item that would read as nested in the one before it), when the operation is
-  attempted, then the command exits 1, or 4 for the two cases of a text that
-  would stand twice, with a message naming the work item and the cause, and no
+  attempted, then the command exits 1, or 4 for a text that the target section
+  already holds, with a message naming the work item and the cause, and no
   file is changed; and given a work item in a linked
   directory, then the operation succeeds.
 - [ ] Given the help, messages and codes of the command, and the public names of
@@ -714,8 +714,7 @@ Decisions and details since the research. The Requirements agree with them:
   bare canonical ID today, and the frontmatter check refuses it
   (`BAD-LINKAGE-SHAPE`). This item corrects its rule, and both skills write
   `work-item:<canonical ID>`.
-- **Further refusals.** The command also refuses two moved items with the same
-  text, and a change after which the
+- **Further refusal.** The command also refuses a change after which the
   document would not read back as expected, such as an indented item that would
   nest under the one before it.
 - **Line endings.** A follow-up that does not end in a newline gets one before

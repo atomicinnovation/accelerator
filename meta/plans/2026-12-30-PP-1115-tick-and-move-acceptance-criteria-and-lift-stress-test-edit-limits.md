@@ -354,7 +354,7 @@ ends with its remedy, as those of `work rekey` do.
 | `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | The section, or the item around it, has no item at that index | `work checklists list`, which gives the reference of each |
 | `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box. Items inside it have references of their own |
 | `E_CHECKLIST_ITEM_NESTED` | 1 | An item to move is nested in another | Move the item around it, by its reference, or edit the file |
-| `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text, or two moved items have the same one | See "Order of writes" in phase 2 |
+| `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text of an item to move | See "Order of writes" in phase 2 |
 | `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the file and the first section that would read differently, and the likely causes: an indented item, an open code fence, no blank line before a line such as `---` |
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back | Correct the cause named, and run it again |
 | `E_SOURCE_CHANGED` | 4 | Another program changed or removed the source since it was read; its save is kept, and the follow-up is as it was | List the checklists, and run it again |
@@ -1724,7 +1724,8 @@ pub fn move_items(
   moved, for an item that is indented, a code fence that is not closed, or a
   line such as `---` without a blank line before it."
 - **Refusals.** `ChecklistRefusal` loses `Ambiguous`, `Changed`,
-  `NotAtItsNumber`, `TickedAndUnticked` and `MovedAndMarked`, with the codes
+  `NotAtItsNumber`, `TickedAndUnticked`, `MovedAndMarked` and
+  `MovedWithSameText`, with the codes
   `E_CHECKLIST_ITEM_AMBIGUOUS`, `E_CHECKLIST_ITEM_CHANGED` and
   `E_CHECKLIST_ITEM_CONFLICT`. `SectionNotFound` and `SectionAmbiguous` become
   one variant with the `SectionProblem`, worded by the function that `list`
@@ -1745,6 +1746,7 @@ pub fn move_items(
 | `a_part_that_spans_a_wrapped_line_matches`, `a_part_that_matches_nothing_is_not_found`, `a_part_that_matches_several_lists_them_with_their_numbers` | None: the command matches no text. `a_text_is_one_line_with_single_spaces` in `corpus` keeps the folding |
 | The six tests of a previewed item, and `a_previewed_item_that_stands_in_another_section_now_has_changed` | The tests of the state code in part 7 |
 | `ticking_and_unticking_one_item_conflicts`, `moving_and_marking_one_item_conflicts`, `the_items_that_stay_are_ticked_in_the_same_change` | None: one call does one of the three |
+| `two_moved_items_with_one_text_are_refused` (also in `work-cli`), `one_text_moved_from_two_sections_is_refused_with_both` (`work-adapters`), `two_moved_items_with_one_text_are_named_by_section_and_number` (`work-cli`) | `two_items_with_one_text_are_moved_together` |
 | `a_refusal_says_that_boxes_stand_where_no_item_is_named` | `an_item_without_a_box_is_neither_ticked_nor_unticked` |
 | `an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line` | `a_section_that_does_not_read_back_as_expected_is_misplaced`, with a section without a name and one without a heading |
 | **`cli/work-adapters/tests/checklists.rs`** | |
@@ -3473,4 +3475,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   when it writes nothing.
 - **Cost**: one call more.
 - **Enforced at**: not built yet; phase 3
+- **Pinned by**: not built yet
+
+### D77: Move two items that have the same text
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: refuse them, as phase 2 did
+- **Why**: each is named by its index, so nothing is guessed, and both can
+  stand in the follow-up as they stood in the source.
+- **Cost**: an interrupted move of both is met with each copy listed for each
+  of the two.
+- **Enforced at**: not built yet; phase 2c, part 2
 - **Pinned by**: not built yet
