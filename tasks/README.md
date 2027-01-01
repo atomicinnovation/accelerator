@@ -3693,10 +3693,10 @@ not served. The keeper's log is on its own volume.
 | The lid closes, or the Mac sleeps | A running job is lost | leave the lid open, or stop first |
 | A VPN connects, or the network changes | No new machine. A running one ends within 30 seconds | stop first |
 | The Mac is on battery | No new machine. A running job may finish | connect the power |
-| GitHub gives no answer for ten minutes | The registrar stops. It may fail to clear the switch, and says so | delete the variable on GitHub, then start again |
+| GitHub gives no answer for ten minutes | The registrar stops, and a running machine is deleted. It tries to clear the switch until the end time, and says so | delete the variable on GitHub, then start again |
 | Three jobs are refused within an hour | The registrar clears the switch, says why and stops | look at the log before the next start |
 | GitHub lists a runner that the registrar did not register | The same | look at the repository's settings, Actions, Runners |
-| The window is closed or the registrar is killed | Closed: it finishes as after Ctrl-C. Killed: the machine is deleted, but the switch stays on until its end time | `mise run mac-vm:stop` |
+| The window is closed, Ctrl-C comes twice, or the registrar is killed | Closed or twice: it finishes alone, without a window. Killed: the machine is deleted, but the switch stays on until its end time | `mise run mac-vm:stop` |
 | The Mac restarts | Nothing serves, and the switch may stay on. The keeper deletes old machines at the sign-in to `ci-vm` | `mise run mac-vm:stop`, sign in to `ci-vm`, then start |
 
 A job gets one try. When no machine can be made for it, or its runner gets no

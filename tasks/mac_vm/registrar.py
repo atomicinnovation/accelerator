@@ -33,7 +33,7 @@ _GITHUB_KNOWS_THE_RUNNER_AFTER = timedelta(minutes=1)
 _STEPS_OF_THE_RUNNER_ITSELF = frozenset(
     {"Set up job", "Set up runner", "Complete runner", "Complete job"}
 )
-_KEEPER_FAULTS = (
+KEEPER_FAULTS = (
     ChannelError,
     RecursionError,
     SiteError,
@@ -125,8 +125,8 @@ class _FollowedJob:
 
     job: WaitingJob
     runner: str
-    heard: float
     asked: float
+    silent_since: float | None = None
     ended: float | None = None
 
 
@@ -232,7 +232,7 @@ class Registrar:
     def _require_the_decided_keeper(self) -> None:
         try:
             report = self.keeper.report(self.patience.report)
-        except _KEEPER_FAULTS:
+        except KEEPER_FAULTS:
             raise MustStopError(Obstacle.KEEPER_IS_AWAY) from None
         require_the_decided(report, self.decided)
 
@@ -254,7 +254,7 @@ class Registrar:
             raise NotServedError(Obstacle.KEEPER_IS_AWAY) from None
         finally:
             keeper.close()
-            with suppress(GitHubError, NotServedError):
+            with suppress(GitHubError, NotServedError, OSError):
                 self.runners.remove_own()
             self._wait_until_deleted(job.number)
         self.log.record(job.number, Result.ENDED, ended)
@@ -309,7 +309,7 @@ class Registrar:
         self, job: WaitingJob, runner: str, keeper: KeepersChannel
     ) -> Cause:
         began = self.clocks.seconds()
-        followed = _FollowedJob(job, runner, heard=began, asked=began)
+        followed = _FollowedJob(job, runner, asked=began)
         while not keeper.has_input(self.patience.tick):
             self.guard.pulse()
             if self.guard.ends_at_once:
@@ -332,10 +332,12 @@ class Registrar:
             shown = self.github.read_if_changed(_job(followed.job.number))
             cause = self._has_lost_its_job(shown, followed.job, followed.runner)
         except GitHubError:
-            if now - followed.heard > self.patience.silence:
+            if followed.silent_since is None:
+                followed.silent_since = now
+            if now - followed.silent_since > self.patience.silence:
                 raise MustStopError(Obstacle.GITHUB_IS_SILENT) from None
             return None
-        followed.heard = now
+        followed.silent_since = None
         if found_at(shown, "status") == "completed":
             followed.ended = now
         return cause
@@ -343,8 +345,11 @@ class Registrar:
     def _has_lost_its_job(
         self, shown: object, job: WaitingJob, runner: str
     ) -> Obstacle | None:
-        if found_at(shown, "status") != "queued":
-            is_ours = found_at(shown, "runner_name") == runner
+        status = found_at(shown, "status")
+        if status != "queued":
+            name = found_at(shown, "runner_name")
+            may_get_a_name = not name and status != "completed"
+            is_ours = name == runner or may_get_a_name
             return None if is_ours else Obstacle.NO_LONGER_WAITS
         waited = self.clocks.now() - job.queued
         if waited <= _LATEST_START or not self.runners.is_free_to_go(runner):
@@ -356,8 +361,8 @@ class Registrar:
         while self.clocks.seconds() < deadline:
             try:
                 report = self.keeper.report(self.patience.report)
-            except _KEEPER_FAULTS:
-                return
+            except KEEPER_FAULTS:
+                break
             listed = report.get("vms")
             names = [
                 found_at(vm, "name")
@@ -369,13 +374,24 @@ class Registrar:
             self.guard.pause(1)
         self.log.record(job, Result.WARNING, Reason.VM_STAYED)
 
+    def take_leave(self) -> None:
+        """Say what is left, once no other job is served."""
+        with suppress(GitHubError, MustStopError):
+            self._settle()
+        try:
+            is_clean = self.runners.remove_own()
+        except GitHubError, NotServedError, OSError:
+            is_clean = False
+        if not is_clean:
+            self.log.record(None, Result.WARNING, Obstacle.RUNNER_STAYS)
+
     def _settle(self) -> None:
         for machine in tuple(self._unsettled):
             shown = self.github.find(_job(machine.job))
             is_ours = found_at(shown, "runner_name") == machine.runner
             if is_ours and found_at(shown, "status") == "completed":
                 self._unsettled.remove(machine)
-                self._judge(machine.job, shown)
+                self._judge(machine, shown)
             elif not is_ours and self._is_known_by_now(machine):
                 self._unsettled.remove(machine)
                 if machine.ended_by_itself:
@@ -385,9 +401,15 @@ class Registrar:
         age = self.clocks.now() - machine.at
         return age >= _GITHUB_KNOWS_THE_RUNNER_AFTER
 
-    def _judge(self, job: int, shown: object) -> None:
-        if not _a_step_ran(shown):
-            self._refuse(job, Obstacle.REFUSED_IN_THE_VM)
+    def _judge(self, machine: _EndedMachine, shown: object) -> None:
+        conclusion = found_at(shown, "conclusion")
+        was_ended_from_outside = (
+            not machine.ended_by_itself or conclusion == "cancelled"
+        )
+        if not _a_step_ran(shown) and not was_ended_from_outside:
+            self._refuse(machine.job, Obstacle.REFUSED_IN_THE_VM)
             return
-        has_passed = found_at(shown, "conclusion") == "success"
-        self.log.record(job, Result.PASSED if has_passed else Result.FAILED)
+        has_passed = conclusion == "success"
+        self.log.record(
+            machine.job, Result.PASSED if has_passed else Result.FAILED
+        )

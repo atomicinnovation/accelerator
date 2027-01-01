@@ -91,6 +91,7 @@ class Served:
 
     def asks_to_stop(self, *, at_once: bool = False) -> None:
         self.asked.to_stop = True
+        self.asked.times += 1
         self.asked.at_once = at_once
 
     @property

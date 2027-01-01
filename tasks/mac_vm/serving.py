@@ -15,11 +15,12 @@ from pathlib import Path
 
 from . import allowed
 from .answers import found_at, text
-from .channel import ChannelError, Reason
+from .channel import Reason
 from .github import GitHub, GitHubError
 from .host_state import Host, ThisMac
 from .layout import ACCOUNT, Layout
 from .registrar import (
+    KEEPER_FAULTS,
     Clocks,
     Decided,
     KeepersClient,
@@ -38,6 +39,7 @@ from .runners import Runners
 from .setup_steps import STOP
 from .setup_work import REGISTRARS_FILES, live_desk
 from .step_runner import (
+    ClosedFromOutside,
     Desk,
     Notes,
     StepStoppedError,
@@ -45,8 +47,9 @@ from .step_runner import (
 )
 from .steps import decide, facts
 from .switch import VARIABLE, serving_until
+from .tart import JOB
 from .waiting_jobs import WaitingJobs
-from .wall_site import KeeperClient, SiteError
+from .wall_site import KeeperClient
 
 STOP_NOW = f"{STOP} -- --now"
 NOTES, LOCK, LOG = REGISTRARS_FILES
@@ -54,8 +57,7 @@ _ROOT = f"repos/{allowed.REPOSITORY}/actions"
 _APPROVAL = f"{_ROOT}/permissions/fork-pr-contributor-approval"
 _STRICT_APPROVAL = "all_external_contributors"
 _MOST_HOURS = 12
-_TRIES_TO_CLEAR = 5
-_SECONDS_BETWEEN_TRIES = 5.0
+_TRIES_AT_ONCE = 3
 _SECONDS_TO_STOP_AT_ONCE = 150.0
 _SECONDS_FOR_THE_SUMS = 15 * 60
 FINISH = signal.SIGTERM
@@ -139,17 +141,28 @@ class Asked:
 
     to_stop: bool = False
     at_once: bool = False
+    times: int = 0
+    _serves: bool = False
+
+    def _hear(self, name: int, _: object) -> None:
+        self.to_stop = True
+        self.at_once = self.at_once or name == AT_ONCE
+        self.times += 1
+        if not self._serves:
+            raise ClosedFromOutside
 
     def listen(self) -> None:
-        def finish(*_: object) -> None:
-            self.to_stop = True
+        """Let a signal end the start at once, until it may serve."""
+        for name in (
+            *(signal.SIGINT, signal.SIGHUP, signal.SIGQUIT),
+            *(FINISH, AT_ONCE),
+        ):
+            signal.signal(name, self._hear)
+        # A frozen registrar would leave the switch on and hear no stop.
+        signal.signal(signal.SIGTSTP, signal.SIG_IGN)
 
-        def at_once(*_: object) -> None:
-            self.to_stop = self.at_once = True
-
-        for name in (signal.SIGINT, signal.SIGHUP, FINISH):
-            signal.signal(name, finish)
-        signal.signal(AT_ONCE, at_once)
+    def may_serve(self) -> None:
+        self._serves = True
 
 
 @dataclass
@@ -206,9 +219,10 @@ class Service:
 
     def serve(self, registrar: Registrar) -> Obstacle:
         try:
-            self._may_be_set = True
-            self.switch.set(self.until)
-            self.log.record(None, Result.SERVES)
+            if self.reason_to_end() is None:
+                self._may_be_set = True
+                self.switch.set(self.until)
+                self.log.record(None, Result.SERVES)
             self._look_again_and_again(registrar)
         except MustStopError as error:
             self._cause = error.cause
@@ -219,33 +233,48 @@ class Service:
             self._cause = Obstacle.FAULT
         finally:
             self._clear_for_sure()
+        registrar.take_leave()
         cause = self._cause or Obstacle.FAULT
         self.log.record(None, Result.STOPS, cause)
-        with suppress(GitHubError, NotServedError):
-            registrar.runners.remove_own()
         return cause
 
     def _look_again_and_again(self, registrar: Registrar) -> None:
-        heard = self.clocks.seconds()
+        silent_since: float | None = None
         while not self.reason_to_end():
             try:
                 self.require_the_switch()
                 registrar.look()
-                heard = self.clocks.seconds()
+                silent_since = None
             except NotServedError:
-                pass
+                silent_since = None
             except GitHubError:
-                if self.clocks.seconds() - heard > self.patience.silence:
+                now = self.clocks.seconds()
+                # A Mac that slept has heard nothing either, so the time
+                # counts from the first question without an answer.
+                if silent_since is None:
+                    silent_since = now
+                if now - silent_since > self.patience.silence:
                     raise MustStopError(Obstacle.GITHUB_IS_SILENT) from None
             self._wait_for_the_next_look()
 
     def _clear_for_sure(self) -> None:
-        for _ in range(_TRIES_TO_CLEAR):
+        """Try until it is clear, or off by its own end time."""
+        heard = self.asked.times
+        tries = 0
+        while self._may_be_set:
+            self._try_to_clear()
+            tries += 1
             if not self._may_be_set:
                 return
-            self._try_to_clear()
-            if self._may_be_set:
-                self.pause(_SECONDS_BETWEEN_TRIES)
+            self.log.record(None, Result.WARNING, Obstacle.SWITCH_STAYS)
+            if self.clocks.now() >= self.until:
+                self._may_be_set = False
+            elif self.asked.times > heard or (
+                self.asked.at_once and tries >= _TRIES_AT_ONCE
+            ):
+                return
+            else:
+                self.pause(self.patience.answer)
 
     @property
     def switch_may_be_set(self) -> bool:
@@ -302,13 +331,7 @@ def _require_a_ready_mac(post: Post, decided: Decided) -> None:
     )
     try:
         report = post.keeper.report(_SECONDS_FOR_THE_SUMS, sums=True)
-    except (
-        ChannelError,
-        RecursionError,
-        SiteError,
-        TypeError,
-        ValueError,
-    ):
+    except KEEPER_FAULTS:
         raise StepStoppedError(
             f"{Obstacle.KEEPER_IS_AWAY.value}. Sign in to the account ci-vm "
             "once since the last restart, and come back"
@@ -345,12 +368,13 @@ def start(post: Post, hours: int) -> int:
     if not post.desk.console.confirm("Shall this start?"):
         post.desk.console.say("Nothing was changed.")
         return 1
-    _require_a_ready_mac(post, decided)
     with post.place.taken():
         post.asked.listen()
+        _require_a_ready_mac(post, decided)
         _require_the_strict_approval(post.github)
         post.runners.remove_own()
         post.runners.require_none()
+        post.asked.may_serve()
         return _serve(post, hours, decided)
 
 
@@ -399,12 +423,11 @@ def stop(post: Post, *, at_once: bool) -> int:
         say(f"The switch may still be on: {_BY_HAND}")
     holder = post.place.holder()
     if holder is None:
-        with suppress(GitHubError, NotServedError):
-            post.runners.remove_own()
         say("Nothing serves on this Mac.")
-        return 0 if is_off else 1
+        return 0 if _nothing_is_left(post) and is_off else 1
     with suppress(ProcessLookupError):
         os.kill(holder, AT_ONCE if at_once else FINISH)
+        os.kill(holder, signal.SIGCONT)
     if not at_once:
         say("A job that runs may finish. The other window says when it ends.")
         return 0 if is_off else 1
@@ -414,8 +437,31 @@ def stop(post: Post, *, at_once: bool) -> int:
             say("The service did not end in time. Look at the other window.")
             return 1
         post.sleep(0.5)
-    say("The machine is deleted and nothing serves.")
-    return 0 if is_off else 1
+    say("Nothing serves any more.")
+    return 0 if _nothing_is_left(post) and is_off else 1
+
+
+def _nothing_is_left(post: Post) -> bool:
+    say = post.desk.console.say
+    try:
+        has_no_runner = post.runners.remove_own()
+    except GitHubError, NotServedError, OSError:
+        has_no_runner = False
+    if not has_no_runner:
+        say(f"Look at GitHub: perhaps {Obstacle.RUNNER_STAYS.value}.")
+    try:
+        listed = post.keeper.report(post.patience.report).get("vms")
+        has_no_machine = isinstance(listed, list) and not any(
+            str(found_at(vm, "name")).startswith(JOB) for vm in listed
+        )
+    except KEEPER_FAULTS:
+        has_no_machine = False
+    if not has_no_machine:
+        say(
+            "A machine may still be there. The keeper deletes it when it has "
+            "started, or at the next sign-in to ci-vm."
+        )
+    return has_no_runner and has_no_machine
 
 
 def _hours_in(given: str) -> int:
@@ -458,6 +504,7 @@ def main(
     post_for: Callable[[str], Post] = live_post,
 ) -> int:
     given = sys.argv[1:] if arguments is None else list(arguments)
+    is_a_start = given[:1] == ["start"]
     unwind_when_the_terminal_closes()
     try:
         match given:
@@ -478,7 +525,13 @@ def main(
         )
         return 1
     except KeyboardInterrupt:
-        print("You stopped it. Nothing serves.", file=sys.stderr)
+        print(
+            "You stopped it. Nothing serves."
+            if is_a_start
+            else "The stop was interrupted. A service may still run, and the "
+            f"switch may still be on: {_BY_HAND}",
+            file=sys.stderr,
+        )
         return 1
     print(_USAGE, file=sys.stderr)
     return 2

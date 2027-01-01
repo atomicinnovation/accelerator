@@ -56,7 +56,7 @@ class World:
             self._events.remove(first)
             self.passed = max(self.passed, first[0])
             first[2]()
-        self.passed = end
+        self.passed = max(self.passed, end)
 
 
 class PretendGitHub:
@@ -90,8 +90,8 @@ class PretendGitHub:
             id=number,
             run_id=RUN,
             steps=[],
-            runner_id=None,
-            runner_name=None,
+            runner_id=0,
+            runner_name="",
             created_at=text_of(BEGAN),
             started_at=text_of(BEGAN),
             **changes,

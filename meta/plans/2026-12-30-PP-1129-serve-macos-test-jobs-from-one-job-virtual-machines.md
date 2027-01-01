@@ -1237,7 +1237,7 @@ differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. T
 | Stop | Waiting jobs go to GitHub's machines within 15 minutes | `mise run mac-vm:stop`, or `-- --now` |
 | End time | It stops by itself, and the switch is off by itself | nothing |
 | Lid closed, sleep | A running job is lost and moves. A waiting one moves after 12 minutes. While a job runs, the Mac does not fall asleep by itself | leave the lid open, or stop first |
-| Network lost | As for sleep. After 10 minutes without GitHub the registrar stops. It cannot clear the switch then, and says so | delete the switch on GitHub, then start again |
+| Network lost | As for sleep. After 10 minutes without GitHub the registrar stops. It tries to clear the switch until the end time, and says so | delete the switch on GitHub, then start again |
 | VPN connected, or another network joined | No new VM while a VPN is up. A running VM is stopped within 30 seconds and its job moves | stop first |
 | A prerelease is skipped and a small Mac job failed on `main` | GitHub lost that job | "re-run failed jobs" |
 | **A job may have got out of its VM** | Treat the VM account as lost | See "If a job may have got out" below |
@@ -2400,8 +2400,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   push by somebody else and a poor moment of the Mac are everyday events, and three
   of them in an hour must not stop the service. These count: a refusal by the rules,
   a second job of the run that asks for a label of the Mac, a job that ended in the
-  VM before its first step, and a runner that ended without its own job. The last
-  one is what an attack with the same label looks like.
+  VM before its first step, unless the keeper ended the VM or somebody cancelled the
+  job, and a runner that ended without its own job. The last one is what an attack
+  with the same label looks like.
 - **Cost**: a runner that fails three times in an hour for a harmless reason stops
   the service too.
 - **Enforced at**: `tasks/mac_vm/registrar.py` — `self._refuse(machine.job, Obstacle.RUNNER_LEFT_ITS_JOB)`
@@ -2462,3 +2463,34 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a later `gh` with another form serves nothing until this is corrected.
 - **Enforced at**: `tasks/mac_vm/github.py` — `first = _FIRST_LINE.match(told)`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_github.py::test_any_other_answer_to_a_read_is_an_error_without_its_text`
+
+### D73: Clear the switch until it is clear or off by itself
+
+- **Decided in**: the fixes after the review of phase D
+- **Status**: active
+- **Alternatives**: try a few times and then only say so
+- **Why**: a Mac that wakes without a network failed each of a few quick tries, and the
+  switch stayed on for hours with nobody serving. The registrar now tries until the
+  end time of its own start, and another signal ends the tries. The ten minutes of
+  silence count from the first question without an answer, because a sleep is none.
+  Ctrl-Z is ignored and Ctrl-\ lets a job finish, because a frozen or killed registrar
+  would leave the switch on too.
+- **Cost**: without a network, the window stays busy until the end time or a second
+  signal.
+- **Enforced at**: `tasks/mac_vm/serving.py` — `def _clear_for_sure(self) -> None:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_serving.py::TestTheSwitch::test_one_that_cannot_be_cleared_is_told_and_tried_again`
+  - `tests/unit/tasks/mac_vm/test_serving.py::TestTheSwitch::test_a_sleep_is_no_silence_of_github`
+
+### D74: Ask what is left before saying that nothing is
+
+- **Decided in**: the fixes after the review of phase D
+- **Status**: active
+- **Alternatives**: take the end of the registrar for the end of its VM and its runner
+- **Why**: a VM that still starts stays for some minutes, and GitHub keeps a runner that
+  has a job. The stop asks the keeper and GitHub, and ends with an error when
+  something is left or one of them does not answer.
+- **Cost**: after `-- --now` during a job, the stop says that a runner is still
+  registered until GitHub has ended that job.
+- **Enforced at**: `tasks/mac_vm/serving.py` — `def _nothing_is_left(post: Post) -> bool:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_serving.py::TestTheStop::test_the_command_does_not_call_a_machine_deleted_that_may_stay`

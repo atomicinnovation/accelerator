@@ -645,6 +645,21 @@ class TestTheRunners:
 
         assert ("DELETE", "actions/runners/9") not in served.github.calls
 
+    def test_one_that_is_listed_a_little_longer_is_still_ours(self, served):
+        served.runners._note("mac-vm-1-old")
+        old = {"id": 9, "name": "mac-vm-1-old"}
+        served.github.runners = [old]
+        served.github.instead["DELETE", "actions/runners/9"] = (
+            0,
+            told_by_gh("204 No Content"),
+        )
+        served.world.wait(200)
+
+        served.registrar.look()
+        served.registrar.look()
+
+        assert served.reasons == [Obstacle.OLD_RUNNER_STAYS.value]
+
     def test_one_that_cannot_be_removed_holds_up_the_next_job(self, served):
         served.runners._note("mac-vm-1-old")
         served.github.runners = [{"id": 9, "name": "mac-vm-1-old"}]
@@ -903,6 +918,54 @@ class TestAfterTheMachine:
         assert served.github.runners == []
         assert served.keeper.vms == set()
         assert "refused" not in [each["result"] for each in served.records]
+
+    @pytest.mark.parametrize(
+        ("reason", "conclusion"),
+        [
+            (Keepers.NETWORK_CHANGED, "failure"),
+            (Keepers.VPN_IS_UP, "failure"),
+            (Keepers.NONE, "cancelled"),
+        ],
+    )
+    def test_an_everyday_end_before_the_first_step_is_no_refusal(
+        self, served, reason, conclusion
+    ):
+        def configured(channel):
+            channel.say(Word.STARTED)
+            served.world.in_(10, served.github.take_the_job)
+            served.world.in_(
+                20, lambda: served.github.end_the_job(conclusion, steps=[])
+            )
+            served.world.in_(25, lambda: channel.say(Word.ENDED, reason))
+
+        served.keeper.when_configured = configured
+
+        self._look_until_settled(served)
+
+        assert served.records[-1]["result"] == "failed"
+
+    def test_a_runner_whose_name_comes_late_keeps_its_job(self, served):
+        def configured(channel):
+            channel.say(Word.STARTED)
+            served.world.in_(
+                10, lambda: served.github.job.update(status="in_progress")
+            )
+            served.world.in_(100, served.github.take_the_job)
+            served.world.in_(300, served.github.end_the_job)
+            served.world.in_(305, lambda: channel.say(Word.ENDED))
+
+        served.keeper.when_configured = configured
+
+        self._look_until_settled(served)
+
+        assert served.records[-1]["result"] == "passed"
+
+    def test_a_keeper_that_cannot_say_whether_it_deleted_is_told(self, served):
+        served.world.at(365, lambda: setattr(served.keeper, "is_there", False))
+
+        served.registrar.look()
+
+        assert served.reasons == [Keepers.VM_STAYED.value]
 
     def test_a_machine_that_hangs_is_ended(self, served):
         served.the_job_runs_for(10**6)

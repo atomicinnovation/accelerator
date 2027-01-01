@@ -33,6 +33,13 @@ class Obstacle(StrEnum):
     REFUSED_IN_THE_VM = "the job ended in the machine before its first step"
     RUNNER_LEFT_ITS_JOB = "the runner ended without the job it was made for"
     THREE_REFUSALS = "three jobs were refused within an hour"
+    RUNNER_STAYS = (
+        "a runner is still registered. GitHub keeps it until its job has ended"
+    )
+    SWITCH_STAYS = (
+        "the switch may still be on. To be sure, delete the variable "
+        "ACCELERATOR_MAC_VM_UNTIL on GitHub"
+    )
     FAULT = "this program has a fault"
 
 

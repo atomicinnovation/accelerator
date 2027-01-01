@@ -12,7 +12,7 @@ from tasks.ci_experiment.mac_vm_label import MAC_VM_LABEL_PREFIX
 from tasks.mac_vm.github import GitHub
 from tasks.mac_vm.registrar_words import Obstacle
 from tasks.mac_vm.serving import OnePlace, Post, main
-from tasks.mac_vm.step_runner import Desk, StepStoppedError
+from tasks.mac_vm.step_runner import Desk, Notes, StepStoppedError
 from tasks.mac_vm.steps import decide, facts
 from tests.unit.tasks.mac_vm.pretend_github import SECRET, SWITCH, text_of
 from tests.unit.tasks.mac_vm.pretend_keeper import COMMIT, IMAGE
@@ -328,18 +328,61 @@ class TestTheSwitch:
             told_by_gh("204 No Content"),
         )
 
-        assert _start(post) == 1
+        assert _start(post) == 0
 
-        assert "may still be on" in person.text
+        assert Obstacle.SWITCH_STAYS.value in served.reasons
 
-    def test_one_that_cannot_be_cleared_is_told(self, served, post, person):
+    def test_one_that_cannot_be_cleared_is_told_and_tried_again(
+        self, served, post
+    ):
         served.world.at(400, served.asks_to_stop)
+        served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
+        served.world.at(1000, served.github.instead.clear)
+
+        assert _start(post) == 0
+
+        assert served.reasons[-2:] == [
+            Obstacle.SWITCH_STAYS.value,
+            Obstacle.STOP_WAS_ASKED.value,
+        ]
+        assert SWITCH in "\n".join(served.lines)
+        assert 1000 <= served.world.passed < 1100
+        assert not served.switch_is_on
+
+    def test_it_is_tried_until_its_own_end_time(self, served, post):
+        served.world.at(400, served.asks_to_stop)
+        served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
+
+        _start(post)
+
+        assert HOUR <= served.world.passed < HOUR + 60
+
+    @pytest.mark.parametrize("at_once", [False, True])
+    def test_a_further_signal_ends_the_tries(
+        self, served, post, person, at_once
+    ):
+        served.world.at(400, served.asks_to_stop)
+        served.world.at(600, lambda: served.asks_to_stop(at_once=at_once))
         served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
 
         assert _start(post) == 1
 
+        assert served.world.passed < 700
         assert "may still be on" in person.text
-        assert SWITCH in person.text
+
+    def test_a_sleep_is_no_silence_of_github(self, served, post):
+        served.github.jobs = []
+
+        def sleep_and_wake_without_a_network():
+            served.github.silent = True
+            served.world.passed += 1800
+            served.world.in_(25, lambda: setattr(served.github, "silent", 0))
+
+        served.world.at(100, sleep_and_wake_without_a_network)
+
+        assert _start(post) == 0
+
+        assert served.reasons == [Obstacle.TIME_IS_OVER.value]
 
     def test_a_fault_of_this_program_clears_it(
         self, served, post, person, monkeypatch
@@ -393,9 +436,11 @@ class TestTheSwitch:
 
         assert _start(post) == 1
 
-        assert 600 < served.world.passed < 900
-        assert served.reasons == [Obstacle.GITHUB_IS_SILENT.value]
-        assert "may still be on" in person.text
+        assert served.reasons == [
+            Obstacle.SWITCH_STAYS.value,
+            Obstacle.GITHUB_IS_SILENT.value,
+        ]
+        assert HOUR <= served.world.passed < HOUR + 60
 
     def test_a_short_silence_ends_nothing(self, served, post):
         served.world.at(310, lambda: setattr(served.github, "silent", True))
@@ -448,6 +493,8 @@ class TestTheStop:
         served.world.wait(100)
 
         assert seen == [set()]
+        assert len(served.github.runners) == 1
+        assert Obstacle.RUNNER_STAYS.value in served.reasons
 
     def test_at_once_removes_a_runner_that_still_waits(self, served, post):
         served.keeper.when_configured = lambda channel: None
@@ -481,6 +528,83 @@ class TestTheStop:
         assert served.github.runners == []
         assert "Nothing serves" in person.text
 
+    def test_the_last_job_still_gets_its_result(self, served, post):
+        served.world.at(200, served.asks_to_stop)
+
+        _start(post)
+
+        assert "passed" in [record["result"] for record in served.records]
+
+    def test_a_note_that_cannot_be_written_hides_no_ending(
+        self, served, post, person, monkeypatch
+    ):
+        def full(*_):
+            raise OSError("no space")
+
+        served.world.at(200, lambda: monkeypatch.setattr(Notes, "_save", full))
+        served.world.at(210, lambda: served.asks_to_stop(at_once=True))
+        served.world.at(211, served.github.busy.clear)
+
+        assert _start(post) in {0, 1}
+
+        assert "The switch is off" in person.text
+        assert served.keeper.vms == set()
+
+    def test_the_command_tells_a_runner_that_stays(self, served, post, person):
+        served.runners._note("mac-vm-1-old")
+        served.github.runners = [{"id": 9, "name": "mac-vm-1-old"}]
+        served.github.busy = {"mac-vm-1-old"}
+
+        assert _stop(post) == 1
+
+        assert "runner is still registered" in person.text
+
+    @pytest.mark.parametrize("is_there", [True, False])
+    def test_the_command_does_not_call_a_machine_deleted_that_may_stay(
+        self, served, post, person, is_there
+    ):
+        served.keeper.is_there = is_there
+        served.keeper.vms = {"job-7101"}
+
+        assert _stop(post, "--now") == 1
+
+        assert "deleted" not in person.text.replace("not deleted", "")
+        assert "machine" in person.text
+
+    def test_a_stop_while_the_image_is_read_is_no_silent_start(
+        self, served, post, person, monkeypatch
+    ):
+        report = served.keeper.report
+        ended = []
+
+        def stop_from_another_window(seconds=0, **given):
+            if given.get("sums"):
+                ended.append(post.place.holder())
+                raise KeyboardInterrupt
+            return report(seconds, **given)
+
+        monkeypatch.setattr(served.keeper, "report", stop_from_another_window)
+
+        assert _start(post) == 1
+
+        assert ended == [os.getpid()]
+        assert _changes(served) == []
+
+    def test_a_stop_that_is_interrupted_promises_nothing(
+        self, served, post, capsys
+    ):
+        def interrupt():
+            raise KeyboardInterrupt
+
+        served.turn_the_switch_on()
+        served.github.just_before("DELETE", SWITCH_PATH, interrupt)
+
+        assert _stop(post) == 1
+
+        told = capsys.readouterr().err
+        assert "may still be on" in told
+        assert "Nothing serves" not in told
+
     def test_a_missing_switch_is_no_error(self, served, post):
         assert _stop(post, "--now") == 0
 
@@ -505,6 +629,7 @@ from tasks.mac_vm.serving import Asked, OnePlace
 asked = Asked()
 with OnePlace(Path(sys.argv[1])).taken():
     asked.listen()
+    asked.may_serve()
     print("serves", flush=True)
     until = time.monotonic() + 60
     while not asked.to_stop and time.monotonic() < until:
@@ -546,17 +671,56 @@ class TestTheOtherWindow:
         assert not served.switch_is_on
 
     @pytest.mark.parametrize(
-        "name", [signal.SIGINT, signal.SIGHUP, signal.SIGTERM]
+        "name",
+        [signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT],
     )
     def test_an_ordinary_signal_lets_the_job_finish(self, other, name):
         other.send_signal(name)
 
         assert other.stdout.readline() == "finish\n"
 
+    def test_a_ctrl_z_does_not_freeze_it(self, other):
+        other.send_signal(signal.SIGTSTP)
+        other.send_signal(signal.SIGTERM)
+
+        assert other.stdout.readline() == "finish\n"
+
+    def test_a_frozen_one_still_hears_the_stop(self, served, real_time, other):
+        other.send_signal(signal.SIGSTOP)
+
+        assert _stop(real_time, "--now") == 0
+
+        assert other.stdout.readline() == "at once\n"
+
     def test_it_holds_the_one_place(self, post, other):
         assert post.place.holder() == other.pid
         with pytest.raises(StepStoppedError), post.place.taken():
             pass
+
+
+@pytest.mark.parametrize("name", [signal.SIGINT, signal.SIGTERM])
+def test_a_signal_before_the_service_ends_the_start_at_once(name):
+    script = (
+        "import os, signal, time\n"
+        "from tasks.mac_vm.serving import Asked\n"
+        "Asked().listen()\n"
+        "try:\n"
+        f"    os.kill(os.getpid(), {int(name)})\n"
+        "    time.sleep(30)\n"
+        "except KeyboardInterrupt:\n"
+        "    print('ended')\n"
+    )
+
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).parents[4],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+
+    assert done.stdout == "ended\n"
 
 
 def test_a_place_that_nobody_holds_names_nobody(tmp_path):

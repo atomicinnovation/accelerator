@@ -85,17 +85,23 @@ class Runners:
         if registered:
             raise NotServedError(Obstacle.OLD_RUNNER_STAYS)
 
-    def remove_own(self) -> None:
+    def remove_own(self) -> bool:
+        """Remove each runner of ours, and say whether none is left."""
         own = self._own()
         if not own:
-            return
+            return True
         registered = self._registered()
+        left = False
         for name, since in own.items():
-            if name in registered:
-                if self._is_removed(registered[name]):
+            if name not in registered:
+                if self._can_no_longer_appear(since):
                     self._forget(name)
-            elif self._can_no_longer_appear(since):
-                self._forget(name)
+            elif self._is_removed(registered[name]):
+                # GitHub's list may show it for a while, and it is still ours.
+                self._note(name)
+            else:
+                left = True
+        return not left
 
     def _can_no_longer_appear(self, since: datetime | None) -> bool:
         # A registration whose answer was lost can still be on its way.

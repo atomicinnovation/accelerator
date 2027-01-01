@@ -1,10 +1,26 @@
 import hashlib
 import json
+import os
+import stat
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
 _PARTS_THAT_A_START_READS = ("config.json", "disk.img", "nvram.bin")
+_LONGEST_RECORD = 64 * 1024
+
+
+def _text_of_a_plain_file(path: Path) -> str:
+    """Read what another account wrote, which may be a pipe or a link."""
+    with os.fdopen(
+        os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb"
+    ) as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise ValueError("not a plain file")
+        content = file.read(_LONGEST_RECORD + 1)
+    if len(content) > _LONGEST_RECORD:
+        raise ValueError("too long")
+    return content.decode()
 
 
 @dataclass(frozen=True)
@@ -26,8 +42,15 @@ class ImageRecord:
     @classmethod
     def read(cls, path: Path) -> ImageRecord | None:
         try:
-            return cls.from_json(path.read_text())
-        except OSError, ValueError, TypeError, KeyError:
+            return cls.from_json(_text_of_a_plain_file(path))
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RecursionError,
+            TypeError,
+            ValueError,
+        ):
             return None
 
 
