@@ -12,16 +12,16 @@ relates_to: ["work-item:PP-1109"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/391"
 pr_number: 391
 tags: ["work-cli", "work-items"]
-revision: "c4be542204452d07abb1a598ce30bc92ec5ea0a6"
+revision: "db078b9223e72c08be05360a3c30388b3acd2791"
 repository: "accelerator"
-last_updated: "2026-12-31T15:08:22+00:00"
+last_updated: "2027-01-01T12:27:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 # [PP-1115] List, tick and move checklist items by section from the CLI
 
-**Do not merge this yet: Toby reviews it personally first.**
+**Do not merge this yet.** The maintainer reviews it personally, with a deck (an explore-pr page), and it does not merge before he approves it. The deck shows commit `cd3eaec0`. The commits after it that change the code are `ef46e97d`, `992a9aaa` and `db078b92`.
 
 ## Summary
 
@@ -52,11 +52,13 @@ schema_version: 1
 
 ## Testing
 
-The gates, the tests of the five crates and the late saves ran on the final code. The early saves, the second set of faults and the comparison of binaries ran after the second review, but before the last correction. The sweep of 19,567 moves, the killed moves and the opposite moves ran before that review.
+The branch stands on `main` at `9e27e303`, with no conflict, and the move onto it left every line of this change as it was. Commit ids in the reviews, and in answers to them, are those before the move.
+
+The gates, the tests of the five crates and the late saves ran on the final code. The gates and those tests ran again after the move onto `main`, the rest did not. The early saves, the second set of faults and the comparison of binaries ran after the second review, but before the last correction. The sweep of 19,567 moves, the killed moves and the opposite moves ran before that review.
 
 - [x] The five crates that change: `mise run test:unit:cli --filter 'package(=accelerator-work) or package(=work) or package(=work-adapters) or package(=corpus) or package(=corpus-adapters)'` (3174 passed)
 - [x] `mise run cli:check`, `mise run pup:check` and `mise run public-api:check`
-- [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file. Run again on the final commit, after the move onto `main`
+- [x] `mise run fix && mise run check`, then the bare `mise run`, exit 0 and change no file, after the move onto `main`. The bare run includes 9,547 Rust tests of `cli/`, 15,533 tests of the build system, 2,723 frontend tests and 355 browser tests
 - [x] Early saves: a second program saved a file of a move as soon as the follow-up had changed. Source: 450 of 450 saves kept and the move refused; before the second review's fix, 150 of 150 were lost. Follow-up: 450 of 450 kept
 - [x] Late saves: a second program put an old copy of a file back at the worst moment, 150 times for each file, with the built program before and after the last correction. The table below gives the results
 - [x] The binaries before and after the second review, on scratch copies of all 528 work items: every listing is the same but for `nested_boxes`, and all 419 ticks and 4,562 moves leave the same bytes and exit codes
@@ -113,7 +115,7 @@ If another program changes or deletes a file before the undo reaches it, the und
 
 - `--checklists` cannot be used with `--push`. Push the work item in a second call.
 - After an interrupted move, the user removes the second copy by hand. The message says which copies to delete, and in what order.
-- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. A move compares each file just before it replaces it. A save in the short time between that check and the write that replaces the same file is still lost, without a message. After its last write a move reads both files once more: if the follow-up no longer holds a moved item as written, or the source holds one again, it exits 4, and prints the lines of an item that the follow-up lacks. It puts nothing back, because one more write could replace one more save. An old copy that another program saves after that last read is not seen, and can still take the item away without a message: 59 of 150 times in the test above, which aims at that moment. A further read would only move the gap, because the other program takes no lock. A tick does not check again, as a field change does not: a save while it works out its one edit is lost. The visualiser needs its own fix.
+- The locks hold back other `accelerator` commands, not an editor or the visualiser, whose status change takes no file lock. A move compares each file just before it replaces it. A save in the short time between that check and the write that replaces the same file is still lost, without a message. After its last write a move reads both files once more: if the follow-up no longer holds a moved item as written, or the source holds one again, it exits 4, and prints the lines of an item that the follow-up lacks. It puts nothing back, because one more write could replace one more save. An old copy that another program saves after that last read is not seen, and can still take the item away without a message: 59 of 150 times in the test above, which aims at that moment, and 147 of 150 before the last correction. The help of `work update` says that a save in the short gap can be lost or can take a moved item away. A further read would only move the gap, because the other program takes no lock. A tick does not check again, as a field change does not: a save while it works out its one edit is lost. The visualiser needs its own fix, PP-1134, which is deferred.
 - A read-only work item is changed all the same and keeps its mode, and a file with a second hard link is split from it. Both are so for a field change too.
 - A field change without `--checklists` still replaces a symbolic link, as before.
 - A process killed while it takes or frees a lock can leave an empty lock directory, which the next command cannot reclaim: it waits up to five minutes without a word and then fails. The user removes it by hand. This predates the change.
