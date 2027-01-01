@@ -2470,7 +2470,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D1: Follow a previewed criterion by its text, not its number
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D68
 - **Alternatives**:
   - require the text to be at the previewed number still
   - refuse whenever the file has changed since the listing
@@ -2499,7 +2499,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D3: Show the previewed criterion itself when only its box differs
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D68
 - **Alternatives**: always show what the previewed number holds now, as the
   plan's table words it
 - **Why**: when the criterion has moved as well, its old number holds another
@@ -2536,7 +2536,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D6: Name criteria in a JSON request file, never on the command line
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D64
 - **Alternatives**: `--tick` and `--untick` flags that take a number or a text
 - **Why**: a criterion holds backticks, `$` and quotes, which a shell would run
   or strip.
@@ -2548,7 +2548,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D7: Keep the frontmatter's bytes unless a field changed
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D65
 - **Alternatives**: render the frontmatter on every call, as an update without
   a criteria request does
 - **Why**: a tick must change one byte. Rendering rewrites quotes and drops
@@ -2561,7 +2561,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D8: Refuse a criteria request together with a push
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D65
 - **Alternatives**: push the ticked body in the same call
 - **Why**: a push replaces the remote issue before the local write, so one call
   could no longer apply everything or nothing.
@@ -2572,7 +2572,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D9: Report only the first problem of a malformed request
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D64
 - **Alternatives**: gather every problem, as `create-batch` does for a manifest
 - **Why**: a skill copies its entries from the listing and a request is short,
   so several faults at once are rare. One line keeps the shape of the other
@@ -2585,7 +2585,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D10: Refuse a request that repeats a key
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D64
 - **Alternatives**: keep the last of the values, as `serde_json` does by itself
 - **Why**: two `tick` lists in one request would tick only the second, and the
   command would still report success.
@@ -2710,7 +2710,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D19: Refuse a move that names no criterion, also beside a tick
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D64
 - **Alternatives**: ignore the empty move and make the other changes
 - **Why**: a follow-up was named, so a move was meant. Success without one would
   hide that.
@@ -2784,7 +2784,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D24: List the criteria that share a previewed text, and guess none
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D68
 - **Alternatives**: report it as a changed criterion, with what its number holds
 - **Why**: the text is still there, so "changed" sent the user looking for an
   edit that nobody had made. The code stays `E_CRITERION_CHANGED`, as the
@@ -2822,7 +2822,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D27: Name the parts of a change by what they do
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D64
 - **Alternatives**: keep the names in the code blocks of phases 1 and 2
 - **Why**: `CriteriaRequest` held only ticks and unticks, so it is now
   `BoxChanges`. `MovedTwice` read as one criterion named twice, which is
@@ -2858,7 +2858,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D36: Refuse a section that no reference names alone, and never number it
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D66
 - **Alternatives**: add a number, as `parity-2`
 - **Why**: a number would change its meaning when a section is added above, and
   can be the name of another heading.
@@ -2908,7 +2908,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D40: Count a nested box for its section, but not as an item
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D67
 - **Alternatives**:
   - list a nested box as an item of its own
   - leave out a section whose only boxes are nested
@@ -2949,7 +2949,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D43: Answer a malformed reference as one that no section has
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D69
 - **Alternatives**: a usage error, exit 2, for an empty text or a stray `/`
 - **Why**: the user needs the same help, the list of references that exist.
 - **Cost**: the message does not name the empty part.
@@ -3044,7 +3044,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D50: Refuse a `null` or malformed section as a malformed request
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D69
 - **Alternatives**: answer it as a section that is not there, as D43 does for
   `--section`
 - **Why**: a request is copied from the listing. A `null` there means that the
@@ -3114,7 +3114,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D55: Give one remedy for a reference that fits several sections
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D70
 - **Supersedes**: D44
 - **Alternatives**: a sentence for each of three cases
 - **Why**: the sentence for the mixed case is right in the two others.
@@ -3139,7 +3139,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D57: Count the nested boxes of a section in the listing
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D67
 - **Alternatives**:
   - leave them out, as D40 did alone
   - count them in each item
@@ -3241,3 +3241,142 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/corpus/src/checklists.rs::the_text_of_a_heading_that_stands_twice_fits_both_sections`
   - `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+
+### D64: Name an item on the command line by its section and its index
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D6, D9, D10, D19, D27
+- **Alternatives**: a JSON request file, which also takes a part of a text or a
+  listed entry
+- **Why**: the user chose it on 2027-01-01. An index and a name hold nothing
+  that a shell runs, so the reason for a file is gone with the texts. A person
+  can tick an item without one, and the format, its reader and its errors go.
+- **Cost**: a caller that has a text looks its index up in the listing first.
+- **Enforced at**: not built yet; phase 2c, parts 3 and 5
+- **Pinned by**: not built yet
+
+### D65: Change checklists through `work checklists` only, one kind a call
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D7, D8
+- **Alternatives**: an option of `work update`, beside field changes
+- **Why**: the user chose it on 2027-01-01. One command lists and changes
+  checklists, and `work update` has one way to write again. No item can be named
+  for two changes in a call, so two refusals go.
+- **Cost**: ticks and a change of `status` are two calls, and the second can
+  fail alone. The skill makes the ticks first and reports what is in place.
+- **Enforced at**: not built yet; phase 2c, parts 3 to 5
+- **Pinned by**: not built yet
+
+### D66: Number the headings that names cannot tell apart
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D36
+- **Alternatives**:
+  - refuse such a section until a heading is renamed
+  - number every heading of a name, also where a parent tells them apart
+- **Why**: the user chose it on 2027-01-01. The item can be changed without an
+  edit of the document. The `/` keeps the number apart from a heading `Checks
+  2`, which is `checks-2`.
+- **Cost**: a number changes its meaning when a heading of the name is added
+  above. The state code catches that; a call without one does not.
+- **Enforced at**: not built yet; phase 2c, part 2
+- **Pinned by**: not built yet
+
+### D67: List every nested item, and tick it by itself
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D40, D57
+- **Alternatives**: count the nested boxes, as D57 did
+- **Why**: the user chose it on 2027-01-01. A count does not say which box is
+  open, and such a box could only be changed by hand. A parent's box is not set
+  from those of its items: whether it follows from them is for the user to say.
+- **Cost**: a parent can be ticked while an item in it is open.
+- **Enforced at**: not built yet; phase 2c, parts 1, 3 and 6
+- **Pinned by**: not built yet
+
+### D68: Guard a change by one code for all checklists of the work item
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D1, D3, D24
+- **Alternatives**:
+  - compare the text and box of each item, as D1 did
+  - a code for each section
+- **Why**: an index says nothing of what it named in the preview. Any heading can
+  change what a reference means, so a code for a section would miss the one
+  case in which an index goes astray between two sections of a name.
+- **Cost**: a tick elsewhere in the work item since the preview stops the
+  change, where D1 let it through. The skill lists again, which costs a second
+  question.
+- **Enforced at**: not built yet; phase 2c, part 7
+- **Pinned by**: not built yet
+
+### D69: Answer a malformed reference as a usage error everywhere
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D43, D50
+- **Alternatives**: answer it as a section that is not there, as D43 did for
+  `--section`
+- **Why**: one rule and one place, where clap parses the arguments. `null` is a
+  name like any other now: nobody copies it into a request.
+- **Cost**: the message for a stray slash does not list the references.
+- **Enforced at**: not built yet; phase 2c, part 3
+- **Pinned by**: not built yet
+
+### D70: Give each section that a reference confuses its own reference
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D55
+- **Alternatives**: the full path of each, as D55 did
+- **Why**: with a heading index nearly every section has a reference that works,
+  so the message can name it in place of a rule for finding it.
+- **Cost**: none known.
+- **Enforced at**: not built yet; phase 2c, part 2
+- **Pinned by**: not built yet
+
+### D71: Leave the follow-up out of the state code of a move
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a second option, `--if-follow-up-unchanged`
+  - one code for both files, which no listing could print
+- **Why**: the move names a section there, no item. A target that is gone,
+  doubled or holds the text is refused, and another change there does not
+  matter.
+- **Cost**: a target with a heading index, such as `checks/2`, can have become
+  another section of that name. The item is then in the wrong one, and not lost.
+- **Enforced at**: not built yet; phase 2c, part 7
+- **Pinned by**: not built yet
+
+### D72: Read a number behind names in both ways, and refuse a clash
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the heading named by the number win, or the index
+- **Why**: the user chose it on 2027-01-01. Either would change the meaning of a
+  reference when a heading is added, without a word. Both readings taken
+  together need no rule of rank.
+- **Cost**: a section whose every reference clashes has none, until the other
+  heading gets a word in its name.
+- **Enforced at**: not built yet; phase 2c, part 2
+- **Pinned by**: not built yet
+
+### D73: Refuse to move a nested item by itself
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: take its indentation off in the target section
+- **Why**: the user chose it on 2027-01-01. A move keeps every byte of the lines
+  it takes, which makes it easy to check. Another indentation would change them,
+  in lists and code blocks inside the item too.
+- **Cost**: such an item is moved by hand.
+- **Enforced at**: not built yet; phase 2c, part 4
+- **Pinned by**: not built yet
