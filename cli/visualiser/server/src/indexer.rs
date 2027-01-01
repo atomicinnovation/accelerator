@@ -52,7 +52,7 @@ impl LatestPreview {
         Self {
             title: entry.title.clone(),
             slug: entry.slug.clone(),
-            rel_path: entry.rel_path.to_string_lossy().into_owned(),
+            rel_path: entry.served_rel_path(),
             modified_at: entry.mtime_ms,
         }
     }
@@ -146,6 +146,7 @@ pub struct IndexEntry {
     #[serde(with = "crate::doc_type_serde")]
     pub r#type: DocTypeKey,
     pub path: PathBuf,
+    #[serde(serialize_with = "serialize_served_path")]
     pub rel_path: PathBuf,
     pub slug: Option<String>,
     /// The `id` the library links this document by: its frontmatter `id`
@@ -233,10 +234,21 @@ impl Trust {
 }
 
 impl IndexEntry {
-    /// `rel_path` as the API serves it: forward-slashed on every platform.
     pub fn served_rel_path(&self) -> String {
-        self.rel_path.to_string_lossy().replace('\\', "/")
+        served_path(&self.rel_path)
     }
+}
+
+/// A project path as the API serves it: forward-slashed on every platform.
+fn served_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+fn serialize_served_path<S: serde::Serializer>(
+    path: &Path,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&served_path(path))
 }
 
 pub struct Indexer {
@@ -1784,6 +1796,31 @@ mod identity_key_tests {
             let got_first = got.first().map(String::as_str);
             assert_eq!(got_first, *expected, "input={input}");
         }
+    }
+}
+
+#[cfg(test)]
+mod served_rel_path_tests {
+    use super::*;
+    use crate::test_support::entry_for_test;
+
+    fn entry_with_backslashed_path() -> IndexEntry {
+        let mut entry = entry_for_test(DocTypeKey::Plans, "foo", 0, "Foo");
+        entry.rel_path = PathBuf::from(r"meta\plans\foo.md");
+        entry
+    }
+
+    #[test]
+    fn a_listed_document_serves_a_forward_slashed_path() {
+        let served =
+            serde_json::to_value(entry_with_backslashed_path()).unwrap();
+        assert_eq!(served["relPath"], "meta/plans/foo.md");
+    }
+
+    #[test]
+    fn a_latest_preview_breaks_ties_on_the_served_path() {
+        let preview = LatestPreview::from_entry(&entry_with_backslashed_path());
+        assert_eq!(preview.rel_path, "meta/plans/foo.md");
     }
 }
 

@@ -126,10 +126,7 @@ pub(crate) async fn search(
 
     for bucket in &mut buckets {
         bucket.sort_by_cached_key(|e| {
-            (
-                std::cmp::Reverse(e.mtime_ms),
-                e.rel_path.to_string_lossy().into_owned(),
-            )
+            (std::cmp::Reverse(e.mtime_ms), e.served_rel_path())
         });
     }
 
