@@ -11,8 +11,7 @@ import { useLibraryLink } from "./use-library-link";
 
 const MEMBER: LibraryDocument = {
   type: "notes",
-  id: "x",
-  relPath: "meta/notes/x/a/b/c/doc.md",
+  documentId: "x",
   setId: "x",
   setRelativePath: "a/b/c/doc.md",
 };

@@ -65,7 +65,7 @@ describe("resolveLibraryDocument", () => {
       documentId: "foo",
     });
 
-    expect(resolveLibraryDocument([byStem, byId], "foo")).toBe(byId);
+    expect(resolveLibraryDocument([byStem, byId], "foo", null)).toBe(byId);
   });
 
   it("matches a slug when no id matches", () => {
@@ -270,8 +270,7 @@ describe("libraryLink with a set declaration", () => {
       libraryLink(
         {
           type: "notes",
-          id: "doc",
-          relPath: "meta/notes/x/a/b/c/doc.md",
+          documentId: "doc",
           ...placement,
         },
         INDEX_SET,
@@ -349,8 +348,7 @@ describe("a member's href", () => {
     const link = libraryLink(
       {
         type: "notes",
-        id: "x",
-        relPath: `meta/notes/x/${setRelativePath}`,
+        documentId: "x",
         setId: "x",
         setRelativePath,
       },

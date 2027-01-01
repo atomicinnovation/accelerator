@@ -124,7 +124,7 @@ describe("useActiveDocRelPath", () => {
       entry({
         type: "topic-research",
         relPath: "meta/research/topics/x/manifest.md",
-        id: "x",
+        documentId: "x",
         slug: null,
         setId: "x",
         setRelativePath: "manifest.md",

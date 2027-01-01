@@ -57,7 +57,7 @@ describe("setMemberBeingRead", () => {
       type: "notes",
       path: "/p/meta/x/manifest.md",
       relPath: "meta/x/manifest.md",
-      id: "x",
+      documentId: "x",
       setId: "x",
       setRelativePath: "manifest.md",
       ...overrides,

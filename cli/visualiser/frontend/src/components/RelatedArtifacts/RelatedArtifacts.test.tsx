@@ -224,7 +224,7 @@ describe("RelatedArtifacts", () => {
       type: "topic-research",
       relPath: "meta/research/topics/x/findings/01-a.md",
       path: "/x/meta/research/topics/x/findings/01-a.md",
-      id: "x",
+      documentId: "x",
       slug: null,
       title: "Finding A",
       setId: "x",

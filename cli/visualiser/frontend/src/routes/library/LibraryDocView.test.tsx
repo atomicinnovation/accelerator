@@ -1004,7 +1004,7 @@ describe("LibraryDocView", () => {
         type: "work-items",
         path: "/p/meta/work/PP-1-foo.md",
         relPath: "meta/work/PP-1-foo.md",
-        id: "PP-1",
+        documentId: "PP-1",
         title: "Foo work item",
       };
       const finding: IndexEntry = {
@@ -1224,7 +1224,7 @@ describe("LibraryDocView at a set member's URL", () => {
       makeIndexEntry({
         type: "plans",
         relPath: "meta/plans/foo.md",
-        id: "foo",
+        documentId: "foo",
       }),
     ]);
     renderAt("/library/plans/foo/bar");

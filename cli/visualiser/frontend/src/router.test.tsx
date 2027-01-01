@@ -176,7 +176,7 @@ describe("router", () => {
 const planFoo = makeIndexEntry({
   type: "plans",
   relPath: "meta/plans/foo.md",
-  id: "foo",
+  documentId: "foo",
   title: "Foo Plan",
 });
 
