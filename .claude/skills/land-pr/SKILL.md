@@ -171,10 +171,17 @@ The base moved: the pull request is behind it, conflicts with it, is stale (see
    <path>`, taking the three versions from the VCS. A conflict it names, and
    any conflict in code or documents you cannot resolve with certainty, is
    passed back.
-3. Run the project's checks as CLAUDE.md says; push the branch by name. Off a
-   merged base, then retarget the pull request to the default branch with the
-   host's CLI, and only after that unset `items/{item}/stacked_on` with
-   `{run-state} unset`.
+3. Run the project's checks as CLAUDE.md says. Off a merged base, fetch once
+   more, and keep the tip that step 1 noted: the CI run may test no newer base
+   than the branch holds. When the branch's own tip on the remote is no longer
+   that one, somebody else pushed: withdraw the approval, take those commits into
+   the item's branch, or pass them back when you cannot with certainty, and start
+   again at step 1. When the default branch has moved, rebase onto it. If that
+   rebase had a conflict, step 2 applies to it, the checks run again, and then
+   this fetch too: nothing slow comes between the last fetch and the push. Push
+   the branch by name. Off a merged base, then retarget the pull request to the
+   default branch with the host's CLI, and only after that unset
+   `items/{item}/stacked_on` with `{run-state} unset`.
 4. Run the carry-over for the commit you pushed ("The approval").
 5. If no approval stands now, run `/describe-pr <n>` if the change alters what
    the description says.

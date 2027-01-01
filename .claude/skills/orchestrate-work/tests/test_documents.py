@@ -1333,3 +1333,37 @@ def test_the_coordinator_names_what_a_landing_sets_going():
     step = passage(COORDINATOR, "3. **On the watch's exit status**", r"\n\n")
 
     assert "what an item that lands sets going" in step
+
+
+def last_fetch_of_an_update():
+    return passage(
+        LANDING_SKILL,
+        "3. Run the project's checks as CLAUDE.md says",
+        r"\n4\. ",
+    )
+
+
+def test_an_update_off_a_merged_base_fetches_once_more_right_before_its_push():
+    step = last_fetch_of_an_update()
+
+    assert_in_order(
+        step,
+        "off a merged base, fetch once more",
+        "when the default branch has moved, rebase onto it",
+        "push the branch by name",
+        "retarget the pull request",
+    )
+    assert_in_order(
+        step, "if that rebase had a conflict", "run again", "this fetch too"
+    )
+
+
+def test_the_last_fetch_of_an_update_hides_no_commit_from_outside():
+    assert_in_order(
+        last_fetch_of_an_update(),
+        "keep the tip that step 1 noted",
+        "the branch's own tip on the remote is no longer that one",
+        "withdraw the approval",
+        "take those commits into the item's branch, or pass them back",
+        "push the branch by name",
+    )
