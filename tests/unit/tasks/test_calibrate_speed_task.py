@@ -53,7 +53,7 @@ class Calibration:
     """An A/A experiment of one attempt per arm, and its runs' records."""
 
     def __init__(self, tmp_path: Path, monkeypatch, repetitions: int) -> None:
-        self.world = World(tmp_path)
+        self.world = World()
         self.records: dict[int, object] = {}
         self.read: list[dict] = []
         self.path = tmp_path / "runner_speed_calibration.toml"

@@ -332,7 +332,7 @@ def a_top_up_also_named_on_git(
     tmp_path: Path, templates: ExperimentTemplates
 ) -> ToppedUpArm:
     copied = templates.topped_up_and_named_on_git.copied_to(tmp_path)
-    world = World(tmp_path)
+    world = World()
     topped_up = ToppedUpArm(copied.experiment, world, copied.top_up)
     assert topped_up.top_up_bookmarks() == (
         topped_up.top_up_named_on_origin_and_git()

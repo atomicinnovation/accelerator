@@ -498,7 +498,7 @@ def test_every_task_parameter_has_help_text():
         assert parameters == set(task.help), task.name
 
 
-def _runs_world(tmp_path):
+def _runs_world():
     from datetime import timedelta
 
     from tasks.ci_experiment.branches import Arm, ExperimentBranch
@@ -510,7 +510,7 @@ def _runs_world(tmp_path):
         repetition_job,
     )
 
-    world = World(tmp_path)
+    world = World()
     candidate = ExperimentBranch("aa-check-cli", Arm.CANDIDATE, 1)
     candidate_jobs = [
         repetition_job(
@@ -568,12 +568,12 @@ def _runs_world(tmp_path):
     return world
 
 
-def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
+def test_runs_lists_each_attempt_then_each_arms_landed_repetitions():
     from tasks.ci_experiment.budget import BudgetLimit
     from tasks.ci_experiment.commands import runs_with
     from tasks.ci_experiment.gate_reasons import GateReason
 
-    world = _runs_world(tmp_path)
+    world = _runs_world()
     reason = GateReason(BudgetLimit.DAILY_RUNS)
     rejected = world.github.runs[1]
     world.github.annotations[int(rejected["id"]) * 10] = [
@@ -729,7 +729,7 @@ E1_HISTORY = {
 }
 
 
-def _e1_world(tmp_path):
+def _e1_world():
     from datetime import timedelta
 
     from tasks.ci_experiment.branches import Arm, ExperimentBranch
@@ -743,7 +743,7 @@ def _e1_world(tmp_path):
         repetition_job,
     )
 
-    world = World(tmp_path)
+    world = World()
     for arm, attempts in E1_HISTORY.items():
         for number, (conclusion, gate, repetition) in enumerate(
             attempts, start=1
@@ -807,10 +807,8 @@ def _runs_of(world, slug: str) -> list[str]:
     ).splitlines()
 
 
-def test_runs_counts_only_the_repetitions_of_the_e1_experiment_that_ran(
-    tmp_path,
-):
-    lines = _runs_of(_e1_world(tmp_path), "e1-release-guard-macos")
+def test_runs_counts_only_the_repetitions_of_the_e1_experiment_that_ran():
+    lines = _runs_of(_e1_world(), "e1-release-guard-macos")
 
     assert lines[-2:] == [
         "baseline: 1 landed repetitions",
@@ -818,7 +816,7 @@ def test_runs_counts_only_the_repetitions_of_the_e1_experiment_that_ran(
     ]
 
 
-def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
+def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded():
     from datetime import timedelta
 
     from tasks.ci_experiment.branches import Arm, ExperimentBranch
@@ -829,7 +827,7 @@ def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
         generated_workflow,
     )
 
-    world = World(tmp_path)
+    world = World()
     attempts = [
         (Arm.BASELINE, 1, {"status": "completed", "conclusion": "success"}),
         (
@@ -863,7 +861,7 @@ def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
     assert world.request_count() == listings + jobs_listings + gate_reasons
 
 
-def _world_of_attempts(tmp_path, *attempts):
+def _world_of_attempts(*attempts):
     from datetime import timedelta
 
     from tasks.ci_experiment.gate_job import gate_job_name
@@ -873,7 +871,7 @@ def _world_of_attempts(tmp_path, *attempts):
         generated_workflow,
     )
 
-    world = World(tmp_path)
+    world = World()
     for attempt in attempts:
         branch = attempt["branch"]
         first, last = attempt["repetitions"]
@@ -899,8 +897,8 @@ def _world_of_attempts(tmp_path, *attempts):
     return world
 
 
-def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
-    return _runs_of(_world_of_attempts(tmp_path, *attempts), "aa-check-cli")
+def _runs_of_attempts(*attempts) -> list[str]:
+    return _runs_of(_world_of_attempts(*attempts), "aa-check-cli")
 
 
 def _repetition_jobs(branch, jobs, *, os="ubuntu-latest", **extra):
@@ -934,13 +932,10 @@ FAILED = ("completed", "failure")
 @pytest.mark.parametrize(
     "runner", [{}, {"runner_name": "GitHub Actions 7"}], ids=["none", "named"]
 )
-def test_runs_names_a_repetition_cancelled_though_its_gate_passed(
-    tmp_path, runner
-):
+def test_runs_names_a_repetition_cancelled_though_its_gate_passed(runner):
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 1),
@@ -954,13 +949,10 @@ def test_runs_names_a_repetition_cancelled_though_its_gate_passed(
     assert "baseline: 0 landed repetitions" in lines
 
 
-def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug(
-    tmp_path,
-):
+def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug():
     first, second = _branch("candidate", 1), _branch("candidate", 2)
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": first,
             "repetitions": (1, 2),
@@ -984,13 +976,10 @@ def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug(
     )
 
 
-def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole(
-    tmp_path,
-):
+def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole():
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 2),
@@ -1006,11 +995,10 @@ def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole(
     assert "refuses" in lines[-1]
 
 
-def test_runs_names_a_repetition_skipped_or_missing_from_its_run(tmp_path):
+def test_runs_names_a_repetition_skipped_or_missing_from_its_run():
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 3),
@@ -1026,11 +1014,10 @@ def test_runs_names_a_repetition_skipped_or_missing_from_its_run(tmp_path):
     assert all("refuses" not in line for line in lines)
 
 
-def test_runs_counts_the_pending_repetitions_apart_from_the_landed(tmp_path):
+def test_runs_counts_the_pending_repetitions_apart_from_the_landed():
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 4),
@@ -1052,13 +1039,10 @@ def test_runs_counts_the_pending_repetitions_apart_from_the_landed(tmp_path):
     assert "rep 4 cancelled" in lines[0]
 
 
-def test_runs_shows_the_conclusion_github_gave_a_job_owed_as_cancelled(
-    tmp_path,
-):
+def test_runs_shows_the_conclusion_github_gave_a_job_owed_as_cancelled():
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 1),
@@ -1071,13 +1055,10 @@ def test_runs_shows_the_conclusion_github_gave_a_job_owed_as_cancelled(
     assert "rep 1 cancelled [action_required]" in lines[0]
 
 
-def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled(
-    tmp_path,
-):
+def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled():
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
-        tmp_path,
         {
             "branch": baseline,
             "repetitions": (1, 1),
@@ -1097,8 +1078,8 @@ def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled(
     assert "ubuntu-latest / rep 1" not in lines[0]
 
 
-def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
-    lines = _runs_of(_e1_world(tmp_path), "e1-release-guard-macos")
+def test_runs_names_each_cancelled_repetition_of_the_e1_experiment():
+    lines = _runs_of(_e1_world(), "e1-release-guard-macos")
 
     for arm, attempts in E1_HISTORY.items():
         for number, (_, gate, repetition) in enumerate(attempts, start=1):
@@ -1114,10 +1095,9 @@ def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
                 assert ";" not in line
 
 
-def test_runs_for_a_slug_naming_no_measured_lane_prints_as_today(tmp_path):
+def test_runs_for_a_slug_naming_no_measured_lane_prints_as_today():
     first, second = _branch("candidate", 1), _branch("candidate", 2)
     world = _world_of_attempts(
-        tmp_path,
         {
             "branch": first,
             "repetitions": (1, 2),
@@ -1223,11 +1203,8 @@ def _lines_starting(lines: list[str], start: str) -> list[str]:
     return [line for line in lines if line.startswith(start)]
 
 
-def test_runs_shows_a_re_run_against_the_failed_run_with_every_field(
-    tmp_path,
-):
+def test_runs_shows_a_re_run_against_the_failed_run_with_every_field():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
         _re_run_of_rep_3(),
         _landed_candidate(),
@@ -1242,9 +1219,8 @@ def test_runs_shows_a_re_run_against_the_failed_run_with_every_field(
     ]
 
 
-def test_runs_counts_the_re_run_and_not_the_set_aside_job(tmp_path):
+def test_runs_counts_the_re_run_and_not_the_set_aside_job():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
         _re_run_of_rep_3(),
         _landed_candidate(),
@@ -1255,11 +1231,8 @@ def test_runs_counts_the_re_run_and_not_the_set_aside_job(tmp_path):
     assert "baseline: 1 landed repetitions" in lines
 
 
-def test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside(
-    tmp_path,
-):
+def test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside():  # noqa: E501
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
         _re_run_of_rep_3(),
         _landed_candidate(),
@@ -1269,11 +1242,8 @@ def test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside(
     assert runs_lines == [f"baseline runs that count: {SECOND_RUN}"]
 
 
-def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count(
-    tmp_path,
-):
+def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
         _re_run_of_rep_3(),
         _landed_candidate(),
@@ -1300,9 +1270,8 @@ def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count(
     ],
     ids=["not yet pushed", "pending", "landed"],
 )
-def test_runs_shows_each_re_run_standing(tmp_path, re_run, standing):
+def test_runs_shows_each_re_run_standing(re_run, standing):
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
         *(_re_run_of_rep_3(**changes) for changes in re_run),
     )
@@ -1319,11 +1288,8 @@ def test_runs_shows_each_re_run_standing(tmp_path, re_run, standing):
     ],
     ids=["cancelled", "failed"],
 )
-def test_runs_shows_a_re_run_that_did_not_land_as_it_ended(
-    tmp_path, re_run, standing
-):
+def test_runs_shows_a_re_run_that_did_not_land_as_it_ended(re_run, standing):
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
         {**_re_run_of_rep_3(jobs=re_run), "conclusion": "failure"},
     )
@@ -1332,9 +1298,8 @@ def test_runs_shows_a_re_run_that_did_not_land_as_it_ended(
     assert set_aside.endswith(f"; re-run: {standing}")
 
 
-def test_runs_reports_a_held_failure(tmp_path):
+def test_runs_reports_a_held_failure():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt(
             "baseline",
             1,
@@ -1359,9 +1324,9 @@ PUSH_REFUSES = (
 )
 
 
-def test_runs_for_an_unreadable_record_says_push_refuses(tmp_path):
+def test_runs_for_an_unreadable_record_says_push_refuses():
     world = _world_of_attempts(
-        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
     )
     world.repetition_records.unreadable.add(FIRST_RUN)
 
@@ -1374,11 +1339,9 @@ def test_runs_for_an_unreadable_record_says_push_refuses(tmp_path):
 
 
 @pytest.mark.parametrize("succeeded", [False, True])
-def test_runs_names_a_run_re_run_on_github_as_ruling_the_slug_out(
-    tmp_path, succeeded
-):
+def test_runs_names_a_run_re_run_on_github_as_ruling_the_slug_out(succeeded):
     world = _world_of_attempts(
-        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
     )
     world.github.re_run_on_github(FIRST_RUN, succeeded=succeeded)
 
@@ -1390,12 +1353,12 @@ def test_runs_names_a_run_re_run_on_github_as_ruling_the_slug_out(
     assert lines[-1] == PUSH_REFUSES
 
 
-def test_runs_waits_with_exit_75_for_an_unreachable_record(tmp_path):
+def test_runs_waits_with_exit_75_for_an_unreachable_record():
     from tasks.ci_experiment.commands import refused
     from tasks.ci_experiment.refusals import ExperimentRefusedError
 
     world = _world_of_attempts(
-        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
     )
     world.repetition_records.unreachable.add(FIRST_RUN)
 
@@ -1405,13 +1368,12 @@ def test_runs_waits_with_exit_75_for_an_unreachable_record(tmp_path):
     assert refused(raised.value).code == 75
 
 
-def test_runs_refuses_an_unmatched_re_run_marking(tmp_path):
+def test_runs_refuses_an_unmatched_re_run_marking():
     from tasks.ci_experiment.commands import refused
     from tasks.ci_experiment.history import ReRun
     from tasks.ci_experiment.refusals import ExperimentRefusedError
 
     world = _world_of_attempts(
-        tmp_path,
         _measured_attempt(
             "baseline", 1, (6, 6), re_runs=(ReRun(6, 3, FIRST_RUN),)
         ),
@@ -1424,9 +1386,8 @@ def test_runs_refuses_an_unmatched_re_run_marking(tmp_path):
     assert "could be re-run twice" in str(raised.value)
 
 
-def test_runs_lists_a_run_with_two_set_aside_repetitions_once(tmp_path):
+def test_runs_lists_a_run_with_two_set_aside_repetitions_once():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
     )
 
@@ -1441,9 +1402,8 @@ def test_runs_lists_a_run_with_two_set_aside_repetitions_once(tmp_path):
     assert len(_lines_starting(lines, "set aside:")) == 2
 
 
-def test_runs_lists_the_set_aside_job_ids_of_each_arm(tmp_path):
+def test_runs_lists_the_set_aside_job_ids_of_each_arm():
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
         _landed_candidate(),
     )
@@ -1452,7 +1412,7 @@ def test_runs_lists_the_set_aside_job_ids_of_each_arm(tmp_path):
     assert "candidate set-aside jobs: none" in lines
 
 
-def test_runs_reports_two_failing_tasks_and_their_tests(tmp_path):
+def test_runs_reports_two_failing_tasks_and_their_tests():
     from tests.unit.tasks.ci_experiment.push_world import RepetitionFailure
 
     two_tasks = RepetitionFailure(
@@ -1463,7 +1423,6 @@ def test_runs_reports_two_failing_tasks_and_their_tests(tmp_path):
     )
 
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: two_tasks}),
     )
 
@@ -1480,12 +1439,11 @@ def test_runs_reports_two_failing_tasks_and_their_tests(tmp_path):
     ids=["only a set-aside", "a candidate failure too"],
 )
 def test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out(
-    tmp_path, candidate_failed, refuses
+    candidate_failed, refuses
 ):
     candidate_failures = {2: _flake()} if candidate_failed else None
 
     lines = _runs_of_attempts(
-        tmp_path,
         _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
         _measured_attempt("candidate", 1, (1, 5), candidate_failures),
     )

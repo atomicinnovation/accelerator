@@ -1,14 +1,20 @@
+import hashlib
 import json
+import os
 import shlex
 import shutil
+import signal
 import subprocess
-from collections.abc import Mapping
+import threading
+import time
+from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import MagicMock
 
 import pytest
-from invoke import Context
+from invoke import Config, Context
 
 import tasks.github as gh
 from tasks.github import (
@@ -21,6 +27,12 @@ from tasks.github import (
     upload_release_asset,
     verify_release_asset,
 )
+from tasks.shared.draft_upload import (
+    HostedFile,
+    IncompleteUploadError,
+    ReleaseHostError,
+    upload_every_file,
+)
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.paths import (
     DEBUG_ARCHIVE_DIRS,
@@ -29,6 +41,11 @@ from tasks.shared.paths import (
 )
 from tasks.shared.targets import TARGETS
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
+from tests.integration.tasks.release_host import (
+    SECONDARY_RATE_LIMIT,
+    ReleaseHost,
+    UploadFault,
+)
 from tests.support.artefacts import build_shim
 from tests.support.tools import require
 
@@ -167,6 +184,20 @@ class TestDownloadReleaseAsset:
             ):
                 download_release_asset(ctx, "v1.20.0", "binary", out)
 
+    def test_a_download_that_outlasts_its_limit_raises(
+        self, ctx, tmp_path, mocker
+    ):
+        mocker.patch.object(
+            subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired(["gh"], 120),
+        )
+
+        with pytest.raises(
+            AssetVerificationError, match="timed out for binary"
+        ):
+            download_release_asset(ctx, "v1.20.0", "binary", tmp_path / "out")
+
 
 # ── verify_release_asset() ────────────────────────────────────────────
 
@@ -216,15 +247,6 @@ class TestDownloadAndVerify:
         )
         with pytest.raises(AssetVerificationError, match="expected sha256"):
             download_and_verify(ctx, "v1.20.0", "binary", "b" * 64)
-
-    def test_timeout_raises(self, ctx, mocker):
-        mocker.patch.object(
-            gh,
-            "download_release_asset",
-            side_effect=subprocess.TimeoutExpired(["gh"], 120),
-        )
-        with pytest.raises(AssetVerificationError, match="timed out"):
-            download_and_verify(ctx, "v1.20.0", "binary", "a" * 64)
 
     def test_temp_file_cleaned_up_on_success(self, ctx, mocker, tmp_path):
         expected = (
@@ -291,6 +313,10 @@ class TestIsPreReleaseVersion:
 
 
 # ── upload_and_verify_release() (unified single-gate publish) ─────────
+
+
+def _sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
 
 
 def _setup_release(mocker, tmp_path: Path, *, create: bool = True) -> None:
@@ -372,7 +398,10 @@ def _setup_release(mocker, tmp_path: Path, *, create: bool = True) -> None:
                         token: {
                             "description": _SUBBINARY_DESCRIPTIONS[token],
                             "platforms": {
-                                p: {"sha256": "a" * 64, "signature": "sig"}
+                                p: {
+                                    "sha256": _sha256(b"\x00" * 4),
+                                    "signature": "sig",
+                                }
                                 for p in _PLATFORMS
                             },
                         }
@@ -383,7 +412,7 @@ def _setup_release(mocker, tmp_path: Path, *, create: bool = True) -> None:
                             "description": name,
                             "platforms": {
                                 p: {
-                                    "sha256": "b" * 64,
+                                    "sha256": _sha256(b"\x00" * 8),
                                     "signature": "sig",
                                     "archive_size": 8,
                                     "uncompressed_size": 8,
@@ -400,50 +429,224 @@ def _setup_release(mocker, tmp_path: Path, *, create: bool = True) -> None:
         manifest_sig.write_text("sig")
 
 
+_LINUX_LONGEST_ARGUMENT_BYTES = 128 * 1024
+_MACOS_LONGEST_COMMAND_BYTES = 1024 * 1024
+
+_LISTING_PRINTED_BY_GH = """\
+{"assets":[{"apiUrl":"https://api.github.com/repos/o/r/releases/assets/1",\
+"contentType":"application/octet-stream","createdAt":"2027-01-01T15:02:09Z",\
+"digest":"sha256:5140c9c62dee0915dabccf1754699d9a\
+4879d8dafbfb6b4b77f38536e3d2a091","downloadCount":6,\
+"id":"RA_kwDORnRTdc46q3gj","label":"","name":"manifest.minisig","size":308,\
+"state":"uploaded","updatedAt":"2027-01-01T15:02:09Z",\
+"url":"https://github.com/o/r/releases/download/v1/manifest.minisig"}]}
+"""
+
+
+def _preserved_after(failure: type[BaseException]) -> list[str]:
+    return [
+        "::error title=Launcher/manifest release v1.20.0::"
+        f"{failure.__name__} — draft + tag PRESERVED for triage"
+    ]
+
+
+@pytest.fixture
+def context() -> Context:
+    return Context(Config(overrides={"run": {"in_stream": False}}))
+
+
+@pytest.fixture
+def host(tmp_path, monkeypatch) -> ReleaseHost:
+    host = ReleaseHost(tmp_path / "release-host")
+    monkeypatch.setenv("PATH", f"{host.root}{os.pathsep}{os.environ['PATH']}")
+    return host
+
+
+@pytest.fixture
+def staged(mocker, tmp_path) -> Path:
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    _setup_release(mocker, staged)
+    mocker.patch.object(gh, "_run_shim")
+    return staged
+
+
+@pytest.fixture(autouse=True)
+def pauses(mocker) -> list[float]:
+    pauses: list[float] = []
+    mocker.patch.object(
+        gh,
+        "upload_every_file",
+        partial(upload_every_file, sleep=pauses.append),
+    )
+    return pauses
+
+
+def _published() -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in gh.published_files()}
+
+
+def _once_uploaded(mocker, then: Callable[[], None]) -> None:
+    upload = gh.upload_every_file
+
+    def upload_then(*arguments):
+        upload(*arguments)
+        then()
+
+    mocker.patch.object(gh, "upload_every_file", upload_then)
+
+
+def _interrupt_when(condition: Callable[[], bool]) -> threading.Thread:
+    def interrupt() -> None:
+        deadline = time.monotonic() + 30
+        while not condition() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    thread = threading.Thread(target=interrupt, daemon=True)
+    thread.start()
+    return thread
+
+
+@pytest.mark.usefixtures("staged")
 class TestUploadAndVerifyRelease:
-    def _pass_reverify(self, mocker):
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(gh, "_reverify_via_shim")
-        mocker.patch.object(gh, "_reverify_subbinary")
+    def test_every_published_file_goes_up_in_one_call(self, context, host):
+        upload_and_verify_release(context, "1.20.0")
 
-    def test_uploads_every_asset_with_clobber(self, ctx, mocker, tmp_path):
-        _setup_release(mocker, tmp_path)
-        self._pass_reverify(mocker)
-        upload_and_verify_release(ctx, "1.20.0")
-        uploads = [
-            c for c in ctx.run.call_args_list if "gh release upload" in str(c)
-        ]
-        debug_and_launcher_uploads = len(_PLATFORMS) * 3
-        manifest_and_signature_uploads = 2
-        notices_upload = 1
-        dispatched_subbinary_uploads = (
-            len(DISPATCHED_SUBBINARIES) * len(_PLATFORMS) * 2
-        )
-        tree_artifact_uploads = len(TREE_ARTEFACTS) * len(_PLATFORMS) * 4
-        assert len(uploads) == (
-            debug_and_launcher_uploads
-            + manifest_and_signature_uploads
-            + notices_upload
-            + dispatched_subbinary_uploads
-            + tree_artifact_uploads
-        )
-        assert all("--clobber" in str(c) for c in uploads)
+        [upload] = host.uploads
+        assert sorted(upload) == sorted(_published())
+        [call] = [call for call in host.calls if call[1] == "upload"]
+        assert "--clobber" in call
+        assert host.files == _published()
 
-    def test_publishes_once_after_all_reverify(self, ctx, mocker, tmp_path):
-        _setup_release(mocker, tmp_path)
-        self._pass_reverify(mocker)
-        upload_and_verify_release(ctx, "1.20.0")
-        flips = [c for c in ctx.run.call_args_list if "--draft=false" in str(c)]
-        assert len(flips) == 1
+    def test_publishing_once_is_the_last_call(self, context, host):
+        upload_and_verify_release(context, "1.20.0")
+
+        assert host.calls[-1] == ["release", "edit", "v1.20.0", "--draft=false"]
+        assert [call[1] for call in host.calls].count("edit") == 1
+        assert not host.draft
+
+    def test_a_broken_upload_sends_only_what_is_missing_and_publishes_all(
+        self, context, host, pauses
+    ):
+        host.script_uploads(UploadFault(stops_after=20, leaves_partial=5))
+
+        upload_and_verify_release(context, "1.20.0")
+
+        first, second = host.uploads
+        assert sorted(second) == sorted(first[20:])
+        assert host.files == _published()
+        assert not host.draft
+        assert pauses == [10]
+
+    def test_a_rate_limited_upload_waits_a_minute_before_it_goes_on(
+        self, context, host, pauses
+    ):
+        host.script_uploads(
+            UploadFault(stops_after=80, message=SECONDARY_RATE_LIMIT)
+        )
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert pauses == [60]
+        assert host.files == _published()
+
+    def test_a_lost_file_that_no_later_check_downloads_is_sent_again(
+        self, context, host
+    ):
+        lost = f"accelerator-visualiser-{_PLATFORMS[0]}.debug.tar.gz"
+        host.script_uploads(UploadFault(loses=(lost,)))
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert host.uploads[1:] == [[lost]]
+        assert host.files == _published()
+
+    def test_a_host_without_digests_is_judged_by_sizes(self, context, host):
+        host.script_uploads(UploadFault(digests=False))
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert len(host.uploads) == 1
+        assert not host.draft
+
+    def test_an_upload_that_keeps_failing_leaves_a_draft(
+        self, context, host, runner_temp
+    ):
+        host.script_uploads(*[UploadFault(stops_after=0)] * 9)
+
+        with pytest.raises(ReleaseHostError, match="HTTP 502"):
+            upload_and_verify_release(context, "1.20.0")
+
+        assert host.draft
+        assert len(host.uploads) == 4
+        assert {call[1] for call in host.calls} == {"upload", "view"}
+        assert _annotations(runner_temp) == _preserved_after(ReleaseHostError)
+
+    def test_a_file_that_never_arrives_leaves_a_draft_and_is_named(
+        self, context, host
+    ):
+        lost = "manifest.minisig"
+        host.script_uploads(*[UploadFault(loses=(lost,))] * 9)
+
+        with pytest.raises(IncompleteUploadError, match=f"{lost}: missing"):
+            upload_and_verify_release(context, "1.20.0")
+
+        assert host.draft
+
+    def test_an_upload_that_outlasts_its_limit_is_ended_and_retried(
+        self, context, host, monkeypatch
+    ):
+        monkeypatch.setattr(gh, "UPLOAD_LIMIT_SECONDS", 3)
+        host.script_uploads(UploadFault(stops_after=5, hangs=True))
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert len(host.uploads) == 2
+        assert host.files == _published()
+
+    def test_an_interrupted_upload_leaves_a_draft_that_a_rerun_completes(
+        self, context, host, runner_temp
+    ):
+        host.script_uploads(
+            UploadFault(stops_after=20, leaves_partial=5, hangs=True)
+        )
+        interrupting = _interrupt_when(lambda: host.hanging)
+
+        with pytest.raises(KeyboardInterrupt):
+            upload_and_verify_release(context, "1.20.0")
+
+        interrupting.join()
+        assert host.draft
+        assert [call[1] for call in host.calls] == ["upload"]
+        assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert host.files == _published()
+        assert not host.draft
+
+    def test_a_rerun_replaces_every_file_of_a_preserved_draft(
+        self, context, host, mocker
+    ):
+        mocker.patch.object(
+            gh, "_run_shim", side_effect=AssetVerificationError("bad")
+        )
+        with pytest.raises(AssetVerificationError):
+            upload_and_verify_release(context, "1.20.0")
+        mocker.patch.object(gh, "_run_shim")
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert sorted(host.uploads[1]) == sorted(_published())
+        assert not host.draft
 
     def test_reverifies_every_tree_archive_and_attestation(
-        self, ctx, mocker, tmp_path
+        self, context, host, mocker
     ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
         inline = mocker.patch.object(gh, "_reverify_subbinary")
         detached = mocker.patch.object(gh, "_reverify_via_shim")
-        upload_and_verify_release(ctx, "1.20.0")
+        upload_and_verify_release(context, "1.20.0")
         tree = len(TREE_ARTEFACTS) * len(_PLATFORMS)
         # Each tree archive re-verifies by inline sig, like a sub-binary; each
         # .sealed re-verifies by detached sig, via the shim.
@@ -453,178 +656,165 @@ class TestUploadAndVerifyRelease:
         assert detached.call_count == len(_PLATFORMS) + 1 + tree
 
     def test_skipped_tree_artifacts_upload_and_reverify_none(
-        self, ctx, mocker, tmp_path
+        self, context, host, staged
     ):
-        _setup_release(mocker, tmp_path)
         # Drop the artifacts map, mirroring the skip-tree-artifacts escape, and
         # remove the staged archives so a stray upload would fail the run.
-        manifest = tmp_path / "manifest.json"
+        manifest = staged / "manifest.json"
         document = json.loads(manifest.read_text())
         del document["artifacts"]
         manifest.write_text(json.dumps(document))
         for name in TREE_ARTEFACTS:
-            for staged in tmp_path.glob(f"accelerator-{name}-*"):
-                staged.unlink()
-        self._pass_reverify(mocker)
-        upload_and_verify_release(ctx, "1.20.0")
-        uploads = [
-            c for c in ctx.run.call_args_list if "gh release upload" in str(c)
-        ]
+            for archive in staged.glob(f"accelerator-{name}-*"):
+                archive.unlink()
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert not host.draft
         assert not any(
-            f"accelerator-{name}-" in str(c)
+            uploaded.startswith(f"accelerator-{name}-")
             for name in TREE_ARTEFACTS
-            for c in uploads
+            for uploaded in host.files
         )
 
-    def test_missing_asset_raises_before_upload(self, ctx, mocker, tmp_path):
-        _setup_release(mocker, tmp_path, create=False)
-        with pytest.raises(FileNotFoundError):
-            upload_and_verify_release(ctx, "1.20.0")
-        ctx.run.assert_not_called()
+    def test_missing_asset_raises_before_upload(self, context, host, staged):
+        (staged / "manifest.minisig").unlink()
 
-    def test_launcher_reverify_failure_preserves_draft(
-        self, ctx, mocker, tmp_path, capsys
+        with pytest.raises(FileNotFoundError, match=r"manifest\.minisig"):
+            upload_and_verify_release(context, "1.20.0")
+
+        assert host.calls == []
+
+    @pytest.mark.parametrize(
+        "corrupted",
+        [f"accelerator-vcs-{_PLATFORMS[0]}", "manifest.json"],
+        ids=["inline signature", "detached signature"],
+    )
+    def test_a_served_file_that_fails_its_check_keeps_the_draft(
+        self, context, host, mocker, capsys, runner_temp, corrupted
     ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(
-            gh,
-            "_reverify_via_shim",
-            side_effect=AssetVerificationError("bad"),
-        )
-        with pytest.raises(AssetVerificationError):
-            upload_and_verify_release(ctx, "1.20.0")
-        cmds = "".join(str(c.args[0]) for c in ctx.run.call_args_list)
-        assert "gh release delete" not in cmds
-        assert "--draft=false" not in cmds
-        out = capsys.readouterr().out
-        assert "Launcher/manifest release" in out
-        assert "PRESERVED" in out
+        intact = _published()[corrupted]
+        _once_uploaded(mocker, lambda: host.tamper_with(corrupted))
 
-    def test_subbinary_reverify_failure_preserves_draft(
-        self, ctx, mocker, tmp_path, capsys
-    ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(gh, "_reverify_via_shim")
-        mocker.patch.object(
-            gh,
-            "_reverify_subbinary",
-            side_effect=AssetVerificationError("bad"),
-        )
-        with pytest.raises(AssetVerificationError):
-            upload_and_verify_release(ctx, "1.20.0")
-        cmds = "".join(str(c.args[0]) for c in ctx.run.call_args_list)
-        assert "gh release delete" not in cmds
-        assert "--draft=false" not in cmds
-        out = capsys.readouterr().out
-        assert "Launcher/manifest release" in out
-        assert "PRESERVED" in out
+        def check_signature(_signature, binary, asset):
+            if asset == corrupted and binary.read_bytes() != intact:
+                raise AssetVerificationError(f"{asset}: not signed")
 
-    def test_generic_error_preserves_the_draft_and_never_deletes(
-        self, ctx, mocker, tmp_path, capsys
-    ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(gh, "_reverify_via_shim")
-        mocker.patch.object(
-            gh, "_reverify_subbinary", side_effect=RuntimeError("transient")
-        )
-        with pytest.raises(RuntimeError):
-            upload_and_verify_release(ctx, "1.20.0")
-        cmds = "".join(str(c.args[0]) for c in ctx.run.call_args_list)
-        assert "gh release delete" not in cmds
-        assert "--draft=false" not in cmds
-        out = capsys.readouterr().out
-        assert "PRESERVED" in out
+        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
 
-    def test_a_reverify_failure_raises_an_annotation_on_the_job(
-        self, ctx, mocker, tmp_path, capsys, runner_temp
-    ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(gh, "_reverify_via_shim")
-        mocker.patch.object(
-            gh,
-            "_reverify_subbinary",
-            side_effect=AssetVerificationError("bad"),
-        )
-        with pytest.raises(AssetVerificationError):
-            upload_and_verify_release(ctx, "1.20.0")
+        with pytest.raises(AssetVerificationError, match=corrupted):
+            upload_and_verify_release(context, "1.20.0")
+
+        assert host.draft
+        assert {call[1] for call in host.calls} == {
+            "upload",
+            "view",
+            "download",
+        }
         output = capsys.readouterr()
+        assert "PRESERVED" in output.out
         assert "::error" not in output.out + output.err
-        assert _annotations(runner_temp) == [
-            "::error title=Launcher/manifest release v1.20.0::"
-            "AssetVerificationError — draft + tag PRESERVED for triage"
-        ]
+        assert _annotations(runner_temp) == _preserved_after(
+            AssetVerificationError
+        )
 
-    def test_a_generic_failure_raises_an_annotation_on_the_job(
-        self, ctx, mocker, tmp_path, runner_temp
+    def test_every_file_that_fails_its_check_is_named(
+        self, context, host, mocker, capsys, runner_temp
     ):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        mocker.patch.object(gh, "_reverify_via_shim")
+        tampered = [
+            f"accelerator-{name}-{_PLATFORMS[0]}" for name in ("vcs", "work")
+        ]
+        gone = "manifest.json"
+
+        def damage() -> None:
+            for name in tampered:
+                host.tamper_with(name)
+            host.lose(gone)
+
+        _once_uploaded(mocker, damage)
+
+        with pytest.raises(AssetVerificationError):
+            upload_and_verify_release(context, "1.20.0")
+
+        output = capsys.readouterr().out
+        for name in tampered:
+            assert f"{name}: AssetVerificationError: {name}: expected" in output
+        assert f"{gone}: AssetVerificationError: gh release download" in output
+        assert "3 of 65 checks failed" in output
+        assert host.draft
+        assert _annotations(runner_temp) == _preserved_after(
+            AssetVerificationError
+        )
+
+    def test_every_check_is_over_before_the_release_is_published(
+        self, context, host, mocker
+    ):
+        slow = f"accelerator-shortcut-{_PLATFORMS[-1]}"
+        drafts_seen = []
+
+        def check_signature(_signature, _binary, asset):
+            if asset == slow:
+                time.sleep(1)
+            drafts_seen.append(host.draft)
+
+        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
+
+        upload_and_verify_release(context, "1.20.0")
+
+        assert drafts_seen == [True] * 65
+        assert not host.draft
+
+    def test_an_interrupted_check_leaves_a_draft(
+        self, context, host, mocker, runner_temp
+    ):
+        checking = threading.Event()
+
+        def check_signature(*_):
+            checking.set()
+            time.sleep(0.5)
+
+        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
+        interrupting = _interrupt_when(checking.is_set)
+
+        with pytest.raises(KeyboardInterrupt):
+            upload_and_verify_release(context, "1.20.0")
+
+        interrupting.join()
+        assert host.draft
+        assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
+
+    def test_an_unexpected_failure_of_a_check_keeps_the_draft(
+        self, context, host, mocker, runner_temp
+    ):
         mocker.patch.object(
             gh, "_reverify_subbinary", side_effect=RuntimeError("transient")
         )
-        with pytest.raises(RuntimeError):
-            upload_and_verify_release(ctx, "1.20.0")
-        assert _annotations(runner_temp) == [
-            "::error title=Launcher/manifest release v1.20.0::"
-            "AssetVerificationError — draft + tag PRESERVED for triage"
+
+        with pytest.raises(RuntimeError, match="transient"):
+            upload_and_verify_release(context, "1.20.0")
+
+        assert host.draft
+        assert "delete" not in {call[1] for call in host.calls}
+        assert _annotations(runner_temp) == _preserved_after(RuntimeError)
+
+
+class TestGhDraftRelease:
+    def test_reads_each_files_state_from_what_gh_prints(self, host):
+        host.answer_view_with(_LISTING_PRINTED_BY_GH)
+
+        assert gh.GhDraftRelease("v1.20.0").files() == [
+            HostedFile(
+                name="manifest.minisig",
+                size=308,
+                uploaded=True,
+                sha256="5140c9c62dee0915dabccf1754699d9a"
+                "4879d8dafbfb6b4b77f38536e3d2a091",
+            )
         ]
 
-    def test_no_path_deletes_a_published_tag(self, ctx, mocker, tmp_path):
-        _setup_release(mocker, tmp_path)
-        mocker.patch.object(gh, "download_and_verify")
-        for side in (AssetVerificationError("bad"), RuntimeError("boom")):
-            ctx.run.reset_mock()
-            mocker.patch.object(gh, "_reverify_via_shim")
-            mocker.patch.object(gh, "_reverify_subbinary", side_effect=side)
-            with pytest.raises((AssetVerificationError, RuntimeError)):
-                upload_and_verify_release(ctx, "1.20.0")
-            cmds = "".join(str(c.args[0]) for c in ctx.run.call_args_list)
-            assert "gh release delete" not in cmds
-
-    def test_rerun_after_preserved_draft_succeeds(self, ctx, mocker, tmp_path):
-        _setup_release(mocker, tmp_path)
-        self._pass_reverify(mocker)
-        upload_and_verify_release(ctx, "1.20.0")
-        upload_and_verify_release(ctx, "1.20.0")
-        flips = [c for c in ctx.run.call_args_list if "--draft=false" in str(c)]
-        assert len(flips) == 2
-
-    def test_includes_subbinary_assets_when_present(
-        self, ctx, mocker, tmp_path
-    ):
-        _setup_release(mocker, tmp_path)
-        for platform in _PLATFORMS:
-            (tmp_path / f"accelerator-foo-{platform}").write_bytes(b"\x00" * 4)
-            (tmp_path / f"accelerator-foo-{platform}.minisig").write_text("sig")
-        (tmp_path / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": 1,
-                    "version": "1.20.0",
-                    "binaries": {
-                        "foo": {
-                            "description": "Foo",
-                            "platforms": {
-                                p: {"sha256": "a" * 64, "signature": "sig"}
-                                for p in _PLATFORMS
-                            },
-                        }
-                    },
-                }
-            )
-        )
-        mocker.patch.object(gh, "DISPATCHED_SUBBINARIES", ("foo",))
-        self._pass_reverify(mocker)
-        mocker.patch.object(gh, "_reverify_subbinary")
-        upload_and_verify_release(ctx, "1.20.0")
-        uploads = "".join(str(c) for c in ctx.run.call_args_list)
-        assert "accelerator-foo-darwin-arm64 --clobber" in uploads
-        assert "accelerator-foo-darwin-arm64.minisig --clobber" in uploads
+    def test_another_tags_release_is_not_read(self, host):
+        with pytest.raises(ReleaseHostError, match="release not found"):
+            gh.GhDraftRelease("v1.19.0").files()
 
 
 class TestBuilderSeams:
@@ -701,6 +891,21 @@ class TestBuilderSeams:
         items = gh._subbinary_reverifies(ctx, "v1.20.0")
 
         assert len(items) == len(DISPATCHED_SUBBINARIES) * len(_PLATFORMS)
+
+    def test_the_upload_command_fits_every_systems_limits(self):
+        room_for_a_long_checkout_path = 1024
+        arguments = [
+            len(str(path)) + room_for_a_long_checkout_path
+            for path in gh.published_files()
+        ]
+
+        assert max(arguments) < _LINUX_LONGEST_ARGUMENT_BYTES
+        assert sum(arguments) < _MACOS_LONGEST_COMMAND_BYTES / 2
+
+    def test_no_two_published_files_share_a_name(self):
+        names = [path.name for path in gh.published_files()]
+
+        assert len(names) == len(set(names))
 
     def test_the_dispatched_registry_holds_all_sub_binary_tokens(self):
         # A deliberate anti-vacuity anchor, not a count to bump blindly: every

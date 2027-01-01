@@ -192,7 +192,7 @@ def _uploaded_names(checkout: Checkout, monkeypatch) -> set[str]:
     monkeypatch.setattr(Path, "exists", lambda _: True)
     uploaded = []
     monkeypatch.setattr(
-        github, "_upload_clobber", lambda _, __, path: uploaded.append(path)
+        github, "upload_every_file", lambda _, paths: uploaded.extend(paths)
     )
     github.upload_and_verify_release(MagicMock(spec=Context), "1.20.0")
     return {path.name for path in uploaded}

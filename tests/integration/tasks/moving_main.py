@@ -25,7 +25,7 @@ import pytest
 import semver
 from invoke import Config, Context, Result, UnexpectedExit
 
-from tasks import github, release, version
+from tasks import git, github, release, version
 from tasks.shared.paths import DISPATCHED_SUBBINARIES
 from tests.support.tools import require
 from tests.unit.tasks.shared.build_measurement.repositories import isolate
@@ -399,13 +399,14 @@ class ReleaseRemote:
         branch_commits: int = 3,
         rooted_below: int = 10,
         then_commits: int = 20,
+        branch: str = "pull-request",
     ) -> str:
         _git(
             self.upstream,
             "checkout",
             "--quiet",
             "-b",
-            "pull-request",
+            branch,
             f"main~{rooted_below}",
         )
         self._advance_upstream(branch_commits, None)
@@ -417,7 +418,7 @@ class ReleaseRemote:
             "--no-ff",
             "-m",
             "Merge pull request",
-            "pull-request",
+            branch,
         )
         return self.advance_main(commits=then_commits)
 
@@ -453,6 +454,14 @@ class ReleaseRemote:
     def tag(self, name: str, on: str = "main") -> None:
         _git(self.upstream, "tag", "-a", name, "-m", name, on)
         _git(self.upstream, "push", "--quiet", "origin", f"refs/tags/{name}")
+
+    def push_branch(self, name: str, leaving: str = "main~10") -> str:
+        """Push a branch that left `main` below a shallow clone's floor."""
+        _git(self.upstream, "checkout", "--quiet", "-b", name, leaving)
+        tip = self._advance_upstream(1, None)
+        _git(self.upstream, "push", "--quiet", "origin", f"{name}:{name}")
+        _git(self.upstream, "checkout", "--quiet", "main")
+        return tip
 
     def decline_push(self, push: int, message: str) -> None:
         self.script.decline(push, message)
@@ -541,6 +550,12 @@ class JobCheckout:
             f"file://{remote.path}",
             str(path),
         )
+        _git(
+            path,
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/remotes/origin/*",
+        )
         _git(path, "config", "user.name", "Atomic Maintainers")
         _git(path, "config", "user.email", "maintainers@go-atomic.io")
         _git(
@@ -548,12 +563,6 @@ class JobCheckout:
             "config",
             "remote.origin.receivepack",
             str(remote.script.wrapper),
-        )
-        description = json.loads((path / "plugin.json").read_text())[
-            "description"
-        ]
-        (path / "plugin.json").write_text(
-            _plugin_json(BUILT_VERSION, description)
         )
         manifest = remote.root / "staged" / "manifest.json"
         manifest.parent.mkdir()
@@ -566,12 +575,14 @@ class JobCheckout:
                 }
             )
         )
-        return cls(
+        checkout = cls(
             remote=remote,
             path=path,
             manifest=manifest,
             based_on=_git(path, "rev-parse", "HEAD"),
         )
+        checkout._bump_version()
+        return checkout
 
     @property
     def head(self) -> str:
@@ -584,6 +595,40 @@ class JobCheckout:
     @property
     def shallow(self) -> str:
         return (self.path / ".git" / "shallow").read_text()
+
+    def prepare_from_the_newest_main(self) -> None:
+        _git(self.path, "checkout", "--quiet", "--", "plugin.json")
+        self.pull()
+        self._bump_version()
+        self.based_on = self.head
+
+    def pull(self) -> None:
+        self.remote.monkeypatch.chdir(self.path)
+        git.pull(Context(Config(overrides={"run": {"in_stream": False}})))
+
+    def detach(self) -> None:
+        _git(self.path, "checkout", "--quiet", "--detach")
+
+    def holds(self, sha: str) -> bool:
+        return (
+            subprocess.run(
+                ["git", "cat-file", "-e", sha],
+                cwd=self.path,
+                check=False,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+
+    def refs(self, namespace: str) -> list[str]:
+        return _git(
+            self.path, "for-each-ref", "--format=%(refname)", namespace
+        ).split()
+
+    def _bump_version(self) -> None:
+        plugin = self.path / "plugin.json"
+        description = json.loads(plugin.read_text())["description"]
+        plugin.write_text(_plugin_json(BUILT_VERSION, description))
 
     def fetch_main_into_a_ref(self) -> None:
         _git(

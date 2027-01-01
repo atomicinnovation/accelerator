@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import multiprocessing
 import threading
 from collections.abc import Callable, Sequence
 from datetime import timedelta
@@ -8,7 +9,11 @@ import pytest
 from invoke import Exit
 
 from tasks.ci_experiment.admission import plan_of
-from tasks.ci_experiment.api_requests import API_REQUEST_LIMIT
+from tasks.ci_experiment.api_requests import (
+    API_REQUEST_LIMIT,
+    RECORD_NAME,
+    ApiRequestFile,
+)
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.budget import EXPERIMENT_RUNS_A_DAY, BudgetLimit
 from tasks.ci_experiment.commands import push_with
@@ -50,6 +55,9 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     run_record,
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches, cache_record
+from tests.unit.tasks.ci_experiment.concurrent_reservations import (
+    reserve_in_file_at,
+)
 from tests.unit.tasks.ci_experiment.jj_experiment import (
     a_top_up_also_named_on_git,
 )
@@ -97,8 +105,8 @@ FIRST_PUSH = ExperimentRequest(
 
 
 @pytest.fixture
-def world(tmp_path):
-    return World(tmp_path)
+def world():
+    return World()
 
 
 def _branch(arm: Arm, attempt: int = 1, slug: str = SLUG) -> ExperimentBranch:
@@ -395,9 +403,34 @@ def test_every_budget_limit_refuses_the_push_with_exit_75(world, limit):
 def requests_a_first_push_makes(tmp_path_factory) -> int:
     with pytest.MonkeyPatch.context() as environment:
         isolated_state_home(environment, tmp_path_factory.mktemp("state-home"))
-        rehearsal = World(tmp_path_factory.mktemp("rehearsal"))
+        rehearsal = World()
         push_with(FIRST_PUSH, rehearsal.ports())
         return rehearsal.request_count()
+
+
+def test_a_push_shares_the_request_file_with_another_process(
+    tmp_path, requests_a_first_push_makes
+):
+    path = tmp_path / RECORD_NAME
+    world = World(ApiRequestFile(path))
+    spawn = multiprocessing.get_context("spawn")
+    barrier = spawn.Barrier(2)
+    reservations = 200
+    other = spawn.Process(
+        target=reserve_in_file_at, args=(path, NOW, barrier, reservations)
+    )
+    other.start()
+    try:
+        barrier.wait(timeout=60)
+        push_with(FIRST_PUSH, world.ports())
+        other.join(timeout=60)
+    finally:
+        other.kill()
+        other.join()
+
+    assert other.exitcode == 0
+    assert len(world.repository.pushes) == 1
+    assert world.request_count() == (requests_a_first_push_makes + reservations)
 
 
 def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
@@ -2420,19 +2453,19 @@ def _refusal_with(
     return refused.value
 
 
-def _shortage_world(path) -> World:
-    world = World(path)
+def _shortage_world() -> World:
+    world = World()
     _at_peak(world)
     world.default_script = RUNNER_SHORTAGE
     return world
 
 
-def test_a_runner_shortage_bounds_the_requests_a_push_makes(tmp_path):
-    rehearsal = _shortage_world(tmp_path / "rehearsal")
+def test_a_runner_shortage_bounds_the_requests_a_push_makes():
+    rehearsal = _shortage_world()
     with pytest.raises(Exit):
         push_with(_macos_request(), rehearsal.ports())
     up_to_the_stop = rehearsal.request_count()
-    world = _shortage_world(tmp_path / "facing the limit")
+    world = _shortage_world()
     world.record_requests_made(API_REQUEST_LIMIT - up_to_the_stop)
 
     refusal = _refusal(_macos_request(), world)

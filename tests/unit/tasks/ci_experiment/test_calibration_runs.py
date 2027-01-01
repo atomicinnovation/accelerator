@@ -27,8 +27,8 @@ TWO_COMMITS = ExperimentRecord(
 )
 
 
-def _world(tmp_path, attempts, record=SAME_COMMIT) -> World:
-    world = World(tmp_path)
+def _world(attempts, record=SAME_COMMIT) -> World:
+    world = World()
     for arm, number, (first, last), run in attempts:
         branch = ExperimentBranch(SLUG, arm, number)
         commit = world.seed(
@@ -68,8 +68,8 @@ def _runs(world: World, **options):
     )
 
 
-def test_every_settled_run_of_the_slug_is_read_with_its_arm(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_every_settled_run_of_the_slug_is_read_with_its_arm():
+    world = _world(SETTLED_AND_NOT)
 
     runs = _runs(world)
 
@@ -79,16 +79,16 @@ def test_every_settled_run_of_the_slug_is_read_with_its_arm(tmp_path):
     )
 
 
-def test_the_arms_counts_toward_the_target_are_the_harnesss_own(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_the_arms_counts_toward_the_target_are_the_harnesss_own():
+    world = _world(SETTLED_AND_NOT)
 
     runs = _runs(world)
 
     assert runs.toward_the_target == {Arm.BASELINE: 5, Arm.CANDIDATE: 8}
 
 
-def test_runs_named_narrow_the_slugs_runs(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_runs_named_narrow_the_slugs_runs():
+    world = _world(SETTLED_AND_NOT)
 
     runs = _runs(world, narrowed_to=[1003])
 
@@ -96,33 +96,29 @@ def test_runs_named_narrow_the_slugs_runs(tmp_path):
 
 
 @pytest.mark.parametrize("run_id", [1002, 4242])
-def test_a_run_named_that_is_no_settled_run_of_the_slug_is_refused(
-    tmp_path, run_id
-):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_a_run_named_that_is_no_settled_run_of_the_slug_is_refused(run_id):
+    world = _world(SETTLED_AND_NOT)
 
     with pytest.raises(RunNotInExperimentError, match=str(run_id)):
         _runs(world, narrowed_to=[run_id])
 
 
-def test_attempts_of_different_commits_are_no_aa_experiment(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT, record=TWO_COMMITS)
+def test_attempts_of_different_commits_are_no_aa_experiment():
+    world = _world(SETTLED_AND_NOT, record=TWO_COMMITS)
 
     with pytest.raises(NotAnAaExperimentError, match="candidate"):
         _runs(world)
 
 
-def test_a_slug_with_no_attempts_is_refused(tmp_path):
-    world = World(tmp_path)
+def test_a_slug_with_no_attempts_is_refused():
+    world = World()
 
     with pytest.raises(UnknownSlugError):
         _runs(world)
 
 
-def test_offline_the_runs_named_are_read_with_no_counts_toward_the_target(
-    tmp_path,
-):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_offline_the_runs_named_are_read_with_no_counts_toward_the_target():
+    world = _world(SETTLED_AND_NOT)
 
     runs = offline_calibration_runs(
         SLUG, world.repository, run_ids=[1001, 1003]
@@ -136,8 +132,8 @@ def test_offline_the_runs_named_are_read_with_no_counts_toward_the_target(
     assert world.request_count() == 0
 
 
-def test_offline_the_attempts_are_read_without_fetching(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_offline_the_attempts_are_read_without_fetching():
+    world = _world(SETTLED_AND_NOT)
     read: list[str] = []
     world.repository.history = lambda slug, arm: read.append("fetched")
 
@@ -146,15 +142,15 @@ def test_offline_the_attempts_are_read_without_fetching(tmp_path):
     assert read == []
 
 
-def test_offline_attempts_of_different_commits_are_refused(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT, record=TWO_COMMITS)
+def test_offline_attempts_of_different_commits_are_refused():
+    world = _world(SETTLED_AND_NOT, record=TWO_COMMITS)
 
     with pytest.raises(NotAnAaExperimentError):
         offline_calibration_runs(SLUG, world.repository, run_ids=[1001])
 
 
-def test_offline_runs_must_be_named(tmp_path):
-    world = _world(tmp_path, SETTLED_AND_NOT)
+def test_offline_runs_must_be_named():
+    world = _world(SETTLED_AND_NOT)
 
     with pytest.raises(RunsRequiredOfflineError, match="--run"):
         offline_calibration_runs(SLUG, world.repository, run_ids=[])

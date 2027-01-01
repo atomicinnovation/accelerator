@@ -1,9 +1,10 @@
 import json
 import os
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Self
+from typing import Protocol, Self
 
 from tasks.shared.clock import utc_now
 from tasks.shared.files import atomic_write_text
@@ -70,46 +71,28 @@ def record_path_of(repository: GitHubRepository) -> Path:
     return state_directory_of(repository) / RECORD_NAME
 
 
-class ApiRequestRecord:
-    def __init__(
-        self,
-        path: Path,
-        *,
-        limit: int = API_REQUEST_LIMIT,
-        now: Callable[[], datetime] = utc_now,
-    ) -> None:
+class ApiRequestStore(Protocol):
+    def held(self) -> AbstractContextManager[object]: ...
+
+    def read(self) -> list[datetime]: ...
+
+    def replace(self, requests: Sequence[datetime]) -> None: ...
+
+
+class ApiRequestFile:
+    """The requests in a file that several processes share.
+
+    Each replacement is atomic, so a reader needs no hold.
+    """
+
+    def __init__(self, path: Path) -> None:
         self._path = path
         self._lock = path.with_suffix(".lock")
-        self._limit = limit
-        self._now = now
 
-    @classmethod
-    def of(
-        cls, repository: GitHubRepository, *, limit: int = API_REQUEST_LIMIT
-    ) -> Self:
-        return cls(record_path_of(repository), limit=limit)
+    def held(self) -> AbstractContextManager[None]:
+        return held_exclusive_flock(self._lock)
 
-    def reserve(self) -> None:
-        with held_exclusive_flock(self._lock):
-            now = self._now()
-            requests = self._requests_within_the_hour_before(now)
-            if len(requests) >= self._limit:
-                raise ApiRequestLimitReachedError(
-                    self._limit,
-                    len(requests),
-                    min(requests, default=now) + ROLLING_WINDOW,
-                )
-            self._write([*requests, now])
-
-    def count(self) -> int:
-        return len(self._requests_within_the_hour_before(self._now()))
-
-    def _requests_within_the_hour_before(self, now: datetime) -> list[datetime]:
-        return [
-            moment for moment in self._read() if now - moment < ROLLING_WINDOW
-        ]
-
-    def _read(self) -> list[datetime]:
+    def read(self) -> list[datetime]:
         try:
             return _requests_in(self._path.read_text())
         except FileNotFoundError:
@@ -119,7 +102,7 @@ class ApiRequestRecord:
                 self._path, repr(failure)
             ) from failure
 
-    def _write(self, requests: list[datetime]) -> None:
+    def replace(self, requests: Sequence[datetime]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(
             self._path,
@@ -137,6 +120,47 @@ def _requests_in(content: str) -> list[datetime]:
     if any(moment.tzinfo is None for moment in moments):
         raise ValueError("a request has no time zone")
     return moments
+
+
+class ApiRequestRecord:
+    def __init__(
+        self,
+        store: ApiRequestStore,
+        *,
+        limit: int = API_REQUEST_LIMIT,
+        now: Callable[[], datetime] = utc_now,
+    ) -> None:
+        self._store = store
+        self._limit = limit
+        self._now = now
+
+    @classmethod
+    def of(
+        cls, repository: GitHubRepository, *, limit: int = API_REQUEST_LIMIT
+    ) -> Self:
+        return cls(ApiRequestFile(record_path_of(repository)), limit=limit)
+
+    def reserve(self) -> None:
+        with self._store.held():
+            now = self._now()
+            requests = self._requests_within_the_hour_before(now)
+            if len(requests) >= self._limit:
+                raise ApiRequestLimitReachedError(
+                    self._limit,
+                    len(requests),
+                    min(requests, default=now) + ROLLING_WINDOW,
+                )
+            self._store.replace([*requests, now])
+
+    def count(self) -> int:
+        return len(self._requests_within_the_hour_before(self._now()))
+
+    def _requests_within_the_hour_before(self, now: datetime) -> list[datetime]:
+        return [
+            moment
+            for moment in self._store.read()
+            if now - moment < ROLLING_WINDOW
+        ]
 
 
 class CountedGh:

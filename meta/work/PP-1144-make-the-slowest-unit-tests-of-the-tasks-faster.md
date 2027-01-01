@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1141"]
 tags: ["performance", "testing", "build-system"]
-last_updated: "2027-01-01T15:42:26+00:00"
+last_updated: "2027-01-01T16:46:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -58,6 +58,13 @@ repeat. Do that work once, and weaken no test.
   experiment tests start from once per test session and worker. Give each test
   a private copy.
 - Walk the syntax tree of each task module once per analysis.
+- Parse each YAML text of the experiment tests once, and give each reader a copy
+  of its own.
+- Keep the record of API requests in memory in the simulated world of the push
+  tests. Production keeps its file, its lock and its atomic replacement.
+- Read the files of the running experiment harness once in the experiment tests.
+- Build the repositories of `build_measurement/test_history.py` from the same
+  templates.
 - Weaken, skip, rename, retry or deselect no test.
 
 Out of scope: `mac_vm/test_keeper.py`, `test_mise.py` (see the notes), and
@@ -78,6 +85,12 @@ running the lane with several workers.
   for git.
 - [x] Given work in a copied repository, then the files of its template stay the
   same, shown by a test.
+- [x] Given every committed workflow and a generated workflow for every job that
+  an experiment can repeat, when the experiment tests read it a second time,
+  then they get what a fresh parse gives, and a change by one reader reaches no
+  other, shown by tests.
+- [x] Given a whole push on the real request file while another process reserves
+  requests in it, then the file counts every request of both, shown by a test.
 - [x] Given the changed test files, when they run 20 times in a row and once with
   `-n 2`, then every test passes.
 - [x] Given each changed test file and the lane, measured once before and once
@@ -123,6 +136,20 @@ running the lane with several workers.
   | `test_vcs.py`, two more tests after | 85.3 s | 44.9 s | 27.7 s | 18.2 s |
   | `test_rust_cache_workflow.py` | 33.6 s | 23.2 s | 28.1 s | 17.3 s |
 
+- A second change followed for `test_push.py` and `test_history.py`. They ran
+  five and ten times on each side, in turn, on one Mac that also did other work.
+  The medians are:
+
+  | Test file | Wall before | Wall after | Processor before | Processor after |
+  | --- | --- | --- | --- | --- |
+  | `test_push.py`, one more test after | 21.3 s | 15.4 s | 13.3 s | 7.3 s |
+  | `test_history.py` | 20.5 s | 15.5 s | 7.4 s | 7.0 s |
+
+- On the code before that change, `test_push.py` parsed 145 YAML texts 4,461
+  times and wrote the request record 4,126 times. A write costs about 10 ms on a
+  hosted runner.
+- The parsed texts are kept by the tests and not by `load_yaml`. The experiment
+  gate runs from a copy of that package, so its code stays as it is.
 - The lane ran once before, in 627 s with 15,533 tests, and once after, in
   650 s with 15,629 tests. Other work on the machine hides the gain, so only
   the hosted runs can show it. An earlier run after the change took 1,150 s. In

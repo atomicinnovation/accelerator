@@ -3,10 +3,10 @@ import os
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 import semver
 from invoke import Context, task
@@ -14,6 +14,12 @@ from invoke import Context, task
 if TYPE_CHECKING:
     from tasks.manifest import Manifest
 
+from tasks.shared.concurrent_checks import Check, run_every_check
+from tasks.shared.draft_upload import (
+    HostedFile,
+    ReleaseHostError,
+    upload_every_file,
+)
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.hashing import compute_sha256
 from tasks.shared.paths import (
@@ -115,23 +121,28 @@ def download_release_asset(
     context: Context, tag: str, asset_name: str, output_path: Path
 ) -> None:
     """Download a single asset from a GitHub release to output_path."""
-    result = subprocess.run(
-        [
-            "gh",
-            "release",
-            "download",
-            tag,
-            "--pattern",
-            asset_name,
-            "--output",
-            str(output_path),
-            "--clobber",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "release",
+                "download",
+                tag,
+                "--pattern",
+                asset_name,
+                "--output",
+                str(output_path),
+                "--clobber",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as expiry:
+        raise AssetVerificationError(
+            f"gh release download timed out for {asset_name}"
+        ) from expiry
     if result.returncode != 0:
         raise AssetVerificationError(
             f"gh release download failed: {result.stderr.strip()}"
@@ -158,12 +169,7 @@ def download_and_verify(
     with tempfile.NamedTemporaryFile(delete=False) as tmp:
         tmp_path = Path(tmp.name)
     try:
-        try:
-            download_release_asset(context, release_tag, asset_name, tmp_path)
-        except subprocess.TimeoutExpired as exc:
-            raise AssetVerificationError(
-                f"gh release download timed out for {asset_name}"
-            ) from exc
+        download_release_asset(context, release_tag, asset_name, tmp_path)
         verify_release_asset(context, tmp_path, expected_hex)
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -171,12 +177,7 @@ def download_and_verify(
 
 # ── unified launcher + manifest + sub-binary publish ──────────────────
 
-_PRESERVE_MESSAGE = "AssetVerificationError — draft + tag PRESERVED for triage"
-
-
-class _Reverify(NamedTuple):
-    track: str
-    run: Callable[[], None]
+_PRESERVED = "draft + tag PRESERVED for triage"
 
 
 def _sig(binary: Path) -> Path:
@@ -301,13 +302,13 @@ def _release_reverifies(
     tag: str,
     tokens: Iterable[str] = DISPATCHED_SUBBINARIES,
     tree_tokens: Iterable[str] = (),
-) -> list[_Reverify]:
-    items: list[_Reverify] = []
+) -> list[Check]:
+    items: list[Check] = []
     for _triple, platform in TARGETS:
         launcher = cli_binary_path("accelerator", platform)
         items.append(
-            _Reverify(
-                "Launcher/manifest",
+            Check(
+                launcher.name,
                 partial(
                     _reverify_via_shim,
                     context,
@@ -318,8 +319,8 @@ def _release_reverifies(
             )
         )
     items.append(
-        _Reverify(
-            "Launcher/manifest",
+        Check(
+            "manifest.json",
             partial(
                 _reverify_via_shim,
                 context,
@@ -338,7 +339,7 @@ def _tree_artifact_reverifies(
     context: Context,
     tag: str,
     tree_tokens: Iterable[str] = TREE_ARTEFACTS,
-) -> list[_Reverify]:
+) -> list[Check]:
     """Re-verify each tree archive and its `.sealed` attestation.
 
     The archive carries an inline signature in the manifest, so it re-verifies
@@ -350,15 +351,15 @@ def _tree_artifact_reverifies(
     if not names:
         return []
     manifest: Manifest = json.loads(RELEASE_MANIFEST.read_text())
-    items: list[_Reverify] = []
+    items: list[Check] = []
     for name in names:
         entry = manifest["artifacts"][name]
         for _triple, platform in TARGETS:
             archive = tree_artifact_asset_path(name, platform)
             plat = entry["platforms"][platform]
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    archive.name,
                     partial(
                         _reverify_subbinary,
                         context,
@@ -371,8 +372,8 @@ def _tree_artifact_reverifies(
             )
             sealed = archive.name + ".sealed"
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    sealed,
                     partial(
                         _reverify_via_shim,
                         context,
@@ -389,20 +390,20 @@ def _subbinary_reverifies(
     context: Context,
     tag: str,
     tokens: Iterable[str] = DISPATCHED_SUBBINARIES,
-) -> list[_Reverify]:
+) -> list[Check]:
     names = tuple(tokens)
     if not names:
         return []
     manifest: Manifest = json.loads(RELEASE_MANIFEST.read_text())
-    items: list[_Reverify] = []
+    items: list[Check] = []
     for name in names:
         entry = manifest["binaries"][name]
         for _triple, platform in TARGETS:
             asset = subbinary_asset_path(name, platform).name
             plat = entry["platforms"][platform]
             items.append(
-                _Reverify(
-                    "Launcher/manifest",
+                Check(
+                    asset,
                     partial(
                         _reverify_subbinary,
                         context,
@@ -416,17 +417,80 @@ def _subbinary_reverifies(
     return items
 
 
-def _upload_clobber(context: Context, tag: str, path: Path) -> None:
-    context.run(f"gh release upload {tag} {path} --clobber", pty=True)
+UPLOAD_LIMIT_SECONDS = 1800
+LISTING_LIMIT_SECONDS = 120
+
+
+class GhDraftRelease:
+    """The draft release of one tag, reached through gh.
+
+    gh runs as a direct child, not through the task's context: an interrupt
+    must end the upload and the task, and invoke answers one by passing it to
+    the command and carrying on once that ends.
+    """
+
+    def __init__(self, tag: str) -> None:
+        self._tag = tag
+
+    def upload(self, files: Sequence[Path]) -> None:
+        self._gh(
+            "upload",
+            self._tag,
+            *(str(path) for path in files),
+            "--clobber",
+            limit=UPLOAD_LIMIT_SECONDS,
+        )
+
+    def files(self) -> list[HostedFile]:
+        listing = self._gh(
+            "view", self._tag, "--json", "assets", limit=LISTING_LIMIT_SECONDS
+        )
+        return [_hosted_file(asset) for asset in json.loads(listing)["assets"]]
+
+    def _gh(self, action: str, *arguments: str, limit: int) -> str:
+        try:
+            result = subprocess.run(
+                ["gh", "release", action, *arguments],
+                capture_output=True,
+                text=True,
+                timeout=limit,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as expiry:
+            raise ReleaseHostError(
+                f"gh release {action} did not end within {limit} s"
+            ) from expiry
+        if result.returncode != 0:
+            reason = result.stderr.strip()
+            raise ReleaseHostError(
+                f"gh release {action} exited {result.returncode}: {reason}",
+                rate_limited=_names_a_rate_limit(reason),
+            )
+        return result.stdout
+
+
+def _names_a_rate_limit(reason: str) -> bool:
+    return "rate limit" in reason.lower() or "HTTP 429" in reason
+
+
+def _hosted_file(asset: Mapping[str, Any]) -> HostedFile:
+    digest = asset["digest"]
+    return HostedFile(
+        name=asset["name"],
+        size=asset["size"],
+        uploaded=asset["state"] == "uploaded",
+        sha256=digest.removeprefix("sha256:") if digest else None,
+    )
 
 
 @task
 def upload_and_verify_release(context: Context, version: str) -> None:
     """Upload every release asset, re-verify, then publish once.
 
-    Owns the single `--draft=false` transition, flipped only after every asset
-    (launcher shim-minisig, manifest shim-minisig, sub-binary and tree-archive
-    sha256 + inline signature, tree attestation shim-minisig) re-verifies. Any
+    Owns the single `--draft=false` transition, flipped only after the draft
+    holds every file whole and every asset (launcher shim-minisig, manifest
+    shim-minisig, sub-binary and tree-archive sha256 + inline signature, tree
+    attestation shim-minisig) re-verifies. Any
     failure — verification or otherwise — preserves the draft with a forensic
     alert and re-raises; no path deletes the tag, because `_publish` has already
     pushed the version bump and the marketplace ref, so a delete would break
@@ -450,26 +514,19 @@ def upload_and_verify_release(context: Context, version: str) -> None:
         )
     reverifies = _release_reverifies(context, tag, tokens, tree_tokens)
     try:
-        for path in uploads:
-            _upload_clobber(context, tag, path)
-        for item in reverifies:
-            try:
-                item.run()
-            except AssetVerificationError:
-                _emit_forensic_alert(
-                    context, tag, item.track, _PRESERVE_MESSAGE
-                )
-                raise
+        upload_every_file(GhDraftRelease(tag), uploads)
+        run_every_check(reverifies)
         context.run(f"gh release edit {tag} --draft=false", pty=True)
-    except AssetVerificationError:
-        raise
-    except Exception:
+    except (Exception, KeyboardInterrupt) as failure:
         # Never delete a tag here: by the time this runs, `_publish` has pushed
         # the version bump and the marketplace `source.ref`, so deleting the tag
         # would break fresh installs and `/plugin update` for every user until a
         # correction is pushed. A preserved draft is re-drivable with --clobber,
         # so preserve it and alert for triage rather than tearing it down.
         _emit_forensic_alert(
-            context, tag, "Launcher/manifest", _PRESERVE_MESSAGE
+            context,
+            tag,
+            "Launcher/manifest",
+            f"{type(failure).__name__} — {_PRESERVED}",
         )
         raise

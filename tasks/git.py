@@ -73,8 +73,9 @@ def configure(
 
 @task
 def pull(context: Context) -> None:
-    """Ensure current branch up to date with remote."""
-    context.run("git pull")
+    """Bring the current branch, and no other, up to date with origin."""
+    branch_ref = context.run("git symbolic-ref HEAD", hide=True).stdout.strip()
+    context.run(f"git pull --no-tags origin {shlex.quote(branch_ref)}")
 
 
 @task

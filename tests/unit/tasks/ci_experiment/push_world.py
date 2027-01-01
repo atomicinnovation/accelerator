@@ -13,8 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import (
     API_REQUEST_LIMIT,
-    RECORD_NAME,
     ApiRequestRecord,
+    ApiRequestStore,
     CountedGh,
 )
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
@@ -28,7 +28,6 @@ from tasks.ci_experiment.generator import (
 )
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
-from tasks.ci_experiment.harness import running_harness
 from tasks.ci_experiment.history import (
     ExperimentRecord,
     PushedAttempt,
@@ -85,7 +84,11 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     job_record,
     stamp,
 )
+from tests.unit.tasks.ci_experiment.api_request_memory import (
+    ApiRequestMemory,
+)
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
+from tests.unit.tasks.ci_experiment.harness_read_once import harness_read_once
 from tests.unit.tasks.shared.ci_timing import calibration_doubles
 from tests.unit.tasks.shared.ci_timing.doubles import task_record
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
@@ -243,7 +246,7 @@ class Commit:
 def harness_files() -> dict[str, str]:
     return {
         f"{HARNESS_DIRECTORY}/{name}": text
-        for name, text in running_harness().items()
+        for name, text in harness_read_once().items()
     }
 
 
@@ -713,15 +716,15 @@ class RecordedProgress:
 
 
 class World:
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, requests: ApiRequestStore | None = None) -> None:
         self.time = FakeTime()
         self.repository = FakeRepository(self.time)
         self.github = FakeGitHub(self.time)
         self.github.workflows = self.repository.workflows_by_commit
         self.run_scripts: dict[str, RunScript] = {}
         self.default_script: RunScript | None = None
-        self._record_path = tmp_path / RECORD_NAME
-        self.record = ApiRequestRecord(self._record_path, now=self.time.now)
+        self._requests = requests or ApiRequestMemory()
+        self.record = ApiRequestRecord(self._requests, now=self.time.now)
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
         self.repetition_records = FakeRepetitionRecords(
@@ -801,7 +804,7 @@ class World:
                 f"of {API_REQUEST_LIMIT}"
             )
         requests_made.record_requests_made(
-            self._record_path, self.time.now(), count
+            self._requests, self.time.now(), count
         )
 
     def fail(
