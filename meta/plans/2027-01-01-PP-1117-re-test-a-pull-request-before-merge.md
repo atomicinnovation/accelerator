@@ -1843,6 +1843,8 @@ Where the code or the tests differ from the plan, by phase.
 - **Phase 5**: the rules about waits share one function, which
   `has_a_standing_wait` uses too, and the commands that only the coordinator may
   run are named once. `SKILL.md` has 19,155 bytes, as planned.
+- **Phase 6, the rehearsal**: it also covers the pull request that the user merges
+  as it stands, and the question that follows a pause.
 
 ## Decision Log
 
@@ -2084,3 +2086,14 @@ Numbers from D26 on are decisions made while implementing.
 - **Cost**: such an item is watched once more without a landing.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `def may_be_watched_again(`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_wait_for_the_users_merge_holds_no_item_back_from_its_watch`
+
+### D2: Fetch once more right before the push off a merged base
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fetch only at the start of an update
+- **Why**: the checks take long, and the default branch can move meanwhile.
+- **Cost**: another rebase, and a check that the new fetch hides no commit from
+  outside.
+- **Enforced at**: `.claude/skills/land-pr/SKILL.md` — `3. Run the project's checks as CLAUDE.md says. Off a merged base, fetch once`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_documents.py::test_an_update_off_a_merged_base_fetches_once_more_right_before_its_push`
