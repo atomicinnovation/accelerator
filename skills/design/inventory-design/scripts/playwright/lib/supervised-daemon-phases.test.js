@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, createServer } from 'node:net';
 
-import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed, superviseDaemons } from '../supervised-daemon.js';
+import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed } from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
 import { readRequestPhases } from './state.js';
 import {
@@ -18,7 +18,10 @@ import {
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
   LAUNCH_THAT_NEVER_RETURNS,
+  rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
   STATUS,
+  superviseApartFromStartUp,
   supervisedRejection,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
@@ -103,10 +106,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a launch that never returns is named in cold start, with its request and command', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a launch that never returns is named in cold start, with its request and command', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -121,10 +124,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a load of playwright-core that never finishes is named in cold start, loading playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a load of playwright-core that never finishes is named in cold start, loading playwright-core', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_IMPORT_MS: '600000' });
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -139,10 +142,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a page setup that never finishes is named in cold start, after Chromium launched', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a page setup that never finishes is named in cold start, after Chromium launched', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const { failure } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: 'all' });
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -156,10 +159,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a command that never settles is named in its command', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a command that never settles is named in its command', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon();
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -175,21 +178,26 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('an answer that never arrives is named in its reply', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('an answer that never arrives is named in its reply', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
+    let sentAt;
     const pids = [];
     try {
       await withReplyWithholdingRelay(async routeTo => {
-        const { failure, afterMs } = await supervisedRejection(
+        const { failure, afterMs } = await rejectionApartFromStartUp(
           supervisionAgainstTheFakeBrowser({ routeTo }),
           async daemons => {
             const daemon = await daemons.startDaemon();
             pids.push(daemon.pid);
+            sentAt = Date.now();
             await daemon.send(STATUS);
           }
         );
+        const sinceSentMs = Date.now() - sentAt;
 
         assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
         assert.equal(failure.phase, PHASES.REPLY);
+        const [, answeredMsAgo] = failure.message.match(/was answered (-?\d+)ms ago/);
+        assert.ok(answeredMsAgo >= 0 && answeredMsAgo <= sinceSentMs, failure.message);
         assertArrivedAtItsBound(afterMs, DEADLINE_MS);
       });
     } finally {
@@ -197,11 +205,11 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test("a daemon stopped while its answer is withheld shows its stop record in the reply's diagnosis", { timeout: CASE_TIMEOUT_MS }, async () => {
+  test("a daemon stopped while its answer is withheld shows its stop record in the reply's diagnosis", { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
       await withReplyWithholdingRelay(async routeTo => {
-        const { failure } = await supervisedRejection(
+        const { failure } = await rejectionApartFromStartUp(
           supervisionAgainstTheFakeBrowser({ routeTo }),
           async daemons => {
             const daemon = await daemons.startDaemon();
@@ -222,11 +230,11 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     }
   });
 
-  test('a daemon stopped during a launch that never returns loses the connection before the deadline', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a daemon stopped during a launch that never returns loses the connection before the deadline', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DAEMON_FORCED_EXIT_MS;
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser({ deadlineMs }), async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser({ deadlineMs }), async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         pids.push(daemon.pid);
         const waiting = daemon.send(WARM_UP);
@@ -262,10 +270,10 @@ describe('a supervised daemon wait that does not complete names its phase', { co
 });
 
 describe('a command abandoned in its cold start is named in cold start', () => {
-  test('even when its daemon has gone before its lost connection is seen', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('even when its daemon has gone before its lost connection is seen', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     let pid;
     let abandoned;
-    await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+    await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
       const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
       pid = daemon.pid;
       abandoned = assert.rejects(daemon.send(WARM_UP), { name: 'DaemonConnectionLost', phase: PHASES.COLD_START });

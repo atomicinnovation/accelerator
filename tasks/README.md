@@ -3343,6 +3343,20 @@ forced exit, and then leaves `CONTENTION_ALLOWANCE_MS` on top.
 `DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS` is that limit for a case with no
 fixed wait.
 
+Even so, macOS daemons took up to 6.9 s to start and receive their first command
+on 1 January 2027, longer than the 6 s deadline of most supervised cases, and 19
+cases failed for it. So a supervised case whose subject is not start-up calls
+`superviseApartFromStartUp` or `rejectionApartFromStartUp` in place of
+`superviseDaemons` or `supervisedRejection`. Its supervision then runs on a
+clock that stands still while any of its daemons starts, and its deadline
+measures only what the case tests. A start-up that hangs still fails, named
+`start-up`, after `START_UP_LIMIT_MS` (10 s) of real time. The case's own
+timeout runs in real time, so add that limit to it for each daemon the case
+starts in turn. A cold start is measured in real time even while the clock
+stands still, so a case starts all its daemons before it sends a cold command. A
+case about start-up, and a daemon forked without the supervisor, keep the limits
+above.
+
 A suite whose top-level `describe` blocks would serialise long waits is split
 into files of its own rather than nesting the blocks under one concurrent
 `describe`, so each runs in its own process with no shared process state.

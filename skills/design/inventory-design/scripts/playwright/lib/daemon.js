@@ -34,7 +34,9 @@ const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, BUDGET_CEILING_MS);
 // WALL_CLOCK_MS — and so outside the ceiling — because it guards the operations
 // that ignore their own timeout entirely, `page.evaluate` above all, rather than
 // the ones that honour it.
-const WALL_CLOCK_GRACE_MS = 2000;
+const WALL_CLOCK_GRACE_DEFAULT_MS = 2000;
+
+const FORCED_EXIT_GRACE_DEFAULT_MS = 3000;
 
 const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
 
@@ -116,6 +118,21 @@ export function budgetFrom(raw, { defaultMs, ceilingMs, name, warn }) {
   return budgetMs;
 }
 
+export function daemonGracesFrom(env, warn) {
+  const shortenableFrom = (name, defaultMs) =>
+    budgetFrom(env[name], { defaultMs, ceilingMs: defaultMs, name, warn });
+  return {
+    forcedExitGraceMs: shortenableFrom(
+      'ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS',
+      FORCED_EXIT_GRACE_DEFAULT_MS
+    ),
+    wallClockGraceMs: shortenableFrom(
+      'ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS',
+      WALL_CLOCK_GRACE_DEFAULT_MS
+    ),
+  };
+}
+
 export class BrowserAcquisitionTimedOut extends Error {
   constructor({ budgetMs, stage }) {
     super(`Chromium was not ready within the ${budgetMs}ms browser acquisition budget.`);
@@ -163,6 +180,8 @@ export async function startDaemon({ stateDir }) {
       warn,
     }
   );
+
+  const { forcedExitGraceMs, wallClockGraceMs } = daemonGracesFrom(process.env, warn);
 
   const requestPhases = requestPhaseRecorder({ stateDir, warn });
   requestPhases.forgetPredecessor();
@@ -224,8 +243,9 @@ export async function startDaemon({ stateDir }) {
     for (const attempt of pendingAcquisitions) attempt.abandon();
     try { await browser?.close(); } catch {}
 
-    server.close(() => process.exit(reason === 'wall-clock' ? 2 : 0));
-    setTimeout(() => process.exit(reason === 'wall-clock' ? 2 : 0), 3000).unref();
+    const exit = () => process.exit(reason === 'wall-clock' ? 2 : 0);
+    server.close(exit);
+    setTimeout(exit, forcedExitGraceMs).unref();
   }
 
   // ------ Idle timer ------------------------------------------------------
@@ -319,7 +339,7 @@ export async function startDaemon({ stateDir }) {
       // one caller who never does.
       respond(res, 200, envelope, phases);
       await shutdown('wall-clock', { op: opName, wall_clock_ms: WALL_CLOCK_MS });
-    }, WALL_CLOCK_MS + WALL_CLOCK_GRACE_MS);
+    }, WALL_CLOCK_MS + wallClockGraceMs);
     return function disarmWallClock() {
       clearTimeout(backstop);
     };

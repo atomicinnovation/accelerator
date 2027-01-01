@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { inspect } from 'node:util';
 
 import {
   describeBrowserProcesses,
@@ -26,6 +27,22 @@ const BROWSER_LAUNCH_LOG_TO_STDERR = { DEBUG: 'pw:browser', DEBUG_FILE: undefine
 const PRINTED_STDERR_END_CHARS = 8000;
 const BROWSER_PROCESSES_READING_MS = 500;
 const BROWSER_WAIT_READING_MS = 5000;
+const REAL_CLOCK = {
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  monotonicNow: () => performance.now(),
+};
+
+function sigkillGraceWithinItsDefault(requestedMs) {
+  if (!Number.isInteger(requestedMs) || requestedMs <= 0) {
+    throw new TypeError(
+      `a SIGKILL grace must be a positive whole number of milliseconds, got ${inspect(requestedMs)} (${typeof requestedMs})`
+    );
+  }
+  return Math.min(requestedMs, SIGKILL_GRACE_MS);
+}
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -129,9 +146,13 @@ class ForkedDaemon {
   #stderr = '';
   #client = null;
   #stopping = false;
+  #clock;
+  #sigkillGraceMs;
 
-  constructor({ stateDir, node, env, handOffIdentity }) {
+  constructor({ stateDir, node, env, handOffIdentity, clock, sigkillGraceMs }) {
     this.stateDir = stateDir;
+    this.#clock = clock;
+    this.#sigkillGraceMs = sigkillGraceMs;
     this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
       execPath: node,
       execArgv: [],
@@ -181,8 +202,8 @@ class ForkedDaemon {
     this.#identityPipe.destroy();
     if (this.#hasExited()) return;
     this.#child.kill('SIGTERM');
-    const sigkill = setTimeout(() => this.#killWithItsBrowser(), SIGKILL_GRACE_MS);
-    this.exited.then(() => clearTimeout(sigkill));
+    const sigkill = this.#clock.setTimeout(() => this.#killWithItsBrowser(), this.#sigkillGraceMs);
+    this.exited.then(() => this.#clock.clearTimeout(sigkill));
   }
 
   #killWithItsBrowser() {
@@ -272,6 +293,8 @@ class DaemonSupervision {
     routeTo = info => info.url,
     readBrowserProcesses = readBrowserProcessesOf,
     readBrowserWait = readBrowserWaitOf,
+    sigkillGraceMs = SIGKILL_GRACE_MS,
+    clock = REAL_CLOCK,
   }) {
     this.#options = {
       token,
@@ -288,12 +311,14 @@ class DaemonSupervision {
       routeTo,
       readBrowserProcesses,
       readBrowserWait,
+      sigkillGraceMs: sigkillGraceWithinItsDefault(sigkillGraceMs),
+      clock,
     };
   }
 
   run(exercise) {
     const { deadlineMs, coldStartBoundMs, signal } = this.#options;
-    const startedAtMs = performance.now();
+    const startedAtMs = this.#options.clock.monotonicNow();
     this.#deadline = new DaemonDeadline({ startedAtMs, deadlineMs, coldStartBoundMs });
     this.#checkDeadlineAgain([], startedAtMs);
     signal?.addEventListener('abort', this.#stopOnAbort, { once: true });
@@ -311,7 +336,7 @@ class DaemonSupervision {
   }
 
   #after(ms, act) {
-    const timer = setTimeout(() => {
+    const timer = this.#options.clock.setTimeout(() => {
       this.#timers.delete(timer);
       act();
     }, ms);
@@ -320,14 +345,14 @@ class DaemonSupervision {
   }
 
   #every(ms, act) {
-    const timer = setInterval(act, ms);
+    const timer = this.#options.clock.setInterval(act, ms);
     this.#timers.add(timer);
     return timer;
   }
 
   #clear(timer) {
-    clearTimeout(timer);
-    clearInterval(timer);
+    this.#options.clock.clearTimeout(timer);
+    this.#options.clock.clearInterval(timer);
     this.#timers.delete(timer);
   }
 
@@ -353,7 +378,7 @@ class DaemonSupervision {
   }
 
   #checkDeadline() {
-    const now = performance.now();
+    const now = this.#options.clock.monotonicNow();
     const coldStarts = [...this.#answeredColdStarts, ...this.#pendingColdStarts()];
     if (this.#deadline.outlastedItsBound(coldStarts)) this.#coldStartOutlastedItsBound(coldStarts);
     else if (this.#deadline.timeLeftMs(coldStarts, now) <= 0) this.#deadlinePassed(coldStarts);
@@ -453,7 +478,7 @@ class DaemonSupervision {
   }
 
   async #startDaemon(env = {}) {
-    const { resolveNode, resolveRuntime, baseEnv, handOffIdentity } = this.#options;
+    const { resolveNode, resolveRuntime, baseEnv, handOffIdentity, clock, sigkillGraceMs } = this.#options;
     const stateDir = this.#claimTmpDir();
     const daemon = new ForkedDaemon({
       stateDir,
@@ -467,6 +492,8 @@ class DaemonSupervision {
         ...env,
       },
       handOffIdentity,
+      clock,
+      sigkillGraceMs,
     });
     this.#daemons.add(daemon);
     const startingUp = { daemon, requestId: null, startedUp: false };

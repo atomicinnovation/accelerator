@@ -4,11 +4,17 @@ import { resolve } from 'node:path';
 
 import { readBrowserProcessesOf } from '../../browser-processes.js';
 import { killSurvivors } from './daemon-processes.js';
-import { DEADLINE_MS, supervisedRejection, supervisionAgainstTheFakeBrowser, WARM_UP } from './supervised-daemons.js';
+import {
+  DEADLINE_MS,
+  rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
+  supervisionAgainstTheFakeBrowser,
+  WARM_UP,
+} from './supervised-daemons.js';
 import { CONTENTION_ALLOWANCE_MS } from './test-timing.js';
 
 const BOUND_MS = 12000;
-export const HELD_BROWSER_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 4 * CONTENTION_ALLOWANCE_MS;
+export const HELD_BROWSER_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 4 * CONTENTION_ALLOWANCE_MS + START_UP_LIMIT_MS;
 
 function readPatiently(daemonPid) {
   return readBrowserProcessesOf(daemonPid, { limitMs: CONTENTION_ALLOWANCE_MS });
@@ -19,7 +25,7 @@ export async function failureOfAHeldBrowser(options) {
   const log = resolve(dir, 'playwright.log');
   const pids = [];
   try {
-    const { failure } = await supervisedRejection(
+    const { failure } = await rejectionApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS, readBrowserProcesses: readPatiently, ...options }),
       async daemons => {
         const daemon = await daemons.startDaemon({

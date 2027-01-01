@@ -14,13 +14,15 @@ import {
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
   LAUNCH_THAT_NEVER_RETURNS,
-  supervisedRejection,
+  rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
+  superviseApartFromStartUp,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
 
 const BOUND_MS = 12000;
-const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS;
+const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS + START_UP_LIMIT_MS;
 const SLOWER_THAN_THE_DEADLINE_MS = 7000;
 
 function evaluationLasting(ms) {
@@ -40,7 +42,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   test('a launch slower than the deadline, within the bound, passes', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const { coldStarts, supervision } = recordingColdStarts({ coldStartBoundMs: BOUND_MS });
 
-    const answer = await superviseDaemons(supervision, async daemons => {
+    const answer = await superviseApartFromStartUp(supervision, async daemons => {
       const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
       return daemon.send(WARM_UP);
     });
@@ -53,7 +55,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   test('a playwright-core load slower than the deadline, within the bound, passes', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const { coldStarts, supervision } = recordingColdStarts({ coldStartBoundMs: BOUND_MS });
 
-    const answer = await superviseDaemons(supervision, async daemons => {
+    const answer = await superviseApartFromStartUp(supervision, async daemons => {
       const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_IMPORT_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
       return daemon.send(WARM_UP);
     });
@@ -67,7 +69,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const commandMs = 2000;
     const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + commandMs;
 
-    const answer = await superviseDaemons(
+    const answer = await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: deadlineMs + CONTENTION_ALLOWANCE_MS }),
       async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(deadlineMs) });
@@ -83,7 +85,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const longestWaitForACheckMs = CONTENTION_ALLOWANCE_MS;
     const nextCommandMs = longestWaitForACheckMs + 500;
 
-    const answer = await superviseDaemons(
+    const answer = await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({
         deadlineMs: DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs,
         coldStartBoundMs: launchMs + longestWaitForACheckMs,
@@ -103,7 +105,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + nextCommandMs;
     const acquisitionMs = deadlineMs + 1000;
 
-    const answers = await superviseDaemons(
+    const answers = await superviseApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs: acquisitionMs + CONTENTION_ALLOWANCE_MS }),
       async daemons => {
         const daemon = await daemons.startDaemon({
@@ -120,13 +122,13 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   });
 
   test('two daemons starting cold at once spend the bound only as fast as time passes', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
-    const answers = await superviseDaemons(supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }), daemons =>
-      Promise.all(
-        ['first', 'second'].map(async () => {
-          const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
-          return daemon.send(WARM_UP);
-        })
-      )
+    const answers = await superviseApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }),
+      async daemons => {
+        const slowToLaunch = { FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) };
+        const started = await Promise.all([daemons.startDaemon(slowToLaunch), daemons.startDaemon(slowToLaunch)]);
+        return Promise.all(started.map(daemon => daemon.send(WARM_UP)));
+      }
     );
 
     assert.deepEqual(answers, [{ protocol: 1, result: 0 }, { protocol: 1, result: 0 }]);
@@ -136,7 +138,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const pids = [];
     const { coldStarts, supervision } = recordingColdStarts({ coldStartBoundMs: BOUND_MS });
     try {
-      const { failure, afterMs } = await supervisedRejection(supervision, async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervision, async daemons => {
         const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
@@ -163,7 +165,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     const coldStartBoundMs = 3000;
     const deadlineMs = coldStartBoundMs + 2 * CONTENTION_ALLOWANCE_MS;
     try {
-      const { failure, afterMs } = await supervisedRejection(
+      const { failure, afterMs } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs }),
         async daemons => {
           const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
@@ -190,7 +192,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   test('a cold start that never finishes fails at a bound longer than the deadline, not at the deadline', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(
+      const { failure, afterMs } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }),
         async daemons => {
           const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
@@ -211,10 +213,10 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     }
   });
 
-  test('a cold start that never finishes carries the launch log of its own daemon alone', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+  test('a cold start that never finishes carries the launch log of its own daemon alone', { timeout: COLD_START_CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     try {
-      const { failure } = await supervisedRejection(
+      const { failure } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }),
         async daemons => {
           const healthy = await daemons.startDaemon({ ACCELERATOR_DESIGN_BROWSER_EXECUTABLE: '/healthy/chromium' });
@@ -234,12 +236,12 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
     }
   });
 
-  test("a cold start that never finishes is found behind another daemon's later command", { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
+  test("a cold start that never finishes is found behind another daemon's later command", { timeout: COLD_START_CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const coldStartBoundMs = 3000;
     const deadlineMs = coldStartBoundMs + 2 * DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;
     try {
-      const { failure, afterMs } = await supervisedRejection(
+      const { failure, afterMs } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ deadlineMs, coldStartBoundMs }),
         async daemons => {
           const warm = await daemons.startDaemon();
@@ -262,7 +264,7 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   test('a cold start with no bound is charged to the deadline', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     try {
-      const { failure, afterMs } = await supervisedRejection(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const { failure, afterMs } = await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(), async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);

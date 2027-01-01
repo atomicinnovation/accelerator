@@ -2,13 +2,15 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PHASES } from '../request-phase-diagnosis.js';
-import { ColdStartOutlastedItsBound, superviseDaemons } from '../supervised-daemon.js';
+import { ColdStartOutlastedItsBound } from '../supervised-daemon.js';
 import { isAlive } from './__fixtures__/daemon-processes.js';
 import { failureOfAHeldBrowser, HELD_BROWSER_CASE_TIMEOUT_MS } from './__fixtures__/held-browser.js';
 import {
   CASE_TIMEOUT_MS,
   LAUNCH_THAT_NEVER_RETURNS,
-  supervisedRejection,
+  rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
+  superviseApartFromStartUp,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
@@ -54,9 +56,9 @@ describe('what a browser waits for is not read', { concurrency: true }, () => {
     assert.match(failure.message, /^browser processes .*:(\n {2}\d+ .*){2}\nmachine uptime: \d+ s$/m);
   });
 
-  test('when its start succeeds', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when its start succeeds', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { waits, readBrowserWait } = recordingWaits();
-    await superviseDaemons(supervisionAgainstTheFakeBrowser({ readBrowserWait }), async daemons => {
+    await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser({ readBrowserWait }), async daemons => {
       const daemon = await daemons.startDaemon();
       await daemon.send(WARM_UP);
     });
@@ -68,9 +70,9 @@ describe('what a browser waits for is not read', { concurrency: true }, () => {
     ['when there is no browser', () => []],
     ['when its main process has ended', daemonPid => [{ pid: 18352, ppid: daemonPid, state: 'Z', type: '-' }]],
   ]) {
-    test(how, { timeout: CASE_TIMEOUT_MS }, async () => {
+    test(how, { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
       const { waits, readBrowserWait } = recordingWaits();
-      const { failure } = await supervisedRejection(
+      const { failure } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ readBrowserProcesses: processes, readBrowserWait }),
         async daemons => {
           const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
@@ -83,10 +85,10 @@ describe('what a browser waits for is not read', { concurrency: true }, () => {
     });
   }
 
-  test('when the test is aborted', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when the test is aborted', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { waits, readBrowserWait } = recordingWaits();
     const aborting = new AbortController();
-    const { failure } = await supervisedRejection(
+    const { failure } = await rejectionApartFromStartUp(
       supervisionAgainstTheFakeBrowser({
         readBrowserProcesses: daemonPid => [{ pid: daemonPid, ppid: daemonPid, state: 'S', type: '-' }],
         readBrowserWait,

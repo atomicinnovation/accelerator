@@ -11,7 +11,7 @@ import { realpathSync } from 'node:fs';
 import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
-import { budgetFrom, originOf } from './daemon.js';
+import { budgetFrom, daemonGracesFrom, originOf } from './daemon.js';
 import {
   CONTENTION_ALLOWANCE_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
@@ -671,5 +671,63 @@ test('a budget that is not a positive whole number falls back to the default, wi
         `inventory-design: ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS=${raw} is not a positive integer; using 180000ms`,
       ],
     }, `for ${JSON.stringify(raw)}`);
+  }
+});
+
+const DEFAULT_GRACES = { forcedExitGraceMs: 3000, wallClockGraceMs: 2000 };
+
+function gracesReading(env) {
+  const warnings = [];
+  const graces = daemonGracesFrom(env, message => warnings.push(message));
+  return { graces, warnings };
+}
+
+test("a daemon's graces are three seconds to exit and two past its wall clock unless shortened", () => {
+  assert.deepEqual(gracesReading({}), { graces: DEFAULT_GRACES, warnings: [] });
+});
+
+test("a daemon's graces can be shortened", () => {
+  assert.deepEqual(
+    gracesReading({
+      ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300',
+      ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: '200',
+    }),
+    { graces: { forcedExitGraceMs: 300, wallClockGraceMs: 200 }, warnings: [] }
+  );
+});
+
+test("a daemon's graces cannot be lengthened past their defaults", () => {
+  assert.deepEqual(
+    gracesReading({
+      ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '3001',
+      ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: '2001',
+    }),
+    {
+      graces: DEFAULT_GRACES,
+      warnings: [
+        'inventory-design: ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS=3001 exceeds ceiling; clamped to 3000ms',
+        'inventory-design: ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS=2001 exceeds ceiling; clamped to 2000ms',
+      ],
+    }
+  );
+});
+
+test("a daemon's grace that is not a positive whole number falls back to its default, with a warning", () => {
+  for (const [name, defaultMs] of [
+    ['ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS', 3000],
+    ['ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS', 2000],
+  ]) {
+    for (const raw of ['0', '-5', 'abc', '1.5']) {
+      assert.deepEqual(
+        gracesReading({ [name]: raw }),
+        {
+          graces: DEFAULT_GRACES,
+          warnings: [
+            `inventory-design: ${name}=${raw} is not a positive integer; using ${defaultMs}ms`,
+          ],
+        },
+        `${name}=${JSON.stringify(raw)}`
+      );
+    }
   }
 });
