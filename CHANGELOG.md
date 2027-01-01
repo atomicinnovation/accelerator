@@ -446,28 +446,17 @@
   under `work.key: PP`, is `corrected` to `PP-0400`. A pass reserves
   nothing. An ID an interrupted `--push` create wrote reports `E_ID_TAKEN`,
   where `work create` reports `E_PUSH_PENDING`.
-- **`work checklists <path>` lists the checklists of a work item as JSON.**
-  A checklist is a section with check boxes, whatever its heading. Each comes
-  with its reference, the heading in kebab case such as `acceptance-criteria`,
-  and with its items: their number, their text and whether their box is ticked.
-  `nested_boxes` counts the boxes of its nested lists, which have no entry.
-  `--section` lists one section, also one without a box. It changes nothing.
-- **`work update <path> --checklists <file>` ticks and unticks checklist items,
-  and moves them to a section of a follow-up item.** The file is a JSON request
-  that names each item by its section and by its number, by part of its text or
-  by its entry in the `work checklists` listing. All changes apply together with
-  any field changes, or none does. The request is refused, and says how to go
-  on, when a section or an item is missing or ambiguous, when an item has no box
-  to tick, or when it was named by its listed entry and has changed since. A
-  moved item keeps its box and every line it holds. A failed move is undone. If
-  it is cut short or cannot be undone, an item can be left in both work items,
-  but the move never takes it from both, and the command or the next attempt
-  says so. A move also stops when it finds that another program has saved either
-  file since it began, and keeps that save. In the short gap between that check
-  and the write, a save by another program can still be lost, or can take a
-  moved item out of the follow-up, which the move then reports with the text of
-  the item. A work item named by a symbolic link to its file is refused; a
-  linked directory is followed.
+- **`work checklists` lists the checklists of a work item, and ticks, unticks
+  and moves their items.** A checklist is a section with check boxes, whatever
+  its heading. `list` prints each as JSON, and names its items by section and
+  index, as in `acceptance-criteria:3` or, for a nested one,
+  `release/before-merge:1.2`. Where several headings have one name, a number
+  tells them apart: `checks/2:1`. `tick` and `untick` change only the boxes that
+  are named. `move … --to <path> --section <reference>` puts items, with every
+  line they hold, at the end of a section of another work item. A call changes
+  every item it names or none, and no move takes an item from both files. With
+  `--if-unchanged <state>`, the code that `list` and each change print, a call is
+  refused when the checklists have changed since.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an
