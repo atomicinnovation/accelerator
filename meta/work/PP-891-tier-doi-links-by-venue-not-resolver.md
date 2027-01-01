@@ -5,7 +5,7 @@ title: "Tier DOI Links by Venue, Not by the doi.org Resolver"
 date: "2026-10-09T17:58:47+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "in-progress"
+status: "done"
 kind: "bug"
 priority: "medium"
 parent: "work-item:PP-22"
@@ -21,7 +21,7 @@ aliases: ["0305"]
 # PP-891: Tier DOI Links by Venue, Not by the doi.org Resolver
 
 **Kind**: Bug
-**Status**: In Progress
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
