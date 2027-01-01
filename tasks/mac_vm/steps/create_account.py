@@ -210,8 +210,20 @@ SIGN_OUT = Explain(
     "Sign the account ci-vm out: choose it in the user menu, then choose Log "
     "Out in its Apple menu, and come back here.",
     until=facts.account_is_signed_out,
-    otherwise="a program of the account ci-vm still runs",
+    otherwise=(
+        "a program of the account ci-vm still runs. If the account is signed "
+        "out, restart the Mac, do not sign in to ci-vm, and go on"
+    ),
     unless=facts.account_is_signed_out,
+)
+
+END_WHAT_IS_LEFT = tuple(
+    sudo(
+        *("/usr/bin/pkill", "-KILL", whose, ACCOUNT),
+        unless=facts.account_runs_nothing,
+        may_fail=True,
+    )
+    for whose in ("-U", "-u")
 )
 
 
@@ -228,6 +240,7 @@ def _undo(desk: Desk) -> tuple[Part, ...]:
         ),
         LOOK_AT_THE_VOLUME,
         SIGN_OUT,
+        *END_WHAT_IS_LEFT,
         ASK_FOR_ITS_NAME,
         *delete_the_agreed_volume(),
         *delete_the_account(),

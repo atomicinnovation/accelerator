@@ -21,7 +21,9 @@ from . import facts
 from .facts import ACCOUNT
 
 _COMMAND = "mise run mac-vm:test-walls"
-_NEIGHBOUR = re.compile(r"\((\d+\.\d+\.\d+\.\d+)\) at (?!\(incomplete\))")
+_NEIGHBOUR = re.compile(
+    r"\((\d+\.\d+\.\d+\.\d+)\) at (?!\(incomplete\))(?!.* permanent )"
+)
 _OWN_NETWORK = re.compile(r"^\s+inet (\S+) .*?netmask (0x[0-9a-f]{8})")
 PLANTED = "ci-vm-wall-test.txt"
 
@@ -74,17 +76,18 @@ def _remove_alias(address: str, unless: Fact) -> Command:
 def _stop_if_an_address_is_taken(desk: Desk) -> None:
     text = desk.mac.output(["/sbin/ifconfig", "-a"])
     loopback = desk.mac.output(["/sbin/ifconfig", "lo0"])
-    networks = [
-        ipaddress.ip_network(
-            f"{found[1]}/{ipaddress.IPv4Address(int(found[2], 16))}",
-            strict=False,
+    own = [
+        ipaddress.ip_interface(
+            f"{found[1]}/{ipaddress.IPv4Address(int(found[2], 16))}"
         )
         for line in text.splitlines()
         if (found := _OWN_NETWORK.match(line)) and found[1] != "127.0.0.1"
     ]
+    # A card without an address server gives itself such a link-local address.
+    networks = [each.network for each in own if not each.ip.is_link_local]
     for address in TEMPORARY.values():
         is_used = any(ipaddress.ip_address(address) in net for net in networks)
-        if is_used or f"inet {address} " in loopback:
+        if is_used or f"inet {address} " in text + loopback:
             raise StepStoppedError(f"this Mac uses {address} already")
     desk.notes.write("addresses", {"session": _session(desk)})
 
@@ -95,7 +98,8 @@ def _choose_the_device(desk: Desk) -> None:
         {
             address
             for address in neighbours
-            if not address.endswith(".255") and not address.startswith("224.")
+            if not address.endswith(".255")
+            and not ipaddress.ip_address(address).is_multicast
         }
     )
     if not usable:

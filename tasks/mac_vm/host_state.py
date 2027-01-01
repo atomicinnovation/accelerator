@@ -25,6 +25,10 @@ class HostStateError(Exception):
     pass
 
 
+def is_vm_network(interface: str) -> bool:
+    return _VM_NETWORK.fullmatch(interface) is not None
+
+
 @dataclass(frozen=True)
 class InterfaceAddress:
     interface: str
@@ -69,12 +73,15 @@ class NetworkState:
         addresses = {
             address
             for address in self.addresses
-            if not _VM_NETWORK.fullmatch(address.interface)
+            if not is_vm_network(address.interface)
         }
         leading_out = {
             route
             for route in self.routes
-            if route.destination == "default"
+            if (
+                route.destination == "default"
+                and not is_vm_network(route.interface)
+            )
             or _TUNNEL.fullmatch(route.interface)
         }
         return frozenset(addresses | leading_out)

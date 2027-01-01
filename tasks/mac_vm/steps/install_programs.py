@@ -13,7 +13,7 @@ from ..step_runner import (
     sudo,
 )
 from . import facts
-from .create_account import SIGN_OUT
+from .create_account import END_WHAT_IS_LEFT, SIGN_OUT
 from .facts import ACCOUNT, ARRIVALS, ROOT
 from .our_folders import ARRIVED, PROGRAMS, look_at
 
@@ -160,6 +160,7 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
 def delete_the_programs() -> tuple[Part, ...]:
     return (
         SIGN_OUT,
+        *END_WHAT_IS_LEFT,
         *PROGRAMS.delete(),
         ARRIVED.removal(),
         _DELETE_THE_DOWNLOADS,
@@ -216,7 +217,7 @@ STEP = Step(
             "the folder for the keeper's socket belongs to ci-vm",
             lambda desk: (
                 facts.owner_and_mode(f"{ROOT}/run")(desk)
-                == f"{ACCOUNT}:{ACCOUNT}:755"
+                == f"{ACCOUNT}:{ACCOUNT}:0755"
             ),
         ),
     ),

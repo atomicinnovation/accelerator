@@ -24,6 +24,7 @@ from tests.unit.tasks.mac_vm.pretend_mac import (
 
 MAINTAINER, VM = "tester", "ci-vm"
 CUT_OFF = "the restart of the Mac"
+COPIED_LOG = "/var/root/ci-vm-log.1/log"
 IN_ORDER = [
     "accept-licences",
     "create-account",
@@ -681,7 +682,151 @@ def test_the_escape_removes_the_account_and_keeps_only_the_log(rehearsal):
 
     assert _everything(rehearsal) == []
     assert "ci-vm" not in rehearsal.mac.users | rehearsal.mac.groups
-    assert rehearsal.mac.files["/var/root/ci-vm-log"].content == "evidence"
+    assert rehearsal.mac.files[COPIED_LOG].content == "evidence"
+
+
+def _mode_of_softnet(rehearsal):
+    return rehearsal.mac.files["/opt/ci-vm/bin/softnet"].mode
+
+
+def test_softnet_without_roots_right_is_not_installed(rehearsal):
+    rehearsal.finish(*IN_ORDER[:3])
+    assert _mode_of_softnet(rehearsal) == 0o4750
+    rehearsal.mac.files["/opt/ci-vm/bin/softnet"].mode = 0o750
+
+    assert rehearsal.run("install-programs", Mode.CHECK) == 1
+
+
+def test_an_installed_program_goes_and_comes_again_beside_the_account(
+    rehearsal,
+):
+    rehearsal.finish("accept-licences", "create-account")
+    with_the_account = rehearsal.mac.state()
+    rehearsal.finish("install-programs")
+
+    assert rehearsal.run("install-programs", Mode.UNDO) == 0
+
+    assert rehearsal.mac.state() == with_the_account
+    assert not [q for q in rehearsal.console.asked if "Sign the account" in q]
+    rehearsal.finish("install-programs")
+
+
+SESSION = (
+    "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
+)
+MACHINE = (
+    "/System/Library/Frameworks/Virtualization.framework/Versions/A"
+    "/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS"
+    "/com.apple.Virtualization.VirtualMachine"
+)
+
+
+@pytest.mark.parametrize(
+    "program",
+    [SESSION, MACHINE, "-zsh", "/bin/sh", "/opt/ci-vm/bin/softnet"],
+)
+def test_the_programs_stay_while_the_account_is_signed_in(rehearsal, program):
+    rehearsal.finish(*IN_ORDER[:3])
+    rehearsal.mac.processes = {program}
+
+    assert rehearsal.run("install-programs", Mode.UNDO) == 1
+
+    assert rehearsal.mac.exists("/opt/ci-vm")
+    assert [q for q in rehearsal.console.asked if "Sign the account" in q]
+    assert "restart the Mac" in rehearsal.console.text
+
+
+@pytest.mark.parametrize(
+    ("key", "mode"),
+    [
+        ("create-account", Mode.UNDO),
+        ("install-programs", Mode.UNDO),
+        ("remove-everything", Mode.RUN),
+    ],
+)
+def test_a_program_with_a_name_of_macos_is_ended_before_a_deletion(
+    rehearsal, key, mode
+):
+    made = 2 if key == "create-account" else 3
+    rehearsal.finish(*IN_ORDER[:made])
+    rehearsal.mac.processes = {"/usr/libexec/cfprefsd-of-a-stranger"}
+    still_ran = []
+    for deletion in ("/bin/rm -rf /opt/ci-vm", "deleteVolume", "-deleteUser"):
+        rehearsal.mac.while_running[deletion] = lambda: still_ran.extend(
+            rehearsal.mac.processes
+        )
+
+    assert rehearsal.run(key, mode) == 0, rehearsal.console.text
+
+    assert still_ran == []
+    assert rehearsal.mac.processes == set()
+
+
+def test_a_name_of_macos_does_not_hide_a_program_from_the_escape(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"/usr/libexec/cfprefsd-of-a-stranger"}
+    rehearsal.mac.kills_needed = 10**6
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert "cannot be ended" in rehearsal.console.text
+
+
+def test_a_log_that_is_a_link_never_leads_a_copy_elsewhere(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    _forget_everything(rehearsal)
+    log = "/Volumes/ci-vm/log"
+    rehearsal.mac.links[log] = "/etc/sudoers.d/log"
+
+    assert rehearsal.run("emergency-stop") == 1
+    assert "The log could not be copied" in rehearsal.console.text
+    assert "The log is in" not in rehearsal.console.text
+
+    del rehearsal.mac.links[log]
+    assert rehearsal.run("emergency-stop") == 1
+    assert "The log is in /var/root/ci-vm-log.2" in rehearsal.console.text
+    assert not rehearsal.mac.exists("/etc/sudoers.d/log")
+
+
+def test_a_network_of_the_machines_alone_is_no_way_out(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.online = True
+    rehearsal.mac.way_out = "  interface: bridge100\n"
+    rehearsal.mac.way_out_of_version_6 = (
+        "default            link#30            UCSIg     bridge100      !\n"
+    )
+
+    assert rehearsal.run("emergency-stop") == 0, rehearsal.console.text
+
+
+def test_only_another_device_is_offered_as_another_device(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    offered = []
+    rehearsal.console.choose = lambda _, options: (
+        offered.extend(options) or options[0]
+    )
+
+    rehearsal.run("test-walls")
+
+    assert offered == ["192.168.7.30"]
+
+
+CARD_WITHOUT_AN_ADDRESS_SERVER = """\
+en11: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+\tinet {address} netmask 0xffff0000 broadcast 169.254.255.255
+"""
+
+
+@pytest.mark.parametrize(
+    ("address", "ended"), [("169.254.9.9", CUT_OFF), ("169.254.213.77", 1)]
+)
+def test_a_card_that_gave_itself_an_address_does_not_stop_the_walls(
+    rehearsal, address, ended
+):
+    rehearsal.finish(*IN_ORDER[:5])
+    rehearsal.mac.cards = CARD_WITHOUT_AN_ADDRESS_SERVER.format(address=address)
+
+    assert rehearsal.run("test-walls") == ended
 
 
 def test_the_escape_starts_only_without_a_network(rehearsal):
@@ -1377,6 +1522,16 @@ def test_the_escape_takes_the_timed_programs_away_before_it_kills(rehearsal):
     assert tools.index("/usr/bin/crontab") < tools.index("/usr/bin/pkill")
 
 
+def test_the_escape_does_not_wait_for_an_answer_about_timed_programs(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.timed_programs = True
+
+    assert rehearsal.run("emergency-stop") == 0, rehearsal.console.text
+
+    assert not rehearsal.mac.timed_programs
+    assert rehearsal.mac.unanswered_questions == 0
+
+
 def test_a_program_that_cannot_be_ended_stops_the_escape_with_advice(rehearsal):
     _ready_for_the_escape(rehearsal)
     rehearsal.mac.processes = {"one that never ends"}
@@ -1420,7 +1575,7 @@ def test_the_log_of_an_unmounted_volume_is_kept_too(rehearsal):
 
     assert rehearsal.run("emergency-stop") == 0, rehearsal.console.text
 
-    assert rehearsal.mac.files["/var/root/ci-vm-log"].content == "evidence"
+    assert rehearsal.mac.files[COPIED_LOG].content == "evidence"
 
 
 def test_a_network_of_version_6_alone_is_a_network(rehearsal):
@@ -1766,7 +1921,8 @@ def test_the_escape_goes_on_beside_a_volume_that_it_may_not_delete(rehearsal):
 
     assert len(rehearsal.mac.volumes) == 2
     assert "delete it by hand" in rehearsal.console.text
-    assert len(_mounts_or_copies(rehearsal)) == done
+    [copied] = _mounts_or_copies(rehearsal)[done:]
+    assert copied[2:4] == ("-R", "/Volumes/ci-vm/log")
     assert "ci-vm" not in rehearsal.mac.users
     assert not rehearsal.mac.exists("/opt/ci-vm")
 
@@ -2171,6 +2327,40 @@ def test_the_escape_ends_the_programs_also_without_a_note(rehearsal, lose):
     assert "The account ci-vm stays" in text
     assert "System Settings, Users & Groups" in text
     assert "-enableuser" in text
+
+
+@pytest.mark.parametrize("lose", LOST[:2])
+def test_the_log_of_a_volume_without_a_note_is_copied_first(rehearsal, lose):
+    _ready_for_the_escape(rehearsal)
+    lose(rehearsal)
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert rehearsal.mac.files[COPIED_LOG].content == "evidence"
+    assert len(rehearsal.mac.volumes) == 1
+    text = rehearsal.console.text
+    assert text.index("The log is in /var/root") < text.index("Disk Utility")
+
+
+@pytest.mark.parametrize("mounted", [True, False])
+def test_a_log_that_was_not_copied_is_named_before_its_volume_may_go(
+    rehearsal, mounted
+):
+    _ready_for_the_escape(rehearsal)
+    _forget_what_was_made(rehearsal)
+    if mounted:
+        rehearsal.mac.failing = "/bin/cp"
+    else:
+        rehearsal.mac.unmount()
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert not rehearsal.mac.exists(COPIED_LOG)
+    [advice] = [
+        line for line in rehearsal.console.lines if "Disk Utility" in line
+    ]
+    copying = "sudo cp -R /Volumes/ci-vm/log"
+    assert advice.index(copying) < advice.index("delete it in Disk Utility")
 
 
 def test_the_escape_deletes_what_is_noted_beside_an_unknown_account(rehearsal):
