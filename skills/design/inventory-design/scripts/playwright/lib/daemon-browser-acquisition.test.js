@@ -9,6 +9,7 @@ import {
 } from './__fixtures__/test-timing.js';
 import {
   BUDGET_THAT_NEVER_RUNS_OUT,
+  evaluation,
   EVALUATION_THAT_NEVER_SETTLES,
   STATUS,
   WALL_CLOCK_GRACE_MS,
@@ -50,16 +51,18 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
       },
       async daemon => {
         const cold = await daemon.send(WARM_UP);
-        await sleep(budget + 500);
-        const warm = await daemon.sendWithRequestId(WARM_UP, 'warm');
+        const budgetSpentAt = daemon.requestPhases().received_at_ms + budget;
+        await sleep(budgetSpentAt + 200 - Date.now());
+        const warm = await daemon.sendWithRequestId(evaluation(0), 'warm');
         const record = daemon.requestPhases();
 
         assert.equal(cold.result, 0, JSON.stringify(cold));
-        assert.equal(warm.result, 0, JSON.stringify(warm));
+        assert.equal(warm.result, 'done', JSON.stringify(warm));
         assert.equal(record.request_id, 'warm');
         assert.ok(!('browser_launch_began_at_ms' in record), JSON.stringify(record));
         assert.ok(!('page_ready_at_ms' in record), JSON.stringify(record));
         assert.equal(daemon.browserEvents('launch'), 1);
+        assert.equal(daemon.browserEvents('close'), 0);
       }
     );
   });
@@ -83,7 +86,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test("an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record", { timeout: 30000 }, async () => {
-    const launchMs = budget + 2000;
+    const launchMs = budget + 1500;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
@@ -99,14 +102,14 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         const recordOfTheNext = daemon.requestPhases();
         await daemon.browserEventsSeen('close', 1, { dueWithinMs: launchMs });
         const recordOnceTheLateBrowserClosed = daemon.requestPhases();
-        const warm = await daemon.send(WARM_UP);
+        const warm = await daemon.send(evaluation(0));
 
         assert.equal(timedOut.error, 'browser-acquisition-timeout', JSON.stringify(timedOut));
         assert.equal(next.result, 0, JSON.stringify(next));
         assert.equal(recordOfTheNext.request_id, 'next');
         assert.ok('page_ready_at_ms' in recordOfTheNext, JSON.stringify(recordOfTheNext));
         assert.deepEqual(recordOnceTheLateBrowserClosed, recordOfTheNext);
-        assert.equal(warm.result, 0, JSON.stringify(warm));
+        assert.equal(warm.result, 'done', JSON.stringify(warm));
         assert.equal(daemon.browserEvents('launch'), 2);
       }
     );
@@ -154,7 +157,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium', { timeout: 30000 }, async () => {
-    const loadMs = budget + 1500;
+    const loadMs = budget + 500;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
@@ -202,14 +205,16 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
   });
 
   test('a cold command that ignores its timeout is stopped by a backstop started once its page is ready', { timeout: 30000 }, async () => {
-    const wallClock = 1000;
-    const backstop = wallClock + WALL_CLOCK_GRACE_MS;
-    const launchMs = 1500;
+    const wallClock = 100;
+    const wallClockGraceMs = 200;
+    const backstop = wallClock + wallClockGraceMs;
+    const launchMs = 500;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
         env: {
           ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: String(wallClockGraceMs),
           FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs),
         },
       },

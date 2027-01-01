@@ -11,12 +11,12 @@ import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
   DAEMON_FORCED_EXIT_MS,
-  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { START_UP_LIMIT_MS } from './__fixtures__/supervised-daemons.js';
 import {
   BUDGET_THAT_NEVER_RUNS_OUT,
   evaluation,
@@ -40,9 +40,45 @@ function assertBetween(actual, low, high, what) {
   );
 }
 
+describe("a forked daemon's start-up", { concurrency: true }, () => {
+  const neverReached = () => assert.fail('the exercise ran without a started daemon');
+
+  test('a daemon that exits before it has started fails its case at once, with its stderr', { timeout: 30000 }, async () => {
+    await assert.rejects(
+      withDaemon(
+        { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, handOffIdentity: pipe => pipe.end('not an identity\n') },
+        neverReached
+      ),
+      /the daemon exited with code \d+ before it had started:\n.*identity handoff carried 1 of 4 fields/s
+    );
+  });
+
+  test('a daemon that never starts fails its case at the start-up limit, and is stopped', { timeout: 30000 }, async t => {
+    const pids = [];
+    t.after(() => killSurvivors(pids));
+
+    await assert.rejects(
+      withDaemon(
+        {
+          idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+          startUpLimitMs: 200,
+          handOffIdentity: (_pipe, pid) => {
+            pids.push(pid);
+            process.kill(pid, 'SIGSTOP');
+          },
+        },
+        neverReached
+      ),
+      /server-info\.json did not appear within 200ms/
+    );
+    assert.deepEqual(pids.map(isAlive), [false]);
+  });
+});
+
 describe("the daemon's lifetime", { concurrency: true }, () => {
   test('a signal stop records the request it interrupted', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+    const env = { ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS: '300' };
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env }, async daemon => {
       const sentAt = Date.now();
       const interrupted = daemon.send(evaluation(CONTENTION_ALLOWANCE_MS)).catch(error => error);
       await daemon.evaluationsStarted(1);
@@ -128,7 +164,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
   });
 
   test("an answered command is the daemon's last activity", { timeout: 30000 }, async () => {
-    const duration = 3000;
+    const duration = 500;
     await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
       const sentAt = Date.now();
       const answer = await daemon.send(evaluation(duration));
@@ -236,7 +272,9 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
   });
 
   test('a cold start that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '8000' } }, async daemon => {
+    const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
+    const launchMs = budget + 500;
+    await withDaemon({ idleMs: budget, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) } }, async daemon => {
       const answer = await daemon.send(evaluation(0));
 
       assert.equal(answer.result, 'done', JSON.stringify(answer));
@@ -244,9 +282,11 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
   });
 
   test('a command that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS }, async daemon => {
+    const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
+    const duration = budget + 500;
+    await withDaemon({ idleMs: budget }, async daemon => {
       await daemon.send(WARM_UP);
-      const answer = await daemon.send(evaluation(8000));
+      const answer = await daemon.send(evaluation(duration));
 
       assert.equal(answer.result, 'done', JSON.stringify(answer));
     });
@@ -254,7 +294,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
   test('idle time counts from the last response', { timeout: 30000 }, async () => {
     const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
-    const duration = budget + 2000;
+    const duration = budget + 500;
     await withDaemon({ idleMs: budget }, async daemon => {
       await daemon.send(WARM_UP);
       const sentAt = Date.now();
@@ -280,7 +320,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
   test('a late request is served and restarts the idle period', { timeout: 40000 }, async () => {
     const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
-    const duration = budget + 1500;
+    const duration = budget + 500;
     await withDaemon({ idleMs: budget }, async daemon => {
       await daemon.send(WARM_UP);
       await sleep(500);
@@ -305,7 +345,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
   test('an overlapping request does not end the idle period early, and both ending lets the daemon go idle', { timeout: 30000 }, async () => {
     const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
-    const duration = budget + 2000;
+    const duration = budget + 1000;
     await withDaemon({ idleMs: budget }, async daemon => {
       await daemon.send(WARM_UP);
       const longSentAt = Date.now();
@@ -436,7 +476,7 @@ describe('a daemon whose parent is gone', () => {
     });
     const daemonPid = () => Number(printed.trim()) || null;
     try {
-      await eventually(() => readServerInfo(stateDir), DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS, 'server-info.json did not appear');
+      await eventually(() => readServerInfo(stateDir), START_UP_LIMIT_MS, 'server-info.json did not appear');
       await eventually(daemonPid, CONTENTION_ALLOWANCE_MS, 'the parent did not print its daemon');
 
       parent.kill('SIGKILL');

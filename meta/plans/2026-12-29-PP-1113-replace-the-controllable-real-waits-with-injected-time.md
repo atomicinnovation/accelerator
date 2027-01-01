@@ -770,17 +770,32 @@ In both of the first two cases `WARM_UP` cannot tell a closed browser from
 an open one: the fake browser's race answers a plain value first. The
 expected result changes from `0` to `'done'`, which the notes list.
 
+**Added on 1 January 2027: a start-up limit of its own (D16).** The
+conversions above cure none of the failures of main run 53164650989 (see
+"Verification notes → A third flake"). So this phase also changes
+`L/__fixtures__/forked-daemon.js`, and with it
+`daemon-latest-request-record.test.js`, which stays untouched itself:
+
+- `withDaemon` gives a start-up `START_UP_LIMIT_MS`, as Phase 4 does, in
+  place of `DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS`. So does "a daemon
+  forked over IPC stops when its parent dies".
+- A daemon that exits before it has started fails its case at once, with its
+  stderr.
+- A daemon that never starts is stopped with SIGKILL.
+- Two cases in `L/daemon-lifetime.test.js`, "a forked daemon's start-up",
+  show the last two.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Each converted case passes alone (`mise run test:unit:design-automation --filter "<case name>"`), and the lane passes
-- [ ] `jj diff` touches no real-timing case, no fixture default, `budget`, `idleMs` or `CONTENTION_ALLOWANCE_MS`, and leaves the definition of `WALL_CLOCK_GRACE_MS` in `forked-daemon.js` unchanged
-- [ ] `mise run check` exits 0
+- [x] Each converted case passes alone (`mise run test:unit:design-automation --filter "<case name>"`), and the lane passes
+- [x] `jj diff` touches no real-timing case, no fixture default but the start-up limit of D16, `budget`, `idleMs` or `CONTENTION_ALLOWANCE_MS`, and leaves the definition of `WALL_CLOCK_GRACE_MS` in `forked-daemon.js` unchanged
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] For each case, the verification notes record:
+- [x] For each case, the verification notes record:
   - its mutation red run and how it failed;
   - its assert count before and after;
   - its median `duration_ms` before and after (suite run alone, three runs each), with after strictly below before
@@ -1245,6 +1260,28 @@ repository.
 | a SIGKILL grace that is not a positive whole number is refused before any daemon starts | the supervisor without the option | `Missing expected exception (TypeError)` |
 | an answer that never arrives is named in its reply (one assertion added; passes before) | `now: 0` in `#diagnose` | the answer is a negative number of ms ago |
 
+Phase 5. Each mutation on a copy outside the repository.
+
+| Case | Mutation | How it failed |
+|---|---|---|
+| a signal stop records the request it interrupted | `requests_in_flight: 0` | 0 !== 1 |
+| an answered command is the daemon's last activity | activity recorded at acceptance | the last activity was 436 ms too early |
+| a cold start that outlasts the idle budget is answered | `disarmIdleTimer()` on acceptance deleted | `socket hang up` |
+| a command that outlasts the idle budget is answered; idle time counts from the last response | the same | no `done`: the browser has been closed |
+| a late request is served and restarts the idle period | no activity recorded at a request's end | the last activity came before the command could finish |
+| an overlapping request does not end the idle period early… | the idle timer armed at every request's end | no `done`: the browser has been closed |
+| a fast cold start's budget… | the expiry closes the launched browser and is never cleared | no `done`: the browser has been closed |
+| an abandoned launch that arrives late… | `closeQuietly(browser)` | no `done`: the browser has been closed |
+| a load of playwright-core that outlasts its budget… | the check after the load deleted | 2 launches, not 1 |
+| a cold command that ignores its timeout… | the backstop armed at receipt | answered before the page was ready |
+| a daemon that exits before it has started fails its case at once, with its stderr | the fixture as it was; again with the exit ignored | `server-info.json did not appear`, without the stderr |
+| a daemon that never starts fails its case at the start-up limit, and is stopped (passes at once on macOS, where SIGTERM ends the stopped process too) | none | none |
+
+Assertions changed: in "a fast cold start's budget…" and "an abandoned
+launch…" the warm answer is `'done'` in place of `0`, and the first also
+asserts that no browser was closed. Its assert count rises from 6 to 7; every
+other count is as in the baseline.
+
 Phase 4. A red run against the fixture's stub or an earlier step of it; each
 mutation on a copy outside the repository.
 
@@ -1353,7 +1390,47 @@ The review led to four corrections:
 - The floor of executed cases is 348 rather than 316. Phase 9 still sets it to
   the final total.
 
+### A third flake
+
+Main run 53164650989, macOS unit job 164632814083, on 1 January 2027, with
+Phases 1 to 4 merged. 13 cases failed, all for a start-up slower than 6 s:
+
+| Cases | How they failed | Cured by |
+|---|---|---|
+| eight of `daemon-lifetime`, three of `daemon-latest-request-record` | `server-info.json did not appear within 6000ms` | D16, in Phase 5. The conversions as planned cure none: they start once the daemon has |
+
+With every daemon held at its fork for 6200 ms, in a copy outside the
+repository (`before` is `main` at `352c8ac9`):
+
+| Suite | Failures before | After |
+|---|---|---|
+| `daemon-lifetime` | 19 of 19 | 0 of 21 |
+| `daemon-latest-request-record` | 10 of 10 | 0 of 10 |
+| `daemon-browser-acquisition` | 8 of 8 | 0 of 8 |
+
 ### After
+
+Phases 5 and 6, each suite alone three times, as in "Baseline" but at a
+one-minute load of 18 to 40, because other work ran on the Mac:
+
+| Suite | Median before (s) | After (s) |
+|---|---|---|
+| `daemon-lifetime` | 12.28 | 11.56 |
+| `daemon-browser-acquisition` | 7.14 | 7.14 |
+
+| Case | Median before (ms) | After (ms) |
+|---|---|---|
+| a signal stop records the request it interrupted | 3115 | 419 |
+| an answered command is the daemon's last activity | 3118 | 622 |
+| a cold start that outlasts the idle budget is answered | 8097 | 5599 |
+| a command that outlasts the idle budget is answered | 8096 | 5599 |
+| idle time counts from the last response | 12090 | 10603 |
+| a late request is served and restarts the idle period | 12119 | 11112 |
+| an overlapping request does not end the idle period early… | 12115 | 11112 |
+| a fast cold start's budget… | 5573 | 5267 |
+| an abandoned launch that arrives late… | 7087 | 6592 |
+| a load of playwright-core that outlasts its budget… | 6578 | 5578 |
+| a cold command that ignores its timeout… | 4569 | 892 |
 
 ### Follow-ups
 
@@ -1580,3 +1657,36 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the fixture signals the process.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export function heldAtItsForkFor(delayMs) {`
 - **Pinned by**: `lib/supervised-daemon.test.js::two daemons starting at once hold the clock until both have started`
+
+### D16: A daemon forked without the supervisor has the same start-up limit
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave the 6 s limit, and let a slow start-up fail cases about something
+    else
+  - have no limit but the case's own timeout, which names nothing and, once it
+    passes, stops no daemon
+  - start fewer daemons of a suite at once, which only makes a slow start-up
+    rarer
+- **Why**: no case that uses `withDaemon` is about its start-up, and each
+  begins its own waits once the daemon has started. One limit for both
+  fixtures needs one explanation. This limit does rise, from 6 s to 10 s. What
+  the cases measure and their timeouts do not change.
+- **Cost**: a start-up that hangs fails 4 s later than before. One that ends in
+  an exit fails sooner.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/forked-daemon.js` — `startUpLimitMs = START_UP_LIMIT_MS,`
+- **Pinned by**:
+  - `lib/daemon-lifetime.test.js::a daemon that exits before it has started fails its case at once, with its stderr`
+  - `lib/daemon-lifetime.test.js::a daemon that never starts fails its case at the start-up limit, and is stopped`
+
+### D17: A converted case names its own grace
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a shorter grace as a default of `withDaemon`
+- **Why**: real-timing cases share the fixture, and must keep the daemon's own
+  graces.
+- **Cost**: each converted case names its grace.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `const wallClockGraceMs = 200;`
+- **Pinned by**: `lib/daemon-browser-acquisition.test.js::a cold command that ignores its timeout is stopped by a backstop started once its page is ready`
