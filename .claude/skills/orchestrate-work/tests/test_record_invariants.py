@@ -442,3 +442,38 @@ def test_a_dependent_is_never_watched_beside_an_item_taken_back(
     lines = run_state.plan_tick(dropped_deferral(base, dependent), AT)
 
     assert [line for line in lines if line.startswith("watch")] == watched
+
+
+USER_MERGE = {"item": "a", "kind": "user-merge"}
+OTHER_WAIT = {"item": "a"}
+REGISTERS = {
+    "none": [],
+    "user-merge": [USER_MERGE],
+    "another-wait": [OTHER_WAIT],
+    "both": [USER_MERGE, OTHER_WAIT],
+    "user-merge-of-another-item": [USER_MERGE | {"item": "b"}],
+    "user-merge-by-its-work-item": [USER_MERGE | {"item": "PP-1"}],
+}
+
+
+def test_only_an_item_blocked_for_nothing_else_awaits_the_users_merge(
+    item_status,
+):
+    waiting = []
+    for status, step, as_it_stands, (name, waits) in product(
+        STATUSES, STEPS, (False, True), REGISTERS.items()
+    ):
+        record = {"status": status, "next": step, "work_item": "PP-1"}
+        if as_it_stands:
+            record["merge_as_it_stands"] = True
+        state = {
+            "items": {"a": record, "b": {"status": "blocked", "next": "L7"}},
+            "waits": {f"w{n}": wait for n, wait in enumerate(waits)},
+        }
+        if item_status.awaits_the_users_merge(record, state):
+            waiting.append((status, step, as_it_stands, name))
+
+    assert waiting == [
+        ("blocked", "L7", False, "user-merge"),
+        ("blocked", "L7", False, "user-merge-by-its-work-item"),
+    ]

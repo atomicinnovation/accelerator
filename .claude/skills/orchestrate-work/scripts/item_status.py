@@ -14,6 +14,7 @@ DEFERRAL_HOLDS = frozenset({"deferral", "take-back"})
 STEPS_A_DEFERRAL_NEEDS = frozenset({"W1", "W1.1", "W2"})
 APPROVAL_LEVEL = 3
 HIGHEST_LEVEL = 5
+USER_MERGE = "user-merge"
 ANOTHER_HEAD = "head {} is not the approved commit {}"
 STALE = "stale: {}"
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -66,10 +67,50 @@ def has_a_standing_wait(
     state: dict[str, object],
     released: str | None = None,
 ) -> bool:
-    return any(
-        item_named(wait.get("item"), state["items"]) is item
+    return bool(_waits_of(item, state, released))
+
+
+def _waits_of(
+    item: dict[str, object],
+    state: dict[str, object],
+    released: str | None = None,
+) -> list[dict[str, object]]:
+    return [
+        wait
         for name, wait in state.get("waits", {}).items()
         if name != released
+        and item_named(wait.get("item"), state["items"]) is item
+    ]
+
+
+def may_be_watched_again(
+    item: dict[str, object],
+    state: dict[str, object],
+    released: str | None = None,
+) -> bool:
+    return item.get("next") == WATCH_STEP and all(
+        wait.get("kind") == USER_MERGE
+        for wait in _waits_of(item, state, released)
+    )
+
+
+def awaits_the_users_merge(
+    item: dict[str, object], state: dict[str, object]
+) -> bool:
+    return (
+        item["status"] == "blocked"
+        and not item.get("merge_as_it_stands")
+        and has_a_standing_wait(item, state)
+        and may_be_watched_again(item, state)
+    )
+
+
+def awaits_a_merge_nobody_asked_for(
+    item: dict[str, object], state: dict[str, object]
+) -> bool:
+    return item["status"] == "blocked" and any(
+        wait.get("kind") == USER_MERGE and not wait.get("asked_at")
+        for wait in _waits_of(item, state)
     )
 
 

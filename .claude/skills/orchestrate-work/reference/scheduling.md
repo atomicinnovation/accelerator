@@ -290,7 +290,7 @@ it answers that step's question, and the step gets no new agent.
    - Record the items in its `split_off` ("Adding an item"), each as the user
      decided in step 1, and put its `proposals` to the user.
    - If its own pull request has merged after all, it is landed, not deferred.
-     Set its `next` to `W13` (or `W14`) and its status to `landed` in one `set`,
+     Record it with `run_state.py landed` (`landing.md`, "When an item lands"),
      say so in a new journal entry, unset `unstacking` on each item that is not
      stacked, directly or through another, on one still held for its deferral,
      then unset its own hold, and go on only with the others. If dependents were

@@ -1249,3 +1249,87 @@ def test_the_coordinator_names_the_limit_of_re_tests():
     step = passage(COORDINATOR, "3. **On the watch's exit status**", r"\n\n")
 
     assert "at most twice without the user" in step
+
+
+def landing_rule(heading):
+    return passage(LANDING, heading, NEXT_HEADING)
+
+
+def test_a_landing_is_recorded_by_its_script():
+    command = "`{skill dir}/scripts/run_state.py landed {run dir} <key> "
+    row = passage(LANDING, "| 0, `merged` |", r"\n")
+
+    assert f"{command}--next w13 --as coordinator`" in row
+    assert "if it still fails, set the item `ready`" in row
+    assert "run_state.py landed" in passage(
+        SCHEDULING, "If its own pull request has merged after all", r"\n5\. "
+    )
+
+
+def test_a_ready_pull_request_is_looked_at_again_or_asked_about_once():
+    row = passage(LANDING, "| 0, `ready to merge` |", r"\n")
+
+    assert_in_order(
+        row,
+        "has `check_again`, unset it",
+        "stands and has its `asked_at`, set the item `blocked` and say nothing",
+        "otherwise set the item `blocked`",
+        '`"kind": "user-merge"`',
+        "ask the user to merge",
+        "set the wait's `asked_at`",
+        "one at a time",
+    )
+
+
+def test_a_ready_that_no_longer_holds_is_taken_back_at_once():
+    rule = passage(LANDING, "**A watch that was started again", r"\n## A stale")
+
+    assert_in_order(
+        rule,
+        "first unset the wait's `asked_at`",
+        "tell the user at once not to merge",
+        "remove the wait",
+        "act on the row",
+        "**4, closed**: only remove the wait",
+        "**10, when `re_tests` is already 2 or more**",
+    )
+    assert "a deferred item's file that is ready always gets its own wait" in (
+        rule
+    )
+
+
+def test_a_pull_request_merged_as_it_stands_is_not_watched_again():
+    choice = passage(LANDING, "**Merge it as it stands**", r"\n  - ")
+
+    assert_in_order(
+        choice, "with its `asked_at`", "`merge_as_it_stands` to `true`"
+    )
+    assert "no landing starts its watch again" in choice
+    assert "unless the user merges it as it stands" in landing_rule(
+        "## When an item lands"
+    )
+
+
+def test_no_sync_commit_moves_a_pull_request_the_user_may_merge():
+    assert (
+        "make none while the item's wait for the user's merge stands"
+    ) in landing_rule("**A sync commit**")
+
+
+def test_an_older_run_gives_its_waits_for_a_merge_their_kind():
+    older = passage(RECOVERY, "1. **In a run opened under", r"\n2\. ")
+
+    assert '`"kind": "user-merge"`' in older
+    assert "`asked_at`" in older
+
+
+def test_a_recovery_knows_a_merge_that_was_never_asked_for():
+    rule = passage(RECOVERY, "- **`ask <key>`**", r"\n   - ")
+
+    assert "without an `asked_at`, ask the user to merge" in rule
+
+
+def test_the_coordinator_names_what_a_landing_sets_going():
+    step = passage(COORDINATOR, "3. **On the watch's exit status**", r"\n\n")
+
+    assert "what an item that lands sets going" in step

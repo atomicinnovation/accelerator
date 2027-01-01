@@ -263,7 +263,8 @@ the watch options for the item in `items/<key>/watch`. Then:
    arrives as a notification.
 3. **On the watch's exit status**, act on its row in `landing.md` ("The watch's
    exit status"). It also says how a stale pull request is re-tested, at most
-   twice without the user.
+   twice without the user, and what an item that lands sets going for the others
+   that wait for the user's merge.
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

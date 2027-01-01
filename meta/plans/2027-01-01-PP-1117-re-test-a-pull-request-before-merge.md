@@ -503,7 +503,7 @@ and `ask` in `recovery-and-hand-over.md`; `contributing.md`.
 #### Automated Verification
 
 - [ ] The gates pass
-- [ ] `OW/SKILL.md` stays below 19,300 bytes
+- [x] `OW/SKILL.md` stays below 19,300 bytes
 
 ---
 
@@ -1840,6 +1840,9 @@ Where the code or the tests differ from the plan, by phase.
 - **Phase 4**: `retest.py` splits the log at line feeds only and reads past bytes
   that are no text, so that neither a path with a line separator nor a line cut
   off within a character hides the reason.
+- **Phase 5**: the rules about waits share one function, which
+  `has_a_standing_wait` uses too, and the commands that only the coordinator may
+  run are named once. `SKILL.md` has 19,155 bytes, as planned.
 
 ## Decision Log
 
@@ -2016,3 +2019,68 @@ Numbers from D26 on are decisions made while implementing.
 - **Cost**: the script has to recognise its own question by a pattern.
 - **Enforced at**: `.claude/skills/orchestrate-work/scripts/retest.py` — `"{at}, after {count} re-tests: re-test once more, merge it as it stands, "`
 - **Pinned by**: `.claude/skills/orchestrate-work/tests/test_retest.py::test_every_re_test_beyond_the_limit_is_asked_about_again`
+
+### D5: Keep "merge it as it stands" as a field that ends when the item continues
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a wait of another kind
+- **Why**: the choice is about the item, and must not outlive its cause (D17).
+- **Cost**: one more field that a landing has to respect.
+- **Enforced at**:
+  - `.claude/skills/orchestrate-work/scripts/item_status.py` — `and not item.get("merge_as_it_stands")`
+  - `.claude/skills/orchestrate-work/scripts/run_state.py` — `ENDED_BY_CONTINUING = ("needs_user", "paused_for", "merge_as_it_stands")`
+- **Pinned by**:
+  - `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_only_an_item_blocked_for_nothing_else_awaits_the_users_merge`
+  - `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_that_continues_is_no_longer_merged_as_it_stands`
+
+### D14: Record a landing, and what it sets going, in one command and one write
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a list for the coordinator to work through
+- **Why**: an interruption would cut the list short.
+- **Cost**: a landing set by hand starts no watch again.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `def land_item(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_landing_starts_the_watch_of_what_waits_for_the_users_merge`
+
+### D15: Mark the wait for the user's merge with a kind
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: tell it from its text or its unblocker
+- **Why**: a script has to know it from another wait.
+- **Cost**: an open run needs its waits marked once.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `USER_MERGE = "user-merge"`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_record_invariants.py::test_only_an_item_blocked_for_nothing_else_awaits_the_users_merge`
+
+### D20: Have an item looked at again when its watch ran during a landing
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the running watch
+- **Why**: it may have looked before the merge, with its "ready" not yet handled.
+- **Cost**: sometimes one watch more than needed.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/run_state.py` — `f"items/{other}/check_again": True`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_an_item_whose_watch_runs_at_a_landing_is_checked_again`
+
+### D21: Record in the wait that the user was asked to merge
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: take a standing wait as proof that the user was asked
+- **Why**: an interruption between the wait and the question would silence it.
+- **Cost**: the request may come twice.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `def awaits_a_merge_nobody_asked_for(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_recovery.py::test_a_merge_that_nobody_asked_the_user_for_is_asked_for`
+
+### D24: Let no wait for the user's merge hold an item back from a new watch
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat it as any other wait when the item continues
+- **Why**: an item taken back from a deferral would lose the second look that a
+  landing asked for.
+- **Cost**: such an item is watched once more without a landing.
+- **Enforced at**: `.claude/skills/orchestrate-work/scripts/item_status.py` — `def may_be_watched_again(`
+- **Pinned by**: `.claude/skills/orchestrate-work/tests/test_run_state.py::test_a_wait_for_the_users_merge_holds_no_item_back_from_its_watch`

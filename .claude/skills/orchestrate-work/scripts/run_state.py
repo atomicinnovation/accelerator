@@ -10,6 +10,7 @@ Usage:
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
   run_state.py continue RUN_DIR KEY --as coordinator [--released WAIT]
                         [--at ISO]
+  run_state.py landed RUN_DIR KEY --next STEP --as coordinator [--at ISO]
   run_state.py tick RUN_DIR --as coordinator [--discussion-rounds N]
                     [--at ISO]
   run_state.py recover RUN_DIR --as coordinator [--live KEY]... [--at ISO]
@@ -32,7 +33,14 @@ that changed.
 continue lets an item go on once its question, its checkpoint or its wait has
 ended, in one write: it removes the question, and sets the item blocked while
 a wait names it, done when it has no next step, and ready otherwise. A wait
-given as --released does not count, and none holds an item at W1 or W1.1.
+given as --released does not count, none holds an item at W1 or W1.1, and a wait
+for the user's merge does not hold an item back from a new watch.
+
+landed records, in one write, that an item's pull request merged and that STEP
+is next, and sets each item that waits for the user's merge ready for its watch
+again, unless the user chose to merge it as it stands. An item whose watch runs
+gets check_again, since that watch may have looked before the merge. landed
+waits for a merge that holds the record.
 
 recover puts right the records of a run whose agents and watches were lost,
 except those of the items given as --live, and prints one line for each thing
@@ -56,19 +64,23 @@ from itertools import batched
 from pathlib import Path
 
 from item_status import (
+    POST_LANDING_STEPS,
     STEPS_NO_WAIT_STOPS,
     WATCH_STEP,
     awaits_approval,
+    awaits_the_users_merge,
     has_a_post_landing_step,
     has_a_standing_wait,
     has_merged,
     in_agreed_order,
+    is_being_watched,
     is_closed_for_this_run,
     is_deferred,
     is_released,
     is_settled,
     is_stuck,
     item_named,
+    may_be_watched_again,
     waits_for_a_decision_before_its_watch,
 )
 from now import utc_now
@@ -78,9 +90,10 @@ STATE = "state.json"
 SETTINGS_COPY = "settings.lock.json"
 COORDINATOR = "coordinator"
 EVENTS = "events.log"
+ONLY_FOR_THE_COORDINATOR = ("continue", "landed", "tick", "recover", "claim")
 UPDATE_STAGE = "update"
 NO_COMMIT = "an approval that named no commit"
-ENDED_BY_CONTINUING = ("needs_user", "paused_for")
+ENDED_BY_CONTINUING = ("needs_user", "paused_for", "merge_as_it_stands")
 MISSING = object()
 PATIENCE_WITH_A_MERGE = 70.0
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
@@ -239,6 +252,38 @@ def continue_item(
             _append(run_dir, at, "run", f"removed items/{key}/{field}")
 
 
+def land_item(
+    run_dir: Path,
+    key: str,
+    next_step: str,
+    at: str,
+    patience: float = PATIENCE_WITH_A_MERGE,
+) -> None:
+    with locked(run_dir, patience):
+        state = _load(run_dir)
+        _refuse_unknown_items([key], state)
+        others = [
+            (other, item)
+            for other, item in in_agreed_order(state["items"])
+            if other != key
+        ]
+        watched_again = {
+            f"items/{other}/status": "ready"
+            for other, item in others
+            if awaits_the_users_merge(item, state)
+        }
+        checked_again = {
+            f"items/{other}/check_again": True
+            for other, item in others
+            if is_being_watched(item)
+        }
+        landing = {
+            f"items/{key}/next": next_step,
+            f"items/{key}/status": "landed",
+        }
+        _change(run_dir, state, landing | watched_again | checked_again, at)
+
+
 def amend_item(
     run_dir: Path,
     key: str,
@@ -270,6 +315,8 @@ def _status_when_continued(
     if not item.get("next"):
         return "done"
     if item["next"] in STEPS_NO_WAIT_STOPS:
+        return "ready"
+    if may_be_watched_again(item, state, released):
         return "ready"
     return "blocked" if has_a_standing_wait(item, state, released) else "ready"
 
@@ -598,6 +645,7 @@ def _parser() -> argparse.ArgumentParser:
         "unset",
         "event",
         "continue",
+        "landed",
         "tick",
         "recover",
         "claim",
@@ -611,7 +659,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["unset"].add_argument("paths", nargs="+")
     commands.choices["continue"].add_argument("key")
     commands.choices["continue"].add_argument("--released")
-    for name in ("set", "unset", "continue", "tick", "recover", "claim"):
+    commands.choices["landed"].add_argument("key")
+    commands.choices["landed"].add_argument(
+        "--next", required=True, choices=sorted(POST_LANDING_STEPS)
+    )
+    for name in ("set", "unset", *ONLY_FOR_THE_COORDINATOR):
         commands.choices[name].add_argument(
             "--as", dest="writer", choices=[COORDINATOR]
         )
@@ -666,6 +718,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "continue": lambda: continue_item(
             args.run_dir, args.key, at, args.released
         ),
+        "landed": lambda: land_item(args.run_dir, args.key, args.next, at),
         "tick": lambda: print(
             "\n".join(tick(args.run_dir, at, args.discussion_rounds))
         ),
@@ -674,7 +727,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "runs": lambda: _print_runs(args.root),
     }
     try:
-        if args.command in {"continue", "tick", "recover", "claim"}:
+        if args.command in ONLY_FOR_THE_COORDINATOR:
             _require_coordinator(f"runs {args.command}", args.writer)
         commands[args.command]()
     except (PermissionError, UnknownItemError) as refusal:
