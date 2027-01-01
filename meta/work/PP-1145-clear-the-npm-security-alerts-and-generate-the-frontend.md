@@ -7,7 +7,7 @@ title: "Clear the npm security alerts and generate the frontend notices ourselve
 date: "2027-01-01T16:04:30+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-733", "work-item:PP-1060", "work-item:PP-1061"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1145: Clear the npm security alerts and generate the frontend notices ourselves
 
 **Kind**: Task
-**Status**: In progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -57,16 +57,16 @@ writes "UNKNOWN" when it cannot guess, and accepts every licence.
 
 ## Acceptance Criteria
 
-- [ ] Given the changed override, when the docs lock is compared with the
+- [x] Given the changed override, when the docs lock is compared with the
   one before, then only `css-what` moved: every copy is 8.1.0.
-- [ ] Given the docs site, when `mise run docs:check` runs, then it exits 0
+- [x] Given the docs site, when `mise run docs:check` runs, then it exits 0
   with `docs-site/audit-ignores.toml` still empty.
-- [ ] Given today's frontend tree, when `mise run notices:update` runs, then
+- [x] Given today's frontend tree, when `mise run notices:update` runs, then
   `licenses/accelerator-third-party-notices.txt` does not change by a byte.
-- [ ] Given the changed frontend lock, when it is compared with the one
+- [x] Given the changed frontend lock, when it is compared with the one
   before, then the packages only the old tool needed are gone, no entry was
   added and no other entry changed.
-- [ ] Given small trees with several licence files, SPDX expressions,
+- [x] Given small trees with several licence files, SPDX expressions,
   missing and odd licence fields, scoped and nested duplicate packages,
   development packages and private packages, when they are read, then a unit
   test pins each result.
