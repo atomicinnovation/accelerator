@@ -1,3 +1,4 @@
+import contextlib
 import time
 
 from ..step_runner import (
@@ -22,20 +23,26 @@ from .create_account import (
 from .facts import ACCOUNT, LEAVING, OLD_ROOT, ROOT, VOLUME
 from .made_here import (
     ACCOUNT_MADE,
+    ALL_MADE,
+    GROUP_MADE,
+    VOLUME_MADE,
+    Made,
     forget_what_is_gone,
-    stop_at_a_namesake,
 )
 from .our_folders import ALL_OF_THE_PROGRAMS
-from .volume_to_delete import ASK_AT_ONCE, is_agreed
+from .volume_to_delete import ASK_AT_ONCE, is_agreed, keep_the_volume
 
 _COMMAND = "mise run mac-vm:emergency-stop"
 _LOG = "/var/root/ci-vm-log"
 _ROUNDS = 30
-_no_account = facts.negated(ACCOUNT_MADE.is_there)
-
-
-def _number(desk: Desk) -> str:
-    return desk.mac.output(["/usr/bin/id", "-u", ACCOUNT]).strip()
+_ENDED = "the programs of the account were ended"
+_IS_NOTED = "the account is noted"
+_BY_HAND = {
+    VOLUME_MADE.kind: "in Disk Utility",
+    ACCOUNT_MADE.kind: "in System Settings, Users & Groups",
+    GROUP_MADE.kind: f"with: sudo dseditgroup -o delete {ACCOUNT}",
+}
+_no_account = facts.negated(facts.account_exists)
 
 
 def _end_the_session(kind: str) -> Command:
@@ -43,15 +50,24 @@ def _end_the_session(kind: str) -> Command:
         *("/bin/launchctl", "bootout"),
         Later(
             f"{kind}/the number of ci-vm",
-            lambda desk: f"{kind}/{_number(desk)}",
+            lambda desk: f"{kind}/{facts.account_number(desk)}",
         ),
         unless=_no_account,
         may_fail=True,
     )
 
 
+def _timed_programs_stay(desk: Desk) -> bool:
+    return _IS_NOTED not in desk.found
+
+
 _END_THE_TIMED_PROGRAMS = sudo(
     *("/usr/bin/crontab", "-u", ACCOUNT, "-r"),
+    unless=_timed_programs_stay,
+    may_fail=True,
+)
+_SWITCH_THE_SIGN_IN_OFF = sudo(
+    *("/usr/bin/pwpolicy", "-u", ACCOUNT, "-disableuser"),
     unless=_no_account,
     may_fail=True,
 )
@@ -70,11 +86,51 @@ _FIND_FILES_ELSEWHERE = sudo(
 )
 
 
+def _is_noted(desk: Desk) -> tuple[bool, str]:
+    try:
+        is_noted = ACCOUNT_MADE.can_be_deleted(desk)
+    except StepStoppedError:
+        return False, "The list of accounts cannot be read"
+    return is_noted, f"There is no note about the account {ACCOUNT}"
+
+
+def _ask_about_an_unknown_account(desk: Desk) -> None:
+    is_noted, doubt = _is_noted(desk)
+    if is_noted:
+        desk.found[_IS_NOTED] = "yes"
+    elif not desk.console.confirm(
+        f"{doubt}. End all programs of {ACCOUNT} and switch its sign-in off?"
+    ):
+        raise StepStoppedError(
+            "you said no, so no program was ended and nothing was deleted"
+        )
+
+
+def _forget_wrong_notes(desk: Desk) -> None:
+    for made in (ACCOUNT_MADE, GROUP_MADE):
+        if facts.surely(made.has_a_wrong_note)(desk):
+            desk.console.say(f"  {made.wrong_note(desk)}. It is forgotten.")
+            made.forget(desk)
+        elif facts.surely(made.has_another_name)(desk):
+            made.ask_whether_it_was_renamed(desk)
+    if facts.surely(ACCOUNT_MADE.has_another_name)(desk):
+        desk.console.say(
+            f"  The noted account now has the name "
+            f"{ACCOUNT_MADE.name_now(desk)}. Its programs were NOT ended and "
+            f"it can still sign in, because this step ends only {ACCOUNT}. If "
+            f"you know that it was {ACCOUNT}, end them by hand first: sudo "
+            "pkill -KILL -U <that name>"
+        )
+
+
 def _kill_until_nothing_is_left(desk: Desk) -> None:
     for _ in range(_ROUNDS):
         for command in (*_KILL, _END_THE_TIMED_PROGRAMS):
-            desk.mac.run(command.resolved(desk))
+            if not (command.unless and command.unless(desk)):
+                desk.mac.run(command.resolved(desk))
         if facts.account_is_signed_out(desk):
+            desk.found[_ENDED] = "yes"
+            desk.console.say("  Every program of the account was ended.")
             return
         time.sleep(0.1)
     raise StepStoppedError(
@@ -93,7 +149,7 @@ def _keep_the_log(desk: Desk) -> None:
         "The log could not be copied. It is the only evidence, and it goes "
         "with the volume. Shall the volume be deleted now?"
     ):
-        raise StepStoppedError("the volume with the log is kept")
+        keep_the_volume(desk)
 
 
 def _show_files_elsewhere(desk: Desk) -> None:
@@ -103,14 +159,68 @@ def _show_files_elsewhere(desk: Desk) -> None:
         desk.console.say("  That did not work in full, and the step goes on.")
 
 
-def _name_the_folders_that_stay(desk: Desk) -> None:
-    for folder in ALL_OF_THE_PROGRAMS:
-        if folder.is_foreign(desk):
-            desk.console.say(f"  {folder.path} is not ours, so it stays.")
+def _how_it_stays(made: Made, desk: Desk) -> str | None:
+    stays = f"The {made.kind} {ACCOUNT} stays"
+    try:
+        if made.can_be_deleted(desk):
+            return f"{stays}: it was not deleted. Run this step again."
+        if made.has_another_name(desk):
+            return f"{made.another_name(desk)}. Then run this step again."
+        if made.is_there(desk):
+            return (
+                f"{stays}: these steps have no note that they made it. If "
+                f"nobody needs it, delete it {_BY_HAND[made.kind]}."
+            )
+    except StepStoppedError:
+        return (
+            f"The list of each {made.kind} cannot be read, so whether the "
+            f"{made.kind} {ACCOUNT} stays cannot be read either."
+        )
+    return None
+
+
+def _what_stays(desk: Desk) -> list[str]:
+    parts = [how for made in ALL_MADE if (how := _how_it_stays(made, desk))]
+    if desk.mac.exists(facts.HOME) and not facts.account_exists(desk):
+        parts.append(
+            f"{facts.HOME} stays without its account. Delete it by hand."
+        )
+    folders = [
+        f"{folder.path} is not ours, so it stays. If nobody needs it, delete "
+        "it by hand."
+        if folder.is_foreign(desk)
+        else f"{folder.path} stays: it was not deleted. Run this step again."
+        for folder in ALL_OF_THE_PROGRAMS
+        if folder.is_there(desk)
+    ]
+    return [*parts, *folders]
+
+
+def _say_what_was_ended_and_what_stays(desk: Desk) -> None:
+    say = desk.console.say
+    if _ENDED in desk.found:
+        say(f"  Ended: every program of the account {ACCOUNT}.")
+    else:
+        say(f"  Ended: nothing, because no account has the name {ACCOUNT}.")
+    stays = _what_stays(desk)
+    for line in stays or ["Nothing of these steps stays."]:
+        say(f"  {line}")
+    if facts.account_exists(desk):
+        say(
+            "  Its sign-in is switched off, unless pwpolicy failed above. To "
+            "switch it on again: sudo "
+            f"pwpolicy -u {ACCOUNT} -enableuser"
+        )
+        if _timed_programs_stay(desk):
+            say(
+                "  Its timed programs were not touched and can start again. To "
+                f"delete them: sudo crontab -u {ACCOUNT} -r"
+            )
 
 
 def _forget_the_notes(desk: Desk) -> None:
-    forget_what_is_gone(desk)
+    with contextlib.suppress(StepStoppedError):
+        forget_what_is_gone(desk)
     for key in ("test-walls", "decide", "addresses"):
         desk.notes.forget(key)
 
@@ -123,11 +233,12 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             otherwise="this Mac still has a network. Take it off first",
         ),
         Do(
-            "checks that the volume, the account and the group are those that "
-            "these steps made",
-            stop_at_a_namesake,
+            "looks for a note about the account, and asks when there is none",
+            _ask_about_an_unknown_account,
+            unless=_no_account,
         ),
         _END_THE_TIMED_PROGRAMS,
+        _SWITCH_THE_SIGN_IN_OFF,
         _end_the_session("gui"),
         _end_the_session("user"),
         Do(
@@ -136,6 +247,10 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             _kill_until_nothing_is_left,
             (*_KILL, _END_THE_TIMED_PROGRAMS),
             unless=_no_account,
+        ),
+        Do(
+            "looks whether the notes name something that is not ci-vm",
+            _forget_wrong_notes,
         ),
         ASK_AT_ONCE,
         mount_the_volume(unless=facts.negated(is_agreed), may_fail=True),
@@ -152,16 +267,16 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             for part in folder.delete(may_fail=True)
         ),
         Do(
-            "names each folder that is not ours and stays",
-            _name_the_folders_that_stay,
-        ),
-        Do(
             "shows files that the account left elsewhere",
             _show_files_elsewhere,
             (_FIND_FILES_ELSEWHERE,),
             unless=_no_account,
         ),
-        *delete_the_account(may_fail=True),
+        *delete_the_account(may_fail=True, leaves_others=True),
+        Do(
+            "says what was ended, what stays and what you must delete by hand",
+            _say_what_was_ended_and_what_stays,
+        ),
         *facts.forget_softnets_setting(),
         Do("forgets the notes about the deleted parts", _forget_the_notes),
         Explain(
@@ -169,7 +284,8 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             "  1. Delete the files that were named above, if there are any.\n"
             "  2. Restart the Mac, still without a network.\n"
             f"  3. Run {_COMMAND} --check. If it does not say that the step is "
-            f"done, run {_COMMAND} again.\n"
+            f"done, run {_COMMAND} again. It stays open while a part named "
+            "above is still there.\n"
             "  4. Connect the network only when it says so.\n"
             "  5. On GitHub, from any device, delete the variable "
             "ACCELERATOR_MAC_VM_UNTIL if it exists, and check that no runner "
@@ -195,8 +311,11 @@ STEP = Step(
     title="emergency stop: a job may have got out, so delete the VM account",
     command=_COMMAND,
     changes=(
-        "the account ci-vm, its volume with all machines, its home folder "
-        "and /opt/ci-vm are deleted",
+        "every program of the account ci-vm is ended and its sign-in is "
+        "switched off, also when the notes of these steps are lost",
+        "the account ci-vm with its home folder, the group and the volume with "
+        "all machines are deleted, if the notes say that these steps made them",
+        "/opt/ci-vm is deleted, if it holds our program or the notes name it",
         "a copy of the keeper's log is kept for root alone, when the volume "
         "goes",
     ),

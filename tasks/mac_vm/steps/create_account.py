@@ -19,6 +19,7 @@ from .made_here import (
     ACCOUNT_MADE,
     GROUP_MADE,
     VOLUME_MADE,
+    Made,
     forget_what_is_gone,
     stop_at_a_namesake,
     volume_is_mounted,
@@ -181,16 +182,25 @@ def delete_the_agreed_volume(*, may_fail: bool = False) -> tuple[Command, ...]:
     )
 
 
-def delete_the_account(*, may_fail: bool = False) -> tuple[Command, ...]:
+def delete_the_account(
+    *, may_fail: bool = False, leaves_others: bool = False
+) -> tuple[Command, ...]:
+    def stays(made: Made) -> Fact:
+        return facts.negated(
+            facts.surely(made.can_be_deleted)
+            if leaves_others
+            else made.is_there
+        )
+
     return (
         sudo(
             *("/usr/sbin/sysadminctl", "-deleteUser", ACCOUNT_MADE.by_name),
-            unless=facts.negated(ACCOUNT_MADE.is_there),
+            unless=stays(ACCOUNT_MADE),
             may_fail=may_fail,
         ),
         sudo(
             *("/usr/sbin/dseditgroup", "-o", "delete", GROUP_MADE.by_name),
-            unless=facts.negated(GROUP_MADE.is_there),
+            unless=stays(GROUP_MADE),
             may_fail=may_fail,
         ),
     )

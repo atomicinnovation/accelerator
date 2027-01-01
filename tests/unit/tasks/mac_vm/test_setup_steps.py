@@ -95,6 +95,7 @@ class PretendWork:
         self.refuses_a_vm = False
         self.held: str | None = None
         self.commit = "c" * 40
+        self.image = "i" * 64
         self.base_is_begun_already = False
 
     def fetch(self):
@@ -154,7 +155,7 @@ class PretendWork:
     def version(self):
         if not self.mac.exists("/opt/ci-vm/run/image.json"):
             return None
-        return {"commit": self.commit, "image": "i" * 64}
+        return {"commit": self.commit, "image": self.image}
 
     def bootstrap(self):
         return ("https://example.invalid/bootstrap.py", "b" * 64)
@@ -870,7 +871,7 @@ def test_a_renamed_volume_is_still_found_and_deleted(
 
 
 @pytest.mark.parametrize("kind", ["/Users", "/Groups"])
-@pytest.mark.parametrize(("key", "mode"), UNDOS)
+@pytest.mark.parametrize(("key", "mode"), UNDOS[:2])
 def test_a_renamed_account_or_group_is_refused_and_keeps_its_note(
     rehearsal, key, mode, kind
 ):
@@ -1710,6 +1711,9 @@ def test_such_a_volume_stops_a_deletion_before_its_first_change(
 
     assert rehearsal.run(key, mode) == 1
 
+    if key == "remove-everything":
+        assert rehearsal.mac.variables == set()
+        rehearsal.mac.variables = {"ACCELERATOR_MAC_VM_UNTIL"}
     assert rehearsal.mac.state() == before
     assert not [q for q in rehearsal.console.asked if "Sign the account" in q]
     assert "delete the volume ci-vm by hand" in rehearsal.console.text
@@ -2011,7 +2015,7 @@ def test_a_yes_counts_only_for_the_program_that_was_judged(rehearsal):
     rehearsal.work.commit = "d" * 40
 
     assert not step_named("decide").is_complete(rehearsal.desk)
-    assert "[open]" in _overview_line(rehearsal, "decide")
+    assert "[open again]" in _overview_line(rehearsal, "decide")
 
 
 def test_the_decision_says_where_the_table_of_the_walls_is(rehearsal):
@@ -2131,3 +2135,335 @@ def test_a_yes_for_no_program_completes_nothing(rehearsal):
     rehearsal.notes.write("decide", {"answer": "yes"})
 
     assert not step_named("decide").is_complete(rehearsal.desk)
+
+
+def _forget_everything(rehearsal):
+    rehearsal.notes.path.unlink()
+
+
+def _forget_what_was_made(rehearsal):
+    rehearsal.notes.forget("create-account")
+
+
+def _forget_the_account(rehearsal):
+    noted = rehearsal.notes.read("create-account")
+    del noted["account"]
+    rehearsal.notes.write("create-account", noted)
+
+
+LOST = [_forget_everything, _forget_what_was_made, _forget_the_account]
+
+
+@pytest.mark.parametrize("lose", LOST)
+def test_the_escape_ends_the_programs_also_without_a_note(rehearsal, lose):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"a hostile program"}
+    lose(rehearsal)
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert rehearsal.mac.processes == set()
+    assert rehearsal.mac.cannot_sign_in == {"ci-vm"}
+    assert "ci-vm" in rehearsal.mac.users
+    assert "/Users/ci-vm" in rehearsal.mac.files
+    text = rehearsal.console.text
+    assert "Ended: every program of the account ci-vm" in text
+    assert "The account ci-vm stays" in text
+    assert "System Settings, Users & Groups" in text
+    assert "-enableuser" in text
+
+
+def test_the_escape_deletes_what_is_noted_beside_an_unknown_account(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    _forget_the_account(rehearsal)
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert rehearsal.mac.volumes == {}
+    assert not rehearsal.mac.exists("/opt/ci-vm")
+    assert "ci-vm" not in rehearsal.mac.groups
+    assert "ci-vm" in rehearsal.mac.users
+
+
+@pytest.mark.parametrize("is_noted", [True, False])
+def test_only_an_account_without_a_note_is_asked_about(rehearsal, is_noted):
+    _ready_for_the_escape(rehearsal)
+    if not is_noted:
+        _forget_the_account(rehearsal)
+
+    rehearsal.run("emergency-stop")
+
+    asked = [q for q in rehearsal.console.asked if "no note" in q]
+    assert len(asked) == (0 if is_noted else 1)
+    assert all(len(question) < 120 for question in asked)
+
+
+def test_a_no_to_the_end_of_an_unknown_accounts_programs_ends_nothing(
+    rehearsal,
+):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"somebody's work"}
+    _forget_what_was_made(rehearsal)
+    rehearsal.console.answers["no note"] = False
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert rehearsal.mac.processes == {"somebody's work"}
+    assert rehearsal.mac.cannot_sign_in == set()
+    assert rehearsal.mac.state() == before
+    assert "no program was ended" in rehearsal.console.text
+
+
+def test_the_timed_programs_of_an_unknown_account_are_not_deleted(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.timed_programs = True
+    _forget_the_account(rehearsal)
+
+    rehearsal.run("emergency-stop")
+
+    assert rehearsal.mac.timed_programs
+    assert "crontab -u ci-vm -r" in rehearsal.console.text
+
+
+def test_the_programs_are_ended_before_any_note_is_compared(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"a hostile program"}
+    rehearsal.mac.failing = "dscl . -list"
+
+    rehearsal.run("emergency-stop")
+
+    assert rehearsal.mac.processes == set()
+
+
+def test_a_changed_note_never_ends_the_programs_of_another_account(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    noted = rehearsal.notes.read("create-account")
+    own = rehearsal.mac.identities["/Users/tester"]
+    rehearsal.notes.write("create-account", {**noted, "account": own})
+
+    rehearsal.run("emergency-stop")
+
+    for words in rehearsal.mac.commands:
+        if "pkill" in words[1] or "pwpolicy" in words[1]:
+            assert "tester" not in words
+    assert "tester" in rehearsal.mac.users
+
+
+@pytest.mark.parametrize("kind", ["/Users", "/Groups"])
+def test_a_renamed_account_or_group_does_not_stop_the_escape(rehearsal, kind):
+    _ready_for_the_escape(rehearsal)
+    identities = rehearsal.mac.identities
+    identities[f"{kind}/holiday"] = identities.pop(f"{kind}/ci-vm")
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert f"{kind}/holiday" in identities
+    assert rehearsal.mac.volumes == {}
+    assert "now has the name holiday" in rehearsal.console.text
+
+
+def test_the_escape_says_when_nothing_stays(rehearsal):
+    _ready_for_the_escape(rehearsal)
+
+    assert rehearsal.run("emergency-stop") == 0
+
+    assert "Nothing of these steps stays" in rehearsal.console.text
+
+
+def test_the_removal_ends_the_service_before_it_compares_the_notes(rehearsal):
+    rehearsal.finish(*IN_ORDER[:5])
+    _forget_what_was_made(rehearsal)
+    rehearsal.mac.variables = {"ACCELERATOR_MAC_VM_UNTIL"}
+    rehearsal.console.answers["make-job-image --undo"] = (
+        rehearsal.work.remove_the_keeper
+    )
+
+    assert rehearsal.run("remove-everything") == 1
+
+    assert rehearsal.mac.variables == set()
+    assert not rehearsal.work.keeper
+    assert "ci-vm" in rehearsal.mac.users
+    assert len(rehearsal.mac.volumes) == 1
+
+
+def _with_another_image(rehearsal):
+    rehearsal.work.image = "j" * 64
+
+
+def _with_newer_walls_that_failed(rehearsal):
+    assert rehearsal.run("test-walls", Mode.UNDO) == 0
+    rehearsal.work.holds = False
+    assert rehearsal.run("test-walls") == 1
+
+
+def _with_newer_walls_that_hold(rehearsal):
+    assert rehearsal.run("test-walls", Mode.UNDO) == 0
+    rehearsal.finish("test-walls")
+
+
+def _with_walls_that_were_forgotten(rehearsal):
+    assert rehearsal.run("test-walls", Mode.UNDO) == 0
+
+
+@pytest.mark.parametrize("answer", ["yes", "no"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        _with_another_image,
+        _with_newer_walls_that_failed,
+        _with_newer_walls_that_hold,
+        _with_walls_that_were_forgotten,
+    ],
+)
+def test_an_answer_counts_only_for_the_walls_that_were_judged(
+    rehearsal, change, answer
+):
+    rehearsal.finish(*IN_ORDER[:6])
+    rehearsal.console.answers["Do the walls hold"] = answer
+    rehearsal.finish("decide")
+
+    change(rehearsal)
+
+    assert not step_named("decide").is_complete(rehearsal.desk)
+    assert "[open again]" in _overview_line(rehearsal, "decide")
+    assert "Next: nothing" not in overview(rehearsal.desk)
+
+
+def test_the_programs_step_says_that_it_needs_a_jj_workspace(rehearsal):
+    rehearsal.run("install-programs", Mode.PRINT)
+
+    assert "jj workspace" in rehearsal.console.text
+
+
+WRONG = [("account", "/Users/tester"), ("group", "/Groups/staff")]
+
+
+def _note_another(rehearsal, kind, path):
+    noted = rehearsal.notes.read("create-account")
+    identity = rehearsal.mac.identities[path]
+    rehearsal.notes.write("create-account", {**noted, kind: identity})
+
+
+@pytest.mark.parametrize(("kind", "path"), WRONG)
+@pytest.mark.parametrize("has_a_namesake", [True, False])
+def test_the_escape_forgets_a_note_about_something_of_the_person(
+    rehearsal, kind, path, has_a_namesake
+):
+    _ready_for_the_escape(rehearsal)
+    _note_another(rehearsal, kind, path)
+    if not has_a_namesake:
+        name = "/Users/ci-vm" if kind == "account" else "/Groups/ci-vm"
+        del rehearsal.mac.identities[name]
+        if kind == "account":
+            del rehearsal.mac.users["ci-vm"]
+            del rehearsal.mac.files["/Users/ci-vm"]
+        else:
+            del rehearsal.mac.groups["ci-vm"]
+
+    ended = rehearsal.run("emergency-stop")
+
+    assert ended == (1 if has_a_namesake else 0), rehearsal.console.text
+    assert path in rehearsal.mac.identities
+    assert kind not in rehearsal.notes.read("create-account")
+    assert "name ci-vm back" not in rehearsal.console.text
+
+
+@pytest.mark.parametrize(("kind", "path"), WRONG)
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.parametrize(("key", "mode"), UNDOS[:2])
+def test_a_note_about_something_of_the_person_never_asks_for_a_new_name(
+    rehearsal, kind, path, answer, key, mode
+):
+    rehearsal.finish("accept-licences", "create-account")
+    _note_another(rehearsal, kind, path)
+    rehearsal.console.answers["forget this wrong note"] = answer
+    before = rehearsal.mac.state()
+
+    assert rehearsal.run(key, mode) == 1
+
+    assert rehearsal.mac.state() == before
+    assert "name ci-vm back" not in rehearsal.console.text
+    noted = rehearsal.notes.read("create-account")
+    assert (kind in noted) is not answer
+
+
+def test_the_escape_says_that_a_renamed_account_runs_on(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    mac = rehearsal.mac
+    mac.identities["/Users/holiday"] = mac.identities.pop("/Users/ci-vm")
+    mac.users["holiday"] = mac.users.pop("ci-vm")
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    text = rehearsal.console.text
+    assert "programs were NOT ended" in text
+    assert "Ended: nothing" in text
+    assert not [w for w in mac.commands if "holiday" in w]
+
+
+def test_a_list_that_cannot_be_read_does_not_hide_the_end_of_the_escape(
+    rehearsal,
+):
+    _ready_for_the_escape(rehearsal)
+    rehearsal.mac.processes = {"a hostile program"}
+    rehearsal.mac.failing = "dscl . -list"
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert [q for q in rehearsal.console.asked if "cannot be read" in q]
+    text = rehearsal.console.text
+    assert "Ended: every program of the account ci-vm" in text
+    assert "whether the account ci-vm stays cannot be read" in text
+    assert [q for q in rehearsal.console.asked if "Restart the Mac" in q]
+    assert "ci-vm" in rehearsal.mac.users
+    assert rehearsal.notes.read("create-account")
+
+
+def test_a_home_folder_without_its_account_is_named(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    del rehearsal.mac.users["ci-vm"]
+    del rehearsal.mac.identities["/Users/ci-vm"]
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert "/Users/ci-vm stays" in rehearsal.console.text
+    assert "Nothing of these steps stays" not in rehearsal.console.text
+
+
+@pytest.mark.parametrize("kind", ["/Users", "/Groups"])
+@pytest.mark.parametrize(("key", "mode"), UNDOS)
+def test_a_note_about_somebody_else_is_forgotten_after_a_no(
+    rehearsal, key, mode, kind
+):
+    rehearsal.finish("accept-licences", "create-account")
+    rehearsal.mac.online = False
+    mac = rehearsal.mac
+    mac.identities[f"{kind}/anna"] = mac.identities.pop(f"{kind}/ci-vm")
+    (mac.users if kind == "/Users" else mac.groups).pop("ci-vm")
+    mac.files.pop("/Users/ci-vm")
+    rehearsal.console.answers["Was it ci-vm before"] = False
+
+    rehearsal.run(key, mode)
+
+    noted = rehearsal.notes.read("create-account")
+    assert ("account" if kind == "/Users" else "group") not in noted
+    rehearsal.run(key, mode)
+    assert rehearsal.run(key, Mode.CHECK) == (1 if mode == Mode.UNDO else 0)
+    assert f"{kind}/anna" in mac.identities
+    assert mac.volumes == {}
+
+
+def test_a_log_that_cannot_be_copied_does_not_hide_the_end(rehearsal):
+    _ready_for_the_escape(rehearsal)
+    _forget_the_account(rehearsal)
+    rehearsal.mac.failing = "/bin/cp"
+    rehearsal.console.answers["only evidence"] = False
+
+    assert rehearsal.run("emergency-stop") == 1
+
+    assert len(rehearsal.mac.volumes) == 1
+    text = rehearsal.console.text
+    assert "The volume stays, with its log" in text
+    assert "Ended: every program of the account ci-vm" in text
+    assert "crontab -u ci-vm -r" in text

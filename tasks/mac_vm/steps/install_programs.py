@@ -180,6 +180,11 @@ STEP = Step(
         "may start it",
         "no Homebrew, and nothing that updates itself",
     ),
+    needs=(
+        "this folder as a jj workspace with the merged main as its parent, "
+        "because jj packs our program from its commit. A plain git clone does "
+        "not do",
+    ),
     minutes="about 15 minutes",
     asks_for_the_password=True,
     undo_text=(

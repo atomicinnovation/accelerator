@@ -181,6 +181,14 @@ def _ask_for_its_name(desk: Desk) -> None:
     desk.found[_AGREED] = volume.identity
 
 
+def keep_the_volume(desk: Desk) -> None:
+    desk.found.pop(_AGREED, None)
+    desk.console.say(
+        "  The volume stays, with its log in it, and this step stays open. To "
+        "delete the volume later, run: mise run mac-vm:emergency-stop"
+    )
+
+
 def _ask_at_once(desk: Desk) -> None:
     say = desk.console.say
     try:
@@ -207,11 +215,8 @@ def _ask_at_once(desk: Desk) -> None:
     )
     if desk.console.confirm(f"Delete the volume {volume.called[:30]}?"):
         desk.found[_AGREED] = volume.identity
-        return
-    say(
-        "  The volume stays, with its log in it, and this step stays open. To "
-        "delete the volume later, run: mise run mac-vm:emergency-stop"
-    )
+    else:
+        keep_the_volume(desk)
 
 
 def _agreed_identity(desk: Desk) -> str:
@@ -239,5 +244,5 @@ ASK_FOR_ITS_NAME = Do(
 ASK_AT_ONCE = Do(
     "shows the volume, and asks once whether it goes",
     _ask_at_once,
-    unless=_is_gone,
+    unless=facts.negated(facts.surely(VOLUME_MADE.is_ours)),
 )

@@ -1,5 +1,6 @@
 import ipaddress
 import re
+from datetime import UTC, datetime
 
 from ..step_runner import (
     SUDO,
@@ -108,7 +109,8 @@ def _choose_the_device(desk: Desk) -> None:
 
 def _note(desk: Desk, **more: str | bool) -> None:
     version = desk.work.version() or {}
-    desk.notes.write("test-walls", {**version, **more})
+    judged = desk.notes.read("test-walls").get("judged", "")
+    desk.notes.write("test-walls", {**version, "judged": judged, **more})
 
 
 def _try_the_walls(desk: Desk) -> None:
@@ -122,7 +124,7 @@ def _try_the_walls(desk: Desk) -> None:
             "at least one wall is open or not proved. Show the table to the "
             "agent, and do not go on"
         )
-    _note(desk, held="")
+    _note(desk, held="", judged=datetime.now(UTC).isoformat())
 
 
 def _try_after_the_restart(desk: Desk) -> None:
@@ -286,3 +288,11 @@ STEP = Step(
         ),
     ),
 )
+
+
+def walls_that_hold(desk: Desk) -> dict[str, str] | None:
+    """Name the program, the image and the run of the tests that passed."""
+    version = desk.work.version()
+    if version is None or not STEP.is_complete(desk):
+        return None
+    return {**version, "judged": desk.notes.read("test-walls")["judged"]}

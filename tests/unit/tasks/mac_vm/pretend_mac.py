@@ -63,6 +63,8 @@ class PretendMac:
         self.settings: dict[str, object] = {}
         self.processes: set[str] = set()
         self.kills_needed = 1
+        self.timed_programs = False
+        self.cannot_sign_in: set[str] = set()
         self.variables: set[str] = set()
         self.token = "DISABLED"
         self.boot = "1"
@@ -429,7 +431,14 @@ class PretendMac:
         return bool(self.processes)
 
     def _crontab(self, *words, given=None):
-        return False
+        assert words == ("-u", "ci-vm", "-r")
+        had_some, self.timed_programs = self.timed_programs, False
+        return had_some
+
+    def _pwpolicy(self, *words, given=None):
+        match words:
+            case ["-u", name, "-disableuser"]:
+                self.cannot_sign_in.add(name)
 
     def _ifconfig(self, *words, given=None):
         match words:

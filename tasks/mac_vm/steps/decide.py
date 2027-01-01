@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from ..step_runner import Check, Desk, Do, Explain, Part, Step
+from .test_walls import walls_that_hold
 
 NO_MORE = (
     "You said no, so the work stops here. To take everything off this Mac, "
@@ -9,15 +10,16 @@ NO_MORE = (
 )
 
 
-def _installed_program(desk: Desk) -> str | None:
-    return (desk.work.version() or {}).get("commit")
-
-
 def _answer(desk: Desk) -> str | None:
     note = desk.notes.read("decide")
-    installed = _installed_program(desk)
-    is_current = installed is not None and note.get("commit") == installed
-    return note.get("answer") if is_current else None
+    walls = walls_that_hold(desk)
+    is_about_these_walls = walls is not None and note.get("walls") == walls
+    return note.get("answer") if is_about_these_walls else None
+
+
+def _shown_answer(desk: Desk) -> str | None:
+    was_answered = bool(desk.notes.read("decide"))
+    return _answer(desk) or ("open again" if was_answered else None)
 
 
 def said_yes(desk: Desk) -> bool:
@@ -41,7 +43,7 @@ def _decide(desk: Desk) -> None:
         {
             "answer": answer,
             "date": datetime.now(UTC).isoformat(),
-            "commit": _installed_program(desk),
+            "walls": walls_that_hold(desk),
         },
     )
 
@@ -80,6 +82,11 @@ STEP = Step(
         Check("the answer is forgotten", lambda d: not d.notes.read("decide")),
     ),
     ending=_ending,
-    answer=_answer,
-    checks=(Check("you said yes for the installed program", said_yes),),
+    answer=_shown_answer,
+    checks=(
+        Check(
+            "the walls hold, and you said yes to this program and image",
+            said_yes,
+        ),
+    ),
 )

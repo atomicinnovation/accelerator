@@ -3,7 +3,7 @@ from invoke import Exit
 
 from tasks.mac_vm import commands
 from tasks.mac_vm.setup_steps import STEPS
-from tasks.mac_vm.step_runner import Terminal
+from tasks.mac_vm.step_runner import StepStoppedError, Terminal
 
 
 @pytest.mark.parametrize("key", [step.key for step in STEPS])
@@ -36,6 +36,16 @@ def test_a_refused_step_ends_with_an_error(monkeypatch):
         commands.ns["create-account"].body(None, print_=True, undo=True)
 
     assert asked == [("create-account", ["--print", "--undo"])]
+
+
+def test_a_fetch_that_stops_says_why_and_shows_no_traceback(monkeypatch):
+    def stopped(work):
+        raise StepStoppedError("this is not a jj workspace")
+
+    monkeypatch.setattr(commands.LiveWork, "fetch", stopped)
+
+    with pytest.raises(Exit, match="jj workspace"):
+        commands.ns["fetch"].body(None)
 
 
 def _typing(monkeypatch, *answers):

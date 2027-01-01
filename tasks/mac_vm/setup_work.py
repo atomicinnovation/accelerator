@@ -22,7 +22,12 @@ from .keeper import may_use_sudo
 from .layout import ACCOUNT, Layout
 from .pins import pinned
 from .program import images_of, keeper_service
-from .program_archive import ProgramSources, program_archive, sources_at
+from .program_archive import (
+    NotAWorkspaceError,
+    ProgramSources,
+    program_archive,
+    sources_at,
+)
 from .step_runner import (
     SUDO,
     Command,
@@ -69,6 +74,10 @@ class LiveWork:
         self._packed_commit = ""
 
     def fetch(self) -> str:
+        try:
+            sources = self._sources()
+        except NotAWorkspaceError as error:
+            raise StepStoppedError(str(error)) from None
         self._settings.mkdir(parents=True, exist_ok=True)
         folder = self._settings / f"build-{secrets.token_hex(4)}"
         try:
@@ -80,7 +89,6 @@ class LiveWork:
         except (FetchError, OSError) as error:
             raise StepStoppedError(str(error)) from None
         archive = folder / "program.tar.gz"
-        sources = self._sources()
         archive.write_bytes(program_archive(sources))
         self._packed_commit = sources.commit
         return str(folder)

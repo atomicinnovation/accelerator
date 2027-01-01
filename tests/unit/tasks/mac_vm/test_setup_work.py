@@ -8,7 +8,7 @@ import pytest
 from tasks.mac_vm import program, setup_work
 from tasks.mac_vm.layout import Layout
 from tasks.mac_vm.pins import pinned
-from tasks.mac_vm.program_archive import ProgramSources
+from tasks.mac_vm.program_archive import NotAWorkspaceError, ProgramSources
 from tasks.mac_vm.setup_work import LiveWork
 from tasks.mac_vm.step_runner import (
     ClosedFromOutside,
@@ -36,6 +36,23 @@ def work(tmp_path, layout):
 def test_a_download_with_a_wrong_sum_is_a_stopped_step(work):
     with pytest.raises(StepStoppedError, match="wrong sum"):
         work.fetch()
+
+
+def test_a_folder_that_is_no_workspace_stops_before_the_download(
+    layout, tmp_path
+):
+    def no_sources():
+        raise NotAWorkspaceError("this is not a jj workspace")
+
+    def no_download(url):
+        raise AssertionError(url)
+
+    settings = tmp_path / "settings"
+    work = LiveWork(layout, settings, sources=no_sources, opener=no_download)
+
+    with pytest.raises(StepStoppedError, match="jj workspace"):
+        work.fetch()
+    assert not settings.exists()
 
 
 def test_the_downloads_are_in_one_new_folder_and_go_again(

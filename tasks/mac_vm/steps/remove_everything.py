@@ -67,13 +67,6 @@ def _forget_all_notes(desk: Desk) -> None:
 
 def _parts(desk: Desk) -> tuple[Part, ...]:
     return (
-        Do(
-            "checks that the volume, the account and the group are those that "
-            "these steps made",
-            stop_at_a_namesake,
-        ),
-        LOOK_AT_THE_VOLUME,
-        look_at(*ALL_OF_THE_PROGRAMS, ARRIVED),
         Command(
             ("gh", "variable", "delete", _SWITCH),
             unless=facts.negated(_switch_is_set),
@@ -83,6 +76,13 @@ def _parts(desk: Desk) -> tuple[Part, ...]:
             _stop_if_a_runner_is_registered,
         ),
         STOP_THE_KEEPER,
+        Do(
+            "checks that the volume, the account and the group are those that "
+            "these steps made",
+            stop_at_a_namesake,
+        ),
+        LOOK_AT_THE_VOLUME,
+        look_at(*ALL_OF_THE_PROGRAMS, ARRIVED),
         SIGN_OUT,
         ASK_FOR_ITS_NAME,
         *delete_the_agreed_volume(),

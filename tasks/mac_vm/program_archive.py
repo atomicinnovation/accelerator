@@ -29,6 +29,10 @@ LAUNCHERS = {
 }
 
 
+class NotAWorkspaceError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class ProgramSources:
     commit: str
@@ -41,14 +45,34 @@ def _jj(repository: Path, *arguments: str) -> bytes:
         cwd=repository,
         check=True,
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE if arguments == ("root",) else None,
     ).stdout
 
 
+def _require_a_workspace(folder: Path) -> None:
+    try:
+        root = _jj(folder, "root").decode().strip()
+    except OSError, subprocess.CalledProcessError:
+        root = ""
+    if not root or Path(root).resolve() != folder.resolve():
+        raise NotAWorkspaceError(
+            f"{folder} is not a jj workspace, and jj packs our program from "
+            "its commit. A plain git clone does not do. Run this in a jj "
+            "workspace with the merged main as its parent"
+        )
+
+
 def sources_at(commit: str | None, repository: Path) -> ProgramSources:
+    _require_a_workspace(repository)
     revision = commit or f'latest(::@- & files("{PACKAGE}"))'
     identity = _jj(
         repository, "log", "-r", revision, "--no-graph", "-T", "commit_id"
     ).decode()
+    if not identity:
+        raise NotAWorkspaceError(
+            "no parent of this workspace holds the program. Make the merged "
+            "main its parent"
+        )
     names = _jj(repository, "file", "list", "-r", identity, PACKAGE).decode()
     return ProgramSources(
         commit=identity,
