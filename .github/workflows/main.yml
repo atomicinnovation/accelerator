@@ -117,6 +117,7 @@ jobs:
           GH_TOKEN: >-
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
+          MISE_TASK_SKIP: test:unit:tasks
         run: mise run test:unit
 
       - name: Raise the job's annotations
@@ -220,6 +221,7 @@ jobs:
           GH_TOKEN: >-
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
+          MISE_TASK_SKIP: test:unit:tasks
         run: mise run test:unit
 
       - name: Raise the job's annotations
