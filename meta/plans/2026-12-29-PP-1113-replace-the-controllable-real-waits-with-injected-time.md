@@ -1207,6 +1207,14 @@ It differed in these points:
 
 ### Red runs
 
+Phase 2. The TAP files are in the coordinator's
+`saved-scratch/pp1113`.
+
+| Test | Red against | How it failed |
+|---|---|---|
+| the four resolver tests | a stub that returns `{}` | each on its own assertion |
+| PROTOCOL.md documents every command the daemon dispatches | `daemon.js` naming the variables, `PROTOCOL.md` not | `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS undocumented` |
+
 ### After
 
 ### Follow-ups
@@ -1263,3 +1271,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   suites that fork without the supervisor keep that limit afterwards.
 - **Enforced at**: `tasks/README.md` — `The fallback is `--test-concurrency=4` on macOS.`
 - **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::_DESIGN_AUTOMATION_LANES`
+
+### D4: An injected daemon grace can only shorten its default
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a ceiling above the default, as the acquisition budget
+  has
+- **Why**: the forced exit must stay below the supervisor's SIGKILL grace,
+  and no production daemon may wait longer than today.
+- **Cost**: a test that needs a longer grace has to change the default.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `budgetFrom(env[name], { defaultMs, ceilingMs: defaultMs, name, warn });`
+- **Pinned by**: `lib/daemon.test.js::a daemon's graces cannot be lengthened past their defaults`

@@ -827,6 +827,17 @@ with.
 | `ACCELERATOR_PLAYWRIGHT_NS_ROOT`        | derived       | launcher  | Root of the vendored driver tree. Set by `accelerator design executor` from the resolved runtime; the daemon imports `playwright-core` from it by absolute path, so callers must not set it directly. |
 | `ACCELERATOR_DESIGN_BROWSER_EXECUTABLE` | derived       | launcher  | The browser executable the daemon launches: the bundled browser, or the canonical `design.browser_path` target. Set by `accelerator design executor`; callers should not set it directly. |
 
+**Test seams**: the daemon also reads two graces, so that its tests need not
+wait them out. Each can only shorten its default: a longer value is clamped to
+the default, and one that is not a positive integer falls back to it, both with
+a warning. `accelerator design executor` does not forward them, and they are
+outside the Stability Commitment.
+
+| Variable                                      | Default | Set by | Meaning |
+|-----------------------------------------------|---------|--------|---------|
+| `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS` | `3000`  | tests  | How long (ms) a stopped daemon waits for its open connections before it exits anyway. |
+| `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS`  | `2000`  | tests  | How long (ms) past the wall-clock budget a command's backstop fires. |
+
 **Removed in this release**: `ACCELERATOR_PLAYWRIGHT_OWNER_POLL_MS` is
 no longer read — the owner-PID watcher was removed (see the Breaking
 section in CHANGELOG.md `[Unreleased]`).
