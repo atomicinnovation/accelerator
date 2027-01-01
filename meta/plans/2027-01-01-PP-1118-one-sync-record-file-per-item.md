@@ -851,3 +851,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   path of its own.
 - **Enforced at**: `cli/work-adapters/src/sync/baseline_store.rs` — `fn naming_the_file(path: &Path, error: StoreError) -> StoreError {`
 - **Pinned by**: `cli/work-adapters/src/sync/baseline_store.rs::a_write_refused_for_its_folder_names_the_file`
+
+### D11: Put the upgrade advice in the guide, not in the skills
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: change both skills as the plan says
+- **Why**: a changed skill needs paid eval runs. The command decides when the
+  Sync column shows, and its warnings say what to do, so the old text of
+  `list-work-items` stays true enough. Only the remedy of a failed
+  `baseline-set` in `sync-work-items` named the wrong file and folder.
+- **Cost**: `list-work-items` still names `last-sync.json` alone, so one
+  acceptance criterion stays open.
+- **Enforced at**:
+  - `skills/work/sync-work-items/SKILL.md` — `its file, `<work.integration>/last-sync/<id>.json` under`
+  - `docs-site/src/content/docs/guides/sync-work-items.mdx` — `## The sync record`
+- **Pinned by**: `tests/unit/tasks/test_sync_work_items_skill_structure.py::test_a_run_level_failure_names_the_baseline_file`

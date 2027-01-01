@@ -448,40 +448,18 @@ file aside first, in the timestamped form the files rule gives.
     `AskUserQuestion` tool with exactly two options, **Merge by hand** and
     **Restore my version — OVERWRITE the remote on the next sync**, and say
     the next sync pushes it.
-- **`warning: <path> could not be read; the item has no sync entry`**
-  (stderr): the item's entry file is damaged, usually by conflict markers.
-  Only that item is affected, and its text is safe. It is a conflict if its
-  two sides differ; resolve it, and that sync writes the file anew.
-- **`warning: <path> could not be parsed …; entries that are only there are
-  lost`** (stderr): `last-sync.json`, which an older release wrote, is
-  damaged. Ask the user to restore it from the repository's history, or to
-  delete it if they cannot; then every item that has no file in `last-sync/`
-  is compared afresh.
 - **`#\tstale-dossier\t<id>\t<dossier-path>`**: the dossier no longer
   describes its item, so it is treated as unrenderable in Step 3.
 - **`error: -: <operation> failed: …`** (no row): a run-level failure.
-  - `baseline-set`: part of the run's record could not be saved; every other
-    entry was. The line names the file: an item's entry is
-    `<work.integration>/last-sync/<id>.json` under
-    `accelerator config path integrations`. Advise fixing its directory's
+  - `baseline-set`: an item's sync entry could not be saved. The line names
+    its file, `<work.integration>/last-sync/<id>.json` under
+    `accelerator config path integrations`; advise fixing its directory's
     permissions or free space, then syncing again.
   - `configure` (exit `74`): relay the cause, which names the `paths.*` key to
     set or the directory to move, and sync again once it is fixed;
     `--push-only` does not help, because the check runs in every direction.
   - `discover`: no new remote issue was imported this run; sync again once
     the cause is fixed.
-
-**Older releases.** Everyone who syncs a repository upgrades together. An
-older release reads and writes `last-sync.json` alone and does not see
-`last-sync/`, so the two records drift apart. An item that both have synced
-can then be reported as a conflict when it is none, or one side can replace the
-other. Once `last-sync/` exists, do not adopt an issue, re-key, or finish an
-interrupted re-key with an older release: an adoption made there can hide a
-conflict, and the issue then replaces the item's text. If an item looks wrong
-after such a mix, ask the user to delete the item's own file, and sync again:
-its two sides are then compared afresh. An entry that is only in
-`last-sync.json` can also come back when one branch removed it and another
-still had it.
 
 | Detail | Meaning | Remedy |
 |---|---|---|

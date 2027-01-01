@@ -213,7 +213,7 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
 
 **Documents and local skills**
 
-- [x] The two skills name the new directory, and name `last-sync.json` only as
+- [ ] The two skills name the new directory, and name `last-sync.json` only as
       the old document. The changelog says what Requirements asks of it.
 - [x] Given an approved pull request, when a later commit changes only
       the active tracker's old document, or adds or changes that tracker's entry

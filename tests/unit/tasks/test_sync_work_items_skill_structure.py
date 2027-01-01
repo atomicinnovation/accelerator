@@ -415,19 +415,6 @@ class TestDispatch:
         assert "`<work.integration>/last-sync/<id>.json`" in text
         assert "`configure`" in text
 
-    def test_each_warning_of_a_damaged_record_has_a_remedy(
-        self, output_section: str
-    ) -> None:
-        text = _prose(output_section)
-        assert "`warning: <path> could not be read;" in text
-        assert "`warning: <path> could not be parsed" in text
-        assert "repository's history" in text
-
-    def test_a_team_is_told_to_upgrade_together(self, skill: str) -> None:
-        text = _prose(skill)
-        assert "upgrades together" in text
-        assert "delete the item's own file" in text
-
 
 class TestRetryableAdvice:
     def test_every_operation_has_advice(self, output_section: str) -> None:

@@ -244,6 +244,34 @@ item is the real one; sync accepts neither order for it.
 A conflict over a Jira description with no Markdown form can only be
 resolved `local`.
 
+## The sync record
+
+Each synced item has a small file,
+`.accelerator/state/integrations/<tracker>/last-sync/<id>.json`, that says
+what both sides held at its last sync. Commit it with the item. Branches that
+sync different items change different files, so they merge without a conflict.
+
+An older release kept every entry in one file, `last-sync.json`. It is still
+read for an item that has no file of its own, and nothing has to be converted.
+
+If a file is damaged, for example by conflict markers, `work sync` and
+`work list` print a `warning:` that names it and says what to do. Only the
+items it holds are affected, and your work items are safe.
+
+**Everyone who syncs a repository should upgrade together.** An older release
+does not see the files in `last-sync/`. Until everyone has upgraded:
+
+- An item that both releases have synced can be reported as a conflict when it
+  is none, or one side can replace the other.
+- Do not adopt an issue, re-key, or finish an interrupted re-key with the older
+  release. An adoption made there can hide a conflict, and the issue then
+  replaces the item's text.
+- An entry that is only in `last-sync.json` can come back when one branch
+  removed it and another branch still had it.
+
+If an item looks wrong after such a mix, delete its file in `last-sync/` and
+sync again. Its two sides are then compared afresh.
+
 ## Let the tracker own IDs
 
 With `work.id_pattern: "{tracker}"` a work item's `id` is its Jira, Linear
