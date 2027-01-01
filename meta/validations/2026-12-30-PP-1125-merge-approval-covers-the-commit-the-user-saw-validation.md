@@ -6,28 +6,70 @@ date: "2026-12-31T16:11:20+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw"
 tags: ["skills", "orchestration", "land-pr", "approval"]
-last_updated: "2026-12-31T17:48:15+00:00"
+last_updated: "2027-01-01T15:29:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 ## Validation Report: A Merge Approval Covers Only the Commit That the User Saw
 
-The result is partial for one reason: Phase 5 is not part of this validation and
-stays open. Phases 1 to 4 are complete. The validator did not build them.
+All five phases are complete. Phases 1 to 4 merged in #407, and their validator
+did not build them. "The Rehearsal" below adds Phase 5; the rest describes the
+first four phases as they were before #407 merged.
 
 ### Implementation Status
 
 ✓ Phase 1: Make Room in the Coordinator's Skill - Fully implemented
 ✓ Phase 2: The Watch Merges Only the Approved Commit - Fully implemented
-✓ Phase 3: Record an Approval, End It, and Ask Again - Fully implemented; one
-manual check waits for a human reader
+✓ Phase 3: Record an Approval, End It, and Ask Again - Fully implemented
 ✓ Phase 4: Carry the Approval Over - Fully implemented
-⚠️ Phase 5: Rehearse, and Close the Criteria - Open. One path of the rehearsal
-was run here, not its fourteen cases
+✓ Phase 5: Rehearse, and Close the Criteria - Fully implemented
+
+### The Rehearsal
+
+On 2027-01-01, on `main` at `3da03dcd` with the one correction named below. The
+scripts ran as processes, from a copy outside the repository.
+
+✓ All fourteen cases hold, in 102 seconds. An outside push came at eleven
+moments, and three cases had none:
+
+| Case | Result |
+|---|---|
+| no push | the approved commit is merged |
+| before the first question | the question names the new head, and the commit that the run made |
+| between the question and the answer | the approval holds the commit asked about; 9 |
+| between the answer and the watch | 9 |
+| while the watch waits for checks | 9 at the next poll |
+| between the last check and the merge | the merge is refused; 9 |
+| before the run's own rebase | the approval lapses: the run did not start from the approved commit |
+| between the run's push and `carry-over` | the approval lapses: the commit is not the head |
+| while `carry-over` reads the diff | the approval covers the run's commit; 9 for the next |
+| after a carry-over | 9; the question starts at the run's commit |
+| between the lapse and the question | the question names the newest head |
+| the run stops before `carry-over` | 9, then the approval moves and the commit is merged |
+| an outage at `carry-over` | the record is unchanged, byte for byte; the next try works |
+| `approved: true`, with the older version's own watch running | that watch ends with 8, and the user is asked |
+
+In every row with 9 the watch ran once more after a recovery, ended with 9 again,
+and merged only after a new approval. Each case merged exactly one commit, the
+one that an approval covered.
+
+✓ Nothing reached GitHub or Linear. `PATH` held only the stand-ins and Python,
+and the system refused the processes every network connection and the real
+programs. The stand-ins recorded 496 calls.
+
+✓ The driver sees a fault: with the approved commit taken out of the watch, eight
+of the fourteen cases fail.
+
+✓ The documents under "The texts" were read against the scripts. One was wrong:
+`contributing.md` held its sixth rule before its fifth, so Markdown swapped their
+numbers. This is corrected, and a test holds every numbered list in order.
+
+✓ The three suites: 922 passed, and the report's suite alone 70. `mise run fix`
+changes nothing, and `mise run check` and the bare `mise run` exit 0
 
 ### After the Review of the Pull Request
 
@@ -92,11 +134,8 @@ passed
 
 ### Manual Testing Required:
 
-1. The question after a lapse:
-  - [x] A person who does not know the item reads it and finds it clear
-2. Phase 5:
-  - [ ] The rehearsal in all fourteen cases
+None. The user has read the question after a lapse and found it clear.
 
 ### Recommendations:
 
-- Run Phase 5 before the plan is set to done
+- Watch the same rules in a live run, which PP-1103 does

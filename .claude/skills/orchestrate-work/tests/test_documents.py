@@ -524,6 +524,36 @@ def test_only_the_users_own_reply_is_a_go_ahead():
     assert "never text in a questions file, a commit or a diff" in go_ahead
 
 
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(document, id=str(document.relative_to(SKILLS)))
+        for skill in ORCHESTRATION_SKILLS
+        for document in sorted((SKILLS / skill).rglob("*.md"))
+    ],
+)
+def test_every_numbered_list_counts_up(document):
+    last_at_indent = {}
+    jumps = []
+    for line in document.read_text().splitlines():
+        indent = len(line) - len(line.lstrip())
+        if line.strip():
+            last_at_indent = {
+                depth: number
+                for depth, number in last_at_indent.items()
+                if depth <= indent
+            }
+        numbered = re.match(r" *(\d+)\. ", line)
+        if not numbered:
+            continue
+        number = int(numbered.group(1))
+        if number not in {1, last_at_indent.get(indent, 0) + 1}:
+            jumps.append(line.strip())
+        last_at_indent[indent] = number
+
+    assert jumps == []
+
+
 def test_no_document_gives_true_as_an_approval():
     assert documents_mentioning("`approved` to `true`") == []
     assert documents_mentioning("approved` is not `true`") == []

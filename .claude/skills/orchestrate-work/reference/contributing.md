@@ -41,16 +41,18 @@
   4. A wait or a question ends with its cause: each is recorded in one place,
      and what ends it removes that record. A new approval removes the
      `lapsed_approval` that its question was about.
+  5. The report says `moving` only when something moves, and `finished` only
+     when nothing is left to do.
   6. Who withdraws an approval never does so in vain: the watch merges only while
      it holds the record's lock, so the withdrawal comes before its last reading
      or after GitHub has answered.
-  5. The report says `moving` only when something moves, and `finished` only
-     when nothing is left to do.
 
   The first, second, third and fifth are tested there. The fourth depends on
-  what the user did, which no record shows: the documents state it. The file
-  leaves out `split_off` and `proposals`, which have tests of their own, and
-  items that depend on each other in a circle, which the agreed graph rules out.
+  what the user did, which no record shows: the documents state it. The sixth
+  has tests in `test_watch_pr.py` and `test_withdrawal_during_a_merge.py`.
+  `test_record_invariants.py` leaves out `split_off` and `proposals`, which have
+  tests of their own, and items that depend on each other in a circle, which the
+  agreed graph rules out.
 - **Scripts** are Python standard library, written test-first, and run on
   the mise-declared Python, through the mise shim, from a cwd inside the
   repository. No skill document runs `cd`. Keep each script's shebang

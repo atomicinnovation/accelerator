@@ -7,21 +7,21 @@ title: "A Merge Approval Covers Only the Commit That the User Saw"
 date: "2026-12-30T10:25:30+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1103"]
 blocked_by: ["work-item:PP-1109"]
 relates_to: ["work-item:PP-1102", "work-item:PP-1093"]
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-30T10:25:30+00:00"
+last_updated: "2027-01-01T15:29:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1125: A Merge Approval Covers Only the Commit That the User Saw
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
