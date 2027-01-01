@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-30-PP-1115-work-item-criteria-and-stre
 tags: ["work-cli", "work-items", "skills", "evals"]
 revision: "e5047fc899609488d0b8e8a5bd59c6aa770df24e"
 repository: "accelerator"
-last_updated: "2027-01-01T18:00:00+00:00"
+last_updated: "2027-01-01T18:10:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -80,44 +80,10 @@ modification?"; "Could we use an index reference for duplicated headings as
 well, e.g., `checks/0` and `checks/1`?"; "Could we reference nested items if we
 use indexes, as something like 1.2, 1.3?". The user then said yes to `work
 checklists list`, `tick`, `untick` and `move`, with indexes from 1, nested items,
-a heading index, and a state code with `--if-unchanged`. D64 to D73 record it.
+a heading index, and a state code with `--if-unchanged`. D64 to D73 record it,
+and D74 to D76 what the review of this plan made simpler or safer.
 
-What this plan added to the design of 2026-12-30. Of these points the third, on
-numbering, and the one on nested boxes no longer hold. The Decision Log takes each of these over in the
-commit whose code enforces it, from D34 on:
-
-- **Words: "section", "checklist" and "checklist item".** "Checkbox" would not
-  fit an item without a box, "task" is a kind of work item, and "criteria" is
-  one template's word. A bare "item" is used only where a work item cannot be
-  meant.
-- **Every heading counts when a reference is made**, with boxes or without. Else
-  a first box added elsewhere would change a reference, and a move into an empty
-  section would need a rule of its own. The cost is a parent's name in front for
-  2 of the 524 checklists of today.
-- **A section that no reference names alone is refused, never numbered.** It is
-  listed with `null`, so that every reference in a listing works. `parity-2`
-  would change its meaning when a section is added above, and could be the name
-  of a heading `Parity 2`. No work item here has such a section.
-- **Letters of every script are kept.** The two slug rules in `cli/` keep ASCII
-  only, as they make file names and anchors, and would leave a Greek or Japanese
-  heading without a name. The cost: a vowel sign that is not a letter to Rust's
-  standard library, as the virama of Hindi, becomes a hyphen. The name stays
-  stable, but is not pretty. The domain crates may use no Unicode library.
-- **A section named by its reference need not hold a box.** The listing shows
-  only checklists, but `--section` and a move work on any section. Five work
-  items have boxless acceptance criteria, and a target section can be empty.
-- **A move names its target section; there is no default.** The skill proposes
-  one and shows it in the preview. A default in the command would hide a guess.
-- **A copy is looked for in the target section only.** The same text in another
-  checklist of the follow-up is normal under a general template. The cost: when
-  an interrupted move is repeated into another section, the command does not
-  notice the first copy. Nothing is lost, and the skill points such a copy out
-  before the preview.
-- **A box in a nested list is not listed by itself**, as before. Two work items
-  have such boxes.
-- **The types and the port stand in `corpus`, the reader in `corpus-adapters`.**
-  `corpus` is the vocabulary of all documents under `meta/`. What is only true
-  of work items, the move to a follow-up and its refusals, stays in `work`.
+What this plan added to both designs is in the Decision Log, from D34 on.
 
 ## Current State Analysis
 
@@ -305,7 +271,7 @@ accelerator work checklists move   <path> <item>… --to <path> --section <refer
 - `section` is the shortest reference, also when `--section` was given a longer
   one. It is `null` for a section that no reference names alone.
 - Items stand in document order, each before those nested in it.
-- `state` is the same with and without `--section`. Phase 2c, part 7, says what
+- `state` is the same with and without `--section`. Phase 2c, part 6, says what
   it covers.
 - Without a checklist, `checklists` is `[]`. With `--section` it holds that one
   section, whose `items` can be `[]` or all without a box.
@@ -350,17 +316,23 @@ number    = nonzero-digit *digit
 4. *What the listing prints is accepted.* It prints a reference only when rule 3
    answers it with that section. So two sections never have one reference, and
    each printed one names its section until the headings change.
-5. *Every section with a name has a reference, but for a clash.* Names, or the
-   full path and a number, name it, unless a heading named by that same number
-   stands below one of that path. No heading in `meta/work/` is a bare number.
+5. *Every section with a name has a reference, but for a clash.* Any end of its
+   path, alone or with a number, can be it. None is left only when each fits
+   another section too, which takes a heading named by a number. No heading in
+   `meta/work/` is one.
 
 Only an item without a colon or with a bad index, and a section with an empty
 part, are of the wrong shape and exit 2. Any other text is looked up, so that
-`Acceptance Criteria:3` is answered with the reference to write.
+`'Acceptance Criteria:3'`, which does need its quotes, is answered with the
+reference to write.
 
-No part of a reference or a state code means anything to a shell, and no item's
-text stands on a command line. So nothing here has to be quoted or copied into a
-file.
+No part of a reference or a state code means anything to zsh or bash, and no
+item's text stands on a command line. No name begins with a hyphen, so none is
+taken for an option. So nothing here has to be quoted or copied into a file.
+
+An index counts as Markdown reads the lists. It is not the number written in an
+ordered list, which can begin at any number. Phase 2c, part 3, has a table of
+what each form of nesting gets.
 
 ### Refusals
 
@@ -376,14 +348,14 @@ ends with its remedy, as those of `work rekey` do.
 | `E_FOLLOW_UP_NOT_FOUND` | 1 | `--to` is not an existing file, or has no frontmatter | Correct the path, which starts at the working directory when it is relative, or create the item first. No frontmatter: name another file |
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
 | `E_ITEM_IS_LINK` | 1 | A work item is named by a symbolic link to its file | Name the file it leads to |
-| `E_CHECKLISTS_CHANGED` | 4 | The state code is another one than that of `--if-unchanged` | List again, and check what each reference names |
+| `E_CHECKLISTS_CHANGED` | 4 | The state code is another one than that of `--if-unchanged` | List again, and check what each reference names. The code of now is not given, as it would pass without a look |
 | `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | The reference, when the text of a heading was given. Otherwise lists those it has. For a move's target also: no section is created, so add a heading only if none there is the one meant |
 | `E_SECTION_AMBIGUOUS` | 1 | Several sections fit; each is listed with its line and the reference that names it alone | Use that reference. A section without one needs a heading of its own name |
-| `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | The section, or the item around it, has no item at that index | How many it has, and `work checklists list`. In a section without items of its own: they belong to a heading below it |
-| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box. When nested items have one: their references |
+| `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | The section, or the item around it, has no item at that index | `work checklists list`, which gives the reference of each |
+| `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box. Items inside it have references of their own |
 | `E_CHECKLIST_ITEM_NESTED` | 1 | An item to move is nested in another | Move the item around it, by its reference, or edit the file |
 | `E_CHECKLIST_ITEM_DUPLICATE` | 4 | The target section already holds the text, or two moved items have the same one | See "Order of writes" in phase 2 |
-| `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the item as the unchanged file holds it, and the likely causes; or the heading that would appear, go or read differently, and to put a blank line before a line such as `---` |
+| `E_CHECKLIST_ITEM_MISPLACED` | 1 | The changed text would not read back as the expected sections and items | Names the file and the first section that would read differently, and the likely causes: an indented item, an open code fence, no blank line before a line such as `---` |
 | `E_MOVE_UNDONE` | 1 | A write failed; both files were put back | Correct the cause named, and run it again |
 | `E_SOURCE_CHANGED` | 4 | Another program changed or removed the source since it was read; its save is kept, and the follow-up is as it was | List the checklists, and run it again |
 | `E_FOLLOW_UP_CHANGED` | 4 | Another program changed or removed the follow-up since it was read or written; the move did not change the source | Delete any copy from the follow-up, then run it again |
@@ -1608,225 +1580,163 @@ that adds the target section, and those of the reader in phase 2a.
 ## Phase 2c: Items by index, changed by `work checklists`
 
 **In pull request #391, before it merges. No paid run.** Eight parts, one commit
-each at least, test first. After each part the lanes it names are green, and
-after the last the bare `mise run` is. The golden file, `exit_codes.rs` and the
-API snapshots go in the commit of the part that changes them.
+each at least, test first. Parts 1 and 2 switch the command and delete; parts 3
+to 7 then build on what is left.
+
+**Every part passes the same gates before its commit**: `mise run test:unit:cli
+--filter 'package(=corpus) or package(=corpus-adapters) or package(=work) or
+package(=work-adapters) or package(=accelerator-work)'`, `mise run cli:check`,
+`mise run pup:check` and `mise run public-api:check`. After the last, the bare
+`mise run` exits 0. The golden file, `exit_codes.rs`, the help and the API
+snapshots go in the commit of the part that changes them, and so does every
+message that names a command.
 
 ### Overview
 
-New verbs grow beside `work update --checklists`, which then goes with all that
-only it needed. The branch gets smaller: about 1,800 lines go and about 900
-come, an estimate from today's files. When a part turns out to need more code
-than it deletes, other than parts 1, 2 and 7, stop and look for the simpler
-form.
+The commands take the place of `work update --checklists` in one commit, on the
+rules that are there. So no code is written to keep both, and nothing is copied
+only to be deleted. Then the rules lose all that only the request needed, and
+what a simpler message can do without.
+
+About 2,400 lines go and about 1,300 come, tests included, an estimate from
+today's files. Parts 1 and 2 remove nearly all of the 2,400. When parts 3 to 7
+together need more than about 1,000, stop and look for the simpler form.
 
 **What stays as it is**: `item_changes.rs` with all 21 tests (write order, undo,
-both locks, the two looks at each file); names in kebab case; the reading of
-sections; one-byte ticks; `take_out`, `append`, the gaps and line endings; the
-read-back; the refusal of links and of lone carriage returns; `item_file.rs`;
-and the fix for a bare file name in `work update`.
-
-**What moves**: from `cli/work-cli/src/update.rs` to `checklist_changes.rs`
-(new), `move_to_follow_up`, `refuse_link`, `read_follow_up` and
-`change_in_place`; to `item_file.rs`, `lock`, `read`, `write`, `unreadable` and
-`not_locked`, which both modules use.
+both locks, the two looks at each file) and the messages of a failed move; names
+in kebab case; the reading of sections; one-byte ticks; `take_out`, `append`,
+the gaps and line endings; the read-back; the refusal of links and of lone
+carriage returns; and the fix for a bare file name in `work update`.
 
 **What goes**:
 
 | File | What | Lines, about |
 |---|---|---|
-| `cli/work-cli/src/checklist_request.rs` | All, with 7 tests | 520 |
-| `cli/work-cli/src/distinct_keys.rs`, and `serde` in `Cargo.toml` and `Cargo.lock` | All | 100 |
-| `cli/work-cli/src/update.rs` | `EditedFields` and the three ways a request took; `try_run` goes back to its one path | 100 |
-| `cli/work/src/checklists.rs` | `ItemNaming`, its own `ItemReference`, `BoxChanges`, `MoveRequest`, `index_of_previewed`, five refusals, and 16 tests | 430 |
-| `cli/work-cli/src/checklist_refusals.rs` | The messages of those refusals and of a bad request | 120 |
+| `cli/work-cli/src/checklist_request.rs`, `distinct_keys.rs`, `serde` in `Cargo.toml` and `Cargo.lock` | All, with 7 tests | 620 |
+| `cli/work-cli/src/update.rs` | `EditedFields`, `RequestedChange`, the three ways a request took; `try_run` goes back to its one path. `move_to_follow_up`, `refuse_link`, `read_follow_up` and `change_in_place` move out | 200 |
+| `cli/work/src/checklists.rs`, rules | `ItemNaming`, its own `ItemReference`, `BoxChanges`, `MoveRequest`, `marks`, `index_of`, `index_of_previewed`, `indices_where`, `chosen`; `SectionName`, `PlacedItem`, `MisplacedPart`, `EditedItem`, `EditedSection`, `is_read_as`, `first_out_of_place`; six refusals | 320 |
+| The same file, tests | 17 tests, and the parts of others on naming | 400 |
+| `cli/work-cli/src/checklist_refusals.rs` | `changed`, `not_at_its_number`, `no_items`, `request_refusal`, `named`, four of the five functions for a misplaced part, the three forms of `deletion_of_copies`, the second translation of a section problem; 5 tests | 340 |
 | `cli/work-cli/tests/cli_update_checklists.rs` | 13 of 45 tests; the rest move to `cli_checklist_changes.rs` | 300 |
-| `cli.rs`, `exit_codes.rs`, the golden file, the API snapshot of `work` | The option, its help and its codes | 230 |
+| `cli.rs`, `exit_codes.rs`, the golden file, the API snapshot of `work` | The option, its help, its codes and the public types above | 280 |
 
 ### Changes Required
 
-#### 1. Read nested items
+#### 1. The commands take the place of the request
 
-**File**: `cli/corpus/src/checklists.rs`, `cli/corpus-adapters/src/checklists.rs`
-
-```rust
-pub struct ChecklistItem {
-    pub text: String,
-    pub tick_box: Option<TickBox>,
-    pub nested: Vec<NestedItem>,
-    pub span: Range<usize>,
-}
-
-/// It has no span of its own: it stays with the item around it.
-pub struct NestedItem {
-    pub text: String,
-    pub tick_box: Option<TickBox>,
-    pub nested: Vec<NestedItem>,
-}
-```
-
-- An item is nested when it stands in lists and items only. One in a quotation
-  inside an item is none, as before. Items of several lists of one parent count
-  on.
-- A box belongs to the innermost item around it. `is_the_items_own` becomes one
-  test for every depth: lists and items in turn, and at most a paragraph last.
-- The text of a nested item follows the rule of its parent. One function reads
-  both.
-- The field `nested_boxes` goes; a method of that name counts them from `nested`
-  until part 6.
-- `starting_at` in `work` shifts the boxes of `nested` too, so `is_read_as`
-  becomes `==` and the read-back covers nested items.
-
-**Tests first** (`cli/corpus-adapters/tests/checklists.rs`): three levels, with
-each form of box at each; two lists in one parent; a parent without a box; a
-nested item with a wrapped line, a paragraph of its own and a code block; an
-ordered list in a bullet list; a list in a quotation in an item;
-carriage returns; the box offset of a nested item, by reading the byte there. In
-`work`: an item with nested boxes that is moved behind a longer section reads
-back; a nested item that is lost or changed is `Misplaced`, by its top-level
-item. `a_nested_list_ends_the_text_and_its_boxes_do_not_count` becomes
-`a_nested_list_ends_the_text_and_has_items_of_its_own`.
-
-Lanes: `mise run test:unit:cli --filter 'package(=corpus) or package(=corpus-adapters) or package(=work) or package(=work-adapters)'`,
-`mise run public-api:check`.
-
-#### 2. Number the headings that names cannot tell apart
-
-**File**: `cli/corpus/src/checklists.rs`, `cli/work-cli/src/checklists.rs`
-
-- `fitted_by` becomes the union of two readings of a reference:
-  1. **Names**: every part is a name, and they end the path of a section.
-  2. **Heading index**: the last part is a whole number from 1 up without
-     leading zeros, the parts before it are names that fit several sections, and
-     the number counts through those.
-- `find` is unchanged: exactly one section, or a refusal.
-- `reference_of` takes the first of these that `fitted_by` answers with that
-  section alone: each end of its full path, the shortest first; then each end
-  that fits no more sections than the full path does, the shortest first, with
-  the section's place among them behind it. `None` when there is no such
-  reference.
-- `SectionCandidate` gets what a refusal needs: the heading's text, the line and
-  `Option<SectionReference>`, the one that names it alone. The remedy of
-  `E_SECTION_AMBIGUOUS` is then one sentence: use the reference of the one
-  meant; give a heading without one another name.
-- `null` stays in the listing for a heading without a name, for the text above
-  the first heading, and for a section whose every reference clashes.
-
-**Tests first** (unit tests in the module): two equal paths; three sections of a
-name, two of them under one parent; two equal parents with one child each of the
-same name; a path that is the end of another's; a unique name with `/1` behind
-it, which is not found; an index past the last; `/0`, `/01`, `/+1` and a number
-too large, read as names only; a heading `1` below the first of two `Checks`:
-`checks/1` is ambiguous with both candidates, `1` names the heading, `checks/2`
-the second, and the first has no reference; a box added to a section changes no
-reference. One test takes a table of documents, these among them, and asserts
-for each section with a reference that `find` gives that section back, and that
-no two sections share one.
-
-| Test today | Becomes |
-|---|---|
-| `an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line` (`work`) | The same name, with a heading `???` in its fixture |
-| `sections_with_equal_paths_have_no_reference` | `sections_with_equal_paths_are_numbered_in_their_order` |
-| `a_path_that_ends_another_has_no_reference` | `a_path_that_ends_another_is_numbered` |
-| `a_target_that_no_reference_names_alone_is_refused` (`work-adapters`) | `an_item_moves_to_the_second_of_two_headings_of_one_name` |
-| `a_checklist_that_no_reference_names_is_listed_with_null` (`work-cli`) | The same name, for an unnamed heading, for the text above the first and for a clash |
-| `a_reference_that_fits_several_sections_is_refused_with_each_in_full` (`work-cli`) | `a_reference_that_fits_several_sections_is_refused_with_the_one_of_each` |
-
-Lanes: as part 1, and `--filter 'binary(=cli_checklists)'`.
-
-#### 3. `list`, `tick` and `untick`
-
-**File**: `cli/corpus/src/checklists.rs`, `cli/work/src/checklists.rs`,
-`cli/work-cli/src/cli.rs`, `main.rs`, `checklist_changes.rs` (new),
-`item_file.rs`, `exit_codes.rs`
+**File**: `cli/corpus/src/checklists.rs`, `cli/work-cli/src/cli.rs`, `main.rs`,
+`checklist_changes.rs` (new), `item_file.rs`, `update.rs`, `checklists.rs`,
+`checklist_refusals.rs`, `exit_codes.rs`; the request files go
 
 ```rust
-/// Whole numbers from 1 up, the outermost first.
-pub struct ItemIndex(Vec<usize>);
-
 pub struct ItemReference {
     pub section: SectionReference,
-    pub index: ItemIndex,
+    pub number: usize,
 }
 ```
 
-- Both have `FromStr` and `Display` and stand in `corpus`: nothing in them is
-  true of work items only. `ItemReference` splits at the last colon. clap parses
-  the arguments with them, so a malformed one exits 2 with clap's own message
-  and needs no code of ours. `--section` is parsed in the same way.
+- It stands in `corpus`, with `FromStr` and `Display`: nothing in it is true of
+  work items only. It splits at the last colon, and the number has no sign and
+  no leading zero. Part 5 makes the number an index of several.
+- clap parses items and sections with them, so a malformed one exits 2 before a
+  file is read. The errors of both parsers get `Display` and `Error`, which clap
+  needs, and one text says what is expected: "expected `<section>:<index>`, as
+  in `acceptance-criteria:3`; `accelerator work checklists list <path>` prints
+  both", or for a section "a reference has no empty part, as in
+  `release/checks`".
 - `Command::Checklists { action: ChecklistsAction }`, as `Command::Id` has its
-  actions. `list` prints what `work checklists` printed.
-- `tick` and `untick` are one function with the wanted state. It refuses a link,
-  takes the lock, reads, changes and writes once, or not at all when nothing
-  differs.
-- In `work`, `ItemNaming::Number(usize)` becomes `Index(ItemIndex)`, an
-  `ItemPlace` gets the places inside its item, and `mark` finds the box there.
-  The old request maps its number to an index of one part.
+  actions. `list` prints what `work checklists` printed. `tick` and `untick` are
+  one function with the wanted state. `move` takes `--to` and `--section`, both
+  required.
+- They build today's `BoxChanges` and `MoveRequest`, with `ItemNaming::Number`.
+  The functions named in the table move to `checklist_changes.rs` without the
+  field changes. `lock`, `read`, `write`, `unreadable` and `not_locked` move to
+  `item_file.rs`, which both modules use.
+- The option goes without an alias. `update.rs` is compared with `main`: what is
+  left of this branch in it is the bare file name and those shared functions.
+- A tick no longer parses the frontmatter, only finds its end. So a file with
+  broken YAML between two `---` can be ticked, and the message for frontmatter
+  that never closes is that of `list`.
+- Every message that names the listing says `accelerator work checklists list`:
+  `list_again` and `item_not_found` among them, which `E_SOURCE_CHANGED` uses.
+- `E_CHECKLIST_REQUEST` goes. In the help, an item is explained in five lines at
+  most, with an example.
 
-**Tests first**: a table of references that parse, print as they were written,
-and name one item; and of texts that do not: no colon, an empty side, `0`,
-`01`, `1.`, `.1`, `1..2`, `+1`, `a`, a number too large and a stray slash. In
-`work`: a nested item is ticked, and its parent and its own nested boxes are
-not; a parent and its child in one call; an index one level too deep, or past
-the last nested item, is not found. `cli_checklist_changes.rs` (new) starts with
-the tests that the table of part 5 sends there for ticks.
+**Tests first**: a table of references that parse and print as they were
+written, and of texts that do not: no colon, an empty side, `0`, `01`, `1.`,
+`.1`, `+1`, `a`, a number too large and a stray slash. Each command refuses a
+malformed item and a malformed section with exit 2, its argument in the message
+and no file changed. `work_update_has_no_option_for_checklists`. Every other
+test of `cli_update_checklists.rs` moves to `cli_checklist_changes.rs` (new)
+with its name and its case, and calls `tick`, `untick` or `move`.
 
-Lanes: `mise run test:unit:cli --filter 'package(=corpus) or package(=work) or package(=accelerator-work)'`.
+| Test that goes | Successor, or why there is none |
+|---|---|
+| All seven of `checklist_request.rs`; `a_request_file_that_is_missing_or_not_json_is_refused`, `an_entry_with_no_section_or_a_null_one_is_refused` | `a_malformed_reference_is_a_usage_error`, and the table of references. In `cli_checklists.rs`, the empty text and `release/` move there from `a_section_that_is_not_there_is_met_with_the_references_that_are`, as they exit 2 now |
+| `ticks_and_unticks_apply_together_with_field_changes`, `every_item_is_ticked_together_with_a_status_change`, `a_move_applies_with_ticks_and_field_changes` | `items_of_several_sections_are_ticked_together`; and `three_changes_in_turn_are_each_guarded_by_the_code_before`, part 7 |
+| `a_field_value_that_is_already_there_keeps_the_frontmatter_as_written` | `a_tick_changes_one_byte_and_the_untick_restores_it`, whose fixture has comments and quotes in its frontmatter |
+| `a_change_elsewhere_since_the_listing_does_not_count`, `a_listed_text_now_at_several_other_numbers_is_not_guessed` | Part 7 |
+| `an_entry_of_the_listing_names_its_item_whatever_its_text_holds`, `entries_of_two_sections_go_from_the_listing_into_one_request` | `every_listed_index_names_the_item_it_stands_beside`, part 6 |
+| `a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite`, `the_words_of_acceptance_criteria_name_no_command_and_no_option` | `work_update_has_no_option_for_checklists` |
+| `of_two_causes_the_first_is_reported` | `of_several_items_at_fault_the_first_named_is_refused` in `work`, which stays |
 
-#### 4. `move`
+Before the commits of parts 1 and 2, compare `cargo nextest list` of these
+crates before and after with the tables. A test that is in neither is a mistake.
+
+#### 2. Delete what only the request needed
 
 **File**: `cli/work/src/checklists.rs`, `cli/work-cli/src/checklist_changes.rs`,
-`checklist_refusals.rs`, `cli.rs`, `main.rs`, `exit_codes.rs`
+`checklist_refusals.rs`, `checklists.rs`
 
-- `move <path> <item>… --to <path> --section <reference>`, both options
-  required. `move_to_follow_up` and its checks are copied from `update.rs`,
-  without the field changes; the original goes in part 5.
-- An index of more than one part is refused as `NestedMove`,
-  `E_CHECKLIST_ITEM_NESTED`, exit 1. The message says to move the item around it,
-  by its reference, or to edit the file by hand. It comes before the look for
-  copies, in the order of the arguments.
+The entry points become, with the `ItemReference` of `corpus`:
 
-**Tests first**: a nested item alone, beside its parent, and as the second of
-two; then the tests that the table of part 5 sends here for moves.
+```rust
+pub fn mark_items(
+    document: &str,
+    items: &[ItemReference],
+    state: BoxState,
+    reader: &dyn SectionReader,
+) -> Result<String, ChecklistRefusal>;
 
-#### 5. Take checklists out of `work update`
+pub fn move_items(
+    before: &WorkItemDocuments,
+    items: &[ItemReference],
+    target: &SectionReference,
+    reader: &dyn SectionReader,
+) -> Result<MovedItems, ChecklistRefusal>;
+```
 
-**File**: every file under "What goes"
-
-- The option goes without an alias. `update.rs` is compared with `main`: what is
-  left of this branch in it is the bare file name and the shared functions of
-  `item_file.rs`.
-- The two entry points of `work` become the following, and its `ItemReference`
-  is the one of `corpus`:
-
-  ```rust
-  pub fn mark_items(
-      document: &str,
-      items: &[ItemReference],
-      state: BoxState,
-      reader: &dyn SectionReader,
-  ) -> Result<String, ChecklistRefusal>;
-
-  pub fn move_items(
-      before: &WorkItemDocuments,
-      items: &[ItemReference],
-      target: &SectionReference,
-      reader: &dyn SectionReader,
-  ) -> Result<MovedItems, ChecklistRefusal>;
-  ```
-
-- `ChecklistRefusal` loses `Ambiguous`, `Changed`, `NotAtItsNumber`,
-  `TickedAndUnticked` and `MovedAndMarked`. With them go
-  `E_CHECKLIST_REQUEST`, `E_CHECKLIST_ITEM_AMBIGUOUS`,
-  `E_CHECKLIST_ITEM_CHANGED` and `E_CHECKLIST_ITEM_CONFLICT`.
-- `NumberedItem` carries an `ItemIndex`, and messages name an item as the user
-  would type it: `acceptance-criteria:3 [ ] …`. The message for an item without
-  a box points to the references of its nested items when those have one, no
-  longer to an edit by hand.
-
-Every test of the branch that is not named here keeps its name and its case,
-with references in the new form. Those of `cli_update_checklists.rs` move to
-`cli_checklist_changes.rs`, and call `tick`, `untick` or `move`.
+- **Naming.** `mark_items` finds and sets one item after the other: a mark moves
+  nothing, and no text is returned when a later one is refused. So no map of
+  marks is made first.
+- **An item in a message** has the reference that the request gave, its text and
+  its box. No message needs the name of an item that nobody named, so
+  `SectionName` goes. An item is written as the user types it:
+  `acceptance-criteria:3 [ ] …`.
+- **The edited document** holds its text, the `Sections` it was read from, and a
+  copy of their `HeadedSection`s that follows the edits. The shells around a
+  section and an item go.
+- **The read-back** stays whole: every heading, span, item, text and box of
+  every section, line numbers left out. Only its message gets simpler.
+  `Misplaced` carries the work item and the heading of the first section that
+  reads differently: "after the change, the section 'Acceptance Criteria' of
+  `<path>` would not read back as expected. Look there, and at the items to be
+  moved, for an item that is indented, a code fence that is not closed, or a
+  line such as `---` without a blank line before it."
+- **Refusals.** `ChecklistRefusal` loses `Ambiguous`, `Changed`,
+  `NotAtItsNumber`, `TickedAndUnticked` and `MovedAndMarked`, with the codes
+  `E_CHECKLIST_ITEM_AMBIGUOUS`, `E_CHECKLIST_ITEM_CHANGED` and
+  `E_CHECKLIST_ITEM_CONFLICT`. `SectionNotFound` and `SectionAmbiguous` become
+  one variant with the `SectionProblem`, worded by the function that `list`
+  uses. `NotFound` keeps the reference only, and `NoBox` the item only.
+- **Messages.** An index that is not there: "`<path>` has no item `parity:3`.
+  `accelerator work checklists list <path>` gives the reference of each." Copies
+  that an interrupted move left: one sentence for one or several, "delete each
+  of them from section `acceptance-criteria` of `<follow-up>` by its text, and
+  run the move again". The section has to be there: another one may hold the same
+  text by right (D48). Each line above it still gives the reference of the copy,
+  and says whether it is the same in every line, so that one that differs is not
+  deleted for it.
 
 | Test that goes | Successor, or why there is none |
 |---|---|
@@ -1835,34 +1745,164 @@ with references in the new form. Those of `cli_update_checklists.rs` move to
 | `a_part_that_spans_a_wrapped_line_matches`, `a_part_that_matches_nothing_is_not_found`, `a_part_that_matches_several_lists_them_with_their_numbers` | None: the command matches no text. `a_text_is_one_line_with_single_spaces` in `corpus` keeps the folding |
 | The six tests of a previewed item, and `a_previewed_item_that_stands_in_another_section_now_has_changed` | The tests of the state code in part 7 |
 | `ticking_and_unticking_one_item_conflicts`, `moving_and_marking_one_item_conflicts`, `the_items_that_stay_are_ticked_in_the_same_change` | None: one call does one of the three |
-| `a_refusal_says_that_boxes_stand_where_no_item_is_named` | `an_item_without_a_box_names_its_nested_items_that_have_one` |
+| `a_refusal_says_that_boxes_stand_where_no_item_is_named` | `an_item_without_a_box_is_neither_ticked_nor_unticked` |
+| `an_item_that_no_reference_names_is_misplaced_by_its_heading_and_line` | `a_section_that_does_not_read_back_as_expected_is_misplaced`, with a section without a name and one without a heading |
 | **`cli/work-adapters/tests/checklists.rs`** | |
 | `numbers_of_a_move_and_a_tick_both_count_from_the_file_as_it_was` | `moved_items_keep_their_order_whatever_the_request_order`, which stays |
-| **`cli/work-cli/src/checklist_request.rs`** | |
-| All seven | The table of malformed references in part 3, and clap |
-| **`cli/work-cli/tests/cli_update_checklists.rs`** | |
-| `ticks_and_unticks_apply_together_with_field_changes`, `every_item_is_ticked_together_with_a_status_change`, `a_move_applies_with_ticks_and_field_changes` | `items_of_several_sections_are_ticked_together`; and `three_changes_in_turn_are_each_guarded_by_the_code_before`, part 7 |
-| `a_field_value_that_is_already_there_keeps_the_frontmatter_as_written` | `a_tick_changes_one_byte_and_the_untick_restores_it`, whose fixture has comments and quotes in its frontmatter |
-| `a_change_elsewhere_since_the_listing_does_not_count`, `a_listed_text_now_at_several_other_numbers_is_not_guessed` | Part 7 |
-| `an_entry_of_the_listing_names_its_item_whatever_its_text_holds`, `entries_of_two_sections_go_from_the_listing_into_one_request` | `every_listed_index_names_the_item_it_stands_beside`, part 6 |
-| `a_request_file_that_is_missing_or_not_json_is_refused`, `an_entry_with_no_section_or_a_null_one_is_refused` | `a_malformed_reference_is_a_usage_error` |
-| `a_checklist_request_is_neither_pushed_nor_an_accepted_rewrite` | `work_update_has_no_option_for_checklists`, which takes the place of `the_words_of_acceptance_criteria_name_no_command_and_no_option` too |
-| `of_two_causes_the_first_is_reported` | `of_several_items_at_fault_the_first_named_is_refused` in `work`, which stays |
+| **`cli/work-cli/src/checklist_refusals.rs`** | |
+| `an_item_of_an_unnamed_section_is_named_by_its_heading_and_line`, `a_misplaced_heading_is_named_with_its_likely_cause`, `a_change_that_moves_no_item_and_no_heading_is_misplaced_as_a_whole` | `a_misplaced_section_is_named_with_the_likely_causes`, which takes the place of `a_misplaced_item_is_named_with_its_likely_cause` too |
+| `several_identical_copies_are_deleted_from_the_highest_number_down` | `only_an_identical_copy_in_the_follow_up_may_be_deleted`, with two of them, and the section in the message |
 
-Before the commit, compare `cargo nextest list` of these crates before and after
-with this table. A test that is in neither is a mistake.
+These get a new case. In `work`, `one_request_changes_items_of_several_sections`
+and `references_are_read_against_the_document_before_any_edit` tick only, and
+`a_nested_box_may_come_or_go_with_the_item_around_it` becomes its opposite,
+`a_nested_item_that_is_lost_or_changed_is_misplaced`, as items are compared with
+`==`. In `work-cli`,
+`an_item_without_a_box_of_its_own_says_whether_it_holds_nested_ones` becomes
+`an_item_without_a_box_is_named_with_what_to_do`, and
+`an_item_that_is_not_there_says_where_else_to_look` has one message for every
+index.
 
-Lanes: `mise run test:unit:cli --filter 'package(=work) or package(=work-adapters) or package(=accelerator-work)'`,
-`mise run cli:check`, `mise run pup:check`, `mise run public-api:check`.
+The tests of the read-back keep each of their faults, and expect the section. So
+do `an_item_out_of_place_is_named_as_the_unchanged_files_hold_it`
+(`work-cli`), now `a_section_out_of_place_is_named_and_both_files_are_kept`, and
+the three of `work-adapters` on an item or heading out of place.
 
-#### 6. List every item
+#### 3. Read nested items
+
+**File**: `cli/corpus/src/checklists.rs`, `cli/corpus-adapters/src/checklists.rs`,
+`cli/work/src/checklists.rs`
+
+`ChecklistItem` gets `nested: Vec<ChecklistItem>` in place of `nested_boxes`.
+One type at every depth, so that one function each reads, shifts, finds and
+prints an item.
+
+- An item is nested when it stands in lists and items only. One in a quotation
+  inside an item is none, as before. The items of all lists directly in one
+  parent count on, whatever marks them and whatever stands between the lists.
+- A box, a nested list and a code block belong to the innermost item that is
+  open, by the stack of open tags, not to the item that was read last: a code
+  block behind a nested list ends the text of the parent. `is_the_items_own`
+  becomes one test for every depth: lists and items in turn, and at most a
+  paragraph last.
+- The text of a nested item follows the rule of its parent. Its `span` is the
+  parser's range without the white space at both ends: it starts at its own list
+  marker, also behind a tab, where the range starts at the line break before.
+  And a move that gives the last line of a file its line break leaves it as it
+  was, so the read-back accepts it. Only a top-level span covers whole lines.
+- `nested_boxes` of a section counts them from `nested`, until part 6.
+- `starting_at` in `work` shifts `nested` too, so the read-back covers it.
+
+What each item gets, checked with pulldown-cmark 0.13.6. These are tests:
+
+| Lines | Indexes |
+|---|---|
+| `1. one`, `   - a`, `   1. b`, `      * c`, `2. two` | `1`, `1.1`, `1.2`, `1.2.1`, `2` |
+| `- one`, a fenced block in it with `- [ ] no`, then `  - a` | `1`, `1.1`; nothing in the block |
+| `- one`, `  - a`, a paragraph in `one`, `  - b`, `  + c` | `1`, `1.1`, `1.2`, `1.3` |
+| `- one`, `  - a`, `lazy`, `  - b` | `1`, `1.1` with the text "a lazy", `1.2` |
+| `- - a`, `  - b`, `- two` | `1` with an empty text, `1.1`, `1.2`, `2` |
+| `- one`, `  - a`, `    > - q`, `  - b` | `1`, `1.1`, `1.2`; `q` is none |
+| `- a`, then `b` and `c` each one tab deeper | `1`, `1.1`, `1.1.1` |
+| `1. one`, `  - two` with two spaces, `2. three` | `1`, `2`, `3`: two spaces do not nest under `1.`, so the index is not the written number |
+| `- one`, `  2. two` | `1`, with both lines in its text: a list that starts at 2 does not interrupt a paragraph |
+
+**Tests first** (`cli/corpus-adapters/tests/checklists.rs`): that table; each
+form of box at three depths, by reading the byte at its offset; a nested item
+without a box on its parent's line and behind a tab; one with a wrapped line, a
+paragraph and a code block of its own; carriage returns. In `work`: an item with
+nested boxes that is moved behind a longer section reads back. In
+`work-adapters`: a file without a final line break that ends in an item three
+levels deep, once as the source of a move and once as the follow-up.
+`a_nested_list_ends_the_text_and_its_boxes_do_not_count` becomes
+`a_nested_list_ends_the_text_and_has_items_of_its_own`.
+`a_nested_item_that_is_lost_or_changed_is_misplaced` covers text, box and depth.
+`an_item_counts_the_boxes_of_its_nested_lists` goes, as the table says more.
+
+#### 4. Number the headings that names cannot tell apart
+
+**File**: `cli/corpus/src/checklists.rs`, `cli/work-cli/src/checklists.rs`,
+`checklist_refusals.rs`
+
+- `fitted_by` gives the indexes of the sections that a reference fits, by either
+  of two readings. A section that both give counts once.
+  1. **Names**: every part is a name, and they end the path of a section.
+  2. **Heading index**: the last part is a whole number from 1 up without sign
+     or leading zeros, at least one name stands before it, those names fit
+     several sections by the first reading, and the number counts through them.
+- `find` answers exactly one section, or refuses. Only then are the
+  `SectionCandidate`s built, since each now has the reference that
+  `reference_of` gives, which itself uses `fitted_by`.
+- `reference_of` takes the first of these that `fitted_by` answers with that
+  section alone: each end of its full path, the shortest first; then each end
+  with the section's place behind it, those that fit the fewest sections first
+  and the shortest among them. `None` when there is none.
+- `SectionCandidate` has the heading's text, the line and
+  `Option<SectionReference>`. The remedy of `E_SECTION_AMBIGUOUS` is one
+  sentence: use the reference of the one meant; give a heading without one
+  another name.
+- `null` stays in the listing for a heading without a name, for the text above
+  the first heading, and for a section whose every reference clashes.
+
+**Tests first** (unit tests in the module): two equal paths; three sections of a
+name, two of them under one parent; two equal parents with one child each of the
+same name; a path that is the end of another's; a unique name with `/1` behind
+it, which is not found; an index past the last; `/0`, `/01`, `/+1` and a number
+too large, read as names only; `1` in a document without such a heading, which
+is not found; a heading `2` in a heading `2`, where both readings of `2/2` give
+one section; a heading `1` below the first of two `Checks`: `checks/1` is
+ambiguous with both candidates, `1` names the heading, `checks/2` the second,
+and the first has no reference; the same with a `Release / Checks` above, where
+the first is `checks/2`; a box added to a section changes no reference. One test
+takes a table of documents, these among them, and asserts that `find` gives each
+section back for its reference, that no two share one, and that a named section
+without one has no end, with or without an index, that `find` answers.
+
+| Test today | Becomes |
+|---|---|
+| `sections_with_equal_paths_have_no_reference` | `sections_with_equal_paths_are_numbered_in_their_order` |
+| `a_path_that_ends_another_has_no_reference` | `a_path_that_ends_another_is_numbered` |
+| `a_target_that_no_reference_names_alone_is_refused` (`work-adapters`) | `an_item_moves_to_the_second_of_two_headings_of_one_name` |
+| `a_checklist_that_no_reference_names_is_listed_with_null` (`work-cli`) | The same name, for an unnamed heading, for the text above the first and for a clash |
+| `a_reference_that_fits_several_sections_is_refused_with_each_in_full` (`work-cli`) | `a_reference_that_fits_several_sections_is_refused_with_the_one_of_each` |
+| `the_text_of_a_heading_that_stands_twice_fits_both_sections`, `a_reference_that_fits_two_sections_is_refused_with_both` (`work`), `an_ambiguous_section_names_the_work_item_it_is_of`, `a_section_that_a_reference_does_not_name_alone_is_refused` and `a_target_that_fits_two_sections_of_the_follow_up_is_refused` (`work-cli`) | The same names, with the new candidates and remedy |
+
+#### 5. Tick a nested item, and refuse to move one
+
+**File**: `cli/corpus/src/checklists.rs`, `cli/work/src/checklists.rs`,
+`cli/work-cli/src/checklist_refusals.rs`, `cli.rs`, `exit_codes.rs`
+
+- `number` of `ItemReference` becomes `index: ItemIndex`, whole numbers from 1
+  up with the outermost first. `mark_items` walks down `nested` to the box. A
+  move takes an index of one number only, so nothing else in `work` learns of
+  depth.
+- A longer one in a move is refused as `NestedMove`, `E_CHECKLIST_ITEM_NESTED`,
+  exit 1: move the item around it, by its reference, or edit the file by hand.
+  It is checked with each item, in the order of the arguments.
+- The message for an item without a box ends: "Items inside it have references
+  of their own."
+
+**Tests first**: the table of references gets `1.2`, `3.1.2`, `1..2` and `1.0`.
+In `work`: a nested item is ticked, and its parent and its own nested boxes are
+not; a parent and its child in one call; an index one level too deep, or past
+the last nested item, is not found. For a move: a nested item alone, beside its
+parent, and as the second of two.
+
+#### 6. List every item, with the state code
 
 **File**: `cli/work-cli/src/checklists.rs`, `cli.rs`
 
 - The output becomes the object under "The command's interface": one line for
   each item, nested ones behind their parent, with `index`, `box` and `text`.
-  `nested_boxes`, and `section` in each item, go. The method `nested_boxes` goes
-  with its two tests; `holds_a_box` asks the tree.
+  `nested_boxes`, and `section` in each item, go; `holds_a_box` asks the tree.
+- **What the code is**: the first 8 hex digits of the SHA-256 of the entries
+  that the listing has for all sections, boxless ones too. One function writes
+  an entry for both. `sha2` and `serde_json` are in `work-cli` already.
+- **What it covers**: every heading decides what a reference means, and every
+  index, text and box may have been in the preview. It is that of the whole work
+  item, also when the listing was limited: a new twin elsewhere moves a heading
+  index. Not the frontmatter, other text, blank lines or `[X]` against `[x]`,
+  which change neither.
 - The help says what an index is, in five lines at most, with one example of a
   nested item and one of a heading index.
 
@@ -1870,47 +1910,40 @@ Lanes: `mise run test:unit:cli --filter 'package(=work) or package(=work-adapter
 under a parent without a box too, replaces
 `lists_each_checklist_with_its_headings_and_items`; and
 `every_listed_index_names_the_item_it_stands_beside` ticks each unticked item of
-that listing by its reference and finds it ticked in the next one.
+that listing by its reference and finds it ticked in the next one. A table of
+edits, each with whether it changes the code: an item added, removed, reworded,
+ticked, swapped with its neighbour, nested under it, in the named and in another
+section; a heading added, renamed, removed, put under another parent, each also
+without boxes; against a field, a paragraph, a blank line and a wrapped line.
+The code is the same with `--section`. The helpers `listed` and `boxes` of
+`cli_checklist_changes.rs` follow the new shape.
 
-Lanes: `--filter 'binary(=cli_checklists) or binary(=cli_surface)'`.
+#### 7. Guard a change by the state code
 
-#### 7. The state code
+**File**: `cli/work-cli/src/checklist_changes.rs`, `checklist_refusals.rs`,
+`cli.rs`, `exit_codes.rs`
 
-**File**: `cli/work-cli/src/checklists.rs`, `checklist_changes.rs`,
-`checklist_refusals.rs`, `cli.rs`, `exit_codes.rs`
-
-- **What it is**: the first 8 hex digits of the SHA-256 of a JSON array with one
-  entry for each section, boxless ones too: the texts of its headings, and
-  index, text and box of each item. JSON keeps the parts apart, so that no two
-  work items with other headings or items have one text. `sha2` and `serde_json`
-  are in `work-cli` already.
-- **What it covers**: every heading decides what a reference means, and every
-  index, text and box may have been in the preview. It covers the whole work
-  item, also when the listing was limited: a new twin elsewhere moves a heading
-  index. Not the frontmatter, other text, blank lines or `[X]` against `[x]`,
-  which change neither.
-- **The follow-up is not covered** (D71).
-- `list` prints it under `state`. `tick`, `untick` and `move` print the code of
-  the work item as they leave it, one line on stdout, also when they wrote
-  nothing. That of a move is the source's.
+- `tick`, `untick` and `move` print the code of the work item as they leave it,
+  one line on stdout, also when they wrote nothing. That of a move is the
+  source's. **It is worked out from the text that the command wrote, never from
+  a second read**: that could hold a save of another program, which the next
+  call has to notice.
 - `--if-unchanged <CODE>` is compared after the lock is taken and the file is
   read, and before any reference is looked up. Another code is
   `E_CHECKLISTS_CHANGED`, exit 4: "the checklists of `<path>` have changed since
-  they were listed with the state `<code>`: it is `<code>` now. Nothing was
-  changed. List them again with `accelerator work checklists list <path>`, and
-  check what each reference names before you run this again."
+  they were listed with the state `<code>`. Nothing was changed. List them again
+  with `accelerator work checklists list <path>`, and check what each reference
+  names before you run this again." The code of now is not given: with it, the
+  same call would pass without a look.
+- **The follow-up is not covered** (D71).
 
-**Tests first**: a table of edits, each with whether it changes the code: an item
-added, removed, reworded, ticked, swapped with its neighbour, nested under it, in
-the named and in another section; a heading added, renamed, removed, put under
-another parent, each also without boxes; against a field, a paragraph, a blank
-line and a wrapped line. The code is the same with `--section`. Each of the three
-commands refuses an old code without a change, also for a reference that is gone
-and for a tick that would be a no-op; accepts the right one; and acts on what the
-reference names now without the option. Each prints the code that the next `list`
-gives. For a move, a change of the follow-up since does not count.
-
-Lanes: `--filter 'package(=accelerator-work)'`.
+**Tests first**: each of the three commands refuses an old code without a
+change, also for a reference that is gone and for a tick that would be a no-op;
+accepts the right one; and acts on what the reference names now without the
+option. Each prints the code that the next `list` gives. For a move, a change of
+the follow-up since does not count. A unit test gives the function that makes
+the change a file that is saved over after the write, and finds the code of the
+written text.
 
 #### 8. Changelog, documentation and description
 
@@ -1921,12 +1954,12 @@ Lanes: `--filter 'package(=accelerator-work)'`.
 - Read the help, the golden file, `exit_codes.rs` and the API snapshots as a
   whole. `docs-site/` names none of these commands before phase 3.
 - Search `cli/`, `CHANGELOG.md` and `docs-site/` for `--checklists`, `matching`,
-  `nested_boxes` and `E_CHECKLIST_REQUEST`. Only tests that prove their absence
-  may be left.
-- In the Decision Log, fill in "Enforced at" and "Pinned by" of D64 to D73, and
+  `nested_boxes`, `E_CHECKLIST_REQUEST`, and for `work checklists` without one
+  of the four verbs behind it. Only tests that prove their absence may be left.
+- In the Decision Log, fill in "Enforced at" and "Pinned by" of D64 to D75, and
   set those of the superseded entries to "nowhere since" and "nothing since", in
-  the commit of each part. D5, D13, D18, D20, D22, D23, D26, D45 to D49, D53,
-  D54 and D60 follow the moved or renamed code.
+  the commit of each part. D5, D18, D20, D26, D45, D48, D49, D53, D54 and D60
+  follow the moved or renamed code.
 - The pull request's description through `/describe-pr`. Then a review of the
   changes of this phase through `/review-pr`.
 
@@ -1934,15 +1967,11 @@ Lanes: `--filter 'package(=accelerator-work)'`.
 
 #### Automated Verification
 
-- [ ] Reading and naming pass: `mise run test:unit:cli --filter 'package(=corpus) or package(=corpus-adapters)'`
-- [ ] The rules of a change pass: `mise run test:unit:cli --filter 'package(=work) or package(=work-adapters)'`
+- [ ] The gates of every part pass after the last one
 - [ ] `item_changes.rs` and its tests are as they were: `jj diff` from the
       commit before this phase shows nothing for either
-- [ ] The commands pass: `mise run test:unit:cli --filter 'package(=accelerator-work)'`
-- [ ] Crate rules hold: `mise run cli:check` and `mise run pup:check`
-- [ ] The public API matches its snapshots: `mise run public-api:check`
 - [ ] The diff of `cli/` against the commit before this phase removes more lines
-      than it adds
+      than it adds, by about 1,000 as estimated; say why when it is under 700
 - [ ] The full run exits 0: `mise run`
 
 #### Manual Verification
@@ -1956,7 +1985,7 @@ Lanes: `--filter 'package(=accelerator-work)'`.
       through all sections instead of those the names fit; a clash answered with
       the first reading; the parent ticked in place of the child; nested offsets
       not shifted after a move; headings left out of the code; the code compared
-      before the lock.
+      before the lock; the printed code read from the file.
 - [ ] Each new message says what to do without reading the source.
 
 ---
@@ -1975,8 +2004,10 @@ part 5 is free.
 The finished text of change `qoykkqpt` is the start. **These parts are kept as
 they are**: Steps 1 and 2, rules 3.1 to 3.4, the special field rules with
 `parent`, the preview of labels and title, points 1 and 4 to 6 of Step 5, the
-quoting rule, the shape of the failure table and the validation. **These
-change**, about 150 of its 460 lines:
+quoting rule and the validation. **These
+change**, about 150 of its 460 lines, and the text gets shorter. Each sentence
+that speaks of one single `work update` call for all operations goes too, in
+Step 3 and in the Quality Guidelines:
 
 - **Description**: "Update an existing work item's fields (status, priority,
   tags, parent, etc.), and tick, untick or move the items of its checklists,
@@ -2005,8 +2036,9 @@ change**, about 150 of its 460 lines:
      target section too.
   3. **Which item.** An index as it is. For a text, every item of the section,
      nested ones too, whose `text` contains it, with case: one is meant, several
-     are candidates to ask about, none is reported. From here on each item is
-     `<section>:<index>`.
+     are candidates to ask about, none is reported. An index is the listing's,
+     also where an ordered list has other numbers written; the preview shows the
+     text. From here on each item is `<section>:<index>`.
   4. **"All"** of a section means every item with a box, nested ones included,
      in it and in each checklist whose `headings` run through it. When several
      headings have that name, ask which is meant unless the references tell. "All"
@@ -2020,14 +2052,14 @@ change**, about 150 of its 460 lines:
      references that the message lists and ask. If none fits, say that
      `/stress-test-work-item` can add the heading. Never add it yourself.
   6. Leave out ticks already in the wanted state, as the present text says.
-  7. Before the preview, check the request against the listings: a section that
-     does not exist, fits several headings or has the reference `null`; an index
-     that is not there; an item without a box; one item named for two of tick,
-     untick and move, where the user has to say which; a text that the target
-     section already holds. When "all" reaches a section with `null`, name it
-     with the remedy and ask whether to go on with the rest. When another
-     section of the follow-up holds the same text, say so in the preview: an
-     interrupted move can have left it.
+  7. What the listing does not have is reported when the preview is made: a
+     section or an index that is not there, a named item without a box. Check as
+     well what would be refused after a first change is in place, or not at all:
+     one item named for two of tick, untick and move, where the user has to say
+     which; a text that the target section already holds. When "all" reaches a
+     section with `null`, name it with the remedy and ask whether to go on with
+     the rest. When another section of the follow-up holds the same text, say so
+     in the preview: an interrupted move can have left it.
 - **The `parent` rule**, in this wording in both skills:
 
   > Remove a leading `work-item:` from the value, run
@@ -2036,7 +2068,10 @@ change**, about 150 of its 460 lines:
   > Examples: `1` → `"work-item:0001"`, `PROJ-0042` → `"work-item:PROJ-0042"`.
   > An empty value clears the field. If the result has no key under a pattern
   > that needs one, ask for the full ID.
-- **Step 4**: checklist items appear under the field diff, grouped by heading:
+- **Step 4**: when a tag changes and `tags` is a block list, say before the
+  preview that `work update` will refuse it, with the line to write, and ask
+  whether to go on with the rest. Checklist items appear under the field diff,
+  grouped by heading:
 
   ```
   Acceptance Criteria of 0001-add-search.md:
@@ -2068,9 +2103,24 @@ change**, about 150 of its 460 lines:
   - Fields come last, so that `status` never says `done` beside a refused tick,
     and a changed title, which is a heading, does not change the code between
     the calls.
+  - `work update` takes no code. So when every tick and untick of a request
+    changes nothing, no item is moved, and only fields are left, make the call
+    for those items all the same. It writes nothing, and is refused when a box
+    has changed since the preview. Else "tick all and set done" could write
+    `done` over an item that was opened again (D76).
   - **When a call fails, make none of those after it**, and make no label or H1
-    edit. Say which changes are in place, which was refused and which were not
-    tried, with the message as it is.
+    edit. Put nothing back: a tick that is made stays. Say what is in place,
+    what was refused, with the message as it is, and what was not tried:
+
+    ```
+    In place: 2 and 2.1 of Acceptance Criteria are ticked in 0001-add-search.md
+    Refused: status → done
+      <the message of the command>
+    Not tried: nothing
+    ```
+
+    Then offer to preview what is left, once its cause is corrected, and ask
+    nothing again about what is in place.
   - `<path>` and `--to` are those that `work resolve` printed. Items, references
     and codes need no quotes. Never put an item's text on the command line, and
     never use Edit on a checklist item. After a move, validate both files and
@@ -2094,20 +2144,16 @@ change**, about 150 of its 460 lines:
   saw in the preview.
 - **"`work update` only ever touches frontmatter"** becomes "`work update` never
   touches the body labels or the H1".
-- **"A non-zero exit means nothing was written"**, in both places, becomes "the
-  failed call wrote nothing", with its exceptions, decided by the code word
-  first:
+- **"A non-zero exit means nothing was written"**, in both places, and the table
+  of code words become one rule: relay the message in full, since it names the
+  cause, what each file holds and the remedy; make no later call; never retry
+  unasked; and never edit the follow-up. Two cases differ:
   - `E_CHECKLISTS_CHANGED`: offer to list and preview again what is not yet in
-    place; never retry unasked.
-  - `E_MOVE_UNDONE`: nothing changed. Relay it and stop.
-  - `E_MOVE_RESTORE_INCOMPLETE` and `E_MOVE_SAVED_OVER`: relay it in full and
-    stop.
-  - `E_FOLLOW_UP_CHANGED`: the item is as it was, but the follow-up may hold a
-    copy. Relay it and stop; never edit the follow-up.
-  - `E_CHECKLIST_ITEM_DUPLICATE`: relay it and stop; never edit the follow-up.
+    place.
   - No code word, and the file "was replaced but may not survive a crash": the
     change is in place. Pass the warning on. The call printed no state code, so
-    list again and compare before the next one; after `work update`, go on with
+    list again. When the listing shows what the preview promised, go on with its
+    `state`; otherwise stop as for any failure. After `work update`, go on with
     the label and H1 edits.
 
 D28 to D33 of the Decision Log are in change `qoykkqpt`. They join the log with
@@ -2200,6 +2246,13 @@ Follow "Running the evals" below for 0 and 5 to 11.
 - [ ] In the same session, a tick, a move and a `status` are confirmed after the
       follow-up got the moved text from elsewhere: the tick is made, the move
       refused, the status not tried, and the skill says so.
+- [ ] In the same session, a tick is confirmed together with a field change that
+      `work update` refuses, such as a tag added while `tags` is made a block list
+      between the preview and the yes: the tick is in place, no label is edited,
+      the skill says both, and after the correction only the tag is previewed.
+- [ ] In the same session, "tick all and set done" on an item whose boxes are all
+      ticked, with one opened again between the preview and the yes: `tick` is
+      refused and `status` is as it was.
 - [ ] In the same session, a tick of a parent with open nested boxes says that
       they stay open; "all" without a section, where one checklist has the
       reference `null`, gives the remedy and asks; and a text that matches one
@@ -2409,14 +2462,14 @@ jq -e '.metadata.skill_digest as $digest
 
 | Acceptance criteria of PP-1115 | Proved in |
 |---|---|
-| 1 to 5 (list, names, one section, references, heading index) | Phase 2c, parts 1, 2 and 6, on the tests of phase 2a |
+| 1 to 5 (list, names, one section, references, heading index) | Phase 2c, parts 3, 4 and 6, on the tests of phase 2a |
 | 6 (every reference of `meta/work/`) | Phase 2c, the sweep |
-| 7 to 9 (shape of an argument, tick, several items, no-ops) | Phase 2c, parts 3 and 5 |
-| 10, 11 (state code) | Phase 2c, part 7 |
-| 12 to 15 (move, layout, order, missing target) | Phase 2c, part 4, with the tests of phase 2b |
-| 16 (failed write, undone), 17 (not undone, follow-up changed) | The tests of phase 2, and those of phase 2c, part 4, through the new command |
-| 18 (remaining refusals) | Phase 2c, parts 3 and 4 |
-| 19 (words, place of the reader, `work update`) | Phase 2c, parts 5 and 8 |
+| 7 to 9 (shape of an argument, tick, several items, no-ops) | Phase 2c, parts 1 and 5 |
+| 10, 11 (state code) | Phase 2c, parts 6 and 7 |
+| 12 to 15 (move, layout, order, missing target) | Phase 2c, part 1, with the tests of phase 2b |
+| 16 (failed write, undone), 17 (not undone, follow-up changed) | The tests of phase 2, and those of phase 2c, part 1, through the new command |
+| 18 (remaining refusals) | Phase 2c, parts 1, 2, 4 and 5 |
+| 19 (words, place of the reader, `work update`) | Phase 2c, parts 1 and 8 |
 | 20 to 23 | Phase 3, evals 5 to 10; the missing section of 22 and the change of 23 in a session |
 | 24 | Phase 3, in a session |
 | 25 | Phase 3, eval 11 |
@@ -2631,7 +2684,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D13: Name the criterion that was absorbed, not the one that absorbed it
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D74
 - **Alternatives**: name the first criterion that reads differently
 - **Why**: an indented criterion changes how the one above it reads. The one
   above is in order, and its indentation is not what the user has to correct.
@@ -2756,7 +2809,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D22: Name a misplaced criterion as the unchanged files hold it
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D74
 - **Alternatives**: the number and the item it would have had after the change
 - **Why**: nothing was written, so a number from the changed text belongs to
   another criterion, or to none. A moved criterion's lines are in the source,
@@ -2769,7 +2822,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D23: Give the order of the steps wherever a remedy uses numbers
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D75
 - **Alternatives**: one remedy beside each criterion, in no order
 - **Why**: a move and a deletion renumber what follows. A tick sent after its
   move, or a second deletion by its old number, would hit another criterion. So
@@ -2988,7 +3041,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D46: Name a changed heading before a misplaced item
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D74
 - **Alternatives**: name the item, as D13 does
 - **Why**: a heading that comes or goes also moves the items below it. The
   heading is the cause, and its remedy, a blank line, is another one.
@@ -3000,7 +3053,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D47: Name an item of an unnamed section by its heading and line
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D74
 - **Alternatives**: give the section a number
 - **Why**: a request cannot name such an item, but a read-back can. A number
   would look like a reference that a request accepts.
@@ -3168,7 +3221,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D59: Name an altered heading without saying how it is altered
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D74
 - **Alternatives**: a message each for one that appears, goes or changes
 - **Why**: the text of the heading shows which it is, and all three have one
   remedy.
@@ -3253,7 +3306,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   that a shell runs, so the reason for a file is gone with the texts. A person
   can tick an item without one, and the format, its reader and its errors go.
 - **Cost**: a caller that has a text looks its index up in the listing first.
-- **Enforced at**: not built yet; phase 2c, parts 3 and 5
+- **Enforced at**: not built yet; phase 2c, part 1
 - **Pinned by**: not built yet
 
 ### D65: Change checklists through `work checklists` only, one kind a call
@@ -3267,7 +3320,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   for two changes in a call, so two refusals go.
 - **Cost**: ticks and a change of `status` are two calls, and the second can
   fail alone. The skill makes the ticks first and reports what is in place.
-- **Enforced at**: not built yet; phase 2c, parts 3 to 5
+- **Enforced at**: not built yet; phase 2c, part 1
 - **Pinned by**: not built yet
 
 ### D66: Number the headings that names cannot tell apart
@@ -3283,7 +3336,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   2`, which is `checks-2`.
 - **Cost**: a number changes its meaning when a heading of the name is added
   above. The state code catches that; a call without one does not.
-- **Enforced at**: not built yet; phase 2c, part 2
+- **Enforced at**: not built yet; phase 2c, part 4
 - **Pinned by**: not built yet
 
 ### D67: List every nested item, and tick it by itself
@@ -3296,7 +3349,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   open, and such a box could only be changed by hand. A parent's box is not set
   from those of its items: whether it follows from them is for the user to say.
 - **Cost**: a parent can be ticked while an item in it is open.
-- **Enforced at**: not built yet; phase 2c, parts 1, 3 and 6
+- **Enforced at**: not built yet; phase 2c, parts 3, 5 and 6
 - **Pinned by**: not built yet
 
 ### D68: Guard a change by one code for all checklists of the work item
@@ -3313,7 +3366,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a tick elsewhere in the work item since the preview stops the
   change, where D1 let it through. The skill lists again, which costs a second
   question.
-- **Enforced at**: not built yet; phase 2c, part 7
+- **Enforced at**: not built yet; phase 2c, parts 6 and 7
 - **Pinned by**: not built yet
 
 ### D69: Answer a malformed reference as a usage error everywhere
@@ -3326,7 +3379,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: one rule and one place, where clap parses the arguments. `null` is a
   name like any other now: nobody copies it into a request.
 - **Cost**: the message for a stray slash does not list the references.
-- **Enforced at**: not built yet; phase 2c, part 3
+- **Enforced at**: not built yet; phase 2c, part 1
 - **Pinned by**: not built yet
 
 ### D70: Give each section that a reference confuses its own reference
@@ -3338,7 +3391,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: with a heading index nearly every section has a reference that works,
   so the message can name it in place of a rule for finding it.
 - **Cost**: none known.
-- **Enforced at**: not built yet; phase 2c, part 2
+- **Enforced at**: not built yet; phase 2c, part 4
 - **Pinned by**: not built yet
 
 ### D71: Leave the follow-up out of the state code of a move
@@ -3366,7 +3419,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   together need no rule of rank.
 - **Cost**: a section whose every reference clashes has none, until the other
   heading gets a word in its name.
-- **Enforced at**: not built yet; phase 2c, part 2
+- **Enforced at**: not built yet; phase 2c, part 4
 - **Pinned by**: not built yet
 
 ### D73: Refuse to move a nested item by itself
@@ -3378,5 +3431,46 @@ append-only; a changed decision is a new entry that supersedes the old.
   it takes, which makes it easy to check. Another indentation would change them,
   in lists and code blocks inside the item too.
 - **Cost**: such an item is moved by hand.
-- **Enforced at**: not built yet; phase 2c, part 4
+- **Enforced at**: not built yet; phase 2c, part 5
+- **Pinned by**: not built yet
+
+### D74: Name the section that would read differently, not the item
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D13, D22, D46, D47, D59
+- **Alternatives**: name the item or the heading at fault, as those five did
+- **Why**: the check that refuses the change is the same. Finding the one at
+  fault, and naming it in a section without a reference, took about 300 lines
+  with their tests, for a refusal that leaves both files as they were.
+- **Cost**: with several items in one move, the user looks for the indented one,
+  or moves them one at a time.
+- **Enforced at**: not built yet; phase 2c, part 2
+- **Pinned by**: not built yet
+
+### D75: Have copies deleted by their text, not by their number
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D23
+- **Alternatives**: give the numbers from the highest down, as D23 did
+- **Why**: a text does not change when another item is deleted, so no order is
+  needed, and one sentence does for one copy or several. The sentence names the
+  section, as another one may hold the same text.
+- **Cost**: a person who looks in the wrong section deletes the wrong item.
+- **Enforced at**: not built yet; phase 2c, part 2
+- **Pinned by**: not built yet
+
+### D76: Make the call for ticks that change nothing when fields follow
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - leave the call out, as nothing is to be written
+  - give `work update` an `--if-unchanged` too
+- **Why**: `work update` cannot tell that a box was opened since the preview, and
+  would set `done` over it. `tick` compares the code before anything else, also
+  when it writes nothing.
+- **Cost**: one call more.
+- **Enforced at**: not built yet; phase 3
 - **Pinned by**: not built yet
