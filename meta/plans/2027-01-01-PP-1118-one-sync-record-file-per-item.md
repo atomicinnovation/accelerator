@@ -5,7 +5,7 @@ title: "One Sync Record File Per Work Item Implementation Plan"
 date: "2027-01-01T20:58:20+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1118"
 parent: "work-item:PP-1118"
 derived_from: ["codebase-research:2027-01-01-PP-1118-one-sync-record-file-per-item"]
@@ -63,9 +63,13 @@ writes files. The third one changes what users see.
   `last-sync/` needs no set-up.
 - `retirement_outstanding` (`retirement.rs:537`) asks whether the old ID still
   has an entry. Once a lookup ignores case, a re-key of case alone would look
-  unfinished for ever. Phase 3 handles it.
-- The tests of `cli/` already run jj in throwaway repositories, through
-  `vcs_test_support::Hermetic` (`tests/rekey_run.rs:901`).
+  unfinished for ever, and a damaged own file would look finished. Phase 3 asks
+  for the changes that are left instead.
+- `work rekey --discard` restores nothing. It refuses, and lists what has to be
+  reverted (`rekey/run.rs:489`).
+- `vcs_test_support::Hermetic` runs git and jj in throwaway repositories, apart
+  from the user's configuration and from any repository around them. The tests
+  of `work-adapters` already use it for both (`tests/rekey_run.rs:888`).
 
 ## Decisions
 
@@ -76,19 +80,30 @@ document alone. It does not see, change or delete the files.
 | --- | --- | --- |
 | The new release, then an older one | An out-of-date entry, or none. Two equal sides are settled; two that differ are a conflict | Its own file, now out of date. The same two outcomes |
 | An older release only | Correct | Correct, from the old document |
+| The new release; then an older one removes or re-keys the entry | No entry | Its own file, under the old ID |
 
-Nothing is pushed or pulled over a side that really changed, with one rare
-exception: one side was set back to exactly the content of the out-of-date
-entry. It then looks unchanged, so the other side's content replaces it. A
-pulled-over file is in the repository's history or is kept as a copy, as for
-every pull. A branch behind `main` has the same weakness today. No code is added
-for it. The changelog and the `sync-work-items` skill tell a team to **upgrade
-together**, and say what happens otherwise.
+No item can become a second issue: an item with an `external_id` is never
+created again. Nothing is pushed or pulled over a side that really changed, with
+two rare exceptions:
 
-**D2. The lock.** Nothing changes. Every command that writes holds the
-identity-run lock (`.accelerator/state/locks/identity-run.lockdir`), so two
-writers never meet, also not in the old document. Readers take no lock. They can
-see some of a run's new entries and not yet others, each of them whole.
+- One side was set back to exactly the content of the out-of-date entry. It then
+  looks unchanged, so the other side's content replaces it. A branch behind
+  `main` has the same weakness today.
+- An older release *adopts* another issue for an item that has its own file. The
+  file survives and confirms the new link, so the new release pulls that issue
+  over the item instead of reporting a conflict.
+
+No code is added for either, since the new release cannot see what the older one
+did. The changelog and the `sync-work-items` skill tell a team to **upgrade
+together**, and not to adopt, re-key or finish an interrupted re-key with an
+older release once `last-sync/` exists. The remedy is to delete the item's own
+file.
+
+**D2. The lock.** Nothing changes. Every `work` command that writes the record
+holds the identity-run lock (`.accelerator/state/locks/identity-run.lockdir`).
+`accelerator migrate` holds its own lock and can overlap a sync, as today. It
+only records entries, so it never writes the old document. Readers take no lock.
+They can see some of a run's new entries and not yet others, each of them whole.
 
 **D3. A damaged own file** (conflict markers, a cut-off file, not UTF-8, not a
 JSON object, no permission to read):
@@ -100,40 +115,51 @@ JSON object, no permission to read):
   a merge are in the repository's history.
 - `work update --accept-rewrite` fails and names the path, as it does today for
   an unreadable document.
+- A re-key stops and names a file that it cannot read as text, as it does for
+  any other path.
+
+If the folder or the old document cannot be read at all, a sync stops before it
+writes anything, as today, and `work list` warns and shows every item as having
+no entry.
 
 **D4. A damaged old document.** It holds no entries, and a warning names it.
 Nothing copies it aside any more, because nothing replaces it. The warning says
-to restore it from the repository's history, or to delete it.
+to restore it from the repository's history, or to delete it. Until then an
+entry cannot be removed (D5).
 
 **D5. An entry removed** (`remove`, and the last steps of `rename`). The entry
 goes from the old document first, if it is there, and then the own file is
-deleted. The old document is read just before it is written. In this order an
-out-of-date entry never comes back into use: if the first step fails, the own
-file still counts. A removal of an entry that is in neither place writes
-nothing.
+deleted. The old document is read just before it is written, and only that entry
+is taken out of its JSON. In this order an out-of-date entry never comes back
+into use: if the first step fails, the own file still counts. A removal of an
+entry that is in neither place writes nothing.
+
+- `remove` fails while the old document cannot be parsed, before it touches the
+  own file. Otherwise restoring the document would bring the entry back, and
+  after an adoption that entry would confirm the wrong issue. `rename` goes on,
+  since nothing uses the old ID afterwards.
+- A rename that fails half-way leaves the new file behind. The old ID keeps its
+  entry, a repeat replaces the file, and `--discard` lists it.
+- Accepted: one branch removes an entry that is only in the old document, and
+  another syncs the same item into an own file. They merge without a conflict,
+  and the entry is back. After an adoption this has the effect of D1's second
+  exception. It ends with the old document.
 
 **D6. Names without regard to case.** The file name is the ID in ASCII lower
-case. `Baseline::get`, `set` and `remove` ignore ASCII case, which covers the old
-document too. A re-key of case alone changes no file. An old document that
-holds two IDs which differ only in case is not expected: `get` prefers the exact
-one, and a removal takes both.
+case. `Baseline::get` and `judge` share one lookup, which tries the exact ID and
+then ignores ASCII case. That covers the old document too. `set` and `remove` take out every spelling first, so an own
+file wins also over an old document that holds two. A re-key of case alone
+changes no file.
 
 **D7. An ID that is not one plain file name.** Writing its entry fails with
 `StoreError::UnsafePath`, which holds the ID. That is the item's `baseline-set`
-failure. Other items go on.
+failure. Other items go on. A name that is too long for the file system fails
+in the same way, with the system's error and the path.
 
-**D8. How the merge criteria are proved.**
-
-- *jj*: an automated test (Phase 3) runs the sync engine on two branches, then
-  merges and rebases them.
-- *git*: the maintainer runs the commands under Manual Testing once, before the
-  pull request merges. Its result goes in the pull request's description. An
-  agent runs no git.
-- *GitHub*: not before the merge, as no criterion depends on it. The first two
-  real pull requests that sync different items on the new release are looked at,
-  read only, once the first has merged:
-  `gh pr view <second> --json mergeable,mergeStateStatus`. The expected answer is
-  `MERGEABLE`. The result goes in the closing note of PP-1118's follow-on.
+**D8. How the merge criteria are proved.** By one automated test (Phase 3) that
+runs the sync engine for two branches, then merges and rebases them in a jj and
+in a git repository, both through `Hermetic`. Nobody runs a merge by hand, and no
+criterion waits for GitHub.
 
 **D9. One pull request or three.** One, with the phases as commits. Every merge
 publishes a prerelease, and Phases 1 and 2 alone do not end a conflict. Each
@@ -163,16 +189,17 @@ the document's `timestamp`. The layout stays.
 **File**: `cli/work-adapters/tests/sync_run.rs`
 
 - `a_full_sync_of_unchanged_items_writes_nothing`: every entry holds a verdict,
-  both sides are unchanged, the record's bytes and the write count stay. Red
-  today.
+  both sides are unchanged, the record's bytes stay. Red today.
 - `a_targeted_sync_of_an_unchanged_item_writes_nothing`.
-- `an_edit_after_a_sync_that_wrote_nothing_is_reported`: the file is edited
-  after that sync, and the next preview says `locally-modified`.
-- `a_verdict_keeps_the_time_of_the_last_sync`, and the same for a blanked local
-  digest.
+- `an_edit_after_a_sync_that_wrote_nothing_is_reported`: the run's time is 100
+  seconds after the file's (`run_with`, line 487), the file is edited at once,
+  and the next preview says `locally-modified`. Red today; with the fixed time of
+  the other tests it would pass already.
+- `a_verdict_keeps_the_time_of_the_last_sync`.
 - Replace `a_full_sync_advances_every_present_entry_watermark_to_the_run_epoch`
   by `a_full_sync_stamps_only_the_entries_it_records`.
-- At lines 1215 and 1307, drop the assertions on `timestamp`.
+- At lines 1215 and 1307, drop the assertions on `timestamp`. The test of a
+  blanked conflict (1251) asserts that the entry's time stays.
 
 **File**: `cli/work-adapters/tests/sync_create.rs`
 
@@ -184,7 +211,6 @@ the document's `timestamp`. The layout stays.
 **File**: `cli/work-adapters/src/sync/baseline_store.rs` (unit tests)
 
 - `recording_an_entry_that_differs_only_in_time_writes_nothing`.
-- `settling_a_run_with_nothing_to_settle_writes_nothing`.
 
 **Tests that go**: `finalise_advances_the_global_timestamp`
 (`tests/sync_apply.rs:898`) and
@@ -233,7 +259,7 @@ if baseline.get(id).is_some_and(|held| held.records_the_same_sync_as(&entry)) {
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(work-cli)'`
+- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work)'`
 - [ ] `mise run cli:check`
 
 #### Manual Verification
@@ -244,24 +270,25 @@ if baseline.get(id).is_some_and(|held| held.records_the_same_sync_as(&entry)) {
 
 ### Overview
 
-Prepares the change of layout. Users see one difference: an entry is found
-without regard to the case of its ID.
+Prepares the change of layout. Users see no difference, except that `work list`
+warns about a damaged document.
 
 ### Changes Required
 
 #### 1. A shared stand-in for the tests
 
-**File**: `cli/work-adapters/tests/support/record.rs` (new)
+**File**: `cli/work-adapters/src/sync/test_support.rs`, behind the existing
+`test-support` feature, so that unit, integration and `work-cli` tests import it
 
 An in-memory record that implements `FileReader`, `DirReader`, `AtomicWrite` and
-`FileRemove` over a map of paths, and can fail the nth write or a given path.
-It replaces the private ones in `baseline_store.rs`, `tests/sync_run.rs`,
-`tests/sync_run_real_client.rs`, `tests/sync_create.rs`, `tests/sync_apply.rs`,
-`tests/sync_recipe_migration.rs` and `IntegrationState` in `support/repo.rs`,
-where each only records writes. Unit tests inside `src` reach it through the
-existing `test-support` feature, so it lives in
-`cli/work-adapters/src/sync/test_support.rs` and `support/record.rs` re-exports
-it.
+`FileRemove` over a map of paths. It can fail the nth change or a given path with
+a given error. It replaces the private ones in `baseline_store.rs`,
+`tests/sync_run.rs`, `tests/sync_run_real_client.rs`, `tests/sync_create.rs`,
+`tests/sync_apply.rs`, `tests/sync_recipe_migration.rs` and `IntegrationState` in
+`support/repo.rs`, where each only records writes. The `Spy` of `sync_create.rs`
+keeps its own faults. Fakes that only wrap the disk (`tests/sync_realign.rs:31`,
+`src/sync/created_baseline.rs:70`, `tests/sync_create.rs:2695`) become `RealFs`
+and `FileCorpusStore`.
 
 Assertions that parse the document (`Baseline::read(Some(&content))`) become one
 helper, `entry_of(record, id)`, which loads through the store. This is most of
@@ -285,34 +312,31 @@ pub const fn new(
 `record` returns the `Entry` that it wrote, no longer the whole `Baseline`.
 `work-cli/src/update.rs:330-355` takes the entry for its notice, and loads the
 record for `retire_confirmed`. When that load fails, it retires nothing, as the
-sync does (`run.rs:2500`). `accept_rewrite` and `realign` need no change.
+sync does (`run.rs:2500`).
 
 Callers that pass an `AtomicWrite` pass a `SyncStore`: `creation.rs:699`,
 `realign.rs:62` (`writer_at`), `migrate-cli/src/sync_baselines.rs:21`,
 `work-cli/src/identity_workspace.rs:319`, `work-cli/src/rekey.rs:347`,
-`work-cli/src/update.rs:289` and `425`. Each already builds a
-`FileCorpusStore`, which is one.
+`work-cli/src/update.rs:289` and `425`. `CreationStore` (`creation.rs:77`) becomes
+`SyncStore + ExclusiveCreate`, so that it can be passed as one. The readers of
+`Creation` (`creation.rs:153`) and `realign_baselines` (`realign.rs:61`) become
+`RecordReader`.
 
-#### 3. Lookup without case
-
-**File**: `cli/work-adapters/src/sync/baseline.rs`
-
-Test first: `an_entry_is_found_in_either_case`, `setting_an_entry_in_another_case_replaces_it`,
-`removing_an_entry_ignores_case`. `get` tries the exact ID, then a comparison
-with `eq_ignore_ascii_case`. `set` keeps the key that is there.
-
-#### 4. `work list`
+#### 3. `work list`
 
 **File**: `cli/work-cli/src/list.rs`
 
 - `classify_labels` (670) builds a `BaselineStore` and loads. The Sync column
-  shows when the store `holds_a_record()`, a new method.
+  shows when the store `holds_a_record()`, a new method. What `load` reports goes
+  into the listing's `warnings`, in the words that `work sync` uses, from one
+  shared function. Red first: a document with conflict markers is named on
+  stderr, and every item is still listed.
 - `rewrites_on_push` (566) asks for the entry of each listed item, in place of
   going through `baseline.ids()`. `Baseline::ids` then has one caller, a test in
   `create.rs:1459`, which changes to `get`; `ids` goes.
 - `resolve_states` takes the integration's folder, not the file's parent.
 
-#### 5. The local check of an approval
+#### 4. The local check of an approval
 
 **Files**: `.claude/skills/orchestrate-work/scripts/approved_diff.py`,
 `diff_fingerprint.py`, and `tests/test_approval.py`, `tests/test_diff_fingerprint.py`
@@ -344,7 +368,7 @@ documents of these skills say "the tracker's sync record" and stay.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(work-cli) + package(migrate-cli)'`
+- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work) + package(accelerator-migrate)'`
 - [ ] `mise run cli:check` and `mise run pup:check`
 - [ ] `uv run --frozen pytest .claude/skills/orchestrate-work/tests`
 
@@ -369,25 +393,30 @@ documents say so.
 | --- | --- |
 | `an_entry_is_written_to_its_own_file` | `last-sync/pp-12.json`, one line, a newline at the end; no `last-sync.json` |
 | `recording_an_entry_leaves_the_old_document_alone` | Its bytes are unchanged, and another item is still read from it |
-| `an_own_file_wins_over_the_old_document` | The own entry |
+| `an_own_file_wins_over_the_old_document` | The own entry, also when the old document holds `PP-12` and `pp-12` |
 | `an_entry_of_every_kind_is_read_from_either_place` | With a recipe, without, unknown recipe, marked; unknown keys survive a write |
 | `an_entry_that_differs_from_the_old_document_only_in_time_gets_no_file` | No write |
 | `a_damaged_own_file_hides_the_old_entry` | No entry for it, every other one intact, and the path reported; for markers, a cut-off file, an array, invalid UTF-8 and a read error |
 | `recording_over_a_damaged_own_file_replaces_it` | A whole entry |
-| `a_removal_reaches_both_places` | Neither holds it, every other entry is equal |
-| `a_removal_that_cannot_change_the_old_document_keeps_the_own_file` | Error, file there |
+| `a_removal_reaches_both_places` | Neither holds it; every other value is equal, also one that is no object and one with an unknown key |
+| `a_removal_that_cannot_change_the_old_document_keeps_the_own_file` | Error, file there; for a failed write, and for a document that cannot be parsed |
 | `a_removal_reads_the_old_document_again` | An entry that was added meanwhile is still there |
 | `a_rename_moves_an_entry_from_either_place` | Under the new ID only, values equal |
-| `a_rename_stopped_after_any_write_is_completed_by_a_repeat` | The same end state, for each of its steps |
+| `a_rename_goes_on_when_the_old_document_cannot_be_parsed` | The own file is under the new ID, the document's bytes are unchanged, no change is left |
 | `a_rename_of_case_alone_writes_nothing` | No write, found under the new ID |
 | `an_id_that_is_no_file_name_is_refused` | `""`, `.`, `..`, `a/b`, `/abs`; `UnsafePath` with the ID; nothing written |
+| `a_verdict_reaches_an_own_file_in_either_case` | The verdict for `PP-12` is in `pp-12.json` |
 | `a_settlement_that_fails_for_one_entry_saves_the_others` | The error names that path |
-| `only_entry_files_are_read` | `.tmp-x.json`, `note.md` and a folder are skipped |
+| `only_entry_files_are_read` | A real staged name (`.tmp-` and six characters), `note.md` and a folder `x.json` are skipped; the ID `.0001` is read back |
 
 #### 2. The store
 
 **File**: `cli/work-adapters/src/sync/baseline.rs`
 
+- Test first: `an_entry_is_found_in_either_case`,
+  `setting_an_entry_replaces_every_spelling_of_its_id`,
+  `removing_an_entry_ignores_case`. Then `get`, `judge`, `set` and `remove` as
+  in D6.
 - `path` stays, now documented as the old document. New: `entry_path(old_document,
   id) -> Option<PathBuf>`, which makes the ID lower case and applies the
   one-component check. That check moves out of `pending_push::for_item` into a
@@ -401,62 +430,106 @@ documents say so.
 
 **File**: `cli/work-adapters/src/sync/baseline_store.rs`
 
+One function decides which entry counts, for the whole record and for one item:
+
 ```rust
 pub fn load(&self) -> Result<(Baseline, Vec<Degradation>), StoreError> {
+    self.entries_of(&self.ids_with_own_files()?)
+}
+
+fn entries_of<S: AsRef<str>>(
+    &self,
+    ids: &[S],
+) -> Result<(Baseline, Vec<Degradation>), StoreError> {
+    let own: Vec<(&str, OwnEntry)> = ids
+        .iter()
+        .map(|id| (id.as_ref(), self.own_entry(id.as_ref())))
+        .collect();
     let (mut baseline, mut degradations) = self.old_document()?;
-    for (id, path) in self.entry_files()? {
-        match self.entry_in(&path) {
-            Some(entry) => baseline.set(&id, entry),
-            None => {
-                baseline.remove(&id);
+    for (id, own) in own {
+        match own {
+            OwnEntry::Absent => {}
+            OwnEntry::Held(entry) => baseline.set(id, entry),
+            OwnEntry::Damaged(path) => {
+                baseline.remove(id);
                 degradations.push(Degradation::EntryFileUnreadable { path });
             }
         }
     }
     Ok((baseline, degradations))
 }
+```
 
-fn drop_entry(&self, id: &str) -> Result<(), StoreError> {
-    let (mut old, _) = self.old_document()?;
-    if old.get(id).is_some() {
-        old.remove(id);
-        self.writer.write(&self.old_document, old.render().as_bytes())?;
+The own files are read before the old document, the reverse of a removal's
+order, so a listing beside a removal never uses the old entry. A name counts
+when it ends in `.json`. A reader's `None` means absent, so a folder or a file
+that has just gone is skipped.
+
+One function says what a removal changes, and a rename is one step more:
+
+```rust
+pub fn after_renaming(
+    &self,
+    old: &str,
+    new: &str,
+) -> Result<Vec<RecordChange>, StoreError> {
+    if old.eq_ignore_ascii_case(new) {
+        return Ok(Vec::new());
     }
-    entry_path(&self.old_document, id)
-        .map_or(Ok(()), |own| self.writer.remove(&own))
+    let (held, _) = self.entries_of(&[old])?;
+    let mut changes = Vec::new();
+    if let Some(entry) = held.get(old) {
+        changes.push(RecordChange::written(self.entry_path(new)?, entry));
+    }
+    changes.extend(self.after_removing(old)?);
+    Ok(changes)
 }
 ```
 
-- `record`, `accept_rewrite`, `seed`: read the one entry that counts, write its
-  own file. `record` opens at most two files, so a run that records many items
-  does not read the whole record for each.
-- `remove` is `drop_entry`. `rename` writes the new file, then drops the old ID;
-  it returns at once when the two IDs are the same but for case. A damaged file
-  under the old ID is dropped too.
-- `finalise_run` goes on after a failure and returns all of them;
-  `finalise_baseline` joins their texts into the one `baseline-set` line.
-- `rendered_after_renaming` becomes `after_renaming(old, new) ->
-  Vec<(PathBuf, Option<String>)>`: each path of the record that the rename
-  changes, with the content that it will have, or none. `paths_of(old, new)`
-  gives all three paths for the write set.
-- Goes: `unparseable_copy`, `load_for_writing`, `write_document`, `renamed`, and
-  the two tests of the copy.
+A `RecordChange` is a path and the content that it will have, or none.
+`after_removing` gives the old document without the entry, when it holds it, and
+then the own file's absence, when there is one, damaged or not. An old document
+that cannot be parsed holds no entry here and is left out; `remove` alone checks
+for it first and refuses. `rename` and `remove` apply these lists in order, so
+what the re-key predicts is what is written.
+
+- `record`, `accept_rewrite` and `seed` ask `entries_of` for the one item. All of
+  them, and `finalise_run`, write through one private `save`, which compares,
+  finds the path and writes. `record` opens two files, so a run that records many
+  items does not read the whole record for each.
+- `finalise_run` applies blanks and verdicts in memory, saves each entry that
+  differs, goes on after a failure, and returns `Result<(), Vec<StoreError>>`.
+  `finalise_baseline` joins the texts into the one `baseline-set` line.
+- Taking an entry out of the old document edits its `serde_json::Value`, so that
+  nothing else in it is lost. `Baseline::render` and the `timestamp` field then
+  have no use and go. Tests that need an old document build it from
+  `Entry::render`, in `test_support.rs`.
+- Goes: `unparseable_copy`, `load_for_writing`, `write_document`, `renamed`,
+  `rendered_after_renaming`, and the two tests of the copy.
 
 #### 3. The re-key
 
 **File**: `cli/work-adapters/src/rekey/execute.rs`
 
-Red first in `tests/rekey_execute.rs` and `tests/rekey_run.rs`: the write set
-names both entry files and the old document; the intended states are the new
-file's digest and the old file's absence; a run stopped between the steps of the
-rename resumes, and `--discard` brings back the record as it was.
+The existing tests first, since they would pass without looking at the new
+files. In `tests/support/mod.rs`, `Repo::new` seeds `PP-760` in both places with
+different values, and `Repo::tree` collects `last-sync/` too. The loops that kill
+a re-key at every write, over git and jj (`tests/rekey_run.rs`), then cover each
+step of the rename; their two pinned counts change. New:
 
-`touched_by` (76) uses `paths_of`, `intended_by` (109) uses `after_renaming`.
+- `a_run_plan_that_names_only_the_old_document_is_resumed`, for a re-key that an
+  older release began, with the entry in an own file;
+- `discarding_a_re_key_stopped_inside_the_rename_lists_its_files`: refused, the
+  new file under what to remove, the old document under what to restore.
+
+`touched_by` (76) and `intended_by` (109) take the paths and the states from
+`after_renaming`.
 
 **File**: `cli/work-adapters/src/retirement.rs`
 
-`retirement_outstanding` (537): the entry is still old only when the two IDs
-differ in more than case. Test: `a_finished_re_key_of_case_alone_is_not_outstanding`.
+`retirement_outstanding` (537) asks whether `after_renaming` has a change left.
+Tests: `a_finished_re_key_of_case_alone_is_not_outstanding`,
+`a_damaged_file_under_the_old_id_is_outstanding`.
 
 **File**: `cli/work/src/rekey/outcome.rs:358`
 
@@ -480,14 +553,24 @@ lost. Restore it from the repository's history, or delete it
 
 **File**: `cli/work-cli/src/list.rs`
 
-The same lines go into the listing's `warnings`, from one shared function.
+Nothing more to do: the shared function of Phase 2 names both kinds.
+
+**File**: `cli/work-cli/src/update.rs:395`
+
+`push_failure` drops the result of `remove` and always says that the entry was
+cleared. Red first: when the old document cannot be written, or not be parsed,
+the message says that the entry could not be cleared, names the path, and no
+longer promises a conflict.
 
 #### 5. Commands and migrations
 
 Tests that read `last-sync.json` after a write read through the store: in
 `cli/work-cli/src/{sync,update,create,list}.rs` and `test_support.rs`, and in
 `cli/migrate-cli/tests/{migration_0008,migration_0012,full_registry_over_git}.rs`.
-New ones:
+Checks that *no* record was written have to look into `last-sync/` too:
+`baseline_exists` in `cli/work-cli/tests/cli_sync_targets.rs:63`,
+`baseline_written` in `cli/work-cli/src/sync.rs:6123`, and
+`cli/work-adapters/tests/sync_realign.rs:311`. New ones:
 
 - each of `create --push`, `promote`, `update --push` and a targeted sync, with no
   record before: one file, no old document;
@@ -497,20 +580,40 @@ New ones:
   they rewrote, the old document unchanged, the same states after;
 - `{number:04d}`, `{key}-{number:04d}`, and `{tracker}` with a Jira, a Linear and
   an `sc-` key: each entry read back; `PP-12` found as `pp-12`, one file;
-- three items, the second write fails: one `baseline-set` failure with its path,
-  the other two saved.
+- at the engine, three items, the second cannot be written, once because the write fails and
+  once because its ID is `..`: one `baseline-set` failure that names the path or
+  the ID, the other two saved;
+- two items, the first one's own file holds conflict markers, and the old
+  document has an entry for it: `work list`, `work sync --preview` and
+  `work sync` name the path on stderr, and the second item's state is right. The
+  first is a conflict when its sides differ, and gets a whole entry when they
+  agree.
 
 #### 6. The merge
 
 **File**: `cli/work-adapters/tests/sync_record_merge.rs` (new)
 
-A jj repository from `Hermetic`, with the record under an old document that holds
-three neighbouring items. Two branches each run the engine with the recording
-tracker. Cases: two existing neighbours; two new items with consecutive keys;
-two whole-corpus runs, each with one changed item; the same item changed twice.
-For each, a merge and a rebase. The first three: no conflict, and both entries
-load. The last: the record's only path in conflict is that item's file. The
-record's changed paths are also compared as sets, which needs no jj.
+The engine runs in memory, with the recording tracker, over an old document that
+holds three neighbouring items, each with a verdict. It runs once for each of two
+branches. The base and the two results are then written into a repository.
+
+| Case | Conflicted paths |
+| --- | --- |
+| Two existing neighbours, one targeted run each | None; both entries load |
+| Two new items with consecutive keys | None; both entries load |
+| The same item, changed differently | That item's file alone |
+
+Two tests, `branches_join_in_jj` and `branches_join_in_git`, run each case as a
+merge and as a rebase, each time in a new repository in a subfolder of a
+`Workbench`. Both read the conflicts through `InProcessProbe::status_report`, as
+`vcs-adapters/tests/conflicts.rs` does. The clean cases use `git` and `jj`, which
+fail on a non-zero exit. Only the third uses `git_allow_failure`, and the
+expected path shows that the merge did run.
+
+A third test needs no repository: the paths that each run changed are exactly
+its item's file, for the targeted runs and for a whole-corpus run with one
+changed item. `support::repo::Repo::sync` (576) takes the selection as a
+parameter for this.
 
 #### 7. Documents
 
@@ -520,10 +623,11 @@ record's changed paths are also compared as sets, which needs no jj.
   `<work.integration>/last-sync/<id>.json` under
   `accelerator config path integrations`.
 - One bullet for each new warning, with what to do.
-- One sentence: everyone who syncs a repository upgrades together; an older
-  release reads and writes `last-sync.json` alone, and can then report a
-  conflict that is none, or take the other side of an item that was set back to
-  an earlier state.
+- One short paragraph: everyone who syncs a repository upgrades together; an
+  older release reads and writes `last-sync.json` alone. It can then report a
+  conflict that is none, or take the other side of an item. Do not adopt or
+  re-key with it once `last-sync/` exists. What to do: delete the item's own
+  file.
 
 **File**: `skills/work/list-work-items/SKILL.md:30` and `:150`
 
@@ -539,9 +643,9 @@ together".
 - *Changed*: where entries go, that an unchanged item is left alone, and so that
   branches which sync different items no longer conflict.
 - *Migrations*: nothing to run; `last-sync.json` stays and is still read; commit
-  the new folder; upgrade together, with the two effects of D1; a branch that
-  changed `last-sync.json` before the upgrade merges as before. The existing
-  entry "Everyone who syncs a repository should upgrade together" gets the new
+  the new folder; upgrade together, with the effects and the advice of D1; a
+  branch that changed `last-sync.json` before the upgrade merges as before. The
+  existing entry "Everyone who syncs a repository should upgrade together" gets the new
   reason.
 
 `README.md` and `docs-site/` do not name the record.
@@ -558,30 +662,14 @@ together".
 
 #### Manual Verification
 
-- [ ] The maintainer's `git merge`, below. Its output is in the description.
+- None.
 
 ---
 
 ## Testing Strategy
 
 Each phase starts with its red tests. The store's own tests carry the rules; the
-engine, the commands and the migrations each prove that they go through it. Two
-mutations are tried by hand in Phase 3, and a test must fail for each: the own
-file no longer hides the old entry when damaged, and a removal deletes the own
-file first.
-
-### Manual Testing Steps
-
-For the maintainer, in a new empty folder, with the two states that the merge
-test leaves. `KEEP_MERGE_FIXTURE=<folder>` makes that test write the base and both
-sides there as plain folders `base`, `a`, `b`, and run no git.
-
-1. In a new repository, commit `base`. Commit `a` on a branch from it, and `b`
-   on another branch from it.
-2. `git merge` the second branch into the first. Expected: "Merge made by", no
-   conflict, and both entry files there.
-3. Repeat with the folders of the case "the same item changed twice". Expected:
-   one conflict in the record, in that item's file.
+engine, the commands and the migrations each prove that they go through it.
 
 ## Performance Considerations
 
@@ -604,9 +692,9 @@ first and then the old document.
 
 | Phase | Production, added / removed | Tests, added / removed |
 | --- | --- | --- |
-| 1 | 50 / 120 | 150 / 90 |
-| 2 | 130 / 70 | 250 / 250 |
-| 3 | 290 / 130 | 550 / 120 |
+| 1 | 50 / 120 | 130 / 90 |
+| 2 | 130 / 60 | 230 / 250 |
+| 3 | 300 / 190 | 580 / 160 |
 
 ## References
 
