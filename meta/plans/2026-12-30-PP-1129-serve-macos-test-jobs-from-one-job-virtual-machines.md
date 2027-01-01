@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2027-01-01T12:09:00+00:00"
+last_updated: "2027-01-01T13:18:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -868,7 +868,9 @@ with a note.
 
 ### Step 3, install-programs: install the pinned programs (15 minutes, asks for the password)
 
-Run `mise run mac-vm:install-programs`.
+Run `mise run mac-vm:install-programs` in a jj workspace with the merged `main`
+as its parent. The step packs our program with jj from its commit, so it stops in
+a plain git clone.
 
 The archives are checked **after** they are in a folder that only root can
 change. Otherwise a program in the maintainer's account could change them
@@ -976,8 +978,10 @@ repository and no GitHub job.
 **Step 7, decide (5 minutes): yes or no**, with `mise run mac-vm:decide`. Any
 wall that fails means no. Then the work stops and the removal steps are offered.
 `mise run mac-vm:setup` shows the answer itself. Only a yes completes the step,
-so no later step can start after a no. An answer counts for the installed
-program only, so an upgrade asks again. A new monthly image does not.
+so no later step can start after a no. An answer counts only for
+the program, the job image and the run of the wall tests that were judged. After a
+new image, or after newer wall tests, `mise run mac-vm:setup` shows the decision
+as "open again".
 
 #### Automated Verification:
 
@@ -1132,6 +1136,9 @@ mise run mac-vm:start -- --hours 8
 | Changes | One repository variable, and one runner at a time, only while a job waits. The normal jobs still run, so the trial does not shorten the queue |
 | Undo | `mise run mac-vm:stop -- --now` |
 
+**It needs walls that hold and a yes, both for the present program and image.**
+The step asks `decide` for this and does not read the note itself.
+
 Before it starts, the agent checks that no open child of PP-1014 collects
 samples from pull requests.
 
@@ -1224,7 +1231,7 @@ differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. T
 | Restart | Nothing serves. The keeper deletes old VMs at the sign-in to `ci-vm`. The registrar removes old runners at its start | sign in to `ci-vm`, then start |
 | Heavy local work | One VM uses at most 3 of 16 cores and 7 of 128 GB; two use 6 and 14. The trial measures the effect both ways | stop, if the work or the jobs suffer |
 | Disk | Plan for 120 GB: base 50, job image 15, one VM 15 to 25 each, Apple's image 20 while building. The volume cannot pass 150. Below 50 GB free on the Mac, no VM starts and no image is built | `/opt/ci-vm/program/ci-vm image prune` in the VM account |
-| Every month (renew-job-image) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as make-job-image and test-walls |
+| Every month (renew-job-image) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as make-job-image, test-walls and decide |
 | New Tart or Softnet | Never by itself. A pull request changes the pins. For Softnet, it first says whether the open reports are fixed (D42) | the list "Upgrade" below (45 min) |
 | `macos-latest` moves to a new macOS | The switch stays off until a new base exists | make-base-image and make-job-image again |
 
@@ -1264,8 +1271,11 @@ every command.
 
 1. It waits until the Wi-Fi is off and the network cable is out. It does not go on
    while the Mac has a network.
-2. It takes the account's timed programs away, ends its sessions, and kills its
-   programs until none is left. It shows the volume and asks once whether it
+2. It ends the programs first and compares the notes afterwards, because the notes
+   guard the deletions alone. It takes the account's timed programs away, switches
+   its sign-in off, ends its sessions, and kills its programs until none is left.
+   If there is an account `ci-vm` without a note, it asks once before that, and it
+   leaves the timed programs. It shows the volume and asks once whether it
    goes. After a no, or when the noted volume is one that the Mac needs, the
    volume stays and the rest goes on. After a yes, it copies the keeper's log to
    `/var/root/ci-vm-log`, and asks before it goes on when that fails. Then it
@@ -1290,7 +1300,8 @@ every command.
 3. `mise run mac-vm:remove-everything` in the maintainer's account. It deletes
    the switch on GitHub, asks GitHub whether a runner is left, waits until the
    keeper is removed and `ci-vm` is signed out, asks for the name of the volume,
-   and deletes the volume, the programs, the account and the group. It also
+   and deletes the volume, the programs, the account and the group. The service
+   ends before the notes are compared. It also
    deletes the network setting that Softnet writes at each start (a lease time
    for `bootpd`). If the time is not the usual one, it says so and asks first.
    Last, it reminds of the firewall permission for Python and deletes its notes.
@@ -1973,7 +1984,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D43: Find what U3 made under any name, and refuse a renamed account
 
 - **Decided in**: the fixes after the second review of PR #399
-- **Status**: active, adds to D22
+- **Status**: active, adds to D22, changed by D59 for the emergency stop
 - **Alternatives**: refuse a renamed volume too; delete a renamed account by its
   new name
 - **Why**: macOS deletes a volume by its identity, so its name does not matter. It
@@ -2119,7 +2130,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D53: Complete the decision with a yes only
 
 - **Decided in**: a review of the steps before their first run
-- **Status**: active
+- **Status**: active, changed by D60
 - **Alternatives**: count each answer as done, and let start-trial read it
 - **Why**: each step asks whether the one before is complete. A later step could
   forget to read the answer, and would take a no for a yes.
@@ -2210,3 +2221,53 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a new version needs a pull request that changes the pins.
 - **Enforced at**: `tasks/mac_vm/steps/install_programs.py` — `if name != "program" and found != pinned(name).sha256:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_wrong_sum_installs_nothing`
+
+### D59: End the programs of `ci-vm` before any note is compared
+
+- **Decided in**: the second review of PR #419
+- **Status**: active, changes D43 for the emergency stop
+- **Alternatives**: compare the notes first, as before; find the account by its
+  noted identity
+- **Why**: with a lost note the emergency stop ended at its first check, and the
+  hostile programs ran on. Ending a program deletes nothing, so it needs no note.
+  Only an account without a note is asked about. Its timed programs stay, because
+  taking them away deletes them. The sign-in is switched off with `pwpolicy`,
+  which belongs to the account and goes with it. `launchctl disable` would stay for
+  the next account with the same number. The programs are found by the fixed name
+  `ci-vm` and never by the note. Otherwise a changed note could end the
+  maintainer's own programs. What has no note, or another name, stays, and the rest
+  goes on. A note that names something of the maintainer's or of macOS is wrong and
+  is forgotten, and no step advises a new name for it. A log that cannot be copied
+  keeps the volume after a no, but no longer stops the step (D29). The end says what was ended, what stays and how to delete it. The removal
+  also ends the service before it compares the notes.
+- **Cost**: the programs of an account that was renamed are not ended. The step
+  says so and names the command. Nobody tried
+  `pwpolicy` on a real Mac.
+- **Enforced at**: `tasks/mac_vm/steps/emergency_stop.py` — `_ask_about_an_unknown_account,`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_escape_ends_the_programs_also_without_a_note`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_a_changed_note_never_ends_the_programs_of_another_account`
+
+### D60: Tie the decision to the walls that were judged
+
+- **Decided in**: the second review of PR #419
+- **Status**: active, changes D53
+- **Alternatives**: tie it to the program's commit alone
+- **Why**: a yes stayed valid after a new image, and after wall tests that failed.
+  The answer now names the program, the image and the run of the tests. It counts
+  only while that run still stands.
+- **Cost**: the monthly image needs a new answer, about 5 minutes.
+- **Enforced at**: `tasks/mac_vm/steps/test_walls.py` — `def walls_that_hold(desk: Desk) -> dict[str, str] | None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_an_answer_counts_only_for_the_walls_that_were_judged`
+
+### D61: Pack our program only in a jj workspace
+
+- **Decided in**: the second review of PR #419
+- **Status**: active
+- **Alternatives**: pack with git as well
+- **Why**: the program is packed with jj. In a plain git clone it failed with an
+  unclear error. In a clone inside a jj workspace, jj would have packed the program
+  of the workspace around it. The folder itself must now be the root of a workspace.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/program_archive.py` — `def _require_a_workspace(folder: Path) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_program_archive.py::test_a_git_clone_inside_a_workspace_is_not_taken_for_it`
