@@ -7,6 +7,7 @@ import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, TIMER_GRANULAR
 
 export const DEADLINE_MS = 6000;
 export const CASE_TIMEOUT_MS = DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;
+export const START_UP_LIMIT_MS = 2 * CONTENTION_ALLOWANCE_MS;
 const TEST_TOKEN = 'supervisortokensupervisortoken00';
 
 export const WARM_UP = { protocol: 1, command: 'evaluate', expression: '0' };
@@ -45,17 +46,30 @@ export async function supervisedRejection(options, exercise) {
   assert.fail('the supervision settled without rejecting');
 }
 
-function standingStillForStartUps(clock, options, exercise) {
+function standingStillForStartUps(clock, { startUpLimitMs = START_UP_LIMIT_MS, ...options }, exercise) {
+  const { deadlineMs, coldStartBoundMs = 0 } = options;
   let startsUnderWay = 0;
+  let limit;
+
+  function passTheDeadline() {
+    clock.advanceBy(deadlineMs + coldStartBoundMs);
+    clock.runOn();
+  }
 
   async function startDaemon(start, env) {
+    if (startsUnderWay === 0) {
+      clock.standStill();
+      limit = setTimeout(passTheDeadline, startUpLimitMs);
+    }
     startsUnderWay += 1;
-    clock.standStill();
     try {
       return await start(env);
     } finally {
       startsUnderWay -= 1;
-      if (startsUnderWay === 0) clock.runOn();
+      if (startsUnderWay === 0) {
+        clearTimeout(limit);
+        clock.runOn();
+      }
     }
   }
 

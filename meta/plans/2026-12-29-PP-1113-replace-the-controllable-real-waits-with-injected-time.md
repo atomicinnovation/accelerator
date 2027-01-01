@@ -1411,3 +1411,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `lib/supervised-daemon.test.js::a daemon that starts more slowly than the deadline does not spend it`
   - `lib/supervised-daemon.test.js::two daemons starting at once hold the clock until both have started`
   - `lib/supervised-daemon.test.js::the deadline still passes once the daemon has started`
+
+### D12: A start-up may hold the clock for ten seconds of real time
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leave a hung start-up to the case's own timeout
+  - give each start its own limit
+- **Why**: the clock also holds the supervisor's deadline and its start-up
+  budget, so without a limit nothing names the start-up or stops its daemon.
+  The supervisor still makes the diagnosis: the fixture only passes the
+  deadline for it.
+- **Cost**: starts that overlap share one limit. Where the cold-start bound is
+  longer than the SIGKILL grace, the daemon is killed as soon as it is told to
+  stop.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `limit = setTimeout(passTheDeadline, startUpLimitMs);`
+- **Pinned by**: `lib/supervised-daemon.test.js::a daemon that never starts is named in start-up at the start-up limit, and is stopped`

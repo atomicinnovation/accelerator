@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { DaemonDeadlinePassed, DaemonSupervisionFailure, superviseDaemons } from '../supervised-daemon.js';
+import { PHASES } from '../request-phase-diagnosis.js';
 import {
   CONTENTION_ALLOWANCE_MS,
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
@@ -607,5 +608,26 @@ describe('a supervision timed apart from start-up', { concurrency: true }, () =>
 
     assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
     assertArrivedAtItsBound(afterMs, deadlineMs);
+  });
+
+  test('a daemon that never starts is named in start-up at the start-up limit, and is stopped', { timeout: CASE_TIMEOUT_MS }, async t => {
+    const pids = [];
+    t.after(() => killSurvivors(pids));
+
+    const { failure } = await rejectionApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({
+        startUpLimitMs: 200,
+        sigkillGraceMs: 200,
+        handOffIdentity: (_pipe, pid) => {
+          pids.push(pid);
+          process.kill(pid, 'SIGSTOP');
+        },
+      }),
+      daemons => daemons.startDaemon()
+    );
+
+    assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+    assert.equal(failure.phase, PHASES.START_UP);
+    await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
   });
 });
