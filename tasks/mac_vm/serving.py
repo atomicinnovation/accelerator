@@ -26,6 +26,7 @@ from .registrar import (
     KeepersClient,
     Patience,
     Registrar,
+    machines_of_jobs_in,
     require_the_decided,
 )
 from .registrar_words import (
@@ -47,7 +48,6 @@ from .step_runner import (
 )
 from .steps import decide, facts
 from .switch import VARIABLE, serving_until
-from .tart import JOB
 from .waiting_jobs import WaitingJobs
 from .wall_site import KeeperClient
 
@@ -457,10 +457,8 @@ def _nothing_is_left(post: Post) -> bool:
     if not has_no_runner:
         say(f"Look at GitHub: perhaps {Obstacle.RUNNER_STAYS.value}.")
     try:
-        listed = post.keeper.report(post.patience.report).get("vms")
-        has_no_machine = isinstance(listed, list) and not any(
-            str(found_at(vm, "name")).startswith(JOB) for vm in listed
-        )
+        report = post.keeper.report(post.patience.report)
+        has_no_machine = machines_of_jobs_in(report) == set()
     except KEEPER_FAULTS:
         has_no_machine = False
     if not has_no_machine:

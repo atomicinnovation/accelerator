@@ -2490,6 +2490,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a VM that still starts stays for some minutes, and GitHub keeps a runner that
   has a job. The stop asks the keeper and GitHub, and ends with an error when
   something is left or one of them does not answer.
+  The keeper reads the whole image before it makes a VM, and its report names that
+  VM already. When the registrar has left by then, the keeper makes none.
 - **Cost**: after `-- --now` during a job, the stop says that a runner is still
   registered until GitHub has ended that job.
 - **Enforced at**: `tasks/mac_vm/serving.py` — `def _nothing_is_left(post: Post) -> bool:`

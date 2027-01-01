@@ -36,6 +36,7 @@ class Obstacle(StrEnum):
     RUNNER_STAYS = (
         "a runner is still registered. GitHub keeps it until its job has ended"
     )
+    MACHINE_MAY_STAY = "the keeper has not deleted its machine yet"
     SWITCH_STAYS = (
         "the switch may still be on. To be sure, delete the variable "
         "ACCELERATOR_MAC_VM_UNTIL on GitHub. Until then this tries again, and "

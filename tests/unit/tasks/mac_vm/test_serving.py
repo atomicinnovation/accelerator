@@ -611,6 +611,16 @@ class TestTheStop:
         assert "deleted" not in person.text.replace("not deleted", "")
         assert "machine" in person.text
 
+    @pytest.mark.parametrize("places", [["job-7101"], None, "nonsense"])
+    def test_the_command_tells_a_machine_that_is_not_made_yet(
+        self, served, post, person, places
+    ):
+        served.keeper.places = places
+
+        assert _stop(post, "--now") == 1
+
+        assert "A machine may still be there" in person.text
+
     def test_a_stop_while_the_image_is_read_is_no_silent_start(
         self, served, post, person, monkeypatch
     ):

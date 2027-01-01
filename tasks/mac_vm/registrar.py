@@ -149,6 +149,15 @@ def require_the_decided(report: dict[str, object], decided: Decided) -> None:
         raise MustStopError(Obstacle.ANOTHER_IMAGE)
 
 
+def machines_of_jobs_in(report: dict[str, object]) -> set[str] | None:
+    """Name also those that are still to be made. Give none in doubt."""
+    made, places = report.get("vms"), report.get("places")
+    if not isinstance(made, list) or not isinstance(places, list):
+        return None
+    names = [*(found_at(vm, "name") for vm in made), *places]
+    return {name for name in map(str, names) if name.startswith(JOB)}
+
+
 @dataclass
 class Registrar:
     github: GitHub
@@ -363,16 +372,14 @@ class Registrar:
                 report = self.keeper.report(self.patience.report)
             except KEEPER_FAULTS:
                 break
-            listed = report.get("vms")
-            names = [
-                found_at(vm, "name")
-                for vm in (listed if isinstance(listed, list) else [])
-            ]
-            if f"{JOB}{job}" not in names:
+            machines = machines_of_jobs_in(report)
+            if machines is None:
+                break
+            if f"{JOB}{job}" not in machines:
                 return
             self.guard.pulse()
             self.guard.pause(1)
-        self.log.record(job, Result.WARNING, Reason.VM_STAYED)
+        self.log.record(job, Result.WARNING, Obstacle.MACHINE_MAY_STAY)
 
     def take_leave(self) -> None:
         """Say what is left, once no other job is served."""

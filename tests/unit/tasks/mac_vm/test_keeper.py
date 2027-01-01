@@ -15,6 +15,7 @@ from tasks.mac_vm.image_record import ImageRecord, sum_of_vm
 from tasks.mac_vm.keeper import Keeper, KeeperLog, account_facts, serve
 from tasks.mac_vm.network_rules import blocks_in
 from tasks.mac_vm.network_watch import Timing
+from tasks.mac_vm.requests import ReportRequest
 from tasks.mac_vm.tart import Tart, TartError
 from tests.unit.tasks.mac_vm.stand_ins import (
     GIGABYTE,
@@ -615,6 +616,39 @@ def test_a_stop_while_the_image_is_read_starts_no_vm(
 
     assert _refused(running) == Reason.KEEPER_STOPPED
     assert stand_in.starts() == []
+
+
+def test_a_client_that_leaves_while_the_image_is_read_gets_no_vm(
+    running, stand_in, layout, monkeypatch
+):
+    has_left = threading.Event()
+
+    def left_meanwhile(folder):
+        assert has_left.wait(30)
+        return sum_of_vm(folder)
+
+    monkeypatch.setattr("tasks.mac_vm.keeper.sum_of_vm", left_meanwhile)
+    running.ask(JOB).close()
+    has_left.set()
+    running.finish()
+
+    assert Reason.CLIENT_LEFT.value in layout.log.read_text()
+    assert "clone" not in [call[0] for call in stand_in.calls]
+
+
+def test_a_report_names_a_vm_before_it_is_made(running, monkeypatch):
+    reports = []
+
+    def asked_meanwhile(folder):
+        reports.append(running.keeper._report(ReportRequest()))
+        return sum_of_vm(folder)
+
+    monkeypatch.setattr("tasks.mac_vm.keeper.sum_of_vm", asked_meanwhile)
+    running.ask(JOB).close()
+    running.finish()
+
+    assert reports[0]["places"] == ["job-1"]
+    assert running.keeper._report(ReportRequest())["places"] == []
 
 
 def test_a_new_keeper_ends_and_deletes_the_vm_of_a_killed_one(

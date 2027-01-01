@@ -55,6 +55,7 @@ class PretendKeeper:
         self.requests: list[dict[str, Any]] = []
         self.channels: list[PretendChannel] = []
         self.vms: set[str] = set()
+        self.places: object = []
         self.warning = Reason.NONE
         self.ready_after: float | None = 60
         self.refuses: Reason | None = None
@@ -92,5 +93,6 @@ class PretendKeeper:
             "commit": self.commit,
             "image": self.image,
             "vms": [{"name": vm, "running": True} for vm in sorted(self.vms)],
+            "places": self.places,
             "sums": {"now": self.sum_now} if given.get("sums") else None,
         }

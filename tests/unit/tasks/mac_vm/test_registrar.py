@@ -603,7 +603,7 @@ class TestTheKeeper:
 
         served.registrar.look()
 
-        assert Keepers.VM_STAYED.value in served.reasons
+        assert Obstacle.MACHINE_MAY_STAY.value in served.reasons
 
 
 class TestTheRunners:
@@ -960,12 +960,20 @@ class TestAfterTheMachine:
 
         assert served.records[-1]["result"] == "passed"
 
+    @pytest.mark.parametrize("places", [[f"job-{JOB_NUMBER}"], None])
+    def test_a_machine_that_may_still_be_made_is_told(self, served, places):
+        served.keeper.places = places
+
+        served.registrar.look()
+
+        assert served.reasons == [Obstacle.MACHINE_MAY_STAY.value]
+
     def test_a_keeper_that_cannot_say_whether_it_deleted_is_told(self, served):
         served.world.at(365, lambda: setattr(served.keeper, "is_there", False))
 
         served.registrar.look()
 
-        assert served.reasons == [Keepers.VM_STAYED.value]
+        assert served.reasons == [Obstacle.MACHINE_MAY_STAY.value]
 
     def test_a_machine_that_hangs_is_ended(self, served):
         served.the_job_runs_for(10**6)
