@@ -1607,9 +1607,7 @@ fn build_entry(
     };
 
     let frontmatter_id = non_empty_frontmatter_id(&parsed.state);
-    let document_id = frontmatter_id
-        .clone()
-        .unwrap_or_else(|| document_id_from_path(kind, &path));
+    let document_id = document_id_from_path(kind, &path);
     let rel_path = path
         .strip_prefix(project_root)
         .map_or_else(|_| path.clone(), std::path::Path::to_path_buf);
@@ -1969,6 +1967,25 @@ mod document_id_tests {
             entry_at("meta/work/0042-foo.md", "---\nid: \"42\"\n---\n").await;
         assert_eq!(entry.document_id, "42");
         assert_eq!(entry.work_item_id, None);
+    }
+
+    #[test]
+    fn an_entry_goes_by_its_path_until_its_id_is_found_uncontested() {
+        let entry = build_entry(
+            DocTypeKey::Plans,
+            PathBuf::from("/repo/meta/plans/2026-01-01-foo.md"),
+            &FileContent {
+                bytes: b"---\nid: \"foo-plan\"\n---\n".to_vec(),
+                etag: "sha256-x".into(),
+                mtime_ms: 0,
+                size: 0,
+            },
+            Path::new("/repo"),
+            &WorkItemConfig::default_numeric(),
+        );
+
+        assert_eq!(entry.document_id, "2026-01-01-foo");
+        assert_eq!(entry.frontmatter_id.as_deref(), Some("foo-plan"));
     }
 
     struct Corpus {
