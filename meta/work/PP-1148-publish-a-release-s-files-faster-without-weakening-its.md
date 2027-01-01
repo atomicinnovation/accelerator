@@ -7,7 +7,7 @@ title: "Publish a release's files faster without weakening its checks"
 date: "2027-01-01T16:11:37+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1033", "work-item:PP-1135", "work-item:PP-1019"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1148: Publish a release's files faster without weakening its checks
 
 **Kind**: Task
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -78,38 +78,38 @@ gates and triggers.
 
 Before the merge:
 
-- [ ] Given a stand-in for gh, when finalise runs, then one upload call carries
+- [x] Given a stand-in for gh, when finalise runs, then one upload call carries
       every published file, and the last call publishes the release.
-- [ ] Given an upload that breaks off and leaves half a file, when finalise runs,
+- [x] Given an upload that breaks off and leaves half a file, when finalise runs,
       then the second call carries only the missing and the half file, and the
       published release holds every file whole.
-- [ ] Given an upload that reports success but lost a file, when finalise runs,
+- [x] Given an upload that reports success but lost a file, when finalise runs,
       then that file is sent again. This also holds for a debug archive, which no
       later check downloads.
-- [ ] Given an upload that keeps failing, when finalise has tried four times,
+- [x] Given an upload that keeps failing, when finalise has tried four times,
       then it fails with gh's reason, each wait was longer than the one before,
       the release is still a draft, and no call deleted anything.
-- [ ] Given a rate limit in gh's error, when finalise retries, then it has first
+- [x] Given a rate limit in gh's error, when finalise retries, then it has first
       waited 60 seconds or more without any request.
-- [ ] Given checks that wait for each other, when finalise runs them, then six
+- [x] Given checks that wait for each other, when finalise runs them, then six
       run at once and never more.
-- [ ] Given a whole draft, when finalise runs, then it makes the same checks as
+- [x] Given a whole draft, when finalise runs, then it makes the same checks as
       before, 65 for 78 downloads, and all end before the release is published.
-- [ ] Given a finalise of either kind, when it succeeds, then it pushed first,
+- [x] Given a finalise of either kind, when it succeeds, then it pushed first,
       then created the draft, then uploaded.
-- [ ] Given several uploaded files that fail their check, when finalise runs,
+- [x] Given several uploaded files that fail their check, when finalise runs,
       then every check ends, the log names each failed file, and the release is
       still a draft.
-- [ ] Given an interrupt during the upload or during the checks, when finalise
+- [x] Given an interrupt during the upload or during the checks, when finalise
       ends, then the release is still a draft. Given the upload step run again for
       that version, with the same signed files still on disk, then every file is
       there and it is published.
-- [ ] Given a shallow clone with the workflow's fetch settings and a `main` that
+- [x] Given a shallow clone with the workflow's fetch settings and a `main` that
       has moved, when prepare pulls, then the clone is at the newest `main` and
       holds no other branch.
-- [ ] Given a release prepared from that clone, when `main` moves again before
+- [x] Given a release prepared from that clone, when `main` moves again before
       the push, then finalise merges and publishes, for both kinds of release.
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
 
 After the merge, from an ordinary run on `main`:
 
@@ -147,7 +147,6 @@ None.
   create content. 135 uploads in about 100 seconds are near that. If GitHub
   refuses some, requirement 1's wait and retry finish the upload a minute or more
   later.
-
 - GitHub also allows in general no more than 500 such requests an hour. Runs that
   follow each other without a gap upload up to about 400 files an hour once this
   is in place, and a stable release among them could bring more. If that limit
