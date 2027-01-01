@@ -1217,6 +1217,16 @@ Phase 2. The TAP files are in the coordinator's
 | a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives | the hard-coded 3000 ms | `the launch arrived before the exit`, 1 !== 0 |
 | a backstop fires at its wall-clock grace | the hard-coded 2000 ms | the evaluation answered `done`, so `undefined !== 'wall-clock-exceeded'` |
 
+Phase 3. A production change is undone for its red run, or mutated after
+its green one. Each mutation ran on a copy of the code outside the
+repository.
+
+| Test | Red against | How it failed |
+|---|---|---|
+| ten of the twelve clock tests | clocks that do nothing | six on an assertion, four because the time they wait for never comes |
+| a manual clock never fires a cleared timeout; stops an interval cleared as a timeout | clears that do nothing | each on its assertion |
+| the suite floor counts every suite file | the new suite file | `26 == 25` |
+
 ### Runs after each phase
 
 Phase 2, at `b26c656e`. The unit lane: 298 pass, none fail, none skipped
@@ -1304,3 +1314,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more switch in the fake browser.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `if (switches.sigtermAtLaunch) process.kill(process.pid, 'SIGTERM');`
 - **Pinned by**: `lib/daemon-lifetime.test.js::a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives`
+
+### D6: One manual clock stands still, advances and runs on
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a still clock and a running clock as two fixtures
+- **Why**: a case needs all three in turn: still while a daemon starts,
+  advanced when that start-up hangs, and running afterwards.
+- **Cost**: an advance has to be refused while the clock runs on.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervision-clocks.js` — `if (isRunning()) throw new Error('a clock that runs on cannot be advanced');`
+- **Pinned by**: `lib/supervision-clocks.test.js::a manual clock that runs on refuses to be advanced`
+
+### D7: A manual clock's intervals always run in real time
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: intervals that fire only when the clock moves
+- **Why**: the supervisor's one interval polls the disk for what a real
+  daemon does, and that happens whatever the clock reads.
+- **Cost**: a case cannot hold the poll back.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervision-clocks.js` — `setInterval: (act, delayMs) => setInterval(act, delayMs),`
+- **Pinned by**: `lib/supervision-clocks.test.js::a manual clock that stands still keeps its intervals firing`
