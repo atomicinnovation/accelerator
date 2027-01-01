@@ -5,7 +5,7 @@ title: "A Merge Approval Covers Only the Commit That the User Saw Implementation
 date: "2026-12-30T15:06:13+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1125"
 parent: "work-item:PP-1125"
 derived_from: ["codebase-research:2026-12-30-PP-1125-merge-approval-covers-the-commit-the-user-saw"]
@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-30-PP-1109-apply-user-feedback-to-the-orchestration-s
 tags: ["skills", "orchestration", "land-pr", "approval"]
 revision: "bc2d56e2eaeb1930e674f14235b5032122d0098b"
 repository: "accelerator"
-last_updated: "2026-12-30T15:38:18+00:00"
+last_updated: "2027-01-01T15:29:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -769,13 +769,20 @@ table in "Criteria and evidence".
 
 #### Automated Verification
 
-- [ ] The rehearsal holds in all fourteen cases (about two minutes)
-- [ ] The three suites pass, and the report's suite alone
-- [ ] `mise run` passes from end to end
+- [x] The rehearsal holds in all fourteen cases (about two minutes): on
+      2027-01-01, in 102 seconds. Each of the 496 calls of `gh` and
+      `accelerator` reached a stand-in. With the approved commit taken out of
+      the watch, eight of the fourteen fail, so the driver does see a wrong
+      merge
+- [x] The three suites pass, and the report's suite alone: 922 tests and 70
+- [x] `mise run` passes from end to end: it exits with 0
 
 #### Manual Verification
 
-- [ ] Each document under "The texts" in the item was read against the scripts
+- [x] Each document under "The texts" in the item was read against the scripts.
+      One fault: `contributing.md` held its sixth rule before its fifth, so
+      Markdown swapped their numbers, and the sentence on the tests named the
+      wrong one. A test now holds every numbered list of these skills in order
 
 ---
 
