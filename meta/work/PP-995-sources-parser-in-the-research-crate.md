@@ -7,7 +7,7 @@ title: "Sources Parser in the Research Crate"
 date: "2026-11-23T16:12:42+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-868"
@@ -21,7 +21,7 @@ relates_to: ["work-item:PP-892", "work-item:PP-864", "work-item:PP-1002", "work-
 # PP-995: Sources Parser in the Research Crate
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
