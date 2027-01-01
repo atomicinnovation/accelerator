@@ -27,9 +27,10 @@ accelerator:web-search-researcher.
 
 The reads above inform how you parse the filter argument. `accelerator work
 list` owns the sync-status rendering itself: it adds the Sync column only when
-a `last-sync.json` baseline exists for the configured `work.integration` or
-some listed item is a draft, and degrades to presence-only when the remote is
-unreachable — you do not branch on the integration here.
+a sync record exists (`last-sync/`, or the older `last-sync.json`) for the
+configured `work.integration` or some listed item is a draft, and degrades to
+presence-only when the remote is unreachable — you do not branch on the
+integration here.
 
 ## Work Item Template
 
@@ -147,9 +148,10 @@ is nothing to reconstruct in prose:
   case-insensitive substring. The CLI prints the interpreted filter and
   match count itself (`Filter: status=draft (3 matches)`, `Children of 0042
   (2 matches)`, or `All work items (29 total)`).
-- **Sync column.** It appends a **Sync** column when a `last-sync.json`
-  baseline exists for the configured `work.integration` or any listed item
-  is a draft, and omits it otherwise. A draft item always reads `🟠 draft`.
+- **Sync column.** It appends a **Sync** column when a sync record exists
+  (`last-sync/`, or the older `last-sync.json`) for the configured
+  `work.integration` or any listed item is a draft, and omits it otherwise. A
+  `warning:` on stderr names a part of the record that is damaged; relay it. A draft item always reads `🟠 draft`.
   With a baseline, every other item carries the five-state label vocabulary
   (`🟢 synced`, `⚪ unsynced`, `🔵 locally modified`, `🟣 remotely modified`,
   `🔴 conflict`), driven by one bulk remote read through the shared
