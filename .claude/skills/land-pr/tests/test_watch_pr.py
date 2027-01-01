@@ -1004,3 +1004,37 @@ def test_nothing_is_reported_while_the_record_is_held(
 
     assert seen
     assert not any(seen)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        FileNotFoundError("accelerator"),
+        subprocess.CalledProcessError(1, "accelerator"),
+        subprocess.TimeoutExpired("accelerator", 60),
+    ],
+    ids=["missing", "failed", "too-slow"],
+)
+def test_an_unknown_time_does_not_end_the_watch(watch_pr, monkeypatch, fault):
+    limits = []
+
+    def fail(command, timeout=None, **_):
+        limits.append(timeout)
+        raise fault
+
+    monkeypatch.setattr(watch_pr.subprocess, "run", fail)
+
+    assert watch_pr.derived_utc_time() == "unknown-time"
+    assert limits == [60]
+
+
+def test_a_watch_that_cannot_record_its_end_still_reports_its_own_failure(
+    watch, watch_pr, tmp_path
+):
+    status, lines = watch(
+        FakeGitHub([view([check("build", "FAILURE")])]),
+        *("--events", str(tmp_path / "missing" / "events.log")),
+    )
+
+    assert status == watch_pr.WATCH_ERROR
+    assert lines[-1].startswith("watch error: ")

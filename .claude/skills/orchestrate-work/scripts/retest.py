@@ -137,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             at,
             PATIENCE_WITH_A_MERGE,
         )
-    except (LookupError, OSError, ValueError) as error:
+    except (LookupError, OSError, TypeError, ValueError) as error:
         print(f"nothing changed: {error}", file=sys.stderr)
         return 1
     print(line_about(args.key, before, after))

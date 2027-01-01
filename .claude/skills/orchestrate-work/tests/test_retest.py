@@ -295,10 +295,34 @@ def test_a_record_that_stays_held_counts_nothing(run, monkeypatch):
         assert_nothing_changed(run, "another process is changing")
 
 
-def test_a_count_waits_longer_than_a_merge_may_take(run_state):
-    assert run_state.PATIENCE_WITH_A_MERGE > 60
+def test_a_count_waits_longer_than_a_merge_may_take(run, monkeypatch):
+    run.record().log(STALE_LINE)
+    amend_item = run.retest.amend_item
+    waits = []
+
+    def amend(run_dir, key, decide, at, patience):
+        waits.append(patience)
+        return amend_item(run_dir, key, decide, at, patience)
+
+    monkeypatch.setattr(run.retest, "amend_item", amend)
+
+    run.line()
+
+    assert len(waits) == 1
+    assert waits[0] > 60
 
 
 def test_only_the_coordinator_counts(run, retest):
     with pytest.raises(SystemExit):
         retest.main([str(run.directory), "a"])
+
+
+def test_a_damaged_count_changes_nothing_and_says_so(run):
+    run.record(re_tests="two").log(STALE_LINE)
+    before = run.state_file
+
+    status, printed = run.count()
+
+    assert status == 1
+    assert printed.err.startswith("nothing changed: ")
+    assert run.state_file == before

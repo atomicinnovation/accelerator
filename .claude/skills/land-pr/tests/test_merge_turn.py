@@ -295,6 +295,22 @@ def test_a_watch_whose_turn_never_comes_times_out(
     assert forge.merges == []
 
 
+def next_free_descriptor():
+    descriptor = os.open(os.devnull, os.O_RDONLY)
+    os.close(descriptor)
+    return descriptor
+
+
+def test_waiting_for_the_turn_keeps_no_file_open(start, run_dir):
+    watch = start()
+
+    with turn_of_another_watch(run_dir):
+        before = next_free_descriptor()
+        watch.poll()
+        watch.poll()
+        assert next_free_descriptor() == before
+
+
 def test_a_base_that_requires_no_check_needs_no_turn(
     watch_pr, forge, start, run_dir
 ):

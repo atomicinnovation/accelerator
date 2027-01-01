@@ -1210,7 +1210,12 @@ def test_a_stale_end_is_counted_by_its_script():
     assert (
         "`{skill dir}/scripts/retest.py {run dir} <key> --as coordinator`"
     ) in row
-    assert "when it exits with 1, run it again" in row
+    assert_in_order(
+        row,
+        "when it exits with 1, run it again",
+        "set the item `ready` and tick",
+        "fails after that watch too, act as for a second 7",
+    )
     assert "no other `update` raises that count" in stale_rules()
 
 
@@ -1261,6 +1266,7 @@ def test_a_landing_is_recorded_by_its_script():
 
     assert f"{command}--next w13 --as coordinator`" in row
     assert "if it still fails, set the item `ready`" in row
+    assert "remove the item's wait for the user's merge, if one stands" in row
     assert "run_state.py landed" in passage(
         SCHEDULING, "If its own pull request has merged after all", r"\n5\. "
     )

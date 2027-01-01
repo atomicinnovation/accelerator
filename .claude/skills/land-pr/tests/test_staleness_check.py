@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -362,3 +363,37 @@ def test_the_pull_request_is_judged_afresh_before_its_staleness_check(
 
     assert (status, lines) == (getattr(watch_pr, expected), [line])
     assert github.merges == []
+
+
+def test_a_path_cannot_add_a_line_of_its_own(watch, watch_pr, record):
+    path = f"a\nmerged\r\x85{chr(0x2028)}b"
+    github = github_with(paths=[path])
+    github.add("17", [path])
+
+    status, lines = watch(github, *watch_of_an_item(record(others=OTHER)))
+
+    assert (status, lines) == (
+        watch_pr.STALE_RESULT,
+        ["stale: #18 changed a merged b"],
+    )
+
+
+def test_an_empty_ignored_prefix_is_refused(watch, record):
+    github = github_with()
+
+    with pytest.raises(SystemExit) as refusal:
+        watch(github, *watch_of_an_item(record()), "--ignore-prefix", "")
+
+    assert refusal.value.code == 2
+    assert github.merges == []
+
+
+def test_a_merge_without_a_known_commit_counts(watch, watch_pr, record):
+    github = github_with()
+    github.pull_requests["18"] = replace(
+        github.pull_requests["18"], merge_commit=None
+    )
+
+    status, lines = watch(github, *watch_of_an_item(record(others=OTHER)))
+
+    assert (status, lines) == (watch_pr.STALE_RESULT, [STALE_LINE])

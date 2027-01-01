@@ -50,7 +50,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -97,6 +97,7 @@ PATIENCE_WITH_THE_RECORD = 10.0
 SECONDS_TO_MERGE = 60.0
 SECONDS_TO_ANSWER = 60.0
 SECONDS_TO_DOWNLOAD = 300.0
+UNKNOWN_TIME = "unknown-time"
 WATCH_FAULTS = (
     OSError,
     subprocess.SubprocessError,
@@ -116,6 +117,7 @@ FAILED = {
 }
 INFRASTRUCTURE_FAILURES = {"TIMED_OUT", "CANCELLED", "STARTUP_FAILURE"}
 MERGEABLE = {"CLEAN", "HAS_HOOKS", "UNSTABLE"}
+LINE_BREAKS = re.compile(r"[\t\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+")
 UNREQUIRED_ANSWERS = ("not protected", "not enabled")
 BUSY_RUN_STATES = {"in_progress", "queued", "waiting", "pending", "requested"}
 VIEW_FIELDS = (
@@ -344,17 +346,21 @@ class SystemClock:
 
 
 def derived_utc_time() -> str:
-    derived = subprocess.run(
-        ["accelerator", "corpus", "metadata", "derive"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    try:
+        derived = subprocess.run(
+            ["accelerator", "corpus", "metadata", "derive"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=SECONDS_TO_ANSWER,
+        ).stdout
+    except OSError, subprocess.SubprocessError:
+        return UNKNOWN_TIME
     for line in derived.splitlines():
         label, _, value = line.partition(": ")
         if label == "Current Date/Time (UTC)":
             return value.strip()
-    return "unknown-time"
+    return UNKNOWN_TIME
 
 
 class Reporter:
@@ -371,13 +377,14 @@ class Reporter:
         self.stamp = stamp
         self.last = ""
 
-    def say(self, line: str) -> None:
+    def say(self, text: str) -> None:
+        line = LINE_BREAKS.sub(" ", text)
         if line == self.last:
             return
         self.last = line
         print(line, flush=True)
         if self.events:
-            entry = re.sub(r"[\t\r\n]+", " ", f"PR #{self.pr} {line}")
+            entry = f"PR #{self.pr} {line}"
             with self.events.open("a") as log:
                 log.write(f"{self.stamp()}\t{self.subject}\t{entry}\n")
 
@@ -804,6 +811,12 @@ def _pull_request_number(text: str) -> str:
     return text
 
 
+def _path_prefix(text: str) -> str:
+    if not text:
+        raise argparse.ArgumentTypeError("an empty prefix ignores every path")
+    return text
+
+
 def _repository(text: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", text):
         raise argparse.ArgumentTypeError(f"not OWNER/NAME: {text}")
@@ -827,7 +840,9 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--events", type=Path)
     parser.add_argument("--subject", default="run")
     parser.add_argument("--run", type=Path)
-    parser.add_argument("--ignore-prefix", action="append", default=[])
+    parser.add_argument(
+        "--ignore-prefix", type=_path_prefix, action="append", default=[]
+    )
     return parser.parse_args(argv)
 
 
@@ -847,7 +862,8 @@ def main(
             reporter,
         ).run()
     except WATCH_FAULTS as error:
-        reporter.say(f"watch error: {error}")
+        with suppress(*WATCH_FAULTS):
+            reporter.say(f"watch error: {error}")
         return WATCH_ERROR
 
 

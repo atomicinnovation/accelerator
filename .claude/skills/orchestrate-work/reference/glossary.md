@@ -370,9 +370,11 @@ touches.
   or reports it ready, when its base requires a check. It looks for related pull
   requests of other items of the run that merged into the same base since the CI
   run was created that the required checks come from, or within the minute
-  before it. A merge that the branch already holds does not count. With one that
-  counts, the pull request is **stale**, and the watch ends. The host says
-  whether and when a pull request merged, never the state file.
+  before. Of several runs, the earliest counts. A required check without a run
+  counts from when the host recorded it. A merge that the branch already holds
+  does not count. With one that counts, the pull request is **stale**, and the
+  watch ends. The host says whether and when a pull request merged, never the
+  state file.
 - **Merge turn** — the right of one watch of a run at a time to do the staleness
   check and merge. The watch holds it until the host shows the merge or refuses
   it. The system frees it when the watch ends, however it ends, so no file needs
