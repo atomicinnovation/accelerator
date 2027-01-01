@@ -31,17 +31,42 @@ export function isSuggestible(missingSlug: string): boolean {
   return normaliseMissingSlug(missingSlug).length >= MIN_SUGGESTION_LEN;
 }
 
-// 0 = prefix (higher quality), 1 = interior. ExactSlug/Body are intentionally
-// absent: an exact slug is a *found* doc, and body matching is out of scope.
-const PREFIX = 0;
-const INTERIOR = 1;
+// An exact match belongs to another type: one of the missing document's own
+// type would have been found.
+const EXACT = 0;
+const PREFIX = 1;
+const INTERIOR = 2;
+const SLUG_WITHIN = 3;
 
-function bucket(candidateSlug: string, missingLc: string): number | null {
-  const s = candidateSlug.toLowerCase();
-  if (s === missingLc) return null; // exact ⇒ not a 404 candidate
-  if (s.startsWith(missingLc)) return PREFIX;
-  if (s.includes(missingLc)) return INTERIOR;
+const NUMBERED_OPENING = /^(?:[a-z]+-)?\d[\d-]*-$/;
+
+function bucketOf(name: string, missingLc: string): number | null {
+  const n = name.toLowerCase();
+  if (n === missingLc) return EXACT;
+  if (n.startsWith(missingLc)) return PREFIX;
+  if (n.includes(missingLc)) return INTERIOR;
   return null;
+}
+
+/** Whether `missingLc` is `slug` with the date or number that opens a
+ *  filename, and perhaps a suffix, around it. */
+function wraps(missingLc: string, slug: string): boolean {
+  const s = slug.toLowerCase();
+  const at = missingLc.indexOf(s);
+  if (s === "" || at < 1) return false;
+  const after = missingLc.slice(at + s.length);
+  return (
+    NUMBERED_OPENING.test(missingLc.slice(0, at)) &&
+    (after === "" || after.startsWith("-"))
+  );
+}
+
+function bestBucketOf(c: SlugCandidate, missingLc: string): number | null {
+  const named = [c.slug, c.documentId]
+    .map((name) => bucketOf(name, missingLc))
+    .filter((b) => b !== null);
+  if (named.length > 0) return Math.min(...named);
+  return wraps(missingLc, c.slug) ? SLUG_WITHIN : null;
 }
 
 /** Rank candidates against a missing slug. Returns up to MAX_SUGGESTIONS,
@@ -56,7 +81,7 @@ export function rankSlugSuggestions(
 
   const scored: { c: SlugCandidate; b: number }[] = [];
   for (const c of candidates) {
-    const b = bucket(c.slug, missingLc);
+    const b = bestBucketOf(c, missingLc);
     if (b !== null) scored.push({ c, b });
   }
 

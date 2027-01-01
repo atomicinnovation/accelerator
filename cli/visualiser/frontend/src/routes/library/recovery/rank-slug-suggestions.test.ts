@@ -136,13 +136,72 @@ describe("rankSlugSuggestions", () => {
     );
   });
 
-  it("excludes an exact-slug match (never suggests a found document)", () => {
+  it("ranks an exact match, which another type holds, above prefix matches", () => {
     const candidates: SlugCandidate[] = [
-      cand({ slug: "error-screen" }), // exact
-      cand({ slug: "error-screen-v2", mtimeMs: 5 }), // prefix
+      cand({ slug: "error-screen-v2", mtimeMs: 5 }),
+      cand({ slug: "error-screen", mtimeMs: 0 }),
     ];
     const ranked = rankSlugSuggestions("error-screen", candidates);
-    expect(ranked.map((c) => c.slug)).toEqual(["error-screen-v2"]);
+    expect(ranked.map((c) => c.slug)).toEqual([
+      "error-screen",
+      "error-screen-v2",
+    ]);
+  });
+
+  it("matches a document id where the slug leaves part of it out", () => {
+    const review = cand({
+      type: "plan-reviews",
+      slug: "foo",
+      documentId: "2026-01-01-foo-review-2",
+    });
+    const decision = cand({
+      type: "decisions",
+      slug: "use-bar",
+      documentId: "ADR-0042",
+    });
+
+    expect(
+      rankSlugSuggestions("2026-01-01-foo-review", [review, decision]),
+    ).toEqual([review]);
+    expect(rankSlugSuggestions("adr-0042", [review, decision])).toEqual([
+      decision,
+    ]);
+  });
+
+  it.each([
+    "2026-01-01-error-screen",
+    "2026-01-01-error-screen-review-1",
+    "PP-7-error-screen",
+  ])("matches the slug that %s gives a date, a number or a suffix", (missing) => {
+    const redated = cand({
+      slug: "error-screen",
+      documentId: "2026-02-02-error-screen",
+    });
+    const lastWordOnly = cand({
+      slug: "screen",
+      documentId: "2026-02-02-screen",
+    });
+
+    expect(rankSlugSuggestions(missing, [lastWordOnly, redated])).toEqual([
+      redated,
+    ]);
+  });
+
+  it("ranks a slug within the missing id below an id that extends it", () => {
+    const sameSlug = cand({
+      slug: "foo",
+      documentId: "2026-02-02-foo",
+      mtimeMs: 9,
+    });
+    const extension = cand({
+      slug: "foo",
+      documentId: "2026-01-01-foo-review-1",
+      mtimeMs: 1,
+    });
+
+    expect(
+      rankSlugSuggestions("2026-01-01-foo", [sameSlug, extension]),
+    ).toEqual([extension, sameSlug]);
   });
 
   it("returns [] when no candidate matches", () => {
