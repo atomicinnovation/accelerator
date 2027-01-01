@@ -372,6 +372,31 @@ class TestTheSwitch:
         assert "the switch stayed on" in served.results
         assert "may still be on" in person.text
 
+    @pytest.mark.parametrize("name", [signal.SIGHUP, signal.SIGTERM])
+    def test_a_closed_window_or_an_ordinary_stop_ends_no_tries(
+        self, served, post, name
+    ):
+        served.world.at(400, served.asks_to_stop)
+        served.world.at(600, lambda: served.asked._hear(name, None))
+        served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
+        served.world.at(1000, served.github.instead.clear)
+
+        assert _start(post) == 0
+
+        assert not served.switch_is_on
+
+    @pytest.mark.parametrize(
+        "name", [signal.SIGINT, signal.SIGQUIT, signal.SIGUSR1]
+    )
+    def test_a_key_or_a_stop_at_once_ends_the_tries(self, served, post, name):
+        served.world.at(400, served.asks_to_stop)
+        served.world.at(600, lambda: served.asked._hear(name, None))
+        served.github.instead["DELETE", SWITCH_PATH] = (1, b"")
+
+        assert _start(post) == 1
+
+        assert served.world.passed < 700
+
     def test_a_sleep_is_no_silence_of_github(self, served, post):
         served.github.jobs = []
 

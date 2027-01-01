@@ -62,6 +62,7 @@ _SECONDS_TO_STOP_AT_ONCE = 150.0
 _SECONDS_FOR_THE_SUMS = 15 * 60
 FINISH = signal.SIGTERM
 AT_ONCE = signal.SIGUSR1
+_INSISTS = frozenset({signal.SIGINT, signal.SIGQUIT, AT_ONCE})
 _USAGE = f"""\
 This takes one of:
   start --hours <1 to {_MOST_HOURS}>
@@ -141,13 +142,13 @@ class Asked:
 
     to_stop: bool = False
     at_once: bool = False
-    times: int = 0
+    times_insisted: int = 0
     _serves: bool = False
 
     def _hear(self, name: int, _: object) -> None:
         self.to_stop = True
         self.at_once = self.at_once or name == AT_ONCE
-        self.times += 1
+        self.times_insisted += name in _INSISTS
         if not self._serves:
             raise ClosedFromOutside
 
@@ -265,7 +266,7 @@ class Service:
 
     def _clear_for_sure(self) -> None:
         """Try until it is clear, or off by its own end time."""
-        heard = self.asked.times
+        heard = self.asked.times_insisted
         tries = 0
         while self._may_be_set:
             self._try_to_clear()
@@ -275,7 +276,7 @@ class Service:
             self.log.record(None, Result.WARNING, Obstacle.SWITCH_STAYS)
             if self.clocks.now() >= self.until:
                 self._may_be_set = False
-            elif self.asked.times > heard or (
+            elif self.asked.times_insisted > heard or (
                 self.asked.at_once and tries >= _TRIES_AT_ONCE
             ):
                 return

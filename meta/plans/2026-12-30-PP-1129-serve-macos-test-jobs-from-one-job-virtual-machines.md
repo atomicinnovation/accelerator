@@ -2471,12 +2471,12 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: try a few times and then only say so
 - **Why**: a Mac that wakes without a network failed each of a few quick tries, and the
   switch stayed on for hours with nobody serving. The registrar now tries until the
-  end time of its own start, and another signal ends the tries. The ten minutes of
-  silence count from the first question without an answer, because a sleep is none.
-  Ctrl-Z is ignored and Ctrl-\ lets a job finish, because a frozen or killed registrar
-  would leave the switch on too.
-- **Cost**: without a network, the window stays busy until the end time or a second
-  signal.
+  end time of its own start. Only Ctrl-C, Ctrl-\ or a stop at once ends the tries. A
+  closed window and an ordinary `mac-vm:stop` do not: both want the switch off, and
+  nobody else would try. The ten minutes of silence count from the first question
+  without an answer, because a sleep is none. Ctrl-Z is ignored and Ctrl-\ lets a job
+  finish, because a frozen or killed registrar would leave the switch on too.
+- **Cost**: without a network, the window stays busy until the end time or Ctrl-C.
 - **Enforced at**: `tasks/mac_vm/serving.py` — `def _clear_for_sure(self) -> None:`
 - **Pinned by**:
   - `tests/unit/tasks/mac_vm/test_serving.py::TestTheSwitch::test_one_that_cannot_be_cleared_is_told_and_tried_again`
