@@ -86,13 +86,13 @@ Each was made in the text of the real files, in a scratch copy, and not in memor
 ### Manual Testing Required:
 
 1. On the pull request's CI run:
-  - [ ] Every job passes its install step, and the step's log shows the right `sha256`, on Linux and on macOS
-  - [ ] `test_signing.py` and the launcher's signing tests pass on both systems
+  - [x] Every job passes its install step, and the step's log shows the right `sha256`, on Linux and on macOS
+  - [x] `test_signing.py` and the launcher's signing tests pass on both systems
 
 2. On `main` after the merge:
-  - [ ] `smoke-runtime` on all four platforms, `assemble-runtime` and `check-measure-harness` on both systems pass their install step
-  - [ ] The first `prerelease` installs 15 tools, shows no tools cache line, and has a cargo key with `-prerelease-Darwin-arm64-`
-  - [ ] The first three `prerelease` install times are recorded
+  - [x] `smoke-runtime` on all four platforms, `assemble-runtime` and `check-measure-harness` on both systems pass their install step
+  - [x] The first `prerelease` installs 15 tools, shows no tools cache line, and has a cargo key with `-prerelease-Darwin-arm64-`
+  - [x] The first three `prerelease` install times are recorded
 
 ### Recommendations:
 

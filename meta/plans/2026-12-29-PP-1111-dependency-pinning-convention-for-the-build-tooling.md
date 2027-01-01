@@ -689,12 +689,15 @@ the same version again.
 
 #### Manual Verification:
 
-- [ ] After merge, the repository's Insights → Dependency graph → Dependabot
+- [x] After merge, the repository's Insights → Dependency graph → Dependabot
   tab shows the `uv` entry with no configuration error (GitHub's validation of
   `dependabot.yml`).
 - [ ] The first update pull request touches only `pyproject.toml` and
   `uv.lock` and passes `check-build-system`; the first in-range update of a
   ranged requirement raises its floor and keeps its ceiling.
+  *So far (2027-01-01):* #393 was the first. It touched only the two files and
+  passed `Check build system`. It crossed a ceiling (`tomlkit` 0.13.3 to
+  0.15.3), so the first update inside its range is still to come.
 - [x] A maintainer can tell from the README section who merges an update, what a
   green one leaves untested, and how to back one out.
 

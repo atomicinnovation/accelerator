@@ -1378,10 +1378,13 @@ exception, so rewording an exception fails these tests:
 
 #### Manual Verification
 
-- [ ] Criterion 8, judged later by the maintainer from the CI timing tool's
+- [x] Criterion 8, judged later by the maintainer from the CI timing tool's
       records and the job logs. The first merge-path and in-flight logs
       from GitHub show its real wording; a reason missing from Phase 4's
       lists is corrected from them.
+      *Evidence (2027-01-01):* the item's Verification Runs. The one merge-path
+      log says `[rejected] (fetch first)`, which the lists hold. No in-flight
+      rejection has been seen yet.
 
 #### Implementation Notes
 
