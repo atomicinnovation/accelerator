@@ -46,6 +46,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_named_by_step,
     tasks_reached_by,
     tasks_run_by,
+    tasks_run_by_step,
 )
 from tests.unit.tasks.release_attestation_rules import (
     attesting_elsewhere_findings,
@@ -762,8 +763,13 @@ def test_the_integration_job_restores_the_runtime_trees_before_the_tests(wf):
     ]
     assert "hashFiles('pins.toml')" in cache["with"]["key"]
     assert "runner.os" in cache["with"]["key"]
-    assert _step_index(job, _RUNTIME_TREE_CACHE) < _step_index(
-        job, "Run integration tests"
+    assert _step_index(job, _RUNTIME_TREE_CACHE) < min(
+        index
+        for index, step in enumerate(job["steps"])
+        if any(
+            task.startswith("test:integration")
+            for task in tasks_run_by_step(step)
+        )
     )
 
 
@@ -981,6 +987,49 @@ def _systems_tested(job, event):
 )
 def test_each_event_runs_the_tests_on_its_systems(wf, job_name, event, systems):
     assert _systems_tested(wf["jobs"][job_name], event) == systems
+
+
+def _integration_test_steps(wf):
+    return [
+        (task, step)
+        for step in wf["jobs"]["test-integration"]["steps"]
+        for task in tasks_run_by_step(step)
+        if task.startswith("test:")
+    ]
+
+
+def test_linux_runs_every_integration_test_at_once(wf):
+    on_linux = [
+        (task, step["if"])
+        for task, step in _integration_test_steps(wf)
+        if "runner.os == 'macOS'" not in step["if"]
+    ]
+
+    assert on_linux == [("test:integration", "runner.os != 'macOS'")]
+
+
+def test_macos_runs_the_browser_tests_after_the_other_integration_tests(wf):
+    (others, before), (browser, after) = [
+        (task, step)
+        for task, step in _integration_test_steps(wf)
+        if "runner.os == 'macOS'" in step["if"]
+    ]
+
+    assert others == "test:integration-without-browser"
+    assert before["if"] == "runner.os == 'macOS'"
+    assert browser == "test:integration:design-automation"
+    assert after["if"].split(" && ") == [
+        "!cancelled()",
+        "runner.os == 'macOS'",
+        f"steps.{before['id']}.outcome != 'skipped'",
+    ]
+
+
+def test_every_integration_test_step_can_fail_its_job_and_has_the_token(wf):
+    steps = [step for _, step in _integration_test_steps(wf)]
+
+    assert not [step for step in steps if "continue-on-error" in step]
+    assert all(step["env"] == steps[0]["env"] for step in steps)
 
 
 @pytest.mark.parametrize(

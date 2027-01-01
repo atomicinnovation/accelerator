@@ -183,16 +183,30 @@ def _unmatched(lines: tuple[str, ...]) -> Unmatched:
 class _FailingStep:
     step: Reading[str]
     lines: tuple[StampedLine, ...]
+    every_failing_line: tuple[StampedLine, ...]
 
     @classmethod
     def of(cls, steps: Sequence[StepLines]) -> Self:
-        failing = next((each for each in steps if each.step.failed), None)
-        if failing is None:
+        failing = [each for each in steps if each.step.failed]
+        every_line = tuple(
+            line for each in failing or steps for line in each.lines
+        )
+        if not failing:
             return cls(
                 NotReported(reason=NotReportedReason.NO_FAILING_STEP),
-                tuple(line for each in steps for line in each.lines),
+                every_line,
+                every_line,
             )
-        return cls(Reported(value=failing.step.name), failing.lines)
+        first = failing[0]
+        return cls(Reported(value=first.step.name), first.lines, every_line)
+
+
+def _failing_tasks(lines: Sequence[StampedLine]) -> tuple[FailingTask, ...]:
+    prefixed = lines_mise_prefixed(lines)
+    return tuple(
+        FailingTask(task=task, test=failing_test(task, prefixed))
+        for task in tasks_mise_reported_failing(prefixed)
+    )
 
 
 def attribute_failure(
@@ -200,16 +214,14 @@ def attribute_failure(
 ) -> FailureAttribution:
     """Attribute a failed job to its step, failing tasks and cause.
 
+    The step, its task and the cause are the first failing step's; the
+    failing tasks are those of every failing step.
+
     With no step concluding failure, the whole log stands in for the
     failing step's lines.
     """
     failing = _FailingStep.of(steps)
-    prefixed = lines_mise_prefixed(failing.lines)
-    failing_tasks = tuple(
-        FailingTask(task=task, test=failing_test(task, prefixed))
-        for task in tasks_mise_reported_failing(prefixed)
-    )
-    first = next(iter(failing_tasks), None)
+    first = next(iter(_failing_tasks(failing.lines)), None)
     task = None if first is None else first.task
     lines = _plain(failing.lines)
     failure = _Failure(
@@ -227,6 +239,6 @@ def attribute_failure(
         step=failing.step,
         task=task,
         test=None if first is None else first.test,
-        failing_tasks=failing_tasks,
+        failing_tasks=_failing_tasks(failing.every_failing_line),
         cause=cause,
     )

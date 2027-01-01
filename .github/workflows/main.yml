@@ -332,11 +332,33 @@ jobs:
         run: sudo apt-get install --yes zsh
 
       - name: Run integration tests
+        if: runner.os != 'macOS'
         env:
           GH_TOKEN: >-
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
         run: mise run test:integration
+
+      # A hosted macOS machine often stalls about five minutes into a job, for
+      # longer than a browser start may take.
+      - name: Run the integration tests without a browser
+        id: tests-without-browser
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
+        run: mise run test:integration-without-browser
+
+      - name: Run the browser integration tests
+        if: >-
+          !cancelled() && runner.os == 'macOS'
+          && steps.tests-without-browser.outcome != 'skipped'
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
+        run: mise run test:integration:design-automation
 
       - name: Raise the job's annotations
         if: always()

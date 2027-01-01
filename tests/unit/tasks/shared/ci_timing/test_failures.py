@@ -302,6 +302,33 @@ class TestEveryFailingTask:
             failure.failing_tasks[0].test,
         )
 
+    def test_the_failing_tasks_of_every_failing_step_are_named(self):
+        failure = attribute_failure(
+            [
+                _step(
+                    "Run the integration tests without a browser",
+                    *_failing(ENTRYPOINT, f"FAILED {ENTRYPOINT_TEST} - slow"),
+                    failed=True,
+                ),
+                _step("Report", *_failing("host:cpu-counts")),
+                _step(
+                    "Run the browser integration tests",
+                    *_failing(DESIGN_AUTOMATION, f"not ok 1 - {REFUSED_CLICK}"),
+                    failed=True,
+                ),
+            ],
+            COMMITTED,
+        )
+
+        assert failure.step == Reported(
+            value="Run the integration tests without a browser"
+        )
+        assert failure.task == ENTRYPOINT
+        assert [failing.task for failing in failure.failing_tasks] == [
+            ENTRYPOINT,
+            DESIGN_AUTOMATION,
+        ]
+
     def test_a_step_that_ran_no_task_names_no_failing_task(self):
         failure = attribute_failure(
             [_step("Build", "##[error]boom", failed=True)], COMMITTED
