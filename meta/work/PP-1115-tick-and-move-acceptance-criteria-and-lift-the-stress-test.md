@@ -491,9 +491,10 @@ the sweep and the sessions, with the commit they ran on and what they found.
   already holds, with a message naming the work item and the cause, and no
   file is changed; and given a work item in a linked
   directory, then the operation succeeds.
-- [ ] Given the help, messages and codes of the command, and the public names of
+- [x] Given the help, messages and codes of the command, and the public names of
   the `work`, `work-adapters`, `corpus` and `corpus-adapters` crates, when they
-  are searched, then none says "criteria" or "criterion"; given the module that
+  are searched, then none says "criteria" or "criterion", except inside an
+  example of a reference, such as `acceptance-criteria:3`; given the module that
   reads sections and check boxes, when it is read, then it stands outside the
   `work` crates and names no work item; and given `work update --help`, then it
   has no option for checklists.
