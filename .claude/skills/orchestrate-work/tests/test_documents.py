@@ -1191,7 +1191,9 @@ def test_a_stale_pull_request_is_a_reason_for_an_update():
     assert "| dispatch `update`. |" in passage(LANDING, "| 10 | stale", r"\n")
 
 
-@pytest.mark.parametrize("term", ["Staleness check", "Related pull requests"])
+@pytest.mark.parametrize(
+    "term", ["Staleness check", "Related pull requests", "Merge turn"]
+)
 def test_the_glossary_alone_defines_when_a_result_is_stale(term):
     assert documents_mentioning(f"- **{term.lower()}** — ") == [
         "orchestrate-work/reference/glossary.md"

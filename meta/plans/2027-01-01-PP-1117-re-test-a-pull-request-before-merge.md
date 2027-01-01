@@ -398,7 +398,7 @@ documents and sync records there, and CI barely reads them.
 #### Automated Verification
 
 - [ ] The gates pass
-- [ ] `OW/tests/test_withdrawal_during_a_merge.py` passes unchanged. It covers
+- [x] `OW/tests/test_withdrawal_during_a_merge.py` passes unchanged. It covers
       the merge without a turn
 
 ---
@@ -1832,6 +1832,9 @@ Where the code or the tests differ from the plan, by phase.
 - **Phase 2, the manual check**: today #371 has 22 files, so the head and the CI
   run of the recorded case were given to the real class by hand. It named #374
   and its two shared files.
+- **Phase 3**: none in the script. Its tests also cover an outage after a merge
+  without an answer, which keeps the turn, and a record that somebody else
+  holds, which frees it.
 
 ## Decision Log
 
@@ -1911,7 +1914,7 @@ Numbers from D26 on are decisions made while implementing.
 - **Alternatives**: check every pull request of a run
 - **Why**: without a required check there is no CI result to protect.
 - **Cost**: a base without required checks gets no protection from this.
-- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `if self.args.run and self.checks_that_block(pr):`
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `if self.turn and self.checks_that_block(pr):`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_base_that_requires_no_check_merges_without_a_staleness_check`
 
 ### D19: Leave out a merge that the branch already holds
@@ -1924,3 +1927,41 @@ Numbers from D26 on are decisions made while implementing.
 - **Cost**: one comparison on the host for each counted merge.
 - **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `if not self.branch_holds(pr["headRefOid"], merge)`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_staleness_check.py::test_a_merge_that_the_branch_already_holds_does_not_count`
+
+### D8: Take turns by a lock on a file of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the lock of the run's record
+- **Why**: the turn lasts over several polls and host reads, and every write to
+  the record would wait or fail meanwhile.
+- **Cost**: two locks, always taken in the same order: turn, then record.
+- **Enforced at**:
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `TURN = "merge-turn"`
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `class MergeTurn:`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_merge_turn.py::test_the_record_can_be_written_while_a_watch_checks`
+  - `.claude/skills/land-pr/tests/test_merge_turn.py::test_a_watch_that_is_killed_frees_the_turn`
+
+### D9: Try for the turn once in each poll, without a queue
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wait for the lock inside the poll
+- **Why**: the time limit is tested only between polls.
+- **Cost**: a free turn is taken up to one poll late, in no particular order.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_merge_turn.py::test_a_watch_whose_turn_never_comes_times_out`
+
+### D10: Keep the turn after a merge without an answer until the next reading
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: free the turn at once
+- **Why**: the merge may still happen, and another watch would not see it.
+- **Cost**: the other watches wait for one more poll, or as long as an outage
+  lasts.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `def a_merge_may_be_happening(self) -> bool:`
+- **Pinned by**:
+  - `.claude/skills/land-pr/tests/test_merge_turn.py::test_a_merge_without_an_answer_keeps_the_turn`
+  - `.claude/skills/land-pr/tests/test_merge_turn.py::test_an_outage_after_a_merge_without_an_answer_keeps_the_turn`

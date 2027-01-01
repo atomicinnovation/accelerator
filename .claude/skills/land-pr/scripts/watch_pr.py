@@ -27,11 +27,11 @@ locked from that last reading until GitHub has answered, so a withdrawal comes
 either before the reading or after the answer. The merge command holds the
 lock too, also when the watch is stopped before GitHub has answered.
 
-With --run, and when a check is required, the watch looks last for pull requests
-of other items that merged into the same base since this one's CI run was
-created, and ends when one of them changed the same path. A merge that the
-branch already holds does not count, and neither do paths under an
---ignore-prefix.
+With --run, and when a check is required, the watches of a run take turns to
+merge. A watch whose turn it is looks for pull requests of other items that
+merged into the same base since this one's CI run was created, and ends when one
+of them changed the same path. A merge that the branch already holds does not
+count, and neither do paths under an --ignore-prefix.
 
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested,
@@ -41,7 +41,9 @@ the CI run changed the same files.
 """
 
 import argparse
+import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
@@ -89,6 +91,7 @@ WATCH_ERROR = 7
 WITHHELD = 8
 NOT_THE_APPROVED_COMMIT = 9
 STALE_RESULT = 10
+TURN = "merge-turn"
 PATIENCE_WITH_THE_RECORD = 10.0
 SECONDS_TO_MERGE = 60.0
 SECONDS_TO_ANSWER = 60.0
@@ -423,6 +426,29 @@ def other_pull_requests_in(run_dir: Path, key: str) -> list[str]:
     ]
 
 
+class MergeTurn:
+    def __init__(self, run_dir: Path) -> None:
+        self.file = run_dir / TURN
+        self.held: int | None = None
+
+    def take(self) -> bool:
+        if self.held is not None:
+            return True
+        descriptor = os.open(self.file, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(descriptor)
+            return False
+        self.held = descriptor
+        return True
+
+    def give_up(self) -> None:
+        if self.held is not None:
+            os.close(self.held)
+            self.held = None
+
+
 class Judgement(Enum):
     MERGEABLE = auto()
 
@@ -441,10 +467,22 @@ class Watch:
         self.reporter = reporter
         self.reruns: Counter[str] = Counter()
         self.merge_requested = False
+        self.merge_unanswered = False
+        self.turn = MergeTurn(args.run) if args.run else None
         self.required_by_base: dict[str, set[str] | None] = {}
         self.reported_optional_failures: list[str] = []
 
     def run(self) -> int:
+        try:
+            return self.watch()
+        finally:
+            self.give_up_the_turn()
+
+    def give_up_the_turn(self) -> None:
+        if self.turn:
+            self.turn.give_up()
+
+    def watch(self) -> int:
         deadline = self.clock.monotonic() + self.args.timeout
         while True:
             outcome = self.poll()
@@ -463,12 +501,19 @@ class Watch:
             return None
         try:
             judgement = self.judge(pr)
+            self.merge_unanswered = False
             if judgement is Judgement.MERGEABLE:
-                return self.merge_when_allowed(pr)
+                judgement = self.merge_when_allowed(pr)
         except HostError as error:
             self.reporter.say(f"GitHub unreachable: {error}")
-            return None
+            judgement = None
+        if not self.a_merge_may_be_happening:
+            self.give_up_the_turn()
         return judgement
+
+    @property
+    def a_merge_may_be_happening(self) -> bool:
+        return self.merge_requested or self.merge_unanswered
 
     def judge(self, pr: dict) -> int | Judgement | None:
         if pr["state"] == "MERGED":
@@ -617,11 +662,14 @@ class Watch:
         ):
             self.reporter.say(f"holding: {base} has runs in progress")
             return None
-        if self.args.run and self.checks_that_block(pr):
-            return self.merge_unless_stale()
+        if self.turn and self.checks_that_block(pr):
+            return self.merge_in_turn(self.turn)
         return self.merge_or_report_ready(pr)
 
-    def merge_unless_stale(self) -> int | Judgement | None:
+    def merge_in_turn(self, turn: MergeTurn) -> int | Judgement | None:
+        if not turn.take():
+            self.reporter.say("waiting for its turn to merge")
+            return None
         others = other_pull_requests_in(self.args.run, self.args.subject)
         try:
             pr = self.github.view(self.args.pr)
@@ -716,6 +764,7 @@ class Watch:
         else:
             if pr["state"] != "OPEN":
                 return self.judge(pr)
+        self.merge_unanswered = True
         self.reporter.say(
             "GitHub did not answer the merge in time, and the pull request "
             f"{state}: it may still merge"
