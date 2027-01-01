@@ -80,7 +80,7 @@ describe("NotFoundSurface", () => {
     expect(backType.getAttribute("href")).toBe("/library/work-items");
   });
 
-  it("quotes the missing slug in a mono element and ends the body with a period", async () => {
+  it("quotes the missing document id in a mono element and ends the body with a period", async () => {
     mockDocs();
     renderWithRouterAndQueryAt(
       <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
@@ -96,7 +96,7 @@ describe("NotFoundSurface", () => {
     expect(body.textContent?.endsWith(".")).toBe(true);
     // One intentionally-exact assertion so copy edits are a deliberate update.
     expect(body.textContent).toBe(
-      "We couldn’t find a document with the slug error-screen in this library.",
+      "We couldn’t find the document error-screen in this library.",
     );
   });
 
@@ -112,7 +112,7 @@ describe("NotFoundSurface", () => {
       screen.getByRole("link", { name: /Back to library/i }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Back to .* list/i })).toBeNull();
-    // No slug ⇒ no suggestion fan-out.
+    // No document id ⇒ no suggestion fan-out.
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -274,7 +274,7 @@ describe("NotFoundSurface", () => {
     expect(within(block).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("matches a mixed-case missing slug case-insensitively", async () => {
+  it("matches a mixed-case missing document id case-insensitively", async () => {
     mockDocs({
       plans: [
         makeIndexEntry({
@@ -312,7 +312,7 @@ describe("NotFoundSurface", () => {
     );
   });
 
-  it("omits suggestions when the missing slug is shorter than two characters", async () => {
+  it("omits suggestions when the missing document id is shorter than two characters", async () => {
     const spy = mockDocs();
     renderWithRouterAndQueryAt(
       <NotFoundSurface missingDocumentId="a" knownType="plans" />,

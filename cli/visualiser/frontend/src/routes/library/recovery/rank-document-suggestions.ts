@@ -1,6 +1,6 @@
 import type { DocTypeKey } from "../../../api/types";
 
-/** Minimum missing-slug length before suggestions are generated. Mirrors the
+/** Minimum missing document id length before suggestions are generated. Mirrors the
  *  search hook's gate (`use-search.ts:7-8`) and the server-side intent. */
 export const MIN_SUGGESTION_LEN = 2;
 export const MAX_SUGGESTIONS = 5;
@@ -8,7 +8,7 @@ export const MAX_SUGGESTIONS = 5;
 /** A suggestion candidate sourced from an `IndexEntry`. `slug` is the
  *  document's descriptive slug, ranked against the missing document id and
  *  shown to the reader; it is never the address a suggestion links to. */
-export interface SlugCandidate {
+export interface DocumentCandidate {
   type: DocTypeKey;
   documentId: string;
   slug: string;
@@ -17,18 +17,20 @@ export interface SlugCandidate {
   relPath: string;
 }
 
-/** The single normalisation used everywhere a missing slug is measured/matched:
+/** The single normalisation used everywhere a missing document id is measured/matched:
  *  trim, then lowercase. */
-export function normaliseMissingSlug(missingSlug: string): string {
-  return missingSlug.trim().toLowerCase();
+export function normaliseMissingDocumentId(missingDocumentId: string): string {
+  return missingDocumentId.trim().toLowerCase();
 }
 
 /** The single suggestibility gate. Both the hook's `enabled` flag and
- *  `rankSlugSuggestions` call this so the gate has exactly one definition and
+ *  `rankDocumentSuggestions` call this so the gate has exactly one definition and
  *  cannot drift (was previously expressed three times with `trim` vs
  *  `trim().toLowerCase()` inconsistency — review finding). */
-export function isSuggestible(missingSlug: string): boolean {
-  return normaliseMissingSlug(missingSlug).length >= MIN_SUGGESTION_LEN;
+export function isSuggestible(missingDocumentId: string): boolean {
+  return (
+    normaliseMissingDocumentId(missingDocumentId).length >= MIN_SUGGESTION_LEN
+  );
 }
 
 // An exact match belongs to another type: one of the missing document's own
@@ -61,7 +63,7 @@ function wraps(missingLc: string, slug: string): boolean {
   );
 }
 
-function bestBucketOf(c: SlugCandidate, missingLc: string): number | null {
+function bestBucketOf(c: DocumentCandidate, missingLc: string): number | null {
   const named = [c.slug, c.documentId]
     .map((name) => bucketOf(name, missingLc))
     .filter((b) => b !== null);
@@ -69,17 +71,17 @@ function bestBucketOf(c: SlugCandidate, missingLc: string): number | null {
   return wraps(missingLc, c.slug) ? SLUG_WITHIN : null;
 }
 
-/** Rank candidates against a missing slug. Returns up to MAX_SUGGESTIONS,
+/** Rank candidates against a missing document id. Returns up to MAX_SUGGESTIONS,
  *  ordered by (bucket asc, mtimeMs desc, relPath asc). Returns [] when the
- *  missing slug is not suggestible (after normalisation). */
-export function rankSlugSuggestions(
-  missingSlug: string,
-  candidates: readonly SlugCandidate[],
-): SlugCandidate[] {
-  if (!isSuggestible(missingSlug)) return [];
-  const missingLc = normaliseMissingSlug(missingSlug);
+ *  missing document id is not suggestible (after normalisation). */
+export function rankDocumentSuggestions(
+  missingDocumentId: string,
+  candidates: readonly DocumentCandidate[],
+): DocumentCandidate[] {
+  if (!isSuggestible(missingDocumentId)) return [];
+  const missingLc = normaliseMissingDocumentId(missingDocumentId);
 
-  const scored: { c: SlugCandidate; b: number }[] = [];
+  const scored: { c: DocumentCandidate; b: number }[] = [];
   for (const c of candidates) {
     const b = bestBucketOf(c, missingLc);
     if (b !== null) scored.push({ c, b });

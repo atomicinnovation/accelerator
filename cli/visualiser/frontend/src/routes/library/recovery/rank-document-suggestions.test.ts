@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { DocTypeKey } from "../../../api/types";
 import {
+  type DocumentCandidate,
   isSuggestible,
-  rankSlugSuggestions,
-  type SlugCandidate,
-} from "./rank-slug-suggestions";
+  rankDocumentSuggestions,
+} from "./rank-document-suggestions";
 
-/** Build a SlugCandidate with sensible defaults; the `slug` doubles as the
+/** Build a DocumentCandidate with sensible defaults; the `slug` doubles as the
  *  default `relPath` stem and `title` so cases stay terse. */
 function cand(
-  overrides: Partial<SlugCandidate> & { slug: string },
-): SlugCandidate {
+  overrides: Partial<DocumentCandidate> & { slug: string },
+): DocumentCandidate {
   return {
     type: "plans" as DocTypeKey,
     documentId: overrides.slug,
@@ -21,16 +21,16 @@ function cand(
   };
 }
 
-describe("rankSlugSuggestions", () => {
+describe("rankDocumentSuggestions", () => {
   it("ranks the worked example in the AC-specified order", () => {
     // T₂ newer than T₁.
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "error-screen-v2", mtimeMs: 2000 }),
       cand({ slug: "error-screens", mtimeMs: 1000 }),
       cand({ slug: "legacy-error-screen", mtimeMs: 5000 }), // interior, newest
       cand({ slug: "error-handling", mtimeMs: 9000 }), // no match
     ];
-    const ranked = rankSlugSuggestions("error-screen", candidates);
+    const ranked = rankDocumentSuggestions("error-screen", candidates);
     expect(ranked.map((c) => c.slug)).toEqual([
       "error-screen-v2",
       "error-screens",
@@ -39,21 +39,21 @@ describe("rankSlugSuggestions", () => {
   });
 
   it("ranks prefix above interior regardless of mtime", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "x-error-y", mtimeMs: 9999 }), // interior, very new
       cand({ slug: "error-thing", mtimeMs: 1 }), // prefix, very old
     ];
-    const ranked = rankSlugSuggestions("error", candidates);
+    const ranked = rankDocumentSuggestions("error", candidates);
     expect(ranked.map((c) => c.slug)).toEqual(["error-thing", "x-error-y"]);
   });
 
   it("orders by mtime descending within a bucket", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "error-old", mtimeMs: 100 }),
       cand({ slug: "error-new", mtimeMs: 900 }),
       cand({ slug: "error-mid", mtimeMs: 500 }),
     ];
-    const ranked = rankSlugSuggestions("error", candidates);
+    const ranked = rankDocumentSuggestions("error", candidates);
     expect(ranked.map((c) => c.slug)).toEqual([
       "error-new",
       "error-mid",
@@ -62,7 +62,7 @@ describe("rankSlugSuggestions", () => {
   });
 
   it("breaks ties on relPath ascending when bucket and mtime are equal", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({
         slug: "error-b",
         mtimeMs: 500,
@@ -74,7 +74,7 @@ describe("rankSlugSuggestions", () => {
         relPath: "meta/plans/aaa-error-a.md",
       }),
     ];
-    const ranked = rankSlugSuggestions("error", candidates);
+    const ranked = rankDocumentSuggestions("error", candidates);
     expect(ranked.map((c) => c.relPath)).toEqual([
       "meta/plans/aaa-error-a.md",
       "meta/plans/zzz-error-b.md",
@@ -82,7 +82,7 @@ describe("rankSlugSuggestions", () => {
   });
 
   it("returns exactly the top five when more than five candidates match", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "error-1", mtimeMs: 6 }),
       cand({ slug: "error-2", mtimeMs: 5 }),
       cand({ slug: "error-3", mtimeMs: 4 }),
@@ -90,7 +90,7 @@ describe("rankSlugSuggestions", () => {
       cand({ slug: "error-5", mtimeMs: 2 }),
       cand({ slug: "error-6", mtimeMs: 1 }),
     ];
-    const ranked = rankSlugSuggestions("error", candidates);
+    const ranked = rankDocumentSuggestions("error", candidates);
     expect(ranked).toHaveLength(5);
     expect(ranked.map((c) => c.slug)).toEqual([
       "error-1",
@@ -102,11 +102,11 @@ describe("rankSlugSuggestions", () => {
   });
 
   it("matches case-insensitively on both prefix and interior branches", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "error-screen-v2", mtimeMs: 2 }), // prefix
       cand({ slug: "legacy-error-screen", mtimeMs: 1 }), // interior
     ];
-    const ranked = rankSlugSuggestions("Error-Screen", candidates);
+    const ranked = rankDocumentSuggestions("Error-Screen", candidates);
     expect(ranked.map((c) => c.slug)).toEqual([
       "error-screen-v2",
       "legacy-error-screen",
@@ -114,34 +114,36 @@ describe("rankSlugSuggestions", () => {
   });
 
   it("returns [] when the missing slug is shorter than two characters", () => {
-    expect(rankSlugSuggestions("a", [cand({ slug: "a-thing" })])).toEqual([]);
+    expect(rankDocumentSuggestions("a", [cand({ slug: "a-thing" })])).toEqual(
+      [],
+    );
   });
 
   it("normalises a whitespace-padded missing slug before matching", () => {
-    const candidates: SlugCandidate[] = [cand({ slug: "error-thing" })];
-    expect(rankSlugSuggestions("  er", candidates).map((c) => c.slug)).toEqual([
-      "error-thing",
-    ]);
+    const candidates: DocumentCandidate[] = [cand({ slug: "error-thing" })];
+    expect(
+      rankDocumentSuggestions("  er", candidates).map((c) => c.slug),
+    ).toEqual(["error-thing"]);
   });
 
   it("ranks a candidate whose slug was derived from its relPath stem", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({
         slug: "2026-error-note",
         relPath: "meta/notes/2026-error-note.md",
       }),
     ];
-    expect(rankSlugSuggestions("error", candidates).map((c) => c.slug)).toEqual(
-      ["2026-error-note"],
-    );
+    expect(
+      rankDocumentSuggestions("error", candidates).map((c) => c.slug),
+    ).toEqual(["2026-error-note"]);
   });
 
   it("ranks an exact match, which another type holds, above prefix matches", () => {
-    const candidates: SlugCandidate[] = [
+    const candidates: DocumentCandidate[] = [
       cand({ slug: "error-screen-v2", mtimeMs: 5 }),
       cand({ slug: "error-screen", mtimeMs: 0 }),
     ];
-    const ranked = rankSlugSuggestions("error-screen", candidates);
+    const ranked = rankDocumentSuggestions("error-screen", candidates);
     expect(ranked.map((c) => c.slug)).toEqual([
       "error-screen",
       "error-screen-v2",
@@ -161,9 +163,9 @@ describe("rankSlugSuggestions", () => {
     });
 
     expect(
-      rankSlugSuggestions("2026-01-01-foo-review", [review, decision]),
+      rankDocumentSuggestions("2026-01-01-foo-review", [review, decision]),
     ).toEqual([review]);
-    expect(rankSlugSuggestions("adr-0042", [review, decision])).toEqual([
+    expect(rankDocumentSuggestions("adr-0042", [review, decision])).toEqual([
       decision,
     ]);
   });
@@ -182,7 +184,7 @@ describe("rankSlugSuggestions", () => {
       documentId: "2026-02-02-screen",
     });
 
-    expect(rankSlugSuggestions(missing, [lastWordOnly, redated])).toEqual([
+    expect(rankDocumentSuggestions(missing, [lastWordOnly, redated])).toEqual([
       redated,
     ]);
   });
@@ -200,13 +202,13 @@ describe("rankSlugSuggestions", () => {
     });
 
     expect(
-      rankSlugSuggestions("2026-01-01-foo", [sameSlug, extension]),
+      rankDocumentSuggestions("2026-01-01-foo", [sameSlug, extension]),
     ).toEqual([extension, sameSlug]);
   });
 
   it("returns [] when no candidate matches", () => {
     expect(
-      rankSlugSuggestions("error", [cand({ slug: "totally-unrelated" })]),
+      rankDocumentSuggestions("error", [cand({ slug: "totally-unrelated" })]),
     ).toEqual([]);
   });
 });

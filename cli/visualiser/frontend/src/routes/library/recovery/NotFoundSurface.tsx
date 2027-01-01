@@ -3,7 +3,7 @@ import { DocumentLinkList } from "./DocumentLinkList";
 import { RecoverySurface } from "./RecoverySurface";
 import styles from "./RecoverySurface.module.css";
 import { useDelayedFlag } from "./use-delayed-flag";
-import { useNearbySlugSuggestions } from "./use-nearby-slug-suggestions";
+import { useNearbyDocumentSuggestions } from "./use-nearby-document-suggestions";
 
 interface NotFoundSurfaceProps {
   /** The document id from an unresolved library URL. Absent on the
@@ -21,7 +21,7 @@ export function NotFoundSurface({
   missingDocumentId,
   knownType,
 }: NotFoundSurfaceProps) {
-  const { suggestions, isPending } = useNearbySlugSuggestions(
+  const { suggestions, isPending } = useNearbyDocumentSuggestions(
     missingDocumentId ?? "",
   );
   // Defer the working hint so the warm-cache path (fan-out settles near-
@@ -48,7 +48,7 @@ export function NotFoundSurface({
       <p className={styles.copy} data-testid="not-found-body">
         {missingDocumentId ? (
           <>
-            We couldn&rsquo;t find a document with the slug{" "}
+            We couldn&rsquo;t find the document{" "}
             <code className={styles.mono}>{missingDocumentId}</code> in this
             library.
           </>
