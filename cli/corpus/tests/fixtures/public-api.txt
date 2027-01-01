@@ -213,7 +213,6 @@ pub corpus::checklists::HeadedSection::line: usize
 pub corpus::checklists::HeadedSection::span: core::ops::range::Range<usize>
 impl corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::holds_a_box(&self) -> bool
-pub fn corpus::checklists::HeadedSection::nested_boxes(&self) -> usize
 impl core::clone::Clone for corpus::checklists::HeadedSection
 pub fn corpus::checklists::HeadedSection::clone(&self) -> corpus::checklists::HeadedSection
 impl core::cmp::Eq for corpus::checklists::HeadedSection

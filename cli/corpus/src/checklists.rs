@@ -56,14 +56,10 @@ pub fn length_without_blank_end(text: &str) -> usize {
     text.len() - blank_end
 }
 
-/// How many of `items` have a box, those nested in them included.
-fn boxes_in(items: &[ChecklistItem]) -> usize {
+fn hold_a_box(items: &[ChecklistItem]) -> bool {
     items
         .iter()
-        .map(|item| {
-            usize::from(item.tick_box.is_some()) + boxes_in(&item.nested)
-        })
-        .sum()
+        .any(|item| item.tick_box.is_some() || hold_a_box(&item.nested))
 }
 
 /// A heading and the text below it up to the next one, or the text above the
@@ -79,15 +75,10 @@ pub struct HeadedSection {
 }
 
 impl HeadedSection {
-    #[must_use]
-    pub fn nested_boxes(&self) -> usize {
-        self.items.iter().map(|item| boxes_in(&item.nested)).sum()
-    }
-
     /// Whether any list of the section holds a box, nested lists included.
     #[must_use]
     pub fn holds_a_box(&self) -> bool {
-        boxes_in(&self.items) > 0
+        hold_a_box(&self.items)
     }
 
     /// `None` when its own heading has no name.

@@ -40,6 +40,8 @@ id: \"0001\"
 
 - Sorts:
   - [ ] by title
+    - [x] in both directions
+  - [ ] by author
 
 ## Background
 
@@ -99,32 +101,97 @@ fn refused(content: &str, options: &[&str]) -> Result<String, TestError> {
 }
 
 fn references(listing: &Value) -> Vec<Value> {
-    let sections = listing.as_array().into_iter().flatten();
+    let sections = listing["checklists"].as_array().into_iter().flatten();
     sections.map(|section| section["section"].clone()).collect()
 }
 
 #[test]
 fn lists_each_checklist_with_its_headings_and_items() -> Result<(), TestError> {
+    let listing = printed(MIXED_ITEM, &[])?;
+
+    let (state, checklists) = listing
+        .strip_prefix(r#"{"state": ""#)
+        .and_then(|rest| rest.split_at_checked(8))
+        .ok_or("no state")?;
+    assert!(
+        state.chars().all(|digit| digit.is_ascii_hexdigit()),
+        "{state}"
+    );
     assert_eq!(
-        printed(MIXED_ITEM, &[])?,
-        r#"[
-  {"section":"acceptance-criteria","headings":["0001: Search","Acceptance Criteria"],"nested_boxes":0,"items":[
-    {"box":"unticked","number":1,"section":"acceptance-criteria","text":"Searches by title"},
-    {"box":"ticked","number":2,"section":"acceptance-criteria","text":"Lists the matching items"}
+        checklists,
+        r#"", "checklists": [
+  {"section": "acceptance-criteria", "headings": ["0001: Search","Acceptance Criteria"], "items": [
+    {"index": "1", "box": "unticked", "text": "Searches by title"},
+    {"index": "2", "box": "ticked", "text": "Lists the matching items"}
   ]},
-  {"section":"searching","headings":["0001: Search","Acceptance Criteria","Searching"],"nested_boxes":1,"items":[
-    {"box":null,"number":1,"section":"searching","text":"Is fast"},
-    {"box":"unticked","number":2,"section":"searching","text":"Rebuilds within an hour"}
+  {"section": "searching", "headings": ["0001: Search","Acceptance Criteria","Searching"], "items": [
+    {"index": "1", "box": null, "text": "Is fast"},
+    {"index": "2", "box": "unticked", "text": "Rebuilds within an hour"},
+    {"index": "2.1", "box": "ticked", "text": "nested"}
   ]},
-  {"section":"listing","headings":["0001: Search","Acceptance Criteria","Listing"],"nested_boxes":1,"items":[
-    {"box":null,"number":1,"section":"listing","text":"Sorts:"}
+  {"section": "listing", "headings": ["0001: Search","Acceptance Criteria","Listing"], "items": [
+    {"index": "1", "box": null, "text": "Sorts:"},
+    {"index": "1.1", "box": "unticked", "text": "by title"},
+    {"index": "1.1.1", "box": "ticked", "text": "in both directions"},
+    {"index": "1.2", "box": "unticked", "text": "by author"}
   ]},
-  {"section":"before-we-ship","headings":["0001: Search","Before we ship"],"nested_boxes":0,"items":[
-    {"box":"ticked","number":1,"section":"before-we-ship","text":"The changelog has an entry"}
+  {"section": "before-we-ship", "headings": ["0001: Search","Before we ship"], "items": [
+    {"index": "1", "box": "ticked", "text": "The changelog has an entry"}
   ]}
-]
+]}
 "#
     );
+    Ok(())
+}
+
+fn edited(edit: &(&str, &str)) -> String {
+    let (before, after) = edit;
+    assert_eq!(MIXED_ITEM.matches(before).count(), 1, "{before:?}");
+    MIXED_ITEM.replace(before, after)
+}
+
+#[test]
+fn the_state_is_another_after_any_change_that_a_reference_or_an_item_shows(
+) -> Result<(), TestError> {
+    let before = listed(MIXED_ITEM, &[])?["state"].clone();
+    for edit in [
+        ("- [ ] Searches by title\n", ""),
+        ("- [ ] Searches by title\n", "- [ ] Added\n- [ ] Searches by title\n"),
+        ("Searches by title", "Searches by name"),
+        ("[ ] Searches by title", "[x] Searches by title"),
+        ("[ ] Searches by title", "Searches by title"),
+        ("  - [x] nested\n", ""),
+        ("    - [x] in both directions\n", "  - [x] in both directions\n"),
+        (
+            "  - [ ] by title\n    - [x] in both directions\n  - [ ] by author\n",
+            "  - [ ] by author\n  - [ ] by title\n    - [x] in both directions\n",
+        ),
+        ("- No box here\n", "- Another\n- No box here\n"),
+        ("## Background\n", "## History\n"),
+        ("## Background\n", "### Background\n"),
+        ("## Background\n", ""),
+        ("## Background\n", "## Empty\n\n## Background\n"),
+        ("### Listing\n", "## Listing\n"),
+    ] {
+        assert_ne!(listed(&edited(&edit), &[])?["state"], before, "{edit:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_state_is_the_same_after_any_other_change() -> Result<(), TestError> {
+    let before = listed(MIXED_ITEM, &[])?["state"].clone();
+    for edit in [
+        ("id: \"0001\"", "id: \"0001\"\nstatus: done"),
+        ("## Background\n", "## Background\n\nProse.\n"),
+        ("## Background\n", "\n\n## Background\n"),
+        ("Lists the\n  matching", "Lists\n  the matching"),
+        ("[X] The", "[x] The"),
+    ] {
+        assert_eq!(listed(&edited(&edit), &[])?["state"], before, "{edit:?}");
+    }
+    let one = listed(MIXED_ITEM, &["--section", "background"])?;
+    assert_eq!(one["state"], before);
     Ok(())
 }
 
@@ -135,7 +202,11 @@ fn an_item_without_a_checklist_lists_none() -> Result<(), TestError> {
         "# An item\n\n## Acceptance Criteria\n\n- No box\n",
         "---\nid: \"0001\"\n---\n\nProse.\n",
     ] {
-        assert_eq!(printed(content, &[])?, "[]\n", "{content:?}");
+        assert_eq!(
+            listed(content, &[])?["checklists"],
+            json!([]),
+            "{content:?}"
+        );
     }
     Ok(())
 }
@@ -145,17 +216,11 @@ fn one_section_is_listed_by_its_shortest_or_a_longer_reference(
 ) -> Result<(), TestError> {
     for reference in ["release/filter", "search/release/filter"] {
         assert_eq!(
-            listed(TWO_FILTERS, &["--section", reference])?,
+            listed(TWO_FILTERS, &["--section", reference])?["checklists"],
             json!([{
                 "section": "release/filter",
                 "headings": ["Search", "Release", "Filter"],
-                "nested_boxes": 0,
-                "items": [{
-                    "box": "unticked",
-                    "number": 1,
-                    "section": "release/filter",
-                    "text": "Works"
-                }]
+                "items": [{"index": "1", "box": "unticked", "text": "Works"}]
             }])
         );
     }
@@ -166,25 +231,19 @@ fn one_section_is_listed_by_its_shortest_or_a_longer_reference(
 fn one_section_is_listed_also_without_a_box_or_an_item() -> Result<(), TestError>
 {
     assert_eq!(
-        listed(TWO_FILTERS, &["--section", "requirements/filter"])?,
+        listed(TWO_FILTERS, &["--section", "requirements/filter"])?
+            ["checklists"],
         json!([{
             "section": "requirements/filter",
             "headings": ["Search", "Requirements", "Filter"],
-            "nested_boxes": 0,
-            "items": [{
-                "box": null,
-                "number": 1,
-                "section": "requirements/filter",
-                "text": "By title"
-            }]
+            "items": [{"index": "1", "box": null, "text": "By title"}]
         }])
     );
     assert_eq!(
-        listed(TWO_FILTERS, &["--section", "release"])?,
+        listed(TWO_FILTERS, &["--section", "release"])?["checklists"],
         json!([{
             "section": "release",
             "headings": ["Search", "Release"],
-            "nested_boxes": 0,
             "items": []
         }])
     );
@@ -283,12 +342,10 @@ fn a_checklist_that_no_reference_names_is_listed_with_null(
             json!("null")
         ]
     );
-    assert_eq!(listing[0]["headings"], json!([]));
-    assert_eq!(listing[0]["items"][0]["section"], Value::Null);
-    assert_eq!(listing[5]["items"][0]["section"], json!("null"));
+    assert_eq!(listing["checklists"][0]["headings"], json!([]));
     assert_eq!(
-        listed(unnamed, &["--section", "null"])?,
-        json!([listing[5].clone()])
+        listed(unnamed, &["--section", "null"])?["checklists"],
+        json!([listing["checklists"][5].clone()])
     );
     Ok(())
 }
@@ -303,9 +360,15 @@ fn texts_and_headings_survive_json_whatever_they_hold() -> Result<(), TestError>
         &[],
     )?;
 
-    assert_eq!(listing[0]["headings"], json!([r#"The "$HOME" of C:\new"#]));
-    assert_eq!(listing[0]["section"], json!("the-home-of-c-new"));
-    assert_eq!(listing[0]["items"][0]["text"], json!(text));
+    assert_eq!(
+        listing["checklists"][0]["headings"],
+        json!([r#"The "$HOME" of C:\new"#])
+    );
+    assert_eq!(
+        listing["checklists"][0]["section"],
+        json!("the-home-of-c-new")
+    );
+    assert_eq!(listing["checklists"][0]["items"][0]["text"], json!(text));
     Ok(())
 }
 

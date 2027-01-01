@@ -3204,8 +3204,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   there would change the format of the request.
 - **Cost**: the count does not say which item holds them, or how many are
   ticked.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` — `section.nested_boxes(),`
-- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::lists_each_checklist_with_its_headings_and_items`
+- **Enforced at**: nowhere since D67
+- **Pinned by**: nothing since D67
 
 ### D58: Answer the text of a heading with its reference
 
@@ -3373,9 +3373,12 @@ append-only; a changed decision is a new entry that supersedes the old.
     `let parent = self.open_items.last_mut().map(|open| &mut open.nested);`
   - `cli/work/src/checklists.rs` —
     `fn item_within<`
+  - `cli/work-cli/src/checklists.rs` —
+    `fn list_items(`
 - **Pinned by**:
   - `cli/corpus-adapters/tests/checklists.rs::nested_items_are_counted_in_the_item_around_them`
   - `cli/work/src/checklists.rs::a_nested_item_is_ticked_and_no_box_around_or_in_it`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::every_listed_index_names_the_item_it_stands_beside`
 
 ### D68: Guard a change by one code for all checklists of the work item
 
@@ -3391,8 +3394,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a tick elsewhere in the work item since the preview stops the
   change, where D1 let it through. The skill lists again, which costs a second
   question.
-- **Enforced at**: not built yet; phase 2c, parts 6 and 7
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/work-cli/src/checklists.rs` —
+  `fn state_of(sections: &Sections) -> String {`
+- **Pinned by**:
+  - `cli/work-cli/tests/cli_checklists.rs::the_state_is_another_after_any_change_that_a_reference_or_an_item_shows`
+  - `cli/work-cli/tests/cli_checklists.rs::the_state_is_the_same_after_any_other_change`
 
 ### D69: Answer a malformed reference as a usage error everywhere
 

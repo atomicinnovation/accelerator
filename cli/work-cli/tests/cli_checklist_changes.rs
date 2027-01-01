@@ -16,6 +16,8 @@ use corpus::lock::ExclusiveLock as _;
 use corpus::lock::LockName;
 use corpus_adapters::LockdirLock;
 
+use serde_json::Value;
+
 type TestError = Box<dyn std::error::Error>;
 
 /// Frontmatter that would change if it were rendered.
@@ -106,6 +108,21 @@ impl Item {
         self.work(&move_of(PATH, follow_up, items))
     }
 
+    /// The reference and the box of each item that is listed.
+    fn listed(&self) -> Result<Vec<(String, Value)>, TestError> {
+        let output = self.work(&["checklists", "list", PATH])?;
+        let listing: Value = serde_json::from_slice(&output.stdout)?;
+        let mut listed = Vec::new();
+        for section in listing["checklists"].as_array().ok_or("no list")? {
+            let name = section["section"].as_str().ok_or("no reference")?;
+            for item in section["items"].as_array().ok_or("no items")? {
+                let index = item["index"].as_str().ok_or("no index")?;
+                listed.push((format!("{name}:{index}"), item["box"].clone()));
+            }
+        }
+        Ok(listed)
+    }
+
     fn assert_applied(
         &self,
         output: &Output,
@@ -154,6 +171,29 @@ fn a_tick_changes_one_byte_and_the_untick_restores_it() -> Result<(), TestError>
 
     item.assert_applied(&item.tick(&["searching:1"])?, &first_ticked())?;
     item.assert_applied(&item.untick(&["searching:1"])?, ITEM)
+}
+
+#[test]
+fn every_listed_index_names_the_item_it_stands_beside() -> Result<(), TestError>
+{
+    let content = "# One\n\n- [ ] a\n  1. [ ] b\n     - [ ] c\n  2. d\n\n  \
+                   between\n\n  - [ ] e\n- f\n  - [ ] g\n\n# Same\n\n- [ ] h\n\n\
+                   # Same\n\n- [x] i\n- [ ] j\n";
+    let item = Item::holding(content)?;
+    let before = item.listed()?;
+
+    for (place, (reference, tick_box)) in before.iter().enumerate() {
+        if tick_box == "unticked" {
+            let output = item.tick(&[reference])?;
+            assert!(output.status.success(), "{output:?}");
+            let mut expected = before.clone();
+            expected[place].1 = "ticked".into();
+            assert_eq!(item.listed()?, expected);
+            fs::write(item.path(), content)?;
+        }
+    }
+    assert_eq!(before.len(), 10);
+    Ok(())
 }
 
 #[test]

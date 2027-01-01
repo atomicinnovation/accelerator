@@ -234,16 +234,16 @@ pub const RETIRED_CANONICALISE_ID: &str =
 pub enum ChecklistsAction {
     /// Print the checklists of a work item as JSON. Read-only.
     ///
-    /// Prints an array of `{"section": …, "headings": […], "nested_boxes": …,
-    /// "items": […]}` objects in the order of the file, and `[]` when no
-    /// section has a check box. `section` is the reference, or `null` for a
-    /// section that has none until its heading has another name. `headings` has the texts of the
-    /// headings, the outermost first.
+    /// Prints `{"state": …, "checklists": [{"section": …, "headings": […],
+    /// "items": [{"index": …, "box": …, "text": …}]}]}` in the order of the
+    /// file, each item before those nested in it. Without a check box in any
+    /// section, `checklists` is `[]`.
     ///
-    /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
-    /// object. `box` is `"ticked"`, `"unticked"`, or `null` for an item
-    /// without a box of its own. `nested_boxes` counts the boxes in the nested
-    /// lists of the section, which have no entry.
+    /// `section` is the reference, or `null` for a section that has none until
+    /// its heading has another name. `headings` has the texts of the headings,
+    /// the outermost first. `box` is `"ticked"`, `"unticked"`, or `null` for an
+    /// item without one. `state` is a code for all checklists of the work item,
+    /// which stays the same as long as every reference and every item does.
     List {
         /// The work-item file to read.
         path: PathBuf,
