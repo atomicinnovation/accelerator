@@ -22,7 +22,10 @@ import {
   CASE_TIMEOUT_MS,
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
+  identityHandedOverAfter,
+  rejectionApartFromStartUp,
   STATUS,
+  superviseApartFromStartUp,
   supervisedRejection,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
@@ -567,5 +570,42 @@ describe("a supervision's timing", { concurrency: true }, () => {
     );
 
     assertArrivedAtItsBound(afterMs, 300);
+  });
+});
+
+describe('a supervision timed apart from start-up', { concurrency: true }, () => {
+  const deadlineMs = 500;
+  const SLOWER_THAN_THE_DEADLINE_MS = 1000;
+
+  test('a daemon that starts more slowly than the deadline does not spend it', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const daemon = await superviseApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({ deadlineMs, handOffIdentity: identityHandedOverAfter(SLOWER_THAN_THE_DEADLINE_MS) }),
+      daemons => daemons.startDaemon()
+    );
+
+    assert.ok(daemon.info.url);
+  });
+
+  test('two daemons starting at once hold the clock until both have started', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const handOffs = [1, 2].map(turn => identityHandedOverAfter(turn * SLOWER_THAN_THE_DEADLINE_MS));
+    const daemons = await superviseApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({ deadlineMs, handOffIdentity: (pipe, pid) => handOffs.shift()(pipe, pid) }),
+      ({ startDaemon }) => Promise.all([startDaemon(), startDaemon()])
+    );
+
+    assert.ok(daemons.every(({ info }) => info.url));
+  });
+
+  test('the deadline still passes once the daemon has started', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const { failure, afterMs } = await rejectionApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({ deadlineMs, handOffIdentity: identityHandedOverAfter(SLOWER_THAN_THE_DEADLINE_MS) }),
+      async daemons => {
+        const daemon = await daemons.startDaemon();
+        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+      }
+    );
+
+    assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+    assertArrivedAtItsBound(afterMs, deadlineMs);
   });
 });

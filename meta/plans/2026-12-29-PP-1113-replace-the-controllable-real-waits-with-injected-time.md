@@ -1393,3 +1393,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `lib/supervised-daemon.test.js::a SIGKILL grace that is not a positive whole number is refused before any daemon starts`
   - `lib/supervised-daemon.test.js::stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened`
+
+### D11: Only the tests' clock stands still for a start-up
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - extend the supervisor's own deadline by a start-up, as it does by a cold
+    start
+  - give `supervisionAgainstTheFakeBrowser` the clock as a default
+- **Why**: a production deadline that leaves out a start-up would wait longer
+  than today. A shared default would reach the cases that must keep real time.
+- **Cost**: each case has to call the function that leaves its start-up out.
+  The integration lane still charges a start-up to its deadline.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `function standingStillForStartUps(clock, options, exercise) {`
+- **Pinned by**:
+  - `lib/supervised-daemon.test.js::a daemon that starts more slowly than the deadline does not spend it`
+  - `lib/supervised-daemon.test.js::two daemons starting at once hold the clock until both have started`
+  - `lib/supervised-daemon.test.js::the deadline still passes once the daemon has started`

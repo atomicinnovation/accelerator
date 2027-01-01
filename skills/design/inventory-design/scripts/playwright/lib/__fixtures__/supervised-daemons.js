@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 
 import { superviseDaemons } from '../../supervised-daemon.js';
+import { manualClock } from './supervision-clocks.js';
 import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, TIMER_GRANULARITY_MS } from './test-timing.js';
 
 export const DEADLINE_MS = 6000;
@@ -30,6 +31,10 @@ export function supervisionAgainstTheFakeBrowser(options = {}) {
   };
 }
 
+export function identityHandedOverAfter(delayMs) {
+  return (pipe, pid) => setTimeout(() => pipe.end(`${pid}\n1700000000\np\n${TEST_TOKEN}\n`), delayMs);
+}
+
 export async function supervisedRejection(options, exercise) {
   const startedAt = Date.now();
   try {
@@ -38,6 +43,37 @@ export async function supervisedRejection(options, exercise) {
     return { failure, afterMs: Date.now() - startedAt };
   }
   assert.fail('the supervision settled without rejecting');
+}
+
+function standingStillForStartUps(clock, options, exercise) {
+  let startsUnderWay = 0;
+
+  async function startDaemon(start, env) {
+    startsUnderWay += 1;
+    clock.standStill();
+    try {
+      return await start(env);
+    } finally {
+      startsUnderWay -= 1;
+      if (startsUnderWay === 0) clock.runOn();
+    }
+  }
+
+  clock.runOn();
+  return [
+    { ...options, clock },
+    daemons => exercise({ ...daemons, startDaemon: env => startDaemon(daemons.startDaemon, env) }),
+  ];
+}
+
+export function superviseApartFromStartUp(options, exercise) {
+  return superviseDaemons(...standingStillForStartUps(manualClock(), options, exercise));
+}
+
+export async function rejectionApartFromStartUp(options, exercise) {
+  const clock = manualClock();
+  const { failure } = await supervisedRejection(...standingStillForStartUps(clock, options, exercise));
+  return { failure, afterMs: clock.monotonicNow() };
 }
 
 export function assertArrivedAtItsBound(afterMs, boundMs) {
