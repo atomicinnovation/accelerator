@@ -103,7 +103,8 @@ describe("SearchResultsPanel", () => {
       docType: "topic-research" as const,
       title: "Caching",
       slug: "caching",
-      id: "caching",
+      documentId: "caching",
+      workItemId: null,
       relPath: `meta/research/topics/caching/${relativePath}`,
       mtimeMs: 1,
       setId: "caching",
@@ -457,6 +458,8 @@ describe("SearchResultsPanel", () => {
         slug: "the-slug",
         relPath: "meta/foo.md",
         mtimeMs: 0,
+        setId: null,
+        setRelativePath: null,
         ...ids,
       },
     ]);
