@@ -8,7 +8,7 @@ from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.build_measurement.wiring import mise_tasks_json
 from tasks.shared.paths import REPO_ROOT
 
-_MISE_RUN = re.compile(r"\bmise run (?P<task>[^\s;&|]+)")
+_MISE_RUN = re.compile(r"\bmise run (?:-\S+ )*(?P<task>[^\s;&|]+)")
 _INVOKE_RUN = re.compile(r"^invoke (?P<name>\S+)")
 _INVOCATION_SEPARATOR = re.compile(r"\n|&&|;|\|")
 _MISE_RUN_INVOCATION = re.compile(r"\bmise run\s+(?P<rest>.*)")
