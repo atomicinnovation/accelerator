@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 
 import { readBrowserProcessesOf } from '../browser-processes.js';
 import { PHASES } from '../request-phase-diagnosis.js';
-import { ColdStartOutlastedItsBound, DaemonConnectionLost, DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
+import { ColdStartOutlastedItsBound, DaemonConnectionLost, DaemonDeadlinePassed } from '../supervised-daemon.js';
 import { holdTheEventLoopUntilEnded, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
@@ -14,14 +14,16 @@ import {
   DEADLINE_MS,
   EVALUATION_THAT_NEVER_SETTLES,
   LAUNCH_THAT_NEVER_RETURNS,
-  supervisedRejection,
+  rejectionApartFromStartUp,
+  START_UP_LIMIT_MS,
+  superviseApartFromStartUp,
   supervisionAgainstTheFakeBrowser,
   WARM_UP,
 } from './__fixtures__/supervised-daemons.js';
 import { CONTENTION_ALLOWANCE_MS, eventually } from './__fixtures__/test-timing.js';
 
 const BOUND_MS = 12000;
-const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS;
+const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS + START_UP_LIMIT_MS;
 
 function readPatiently(daemonPid) {
   return readBrowserProcessesOf(daemonPid, { limitMs: CONTENTION_ALLOWANCE_MS });
@@ -53,7 +55,7 @@ async function launchLogged(daemon) {
 
 async function hungLaunch(options, pids = []) {
   try {
-    return await supervisedRejection(supervisionAgainstTheFakeBrowser(options), async daemons => {
+    return await rejectionApartFromStartUp(supervisionAgainstTheFakeBrowser(options), async daemons => {
       const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
       pids.push(daemon.pid);
       await daemon.send(WARM_UP);
@@ -69,7 +71,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
     const log = resolve(dir, 'playwright.log');
     const pids = [];
     try {
-      const { failure } = await supervisedRejection(
+      const { failure } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS, readBrowserProcesses: readPatiently }),
         async daemons => {
           const daemon = await daemons.startDaemon({
@@ -125,8 +127,8 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
     assertArrivedAtItsBound(afterMs, BOUND_MS);
   });
 
-  test('or that its daemon has gone', { timeout: CASE_TIMEOUT_MS }, async () => {
-    const { failure } = await supervisedRejection(
+  test('or that its daemon has gone', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
+    const { failure } = await rejectionApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ readBrowserProcesses: readOnceEnded }),
       async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
@@ -142,7 +144,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
     assert.match(failure.message, /^browser processes: could not be read \(the daemon has gone\)$/m);
   });
 
-  test('or that they took too long, read by default', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('or that they took too long, read by default', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { failure } = await hungLaunch({});
 
     assert.match(
@@ -151,7 +153,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
     );
   });
 
-  test('read once, with a limit of 500 ms', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('read once, with a limit of 500 ms', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const { readings, readBrowserProcesses } = recordingReadings();
     await hungLaunch({ readBrowserProcesses }, pids);
@@ -162,9 +164,9 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
 });
 
 describe('the processes of a browser are not read', { concurrency: true }, () => {
-  test('when every command is answered', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when every command is answered', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { readings, readBrowserProcesses } = recordingReadings();
-    await superviseDaemons(supervisionAgainstTheFakeBrowser({ readBrowserProcesses }), async daemons => {
+    await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser({ readBrowserProcesses }), async daemons => {
       const daemon = await daemons.startDaemon();
       await daemon.send(WARM_UP);
     });
@@ -172,11 +174,11 @@ describe('the processes of a browser are not read', { concurrency: true }, () =>
     assert.deepEqual(readings, []);
   });
 
-  test('when a command fails after its cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when a command fails after its cold start', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const pids = [];
     const { readings, readBrowserProcesses } = recordingReadings();
     try {
-      const { failure } = await supervisedRejection(
+      const { failure } = await rejectionApartFromStartUp(
         supervisionAgainstTheFakeBrowser({ readBrowserProcesses }),
         async daemons => {
           const daemon = await daemons.startDaemon();
@@ -195,10 +197,10 @@ describe('the processes of a browser are not read', { concurrency: true }, () =>
     }
   });
 
-  test('when the test is aborted, because nobody sees that failure', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when the test is aborted, because nobody sees that failure', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { readings, readBrowserProcesses } = recordingReadings();
     const aborting = new AbortController();
-    const { failure } = await supervisedRejection(
+    const { failure } = await rejectionApartFromStartUp(
       supervisionAgainstTheFakeBrowser({ readBrowserProcesses, signal: aborting.signal }),
       async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
@@ -213,10 +215,10 @@ describe('the processes of a browser are not read', { concurrency: true }, () =>
     assert.deepEqual(readings, []);
   });
 
-  test('when the test ends with a cold start still running', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('when the test ends with a cold start still running', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const { readings, readBrowserProcesses } = recordingReadings();
     let abandoned;
-    await superviseDaemons(supervisionAgainstTheFakeBrowser({ readBrowserProcesses }), async daemons => {
+    await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser({ readBrowserProcesses }), async daemons => {
       const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
       abandoned = daemon.send(WARM_UP).then(
         () => assert.fail('the abandoned command was answered'),
