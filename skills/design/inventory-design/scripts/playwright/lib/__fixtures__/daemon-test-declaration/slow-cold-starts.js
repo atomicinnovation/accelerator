@@ -20,3 +20,21 @@ daemonTestWithAShortBound('a cold start that never finishes', { timeout: 10000 }
   const daemon = await startedDaemon(daemons, LAUNCH_THAT_NEVER_RETURNS);
   await daemon.send({ protocol: 1, command: 'navigate', url: 'about:blank' });
 });
+
+function blockFor(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+const daemonTestWithASlowDiagnosis = daemonTestsAgainst({
+  ...AGAINST_THE_FAKE_BROWSER,
+  coldStartBoundMs: 3000,
+  readBrowserProcesses: () => {
+    blockFor(8000);
+    return [];
+  },
+});
+
+daemonTestWithASlowDiagnosis('a cold start diagnosed past the timeout', { timeout: 7000 }, async daemons => {
+  const daemon = await startedDaemon(daemons, LAUNCH_THAT_NEVER_RETURNS);
+  await daemon.send({ protocol: 1, command: 'navigate', url: 'about:blank' });
+});

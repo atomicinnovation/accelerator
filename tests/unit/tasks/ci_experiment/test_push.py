@@ -3294,7 +3294,7 @@ def test_a_slug_naming_no_measured_lane_refuses_as_today_reading_no_record(
     [
         (LANE_FAILED, "a measured lane failed"),
         (TIMED_OUT, "the job timed out"),
-        (IN_THE_PROBE, "does not show it failed in its task step"),
+        (IN_THE_PROBE, "does not show it failed in a task step"),
     ],
     ids=["measured lane", "timed out", "probe"],
 )

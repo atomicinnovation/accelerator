@@ -93,7 +93,12 @@ describe('a declared daemon test', { concurrency: true }, () => {
       assert.ok(endless.durationMs >= 3000 - TIMER_GRANULARITY_MS, tap);
       assert.ok(endless.durationMs < 9000 - TIMER_GRANULARITY_MS, tap);
 
-      assert.equal(pids.length, 2, tap);
+      const diagnosedLate = reportOf(tap, 'a cold start diagnosed past the timeout');
+      assert.match(diagnosedLate.report, /waiting on cold-start/, tap);
+      assert.doesNotMatch(diagnosedLate.report, /timed out after/, tap);
+      assert.ok(diagnosedLate.durationMs > 10000, tap);
+
+      assert.equal(pids.length, 3, tap);
       assert.deepEqual(pids.filter(isAlive), []);
     }));
 

@@ -422,10 +422,30 @@ def test_no_local_mirror_task_reaches_the_live_contract_lane(mise, root):
     )
 
 
+_BROWSER_LANE = "test:integration:design-automation"
+_WITHOUT_BROWSER = "test:integration-without-browser"
+
+
+def _integration_lanes_of_the_rollup(mise: dict) -> set[str]:
+    return _transitive_depends(mise, "test:integration") & _integration_tasks(
+        mise
+    )
+
+
+def test_integration_is_the_browser_lane_beside_every_other_lane(mise):
+    assert set(_task_depends(mise, "test:integration")) == {
+        _WITHOUT_BROWSER,
+        _BROWSER_LANE,
+    }
+    assert set(_task_depends(mise, _WITHOUT_BROWSER)) == (
+        _integration_lanes_of_the_rollup(mise) - {_BROWSER_LANE}
+    )
+
+
 def test_every_integration_task_is_in_the_rollup_or_excluded_with_a_reason(
     mise,
 ):
-    rollup = set(_task_depends(mise, "test:integration"))
+    rollup = _integration_lanes_of_the_rollup(mise)
     assert rollup | set(_NOT_IN_INTEGRATION_ROLLUP) == _integration_tasks(mise)
     assert not rollup & set(_NOT_IN_INTEGRATION_ROLLUP)
 
@@ -528,7 +548,14 @@ def test_the_cli_lane_forwards_filter_only_when_it_is_given(mise):
 
 
 @pytest.mark.parametrize(
-    "rollup", ["test", "test:unit", "test:integration", "test:e2e"]
+    "rollup",
+    [
+        "test",
+        "test:unit",
+        "test:integration",
+        _WITHOUT_BROWSER,
+        "test:e2e",
+    ],
 )
 def test_a_test_rollup_says_it_ignores_filter(mise, rollup):
     description = mise["tasks"][rollup]["description"]
@@ -709,7 +736,13 @@ _SINGLE_TEST_LANES = {
     "test:integration:visualiser-os-watcher",
     "test:integration:arxiv-queue-stress",
 }
-_TEST_ROLL_UPS = {"test", "test:unit", "test:integration", "test:e2e"}
+_TEST_ROLL_UPS = {
+    "test",
+    "test:unit",
+    "test:integration",
+    _WITHOUT_BROWSER,
+    "test:e2e",
+}
 _TAKES_NO_FILTER = _EXEMPT_GUARDS | _SINGLE_TEST_LANES | _TEST_ROLL_UPS
 
 

@@ -38,7 +38,7 @@ from tasks.ci_experiment.failed_repetitions import (
     SetAside,
     SlugFailures,
     UnmatchedReRunError,
-    task_step_of,
+    task_steps_of,
 )
 from tasks.ci_experiment.history import (
     ArmHistory,
@@ -367,13 +367,94 @@ def test_a_record_that_cannot_place_the_failure_in_the_task_step_rules_out(
 
 
 def test_the_task_step_is_the_last_step_running_mise():
-    assert task_step_of(_job()) == _step(TASK_STEP, "mise run test:integration")
+    assert task_steps_of(_job()) == (
+        _step(TASK_STEP, "mise run test:integration"),
+    )
+
+
+SKIPPED = NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN)
+ON_LINUX = _step(TASK_STEP, "mise run --continue-on-error test:integration")
+BEFORE_THE_BROWSER = _step(
+    "Run the integration tests without a browser",
+    "mise run --continue-on-error test:integration-without-browser",
+)
+IN_THE_BROWSER = _step(
+    "Run the browser integration tests",
+    f"mise run --continue-on-error {DESIGN_AUTOMATION}",
+)
+
+
+def _not_run(step: StepRecord) -> StepRecord:
+    return step.model_copy(update={"execution_seconds": SKIPPED})
+
+
+@pytest.mark.parametrize(
+    ("steps", "task_steps"),
+    [
+        (
+            (
+                ON_LINUX,
+                _not_run(BEFORE_THE_BROWSER),
+                _not_run(IN_THE_BROWSER),
+            ),
+            (ON_LINUX,),
+        ),
+        (
+            (_not_run(ON_LINUX), BEFORE_THE_BROWSER, IN_THE_BROWSER),
+            (BEFORE_THE_BROWSER, IN_THE_BROWSER),
+        ),
+    ],
+    ids=["Linux", "macOS"],
+)
+def test_every_step_that_ran_tests_is_a_task_step(steps, task_steps):
+    record = _job(steps=(*STEPS[:4], *steps, *STEPS[5:]))
+
+    assert task_steps_of(record) == task_steps
+
+
+def test_a_failure_that_skipped_the_tests_is_outside_the_task_steps():
+    record = _job(
+        steps=(*STEPS[:3], *map(_not_run, STEPS[3:5]), *STEPS[5:]),
+        tasks=(),
+        failure=_attribution(
+            _failing("host:runner-speed", test=None), step="Probe runner speed"
+        ),
+    )
+
+    assert task_steps_of(record) == ()
+    assert RuleOutReason.FAILED_OUTSIDE_THE_TASK_STEP in _judged(record).reasons
+
+
+@pytest.mark.parametrize(
+    ("failing_step", "failing_task"),
+    [
+        (BEFORE_THE_BROWSER, ENTRYPOINT),
+        (IN_THE_BROWSER, DESIGN_AUTOMATION),
+    ],
+)
+def test_a_failure_in_either_test_step_of_a_job_meets_no_reason(
+    failing_step, failing_task
+):
+    record = _job(
+        steps=(*STEPS[:4], BEFORE_THE_BROWSER, IN_THE_BROWSER, *STEPS[5:]),
+        tasks=(
+            _lane(step=BEFORE_THE_BROWSER.name),
+            _lane(
+                failing_task,
+                step=failing_step.name,
+                outcome=TaskOutcome.FAILED,
+            ),
+        ),
+        failure=_attribution(_failing(failing_task), step=failing_step.name),
+    )
+
+    assert _judged(record).reasons == ()
 
 
 def test_a_job_running_no_mise_task_has_no_task_step():
     record = _job(steps=(_step("Set up job", None), _step("Build", "make")))
 
-    assert task_step_of(record) is None
+    assert task_steps_of(record) == ()
 
 
 def test_a_failed_job_missing_from_its_record_rules_the_slug_out():

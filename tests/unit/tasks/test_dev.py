@@ -252,7 +252,7 @@ class TestMiseConfigShape:
         mise = self._mise()
         assert (
             "test:integration:dev"
-            in mise["tasks"]["test:integration"]["depends"]
+            in mise["tasks"]["test:integration-without-browser"]["depends"]
         )
         assert mise["tasks"]["test:integration:dev"]["depends"] == [
             "deps:install:python"

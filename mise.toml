@@ -680,8 +680,8 @@ run = "invoke test.integration.arxiv-queue-stress"
 description = "Roll-up entry point for the gix/jj-lib link-ratio floor; see build:cli:fixture-size"
 depends = ["build:cli:fixture-size"]
 
-[tasks."test:integration"]
-description = "Run all integration tests in parallel; takes no options, so --filter is ignored (pass --filter to one of its leaf tasks)"
+[tasks."test:integration-without-browser"]
+description = "Run every integration lane except design-automation, the one that starts a browser; takes no options, so --filter is ignored (pass --filter to one of its leaf tasks)"
 depends = [
     "test:integration:visualiser",
     "test:integration:dev",
@@ -696,6 +696,12 @@ depends = [
     "test:integration:research",
     "test:integration:fixture-size",
     "test:integration:release-guard",
+]
+
+[tasks."test:integration"]
+description = "Run all integration tests in parallel; takes no options, so --filter is ignored (pass --filter to one of its leaf tasks)"
+depends = [
+    "test:integration-without-browser",
     "test:integration:design-automation",
 ]
 

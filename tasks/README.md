@@ -106,11 +106,11 @@ undeclared word (exit 1) before running anything, instead of appending it
 to `run`, and a task's `depends` never receive the flag. A `usage` holding
 only metadata (`about`, `long_about`) or nothing does not count. A roll-up
 that has only `depends` and no `run` (`test:unit`, `test:integration`,
-`test:e2e`, `test`) therefore ignores extra arguments silently:
-`mise run test:unit --filter x` runs the whole roll-up unfiltered. Each of
-those roll-ups says so in its description, which `mise tasks` shows. A mise
-bump must re-check that `usage_<name>` is still named after the flag's long
-name and still unset when the flag is absent.
+`test:integration-without-browser`, `test:e2e`, `test`) therefore ignores extra
+arguments silently: `mise run test:unit --filter x` runs the whole roll-up
+unfiltered. Each of those roll-ups says so in its description, which `mise
+tasks` shows. A mise bump must re-check that `usage_<name>` is still named
+after the flag's long name and still unset when the flag is absent.
 
 Which lanes take `--filter`, in which syntax, is in "Running a subset of
 tests" below. `test_every_multi_test_leaf_declares_a_filter` in
@@ -138,7 +138,8 @@ These take no `--filter`:
   `:measure`, `:skill-invocation` and `:conformance`.
 - **Single-test lanes:** `test:integration:visualiser-os-watcher` and
   `:arxiv-queue-stress`.
-- **Roll-ups:** `test:unit`, `test:integration`, `test:e2e` and `test`. A
+- **Roll-ups:** `test:unit`, `test:integration`,
+  `test:integration-without-browser`, `test:e2e` and `test`. A
   filter applies to a leaf only; a roll-up ignores `--filter` and runs
   everything (see "Task options").
 
@@ -1538,10 +1539,10 @@ missing lanes through the ledger's gate change.
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
 runner names as failing. It also names every task mise reported failing in
-that step, in the order mise first reported each, with the first test its
-lane's runner names as failing: none for a task that is not a lane, and
-`not reported` for a lane whose runner names none. The first of them is the
-task and test named first. The cause is the first signature, in file order,
+any failing step, in the order mise first reported each, with the first test
+its lane's runner names as failing: none for a task that is not a lane, and
+`not reported` for a lane whose runner names none. The cause is the first
+signature, in file order,
 that matches the failure; a failure no signature matches is recorded as
 `unmatched` with its `##[error]` lines and the 10 lines of the failing step
 before the first of them. Signatures are read from
@@ -2953,14 +2954,16 @@ from a workspace at its base or start a new slug.
 `--measured-lane`), a failure in a completed run is judged from the run's
 record, read through the CI timing tool. It is set aside when every job
 the run's listing reports failed has a record that concluded `failure`
-and attributes the failure to the job's task step (its last step running
-`mise run `), names at least one failing task, each with a failing test,
-and no measured lane, and shows every measured lane succeeded in that
-step with its `Finished in` time; it is in the baseline arm; it is not itself a re-run; and the slug has set
-aside fewer than 3 repetitions before it. Each repetition is set aside at
+and attributes the failure to one of the job's task steps (those that ran a
+`test` task through `mise run`, or the last `mise run` step of a job that has
+none), names at least one failing task, each with a failing test, and no
+measured lane, and shows every measured lane succeeded in a task step with its
+`Finished in` time; it is in the baseline arm; it is not itself a re-run; and
+the slug has set aside fewer than 3 repetitions before it. Each repetition is
+set aside at
 most once. Anything else rules the slug out: a measured lane that failed
 or is not shown to have passed (one the job never ran included), a
-timeout, a failure in any step but the task step (set-up, the CPU count
+timeout, a failure in any step but the task steps (set-up, the CPU count
 report or the speed probe), a record that cannot be read or does not hold
 the failed job as the listing reports it, or that names no attribution,
 failing task or failing test, the failure of a re-run, any failure in the
@@ -3383,9 +3386,9 @@ adds the bound to it for `node --test`. A test that passes its daemon deadline
 fails; if no daemon wait was pending then, the failure says the test body
 itself overran, and carries no evidence. A cold start still running when the
 bound is spent fails then, naming `cold-start`.
-Either failure comes at least 1 s before the `node --test` timeout, and long
-before the daemon's own 180 s limit on acquiring its browser. A daemon that has
-not started within the suite's own start-up budget (10 s in
+Either failure is decided at least 1 s before the `node --test` timeout, and
+long before the daemon's own 180 s limit on acquiring its browser. A daemon
+that has not started within the suite's own start-up budget (10 s in
 `daemon-runtime.test.js`, 6 s in `test-run.js`) fails start-up at that budget,
 and a lost connection or a daemon that exits fails at once. Daemon stderr
 appears only in a failure; a passing test prints none. Each test's first
@@ -3406,7 +3409,8 @@ was launching Chromium, it says how far the launch got:
 - `<launched>` followed by Chromium's own messages or `<process did exit>`: the
   launch went wrong, and how;
 - `<launched>` followed by silence: Chromium started and has not answered. A
-  healthy Chromium is silent too, so read `browser processes` above the log.
+  healthy Chromium is silent too, so read `browser processes` and what follows
+  it, above the log.
 
 `browser processes` lists what the daemon had started, read once with `ps` when
 a `cold-start` failure was decided:
@@ -3424,6 +3428,26 @@ state of a process's main thread, and whole seconds of CPU time. `none` means
 that the daemon had no browser process. The reading is given up after 500 ms,
 and then the line says so. The list holds no command line, only Chromium's
 `--type`.
+
+What the browser's main process waits in comes next, read before anything
+stops it:
+
+- On macOS, one second of `/usr/bin/sample`: the first 60 lines of its threads'
+  stacks, main thread first, then the calls they end in. The pinned Chromium
+  has no symbols of its own, so the names beside `(in chrome-headless-shell)`
+  are only the nearest exported ones. The system's calls are right: a main
+  thread in `mach_msg2_trap` waits for an answer from another process.
+- On Linux, `/proc/<pid>/wchan`, and the kernel's stack if it can be read
+  without root. Nothing is printed where the kernel names no wait.
+
+The reading is given up after 5 s. It can run past the `node --test` timeout,
+but nothing else in the test's process runs meanwhile, so the failure already
+decided is still the one reported. If `sample` is missing or refuses, one line
+says so. The header of its output, with the browser's path, is left out, and
+the home folder is written `~`.
+
+`machine uptime` ends the list. On a hosted runner it places the failure
+against the stall described in "Test jobs and their systems".
 
 The log comes from the one daemon the failure is about. If that daemon had
 launched a browser before, the earlier launch comes first. Only the supervisor
@@ -3925,6 +3949,14 @@ two jobs. Until then, a fault that only their macOS tests show turns `main` red
 after the merge, and no prerelease comes out until it is corrected. When a
 change could behave differently on macOS, run `mise run test:integration` and
 `mise run test:e2e` on a Mac before the merge.
+
+On macOS, `test-integration` runs `test:integration:design-automation`, the
+lane that starts browsers, in a step of its own after
+`test:integration-without-browser` has ended. A hosted macOS machine often
+stalls for up to 42 s about five minutes into a job, when the lane used to run,
+and a browser start fails after 32 s. The browser step runs even if the step
+before it failed, and the job fails if either does. On Linux, and in a local
+`mise run test:integration`, every lane still starts at once.
 
 The matrix leaves the macOS jobs out, so they do not exist on a pull request
 and `CI passed` does not wait for them. An `if:` would skip a whole job

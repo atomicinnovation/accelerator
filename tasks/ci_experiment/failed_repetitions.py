@@ -1,4 +1,5 @@
 import dataclasses
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum, unique
 from typing import Self
@@ -9,6 +10,8 @@ from tasks.shared.ci_timing.record import (
     FailureAttribution,
     JobConclusion,
     JobRecord,
+    NotReported,
+    NotReportedReason,
     Reported,
     StepRecord,
 )
@@ -35,12 +38,12 @@ SET_ASIDES_PER_SLUG = 3
 class RuleOutReason(StrEnum):
     MEASURED_LANE_FAILED = "a measured lane failed"
     MEASURED_LANE_UNPROVEN = (
-        "the job's task step does not show a measured lane run to its end "
+        "the job's task steps do not show a measured lane run to its end "
         "and passed"
     )
     TIMED_OUT = "the job timed out"
     FAILED_OUTSIDE_THE_TASK_STEP = (
-        "the job's record does not show it failed in its task step"
+        "the job's record does not show it failed in a task step"
     )
     FAILING_TASKS_UNREADABLE = "its log names no failing task"
     FAILING_TEST_UNREADABLE = "a failing task names no failing test"
@@ -66,15 +69,29 @@ class RuleOutReason(StrEnum):
     )
 
 
-def task_step_of(job: JobRecord) -> StepRecord | None:
-    return next(
-        (
-            step
-            for step in reversed(job.steps)
-            if isinstance(step.command, Reported)
-            and step.command.value.startswith(RUN_A_TASK)
-        ),
-        None,
+_RUNS_TESTS = re.compile(rf"{RUN_A_TASK}(?:--\S+ )*test\b")
+_DID_NOT_RUN = NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN)
+
+
+def _runs_a_task(step: StepRecord) -> bool:
+    return isinstance(step.command, Reported) and step.command.value.startswith(
+        RUN_A_TASK
+    )
+
+
+def _runs_tests(step: StepRecord) -> bool:
+    return isinstance(step.command, Reported) and bool(
+        _RUNS_TESTS.match(step.command.value)
+    )
+
+
+def task_steps_of(job: JobRecord) -> tuple[StepRecord, ...]:
+    running_tasks = tuple(filter(_runs_a_task, job.steps))
+    running_tests = tuple(filter(_runs_tests, running_tasks))
+    return tuple(
+        step
+        for step in running_tests or running_tasks[-1:]
+        if step.execution_seconds != _DID_NOT_RUN
     )
 
 
@@ -125,7 +142,7 @@ def _failed_outside_the_task_step(
         for step in recorded.job.steps
         if step.name == attribution.step.value
     ]
-    return len(named) != 1 or named[0] != task_step_of(recorded.job)
+    return len(named) != 1 or named[0] not in task_steps_of(recorded.job)
 
 
 def _failing_tasks_unreadable(
@@ -153,14 +170,14 @@ def _measured_lane_failed(
     )
 
 
-def _passed_lanes_in_the_task_step(job: JobRecord) -> frozenset[str]:
-    task_step = task_step_of(job)
-    if task_step is None or not isinstance(job.tasks, Reported):
+def _passed_lanes_in_the_task_steps(job: JobRecord) -> frozenset[str]:
+    task_steps = {step.name for step in task_steps_of(job)}
+    if not isinstance(job.tasks, Reported):
         return frozenset()
     return frozenset(
         task.name
         for task in job.tasks.value
-        if task.step == task_step.name
+        if task.step in task_steps
         and task.outcome is TaskOutcome.SUCCEEDED
         and isinstance(task.finished_in_seconds, Reported)
     )
@@ -170,7 +187,7 @@ def _measured_lane_unproven(
     _: RepetitionJob, recorded: RecordedJob, measured: MeasuredLanes
 ) -> bool:
     failing = {failing.task for failing in _failing_tasks(recorded.job)}
-    passed = _passed_lanes_in_the_task_step(recorded.job)
+    passed = _passed_lanes_in_the_task_steps(recorded.job)
     return any(lane not in passed for lane in measured if lane not in failing)
 
 
