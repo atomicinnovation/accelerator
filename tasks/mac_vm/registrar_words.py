@@ -34,7 +34,8 @@ class Obstacle(StrEnum):
     RUNNER_LEFT_ITS_JOB = "the runner ended without the job it was made for"
     THREE_REFUSALS = "three jobs were refused within an hour"
     RUNNER_STAYS = (
-        "a runner is still registered. GitHub keeps it until its job has ended"
+        "a runner is still registered, or may appear within five minutes. "
+        "GitHub keeps one until its job has ended"
     )
     MACHINE_MAY_STAY = "the keeper has not deleted its machine yet"
     SWITCH_STAYS = (

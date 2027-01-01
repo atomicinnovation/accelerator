@@ -655,6 +655,18 @@ class TestTheStop:
         assert "may still be on" in told
         assert "Nothing serves" not in told
 
+    def test_a_start_that_is_interrupted_speaks_of_itself_only(
+        self, served, post, person, monkeypatch, capsys
+    ):
+        def interrupt(question):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(person, "confirm", interrupt)
+        with post.place.taken():
+            assert _start(post) == 1
+
+        assert "Nothing serves" not in capsys.readouterr().err
+
     def test_a_missing_switch_is_no_error(self, served, post):
         assert _stop(post, "--now") == 0
 

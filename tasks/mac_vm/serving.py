@@ -531,7 +531,7 @@ def main(
         return 1
     except KeyboardInterrupt:
         print(
-            "You stopped it. Nothing serves."
+            "You stopped this start before it served."
             if is_a_start
             else "The stop was interrupted. A service may still run, and the "
             f"switch may still be on: {_BY_HAND}",

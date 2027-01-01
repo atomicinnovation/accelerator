@@ -17,6 +17,7 @@ _DEFAULT_GROUP = 1
 _A_REGISTRATION_APPEARS_WITHIN = timedelta(minutes=5)
 _CONFIGURATION = re.compile(r"[A-Za-z0-9+/=_-]{1,200000}")
 _NOTE = "runners"
+_UNANSWERED = "runners without an answer"
 
 
 def whole_list(document: object, key: str) -> list[object]:
@@ -56,15 +57,15 @@ class Runners:
         noted = self._notes.read(_NOTE)
         return {name: moment(since) for name, since in noted.items()}
 
-    def _note(self, name: str) -> None:
+    def _note(self, name: str, note: str = _NOTE) -> None:
         since = f"{self._now():%Y-%m-%dT%H:%M:%SZ}"
-        noted = self._notes.read(_NOTE)
-        self._notes.write(_NOTE, {**noted, name: since})
+        noted = self._notes.read(note)
+        self._notes.write(note, {**noted, name: since})
 
-    def _forget(self, name: str) -> None:
-        noted = self._notes.read(_NOTE)
+    def _forget(self, name: str, note: str = _NOTE) -> None:
+        noted = self._notes.read(note)
         self._notes.write(
-            _NOTE, {key: since for key, since in noted.items() if key != name}
+            note, {key: since for key, since in noted.items() if key != name}
         )
 
     def _registered(self) -> dict[str, int]:
@@ -86,19 +87,24 @@ class Runners:
             raise NotServedError(Obstacle.OLD_RUNNER_STAYS)
 
     def remove_own(self) -> bool:
-        """Remove each runner of ours, and say whether none is left."""
+        """Remove each runner of ours, and say whether none can be left."""
         own = self._own()
         if not own:
             return True
         registered = self._registered()
+        unanswered = self._notes.read(_UNANSWERED)
         left = False
         for name, since in own.items():
             if name not in registered:
                 if self._can_no_longer_appear(since):
                     self._forget(name)
+                    self._forget(name, _UNANSWERED)
+                elif name in unanswered:
+                    left = True
             elif self._is_removed(registered[name]):
                 # GitHub's list may show it for a while, and it is still ours.
                 self._note(name)
+                self._forget(name, _UNANSWERED)
             else:
                 left = True
         return not left
@@ -122,6 +128,7 @@ class Runners:
     def register(self, name: str, label: str) -> bytes:
         """Give the configuration of one runner. It is a secret."""
         self._note(name)
+        self._note(name, _UNANSWERED)
         reply = self._github.change(
             "POST",
             f"{_RUNNERS}/generate-jitconfig",
@@ -132,6 +139,8 @@ class Runners:
                 "work_folder": "_work",
             },
         )
+        if reply.status < 500:
+            self._forget(name, _UNANSWERED)
         if reply.status != 201:
             raise GitHubError(f"the answer has the status {reply.status}")
         given = reply.document

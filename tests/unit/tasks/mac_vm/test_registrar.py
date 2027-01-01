@@ -645,6 +645,24 @@ class TestTheRunners:
 
         assert ("DELETE", "actions/runners/9") not in served.github.calls
 
+    def test_one_whose_answer_was_lost_may_still_appear(self, served):
+        served.github.instead[GENERATE] = (1, b"")
+        with pytest.raises(GitHubError):
+            served.registrar.look()
+
+        assert not served.runners.remove_own()
+
+        served.world.wait(301)
+        assert served.runners.remove_own()
+
+    def test_one_that_was_answered_and_is_gone_is_gone(self, served):
+        served.the_job_runs_for(60)
+
+        served.registrar.look()
+
+        assert served.github.registered
+        assert served.runners.remove_own()
+
     def test_one_that_is_listed_a_little_longer_is_still_ours(self, served):
         served.runners._note("mac-vm-1-old")
         old = {"id": 9, "name": "mac-vm-1-old"}
