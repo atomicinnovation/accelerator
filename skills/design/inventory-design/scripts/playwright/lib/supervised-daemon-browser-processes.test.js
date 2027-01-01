@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { readBrowserProcessesOf } from '../browser-processes.js';
 import { PHASES } from '../request-phase-diagnosis.js';
 import { ColdStartOutlastedItsBound, DaemonConnectionLost, DaemonDeadlinePassed, superviseDaemons } from '../supervised-daemon.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { holdTheEventLoopUntilEnded, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
   CASE_TIMEOUT_MS,
@@ -25,6 +25,11 @@ const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOW
 
 function readPatiently(daemonPid) {
   return readBrowserProcessesOf(daemonPid, { limitMs: CONTENTION_ALLOWANCE_MS });
+}
+
+function readOnceEnded(daemonPid) {
+  holdTheEventLoopUntilEnded(daemonPid);
+  return readPatiently(daemonPid);
 }
 
 function recordingReadings() {
@@ -122,7 +127,7 @@ describe("a cold start that fails shows its browser's processes", { concurrency:
 
   test('or that its daemon has gone', { timeout: CASE_TIMEOUT_MS }, async () => {
     const { failure } = await supervisedRejection(
-      supervisionAgainstTheFakeBrowser({ readBrowserProcesses: readPatiently }),
+      supervisionAgainstTheFakeBrowser({ readBrowserProcesses: readOnceEnded }),
       async daemons => {
         const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
         const pending = daemon.send(WARM_UP);
