@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1109"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/391"
 pr_number: 391
 tags: ["work-cli", "work-items"]
-revision: "62718c2ebb933e9067b337e4aea086d98ab163fd"
+revision: "1370b4186bd1d6b94547606045cca77931ddd45d"
 repository: "accelerator"
-last_updated: "2027-01-01T21:05:10+00:00"
+last_updated: "2027-01-01T21:39:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -45,14 +45,23 @@ accelerator work checklists move   <item> acceptance-criteria:4 --to <other item
 - **`--if-unchanged <state>`** refuses a change, exit 4, when the checklists are not as they were listed. `list` prints the state, and so does each change, for the next one.
 - **Fixed: `work update` accepts a bare file name.** It failed with `I/O error on ''`, and with `--push` only after the remote issue was updated.
 
-**What the redesign deleted.** The first review of this pull request asked for simpler commands. These are gone: the JSON request file with its reader, the option `work update --checklists`, naming an item by a part of its text or by a listed entry, and the refusals that only those needed. In `cli/`, the redesign removes 5,257 lines and adds 3,560. The write order of a move, its undo and its locks (`item_changes.rs`) are as they were.
+**What the redesign deleted.** The first review of this pull request asked for simpler commands. These are gone: the JSON request file with its reader, the option `work update --checklists`, naming an item by a part of its text or by a listed entry, and the refusals that only those needed. In `cli/`, the redesign removes 6,600 lines and adds 3,535. The write order of a move, its undo and its locks (`item_changes.rs`) are as they were.
+
+**What the last review shortened.** The pull request adds 7,123 lines in `cli/`, 1,368 fewer than before it: about 2,150 of the command, and the rest tests and pinned output. Each rule of a change is tested once, with the real Markdown reader. A refusal gives the cause and what to do, mostly in two sentences:
+
+```
+Error: E_CHECKLIST_ITEM_NO_BOX: `checks:3` of ./a.md has no box. Leave it out, or put `[ ]` after its list marker.
+Error: E_SECTION_NOT_FOUND: ./a.md has no section 'Checks'. Use 'checks'.
+Error: E_FOLLOW_UP_NOT_FOUND: ./b.md is not an existing file. Correct the path, or create the work item first.
+```
 
 **Read the final state, not the commits:** the history holds two earlier designs.
 
 ## Context
 
 - Work item: `meta/work/PP-1115-tick-and-move-acceptance-criteria-and-lift-the-stress-test.md`
-- Plan, with its decision log: `meta/plans/2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits.md`. Phase 2c is the redesign, and D64 to D77 are its decisions.
+- Plan, with its decision log: `meta/plans/2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits.md`. Phase 2c is the redesign, and D64 to D80 are its decisions.
+- Reviews: `meta/reviews/prs/391-review-3.md` is of this design, and lists what is open for a decision.
 - Validation: `meta/validations/2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits-validation.md`
 
 ## Testing
@@ -60,20 +69,20 @@ accelerator work checklists move   <item> acceptance-criteria:4 --to <other item
 All on the final code.
 
 - [x] `mise run fix` changes no file, and `mise run check` and the bare `mise run` exit 0
-- [x] The five crates that change: 3,147 tests pass
-- [x] A sweep with the built command over scratch copies of all 549 work items. All 4,767 boxes in 552 checklists, 11 of them nested, were ticked and unticked by their reference: each first change was one byte, and the second restored the file, but for 23 boxes written `[X]`, which come back as `[x]`. Each of the 4,794 top-level items was moved to a follow-up, and only its lines changed place. Each reference listed its own section
+- [x] The five crates that change: 3,087 tests pass
+- [x] A sweep with the built command over scratch copies of all 550 work items. All 4,776 boxes in 553 checklists, 11 of them nested, were ticked and unticked by their reference: each first change was one byte, and the second restored the file, but for 23 boxes written `[X]`, which come back as `[x]`. Each of the 4,803 top-level items was moved to a follow-up, and only its lines changed place. Each reference listed its own section
 - [x] 300 moves killed at random moments: the item was never in neither file, no file was half written, and each move could be finished by following its message
 - [x] 15 rounds of 12 moves at once in opposite directions: all finished, and nothing was lost or doubled
 - [x] Saves by a second program during a move, in the table below
-- [x] 29 faults put into the code one at a time: each fails a test
+- [x] 20 faults put into the code one at a time, where the code or its tests changed last: each fails a test
 - [ ] This pull request's CI run
 
 | 150 moves each, with a save of | Kept, and the move refused | Kept, and the move reported it | Not noticed |
 |---|---|---|---|
-| The source, as soon as the follow-up was written | 145 | 1 | 4: the save was lost in 3, and came after the end in 1 |
+| The source, as soon as the follow-up was written | 150 | 0 | 0 |
 | The follow-up, as soon as it was written | 150 | 0 | 0 |
-| An old copy of the source, over the finished move | 0 | 141: the item is in both files | 9: the item is in both files |
-| An old copy of the follow-up, within 20 ms of its write | 5 | 95: the lines of the item are printed | 50: the item is in neither file |
+| An old copy of the source, over the finished move | 0 | 82: the item is in both files | 68: the item is in both files |
+| An old copy of the follow-up, within 20 ms of its write | 7 | 95: the lines of the item are printed | 48: the item is in neither file |
 
 The numbers change with the load of the machine.
 

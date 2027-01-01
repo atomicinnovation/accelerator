@@ -10,7 +10,7 @@ result: "partial"
 parent: "plan:2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits"
 target: "plan:2026-12-30-PP-1115-tick-and-move-acceptance-criteria-and-lift-stress-test-edit-limits"
 tags: ["work-cli", "work-items"]
-last_updated: "2027-01-01T21:05:10+00:00"
+last_updated: "2027-01-01T21:39:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -62,9 +62,16 @@ request of its own.
 
 ### Open
 
-- Criterion 19 of the work item is not ticked. It asks that no help or message
-  says "criteria", but the example of a reference is `acceptance-criteria:3`,
-  which the plan asks for. An exception for that example would settle it.
+- Nothing for phase 2c. Criterion 19 of the work item now allows the word
+  "criteria" inside an example of a reference, and holds.
+
+### After the code review
+
+The numbers in this report are those of phase 2c as it was built. The third
+review of the pull request then shortened the messages and the tests: 3,087 tests
+of the five crates pass, and the sweep, the killed and opposite moves and the
+saves by a second program were run again. Their results are in the description
+of the pull request.
 
 ## Manual Verification Done
 
@@ -84,5 +91,4 @@ On scratch copies, with the built command, on `62718c2e`:
 
 ## Recommendations
 
-- Settle criterion 19 before the work item is done.
 - Build phase 4 before phase 3 or with it, as the plan says.
