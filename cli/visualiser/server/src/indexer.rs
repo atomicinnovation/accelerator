@@ -9,10 +9,10 @@ use tokio::sync::{RwLock, Semaphore};
 use crate::clusters::Completeness;
 use crate::file_driver::{FileContent, FileDriver, FileDriverError};
 use crate::frontmatter::{self, FrontmatterState};
+use corpus::doc_type::Listing;
 use corpus::DocTypeCatalogue;
 use corpus::DocTypeKey;
 use corpus::LinkageAddress;
-use work::work_item_files::DRAFTS_DIRECTORY;
 
 pub const FRONTMATTER_MALFORMED: &str = "malformed";
 
@@ -1685,10 +1685,13 @@ fn document_id_from_path(kind: DocTypeKey, path: &Path) -> String {
     }
     let filename = name_of(Some(path));
     let stem = filename.strip_suffix(".md").unwrap_or(&filename);
-    if kind == DocTypeKey::WORK_ITEMS && directory == DRAFTS_DIRECTORY {
-        return format!("{DRAFTS_DIRECTORY}/{stem}");
+    match kind.listing() {
+        Listing::Flat {
+            drafts_subdirectory: Some(drafts),
+            ..
+        } if directory == drafts => format!("{drafts}/{stem}"),
+        _ => stem.to_owned(),
     }
-    stem.to_owned()
 }
 
 fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
