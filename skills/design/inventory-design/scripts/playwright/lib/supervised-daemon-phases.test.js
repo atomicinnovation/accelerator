@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, createServer } from 'node:net';
 
-import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed } from '../supervised-daemon.js';
+import { DaemonConnectionLost, DaemonDeadlinePassed, DaemonStartUpFailed, superviseDaemons } from '../supervised-daemon.js';
 import { PHASES } from '../request-phase-diagnosis.js';
 import { readRequestPhases } from './state.js';
 import {
@@ -11,7 +11,7 @@ import {
   DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
 } from './__fixtures__/test-timing.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { holdTheEventLoopUntilEnded, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import {
   assertArrivedAtItsBound,
   CASE_TIMEOUT_MS,
@@ -258,5 +258,24 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     assert.equal(failure.phase, PHASES.START_UP);
     assert.match(failure.message, /daemon stderr:\n {2}.*identity handoff carried 1 of 4 fields/s);
     assert.ok(afterMs < DEADLINE_MS, `the failed start-up was reported after ${afterMs}ms`);
+  });
+});
+
+describe('a command abandoned in its cold start is named in cold start', () => {
+  test('even when its daemon has gone before its lost connection is seen', { timeout: CASE_TIMEOUT_MS }, async () => {
+    let pid;
+    let abandoned;
+    await superviseDaemons(supervisionAgainstTheFakeBrowser(), async daemons => {
+      const daemon = await daemons.startDaemon(LAUNCH_THAT_NEVER_RETURNS);
+      pid = daemon.pid;
+      abandoned = assert.rejects(daemon.send(WARM_UP), { name: 'DaemonConnectionLost', phase: PHASES.COLD_START });
+      await eventually(
+        () => readRequestPhases(daemon.stateDir)?.browser_launch_began_at_ms,
+        CONTENTION_ALLOWANCE_MS,
+        'the launch did not begin'
+      );
+    }).then(() => holdTheEventLoopUntilEnded(pid));
+
+    await abandoned;
   });
 });
