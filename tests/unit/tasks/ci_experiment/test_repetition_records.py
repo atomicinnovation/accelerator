@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from tasks.ci_experiment.api_requests import (
+    ApiRequestFile,
     ApiRequestLimitReachedError,
     ApiRequestRecord,
 )
@@ -99,7 +100,9 @@ def _settled_run(
 
 def _record(tmp_path, limit: int = 1000) -> ApiRequestRecord:
     return ApiRequestRecord(
-        tmp_path / "api-requests.json", limit=limit, now=lambda: NOW
+        ApiRequestFile(tmp_path / "api-requests.json"),
+        limit=limit,
+        now=lambda: NOW,
     )
 
 

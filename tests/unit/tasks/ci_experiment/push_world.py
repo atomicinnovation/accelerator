@@ -13,8 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import (
     API_REQUEST_LIMIT,
-    RECORD_NAME,
     ApiRequestRecord,
+    ApiRequestStore,
     CountedGh,
 )
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
@@ -84,6 +84,9 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     experiment_run_record,
     job_record,
     stamp,
+)
+from tests.unit.tasks.ci_experiment.api_request_memory import (
+    ApiRequestMemory,
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
 from tests.unit.tasks.shared.ci_timing import calibration_doubles
@@ -713,15 +716,15 @@ class RecordedProgress:
 
 
 class World:
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, requests: ApiRequestStore | None = None) -> None:
         self.time = FakeTime()
         self.repository = FakeRepository(self.time)
         self.github = FakeGitHub(self.time)
         self.github.workflows = self.repository.workflows_by_commit
         self.run_scripts: dict[str, RunScript] = {}
         self.default_script: RunScript | None = None
-        self._record_path = tmp_path / RECORD_NAME
-        self.record = ApiRequestRecord(self._record_path, now=self.time.now)
+        self._requests = requests or ApiRequestMemory()
+        self.record = ApiRequestRecord(self._requests, now=self.time.now)
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
         self.repetition_records = FakeRepetitionRecords(
@@ -801,7 +804,7 @@ class World:
                 f"of {API_REQUEST_LIMIT}"
             )
         requests_made.record_requests_made(
-            self._record_path, self.time.now(), count
+            self._requests, self.time.now(), count
         )
 
     def fail(

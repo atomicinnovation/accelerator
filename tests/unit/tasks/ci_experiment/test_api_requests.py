@@ -7,6 +7,7 @@ import pytest
 
 from tasks.ci_experiment.api_requests import (
     API_REQUEST_LIMIT,
+    ApiRequestFile,
     ApiRequestLimitReachedError,
     ApiRequestRecord,
     ApiRequestRecordUnreadableError,
@@ -73,7 +74,7 @@ def test_without_an_absolute_state_home_the_record_lives_in_local_state(
 
 def test_a_missing_record_counts_no_requests(tmp_path):
     record = ApiRequestRecord(
-        tmp_path / "api-requests.json", now=FixedClock(NOW)
+        ApiRequestFile(tmp_path / "api-requests.json"), now=FixedClock(NOW)
     )
 
     assert record.count() == 0
@@ -81,7 +82,7 @@ def test_a_missing_record_counts_no_requests(tmp_path):
 
 def test_a_reservation_records_the_request(tmp_path):
     path = tmp_path / "api-requests.json"
-    record = ApiRequestRecord(path, now=FixedClock(NOW))
+    record = ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW))
 
     record.reserve()
 
@@ -92,7 +93,7 @@ def test_a_reservation_records_the_request(tmp_path):
 def test_one_request_below_the_limit_is_reserved(tmp_path):
     path = tmp_path / "api-requests.json"
     _record_with(path, [NOW - timedelta(minutes=30)] * 999)
-    record = ApiRequestRecord(path, now=FixedClock(NOW))
+    record = ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW))
 
     record.reserve()
 
@@ -104,7 +105,7 @@ def test_at_the_limit_a_reservation_is_refused_and_records_nothing(tmp_path):
     oldest = NOW - timedelta(minutes=50)
     _record_with(path, [oldest] + [NOW - timedelta(minutes=10)] * 999)
     before = path.read_text()
-    record = ApiRequestRecord(path, now=FixedClock(NOW))
+    record = ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW))
 
     with pytest.raises(ApiRequestLimitReachedError) as refused:
         record.reserve()
@@ -120,13 +121,15 @@ def test_a_request_drops_out_of_the_count_exactly_at_the_hour(tmp_path):
     path = tmp_path / "api-requests.json"
     _record_with(path, [NOW - HOUR + timedelta(microseconds=1), NOW - HOUR])
 
-    assert ApiRequestRecord(path, now=FixedClock(NOW)).count() == 1
+    assert (
+        ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW)).count() == 1
+    )
 
 
 def test_requests_that_left_the_hour_free_their_place(tmp_path):
     path = tmp_path / "api-requests.json"
     _record_with(path, [NOW - HOUR] * API_REQUEST_LIMIT)
-    record = ApiRequestRecord(path, now=FixedClock(NOW))
+    record = ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW))
 
     record.reserve()
 
@@ -135,7 +138,9 @@ def test_requests_that_left_the_hour_free_their_place(tmp_path):
 
 def test_a_smaller_limit_is_reached_sooner(tmp_path):
     record = ApiRequestRecord(
-        tmp_path / "api-requests.json", limit=1, now=FixedClock(NOW)
+        ApiRequestFile(tmp_path / "api-requests.json"),
+        limit=1,
+        now=FixedClock(NOW),
     )
     record.reserve()
 
@@ -160,7 +165,7 @@ def test_an_unreadable_record_refuses_every_reservation(content, tmp_path):
     path.write_text(content)
     modified = datetime(2026, 12, 20, 11, 15, tzinfo=UTC)
     os.utime(path, (modified.timestamp(), modified.timestamp()))
-    record = ApiRequestRecord(path, now=FixedClock(NOW))
+    record = ApiRequestRecord(ApiRequestFile(path), now=FixedClock(NOW))
 
     for attempt in (record.reserve, record.count):
         with pytest.raises(ApiRequestRecordUnreadableError) as refused:
@@ -209,7 +214,7 @@ class RecordingGh:
 
 def test_counted_gh_reserves_a_request_before_running_gh(tmp_path):
     record = ApiRequestRecord(
-        tmp_path / "api-requests.json", now=FixedClock(NOW)
+        ApiRequestFile(tmp_path / "api-requests.json"), now=FixedClock(NOW)
     )
     gh = RecordingGh(record)
 
@@ -221,7 +226,9 @@ def test_counted_gh_reserves_a_request_before_running_gh(tmp_path):
 
 def test_counted_gh_runs_nothing_when_the_limit_is_reached(tmp_path):
     record = ApiRequestRecord(
-        tmp_path / "api-requests.json", limit=0, now=FixedClock(NOW)
+        ApiRequestFile(tmp_path / "api-requests.json"),
+        limit=0,
+        now=FixedClock(NOW),
     )
     gh = RecordingGh(record)
 
@@ -236,7 +243,7 @@ def test_counted_gh_refuses_a_paginated_request_it_could_not_count(
     flag, tmp_path
 ):
     record = ApiRequestRecord(
-        tmp_path / "api-requests.json", now=FixedClock(NOW)
+        ApiRequestFile(tmp_path / "api-requests.json"), now=FixedClock(NOW)
     )
     gh = RecordingGh(record)
 
