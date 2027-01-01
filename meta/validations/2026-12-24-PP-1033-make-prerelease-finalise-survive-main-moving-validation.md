@@ -86,9 +86,9 @@ calls and the two release kinds (criterion 7)
 ### Manual Testing Required:
 
 1. Field observation (criterion 8), after merge:
-  - [ ] Record the date the fix reached `main` and the first prerelease
+  - [x] Record the date the fix reached `main` and the first prerelease
         run after it.
-  - [ ] Count prerelease runs until the criterion's threshold is met, and
+  - [x] Count prerelease runs until the criterion's threshold is met, and
         confirm none failed because `main` moved.
 
 ### Recommendations:

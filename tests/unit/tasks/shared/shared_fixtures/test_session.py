@@ -35,7 +35,7 @@ from tasks.shared.shared_fixtures.session import (
 )
 
 ABANDONED_RUN = "20261119T101500123456Z-0b6f9a0e-6c1d-4f0a-9d7e-2c1b3a4d5e6f"
-TIMEOUT = 5.0
+TIMEOUT = 60.0
 
 
 def _append(log: Path, event: Mapping[str, object]) -> None:

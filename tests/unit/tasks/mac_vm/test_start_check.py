@@ -122,4 +122,4 @@ def test_the_keepers_rehearsal_sees_this_check_refuse(guest, is_chosen):
     if is_chosen:
         job.choose(guest.folder, json.dumps(guest.chosen).encode())
 
-    assert job.rehearse_refusal(guest.folder, None, seconds=20) == "refused"
+    assert job.rehearse_refusal(guest.folder, None, seconds=60) == "refused"

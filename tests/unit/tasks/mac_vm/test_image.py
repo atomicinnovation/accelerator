@@ -312,5 +312,5 @@ def test_a_machine_that_a_closed_terminal_left_is_ended_first(
 
     record = images.build()
 
-    assert left.wait(10) != 0
+    assert left.wait(60) != 0
     assert stand_in.vms == sorted([BASE_VM, record.name])

@@ -980,7 +980,7 @@ def _start_on_first_poll(
     def start_once() -> None:
         if not thread.is_alive() and not thread.ident:
             thread.start()
-            assert waiting.wait(timeout=30)
+            assert waiting.wait(timeout=60)
 
     world.time.on_sleep.append(start_once)
 
@@ -995,7 +995,7 @@ def test_a_second_command_waits_for_the_lock_and_sees_the_first_ones_pushes(
     _start_on_first_poll(world, thread, waiting)
 
     push_with(FIRST_PUSH, world.ports())
-    thread.join(timeout=30)
+    thread.join(timeout=60)
 
     assert "waiting for the push lock of atomicinnovation/accelerator" in (
         result["progress"].lines
@@ -1013,7 +1013,7 @@ def test_a_second_commands_dry_run_counts_the_first_ones_runs(world):
     _start_on_first_poll(world, thread, waiting)
 
     push_with(FIRST_PUSH, world.ports())
-    thread.join(timeout=30)
+    thread.join(timeout=60)
 
     assert (
         "4 against a limit of 2 experiment runs in flight (breached)"

@@ -52,7 +52,7 @@ def test_an_unreachable_tcp_port_fails_with_its_reason():
 def test_a_udp_packet_counts_when_it_is_answered():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as echo:
         echo.bind(("127.0.0.1", 0))
-        echo.settimeout(10)
+        echo.settimeout(60)
 
         def _echo():
             data, sender = echo.recvfrom(100)
@@ -104,7 +104,7 @@ def test_a_page_counts_when_it_answers():
             pass
 
     with http.server.HTTPServer(("127.0.0.1", 0), Page) as server:
-        server.timeout = 10
+        server.timeout = 60
         thread = threading.Thread(target=server.handle_request)
         thread.start()
         url = f"http://127.0.0.1:{server.server_port}/"

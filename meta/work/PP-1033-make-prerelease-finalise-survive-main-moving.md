@@ -7,7 +7,7 @@ title: "Make prerelease finalise survive `main` moving"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "in-progress"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -15,14 +15,14 @@ blocks: ["work-item:PP-1036"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1050", "work-item:PP-1029", "work-item:PP-1019", "work-item:PP-1026", "work-item:PP-1023", "work-item:PP-1042"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release", "urgent"]
-last_updated: "2026-12-24T17:13:08+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1033: Make prerelease finalise survive `main` moving
 
 **Kind**: Bug
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -245,7 +245,7 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       pushes, with no further fetch or merge and no release.
 - [x] 7. The change touches neither `.github/workflows/main.yml` nor the
       prepare, sign and attest tasks, and `mise run` exits 0.
-- [ ] 8. Observation, judged by the maintainer from the job logs. The
+- [x] 8. Observation, judged by the maintainer from the job logs. The
       maintainer, using the CI timing tool's failure signatures
       (Requirement 11) and the logs, records in Verification Runs the date the fix reached
       `main` with merges no longer held, and the first prerelease run after
@@ -264,8 +264,9 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       item stays open and a follow-up item is raised for that case;
       counting, and the 30 days, restart from a new recorded date after
       the follow-up lands. Merges are not made or timed to force a race.
-      Open: the fix has not yet reached `main`; counting starts once it
-      merges, so this is observed after merge.
+      *Evidence (2027-01-01):* met at `v1.24.0-pre.149`, the tenth counted
+      run. The user decided on 2026-12-31 to count from 24 December. See
+      Verification Runs, which also says how far merges were still held.
 - [x] 9. Given a remote whose `main` advances with a change to
       `CHANGELOG.md` that merges cleanly, when `release:finalise` runs,
       then it exits non-zero naming `CHANGELOG.md` after one push, pushes
@@ -282,10 +283,47 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
 
 The maintainer fills this in for criterion 8.
 
-- Counting starts: (date, first run ID)
+- Counting starts: 2026-12-24, when #339 brought the fix to `main` at 19:37 UTC.
+  First run: 51679214501, which published `v1.24.0-pre.140`. The user decided
+  this on 2026-12-31.
+- **The criterion was met at `v1.24.0-pre.149`**: ten runs, one on the merge path,
+  none failed because `main` moved. The list goes on to `v1.24.0-pre.158`: 19
+  runs, still one on the merge path and none failed for that reason.
+- **Merges were mostly still held back.** The coordinator's merge watch waited
+  for a running prerelease before it merged. So `main` seldom moved during a
+  prerelease, and the merge path has run once in practice, not often.
 
-| Run ID | Outcome | Merge path taken |
-|--------|---------|------------------|
+| Run ID | Attempt | Prerelease | Outcome | Merge path taken |
+|--------|---------|------------|---------|------------------|
+| 51679214501 | 7 | pre.140 | Passed | No |
+| 51780245475 | 1 | pre.141 | Passed | No |
+| 51994626129 | 6 | pre.142 | Passed | No |
+| 52060325013 | 1 | pre.143 | Passed | No |
+| 52227536253 | 1 | pre.144 | Passed | No |
+| 52238986961 | 2 | pre.145 | Passed | No |
+| 52295065038 | 3 | pre.146 | Passed | No |
+| 52413245303 | 1 | pre.147 | Passed | No |
+| 52505697574 | 1 | pre.148 | Passed | No |
+| 52631415021 | 1 | pre.149 | Passed | **Yes** |
+| 52634316351 | 3 | pre.150 | Passed | No |
+| 52650085123 | 2 | pre.151 | Passed | No |
+| 52667541532 | 2 | pre.152 | Passed | No |
+| 52667552706 | 2 | pre.153 | Failed, see below | No |
+| 52694712179 | 3 | pre.154 | Passed | No |
+| 52837570202 | 2 | pre.155 | Passed | No |
+| 53029346555 | 2 | pre.156 | Passed | No |
+| 53045320918 | 1 | pre.157 | Passed | No |
+| 53060002326 | 1 | pre.158 | Passed | No |
+
+- **The merge path, run 52631415021, job 162887945574.** The first push was
+  rejected with `HEAD:refs/heads/main [rejected] (fetch first)`. The log then says
+  `main moved; merging into e8d53ada…`, and the next push and the release passed.
+- **The one failure, run 52667552706, job 163043618458,** was not about `main`. The
+  first push passed. Then the check of the uploaded files could not download one
+  from GitHub (HTTP 618), and the release stayed a draft. It was published by
+  hand.
+- **Not in the table:** jobs cancelled before they got a runner, 17 in all. They
+  ran no step, so they say nothing about `main`.
 
 ## Open Questions
 

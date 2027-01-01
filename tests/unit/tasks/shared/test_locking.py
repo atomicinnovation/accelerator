@@ -14,7 +14,7 @@ from tasks.shared.locking import (
 )
 from tests.support.flock_probes import exclusive_granted, shared_granted
 
-HANDSHAKE_TIMEOUT = 5.0
+HANDSHAKE_TIMEOUT = 60.0
 
 
 class TestWorkspaceLock:

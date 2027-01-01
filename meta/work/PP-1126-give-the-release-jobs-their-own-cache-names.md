@@ -7,19 +7,19 @@ title: "Install the release jobs' tools fresh, without a tools cache"
 date: "2026-12-30T12:32:45+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1026", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1127", "work-item:PP-1015"]
 tags: ["ci", "security", "github-actions"]
-last_updated: "2026-12-31T15:59:19+00:00"
+last_updated: "2027-01-01T09:42:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1126: Install the release jobs' tools fresh, without a tools cache
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -291,13 +291,14 @@ Out of scope:
       No line reports a tools cache restored or saved. The cargo key holds
       `-prerelease-Darwin-arm64-3eccf5f7-b2f0e48a`. The `prerelease` job of the
       `main` run before it, 52829997559, was cancelled before it got a runner.
-- [ ] Given the first three `prerelease` runs on `main` whose install step
+- [x] Given the first three `prerelease` runs on `main` whose install step
       passed after the merge, when their logs are read, then the run
       ids and the length of each install step are recorded in this item, under
       "Added time". So is any `prerelease` before the third whose install step
       failed, with the cause. If a step failed or took more than 60 seconds,
       the user is told, and the date is recorded beside the run.
-      *So far (2026-12-31):* one of three, 20 s, under "Added time".
+      *Evidence (2026-12-31):* 20, 20 and 25 s, under "Added time". None failed,
+      and none took more than 60 s.
 
 The item is done when all fourteen are met. The last three come only from
 ordinary `main` runs, which pushes to `main` start without anyone's help.
@@ -388,6 +389,8 @@ The first three `prerelease` install steps after the merge:
 | Run | Job | Install step |
 | --- | --- | --- |
 | 52837570202 | 163593124711 | 20 s, on 2026-12-30 |
+| 53029346555, attempt 2 | 164217897274 | 20 s, on 2026-12-31 |
+| 53045320918 | 164268291119 | 25 s, on 2026-12-31 |
 
 The `prerelease` jobs of runs 52829997559 and 52868230517 were cancelled before
 they got a runner, so neither has an install step.

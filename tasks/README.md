@@ -171,6 +171,13 @@ Running a test runner directly is a last resort, for diagnosis. For `cli/`,
 `cargo nextest run` directly still passes: with nothing handed over, each
 test builds its fixtures privately and logs nothing.
 
+### Waits that guard against a hang
+
+In `tests/unit/tasks`, a wait that only guards against a hang is long, 60 s as
+a rule, since a busy runner can be slow to start a process. Where a test checks
+that something was ended early, the wait stays shorter than that thing's own
+life or limit.
+
 ### Task freshness
 
 A task that declares `sources` and `outputs` in `mise.toml` is skipped when

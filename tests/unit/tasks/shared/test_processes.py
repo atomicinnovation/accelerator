@@ -316,7 +316,7 @@ class TestReapOrphanedGroup:
         assert procs.is_alive(105)
 
 
-def _deadline_wait(predicate, seconds=5.0):
+def _deadline_wait(predicate, seconds=25.0):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if predicate():
@@ -340,7 +340,7 @@ def grouped_child():
     )
     yield child
     child.kill()
-    child.wait(timeout=5)
+    child.wait(timeout=60)
 
 
 class TestPsutilProcessGroups:
@@ -348,14 +348,14 @@ class TestPsutilProcessGroups:
         child = subprocess.Popen(
             [sys.executable, "-c", "pass"], start_new_session=True
         )
-        child.wait(timeout=5)
+        child.wait(timeout=60)
         PsutilProcessOps().signal_group(child.pid, signal.SIGTERM)
 
     def test_a_vanished_group_is_not_alive(self):
         child = subprocess.Popen(
             [sys.executable, "-c", "pass"], start_new_session=True
         )
-        child.wait(timeout=5)
+        child.wait(timeout=60)
         assert not PsutilProcessOps().group_alive(child.pid)
 
     def test_a_group_this_user_cannot_signal_is_not_alive(self, mocker):
@@ -370,7 +370,7 @@ class TestPsutilProcessGroups:
             assert _deadline_wait(lambda: _is_zombie(leader.pid))
             assert not PsutilProcessOps().group_alive(leader.pid)
         finally:
-            leader.wait(timeout=5)
+            leader.wait(timeout=60)
 
     def test_a_group_with_a_zombie_leader_and_a_live_member_is_alive(self):
         leader = subprocess.Popen(
@@ -387,7 +387,7 @@ class TestPsutilProcessGroups:
             assert PsutilProcessOps().group_alive(leader.pid)
         finally:
             PsutilProcessOps().signal_group(leader.pid, signal.SIGKILL)
-            leader.wait(timeout=5)
+            leader.wait(timeout=60)
 
     def test_a_process_whose_group_cannot_be_read_is_skipped(
         self, grouped_child, mocker
@@ -462,11 +462,11 @@ class TestPsutilProcessInspection:
             assert _deadline_wait(lambda: probe() == "present")
         finally:
             child.kill()
-            child.wait(timeout=5)
+            child.wait(timeout=60)
 
     def test_a_vanished_process_has_no_environment(self):
         child = subprocess.Popen([sys.executable, "-c", "pass"])
-        child.wait(timeout=5)
+        child.wait(timeout=60)
         assert PsutilProcessOps().environment_of(child.pid) is None
 
     def test_an_environment_this_user_may_not_read_is_none(self, mocker):

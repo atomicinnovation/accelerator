@@ -577,8 +577,8 @@ which a stage left `ready` without a question is not paused.
 
 #### Manual Verification
 
-- [ ] The question after a lapse reads well to somebody who does not know the
-      item
+- [x] The question after a lapse reads well to somebody who does not know the
+      item. The user read it on 2026-12-31 and found it clear
 
 ---
 

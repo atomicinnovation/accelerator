@@ -89,7 +89,7 @@ and `mise run build-system:check`
     drifted `pyproject.toml` fails `check-build-system`. The user accepted the
     local proof and the CI wiring, both under Matches Plan
 3. After the merge:
-  - [ ] The Dependabot tab shows the `uv` entry with no configuration error
+  - [x] The Dependabot tab shows the `uv` entry with no configuration error
   - [ ] The first update pull request touches only `pyproject.toml` and
     `uv.lock`, raises a floor, keeps its ceiling and passes
     `check-build-system`

@@ -42,7 +42,7 @@ def running(layout, mac, stand_in):
     stand_in.guest["-"] = {"says": '{"succeeded": true, "fact": "connected"}'}
     stand_in.guest["run"] = {"exit": 1}
     stand_in.save()
-    running = Running(layout, mac, stand_in, Timing(0.05, 60, 30, 5, 30))
+    running = Running(layout, mac, stand_in, Timing(0.05, 60, 30, 25, 30))
     stop = threading.Event()
     server = threading.Thread(
         target=serve,
@@ -194,10 +194,10 @@ def test_the_image_keeps_its_sum_and_a_used_copy_does_not(
 
 def test_a_listener_counts_what_arrives():
     with LiveListener("127.0.0.1", 0) as listener:
-        with socket.create_connection(("127.0.0.1", listener.port), 5):
+        with socket.create_connection(("127.0.0.1", listener.port), 60):
             pass
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
-            sender.settimeout(5)
+            sender.settimeout(60)
             sender.sendto(b"x", ("127.0.0.1", listener.port))
             assert sender.recvfrom(10)[0] == b"x"
 

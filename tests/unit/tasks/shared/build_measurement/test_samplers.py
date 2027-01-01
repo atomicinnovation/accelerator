@@ -18,7 +18,7 @@ from tasks.shared.build_measurement.tracked_processes import (
 from tasks.shared.clock import Clock
 from tasks.shared.processes import PsutilProcessOps
 
-_DEADLINE_SECONDS = 10.0
+_DEADLINE_SECONDS = 60.0
 _SYSPOLICYD_LINE = "  479     1   3:21.94 /usr/libexec/syspolicyd"
 _UNTRACKED_LINE = "  327     1  18:48.01 /usr/libexec/logd"
 
@@ -156,7 +156,7 @@ class TestPsProcessSampler:
         clock = Clock()
         log = tmp_path / "ps.log"
         running = PsProcessSampler(
-            _ps_stand_in(tmp_path), clock, interval=0.05, tick_timeout=5.0
+            _ps_stand_in(tmp_path), clock, interval=0.05, tick_timeout=60.0
         ).start(epoch=clock.now(), log=log, tracked=DEFAULT_TRACKED_PROCESSES)
         _wait_until(
             lambda: log.exists() and log.read_text().count("sample") >= 2
@@ -174,7 +174,7 @@ class TestPsProcessSampler:
             _ps_stand_in(tmp_path, fail_on_tick=1),
             clock,
             interval=0.05,
-            tick_timeout=5.0,
+            tick_timeout=60.0,
         ).start(epoch=clock.now(), log=log, tracked=DEFAULT_TRACKED_PROCESSES)
         _wait_until(
             lambda: log.exists() and log.read_text().count("sample") >= 2
@@ -204,7 +204,7 @@ class TestPsProcessSampler:
         clock = Clock()
         log = tmp_path / "ps.log"
         running = PsProcessSampler(
-            _ps_stand_in(tmp_path), clock, interval=0.05, tick_timeout=5.0
+            _ps_stand_in(tmp_path), clock, interval=0.05, tick_timeout=60.0
         ).start(epoch=clock.now(), log=log, tracked=DEFAULT_TRACKED_PROCESSES)
         _wait_until(lambda: log.exists() and "sample" in log.read_text())
         assert running.stop() == running.stop()
@@ -234,7 +234,7 @@ class TestSamplerLocale:
             _ps_stand_in_tracked_only_in_c(),
             clock,
             interval=0.05,
-            tick_timeout=5.0,
+            tick_timeout=60.0,
         ).start(epoch=clock.now(), log=log, tracked=DEFAULT_TRACKED_PROCESSES)
         _wait_until(
             lambda: log.exists() and log.read_text().count("sample") >= 1

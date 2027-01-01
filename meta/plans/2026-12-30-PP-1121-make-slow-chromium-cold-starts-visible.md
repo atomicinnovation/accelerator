@@ -587,7 +587,7 @@ the threshold.
 
 #### Manual Verification
 
-- [ ] The pull request's macOS and Ubuntu `Run integration tests` jobs pass,
+- [x] The pull request's macOS and Ubuntu `Run integration tests` jobs pass,
       with no cold-start warning unless their logs show a median above 10 s.
       A pull request has no macOS job, so that one runs after the merge
 

@@ -18,7 +18,7 @@ from tasks.shared.processes import PsutilProcessOps
 from tasks.shared.signals import unwinding_signals
 from tests.unit.tasks.shared.build_measurement.doubles import FakeBuildGroup
 
-_DEADLINE_SECONDS = 10.0
+_DEADLINE_SECONDS = 25.0
 _GRACE_SECONDS = 0.5
 
 

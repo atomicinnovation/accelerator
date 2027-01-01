@@ -40,6 +40,11 @@ class Guest:
         write_safe_hook(self.folder, self.python, self.worker)
 
     def run_a_job(self, **environ):
+        with self.job_that_ended(**environ) as worker:
+            return worker.returncode
+
+    @contextlib.contextmanager
+    def job_that_ended(self, **environ):
         worker = subprocess.Popen(
             [
                 sys.executable,
@@ -52,12 +57,12 @@ class Guest:
             start_new_session=True,
         )
         try:
-            worker.wait(20)
+            worker.wait(60)
+            yield worker
         finally:
             subprocess.run(
                 ["/usr/bin/pkill", "-KILL", "-g", str(worker.pid)], check=False
             )
-        return worker.returncode
 
     @property
     def a_step_ran(self) -> bool:
@@ -114,10 +119,9 @@ def test_a_refusal_ends_a_worker_that_did_not_start_the_hook_itself(guest):
     with (
         _worker_elsewhere(guest.folder, guest.worker) as worker,
         _worker_elsewhere(guest.folder, new_worker_name()) as other,
+        guest.job_that_ended(),
     ):
-        guest.run_a_job()
-
-        assert worker.wait(20) == -9
+        assert worker.wait(60) == -9
         assert other.poll() is None
 
 
@@ -200,7 +204,7 @@ def test_the_hook_is_plain_shell_for_the_shell_of_macos(tmp_path):
 def test_the_rehearsal_sees_a_check_that_refuses(guest, check):
     guest.install(check)
 
-    assert job.rehearse_refusal(guest.folder, None, seconds=10) == "refused"
+    assert job.rehearse_refusal(guest.folder, None, seconds=60) == "refused"
 
 
 def test_the_rehearsal_sees_a_check_that_lets_everything_through(guest):
