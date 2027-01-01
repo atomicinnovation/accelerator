@@ -2271,3 +2271,54 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none
 - **Enforced at**: `tasks/mac_vm/program_archive.py` — `def _require_a_workspace(folder: Path) -> None:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_program_archive.py::test_a_git_clone_inside_a_workspace_is_not_taken_for_it`
+
+### D62: Hold the pretended Mac against the real tools
+
+- **Decided in**: the first run of `install-programs` on a Mac
+- **Status**: active
+- **Alternatives**: correct the one fault alone
+- **Why**: `stat` with `%Lp` leaves out the digit of the set-user-id right, and the
+  pretended Mac of the tests showed it. So a correct installation failed its check.
+  What needs no root and changes nothing is now also asked of the real tool. The
+  other outputs are recorded ones, without personal details. The same look found
+  that `crontab -r` asks a question at a terminal, that macOS gives each VM network
+  a default route of its own, that `arp` lists group addresses and the Mac itself,
+  and that a card without an address server gives itself an address in
+  169.254.0.0/16.
+- **Cost**: these tests run only on macOS. What needs root, the account `ci-vm` or a
+  running machine is still taken from a manual, a source or a report.
+- **Enforced at**: `tasks/mac_vm/steps/facts.py` — `def owner_and_mode(path: str) -> Callable[[Desk], str]:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_real_tools.py::test_stat_tells_every_digit_of_a_mode`
+
+### D63: Count an account as signed out when only macOS's own services run for it
+
+- **Decided in**: the first run of `install-programs` on a Mac
+- **Status**: active
+- **Alternatives**: wait until no program runs; end all of them with root's right
+- **Why**: macOS runs services for `ci-vm`, such as `cfprefsd`, although nobody has
+  signed in. So each deletion asked for a sign-out that cannot be done. Programs in
+  `/System/Library`, `/usr/libexec` and `/usr/sbin` no longer count, apart from
+  the sign-in window and a virtual machine. What is left is ended with root's right
+  before a deletion, because a program can give itself such a name. The emergency
+  stop goes on only when none is left.
+- **Cost**: a hostile program with such a name that starts itself again at once can
+  outlive a removal. Before, it held the removal up. It is the emergency stop's work.
+- **Enforced at**: `tasks/mac_vm/steps/facts.py` — `def account_is_signed_out(desk: Desk) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_an_installed_program_goes_and_comes_again_beside_the_account`
+  - `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_programs_stay_while_the_account_is_signed_in`
+
+### D64: Copy the log of a volume without a note before its deletion is advised
+
+- **Decided in**: the first run of `install-programs` on a Mac
+- **Status**: active, adds to D59
+- **Alternatives**: name the log in the advice alone
+- **Why**: with a lost note the emergency stop advised to delete the volume by hand and
+  said nothing of the log on it, the only evidence. Copying deletes nothing, so it
+  needs no note. Each copy goes to a new folder that root makes, and only a real
+  folder counts as the log. Otherwise `ci-vm` could make the log a link and have a
+  second copy write elsewhere as root. When the copy fails, the advice first gives the command for it.
+- **Cost**: the log of a volume that somebody else named `ci-vm` may be copied for
+  root.
+- **Enforced at**: `tasks/mac_vm/steps/emergency_stop.py` — `def _keep_the_log_of_an_unknown_volume(desk: Desk) -> None:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_log_of_a_volume_without_a_note_is_copied_first`
