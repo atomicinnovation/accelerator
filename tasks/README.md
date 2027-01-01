@@ -3361,9 +3361,13 @@ measures only what the case tests. A start-up that hangs still fails, named
 `start-up`, after `START_UP_LIMIT_MS` (10 s) of real time. The case's own
 timeout runs in real time, so add that limit to it for each daemon the case
 starts in turn. A cold start is measured in real time even while the clock
-stands still, so a case starts all its daemons before it sends a cold command. A
-case about start-up, and a daemon forked without the supervisor, keep the limits
-above.
+stands still, so a case starts all its daemons before it sends a cold command.
+
+A daemon that `withDaemon` forks without the supervisor has the same
+`START_UP_LIMIT_MS`, and its case's own waits begin once it has started. One
+that exits before then fails its case at once, with its stderr. The daemons of
+`daemon.test.js` keep the 6 s above. A deadline that no clock holds still, such
+as the 7 s of the warm-up suites' following tests, still includes the start-up.
 
 A suite whose top-level `describe` blocks would serialise long waits is split
 into files of its own rather than nesting the blocks under one concurrent

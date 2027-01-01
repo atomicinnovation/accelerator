@@ -13,9 +13,9 @@ import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from '../state
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
-  DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
   eventually,
 } from './test-timing.js';
+import { START_UP_LIMIT_MS } from './supervised-daemons.js';
 
 export const BUDGET_THAT_NEVER_RUNS_OUT = 120000;
 export const WALL_CLOCK_GRACE_MS = 2000;
@@ -108,7 +108,11 @@ function browserEvents(log, event) {
   return readFileSync(log, 'utf8').split('\n').filter(line => line === event).length;
 }
 
-function forkedDaemon(stateDir, idleMs, extraEnv) {
+function handOffTestIdentity(pipe, pid) {
+  pipe.end(`${pid}\n1700000000\np\n${TEST_TOKEN}\n`);
+}
+
+function forkedDaemon({ stateDir, idleMs, extraEnv, handOffIdentity }) {
   const child = fork(
     resolve(import.meta.dirname, '../../run.js'),
     ['daemon', '--state-dir', stateDir],
@@ -124,24 +128,43 @@ function forkedDaemon(stateDir, idleMs, extraEnv) {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
     }
   );
-  child.stdio[HANDOFF_FD].end(`${child.pid}\n1700000000\np\n${TEST_TOKEN}\n`);
+  handOffIdentity(child.stdio[HANDOFF_FD], child.pid);
   return child;
 }
 
-export async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, exercise) {
+export async function withDaemon(
+  {
+    idleMs,
+    env = {},
+    prepareSlot = () => {},
+    handOffIdentity = handOffTestIdentity,
+    startUpLimitMs = START_UP_LIMIT_MS,
+  },
+  exercise
+) {
   const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'forked-daemon-')));
   prepareSlot(stateDir);
   const forkedAt = Date.now();
-  const child = forkedDaemon(stateDir, idleMs, env);
+  const child = forkedDaemon({ stateDir, idleMs, extraEnv: env, handOffIdentity });
   const exited = new Promise(settle => child.once('exit', settle));
+  let ending = null;
+  child.once('close', (code, signal) => {
+    ending = signal ? `on ${signal}` : `with code ${code}`;
+  });
   let stderr = '';
   child.stderr.on('data', chunk => {
     stderr += chunk;
   });
+  function publishedInfo() {
+    const published = readServerInfo(stateDir);
+    if (!published && ending) throw new Error(`the daemon exited ${ending} before it had started:\n${stderr}`);
+    return published;
+  }
+  let info = null;
   try {
-    const info = await eventually(
-      () => readServerInfo(stateDir),
-      DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS,
+    info = await eventually(
+      publishedInfo,
+      startUpLimitMs,
       'server-info.json did not appear'
     );
     const readyAt = Date.now();
@@ -195,7 +218,7 @@ export async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, e
         ),
     });
   } finally {
-    child.kill('SIGTERM');
+    child.kill(info ? 'SIGTERM' : 'SIGKILL');
     await exited;
     rmSync(stateDir, { recursive: true, force: true });
   }

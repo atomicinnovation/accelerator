@@ -13,7 +13,7 @@ priority: "medium"
 blocked_by: ["work-item:PP-1107"]
 relates_to: ["work-item:PP-1107", "work-item:PP-1080"]
 tags: ["build-system", "design-automation", "tests", "performance"]
-last_updated: "2027-01-01T11:13:27+00:00"
+last_updated: "2027-01-01T17:27:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -217,13 +217,15 @@ named timing constant that includes the allowance), *real-timing*,
    records why.
 5. **Keep a named real-timing set.** These cases stay on the real clock
    with the real production durations, and no deadline, bound or margin
-   they use is changed, with the one exception named below:
+   they use is changed, with the exceptions named below:
    - `browser-warm-up-slow-first-launch.test.js`: "a warm-up pays the
      slow first launch itself and reports it, so the following test is
      answered in time"; "without a warm-up, the slow first launch fails
      the following test in its cold start".
    - `browser-warm-up.test.js`: "a warm-up whose launch never returns
-     rejects in its cold start at its deadline, leaving no daemon".
+     rejects in its cold start at its deadline, leaving no daemon". A clock
+     may stand still while its daemon starts, and only then, as for the
+     launch that never returns below.
    - `daemon-lifetime.test.js`: "a command that ignores its timeout still
      stops the daemon at its own backstop when another overlaps it".
    - `daemon-latest-request-record.test.js`: "the backstop's answer is the
@@ -239,6 +241,11 @@ named timing constant that includes the allowance), *real-timing*,
    - `daemon-test-declaration.test.js`: the hung-command part of "runs
      under node --test, failing before its timeout named by phase,
      reporting cold starts and leaving no daemon".
+   The daemons that these cases fork without the supervisor have the same
+   start-up limit as Requirement 7's, 10 s in place of 6 s. It covers the
+   start-up alone: each case begins its own waits once its daemon has
+   started.
+
    Together they prove, on a real clock, the cold-start path under the
    allowance, the daemon's own backstop, the acquisition budget, the
    forced exit against the supervisor's deadline, and the declared
@@ -334,14 +341,17 @@ Out of scope:
 - [ ] Given the named real-timing set, when the diff is read, then none of
       its cases injects a duration or a clock, except the clock that
       stands still for the start-up of "a daemon stopped during a launch
-      that never returns loses the connection before the deadline"; the
+      that never returns loses the connection before the deadline" and of
+      "a warm-up whose launch never returns rejects in its cold start at
+      its deadline, leaving no daemon"; the
       shared fixtures they
       use (`forked-daemon.js`, `supervised-daemons.js`, `warm-up-runner.js`,
       `daemon-test-declaration/suite.js`) gain no default for a new
       duration or a clock, apart from the SIGKILL grace `suite.js` passes
       for the declared-test case's own conversion, which its hung-command
       deadline does not use; and no deadline, bound, `DEADLINE_MS`, idle
-      budget or allowance they use has changed.
+      budget or allowance they use has changed, apart from the start-up
+      limit of a daemon forked without the supervisor, 6 s to 10 s.
 - [ ] Given the plan's verification notes, when they are read, then they
       list each case of the named real-timing set with the assertion that
       measures it on a real clock.
@@ -480,6 +490,10 @@ Out of scope:
   2027, with the coordinator's approval: Requirement 7 was added, the
   floors and case lists are today's, and a bound judged on an advanced
   clock is exact.
+- Requirement 5 and its criterion gained two exceptions on 1 January 2027,
+  with the coordinator's approval, after main run 53164650989 failed 13
+  cases for a slow start-up: the warm-up case's clock, and the start-up
+  limit of daemons forked without the supervisor.
 
 ## References
 
