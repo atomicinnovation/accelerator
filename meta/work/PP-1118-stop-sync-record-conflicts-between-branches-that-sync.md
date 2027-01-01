@@ -142,13 +142,13 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
       and each sync a different item (two existing ones, and in a second case two new ones with
       consecutive keys), when both have finished, then the sets of record files
       they changed have no path in common.
-- [ ] The pull request's description holds the result of one check by hand with
-      the built CLI, in a jj repository. Given the results of those runs on two
-      branches, when they are merged, and in a second case one is rebased onto
-      the other, then there is no conflict and both entries are present. Given
-      two runs that change the same item's entry differently, then of all the
-      files of the record only that item's is in conflict. A plain `git merge`
-      of the same branches gives the same results.
+- [ ] Given the results of those runs on two branches of a jj repository, when
+      they are merged, and in a second case one is rebased onto the other, then
+      there is no conflict and both entries are present. Given two runs that
+      change the same item's entry differently, then of all the files of the
+      record only that item's is in conflict.
+- [ ] The pull request's description holds the maintainer's result of one plain
+      `git merge` of the same branches, by hand, with the same outcomes.
 
 **Writing**
 
