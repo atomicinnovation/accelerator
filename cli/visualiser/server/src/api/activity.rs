@@ -60,8 +60,9 @@ pub(crate) async fn activity(
     Query(params): Query<LimitParam>,
 ) -> Json<ActivityResponse> {
     let limit = params.limit.unwrap_or(CAPACITY).min(CAPACITY);
-    let mut events = Vec::with_capacity(limit);
-    for event in state.activity_feed.recent(limit) {
+    let recent = state.activity_feed.recent(limit);
+    let mut events = Vec::with_capacity(recent.len());
+    for event in recent {
         events.push(ActivityRow::of(event, &state.indexer).await);
     }
     Json(ActivityResponse { events })
