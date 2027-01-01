@@ -431,15 +431,15 @@ export function daemonGracesFrom(env, warn) {
 
 #### Automated Verification:
 
-- [ ] The four resolver tests and two ordering tests fail on their own assertions before the production change, and pass after: `mise run test:unit:design-automation --filter "grace"`
-- [ ] The lane passes: `mise run test:unit:design-automation`
-- [ ] The integration lane passes: `mise run test:integration:design-automation`
-- [ ] `mise run check` exits 0
+- [x] The four resolver tests and two ordering tests fail on their own assertions before the production change, and pass after: `mise run test:unit:design-automation --filter "grace"`
+- [x] The lane passes: `mise run test:unit:design-automation`
+- [x] The integration lane passes: `mise run test:integration:design-automation`
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record the six red runs
-- [ ] `jj diff` changes no caller outside the unit suites, and does not change `cli/design-adapters/src/process.rs`
+- [x] The verification notes record the six red runs
+- [x] `jj diff` changes no caller outside the unit suites, and does not change `cli/design-adapters/src/process.rs`
 
 ---
 
@@ -1216,6 +1216,14 @@ Phase 2. The TAP files are in the coordinator's
 | PROTOCOL.md documents every command the daemon dispatches | `daemon.js` naming the variables, `PROTOCOL.md` not | `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS undocumented` |
 | a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives | the hard-coded 3000 ms | `the launch arrived before the exit`, 1 !== 0 |
 | a backstop fires at its wall-clock grace | the hard-coded 2000 ms | the evaluation answered `done`, so `undefined !== 'wall-clock-exceeded'` |
+
+### Runs after each phase
+
+Phase 2, at `b26c656e`. The unit lane: 298 pass, none fail, none skipped
+(292 and the six new cases). The runtime lane: 40 pass. `mise run check`
+exits 0. `daemon` and `daemon-lifetime` together, 20 times beside 16
+processes that spin, at a one-minute load of 72 to 228: 55 pass each time,
+none fail.
 
 ### After
 
