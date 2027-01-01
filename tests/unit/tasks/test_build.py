@@ -943,26 +943,6 @@ class TestCompilingBuilds:
             ]
         ]
 
-    def test_the_server_cross_compile_prints_cargos_messages_through_a_pty(
-        self, cargo, staging_nothing
-    ):
-        tb.server_cross_compile(cargo)
-
-        assert cargo.argvs == [
-            [
-                "cargo",
-                "zigbuild",
-                "--manifest-path",
-                str(CARGO_TOML),
-                "--release",
-                "--target",
-                triple,
-                _GUARDED,
-            ]
-            for triple, _ in TARGETS
-        ]
-        assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
-
     def test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary(
         self, cargo, staging_nothing
     ):
@@ -1060,16 +1040,15 @@ def _write_linux_binary_for_macos(
     binary.write_bytes(b"\x7fELF")
 
 
-def _write_clean_servers_but_one(
+def _write_clean_release_but_one_server(
     target: Path, tainted_triple: str, contents: bytes
 ) -> None:
     for triple, _ in TARGETS:
-        _write_release_binary(
-            target,
-            triple,
-            "accelerator-visualiser",
-            contents=contents if triple == tainted_triple else b"",
-        )
+        for name in tb._CLI_RELEASE_BINARIES:
+            _write_release_binary(target, triple, name)
+    _write_release_binary(
+        target, tainted_triple, "accelerator-visualiser", contents=contents
+    )
 
 
 @pytest.fixture
@@ -1078,6 +1057,18 @@ def staging(monkeypatch, tmp_path) -> Path:
     monkeypatch.setattr(tb, "raise_descriptor_limit", lambda: None)
     monkeypatch.setattr(tb, "RELEASE_STAGING", directory)
     return directory
+
+
+@pytest.fixture
+def staging_only(staging, monkeypatch, tmp_path) -> Path:
+    monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+    for later_check in (
+        "_assert_static_elf",
+        "_assert_fixture_pair",
+        "_prove_scan_sees_cross_compiled_canary",
+    ):
+        monkeypatch.setattr(tb, later_check, lambda *_: None)
+    return staging
 
 
 class TestScanningReleaseBinaries:
@@ -1116,6 +1107,21 @@ class TestScanningReleaseBinaries:
         assert not any("linux" in asset for asset in staged)
         assert "linux" not in capsys.readouterr().out
 
+    def test_the_cli_cross_compile_requires_every_linux_binary_to_be_static(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        checked = []
+        monkeypatch.setattr(tb, "_assert_static_elf", checked.append)
+
+        tb.cli_cross_compile(cargo)
+
+        assert checked == [
+            tb.CLI_DIR / "target" / triple / "release" / name
+            for triple, platform in TARGETS
+            if platform.startswith("linux")
+            for name in tb._CLI_RELEASE_BINARIES
+        ]
+
     def test_the_cli_cross_compile_refuses_a_marked_binary_by_its_staged_name(
         self, cargo, staging, monkeypatch, tmp_path, capsys
     ):
@@ -1152,52 +1158,78 @@ class TestScanningReleaseBinaries:
         assert not (staging / refused).exists()
         assert refused not in capsys.readouterr().out
 
-    def test_the_server_cross_compile_neither_stages_nor_names_a_foreign_server(
-        self, cargo, staging, monkeypatch, tmp_path, capsys
+    def test_the_cli_cross_compile_neither_stages_nor_names_a_foreign_server(
+        self, cargo, staging_only, tmp_path, capsys
     ):
         triple, platform = TARGETS[0]
-        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
-        _write_linux_binary_for_macos(
-            tmp_path, triple, "accelerator-visualiser"
-        )
+        target = tmp_path / "target"
+        _write_clean_release_but_one_server(target, triple, b"")
+        _write_linux_binary_for_macos(target, triple, "accelerator-visualiser")
         refused = f"accelerator-visualiser-{platform}"
 
         with pytest.raises(RuntimeError, match="unexpected magic bytes"):
-            tb.server_cross_compile(cargo)
+            tb.cli_cross_compile(cargo)
 
-        assert not (staging / refused).exists()
+        assert not (staging_only / refused).exists()
         assert refused not in capsys.readouterr().out
 
     def test_a_marker_refusal_shows_only_the_message_with_the_staged_name(
-        self, cargo, staging, monkeypatch, tmp_path
+        self, cargo, staging_only, tmp_path
     ):
         triple, platform = TARGETS[0]
-        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
-        _write_clean_servers_but_one(tmp_path, triple, _MARKER)
+        _write_clean_release_but_one_server(
+            tmp_path / "target", triple, _MARKER
+        )
 
         with pytest.raises(RuntimeError) as refusal:
-            tb.server_cross_compile(cargo)
+            tb.cli_cross_compile(cargo)
 
         shown = "".join(traceback.format_exception(refusal.value))
         assert re.findall(r"^RuntimeError: (\S+)", shown, re.MULTILINE) == [
             f"accelerator-visualiser-{platform}:"
         ]
 
-    def test_the_server_cross_compile_refuses_a_server_with_the_e2e_bypass(
-        self, cargo, staging, monkeypatch, tmp_path
+    @pytest.mark.parametrize(("bypassed_triple", "platform"), TARGETS)
+    def test_the_cli_cross_compile_refuses_a_server_with_the_e2e_bypass(
+        self, cargo, staging_only, tmp_path, bypassed_triple, platform
     ):
-        triple, platform = TARGETS[0]
-        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
-        _write_clean_servers_but_one(
-            tmp_path, triple, b"\0ACCELERATOR_VISUALISER_E2E_INSECURE\0"
+        _write_clean_release_but_one_server(
+            tmp_path / "target",
+            bypassed_triple,
+            b"\0ACCELERATOR_VISUALISER_E2E_INSECURE\0",
         )
 
         with pytest.raises(RuntimeError, match="E2E_INSECURE"):
-            tb.server_cross_compile(cargo)
+            tb.cli_cross_compile(cargo)
 
-        assert not (staging / f"accelerator-visualiser-{platform}").exists()
+        assert not (
+            staging_only / f"accelerator-visualiser-{platform}"
+        ).exists()
 
-    def test_the_cross_compiles_stage_no_binary_twice(
+    def test_the_cli_cross_compile_stages_the_server_of_every_target(
+        self, cargo, staging_only, tmp_path
+    ):
+        target = tmp_path / "target"
+        for triple, _ in TARGETS:
+            _write_clean_release_but_one_server(target, triple, b"")
+        for triple, _ in TARGETS:
+            _write_release_binary(
+                target,
+                triple,
+                "accelerator-visualiser",
+                contents=triple.encode(),
+            )
+
+        tb.cli_cross_compile(cargo)
+
+        assert {
+            platform: (staging_only / f"accelerator-visualiser-{platform}")
+            .read_bytes()
+            .endswith(triple.encode())
+            for triple, platform in TARGETS
+        } == {platform: True for _, platform in TARGETS}
+
+    def test_the_cli_cross_compile_stages_no_binary_twice(
         self, cargo, staging_nothing, monkeypatch
     ):
         staged = []
@@ -1205,12 +1237,11 @@ class TestScanningReleaseBinaries:
             tb.shutil, "copy2", lambda _, asset: staged.append(asset.name)
         )
 
-        tb.server_cross_compile(cargo)
         tb.cli_cross_compile(cargo)
 
         assert sorted(staged) == sorted(set(staged))
 
-    def test_the_cross_compiles_stage_only_what_the_release_check_allows(
+    def test_the_cli_cross_compile_stages_only_what_the_release_check_allows(
         self, cargo, staging_nothing, monkeypatch
     ):
         release = StagedRelease.in_checkout()
@@ -1222,50 +1253,24 @@ class TestScanningReleaseBinaries:
             tb.shutil, "copy2", lambda _, asset: staged.add(asset.name)
         )
 
-        tb.server_cross_compile(cargo)
         tb.cli_cross_compile(cargo)
 
         assert staged
         assert staged - allowed == set()
 
-    def test_the_server_cross_compile_names_each_server_before_staging_it(
-        self, cargo, staging_nothing, monkeypatch
-    ):
-        delivered = _last_line_delivered_before_each_staging(
-            monkeypatch, lambda: tb.server_cross_compile(cargo)
-        )
-
-        assert delivered == [
-            (
-                tb.CLI_TARGET_DIR
-                / triple
-                / "release"
-                / "accelerator-visualiser",
-                f"accelerator-visualiser-{platform}",
-                _pass_line(f"accelerator-visualiser-{platform}", triple),
-            )
-            for triple, platform in TARGETS
-        ]
-
     @pytest.mark.parametrize(("marked_triple", "platform"), TARGETS)
-    def test_the_server_cross_compile_refuses_a_marked_server(
-        self,
-        cargo,
-        staging,
-        monkeypatch,
-        tmp_path,
-        capsys,
-        marked_triple,
-        platform,
+    def test_the_cli_cross_compile_refuses_a_marked_server(
+        self, cargo, staging_only, tmp_path, capsys, marked_triple, platform
     ):
-        monkeypatch.setattr(tb, "CLI_TARGET_DIR", tmp_path)
-        _write_clean_servers_but_one(tmp_path, marked_triple, _MARKER)
+        _write_clean_release_but_one_server(
+            tmp_path / "target", marked_triple, _MARKER
+        )
         refused = f"accelerator-visualiser-{platform}"
 
         with pytest.raises(RuntimeError, match=f"^{refused}: .*test-loopback"):
-            tb.server_cross_compile(cargo)
+            tb.cli_cross_compile(cargo)
 
-        assert not (staging / refused).exists()
+        assert not (staging_only / refused).exists()
         assert refused not in capsys.readouterr().out
 
     def test_every_attached_binary_is_scanned(
@@ -1280,7 +1285,6 @@ class TestScanningReleaseBinaries:
             if upload.suffix not in accompanying
         }
 
-        tb.server_cross_compile(cargo)
         tb.cli_cross_compile(cargo)
 
         scanned = set(

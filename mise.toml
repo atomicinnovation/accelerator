@@ -236,14 +236,9 @@ description = "Build the frontend, then the visualiser server binary for release
 depends = ["build:frontend"]
 run = "invoke build.server-release"
 
-[tasks."build:server:cross-compile"]
-description = "Cross-compile the visualiser server for all four release targets"
-depends = ["deps:install:rust-targets", "build:frontend"]
-run = "invoke build.server-cross-compile"
-
 [tasks."build:cli:cross-compile"]
-description = "Cross-compile the cli release binaries for all four release targets (stages into dist/release/)"
-depends = ["deps:install:rust-targets"]
+description = "Build the frontend, then cross-compile the cli release binaries, the visualiser server included, for all four release targets (stages into dist/release/)"
+depends = ["deps:install:rust-targets", "build:frontend"]
 run = "invoke build.cli-cross-compile"
 
 [tasks."build:cli:fixture-size"]
@@ -258,7 +253,7 @@ run = "invoke build.vendor-verify-shims"
 
 [tasks."build:debug-archives"]
 description = "Create .debug.tar.gz archives for all cross-compiled release binaries"
-depends = ["build:server:cross-compile"]
+depends = ["build:cli:cross-compile"]
 run = "invoke build.create-debug-archives"
 
 [tasks."vendor:check-trust-anchors"]

@@ -34,7 +34,6 @@ from tasks.shared.paths import (
     CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_DIR,
-    CLI_TARGET_DIR,
     CLI_WORKSPACE_CARGO_TOML,
     DEBUG_ARCHIVE_DIRS,
     DISPATCHED_SUBBINARIES,
@@ -65,6 +64,7 @@ _CLI_RELEASE_BINARIES = (
     "accelerator-jira",
     "accelerator-research",
     "accelerator-shortcut",
+    "accelerator-visualiser",
 )
 
 # The linked/stubbed pair whose size delta proves the VCS dependency trees are
@@ -402,14 +402,8 @@ def _guard_refuses(binary: Path) -> bool:
     return False
 
 
-def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
-    return CargoCommand(
-        ("zigbuild",), ("--release", "--target", triple), manifest=manifest
-    )
-
-
 def shipped_cli_cross_compile(triple: str) -> CargoCommand:
-    return _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML)
+    return CargoCommand(("zigbuild",), ("--release", "--target", triple))
 
 
 def _canary_cross_compile(triple: str) -> CargoCommand:
@@ -447,28 +441,6 @@ def _prove_scan_sees_cross_compiled_canary(
     print(
         f"test-loopback scan: sees the canary's marker on {triple}", flush=True
     )
-
-
-@task
-def server_cross_compile(context: Context) -> None:
-    """Cross-compile the visualiser server for all four release targets.
-
-    Produces stripped default (embed-dist) binaries staged to
-    dist/release/accelerator-visualiser-{platform} (the single published binary
-    the manifest flow signs and the launcher fetches), after asserting the
-    artifact carries neither the dev-frontend insecure-bypass symbol nor a
-    test-loopback marker. Prints one line naming each server the test-loopback
-    scan passes.
-    """
-    raise_descriptor_limit()
-    RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
-    for triple, platform in TARGETS:
-        run_cargo(context, _cross_compile(triple, CARGO_TOML), pty=True)
-        src = CLI_TARGET_DIR / triple / "release" / "accelerator-visualiser"
-        _assert_magic_bytes(src, triple)
-        _assert_no_e2e_insecure(src)
-        asset = subbinary_asset_path("visualiser", platform, RELEASE_STAGING)
-        _stage_release_binary(src, asset, triple)
 
 
 @task
@@ -516,9 +488,12 @@ def cli_fixture_size_check(context: Context) -> None:
 def cli_cross_compile(context: Context) -> None:
     """Cross-compile the cli release binaries for all four targets.
 
+    Builds the whole workspace once per target, the visualiser server with
+    its embedded frontend included, so `build.frontend` has to run first.
     Stages each `_CLI_RELEASE_BINARIES` name into dist/release/ after
-    magic-byte, (musl) static-linking and test-loopback assertions, and
-    prints one line naming each binary the test-loopback scan passes.
+    magic-byte, (musl) static-linking, insecure-bypass and test-loopback
+    assertions, and prints one line naming each binary the test-loopback
+    scan passes.
     On each triple it also proves the test-loopback scan sees the marker in
     a canary cross-compiled with test-loopback, staging nothing from it.
     """
@@ -531,6 +506,7 @@ def cli_cross_compile(context: Context) -> None:
             _assert_magic_bytes(src, triple)
             if "musl" in triple:
                 _assert_static_elf(src)
+            _assert_no_e2e_insecure(src)
             asset = cli_binary_path(name, platform, RELEASE_STAGING)
             _stage_release_binary(src, asset, triple)
 

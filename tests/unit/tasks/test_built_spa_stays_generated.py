@@ -36,7 +36,7 @@ DIST = f"{FRONTEND}/dist"
 # writes a placeholder index.html to satisfy build.rs, not a real bundle.
 _NEEDS_REAL_BUILD = [
     "build:server:release",
-    "build:server:cross-compile",
+    "build:cli:cross-compile",
     "test:unit:visualiser",
     "test:e2e:visualiser",
     "test:e2e:visualiser:docker",

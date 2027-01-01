@@ -51,8 +51,8 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 2. Bumps the pre-release counter (`1.2.3-pre.N` → `1.2.3-pre.N+1`)
 3. Writes the new version to `Cargo.toml` and `plugin.json`
 4. Updates `.claude-plugin/marketplace-prerelease.json` to the new version tag
-5. Cross-compiles the visualiser server and the cli release binaries via
-   `cargo zigbuild`; scans each for the test-loopback marker before staging
+5. Cross-compiles the cli release binaries, the visualiser server included, in
+   one `cargo zigbuild` per triple; scans each for the test-loopback marker before staging
    it, printing the staged name of each one that passes; proves on each triple
    that the scan sees the marker in a canary cross-compiled with
    test-loopback; asserts each staged launcher embeds the release version and
@@ -539,7 +539,8 @@ mise run build:vendor-verify-shims   # cross-compile + copy + refresh the marker
 
 This needs the cross-compile toolchain: the four `rustup` targets
 (`deps:install:rust-targets`), `cargo-zigbuild`, and `ziglang` (both
-uv-provisioned). Commit the refreshed `bin/accelerator-verify-*` binaries and
+uv-provisioned). It also builds the frontend first, with Node and its npm
+packages, because the same workspace build compiles the server. Commit the refreshed `bin/accelerator-verify-*` binaries and
 `bin/accelerator-verify.vendored.sha256` together. Cross-compiled binaries are
 not byte-reproducible, so the marker — a hash over `cli/verify`'s build inputs,
 not the shim bytes — is what the drift guard compares.
@@ -553,7 +554,7 @@ not the shim bytes — is what the drift guard compares.
 | `tasks/shared/draft_upload.py` | `upload_every_file`, which brings every file onto the draft whole                       |
 | `tasks/shared/concurrent_checks.py` | `run_every_check`, which runs the re-verifications and names each failure          |
 | `tasks/github.py`      | `create_release`, `upload_and_verify_release`, `download_and_verify`                            |
-| `tasks/build.py`       | `server_cross_compile`, `cli_cross_compile`, `create_debug_archives`, `validate_version_coherence` |
+| `tasks/build.py`       | `cli_cross_compile`, `create_debug_archives`, `validate_version_coherence`                       |
 | `tasks/signing.py`     | `sign_file`, `resolve_secret_key`, `sign_staged_binaries`, `keys.generate`                      |
 | `tasks/manifest.py`    | `collect_entries`, `build_manifest`, `emit_manifest`                                            |
 | `tasks/version.py`     | Version read / bump / write across all tracked files                                            |

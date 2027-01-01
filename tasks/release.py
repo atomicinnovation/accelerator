@@ -234,7 +234,6 @@ def prerelease_prepare(context: Context) -> None:
     resolved_version = str(version.read(context, print_to_stdout=False))
     marketplace.update_prerelease_version(context, plugin="accelerator")
     build.frontend(context)
-    build.server_cross_compile(context)
     build.cli_cross_compile(context)
     build.assert_staged_launchers_built_from(
         resolved_version, commit=git.head_commit(context)
@@ -270,7 +269,6 @@ def release_prepare(context: Context) -> None:
     marketplace.update_version(context, plugin="accelerator")
     changelog.release(context)
     build.frontend(context)
-    build.server_cross_compile(context)
     build.cli_cross_compile(context)
     build.assert_staged_launchers_built_from(
         resolved_version, commit=git.head_commit(context)

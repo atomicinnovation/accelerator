@@ -1,4 +1,5 @@
 import datetime as dt
+import os
 import platform
 import shlex
 import socket
@@ -49,6 +50,7 @@ def mise_tasks_json(
     completed = subprocess.run(
         argv,
         cwd=root,
+        env={**os.environ, "MISE_CEILING_PATHS": str(root.parent)},
         check=False,
         capture_output=True,
         text=True,

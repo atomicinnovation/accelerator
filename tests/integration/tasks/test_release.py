@@ -35,12 +35,14 @@ from tasks.shared.main_publication import (
 )
 from tasks.shared.paths import (
     BIN_DIR,
+    CLI_WORKSPACE_CARGO_TOML,
     DISPATCHED_SUBBINARIES,
     REPO_ROOT,
     TREE_ARTEFACTS,
     debug_archive_path,
 )
 from tasks.shared.targets import TARGETS
+from tests.unit.tasks.recording_context import RecordingContext
 
 _ALIASES = tuple(alias for _triple, alias in TARGETS)
 _HEAD_COMMIT = "c33c2e1654faac2007faa0d2c430124c2de24c90"
@@ -130,7 +132,6 @@ class TestPrereleasePrepare:
         mock_read.return_value.__str__ = lambda _: "1.21.0-pre.1"
         mocker.patch.object(tm, "update_prerelease_version")
         mocker.patch.object(tb, "frontend")
-        mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
         _patch_the_staged_launcher_checks(mocker)
         mocker.patch.object(tb, "create_debug_archives")
@@ -142,10 +143,9 @@ class TestPrereleasePrepare:
         tgit.configure.assert_called_once_with(ctx)
         tgit.pull.assert_called_once_with(ctx)
 
-    def test_cross_compiles_launcher_and_server(self, ctx, mocker):
+    def test_cross_compiles_once(self, ctx, mocker):
         self._setup(mocker)
         prerelease_prepare(ctx)
-        tb.server_cross_compile.assert_called_once_with(ctx)
         tb.cli_cross_compile.assert_called_once_with(ctx)
 
     def test_verifies_the_staged_launchers_after_the_cross_compile(
@@ -177,7 +177,6 @@ class TestPrereleasePrepare:
         mock_read.return_value.__str__ = lambda _: "1.21.0-pre.1"
         mocker.patch.object(tm, "update_prerelease_version")
         mocker.patch.object(tb, "frontend")
-        mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(
             tb,
             "cli_cross_compile",
@@ -214,7 +213,6 @@ class TestReleasePrepare:
         mocker.patch.object(tm, "update_version")
         mocker.patch.object(tc, "release")
         mocker.patch.object(tb, "frontend")
-        mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
         _patch_the_staged_launcher_checks(mocker)
         mocker.patch.object(tb, "create_debug_archives")
@@ -242,6 +240,68 @@ class TestReleasePrepare:
             "assert_staged_launchers_built_from",
             "_verify_launcher_build_stamps",
         ]
+
+
+# ── both prepares ────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def prepare_context(mocker, tmp_path) -> RecordingContext:
+    for module, name in (
+        (tgit, "configure"),
+        (tgit, "pull"),
+        (tv, "bump"),
+        (tm, "update_prerelease_version"),
+        (tm, "update_version"),
+        (tc, "release"),
+        (tb, "raise_descriptor_limit"),
+        (tb, "_assert_magic_bytes"),
+        (tb, "_assert_static_elf"),
+        (tb, "_assert_no_e2e_insecure"),
+        (tb, "_assert_fixture_pair"),
+        (tb, "_stage_release_binary"),
+        (tb, "create_debug_archives"),
+        (tb, "stage_notices"),
+    ):
+        mocker.patch.object(module, name)
+    mocker.patch.object(tv, "read", return_value="1.21.0")
+    mocker.patch.object(tb, "RELEASE_STAGING", tmp_path)
+    mocker.patch.object(tb, "_guard_refuses", return_value=True)
+    mocker.patch.object(
+        tb, "frontend", side_effect=lambda context: context.run("frontend")
+    )
+    _patch_the_staged_launcher_checks(mocker)
+    return RecordingContext()
+
+
+def _without_message_format(argv: list[str]) -> list[str]:
+    return [
+        argument
+        for argument in argv
+        if not argument.startswith("--message-format")
+    ]
+
+
+@pytest.mark.parametrize("prepare", [prerelease_prepare, release_prepare])
+def test_a_prepare_runs_one_workspace_build_per_target_after_the_frontend(
+    prepare_context, prepare
+):
+    workspace_build = [
+        "cargo",
+        "zigbuild",
+        "--manifest-path",
+        str(CLI_WORKSPACE_CARGO_TOML),
+        "--release",
+        "--target",
+    ]
+
+    prepare(prepare_context)
+
+    frontend, *builds = map(_without_message_format, prepare_context.argvs)
+    shipped = [argv for argv in builds if "test-loopback-canary" not in argv]
+    assert frontend == ["frontend"]
+    assert shipped == [[*workspace_build, triple] for triple, _ in TARGETS]
+    assert len(builds) == 2 * len(TARGETS)
 
 
 # ── _verify_launcher_build_stamps() ──────────────────────────────────
