@@ -28,7 +28,6 @@ from tasks.ci_experiment.generator import (
 )
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
-from tasks.ci_experiment.harness import running_harness
 from tasks.ci_experiment.history import (
     ExperimentRecord,
     PushedAttempt,
@@ -89,6 +88,7 @@ from tests.unit.tasks.ci_experiment.api_request_memory import (
     ApiRequestMemory,
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
+from tests.unit.tasks.ci_experiment.harness_read_once import harness_read_once
 from tests.unit.tasks.shared.ci_timing import calibration_doubles
 from tests.unit.tasks.shared.ci_timing.doubles import task_record
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
@@ -246,7 +246,7 @@ class Commit:
 def harness_files() -> dict[str, str]:
     return {
         f"{HARNESS_DIRECTORY}/{name}": text
-        for name, text in running_harness().items()
+        for name, text in harness_read_once().items()
     }
 
 
