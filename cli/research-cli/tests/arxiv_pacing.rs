@@ -13,14 +13,17 @@ use std::time::Instant;
 use http_test_support::MockHTTPServer;
 use http_test_support::RequestKey;
 use http_test_support::Route;
+use research::sources::service::Service;
 use support::arxiv_fixture;
+use support::assert_no_needless_wait;
 use support::spawn_in_real_time;
 use support::spawn_in_real_time_with;
+use support::wall_now;
 use support::Project;
 use support::CALL_BUDGET_MS;
 
 const SPACING: Duration = Duration::from_secs(3);
-const STALL: Duration = Duration::from_secs(5);
+const REQUEST_BUDGET: Duration = Duration::from_secs(30);
 const SEARCH: [&str; 3] = ["arxiv", "search", "graphs"];
 const WITHDRAWN: &str = "2608.21129";
 
@@ -63,11 +66,18 @@ fn wait_for_hits(server: &MockHTTPServer, key: &RequestKey, hits: usize) {
 
 #[test]
 fn a_second_process_waits_for_the_first_processs_response_to_finish() {
+    const ANSWERED_AFTER: Duration = Duration::from_secs(5);
     let project = Project::new();
     let server = MockHTTPServer::start();
     server.route(
         query(),
-        Route::Sequence(vec![Route::Stall(STALL), feed("search-3.xml")]),
+        Route::Sequence(vec![
+            Route::Delayed {
+                delay: ANSWERED_AFTER,
+                route: Box::new(feed("search-3.xml")),
+            },
+            feed("search-3.xml"),
+        ]),
     );
 
     let first = spawn_in_real_time(&project, &server, &SEARCH);
@@ -79,7 +89,7 @@ fn a_second_process_waits_for_the_first_processs_response_to_finish() {
 
     let hits = server.hit_instants(&query());
     assert!(
-        hits[1] - hits[0] >= STALL,
+        hits[1] - hits[0] >= ANSWERED_AFTER + SPACING,
         "the second request left {:?} after the first",
         hits[1] - hits[0]
     );
@@ -161,23 +171,41 @@ fn a_killed_calls_request_still_spaces_the_next() {
         ]),
     );
 
+    let before_the_first_send = Instant::now();
     let mut killed = spawn_in_real_time(&project, &server, &SEARCH);
     wait_for_hits(&server, &query(), 1);
     killed.kill().expect("kill");
     killed.wait().expect("reap");
-    let reaped = Instant::now();
+    let killed_send = last_sent(&project);
     let next = spawn_in_real_time(&project, &server, &SEARCH);
     wait_for_hits(&server, &query(), 2);
     finish(next);
 
-    let hits = server.hit_instants(&query());
-    assert!(hits[1] - hits[0] >= SPACING, "{:?}", hits[1] - hits[0]);
-    let released = reaped.max(hits[0] + SPACING);
+    let next_send = last_sent(&project);
+    let spacing = SPACING + UNSEEN_ARRIVAL_MARGIN;
     assert!(
-        hits[1] <= released + SPACING,
-        "the next request came {:?} after the lock was released",
-        hits[1] - released
+        next_send - killed_send >= spacing,
+        "the next request was sent {:?} after the killed call's",
+        next_send - killed_send
     );
+    let arrived = server.hit_instants(&query())[1];
+    assert!(arrived - before_the_first_send >= spacing);
+    assert_no_needless_wait(&project.waits(), &Service::Arxiv.pacing(), |_| {
+        killed_send + spacing
+    });
+}
+
+/// Only a call that outlives its request learns that arXiv saw it. After a
+/// killed one the next send is spaced from the recorded send, and by this
+/// much more, because the lost request may have arrived late. The gap between
+/// the two arrivals is therefore not guaranteed, and a late first arrival
+/// shortens it.
+const UNSEEN_ARRIVAL_MARGIN: Duration = Duration::from_millis(100);
+
+fn last_sent(project: &Project) -> Duration {
+    project
+        .stored_pacing(Service::Arxiv, "last_sent_ms")
+        .expect("a recorded send")
 }
 
 fn wait_for_tickets(project: &Project, tickets: usize) {
@@ -195,6 +223,8 @@ fn wait_for_tickets(project: &Project, tickets: usize) {
 fn a_throttled_call_defers_a_concurrent_process() {
     const ANSWERED_AFTER: Duration = Duration::from_secs(2);
     const RETRY_AFTER: Duration = Duration::from_secs(5);
+    // Once ANSWERED_AFTER has passed, this no longer covers another attempt.
+    let call_budget = ANSWERED_AFTER + RETRY_AFTER + SPACING + REQUEST_BUDGET;
     let project = Project::new();
     let server = MockHTTPServer::start();
     server.route(
@@ -219,12 +249,13 @@ fn a_throttled_call_defers_a_concurrent_process() {
         &project,
         &server,
         &SEARCH,
-        &[(CALL_BUDGET_MS, "36000")],
+        &[(CALL_BUDGET_MS, &call_budget.as_millis().to_string())],
     );
     wait_for_hits(&server, &query(), 1);
     let concurrent = spawn_in_real_time(&project, &server, &SEARCH);
     wait_for_tickets(&project, 2);
     assert_eq!(finish(throttled)["status"], "waiting");
+    let deferral_recorded_by = wall_now();
     assert_eq!(finish(concurrent)["status"], "ok");
 
     let hits = server.hit_instants(&query());
@@ -235,9 +266,14 @@ fn a_throttled_call_defers_a_concurrent_process() {
         "the concurrent request left {:?} before the deferral ended",
         deferred_until - hits[1]
     );
+    let deferral = project
+        .stored_pacing(Service::Arxiv, "not_before_ms")
+        .expect("a recorded deferral");
     assert!(
-        hits[1] - deferred_until < Duration::from_millis(1500),
-        "the concurrent request left {:?} after the deferral ended",
-        hits[1] - deferred_until
+        deferral <= deferral_recorded_by + RETRY_AFTER,
+        "the deferral outlasts the Retry-After"
     );
+    assert_no_needless_wait(&project.waits(), &Service::Arxiv.pacing(), |_| {
+        deferral
+    });
 }

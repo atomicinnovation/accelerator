@@ -14,18 +14,19 @@ use std::time::Instant;
 use http_test_support::MockHTTPServer;
 use http_test_support::RequestKey;
 use http_test_support::Route;
+use research::sources::service::Service;
 use support::arxiv_fixture;
 use support::assert_golden;
+use support::assert_turn_taken_at_once;
 use support::fetch;
 use support::search_binding;
 use support::spawn_in_real_time;
+use support::wall_now;
 use support::LegacyFile;
 use support::Project;
 use support::SeededTicket;
 use support::StateFile;
 use support::CALL_BUDGET_MS;
-
-const SPACING: Duration = Duration::from_secs(3);
 
 fn query() -> RequestKey {
     RequestKey::get("/api/query")
@@ -170,15 +171,14 @@ fn a_killed_waiter_frees_its_place_at_once() {
     killed.kill().expect("kill");
     killed.wait().expect("reap");
 
-    let released = Instant::now();
     drop(arxiv);
+    let released = wall_now();
     assert_eq!(finish(next)["status"], "ok");
 
-    let hits = server.hit_instants(&query());
-    assert!(
-        hits[0] - released < SPACING,
-        "the next waiter was served {:?} after the release",
-        hits[0] - released
+    assert_turn_taken_at_once(
+        &project.waits(),
+        &Service::Arxiv.pacing(),
+        released,
     );
 
     let arxiv = hold_arxiv(&project);

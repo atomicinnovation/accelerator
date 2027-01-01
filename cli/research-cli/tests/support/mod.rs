@@ -10,8 +10,11 @@ use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
 use std::process::Stdio;
+use std::time::Duration;
+use std::time::SystemTime;
 
 use http_test_support::MockHTTPServer;
+use research::sources::pacing::Pacing;
 use research::sources::service::Service;
 use vcs_test_support::hermetic::Hermetic;
 
@@ -76,11 +79,7 @@ impl SeededTicket<'_> {
 }
 
 fn now_ms() -> u64 {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-        .expect("after the epoch")
-        .as_millis();
-    u64::try_from(now).expect("milliseconds fit")
+    u64::try_from(wall_now().as_millis()).expect("milliseconds fit")
 }
 
 fn epoch_ms() -> u64 {
@@ -168,6 +167,62 @@ impl LegacyFile {
 /// held until dropped, so every call joining behind it waits.
 pub struct Barrier {
     _tickets: Vec<File>,
+}
+
+/// One wait a call on the real clock asked for, in time since the Unix epoch.
+#[derive(Debug, Clone, Copy)]
+pub struct Wait {
+    pub asked_at: Duration,
+    pub ends_at: Duration,
+    pub lasting: Duration,
+}
+
+impl Wait {
+    /// The wall-clock reading the call worked this wait out from.
+    pub fn reckoned_at(&self) -> Duration {
+        self.ends_at - self.lasting
+    }
+}
+
+/// Asserts each wait is either one admission poll or ends no later than
+/// `earliest_send` allows, given when the call worked the wait out. It judges
+/// what a call asked for, so a machine that wakes the call late changes
+/// nothing here.
+pub fn assert_no_needless_wait(
+    waits: &[Wait],
+    pacing: &Pacing,
+    earliest_send: impl Fn(Duration) -> Duration,
+) {
+    for wait in waits {
+        let allowed = earliest_send(wait.reckoned_at());
+        assert!(
+            wait.lasting <= pacing.admission_poll() || wait.ends_at <= allowed,
+            "a wait of {:?} ends {:?} after its send was allowed",
+            wait.lasting,
+            wait.ends_at.saturating_sub(allowed)
+        );
+    }
+}
+
+/// Asserts a call whose turn came free by `released` took it at its next look:
+/// it asked for nothing longer than an admission poll, and only a look already
+/// under way at the release may have found the service busy.
+pub fn assert_turn_taken_at_once(
+    waits: &[Wait],
+    pacing: &Pacing,
+    released: Duration,
+) {
+    let poll = pacing.admission_poll();
+    assert!(waits.iter().all(|wait| wait.lasting <= poll), "{waits:?}");
+    let polls = waits.iter().filter(|wait| wait.asked_at > released).count();
+    assert!(polls <= 1, "{polls} looks found the free service busy");
+}
+
+/// The current wall-clock time, since the Unix epoch.
+pub fn wall_now() -> Duration {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after the epoch")
 }
 
 /// A scratch project: a repository directory with an `.accelerator/`
@@ -373,6 +428,52 @@ impl Project {
         .lines()
         .map(|line| line.parse().expect("a stamp in milliseconds"))
         .collect()
+    }
+
+    /// The time `field` holds in `service`'s stored pacing, or `None` while
+    /// it holds none.
+    pub fn stored_pacing(
+        &self,
+        service: Service,
+        field: &str,
+    ) -> Option<Duration> {
+        let stored = std::fs::read_to_string(
+            self.service_state(service, StateFile::Pacing),
+        )
+        .ok()?;
+        let stored = serde_json::from_str::<serde_json::Value>(&stored).ok()?;
+        stored[field].as_u64().map(Duration::from_millis)
+    }
+
+    fn wait_log(&self) -> PathBuf {
+        self.work.path().join("waits.log")
+    }
+
+    /// Every wait the calls on the real clock asked for, in the order they
+    /// asked.
+    pub fn waits(&self) -> Vec<Wait> {
+        std::fs::read_to_string(self.wait_log())
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                let times = line
+                    .split(' ')
+                    .map(|nanos| {
+                        Duration::from_nanos(
+                            nanos.parse().expect("nanoseconds"),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let [asked_at, ends_at, lasting] = times[..] else {
+                    panic!("not a wait: {line:?}");
+                };
+                Wait {
+                    asked_at,
+                    ends_at,
+                    lasting,
+                }
+            })
+            .collect()
     }
 
     /// Seeds a ticket for calls on the real clock, relative to now.
@@ -597,7 +698,7 @@ pub fn fetch_from(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Run {
 }
 
 /// Starts `fetch <args>` in `project` against `server` on the real clock,
-/// so its waits really pass.
+/// so its waits really pass, and are logged for [`Project::waits`].
 pub fn spawn_in_real_time(
     project: &Project,
     server: &MockHTTPServer,
@@ -613,6 +714,7 @@ pub fn spawn_in_real_time_with(
     env: &[(&str, &str)],
 ) -> Child {
     let mut command = command(project, server, args);
+    command.env("ACCELERATOR_RESEARCH_TEST_WAIT_LOG", project.wait_log());
     for (name, value) in env {
         command.env(name, value);
     }
@@ -639,6 +741,7 @@ fn command(
         .env("ACCELERATOR_CROSSREF_API_URL", server.base_url())
         .env_remove("ACCELERATOR_RESEARCH_TEST_CLOCK_LOG")
         .env_remove("ACCELERATOR_RESEARCH_TEST_CLOCK_EPOCH")
+        .env_remove("ACCELERATOR_RESEARCH_TEST_WAIT_LOG")
         .env_remove("ACCELERATOR_OPENALEX_API_KEY")
         .env_remove("ACCELERATOR_OPENALEX_API_KEY_CMD")
         .env_remove("ACCELERATOR_CROSSREF_MAILTO")
