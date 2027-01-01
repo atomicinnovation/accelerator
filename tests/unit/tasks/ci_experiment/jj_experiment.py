@@ -1,4 +1,7 @@
+import copy
 import dataclasses
+import functools
+import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -113,11 +116,10 @@ class Experiment:
     ) -> None:
         self.slug = SLUG
         self.workflow_of = workflow_of
+        self.repository_type = repository_type
         self.tmp_path = tmp_path
-        self.origin = tmp_path / "origin.git"
         run(["git", "init", "--quiet", "--bare", str(self.origin)], tmp_path)
         self.local = JjRepository(tmp_path / "local")
-        self.root = self.local.root
         run(
             ["jj", "git", "remote", "add", "origin", str(self.origin)],
             self.root,
@@ -131,12 +133,35 @@ class Experiment:
         self.candidate = self.local.commit(candidate_files, "candidate")
         self.local.commit({"scratch.txt": "mine\n"}, "the agent's own work")
         (self.root / "uncommitted.txt").write_text("in progress\n")
-        self.scratch = tmp_path / "scratch"
         self.scratch.mkdir()
-        self.repository = repository_type(self.root, scratch=self.scratch)
         self.record = ExperimentRecord(
             base=self.base, baseline=self.base, candidate=self.candidate
         )
+
+    @property
+    def origin(self) -> Path:
+        return self.tmp_path / "origin.git"
+
+    @property
+    def root(self) -> Path:
+        return self.local.root
+
+    @property
+    def scratch(self) -> Path:
+        return self.tmp_path / "scratch"
+
+    @property
+    def repository(self) -> JjExperimentRepository:
+        return self.repository_type(self.root, scratch=self.scratch)
+
+    def copied_to(self, tmp_path: Path) -> Self:
+        copied = copy.copy(self)
+        copied.tmp_path = tmp_path
+        copied.local = self.local.copied_to(tmp_path / "local")
+        shutil.copytree(self.origin, copied.origin)
+        copied.scratch.mkdir()
+        copied.jj("git", "remote", "set-url", "origin", str(copied.origin))
+        return copied
 
     def attempt(
         self,
@@ -246,24 +271,73 @@ class ToppedUpArm:
         return BookmarksOn.only_remote(self.branch(2), "git", "origin")
 
 
-def a_top_up_also_named_on_git(tmp_path: Path) -> ToppedUpArm:
-    experiment = Experiment(
-        tmp_path,
-        base_files=experiment_base_files(),
-        candidate_files=experiment_candidate_files(),
-        repository_type=LocalOriginStandingInForGitHub,
-        workflow_of=lambda branch, first, last: generated_workflow(
-            branch, first, last, pipeline=candidate_pipeline()
-        ),
-    )
-    first, top_up = experiment.push_top_up(reps=(6, 6))
+@dataclasses.dataclass(frozen=True)
+class ToppedUpExperiment:
+    experiment: Experiment
+    first: str
+    top_up: str
+
+    @classmethod
+    def of(cls, experiment: Experiment, reps: tuple[int, int]) -> Self:
+        return cls(experiment, *experiment.push_top_up(reps))
+
+    def copied_to(self, tmp_path: Path) -> Self:
+        return dataclasses.replace(
+            self, experiment=self.experiment.copied_to(tmp_path)
+        )
+
+
+class ExperimentTemplates:
+    """Experiments built once, which each test copies.
+
+    The first read of one builds it, in the environment of the test that
+    reads it, so a test isolates its environment before it reads any.
+    """
+
+    def __init__(self, new_folder: Callable[[str], Path]) -> None:
+        self._new_folder = new_folder
+
+    @functools.cached_property
+    def plain(self) -> Experiment:
+        return Experiment(self._new_folder("plain"))
+
+    @functools.cached_property
+    def topped_up(self) -> ToppedUpExperiment:
+        return ToppedUpExperiment.of(
+            self.plain.copied_to(self._new_folder("topped-up")), reps=(6, 7)
+        )
+
+    @functools.cached_property
+    def topped_up_and_named_on_git(self) -> ToppedUpExperiment:
+        topped_up = ToppedUpExperiment.of(
+            Experiment(
+                self._new_folder("named-on-git"),
+                base_files=experiment_base_files(),
+                candidate_files=experiment_candidate_files(),
+                repository_type=LocalOriginStandingInForGitHub,
+                workflow_of=lambda branch, first, last: generated_workflow(
+                    branch, first, last, pipeline=candidate_pipeline()
+                ),
+            ),
+            reps=(6, 6),
+        )
+        experiment = topped_up.experiment
+        experiment.leave_on_git(
+            topped_up.top_up, experiment.branch(Arm.CANDIDATE, 2)
+        )
+        return topped_up
+
+
+def a_top_up_also_named_on_git(
+    tmp_path: Path, templates: ExperimentTemplates
+) -> ToppedUpArm:
+    copied = templates.topped_up_and_named_on_git.copied_to(tmp_path)
     world = World(tmp_path)
-    topped_up = ToppedUpArm(experiment, world, top_up)
-    experiment.leave_on_git(top_up, topped_up.branch(2))
+    topped_up = ToppedUpArm(copied.experiment, world, copied.top_up)
     assert topped_up.top_up_bookmarks() == (
         topped_up.top_up_named_on_origin_and_git()
     )
-    for attempt, commit in ((1, first), (2, top_up)):
+    for attempt, commit in ((1, copied.first), (2, copied.top_up)):
         world.github.start_run(
             topped_up.branch(attempt).name,
             commit,

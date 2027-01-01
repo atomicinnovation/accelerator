@@ -613,7 +613,9 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
     assert world.request_count() == 5 + 3 + 2
 
 
-def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
+def test_runs_lists_a_top_up_also_named_on_git_once(
+    tmp_path, monkeypatch, experiment_templates
+):
     from tasks.ci_experiment.commands import runs_with
     from tests.unit.tasks.ci_experiment.jj_experiment import (
         a_top_up_also_named_on_git,
@@ -623,7 +625,7 @@ def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
     )
 
     isolate(monkeypatch, tmp_path)
-    topped_up = a_top_up_also_named_on_git(tmp_path)
+    topped_up = a_top_up_also_named_on_git(tmp_path, experiment_templates)
     ports = topped_up.ports()
 
     lines = runs_with(
