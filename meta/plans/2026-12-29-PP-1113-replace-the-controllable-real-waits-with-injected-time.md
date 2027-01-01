@@ -671,6 +671,9 @@ in it changes.
   `hungLaunch` and the direct calls. "when the test ends with a cold start
   still running" joined them once #417 had corrected it (see
   "Verification notes → A second flake").
+- `supervised-daemon-browser-wait.test.js`, all seven, and
+  `supervised-daemon-browser-sample.test.js`'s one: #418 and the correction
+  below this stack added them.
 - `supervised-daemon-cold-start.test.js`: the 12 of its first describe.
 - `supervised-daemon-phases.test.js`, eight: #417's "even when its daemon
   has gone before its lost connection is seen", "a launch that never
