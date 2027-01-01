@@ -1524,12 +1524,16 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 
 ### Follow-ups
 
-- PP-1113's Requirement 5, and its criterion on the named real-timing set,
-  allow a clock for one case's start-up only. D18 adds a second case, and D16
-  changes the start-up limit that the set's forked daemons have. The work item
-  has to name both.
-- `followingTest` in `warm-up-runner.js` still charges a start-up to its real
-  7 s deadline. Three cases use it, two of them in the named real-timing set.
+- Done: PP-1113's Requirement 5, and its criterion on the named real-timing
+  set, allow what D16 and D18 change.
+- For Phases 7 to 9: `followingTest` in `warm-up-runner.js` still charges a
+  start-up to its real 7 s deadline. Three cases use it, two of them in the
+  named real-timing set.
+- For Phases 7 to 9: "those of its own daemon, each with its state and CPU
+  time" (`supervised-daemon-browser-processes`) needs its helper to get 1 s of
+  CPU within 12 s, and failed once in 30 loaded runs (see "Runs after each
+  phase").
+- For Phase 8: `daemon.test.js` still allows its daemons 6 s to start.
 - Done in Phase 6: the three wedged-shutdown cases passed when their daemon
   never started. They now wait for its hung command first.
 
