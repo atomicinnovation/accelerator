@@ -13,6 +13,7 @@ _WORKFLOWS = sorted((REPO_ROOT / ".github").rglob("*.yml"))
 @pytest.fixture
 def without_libyaml(monkeypatch):
     monkeypatch.delattr(yaml, "CSafeLoader")
+    monkeypatch.delattr(yaml, "CSafeDumper")
     return runpy.run_path(yaml_documents.__file__)
 
 
@@ -23,6 +24,14 @@ def test_libyaml_reads_the_documents():
 def test_without_libyaml_the_python_loader_reads_them(without_libyaml):
     assert without_libyaml["SafeLoader"] is yaml.SafeLoader
     assert without_libyaml["load_yaml"]("on: push") == {True: "push"}
+
+
+def test_libyaml_writes_the_documents():
+    assert yaml_documents.SafeDumper is yaml.CSafeDumper
+
+
+def test_without_libyaml_the_python_dumper_writes_them(without_libyaml):
+    assert without_libyaml["SafeDumper"] is yaml.SafeDumper
 
 
 @pytest.mark.parametrize("path", _WORKFLOWS, ids=lambda path: path.name)
