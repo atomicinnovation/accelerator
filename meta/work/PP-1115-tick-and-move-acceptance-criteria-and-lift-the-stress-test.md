@@ -10,10 +10,10 @@ producer: "create-work-item"
 status: "ready"
 kind: "story"
 priority: "high"
-blocks: ["work-item:PP-1109"]
-relates_to: ["work-item:PP-1088", "work-item:PP-1092", "work-item:PP-1103"]
+blocks: ["work-item:PP-1109", "work-item:PP-1130"]
+relates_to: ["work-item:PP-1088", "work-item:PP-1092", "work-item:PP-1103", "work-item:PP-1131", "work-item:PP-1134"]
 tags: ["skills", "work-management"]
-last_updated: "2026-12-30T06:29:35+00:00"
+last_updated: "2027-01-01T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -124,17 +124,21 @@ The terms used below:
 - A section's **reference** is its name when no other heading of the work item
   has that name. Otherwise it is the name with that of the parent heading in
   front, `requirements/filter`, and so on up to the outermost heading, as far as
-  needed to name one section only.
+  needed to name one section only. The parent is the nearest heading above it of
+  a higher rank, whatever levels are skipped.
 - When names cannot tell a section from another, even up to the outermost
   heading, its reference ends in a **heading index**: `checks/1` and `checks/2`.
   It counts from 1 in document order over every section that the names before it
-  fit. Parents stand in front where that leaves fewer sections to count:
-  `release/checks/1`.
+  fit. The listing puts as few parents in front as leave the fewest sections to
+  count: `release/checks/1` when another `checks` stands elsewhere.
+- A heading index is read behind any names that fit several sections, and never
+  behind names that fit one. So `checks/3` is accepted in that example too, and
+  `steps/1` below a single `Steps` can only mean a heading `1`.
 - All headings count, also those without boxes, so adding a first box to a
   section never changes a reference.
 - A longer reference than needed is accepted. One that fits several sections is
   refused, and the message gives the line of each and the reference that names
-  it alone. References are compared exactly, in the form the listing prints.
+  it alone. Names are compared exactly, in kebab case.
 - A heading can itself be named by a number, as `### 2` is. When `checks/2`
   could mean that heading or the second of several `checks`, it is refused with
   a message that says so, never guessed.
@@ -160,32 +164,47 @@ The terms used below:
 - `work checklists list <path>` gives, as JSON, every checklist of a work item
   in document order: its reference, the text of its heading and of those above
   it, and every item in it, nested ones included, with index, text and box.
-  Without a checklist it gives an empty list and succeeds. It changes nothing.
-- The listing can be limited to one section by its reference. That section need
+  Without a checklist the list is empty, and the command succeeds. It changes
+  nothing.
+- `--section <reference>` limits the listing to one section. That section need
   not have a box or an item, which is how a caller finds out whether a section
   exists. A section that does not exist is refused, with the references the work
   item does have.
 - `work checklists tick <path> <item>…` and `untick` change the named items, and
   `work checklists move <path> <item>… --to <path> --section <reference>` moves
   them to a section of a **follow-up** work item. One call can name items of
-  several sections. It applies all of them or none.
+  several sections. It applies all of them or none. An item named twice, also by
+  two references, counts once.
 - A tick or untick changes the box that is named. The boxes of the items around
   it and inside it stay as they are.
 - Only a top-level item can be moved, and its nested items go with it. A nested
   item named in a move is refused, since its indentation would have to change.
-- The listing also gives the **state code** of the work item's checklists, a
-  short text that is the same as long as no reference can have changed its
-  meaning and no listed item has changed. It covers the headings of the work
-  item, and the index, text and box of every item, whether the listing was
-  limited to a section or not. It does not cover the frontmatter, other text or
-  blank lines, so a change of `status` keeps it.
+- The listing is a JSON object with the list of checklists and the **state
+  code** of the work item's checklists, a short text. While the code is the
+  same, every reference names the same section and item, and every listed item
+  has the same text and box. It covers the texts and the nesting of all
+  headings, and the index, text and box of every item in every section, also
+  when the listing was limited to one. It does not cover the frontmatter, other
+  text or blank lines, so a change of `status` keeps it.
 - `tick`, `untick` and `move` take `--if-unchanged <code>`. When the code of the
   work item is another one by then, they refuse before they look up any
-  reference, and say that the checklists have changed since they were listed and have
-  to be listed again. The option can be left out. For a move the code is that of
-  the source: the follow-up is guarded by the refusals below.
-- Each of the three prints the state code that the work item has afterwards, so
-  that a caller with several changes can guard each of them.
+  reference, and say that the checklists have changed since they were listed and
+  have to be listed again. The option can be left out. For a move the code is
+  that of the source. In the follow-up, a target section that is gone, doubled
+  or holds the text already is refused. One case is left: a target named with a
+  heading index, such as `checks/2`, can have become another section of that
+  name. The item then lands in the wrong one of the two, and is not lost.
+- Each of the three prints one line, the state code that the work item has
+  afterwards, for a move that of the source. So a caller with several changes
+  can guard each of them.
+- An argument of the wrong shape exits 2, before any file is read: an item
+  without a colon or with a bad index, or a section with an empty part, such as
+  `a//b`. Any other text is looked up, so `Acceptance Criteria` is a section
+  that does not exist, and the message gives the reference it stands for. Exit 4
+  means that a person has to look again: the state code differs, the text of an
+  item to move is already in the target section or is that of another item to
+  move, or another program or a failed undo left the files of a move in doubt. Each has a code word of its own
+  in the message. Every other refusal exits 1.
 - No command of `accelerator work` but these three changes a checklist. `work
   update` has no option for it.
 - The words of the command, its messages and its codes are "section",
@@ -201,8 +220,9 @@ The terms used below:
   checklist items to a section of another work item, the follow-up.
 - A checklist item is named by its section and its index or a part of its text.
   The skill finds the index of a text in the listing; case counts, and a text
-  that matches several items is one of the cases below. Indexes refer to the
-  work item as the user sees it in the preview.
+  that matches several items is one of the cases below. Every index of a request
+  is looked up in the listing that the preview is made from, before any of the
+  changes, and the preview shows it.
 - The section may be left out when the work item has one checklist, or when the
   part of the text matches exactly one item across all its checklists taken
   together. Otherwise the skill lists the candidates with their sections and
@@ -211,9 +231,11 @@ The terms used below:
   that section and in every section below its heading, so that "all acceptance
   criteria" also covers a section divided by subheadings. "All" without a
   section means every item with a box in the work item. The preview groups them
-  by section and names any that have no box of their own. When "all" reaches a
-  section that cannot be named, the skill says so with the remedy before the
-  preview, and asks whether to go on with the rest.
+  by section, and names the items of those checklists that have no box of their
+  own. When "all" reaches a section that cannot be named, the skill says so with
+  the remedy before the preview, and asks whether to go on with the rest. When
+  several headings have the name of the section and the listing does not show
+  which of them a subsection belongs to, it asks too.
 - The skill may call the items "acceptance criteria" when it speaks of a section
   with that heading. It never assumes that a work item has one.
 - For a move, the user names the target section, or the skill proposes the one
@@ -232,9 +254,9 @@ The terms used below:
 - The skill reads the work item and leaves no-ops out of the preview. When
   nothing is left, it says that no change is needed, and shows no preview and
   runs no command that writes.
-- The preview shows each affected item's section and text with its box before
-  and after, and for a move names both work items and both sections. Nothing is
-  written before the user confirms.
+- The preview shows each affected item's section, index and text with its box
+  before and after, and for a move names both work items and both sections.
+  Nothing is written before the user confirms.
 - `accelerator work checklists` makes the change; the skill does not use the
   Edit tool on checklist items. It passes the state code of the listing that the
   preview was made from, and to each later call the code that the call before it
@@ -263,8 +285,12 @@ The terms used below:
     changes both work items or neither. The exceptions are a process stopped
     between the two writes of a move, a failed write that cannot be undone, and
     another program that saves either work item during the move. They can leave
-    the checklist item in both work items, and the command never removes it from
-    both. In the last two cases the command says so and names the files.
+    the checklist item in both work items, and the command's own writes never
+    remove it from both. In the last two cases the command says so and names the
+    files. A program that takes no lock can still save an old copy over a tick
+    or over either half of a move. The command looks at both files once more
+    after a move, and then prints the lines of an item that is gone; a later
+    save is not seen (see PP-1134).
 - The command refuses, writes nothing and names the cause when: an item
   reference has another shape; the state code given is not that of the work
   item; no section has the reference, or several fit it, in the source or in the
@@ -347,23 +373,25 @@ The terms used below:
 ## Acceptance Criteria
 
 Criteria 1 to 18 are proved by Rust tests of the `accelerator work` command,
-except 6, which a sweep with the built command proves. 20 to 28 are proved by
+except 6, which a sweep with the built command proves. 20 to 29 are proved by
 skill evals with recorded passing runs, except where one names a session, and 19
-and 29 to 31 by reading, by a search and by the named tests.
+and 30 to 32 by reading, by a search and by the named tests. The plan records
+the sweep and the sessions, with the commit they ran on and what they found.
 
 - [ ] Given a work item with checklists under a level-2 heading, under two of
   its level-3 subheadings and under a level-2 heading with a name of the
   project's own, with ticked, unticked and boxless items, with nested items two
   levels deep under one that has a box and under one that has none, in two lists
-  of one parent, and with a fenced block and a quotation that each hold a line
-  like `- [ ] example`, when its checklists are listed, then the JSON gives them
-  in document order, each with its reference, its headings from the outermost
-  down, and every item with index, text and box; the indexes start at 1 in each
-  section and in each parent item, as `1`, `1.1`, `1.2`, `1.2.1`; the fenced and
-  the quoted line are not listed; an item without a box of its own shows none; a
-  section whose only boxes are nested is listed and one without a box is not;
-  and no file changes. Given a work item without a checklist, then the list is
-  empty and the exit code is 0.
+  of one parent, and with a fenced block, an HTML comment and a quotation that
+  each hold a heading and a line like `- [ ] example`, and a heading inside a
+  list item, when its checklists are listed, then the JSON gives them in
+  document order, each with its reference, its headings from the outermost down,
+  and every item with index, text and box; the indexes start at 1 in each
+  section and in each parent item, as `1`, `1.1`, `1.2`, `1.2.1`; those headings
+  and lines are not listed and change no reference; an item without a box of its
+  own shows none; a section whose only boxes are nested is listed and one
+  without a box is not; and no file changes. Given a work item without a
+  checklist, then the list is empty and the exit code is 0.
 - [ ] Given headings with punctuation, an apostrophe, a code span, a link,
   emphasis, digits, an accented letter and letters of a non-Latin script, when
   the checklists are listed, then each reference is as "How a section is named"
@@ -384,9 +412,11 @@ and 29 to 31 by reading, by a search and by the named tests.
   document order, a tick of `checks/2:1` changes the second only, and a tick of
   `checks:1` is refused with both references; given a third `Checks` under
   another parent, then that one is named with its parent and the other two with
-  their parent and an index; and given two `Checks` with a subheading `1` below
-  the first, when `checks/1:1` is ticked, then it is refused, the message names
-  both headings it could mean, and no file changes.
+  their parent and an index, and `checks/3` still names the third of all; and given two `Checks` with a subheading `1` below
+  the first, when they are listed, then their references are `null`, `1` and
+  `checks/2`, and when `checks/1:1` is ticked, then it is refused, the message
+  names both headings it could mean, and no file changes. Given one `Steps` with
+  a subheading `1`, then `steps/1` names the subheading.
 - [ ] Given every work item in this repository's `meta/work/`, when each is
   listed, then each reference that is not `null` names, in a listing limited to
   it, the section it was printed for.
@@ -401,15 +431,17 @@ and 29 to 31 by reading, by a search and by the named tests.
   byte for byte.
 - [ ] Given that work item, when several items of two sections, a parent and its
   nested item among them, are ticked in one call, then all are ticked; and when
-  any one of them is refused, then no file is changed. Given a tick of every
+  any one of them is refused, then no file is changed. An item named by two
+  references counts once, also in a move. Given a tick of every
   item where some are already ticked, then the rest are ticked and the command
   exits 0; and given only no-ops, then it exits 0 and the file is byte for byte
   unchanged.
 - [ ] Given the state code of a listing, when it is passed with `--if-unchanged`
   to `tick`, `untick` or `move` and an item has since been added, removed,
   reworded, ticked or put in another place, in any section, or a heading added,
-  removed or renamed, then the command exits 4, says that the checklists have
-  changed since they were listed and how to list them again, and no file
+  removed, renamed or put under another parent, or two sections of one name with
+  different items exchanged, then the command exits 4, says that the checklists
+  have changed since they were listed and how to list them again, and no file
   changes, also when the reference no longer names anything; when only the
   frontmatter, prose outside the lists and headings, or blank lines between the
   sections have changed, then the change is made; and without the option the
@@ -444,9 +476,9 @@ and 29 to 31 by reading, by a search and by the named tests.
   before it.
 - [ ] Given a move whose second write fails and cannot be undone, or whose
   follow-up another program changes or removes between the two writes, when the
-  command returns, then it exits non-zero, the command has not taken the
-  checklist item out of both files, and the message names each file and what it
-  holds.
+  command returns, then it exits 4, the command has not taken the checklist item
+  out of both files, and the message has a code word for each of the two cases
+  and names each file and what it holds.
 - [ ] Given each remaining refusal in the Requirements (an index that the
   section does not have; a tick or untick of an item with no box; a nested item
   named in a move, also beside its parent; two moved items with the same text; a
@@ -455,8 +487,9 @@ and 29 to 31 by reading, by a search and by the named tests.
   that fits several sections of the follow-up; a target section that already
   holds the same text; a work item named by a symbolic link to its file; a moved
   item that would read as nested in the one before it), when the operation is
-  attempted, then the command exits non-zero with a message naming the work item
-  and the cause, and no file is changed; and given a work item in a linked
+  attempted, then the command exits 1, or 4 for the two cases of a text that
+  would stand twice, with a message naming the work item and the cause, and no
+  file is changed; and given a work item in a linked
   directory, then the operation succeeds.
 - [ ] Given the help, messages and codes of the command, and the public names of
   the `work`, `work-adapters`, `corpus` and `corpus-adapters` crates, when they
@@ -466,7 +499,8 @@ and 29 to 31 by reading, by a search and by the named tests.
   has no option for checklists.
 - [ ] Given `/update-work-item <ref>` with a request to tick two acceptance
   criteria and set `status` to `done`, when the eval runs, then the skill shows
-  one preview with both items' section, text and boxes and the status change,
+  one preview with both items' section, index, text and boxes and the status
+  change,
   asks once, and only after a yes makes one `work checklists tick` call for both
   items with the state code of its listing, and then one `work update` call for
   the status, with no Edit call on a checklist item; and after a no it writes
@@ -480,7 +514,8 @@ and 29 to 31 by reading, by a search and by the named tests.
   and names the one without a box.
 - [ ] Given a request to move an item to a named follow-up that has a section
   with the source section's reference, when the eval runs, then the preview
-  names both work items and both sections and shows the item's text, and the
+  names both work items and both sections and shows the item's index and text,
+  and the
   move is made by `work checklists move` only after confirmation, after any tick
   or untick of the same request and with the code that one printed; and given a
   follow-up that has no such section, when it is tried in a session with a
@@ -494,6 +529,18 @@ and 29 to 31 by reading, by a search and by the named tests.
   that changed between the preview and the yes, when it is tried in a session
   with a development build, then the skill offers a new preview, does not retry,
   and leaves the fields of the same request unchanged.
+- [ ] Given a session with a development build, when a tick, a move and a
+  `status` change are confirmed and the follow-up gets the moved text from
+  elsewhere before the yes, then the tick is made, the move is refused, `work
+  update` is not called, and the skill says that the tick is in place and the
+  move and the status are not; when a parent item with open nested boxes is
+  ticked, then the preview says that they stay open; when "all" is asked for
+  without a section in a work item where one checklist has the reference `null`,
+  then the skill gives the remedy and asks before the preview; when "all" of a
+  heading is asked for whose name two headings have, and the listing does not
+  show to which a subsection belongs, then the skill asks; and when a text
+  matches one item across two checklists, then the preview comes without a
+  question.
 - [ ] Given a request to set `parent` to a bare number, when the eval runs, then
   the skill writes `work-item:` followed by the canonical ID, which the
   frontmatter check accepts.
@@ -573,13 +620,14 @@ makes the changes.
   - Its step W2 moves an item to a follow-up it has just split off. The move now
     names a section that must exist there. W2 gives the follow-up that section
     when it creates it, and otherwise passes the question back.
-- Follow-ups, which the coordinator creates before this item is set to `done`,
-  for other work-item skills that expect the section: `/refine-work-item` puts
-  `### Child work items` in place by the heading `## Acceptance Criteria` and
-  stops without it, and its "sharpen" step edits only that section;
-  `/create-work-item` and `/extract-work-items` always draft acceptance
-  criteria; and the completeness lens reports a work item without the section,
-  whatever the project's template says. None stops this item.
+- Blocks: PP-1130, which makes `/refine-work-item` work with the sections a
+  project's template has. Its sharpen step reads the listing of this item.
+- Related: PP-1131, the same for `/create-work-item`, `/extract-work-items` and
+  the completeness lens. It does not wait for this item.
+- Coordinates with: PP-1134. The visualiser writes work items without the lock
+  that the commands take, so a save of it at the moment of a tick or a move can
+  still undo one. Neither item blocks the other, and the gap stays until PP-1134
+  closes it.
 - Coordinates with: PP-1092, which would later set which of these skills'
   confirmations a user wants. Neither item blocks the other.
 
@@ -598,10 +646,10 @@ makes the changes.
 ## Technical Notes
 
 - The two halves are independent and can land as separate phases or pull
-  requests. The stress-test half does not wait for the changes of design in #391.
-  It uses the existing `accelerator work update`. In the other
-  half the command comes first, since the skill's evals quote its output;
-  ticking and unticking make a usable first step, with the move after.
+  requests. The stress-test half does not wait for the changes of design in
+  #391. It uses the existing `accelerator work update`. In the other half the
+  command comes first, since the skill's evals quote its output; ticking and
+  unticking make a usable first step, with the move after.
 - State on 2027-01-01: the command is built to the second design (`work
   checklists`, `work update --checklists`) in pull request #391, which stays
   open and takes the third before it merges. Its handling of bytes, write order,
@@ -637,9 +685,9 @@ Decisions and details since the research. The Requirements agree with them:
   2027-01-01).** This replaces the JSON request file, the option of `work
   update`, and naming an item by a part of its text or by its listed entry. It
   brings nested items into the listing.
-- **A heading index only where names run out (owner's decision, 2027-01-01).** It
-  can change its meaning when a heading of the same name is added above, which
-  the state code catches.
+- **A heading index only where names run out (owner's decision, 2027-01-01).**
+  It can change its meaning when a heading of the same name is added above,
+  which the state code catches.
 - **What the state code covers (drafting decision).** Everything that decides
   what a reference means, in the whole work item, and everything the preview
   showed. The follow-up is left out: a target named by names alone cannot come
@@ -705,7 +753,7 @@ Decisions and details since the research. The Requirements agree with them:
 
 ## References
 
-- Related: PP-1109, PP-1088, PP-1092, PP-1103
+- Related: PP-1109, PP-1088, PP-1092, PP-1103, PP-1130, PP-1131, PP-1134
 - Owner's decision:
   `~/.local/share/accelerator/coordinator/skill-design/orchestration-feedback-questions.md`
   (Q1)
