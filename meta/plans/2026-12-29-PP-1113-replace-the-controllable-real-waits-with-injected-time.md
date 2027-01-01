@@ -637,19 +637,19 @@ Two functions beside `supervisedRejection`:
 change, so a real-timing case cannot pick the clock up by accident.
 
 Failing tests first, in a new describe "a supervision timed apart from
-start-up" in `L/supervised-daemon.test.js`. Each hands the identity over
-1000 ms late, through `handOffIdentity`:
+start-up" in `L/supervised-daemon.test.js`. Each holds its daemon at its fork
+for 1000 ms, through `handOffIdentity` (D15):
 
 - **"a daemon that starts more slowly than the deadline does not spend
   it"**: `deadlineMs: 500`. The body returns once `startDaemon` settles,
   and the supervision passes.
 - **"two daemons starting at once hold the clock until both have
-  started"**: as above, with the second identity 1000 ms after the first.
+  started"**: as above, with the second held 1000 ms longer than the first.
 - **"the deadline still passes once the daemon has started"**:
   `deadlineMs: 500`, a command that never settles. The rejection is a
   `DaemonDeadlinePassed` whose `afterMs` is about 500.
 - **"a daemon that never starts is named in start-up at the start-up
-  limit, and is stopped"**: no identity is handed over and
+  limit, and is stopped"**: the daemon is stopped at its fork for good and
   `startUpLimitMs` is 200. The phase is start-up and the pid goes.
 
 The first three send no command that must be answered inside 500 ms, so
@@ -663,15 +663,17 @@ without the limit.
 #### 2. The cases
 
 Each case below calls the new function in place of the old one. Its own
-timeout still runs in real time, so it gains `CONTENTION_ALLOWANCE_MS`
-for each daemon the case starts in turn. Nothing else in it changes.
+timeout still runs in real time, so it gains `START_UP_LIMIT_MS`, the
+start-up limit, for each daemon the case starts in turn (D14). Nothing else
+in it changes.
 
-- `supervised-daemon-browser-processes.test.js`: nine of its 10, through
+- `supervised-daemon-browser-processes.test.js`: all 10, through
   `hungLaunch` and the direct calls. "when the test ends with a cold start
-  still running" is left out. Another change corrects it (see
+  still running" joined them once #417 had corrected it (see
   "Verification notes → A second flake").
 - `supervised-daemon-cold-start.test.js`: the 12 of its first describe.
-- `supervised-daemon-phases.test.js`, seven: "a launch that never
+- `supervised-daemon-phases.test.js`, eight: #417's "even when its daemon
+  has gone before its lost connection is seen", "a launch that never
   returns…", "a load of playwright-core that never finishes…", "a page
   setup that never finishes…", "a command that never settles…", "an
   answer that never arrives…", "a daemon stopped while its answer is
@@ -1129,16 +1131,21 @@ cold start still running" failed after 210 ms with `unrecorded` where it
 expects `cold-start`. Start-up was fast, so this is not the flake above,
 and no clock cures it.
 
-- That case is corrected on its own, in another workspace. This plan does
-  not touch it.
+- That case was corrected on its own, in #417. Phase 4 changes only its
+  clock.
 - **The pattern:** the supervisor reads the request's record for a
   diagnosis after it has begun to stop the daemon. The record, or its
   directory, may no longer be what the case saw.
 - **Here:** "when the test is aborted, because nobody sees that failure"
   also takes its diagnosis after the stop begins. Phase 4 changes only its
-  clock. Before Phase 4 starts, look at the correction, and carry it over
-  if it applies there. No new case of this plan reads a phase from a
-  diagnosis taken after the supervision has settled.
+  clock. No new case of this plan reads a phase from a diagnosis taken after
+  the supervision has settled.
+- **The correction:** the supervisor now removes the directories once every
+  daemon has gone *and* every pending wait has settled. It is in the
+  supervisor, so it covers the aborted case too, whose supervision has not
+  even settled when its diagnosis is taken. Phase 3's changes to the same file
+  and the correction do not touch each other: the stack was put on `8e33718d`
+  without a conflict, and its diff stayed the same.
 
 ### Baseline
 
@@ -1233,6 +1240,30 @@ repository.
 | stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened | the supervisor without a clock; again with no cap on the grace | no delay recorded; 9000 is armed |
 | a SIGKILL grace that is not a positive whole number is refused before any daemon starts | the supervisor without the option | `Missing expected exception (TypeError)` |
 | an answer that never arrives is named in its reply (one assertion added; passes before) | `now: 0` in `#diagnose` | the answer is a negative number of ms ago |
+
+Phase 4. A red run against the fixture's stub or an earlier step of it; each
+mutation on a copy outside the repository.
+
+| Test | Red against | How it failed |
+|---|---|---|
+| a daemon that starts more slowly than the deadline does not spend it | a stub that only supervises | `daemon deadline of 500ms passed while waiting on start-up` |
+| two daemons starting at once hold the clock until both have started | the same stub; again with a clock that runs on after the first start | the same message, both times |
+| the deadline still passes once the daemon has started | a clock that never runs on | `test timed out after 16000ms`; its daemon was ended by hand |
+| a daemon that never starts is named in start-up at the start-up limit, and is stopped | the fixture without the limit; again with a clock that stays still after the limit | timed out after 16 s, and its process never ended; then `the unstarted daemon was still running within 5000ms` |
+| a daemon that starts while nothing else can run has started in time (passes at once) | a limit checked before the supervisor's poll | `daemon deadline of 6000ms passed while waiting on start-up` |
+
+The daemon that never starts is stopped with SIGSTOP as it is forked, rather
+than denied its identity as first planned: only the SIGKILL ends it, so the
+test also shows that the clock runs on after the limit. The mutations of the
+first three were run again once the slow daemons were held at their fork (D15),
+and failed the same tests.
+
+One of the first 20 runs under load failed: "two daemons starting at once hold
+the clock until both have started" was stopped at the 10 s limit, by name. A
+loop outside the repository caught the same state twice more. The daemon was
+awake, had used 0.04 s of CPU and waited in the read of its identity, which had
+been handed over 8 s before. Only a daemon that waits for a late identity was
+ever seen so; a supervisor hands it over at the fork. D15 is the correction.
 
 ### Runs after each phase
 
@@ -1458,3 +1489,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   for each daemon it starts in turn.
 - **Enforced at**:
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS + START_UP_LIMIT_MS;`
+
+### D15: A slow start-up is a daemon held at its fork, not a late identity
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: hand the identity over late, as the plan chose
+- **Why**: on macOS a daemon that already waited in the read of its identity was
+  now and then never woken when it came. That failed 1 of 20 runs under load.
+  A daemon stopped at its fork finds its identity whole when it continues, and
+  is closer to what a starved runner does.
+- **Cost**: the fixture signals the process.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export function heldAtItsForkFor(delayMs) {`
+- **Pinned by**: `lib/supervised-daemon.test.js::two daemons starting at once hold the clock until both have started`
