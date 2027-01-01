@@ -122,13 +122,13 @@ describe('a supervised cold start extends the deadline by the time it spent, up 
   });
 
   test('two daemons starting cold at once spend the bound only as fast as time passes', { timeout: COLD_START_CASE_TIMEOUT_MS }, async () => {
-    const answers = await superviseApartFromStartUp(supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }), daemons =>
-      Promise.all(
-        ['first', 'second'].map(async () => {
-          const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) });
-          return daemon.send(WARM_UP);
-        })
-      )
+    const answers = await superviseApartFromStartUp(
+      supervisionAgainstTheFakeBrowser({ coldStartBoundMs: BOUND_MS }),
+      async daemons => {
+        const slowToLaunch = { FAKE_PLAYWRIGHT_LAUNCH_MS: String(SLOWER_THAN_THE_DEADLINE_MS) };
+        const started = await Promise.all([daemons.startDaemon(slowToLaunch), daemons.startDaemon(slowToLaunch)]);
+        return Promise.all(started.map(daemon => daemon.send(WARM_UP)));
+      }
     );
 
     assert.deepEqual(answers, [{ protocol: 1, result: 0 }, { protocol: 1, result: 0 }]);

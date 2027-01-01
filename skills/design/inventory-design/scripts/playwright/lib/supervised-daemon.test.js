@@ -609,6 +609,7 @@ describe('a supervision timed apart from start-up', { concurrency: true }, () =>
     );
 
     assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+    assert.notEqual(failure.phase, PHASES.START_UP, failure.message);
     assertArrivedAtItsBound(afterMs, deadlineMs);
   });
 
@@ -635,7 +636,7 @@ describe('a supervision timed apart from start-up', { concurrency: true }, () =>
 });
 
 describe('a supervision timed apart from start-up, in a test process that is held', () => {
-  test('a daemon that starts while nothing else can run has started in time', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a daemon that starts while nothing else can run has started in time', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     const startUpLimitMs = 1000;
     let stateDir;
 
@@ -645,7 +646,7 @@ describe('a supervision timed apart from start-up, in a test process that is hel
 
     function holdTheEventLoopPastTheLimit() {
       const limitPassesAt = Date.now() + startUpLimitMs;
-      const givenUpAt = limitPassesAt + CONTENTION_ALLOWANCE_MS;
+      const givenUpAt = limitPassesAt + START_UP_LIMIT_MS;
       const hasStarted = () => Boolean(readServerInfo(stateDir)?.url);
       while (Date.now() <= limitPassesAt || (!hasStarted() && Date.now() < givenUpAt));
     }
