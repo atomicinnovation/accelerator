@@ -535,7 +535,7 @@ The local proofs, with a script in the launcher's place:
 
 - [x] The two CI pushes show what is described above on Linux and on macOS
 - [x] The three local proofs above are quoted in the pull request
-- [ ] After the merge, the log of the second `main` run shows a cache hit and
+- [x] After the merge, the log of the second `main` run shows a cache hit and
       "the launcher's trees", because today's pins are published
 - [ ] A person reads the README's section: when the lane builds, which servers
       it then needs, and which Node the daemons use
@@ -768,7 +768,7 @@ stay as they are. Phase 4 follows the version that is chosen.
 - [x] `mise run vendor:guard-pins`, without `--open-issues`, reports nothing for
       Node. It reads GitHub's issues and writes nothing
 - [x] `mise run docs:check`, `mise run check` and the bare `mise run` exit 0
-- [ ] In CI, both `test-integration` jobs pass with none skipped
+- [x] In CI, both `test-integration` jobs pass with none skipped
 
 Results of 2026-12-31, on macOS arm64: 265 tests of the pins, the manifest and
 the trust anchors passed, and 265 cases of the unit lane. The launcher answered
@@ -812,8 +812,8 @@ as its correction.
 - [x] The built documentation shows the four limits
 - [x] The diff of `pins.toml` has only `node.version`, `node.bumped` and the
       four driver digests
-- [ ] The pull request names macOS 13.5 and `libatomic`
-- [ ] The digests for macOS x64 and Linux arm64 equal those of an assembly that
+- [x] The pull request names macOS 13.5 and `libatomic`
+- [x] The digests for macOS x64 and Linux arm64 equal those of an assembly that
       the pull request's author did not make. For 26.15.1, the table in "Key
       Discoveries" is one. For any other version, the reviewer assembles once
 

@@ -30,7 +30,7 @@ implemented
 
 ### Automated Verification Results
 
-On macOS, at `861fdc10`:
+On macOS, at `9a306eee` (`861fdc10` before the branch was moved to a newer `main`):
 
 ✓ `mise run test:integration:design-automation`: 40 cases. It read 33 cold
 starts, with a median of 176 ms, and raised no warning
@@ -68,10 +68,10 @@ launch log on
 
 ### Manual Testing Required:
 
-- [ ] The pull request's Ubuntu `Run integration tests` job passes, with no
+- [x] The pull request's Ubuntu `Run integration tests` job passes, with no
       cold-start warning unless its log shows a median above 10 s
-- [ ] The macOS job does too. A pull request has none, so it first runs on
-      `main` after the merge
+- [x] The macOS job does too. A pull request has none, so it first runs on
+      `main` after the merge. Run 53045320918 on `main`: 40 cases, no warning
 
 ### Recommendations:
 
