@@ -7,7 +7,7 @@ title: "Replace the controllable real waits in the design-automation unit suites
 date: "2026-12-29T23:12:46+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "task"
 priority: "medium"
 blocked_by: ["work-item:PP-1107"]
@@ -20,7 +20,7 @@ schema_version: 1
 # PP-1113: Replace the controllable real waits in the design-automation unit suites with injected time
 
 **Kind**: Task
-**Status**: Ready
+**Status**: In Progress
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -277,18 +277,18 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given the daemon and supervisor with nothing injected, when the
+- [x] Given the daemon and supervisor with nothing injected, when the
       new tests that pin their defaults run, then the forced-exit grace is
       3000 ms, the wall-clock grace 2000 ms and the SIGKILL grace
       5000 ms, and each of those tests was seen to fail before its
       production change was made, the failing run recorded in the
       plan's verification notes.
-- [ ] Given an injected forced-exit or wall-clock grace that is not a
+- [x] Given an injected forced-exit or wall-clock grace that is not a
       positive integer, when the daemon starts, then it warns and uses
       the default; given one above its default (its ceiling), it warns
       and uses the default; as it does for
       `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (`budgetFrom`).
-- [ ] Given a SIGKILL grace option that is not a positive integer, when
+- [x] Given a SIGKILL grace option that is not a positive integer, when
       `superviseDaemons` is called, then it throws before forking any
       daemon; given one above 5000 ms, the supervisor uses 5000 ms.
 - [ ] Given the supervisor, when its tests run, then a supervision given
@@ -355,7 +355,7 @@ Out of scope:
       times in a row locally, then it passes every time; and at least 2
       CI `test-unit` jobs per OS (Ubuntu and macOS) on the pull request's
       head pass it.
-- [ ] Given every supervised daemon started later than `DEADLINE_MS`,
+- [x] Given every supervised daemon started later than `DEADLINE_MS`,
       when the cases of Requirement 7 run, then they pass; and given a
       daemon that never starts, when such a case runs, then it fails at
       the start-up limit, named as start-up, and leaves no daemon.
