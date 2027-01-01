@@ -52,7 +52,7 @@ class Result(StrEnum):
 
 
 class NotServedError(Exception):
-    """This job gets no runner. The service goes on."""
+    """A job gets no runner, and the service goes on."""
 
     def __init__(self, cause: Cause, *, is_a_refusal: bool = False) -> None:
         super().__init__(cause.value)

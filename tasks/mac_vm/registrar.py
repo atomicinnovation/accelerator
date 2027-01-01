@@ -55,6 +55,8 @@ class KeepersChannel(Protocol):
 class KeepersClient(Protocol):
     def connect(self, request: dict[str, object]) -> KeepersChannel: ...
 
+    def answers(self) -> bool: ...
+
     def report(
         self, seconds: float = ..., **given: object
     ) -> dict[str, object]: ...
@@ -117,6 +119,17 @@ class _EndedMachine:
         return self.cause in {Reason.NONE, Reason.VM_FAILED}
 
 
+@dataclass
+class _FollowedJob:
+    """What GitHub showed of a job, in seconds of the clock."""
+
+    job: WaitingJob
+    runner: str
+    heard: float
+    asked: float
+    ended: float | None = None
+
+
 def _job(number: int) -> str:
     return f"repos/{allowed.REPOSITORY}/actions/jobs/{number}"
 
@@ -154,6 +167,8 @@ class Registrar:
 
     def look(self) -> None:
         """Serve one waiting job at most."""
+        if not self.keeper.answers():
+            raise MustStopError(Obstacle.KEEPER_IS_AWAY)
         self._settle()
         self.runners.remove_own()
         for run, job in self.jobs.found():
@@ -293,35 +308,37 @@ class Registrar:
     def _accompany(
         self, job: WaitingJob, runner: str, keeper: KeepersChannel
     ) -> Cause:
-        began = heard = self.clocks.seconds()
-        next_question = began + self.patience.between_looks
-        ended_on_github: float | None = None
+        began = self.clocks.seconds()
+        followed = _FollowedJob(job, runner, heard=began, asked=began)
         while not keeper.has_input(self.patience.tick):
             self.guard.pulse()
-            now = self.clocks.seconds()
             if self.guard.ends_at_once:
                 return Obstacle.STOP_WAS_ASKED
-            if now - began > self.patience.job:
+            if self.clocks.seconds() - began > self.patience.job:
                 return Reason.TOO_LONG
-            if ended_on_github is not None:
-                if now - ended_on_github > self.patience.end_after_the_job:
-                    return Reason.NONE
-                continue
-            if now < next_question:
-                continue
-            next_question = now + self.patience.between_looks
-            try:
-                shown = self.github.read_if_changed(_job(job.number))
-                if cause := self._has_lost_its_job(shown, job, runner):
-                    return cause
-            except GitHubError:
-                if now - heard > self.patience.silence:
-                    raise MustStopError(Obstacle.GITHUB_IS_SILENT) from None
-                continue
-            heard = now
-            if found_at(shown, "status") == "completed":
-                ended_on_github = now
+            if cause := self._end_on_github(followed):
+                return cause
         return keeper.read_answer(self.patience.answer).reason
+
+    def _end_on_github(self, followed: _FollowedJob) -> Cause | None:
+        now = self.clocks.seconds()
+        if followed.ended is not None:
+            is_over = now - followed.ended > self.patience.end_after_the_job
+            return Reason.NONE if is_over else None
+        if now - followed.asked < self.patience.between_looks:
+            return None
+        followed.asked = now
+        try:
+            shown = self.github.read_if_changed(_job(followed.job.number))
+            cause = self._has_lost_its_job(shown, followed.job, followed.runner)
+        except GitHubError:
+            if now - followed.heard > self.patience.silence:
+                raise MustStopError(Obstacle.GITHUB_IS_SILENT) from None
+            return None
+        followed.heard = now
+        if found_at(shown, "status") == "completed":
+            followed.ended = now
+        return cause
 
     def _has_lost_its_job(
         self, shown: object, job: WaitingJob, runner: str

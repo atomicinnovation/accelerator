@@ -64,8 +64,9 @@ _AT_ANY_TIME = (
     remove_everything.STEP,
 )
 STEPS: tuple[Step, ...] = (*_IN_ORDER, *_AT_ANY_TIME)
+START = "mise run mac-vm:start -- --hours 8"
+STOP = "mise run mac-vm:stop"
 COMING = (
-    ("start-trial", "agree to the trial and start it", "phase D"),
     ("rehearse-failures", "rehearse the failures of the Mac", "phase E"),
     ("approve-use", "agree to the use and merge the final wiring", "phase E"),
     ("renew-job-image", "make the monthly job image", "phase F"),
@@ -103,6 +104,9 @@ def overview(desk: Desk) -> str:
         f"  later: {title} ({key}, comes with {phase})"
         for key, title, phase in COMING
     ]
+    lines.append(
+        f"To serve, after the yes of the last step: {START}. To stop: {STOP}"
+    )
     lines.append("At any time, in your account:")
     upgrade = upgrade_programs.STEP
     is_half_upgraded = not upgrade.is_complete(desk)
@@ -119,7 +123,7 @@ def overview(desk: Desk) -> str:
     elif upcoming:
         lines.append(f"Next: {upcoming.command} {_place(upcoming)}")
     else:
-        lines.append("Next: nothing until the next phase is ready.")
+        lines.append(f"Next: {START} in your account, when jobs shall come")
     return "\n".join(lines)
 
 

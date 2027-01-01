@@ -66,7 +66,9 @@ class PretendGitHub:
         self.pull_request = recorded("pull-request") | {"state": "open"}
         commit = self.run["head_sha"]
         self.pull_request["head"]["sha"] = commit
-        self.activity = [activity("branch_creation", NOBODY, commit, MAINTAINER)]
+        self.activity = [
+            activity("branch_creation", NOBODY, commit, MAINTAINER)
+        ]
         self.jobs: list[dict[str, Any]] = [self.new_job()]
         self.runs = [self.run]
         self.runners: list[dict[str, Any]] = []
@@ -117,7 +119,11 @@ class PretendGitHub:
         self.busy.discard(name)
         step = {"status": "completed", "conclusion": conclusion}
         steps = [
-            {"name": "Set up job", "status": "completed", "conclusion": "success"},
+            {
+                "name": "Set up job",
+                "status": "completed",
+                "conclusion": "success",
+            },
             {"name": "Run unit tests", **step},
         ]
         self.job.update(
@@ -157,34 +163,47 @@ class PretendGitHub:
         return 0, told_by_gh("200 OK", document, etag)
 
     def _answer(self, method, path, bare, body) -> tuple[str, Any]:
-        match method, bare.split("/"):
-            case "GET", ["actions", "runs"]:
-                wanted = re.search(r"status=(\w+)", path)
-                found = [r for r in self.runs if r["status"] == wanted[1]]
-                return _listed("workflow_runs", found)
-            case "GET", ["actions", "runs", _, "jobs"]:
-                return _listed("jobs", self.jobs)
-            case "GET", ["actions", "runs", number]:
-                return _one(self.runs, int(number))
-            case "GET", ["actions", "jobs", number]:
+        match bare.split("/"):
+            case ["actions", "runs", *more]:
+                return self._runs(path, more)
+            case ["actions", "runners", *more]:
+                return self._answer_about_runners(method, more, body)
+            case ["actions", "variables", *name]:
+                return self._variable(method, name, body)
+            case ["actions", "jobs", number]:
                 return _one(self.jobs, int(number))
-            case "GET", ["pulls", _]:
+            case ["actions", "permissions", _]:
+                return "200 OK", {"approval_policy": self.approval}
+            case ["pulls", _]:
                 return "200 OK", self.pull_request
-            case "GET", ["activity"]:
+            case ["activity"]:
                 reference = unquote(re.search(r"ref=([^&]+)", path)[1])
                 is_its = reference.endswith(self.pull_request["head"]["ref"])
                 return "200 OK", self.activity if is_its else []
-            case "GET", ["actions", "permissions", _]:
-                return "200 OK", {"approval_policy": self.approval}
-            case "GET", ["actions", "runners"]:
-                return _listed("runners", self.runners)
-            case "DELETE", ["actions", "runners", number]:
-                return self._remove(int(number))
-            case "POST", ["actions", "runners", "generate-jitconfig"]:
-                return self._register(body)
-            case _, ["actions", "variables", *name]:
-                return self._variable(method, name, body)
         raise AssertionError(f"nobody knows {method} {path}")
+
+    def _runs(self, path, more) -> tuple[str, Any]:
+        match more:
+            case []:
+                wanted = re.search(r"status=(\w+)", path)
+                found = [r for r in self.runs if r["status"] == wanted[1]]
+                return _listed("workflow_runs", found)
+            case [number, "jobs"]:
+                its_own = [j for j in self.jobs if j["run_id"] == int(number)]
+                return _listed("jobs", its_own)
+            case [number]:
+                return _one(self.runs, int(number))
+        raise AssertionError(f"nobody knows {path}")
+
+    def _answer_about_runners(self, method, more, body) -> tuple[str, Any]:
+        match method, more:
+            case "GET", []:
+                return _listed("runners", self.runners)
+            case "DELETE", [number]:
+                return self._remove(int(number))
+            case "POST", ["generate-jitconfig"]:
+                return self._register(body)
+        raise AssertionError(f"nobody knows {method} {more}")
 
     def _register(self, body) -> tuple[str, Any]:
         labels = [*body["labels"], *self.extra_labels]

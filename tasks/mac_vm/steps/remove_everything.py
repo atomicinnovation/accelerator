@@ -62,6 +62,7 @@ def _stop_if_a_runner_is_registered(desk: Desk) -> None:
 
 def _forget_all_notes(desk: Desk) -> None:
     forget_what_is_gone(desk)
+    desk.work.forget_the_registrar()
     for key in ("accept-licences", "test-walls", "decide", "addresses"):
         desk.notes.forget(key)
 

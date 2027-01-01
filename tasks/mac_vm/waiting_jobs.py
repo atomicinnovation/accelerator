@@ -47,10 +47,9 @@ def _jobs_of(run: int) -> str:
     return f"{_ROOT}/actions/runs/{run}/jobs?per_page={_MOST_LISTED}"
 
 
-def _label_of(job: object) -> str:
+def _labels_of(job: object) -> list[str]:
     labels = found_at(job, "labels")
-    [label] = labels if isinstance(labels, list) else []
-    return str(label)
+    return list(map(str, labels)) if isinstance(labels, list) else []
 
 
 def _is_still_open_at(pull_request: object, commit: object) -> bool:
@@ -107,9 +106,8 @@ class WaitingJobs:
                     yield found
 
     def _asks_for_this_mac(self, job: object) -> bool:
-        labels = found_at(job, "labels")
-        return isinstance(labels, list) and any(
-            str(label).lower().startswith(self._prefix) for label in labels
+        return any(
+            label.lower().startswith(self._prefix) for label in _labels_of(job)
         )
 
     def found(self) -> list[tuple[int, int]]:
@@ -193,6 +191,6 @@ class WaitingJobs:
             run=run_number,
             id=read.job,
             commit=read.commit,
-            label=_label_of(job),
+            label=_labels_of(job)[0],
             queued=queued,
         )

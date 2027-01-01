@@ -205,6 +205,17 @@ class TestTheRealProgram:
         assert code == 1
         assert answer.startswith(b"HTTP/2.0 404 Not Found")
 
+    def test_its_error_text_is_shown_to_nobody(
+        self, tmp_path, monkeypatch, capfd
+    ):
+        self._program(
+            tmp_path, monkeypatch, "import sys\nsys.stderr.write('private')\n"
+        )
+
+        run_gh(["api"])
+
+        assert capfd.readouterr() == ("", "")
+
     def _program(self, folder, monkeypatch, text):
         program = folder / "gh"
         program.write_text(f"#!{sys.executable}\n{text}")

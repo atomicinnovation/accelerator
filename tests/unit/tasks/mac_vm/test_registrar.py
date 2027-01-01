@@ -1,5 +1,5 @@
-import copy
 import json
+from contextlib import suppress
 from datetime import timedelta
 
 import pytest
@@ -345,25 +345,26 @@ class TestWhoGetsIn:
 
 class TestTheAgeOfAJob:
     def test_only_the_new_one_of_two_gets_a_runner(self, served):
-        old = copy.deepcopy(served.github.run)
-        old["id"] = RUN - 1
         served.world.wait(9 * 60)
-        fresh = served.github.run
-        fresh["created_at"] = text_of(served.world.now())
-        served.github.activity[0]["timestamp"] = text_of(served.world.now())
-        served.github.activity.insert(
-            0, activity("push", COMMIT, COMMIT, MAINTAINER)
+        now = text_of(served.world.now())
+        new_run = RUN + 1
+        first = served.github.run
+        second = first | {"id": new_run, "created_at": now}
+        served.github.runs = [first, second]
+        served.github.jobs.append(
+            served.github.new_job(7102)
+            | {
+                "run_id": new_run,
+                "created_at": now,
+                "labels": [LABEL.replace(str(RUN), str(new_run))],
+            }
         )
-        served.github.activity[0]["timestamp"] = text_of(served.world.now())
-        served.github.jobs.insert(0, served.github.new_job(7102))
-        served.github.job["created_at"] = text_of(served.world.now())
-        served.github.jobs[1]["labels"] = [f"accelerator-mac-vm-{RUN - 1}-unit"]
-        served.github.jobs[1]["status"] = "completed"
-        served.github.runs = [fresh]
+        served.github.pull_request["created_at"] = now
 
         served.registrar.look()
 
         assert [each["number"] for each in served.keeper.requests] == [7102]
+        assert served.reasons[0] == Obstacle.WAITED_TOO_LONG.value
 
     @pytest.mark.parametrize(("minutes", "is_served"), [(7, True), (8, False)])
     def test_a_job_is_taken_for_eight_minutes(self, served, minutes, is_served):
@@ -384,6 +385,19 @@ class TestTheAgeOfAJob:
         assert _no_runner(served)
         assert served.reasons == [Obstacle.WAITED_TOO_LONG.value]
 
+    def test_a_job_that_grows_too_old_in_the_last_look_gets_no_runner(
+        self, served
+    ):
+        served.world.wait(6 * 60)
+        served.keeper.ready_after = 95
+        served.world.at(454, lambda: setattr(served.github, "each_takes", 1))
+
+        served.registrar.look()
+
+        assert served.keeper.requests
+        assert _no_runner(served)
+        assert served.reasons == [Obstacle.WAITED_TOO_LONG.value]
+
     def test_a_job_from_the_future_is_refused(self, served):
         served.github.job["created_at"] = text_of(
             served.world.now() + timedelta(minutes=2)
@@ -394,9 +408,7 @@ class TestTheAgeOfAJob:
         assert served.keeper.requests == []
 
     def test_a_runner_that_came_too_late_gets_no_configuration(self, served):
-        served.github.just_before(
-            *GENERATE, lambda: served.world.wait(11 * 60)
-        )
+        served.github.just_before(*GENERATE, lambda: served.world.wait(11 * 60))
 
         served.registrar.look()
 
@@ -423,9 +435,7 @@ class TestTheAgeOfAJob:
     ):
         def configured(channel):
             channel.say(Word.STARTED)
-            served.github.just_before(
-                "GET", "actions/runners", take_it_unseen
-            )
+            served.github.just_before("GET", "actions/runners", take_it_unseen)
             served.world.at(1000, served.github.end_the_job)
             served.world.at(1005, lambda: channel.say(Word.ENDED))
 
@@ -662,10 +672,8 @@ class TestTheRunners:
             told_by_gh("200 OK", listed),
         )
 
-        try:
+        with suppress(GitHubError):
             served.registrar.look()
-        except GitHubError:
-            pass
 
         assert served.keeper.requests == []
 
@@ -773,11 +781,9 @@ class TestADoubtfulGitHub:
 
         served.world.at(30, spoil)
 
-        try:
+        with suppress(GitHubError, MustStopError):
             served.registrar.look()
             served.registrar.look()
-        except (GitHubError, MustStopError):
-            pass
 
         if question != ("GET", "actions/runs"):
             assert not any(
@@ -792,12 +798,21 @@ class TestADoubtfulGitHub:
     ):
         served.github.instead[question] = POOR_ANSWERS[answer]
 
-        try:
+        with suppress(GitHubError, MustStopError):
             served.registrar.look()
-        except (GitHubError, MustStopError):
-            pass
 
         assert served.keeper.requests == []
+
+    def test_a_stop_during_the_registration_gives_no_configuration(
+        self, served
+    ):
+        served.github.just_before(*GENERATE, served.asks_to_stop)
+
+        served.registrar.look()
+
+        assert served.github.registered
+        assert served.keeper.channels[0].configurations == []
+        assert served.github.runners == []
 
     def test_a_slow_last_look_registers_nothing(self, served):
         served.world.at(59, lambda: setattr(served.github, "each_takes", 11))
@@ -992,4 +1007,3 @@ class TestTheConfigurationIsASecret:
 
         assert SECRET not in "\n".join(served.lines)
         assert SECRET not in text_under(served.folder)
-

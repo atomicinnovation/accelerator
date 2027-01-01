@@ -79,10 +79,11 @@ class PretendKeeper:
             )
         return channel
 
+    def answers(self) -> bool:
+        return self.is_there
+
     def machine_ends(self, channel: PretendChannel) -> None:
-        self.world.in_(
-            self.deletes_after, lambda: self.vms.discard(channel.vm)
-        )
+        self.world.in_(self.deletes_after, lambda: self.vms.discard(channel.vm))
 
     def report(self, seconds: float = 0, **given: object) -> dict[str, Any]:
         if not self.is_there:

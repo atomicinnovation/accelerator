@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 PACKAGE = "tasks/mac_vm"
+LABEL_MODULE = "tasks/ci_experiment/mac_vm_label.py"
 _NEEDS_THE_BUILD_TOOLING = f"{PACKAGE}/commands.py"
 _LAUNCHER = """\
 #!/opt/ci-vm/python/bin/python3 -I
@@ -15,17 +16,24 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, "/opt/ci-vm/program")
 
 from mac_vm.{module} import main
-
+{more}
 sys.exit(main({arguments}))
 """
+
+
+def _launcher(module: str, arguments: str = "", more: str = "") -> str:
+    return _LAUNCHER.format(module=module, arguments=arguments, more=more)
+
+
 LAUNCHERS = {
-    "program/ci-vm": _LAUNCHER.format(module="program", arguments=""),
-    "make-base-image": _LAUNCHER.format(
-        module="setup_steps", arguments='"make-base-image"'
+    "program/ci-vm": _launcher("program"),
+    "program/registrar": _launcher(
+        "serving",
+        "MAC_VM_LABEL_PREFIX",
+        "from mac_vm_label import MAC_VM_LABEL_PREFIX\n",
     ),
-    "make-job-image": _LAUNCHER.format(
-        module="setup_steps", arguments='"make-job-image"'
-    ),
+    "make-base-image": _launcher("setup_steps", '"make-base-image"'),
+    "make-job-image": _launcher("setup_steps", '"make-job-image"'),
 }
 
 
@@ -73,7 +81,9 @@ def sources_at(commit: str | None, repository: Path) -> ProgramSources:
             "no parent of this workspace holds the program. Make the merged "
             "main its parent"
         )
-    names = _jj(repository, "file", "list", "-r", identity, PACKAGE).decode()
+    names = _jj(
+        repository, "file", "list", "-r", identity, PACKAGE, LABEL_MODULE
+    ).decode()
     return ProgramSources(
         commit=identity,
         files={
@@ -87,11 +97,12 @@ def _contents(sources: ProgramSources) -> dict[str, bytes]:
     package = {
         str("program/mac_vm" / PurePosixPath(name).relative_to(PACKAGE)): text
         for name, text in sources.files.items()
-        if name != _NEEDS_THE_BUILD_TOOLING
+        if name not in {_NEEDS_THE_BUILD_TOOLING, LABEL_MODULE}
     }
     launchers = {name: text.encode() for name, text in LAUNCHERS.items()}
     return {
         "program/COMMIT": f"{sources.commit}\n".encode(),
+        "program/mac_vm_label.py": sources.files[LABEL_MODULE],
         **package,
         **launchers,
     }

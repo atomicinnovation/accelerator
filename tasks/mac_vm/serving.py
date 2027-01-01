@@ -35,7 +35,8 @@ from .registrar_words import (
     Result,
 )
 from .runners import Runners
-from .setup_work import live_desk
+from .setup_steps import STOP
+from .setup_work import REGISTRARS_FILES, live_desk
 from .step_runner import (
     Desk,
     Notes,
@@ -47,9 +48,8 @@ from .switch import VARIABLE, serving_until
 from .waiting_jobs import WaitingJobs
 from .wall_site import KeeperClient, SiteError
 
-START = "mise run mac-vm:start -- --hours 8"
-STOP = "mise run mac-vm:stop"
 STOP_NOW = f"{STOP} -- --now"
+NOTES, LOCK, LOG = REGISTRARS_FILES
 _ROOT = f"repos/{allowed.REPOSITORY}/actions"
 _APPROVAL = f"{_ROOT}/permissions/fork-pr-contributor-approval"
 _STRICT_APPROVAL = "all_external_contributors"
@@ -186,9 +186,7 @@ class Service:
             self._try_to_clear()
 
     def _try_to_clear(self) -> None:
-        self._next_try = (
-            self.clocks.seconds() + self.patience.between_looks
-        )
+        self._next_try = self.clocks.seconds() + self.patience.between_looks
         with suppress(GitHubError):
             self.switch.clear()
             self._may_be_set = False
@@ -297,7 +295,7 @@ def _require_a_ready_mac(post: Post, decided: Decided) -> None:
             raise StepStoppedError(Reason.ON_BATTERY.value)
         if post.host.network().vpn_is_up:
             raise StepStoppedError(Reason.VPN_IS_UP.value)
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except OSError, ValueError, subprocess.SubprocessError:
         raise StepStoppedError(Obstacle.MAC_IS_UNCLEAR.value) from None
     post.desk.console.say(
         "This computes the sum of the image, which takes some minutes."
@@ -446,11 +444,9 @@ def live_post(label_prefix: str) -> Post:
         github=GitHub(),
         keeper=KeeperClient(layout.socket, account),
         host=ThisMac(),
-        notes=Notes(settings / "registrar.json"),
-        place=OnePlace(settings / "registrar.lock"),
-        log=RegistrarLog(
-            settings / "registrar.jsonl", clocks.now, desk.console.say
-        ),
+        notes=Notes(settings / NOTES),
+        place=OnePlace(settings / LOCK),
+        log=RegistrarLog(settings / LOG, clocks.now, desk.console.say),
         label_prefix=label_prefix,
         clocks=clocks,
     )

@@ -105,3 +105,46 @@ def test_a_text_cannot_steer_the_terminal(capsys):
     Terminal().say("a file\x1b[2J\x07\nand \u202eanother")
 
     assert capsys.readouterr().out == "a file?[2J?\nand ?another\n"
+
+
+class TestTheService:
+    @pytest.fixture
+    def started(self, monkeypatch, tmp_path):
+        program = tmp_path / "registrar"
+        program.touch()
+        monkeypatch.setattr(commands, "_REGISTRAR", program)
+        started = []
+        monkeypatch.setattr(
+            "os.execv", lambda path, words: started.append((path, words))
+        )
+        return started
+
+    @pytest.mark.parametrize("name", ["start", "stop"])
+    def test_it_reaches_the_terminal(self, mise, name):
+        task = mise["tasks"][f"mac-vm:{name}"]
+
+        assert task["run"] == f"invoke mac-vm.{name}"
+        assert task["raw"] is True
+        assert "depends" not in task
+
+    def test_the_installed_program_takes_the_place_of_this_one(self, started):
+        commands.ns["start"].body(None, hours="8")
+        commands.ns["stop"].body(None, now=True)
+        commands.ns["stop"].body(None)
+
+        assert [words[1:] for _, words in started] == [
+            ["start", "--hours", "8"],
+            ["stop", "--now"],
+            ["stop"],
+        ]
+
+    def test_an_installed_program_without_it_names_the_upgrade(
+        self, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(commands, "_REGISTRAR", tmp_path / "missing")
+
+        with pytest.raises(Exit, match="mac-vm:upgrade-programs"):
+            commands.ns["start"].body(None, hours="8")
+
+    def test_the_program_is_the_one_that_only_root_can_change(self):
+        assert str(commands._REGISTRAR) == "/opt/ci-vm/program/registrar"
