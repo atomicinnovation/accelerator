@@ -1,124 +1,16 @@
-import fcntl
-import json
-import os
 import subprocess
-from contextlib import contextmanager
 
 import pytest
-
-HEAD = "abc123"
-
-
-def check(name, conclusion="SUCCESS", status="COMPLETED", run=100):
-    return {
-        "__typename": "CheckRun",
-        "name": name,
-        "status": status,
-        "conclusion": conclusion if status == "COMPLETED" else "",
-        "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/9",
-    }
-
-
-def status_context(context, state):
-    return {"__typename": "StatusContext", "context": context, "state": state}
-
-
-def view(checks=(), state="OPEN", merge_state="CLEAN", review="", head=HEAD):
-    return {
-        "state": state,
-        "mergeStateStatus": merge_state,
-        "reviewDecision": review,
-        "headRefOid": head,
-        "baseRefName": "main",
-        "statusCheckRollup": list(checks),
-    }
-
-
-EVERY_REPORTED_CHECK = object()
-
-
-def names_reported_in(views):
-    return {
-        entry.get("name") or entry.get("context")
-        for each in views
-        for entry in each["statusCheckRollup"]
-    }
-
-
-class FakeGitHub:
-    def __init__(
-        self,
-        views,
-        busy=(),
-        logs=None,
-        merge_result=(True, ""),
-        required=EVERY_REPORTED_CHECK,
-    ):
-        self.views = list(views)
-        self.required = (
-            names_reported_in(views)
-            if required is EVERY_REPORTED_CHECK
-            else required
-        )
-        self.outages = 0
-        self.busy = list(busy)
-        self.logs = logs or {}
-        self.merge_result = merge_result
-        self.reruns = []
-        self.merges = []
-
-    def view(self, pr):
-        if self.outages:
-            self.outages -= 1
-            raise OSError("network down")
-        return self.views.pop(0) if len(self.views) > 1 else self.views[0]
-
-    def rerun(self, run_id):
-        self.reruns.append(run_id)
-
-    def failed_log(self, run_id):
-        return self.logs.get(run_id, "")
-
-    def required_checks(self, base):
-        return self.required
-
-    def base_busy(self, base):
-        return self.busy.pop(0) if self.busy else False
-
-    def merge(self, pr, method, head, lock):
-        self.merges.append((pr, method, head))
-        return self.merge_result
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 0.0
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.now += seconds
-
-
-@pytest.fixture
-def watch_pr(script):
-    return script("watch_pr")
-
-
-@pytest.fixture
-def watch(watch_pr, capsys):
-    def run(github, *arguments):
-        clock = FakeClock()
-        status = watch_pr.main(
-            ["17", "--interval", "10", "--timeout", "1000", *arguments],
-            github=github,
-            clock=clock,
-            stamp=lambda: "2026-03-04T05:06:07+00:00",
-        )
-        return status, capsys.readouterr().out.splitlines()
-
-    return run
+from watch_support import (
+    HEAD,
+    FakeGitHub,
+    check,
+    held,
+    is_held,
+    status_context,
+    view,
+    watch_of_an_item,
+)
 
 
 def test_a_merged_pull_request_is_reported_as_merged(watch, watch_pr):
@@ -578,24 +470,6 @@ def test_an_owner_and_name_repository_is_accepted(watch_pr):
     )
 
 
-SETTINGS = {"involvement": {"run": 2}, "merge_authority": True}
-
-
-@pytest.fixture
-def record(tmp_path):
-    def write(settings=None, **fields):
-        item = {"status": "running", "next": "L7", "pr": 17, **fields}
-        state = {"settings": SETTINGS | (settings or {}), "items": {"a": item}}
-        (tmp_path / "state.json").write_text(json.dumps(state))
-        return tmp_path
-
-    return write
-
-
-def watch_of_an_item(run_dir):
-    return ("--merge", "--run", str(run_dir), "--subject", "a")
-
-
 def test_a_merge_its_record_allows_goes_ahead(watch, watch_pr, record):
     github = FakeGitHub([view([check("build")]), view(state="MERGED")])
 
@@ -973,27 +847,6 @@ def test_github_is_told_to_merge_no_other_commit(watch_pr, monkeypatch):
             "o/r",
         ]
     ]
-
-
-@contextmanager
-def held(run_dir):
-    holder = os.open(run_dir, os.O_RDONLY)
-    fcntl.flock(holder, fcntl.LOCK_EX)
-    try:
-        yield
-    finally:
-        os.close(holder)
-
-
-def is_held(run_dir):
-    other = os.open(run_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    finally:
-        os.close(other)
-    return False
 
 
 def test_nobody_can_change_the_record_while_the_watch_merges(
