@@ -696,8 +696,8 @@ developer's many-core machine runs the same distribution as the 3- and
 
 - [x] Red then green: `mise run test:unit:tasks --filter 'test_pytest_lanes'`
       fails after step 1 and passes after step 2.
-- [ ] `mise run check` passes.
-- [ ] `mise run` exits 0.
+- [x] `mise run check` passes.
+- [x] `mise run` exits 0.
 - [x] The filter commands in step 4 behave as stated.
 - [ ] `measure:compare-ci` gives accepted on ubuntu (in every judged class),
       with no fallen lane count and no failed candidate task; or the user's recorded decision on a rejection

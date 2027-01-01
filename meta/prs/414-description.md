@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1141", "work-item:PP-1041", "work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/414"
 pr_number: 414
 tags: ["performance", "tests", "build-system", "ci"]
-revision: "570879583ccd353667924f2a1f2692b48f018b4e"
+revision: "d01f269699284e872d1f8afe10a3fac2fcd85aa2"
 repository: "accelerator"
-last_updated: "2026-12-31T23:32:07+00:00"
+last_updated: "2027-01-01T01:17:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,8 +25,8 @@ schema_version: 1
 
 The lane `test:unit:tasks` runs its 15,500 tests across two pytest-xdist
 workers instead of one after the other. It is the longest part of the job
-`Run unit tests`. This pull request's own runs show whether the job gets
-faster. **The readings are not complete, so do not merge yet.**
+`Run unit tests`. The readings do not prove that the job gets
+faster. **Do not merge until the maintainer has decided what to keep.**
 
 ## Changes
 
@@ -35,8 +35,10 @@ faster. **The readings are not complete, so do not merge yet.**
 - 16 test files: limits that only guard against a hang go from 5, 10, 20 or
   30 s to 25, 60 or 120 s, since a busy runner can be slow to start a
   process. No assertion changes. The limits that check speed or behaviour
-  stay as they are. One limit under test goes from 60 s to 600 s, so that the
-  test's own longer wait stays far below it.
+  stay as they are.
+- `test_start_hook.py`: one test could end the hook before the hook's second
+  kill. Two workers made that happen in CI, but it can happen in the serial
+  lane too. The test now waits for the second kill and asserts the same.
 - `tasks/README.md`: a section says that the lane runs in parallel and what
   that asks of a new test.
 - `test_runner_reports.py` and two recorded logs: the CI timing tool reads
@@ -67,9 +69,23 @@ runs instead, which is weaker evidence:
 - **Ubuntu:** no reading shows a loss beyond noise. This rule was set after the
   first reading. It is not a proof of a gain.
 
-The readings follow here when the last one is in. After the merge, 8 runs of
-`main` per system are compared with those before it, and a regression is
-reverted.
+### Result
+
+| Runner | One worker | Two workers | Medians |
+| --- | --- | --- | --- |
+| macOS, 3 CPUs | 801, 994, 1,004 s | 703, 905, 907 s | 994 s to 905 s |
+| Ubuntu, fast | 517, 543 s | 444, 528, 541 s | 530 s to 528 s |
+
+- **macOS: the rule is not met.** Two of the three readings are above 801 s.
+  The median is 89 s lower, but the machines with two workers were also about a
+  fifth faster in the all-core speed probe. That alone may explain it.
+- **Ubuntu: no gain.** The lane gets shorter and `test:unit:cli` longer, so the
+  job ends at about the same time.
+- Two macOS jobs do not count: 461 s on a machine with 5 CPUs, and one that
+  failed the test named under Changes.
+
+The ledger holds all figures. If two workers are merged, 8 runs of `main` per
+system are compared with those before it, and a regression is reverted.
 
 ## Testing
 
@@ -78,10 +94,11 @@ reverted.
   and the bare `mise run` exit 0.
 - [x] A filter picks the same 2,515 tests as serial pytest, and a filter that
   picks none fails the lane with its usual message.
-- [ ] The readings above are complete.
-- [ ] Ten runs of the lane in a row pass locally.
-- [ ] `measure:check-coverage` over this pull request's run finds nothing
-  missing.
+- [x] The readings above are complete.
+- [x] Ten runs of the lane in a row pass locally, in 177 to 209 s each. A serial
+  run took 327 s and gave the same tests the same outcomes.
+- [x] `measure:check-coverage` finds no fallen lane count. The 11 tests per
+  system that it lists for this lane are missing from `main`'s own runs too.
 
 ## Notes for Reviewers
 

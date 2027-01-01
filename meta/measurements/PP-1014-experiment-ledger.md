@@ -2549,14 +2549,17 @@ Notes:
   first note
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, the merge of
   the temporary-folder fix (#413)
-- **Run IDs per arm**: pending
-  - baseline: pending
-  - candidate: pending
-- **Re-runs**: pending
-- **Decision**: pending
-- **Speed classes**: pending
-- **Measured saving**: pending
-- **Pull request**: pending
+- **Run IDs per arm**: ordinary runs, one job each
+  - baseline: 53048916729, 53053643987, 53055384241
+  - candidate: 53055983605, 53058630730, 53060860320
+- **Re-runs**: none
+- **Decision**: no gain shown; the falsifier is met in the fast class.
+  Whether the lane changes is the user's decision
+- **Speed classes**: fast, 2 baseline and 3 candidate jobs; slow, 1 and 0. Both
+  are too thin to judge
+- **Measured saving**: fast class, medians: 2 s (530 s to 528 s), against a
+  lower bound of 25 s
+- **Pull request**: #414, open
 - **Post-merge comparison**: not merged
 - **Status**: open
 
@@ -2643,6 +2646,24 @@ workers, the rest before any reading:
   pushed and judged before macOS.
 - The count is judged against this job's lane mix at the base, so a later
   change to the job's lanes judges it again.
+- Readings, added on 2027-01-01 after the last one. Seconds; the probe is the
+  all-core part of the runner speed line, where less is faster:
+
+  | Run | Workers | Job | Lane | cli | Chain | Single-core | Probe |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 53048916729 | 1 | 543 | 482 | 316 | 371 | 0.056 | 0.63 |
+  | 53055384241 | 1 | 517 | 438 | 286 | 341 | 0.071 | 0.72 |
+  | 53053643987 | 1 | 719 | 645 | 411 | 498 | 0.091 | 1.04 |
+  | 53055983605 | 2 | 541 | 447 | 418 | 474 | 0.072 | 0.81 |
+  | 53058630730 | 2 | 528 | 421 | 402 | 455 | 0.070 | 0.79 |
+  | 53060860320 | 2 | 444 | 337 | 335 | 378 | 0.070 | 0.74 |
+
+- Only run 53055384241 has a serial job of a speed like the three with two
+  workers: 517 s against 541 s, 528 s and 444 s. Two are slower and one is
+  faster, so nothing is shown either way.
+- Two workers make the lane a little shorter and `test:unit:cli` longer. The
+  chain then ends the job, as predicted, but it rises by more than the 20%
+  allowed for: 341 s to a median of 455 s on runners of like speed.
 
 #### unit-tasks-xdist-2-macos: run test:unit:tasks across two pytest-xdist workers on macOS
 
@@ -2662,14 +2683,16 @@ workers, the rest before any reading:
   first note
 - **Base commit**: `241ad04efa6b4dc15ec2cd218a14b11ed4259ab5`, as
   `unit-tasks-xdist-2-ubuntu`
-- **Run IDs per arm**: pending
-  - baseline: pending
-  - candidate: pending
-- **Re-runs**: pending
-- **Decision**: pending
-- **Speed classes**: pending
-- **Measured saving**: pending
-- **Pull request**: pending
+- **Run IDs per arm**: ordinary runs, one job each
+  - baseline: 53048916729, 53055384241, 53053643987
+  - candidate: 53060860320, attempts 1, 2 and 3
+- **Re-runs**: attempts 2 and 3 re-ran this job alone, to reach three
+  readings on 3 CPUs. Two more jobs do not count; see the notes
+- **Decision**: the rule is not met: two of the three readings are above 801 s.
+  Whether the lane changes is the user's decision
+- **Speed classes**: one uncalibrated class, 3 baseline and 3 candidate jobs
+- **Measured saving**: medians: 89 s (994 s to 905 s), not proved; see the notes
+- **Pull request**: #414, open
 - **Post-merge comparison**: not merged
 - **Status**: open
 
@@ -2723,6 +2746,38 @@ workers, the rest before any reading:
   and each is faster than the fastest baseline repetition at the same base.
   The comparison after the merge gives the full macOS figure, and a
   regression is reverted.
+- Readings on 3 CPUs, added on 2027-01-01 after the last one. Columns as in
+  `unit-tasks-xdist-2-ubuntu`'s notes:
+
+  | Run | Workers | Job | Lane | cli | Chain | Single-core | Probe |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 53048916729 | 1 | 801 | 707 | 519 | 576 | 0.127 | 0.80 |
+  | 53055384241 | 1 | 994 | 891 | 653 | 743 | 0.119 | 0.90 |
+  | 53053643987 | 1 | 1,004 | 898 | 687 | 760 | 0.117 | 0.85 |
+  | 53060860320, attempt 1 | 2 | 703 | 509 | 562 | 614 | 0.106 | 0.60 |
+  | 53060860320, attempt 2 | 2 | 905 | 667 | 718 | 801 | 0.114 | 0.67 |
+  | 53060860320, attempt 3 | 2 | 907 | 682 | 736 | 807 | 0.127 | 0.67 |
+
+- **The gain is not proved.** All three machines with two workers did the
+  all-core part of the speed probe faster than all three serial ones, by
+  about a fifth. That alone may explain 89 s. Only a paired experiment can
+  tell the two apart.
+- Two jobs do not count. Run 53055983605 took 461 s, but on a machine with 5
+  CPUs. Run 53058630730, on 3 CPUs, failed a test of this lane. Its job
+  stopped at 940 s, when `test:unit:cli` had run about half of its tests.
+- That test, `test_a_refusal_ends_a_worker_that_did_not_start_the_hook_itself`,
+  ended the hook's process group as soon as the hook had killed its parent,
+  sometimes before the hook's second kill. The race is in the serial lane too;
+  a busy machine makes it likely. A delay of 1 s in the hook shows it every
+  time. The test now waits for the second kill and asserts the same.
+- Every reading ran the tests of the base, by the same names, with the same
+  ones skipped, plus the four that the change adds. From the second
+  run on, one case of `test_keeper.py` had another name. That was undone.
+- `measure:check-coverage` over run 53060860320 and two runs of main finds no
+  fallen lane count. It lists 11 tests of this lane per system and 3 checks as
+  missing. Each of the tests is missing from main's own runs too.
+- The first worker ended 35 s to 51 s before the last on macOS, and 12 s on
+  ubuntu.
 
 ## Gate changes
 

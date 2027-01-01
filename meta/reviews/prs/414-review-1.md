@@ -33,8 +33,8 @@ Both are fixed in a commit that comes with the results of the experiments.
 - 🔵 `tests/unit/tasks/mac_vm/test_keeper.py:820` — the client's wait equalled
   the limit it must stay under. The case `nonsense` checks that a malformed
   configuration is refused at once and not after its limit of 60 s. The client
-  now waits up to 60 s too, so little told the two apart. **Fixed:** the limit
-  in this case is 600 s.
+  now waits up to 60 s too, so little told the two apart. **Fixed:** the
+  client's wait stays at its old 20 s in this test.
 - 🔵 `tasks/README.md`, "Parallel pytest lanes" — the rule of 60 s left out its
   exception. **Fixed:** where a test checks that something was ended early, its
   wait stays shorter than that thing's own life or limit.
