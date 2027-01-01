@@ -1406,7 +1406,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   than today. A shared default would reach the cases that must keep real time.
 - **Cost**: each case has to call the function that leaves its start-up out.
   The integration lane still charges a start-up to its deadline.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `function standingStillForStartUps(clock, options, exercise) {`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `function standingStillForStartUps(clock, `
 - **Pinned by**:
   - `lib/supervised-daemon.test.js::a daemon that starts more slowly than the deadline does not spend it`
   - `lib/supervised-daemon.test.js::two daemons starting at once hold the clock until both have started`
@@ -1443,3 +1443,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   the process is free again.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `limit = setTimeout(passTheDeadline, startUpLimitMs);`
 - **Pinned by**: `lib/supervised-daemon.test.js::a daemon that starts while nothing else can run has started in time`
+
+### D14: A case's own timeout grows by the start-up limit for each start
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: grow it by `CONTENTION_ALLOWANCE_MS`, as the plan chose
+- **Why**: a case's timeout runs in real time and has to outlast the slowest
+  start-up the fixture accepts, 10 s, and then keep the slack it had. That
+  slack also covers a diagnosis that holds the suite's process for 5 s, its own
+  or another case's. With 5 s more, the longest cold-start case would have had
+  1 s left.
+- **Cost**: a case that hangs in its body is stopped 10 s later than before,
+  for each daemon it starts in turn.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon-cold-start.test.js` — `const COLD_START_CASE_TIMEOUT_MS = DEADLINE_MS + BOUND_MS + 2 * CONTENTION_ALLOWANCE_MS + START_UP_LIMIT_MS;`
