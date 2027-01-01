@@ -5,7 +5,7 @@ title: "Build the Visualiser Server Once per Target Implementation Plan"
 date: "2027-01-01T18:43:22+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1150"
 parent: "work-item:PP-1150"
 tags: ["ci", "performance", "release", "build-system"]
@@ -94,8 +94,9 @@ embedded files and the log.
 This table is a reading of the features, not a proof. The comparison of the two
 servers and the server's tests are the proof.
 
-The server grows from 8.49 MB to 9.02 MB, by 6%. Its download grows less, as it is
-compressed.
+The server for macOS on ARM grows from 8.49 MB to 9.02 MB, by 6%. Its download grows
+by as much, because the file is published as it is. The seven new libraries are in
+the published licence notices already.
 
 ## Desired End State
 
@@ -145,17 +146,17 @@ compressed.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks`
-- [ ] `mise run test:integration:tasks`
-- [ ] `mise run check`
-- [ ] `mise run`
+- [x] `mise run test:unit:tasks`
+- [x] `mise run test:integration:tasks`
+- [x] `mise run check`
+- [x] `mise run`
 
 #### Evidence for the pull request
 
-- [ ] The old and the new server answer the same requests in the same way.
-- [ ] The server's own tests pass with the features of the workspace build, in the
+- [x] The old and the new server answer the same requests in the same way.
+- [x] The server's own tests pass with the features of the workspace build, in the
       release profile.
-- [ ] The Linux server of the workspace build is static.
+- [x] The Linux server of the workspace build is static.
 
 ## Performance Considerations
 

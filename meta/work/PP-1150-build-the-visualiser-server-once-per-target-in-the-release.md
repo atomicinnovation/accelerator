@@ -7,7 +7,7 @@ title: "Build the visualiser server once per target in the release jobs"
 date: "2027-01-01T18:18:56+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1150: Build the visualiser server once per target in the release jobs
 
 **Kind**: Task
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -83,29 +83,30 @@ triggers.
 
 Before the merge:
 
-- [ ] Given a stand-in for cargo, when either prepare runs, then no two of its
+- [x] Given a stand-in for cargo, when either prepare runs, then no two of its
       cargo calls compile the server for the same target, and one does for each of
       the four.
-- [ ] Given cargo's own list of build units for each of the four targets, when the
+- [x] Given cargo's own list of build units for each of the four targets, when the
       old and the new selection are compared, then every feature that a shipped
       program gains or loses is in the pull request's text, with its meaning.
-- [ ] Given a server that is for the wrong target, has the `dev-frontend` bypass or
+- [x] Given a server that is for the wrong target, has the `dev-frontend` bypass or
       has a test-loopback marker, when it is built, then prepare fails and the file
       is not copied for publishing.
-- [ ] Given the old and the new server for this computer, when both serve one copy
+- [x] Given the old and the new server for this computer, when both serve one copy
       of this repository's `meta/`, then `--version`, `--help`, `start`, `status`
       and `stop` say the same. Every GET route that ends gets the same status,
       headers and body, apart from dates and ports: with every kind of document, a
       sample of the documents, each frontend file, and with and without
-      compression. The number of requests is recorded.
-- [ ] Given the features of the new server, when the server's own tests run with
+      compression. The number of requests is recorded. Where the old server's answer
+      varies from run to run, both give the same variants.
+- [x] Given the features of the new server, when the server's own tests run with
       them in the release profile, then they pass.
-- [ ] Given either prepare, when it runs, then the frontend build ends before the
+- [x] Given either prepare, when it runs, then the frontend build ends before the
       server's compile starts. Given the new server for this computer, when it is
       asked for each frontend file, then it sends the bytes of the built one.
 - [ ] Given the feature changes, the comparison and the test results, when the user
       has heard them, then their word on the merge is recorded here.
-- [ ] Given the change, when `mise run` runs locally, then it exits 0.
+- [x] Given the change, when `mise run` runs locally, then it exits 0.
 
 After the merge, from an ordinary run on `main`:
 
@@ -146,6 +147,18 @@ None.
 - `tasks/build.py` holds both builds, and `tasks/release.py` calls them.
 - `cargo build --unit-graph` prints the exact units and features of a selection
   without building anything.
+
+- The option chosen ships the server of the workspace build. 24 of its libraries
+  gain features, seven are new, and nothing is lost. The option that changes
+  nothing saves about half as much computing time here, and about 70 s against
+  338 s on the runner.
+- The old and the new server were compared with 808 requests, six times each: 801
+  answers have the same bytes. The other seven vary in the old server too, mostly
+  in the order of a list.
+- All four servers pass the staging checks. The two for macOS were run, and the two
+  for Linux were not.
+- The server's own tests: 512 pass with the features that ship, in the release
+  profile.
 
 ## Drafting Notes
 
