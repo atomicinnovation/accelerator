@@ -1552,8 +1552,9 @@
   difference between the item and its new issue is not reported as a conflict:
   the issue replaces the item's text. An entry that is only in `last-sync.json`
   can also return when one branch removed it and another branch still had it.
-  If an item looks wrong, delete its file in `last-sync/` and sync again, which
-  compares its two sides afresh. Besides, any baseline
+  If an item looks wrong, empty its file in `last-sync/`, or make an empty one,
+  and sync again, which compares its two sides afresh. Do not delete the file,
+  or an out-of-date entry in `last-sync.json` counts again. Besides, any baseline
   write by an earlier release — `work sync`, `work update --push`,
   `work create --push`, promotion or rename — drops every `rewritten_on_push`
   mark and every unknown key in the committed `last-sync.json`, though no

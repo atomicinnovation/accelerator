@@ -96,8 +96,9 @@ two rare exceptions:
 No code is added for either, since the new release cannot see what the older one
 did. The changelog and the `sync-work-items` skill tell a team to **upgrade
 together**, and not to adopt, re-key or finish an interrupted re-key with an
-older release once `last-sync/` exists. The remedy is to delete the item's own
-file.
+older release once `last-sync/` exists. The remedy is to empty the item's own
+file, which then counts as no entry. Deleting it would bring an out-of-date entry of
+the old document back into use.
 
 **D2. The lock.** Nothing changes. Every `work` command that writes the record
 holds the identity-run lock (`.accelerator/state/locks/identity-run.lockdir`).
@@ -626,7 +627,7 @@ parameter for this.
 - One short paragraph: everyone who syncs a repository upgrades together; an
   older release reads and writes `last-sync.json` alone. It can then report a
   conflict that is none, or take the other side of an item. Do not adopt or
-  re-key with it once `last-sync/` exists. What to do: delete the item's own
+  re-key with it once `last-sync/` exists. What to do: empty the item's own
   file.
 
 **File**: `skills/work/list-work-items/SKILL.md:30` and `:150`

@@ -269,8 +269,11 @@ does not see the files in `last-sync/`. Until everyone has upgraded:
 - An entry that is only in `last-sync.json` can come back when one branch
   removed it and another branch still had it.
 
-If an item looks wrong after such a mix, delete its file in `last-sync/` and
-sync again. Its two sides are then compared afresh.
+If an item looks wrong after such a mix, empty its file in `last-sync/`, or
+make an empty one with the item's ID in lower case, and sync again. Its two
+sides are then compared afresh, and a `warning:` names the file until a sync
+settles the item. Do not delete the file: an out-of-date entry in
+`last-sync.json` would count again, and one side could replace the other.
 
 ## Let the tracker own IDs
 
