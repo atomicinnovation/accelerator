@@ -67,6 +67,7 @@ function fakeBrowserLog() {
 
 const SIGKILL_GRACE_MS = 5000;
 const WEDGED_CASE_TIMEOUT_MS = DEADLINE_MS + SIGKILL_GRACE_MS + 2 * CONTENTION_ALLOWANCE_MS;
+const WEDGED_ON_A_CLOCK_CASE_TIMEOUT_MS = START_UP_LIMIT_MS + 6 * CONTENTION_ALLOWANCE_MS;
 
 function pidsOfTheBrowserIn(log) {
   return log.lines()
@@ -79,6 +80,7 @@ async function assertAWedgedDaemonEndsExactlyAtItsSigkillGrace(t, log, { env = {
   const clock = manualClock();
   const pids = [];
   t.after(() => {
+    clock.runOn();
     killSurvivors([...pids, ...pidsOfTheBrowserIn(log)]);
     log.remove();
   });
@@ -349,19 +351,19 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
 
   test(
     'a daemon wedged in its shutdown neither delays the deadline nor survives it',
-    { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS },
+    { timeout: WEDGED_ON_A_CLOCK_CASE_TIMEOUT_MS },
     t => assertAWedgedDaemonEndsExactlyAtItsSigkillGrace(t, fakeBrowserLog())
   );
 
   test(
     "a daemon wedged in its shutdown takes its browser's processes with it when it is killed",
-    { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS },
+    { timeout: WEDGED_ON_A_CLOCK_CASE_TIMEOUT_MS },
     assertAWedgedDaemonTakesItsBrowserWithIt
   );
 });
 
 describe('a wedged daemon killed where ps knows no process state', () => {
-  test("takes its browser's processes with it", { timeout: WEDGED_CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async t => {
+  test("takes its browser's processes with it", { timeout: WEDGED_ON_A_CLOCK_CASE_TIMEOUT_MS }, async t => {
     const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-ps-'));
     const inherited = process.env.PATH;
     writeFileSync(

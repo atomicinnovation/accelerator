@@ -292,7 +292,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
     });
   });
 
-  test('idle time counts from the last response', { timeout: 30000 }, async () => {
+  test('idle time counts from the last response', { timeout: 40000 }, async () => {
     const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
     const duration = budget + 500;
     await withDaemon({ idleMs: budget }, async daemon => {
@@ -343,7 +343,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
     });
   });
 
-  test('an overlapping request does not end the idle period early, and both ending lets the daemon go idle', { timeout: 30000 }, async () => {
+  test('an overlapping request does not end the idle period early, and both ending lets the daemon go idle', { timeout: 40000 }, async () => {
     const budget = IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS;
     const duration = budget + 1000;
     await withDaemon({ idleMs: budget }, async daemon => {

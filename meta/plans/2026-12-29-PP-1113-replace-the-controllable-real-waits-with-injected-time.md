@@ -843,8 +843,10 @@ is about the exit, and failed on `main` when that exit came after 6 s.
 
 **As implemented:** the three wedged-shutdown cases share one helper, so each
 measures its kill at 4999 and 5000 ms. A daemon whose hung command has not
-started within the start-up limit and an allowance fails the case by name. Each
-of the three gains `START_UP_LIMIT_MS` on its own timeout (D14).
+started within the start-up limit and an allowance fails the case by name. The
+clock then runs on, so that the supervisor's own deadline and SIGKILL end a
+daemon whose pid the case never learned. The timeout of the three covers the
+start-up limit and every wait after it.
 
 ### Success Criteria:
 
