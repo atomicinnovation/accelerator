@@ -468,9 +468,12 @@ fn unreadable(path: &Path, error: &kernel::Error) -> StoreError {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
+    use std::cell::Cell;
     use std::path::Path;
     use std::path::PathBuf;
 
+    use corpus::scan::DirReader;
+    use corpus::scan::FileReader;
     use corpus::store::StoreError;
     use serde_json::Value;
     use tracker::RemoteTimestamp;
@@ -805,6 +808,8 @@ mod tests {
         assert!(store(&own_file).holds_a_record());
         assert!(!store(&beside).holds_a_record());
         assert!(!store(&MemoryFiles::default()).holds_a_record());
+        beside.refuse_reads_of("linear/last-sync");
+        assert!(store(&beside).holds_a_record());
     }
 
     const AWKWARD_OLD: &str = "{\"timestamp\":9,\"later\":{\"x\":[null]},\
@@ -878,6 +883,54 @@ mod tests {
 
         assert_eq!(entry_in(&files, "A"), Some(entry("own")));
         assert_eq!(files.writes(), [PathBuf::from(OLD)]);
+    }
+
+    struct RemovingBeforeRead<'a> {
+        files: &'a MemoryFiles,
+        nth: usize,
+        reads: Cell<usize>,
+    }
+
+    impl FileReader for RemovingBeforeRead<'_> {
+        fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
+            self.reads.set(self.reads.get() + 1);
+            if self.reads.get() == self.nth {
+                store(self.files)
+                    .remove("A")
+                    .unwrap_or_else(|error| panic!("{error}"));
+            }
+            self.files.read(path)
+        }
+    }
+
+    impl DirReader for RemovingBeforeRead<'_> {
+        fn list(
+            &self,
+            dir: &Path,
+        ) -> Result<Option<Vec<String>>, kernel::Error> {
+            self.files.list(dir)
+        }
+    }
+
+    #[test]
+    fn a_load_beside_a_removal_never_finds_the_older_entry(
+    ) -> Result<(), StoreError> {
+        for (nth, found) in [(1, None), (2, Some(entry("own")))] {
+            let files = files_with_old(&[("A", entry("old"))]);
+            files.seed(own("a"), &entry("own").render());
+            let reader = RemovingBeforeRead {
+                files: &files,
+                nth,
+                reads: Cell::new(0),
+            };
+
+            let (record, _) =
+                BaselineStore::new(PathBuf::from(OLD), &reader, &files)
+                    .load()?;
+
+            assert_eq!(record.get("A"), found.as_ref(), "{nth}");
+        }
+        Ok(())
     }
 
     #[test]
@@ -1312,10 +1365,13 @@ mod tests {
     #[test]
     fn accepting_where_no_rewrite_is_marked_writes_nothing(
     ) -> Result<(), StoreError> {
+        let with_another_entry_discarded = MemoryFiles::default();
+        with_another_entry_discarded.seed(OLD, AWKWARD_OLD);
         for files in [
             MemoryFiles::default(),
             files_with_old(&[("0001", recorded_at(1))]),
             files_with_old(&[("0001", entry("legacy"))]),
+            with_another_entry_discarded,
         ] {
             assert_eq!(
                 store(&files).accept_rewrite("0001")?,

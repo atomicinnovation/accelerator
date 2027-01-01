@@ -674,6 +674,18 @@ fn a_damaged_file_under_the_old_id_is_outstanding() -> Result<(), TestError> {
 }
 
 #[test]
+fn a_record_that_cannot_be_read_is_outstanding() -> Result<(), TestError> {
+    let repo = Repo::new()?;
+    let harness = Harness::new(&repo);
+    harness.finish().map_err(|f| format!("{f:?}"))?;
+
+    fs::write(repo.path(BASELINE), [0xff])?;
+
+    assert!(harness.outstanding().map_err(|f| format!("{f:?}"))?);
+    Ok(())
+}
+
+#[test]
 fn a_failure_while_restoring_reports_both_failures() -> Result<(), TestError> {
     let repo = Repo::new()?;
     let mut harness = Harness::failing_at(&repo, Some(2));
