@@ -714,14 +714,15 @@ These keep their real wait:
 
 #### Automated Verification:
 
-- [ ] The first two fixture tests fail against the stub, the other two fail under their mutations, and all four pass after: `mise run test:unit:design-automation --filter "timed apart from start-up"`
-- [ ] The lane passes; `mise run check` exits 0
-- [ ] `jj diff` changes no real-timing case but the start-up of the one D1 names, and no `DEADLINE_MS`, bound, allowance or fixture default
+- [x] The first two fixture tests fail against the stub, the other three fail under their mutations, and all five pass after: `mise run test:unit:design-automation --filter "timed apart from start-up"`
+- [x] The lane passes; `mise run check` exits 0
+- [x] `jj diff` changes no real-timing case but the start-up of the one D1 names, and no `DEADLINE_MS`, bound, allowance or fixture default
 
 #### Manual Verification:
 
-- [ ] With every supervised daemon's identity handed over 6200 ms late, by an uncommitted edit of the fixture, the 42 cases above pass. The notes record the run
-- [ ] The verification notes record the red runs and the mutation run
+- [x] With every supervised daemon's identity handed over 6200 ms late, in a copy outside the repository, the 52 cases above pass. The notes record the run
+- [x] With every supervised daemon stopped at its fork, the same 52 cases fail at the start-up limit, and no daemon is left. The notes record the run
+- [x] The verification notes record the red runs and the mutation run
 
 ---
 
@@ -1282,9 +1283,46 @@ lane: 40 pass. `mise run check` exits 0. `supervision-clocks`,
 `supervised-daemon` and `supervised-daemon-phases` together, 20 times as
 above, at a load of 19 to 214: 50 pass each time, none fail.
 
+Phase 4, on `2a897fad`. The unit lane: 348 pass in 29 suites, none fail, none
+skipped, in 26.5 s (23.2 s before; the new tests run after the others of
+`supervised-daemon`). The runtime lane: 40 pass. `mise run check` exits 0. The
+six supervised suites together, 20 times as above, at a load of 17 to 88: 75
+pass each time, none fail.
+
+Every daemon's identity handed over 6200 ms late, as in "The flake":
+
+| Suite | Failures before Phase 4 | After |
+|---|---|---|
+| `supervised-daemon` | 14 of 28 | 1 of 33 |
+| `supervised-daemon-phases` | 8 of 11 | 0 of 11 |
+| `supervised-daemon-cold-start` | 11 of 13 | 0 of 13 |
+| `supervised-daemon-browser-processes` | 10 of 10 | 0 of 10 |
+| `supervised-daemon-browser-wait` | not yet on this base | 0 of 7 |
+| `supervised-daemon-browser-sample` | not yet on this base | 0 of 1 |
+
+- The one failure is a new test, "a daemon that starts while nothing else can
+  run has started in time". Its own start-up limit is 1000 ms, and the trial
+  delays its daemon by 6200 ms.
+- All 19 cases that failed in run 53068072378 are among those that pass.
+
+Every daemon stopped with SIGSTOP at its fork, so that none ever starts: the 52
+cases on the clock all fail after 10.0 to 10.5 s, and none of the 60 daemons is
+left.
+
+**#418 met this phase on `main`.** A diagnosis there samples the browser
+synchronously for up to 5 s. In macOS job 164576555783 that held a sibling's
+rejection back to 17.8 s, where 12 s and an allowance of 5 s were expected.
+`2a897fad`, below this stack, leaves the sampling out of every supervised case
+but one, which has a suite of its own. D13 and D14 keep their margins for that
+case and for a reading of `ps`.
+
 ### After
 
 ### Follow-ups
+
+- The three wedged-shutdown cases pass when their daemon never starts: they
+  then have no pid to look for. They did so before this plan. Phase 6 converts
+  them, and has to assert that the daemon started.
 
 ## References
 
