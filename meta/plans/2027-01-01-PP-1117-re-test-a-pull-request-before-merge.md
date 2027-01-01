@@ -244,7 +244,7 @@ Nothing uses it yet.
 
 #### Automated Verification
 
-- [ ] The new tests fail before the module exists, and pass after it
+- [x] The new tests fail before the module exists, and pass after it
 - [ ] The gates pass
 
 ---
@@ -1807,3 +1807,29 @@ if __name__ == "__main__":
 +9 the head is not the approved commit, 10 stale.
  
 ````
+
+## Deviations While Implementing
+
+Where the code or the tests differ from the plan, by phase.
+
+- **Phase 1**: none.
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+An entry for a decision of this plan keeps the number it has under "Decisions".
+Numbers from D26 on are decisions made while implementing.
+
+### D1: Count a merge from one minute before the CI run was created
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count from the creation of the run
+- **Why**: GitHub merges the head into the base two or three seconds before it
+  creates the run.
+- **Cost**: a rare re-test that was not needed.
+- **Enforced at**: `.claude/skills/land-pr/scripts/staleness.py` — `GITHUB_MERGES_THE_BASE_BEFORE_IT_CREATES_THE_RUN = timedelta(minutes=1)`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_staleness.py::test_a_merge_counts_from_a_minute_before_the_run`
