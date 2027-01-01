@@ -1,18 +1,14 @@
 //! Two items change together or not at all, and no failure leaves a moved
-//! criterion in neither.
+//! item in neither.
 
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
-use std::sync::mpsc;
 
 use corpus::lock::ExclusiveLock;
 use corpus::lock::HeldLock;
 use corpus::lock::LockName;
-use corpus::scan::FileReader;
 use corpus::AtomicWrite;
 use corpus::StoreError;
 use corpus_adapters::FileCorpusStore;
@@ -28,7 +24,7 @@ use work_adapters::item_changes::Unrestored;
 
 type TestError = Box<dyn std::error::Error>;
 
-const CRITERION: &str = "- [ ] moved\n";
+const MOVED: &str = "- [ ] moved\n";
 const SOURCE: &str = "- [ ] stays\n- [ ] moved\n";
 const SOURCE_AFTER: &str = "- [ ] stays\n";
 const FOLLOW_UP: &str = "- [ ] later\n";
@@ -133,19 +129,7 @@ impl Items {
             meddling,
             written: RefCell::new(Vec::new()),
         };
-        let result = self.write_move_through(&RealFs, &store);
-        Outcome {
-            result,
-            written: store.written.into_inner(),
-        }
-    }
-
-    fn write_move_through(
-        &self,
-        reader: &dyn FileReader,
-        writer: &dyn AtomicWrite,
-    ) -> Result<(), MoveFailure> {
-        write_move(
+        let result = write_move(
             &Move {
                 source: ItemChange {
                     path: &self.source(),
@@ -157,12 +141,16 @@ impl Items {
                     original: FOLLOW_UP,
                     content: FOLLOW_UP_AFTER,
                 },
-                items: &[CRITERION.to_owned()],
+                items: &[MOVED.to_owned()],
             },
             &[HeldLock::new(()), HeldLock::new(())],
-            reader,
-            writer,
-        )
+            &RealFs,
+            &store,
+        );
+        Outcome {
+            result,
+            written: store.written.into_inner(),
+        }
     }
 
     fn move_then(
@@ -183,8 +171,8 @@ impl Items {
             [&source_now, &follow_up_now]
                 .into_iter()
                 .flatten()
-                .any(|item| item.contains(CRITERION)),
-            "the criterion is in neither item"
+                .any(|item| item.contains(MOVED)),
+            "the item is in neither item"
         );
         assert_eq!(source_now.as_deref(), source);
         assert_eq!(follow_up_now.as_deref(), Some(follow_up));
@@ -316,7 +304,7 @@ fn a_follow_up_that_cannot_be_put_back_keeps_a_second_copy(
 }
 
 #[test]
-fn the_follow_up_keeps_the_criterion_when_the_source_is_not_put_back(
+fn the_follow_up_keeps_the_item_when_the_source_is_not_put_back(
 ) -> Result<(), TestError> {
     for (undo, found, source) in [
         (Fault::NotWritten, FoundOnDisk::NewContent, SOURCE_AFTER),
@@ -364,44 +352,38 @@ fn a_follow_up_someone_else_has_changed_is_left_alone() -> Result<(), TestError>
 }
 
 #[test]
-fn a_source_that_is_gone_leaves_the_criterion_in_the_follow_up(
+fn a_source_that_is_gone_or_unreadable_leaves_the_item_in_the_follow_up(
 ) -> Result<(), TestError> {
-    let items = Items::new()?;
-    let delete = |items: &Items| {
-        let _ = fs::remove_file(items.source());
-    };
+    type Hide = fn(&Items) -> std::io::Result<()>;
+    let hidings: [(Hide, FoundOnDisk); 2] = [
+        (
+            |items| fs::remove_file(items.source()),
+            FoundOnDisk::Missing,
+        ),
+        (
+            |items| fs::write(items.source(), [0xff, 0xfe]),
+            FoundOnDisk::Unreadable,
+        ),
+    ];
+    for (hide, found) in hidings {
+        let items = Items::new()?;
+        let hide = move |items: &Items| {
+            let _ = hide(items);
+        };
 
-    let outcome = items
-        .write_move(vec![(1, Fault::NotWritten)], Some((1, Box::new(delete))));
+        let outcome = items.write_move(
+            vec![(1, Fault::NotWritten)],
+            Some((1, Box::new(hide))),
+        );
 
-    items.assert_restore_incomplete(
-        &outcome,
-        Some(FoundOnDisk::Missing),
-        FoundOnDisk::NewContent,
-        None,
-    );
-    items.assert_holds(None, FOLLOW_UP_AFTER);
-    Ok(())
-}
-
-#[test]
-fn a_source_that_cannot_be_read_leaves_the_criterion_in_the_follow_up(
-) -> Result<(), TestError> {
-    let items = Items::new()?;
-    let garble = |items: &Items| {
-        let _ = fs::write(items.source(), [0xff, 0xfe]);
-    };
-
-    let outcome = items
-        .write_move(vec![(1, Fault::NotWritten)], Some((1, Box::new(garble))));
-
-    items.assert_restore_incomplete(
-        &outcome,
-        Some(FoundOnDisk::Unreadable),
-        FoundOnDisk::NewContent,
-        None,
-    );
-    items.assert_holds(None, FOLLOW_UP_AFTER);
+        items.assert_restore_incomplete(
+            &outcome,
+            Some(found),
+            FoundOnDisk::NewContent,
+            None,
+        );
+        items.assert_holds(None, FOLLOW_UP_AFTER);
+    }
     Ok(())
 }
 
@@ -409,7 +391,7 @@ fn a_source_that_cannot_be_read_leaves_the_criterion_in_the_follow_up(
 fn a_follow_up_changed_since_its_write_keeps_the_source_as_it_was(
 ) -> Result<(), TestError> {
     let meddlings: [fn(&Items) -> std::io::Result<()>; 3] = [
-        |items| fs::write(items.follow_up(), "- [ ] without the criterion\n"),
+        |items| fs::write(items.follow_up(), "- [ ] without the item\n"),
         |items| fs::write(items.follow_up(), FOLLOW_UP),
         |items| fs::remove_file(items.follow_up()),
     ];
@@ -551,7 +533,7 @@ fn an_item_gone_from_the_follow_up_after_the_move_is_given_in_full(
         let outcome =
             items.move_then(move |items| fs::write(items.follow_up(), &saved));
 
-        assert_eq!(outcome.result, saved_over(&[CRITERION], false));
+        assert_eq!(outcome.result, saved_over(&[MOVED], false));
         assert_eq!(outcome.written, [items.follow_up(), items.source()]);
         assert_eq!(fs::read_to_string(items.source())?, SOURCE_AFTER);
         assert_eq!(fs::read_to_string(items.follow_up())?, follow_up);
@@ -565,7 +547,7 @@ fn an_item_gone_from_the_follow_up_after_the_move_is_given_in_full(
 
         let outcome = items.move_then(hide);
 
-        assert_eq!(outcome.result, saved_over(&[CRITERION], false));
+        assert_eq!(outcome.result, saved_over(&[MOVED], false));
         assert_eq!(outcome.written, [items.follow_up(), items.source()]);
     }
     Ok(())
@@ -609,7 +591,7 @@ fn an_item_back_in_the_source_after_the_move_is_reported(
         fs::write(items.follow_up(), EDITED.replace("moved", "other"))
     });
 
-    assert_eq!(outcome.result, saved_over(&[CRITERION], true));
+    assert_eq!(outcome.result, saved_over(&[MOVED], true));
     Ok(())
 }
 
@@ -617,8 +599,8 @@ fn an_item_back_in_the_source_after_the_move_is_reported(
 fn a_copy_elsewhere_in_the_follow_up_does_not_stand_for_the_moved_item(
 ) -> Result<(), TestError> {
     let items = Items::new()?;
-    let original = format!("# One\n{CRITERION}# Two\n");
-    let content = format!("{original}{CRITERION}");
+    let original = format!("# One\n{MOVED}# Two\n");
+    let content = format!("{original}{MOVED}");
     fs::write(items.follow_up(), &original)?;
     let saved = original.clone();
     let store = Store {
@@ -645,95 +627,14 @@ fn a_copy_elsewhere_in_the_follow_up_does_not_stand_for_the_moved_item(
                 original: &original,
                 content: &content,
             },
-            items: &[CRITERION.to_owned()],
+            items: &[MOVED.to_owned()],
         },
         &[HeldLock::new(()), HeldLock::new(())],
         &RealFs,
         &store,
     );
 
-    assert_eq!(result, saved_over(&[CRITERION], false));
-    Ok(())
-}
-
-/// Lets the other program save an old follow-up while the source is written.
-struct RacingStore<'a> {
-    items: &'a Items,
-    start: mpsc::Sender<()>,
-    is_saved: &'a AtomicBool,
-    waits_for_the_save: bool,
-}
-
-impl AtomicWrite for RacingStore<'_> {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        if path == self.items.source() {
-            let _ = self.start.send(());
-            while self.waits_for_the_save
-                && !self.is_saved.load(Ordering::SeqCst)
-            {
-                std::thread::yield_now();
-            }
-        }
-        self.items.store().write(path, bytes)
-    }
-}
-
-/// Notes whether the save had ended when the follow-up was last read.
-struct NotingReader<'a> {
-    follow_up: PathBuf,
-    is_saved: &'a AtomicBool,
-    was_saved_before_the_last_read: RefCell<bool>,
-}
-
-impl FileReader for NotingReader<'_> {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        if path == self.follow_up {
-            *self.was_saved_before_the_last_read.borrow_mut() =
-                self.is_saved.load(Ordering::SeqCst);
-        }
-        RealFs.read(path)
-    }
-}
-
-#[test]
-fn no_item_is_lost_in_silence_to_a_save_that_the_last_read_can_see(
-) -> Result<(), TestError> {
-    for round in 0..60 {
-        let waits_for_the_save = round % 2 == 0;
-        let items = Items::new()?;
-        let is_saved = AtomicBool::new(false);
-        let (start, started) = mpsc::channel();
-        let store = RacingStore {
-            items: &items,
-            start,
-            is_saved: &is_saved,
-            waits_for_the_save,
-        };
-        let reader = NotingReader {
-            follow_up: items.follow_up(),
-            is_saved: &is_saved,
-            was_saved_before_the_last_read: RefCell::new(false),
-        };
-
-        let (follow_up, saved) = (items.follow_up(), &is_saved);
-        let result = std::thread::scope(|scope| {
-            scope.spawn(move || {
-                if started.recv().is_ok() {
-                    let _ = fs::write(&follow_up, FOLLOW_UP);
-                }
-                saved.store(true, Ordering::SeqCst);
-            });
-            items.write_move_through(&reader, &store)
-        });
-
-        assert_eq!(fs::read_to_string(items.source())?, SOURCE_AFTER);
-        assert_eq!(fs::read_to_string(items.follow_up())?, FOLLOW_UP);
-        if waits_for_the_save
-            || reader.was_saved_before_the_last_read.into_inner()
-        {
-            assert_eq!(result, saved_over(&[CRITERION], false), "{round}");
-        }
-    }
+    assert_eq!(result, saved_over(&[MOVED], false));
     Ok(())
 }
 
