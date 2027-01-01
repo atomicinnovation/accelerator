@@ -379,7 +379,7 @@ skill evals with recorded passing runs, except where one names a session, and 19
 and 30 to 32 by reading, by a search and by the named tests. The plan records
 the sweep and the sessions, with the commit they ran on and what they found.
 
-- [ ] Given a work item with checklists under a level-2 heading, under two of
+- [x] Given a work item with checklists under a level-2 heading, under two of
   its level-3 subheadings and under a level-2 heading with a name of the
   project's own, with ticked, unticked and boxless items, with nested items two
   levels deep under one that has a box and under one that has none, in two lists
@@ -393,22 +393,22 @@ the sweep and the sessions, with the commit they ran on and what they found.
   own shows none; a section whose only boxes are nested is listed and one
   without a box is not; and no file changes. Given a work item without a
   checklist, then the list is empty and the exit code is 0.
-- [ ] Given headings with punctuation, an apostrophe, a code span, a link,
+- [x] Given headings with punctuation, an apostrophe, a code span, a link,
   emphasis, digits, an accented letter and letters of a non-Latin script, when
   the checklists are listed, then each reference is as "How a section is named"
   says; and given a heading that leaves no letter or digit, or boxes above the
   first heading, then the reference is `null`, and a section below such a
   heading has a reference without it; and given a heading `Null`, then its
   reference is the text `null` and can be used.
-- [ ] Given a section's reference, when the listing is limited to it, then only
+- [x] Given a section's reference, when the listing is limited to it, then only
   that section is given, also when it has no box or no items, with the same
   state code as the whole listing; and given a reference that no section has,
   then the command exits non-zero and lists the references the work item has.
-- [ ] Given two headings of one name under different parents, one of them
+- [x] Given two headings of one name under different parents, one of them
   without a box, when the checklists are listed, then the reference starts with
   the parent's name, a tick with it, or with a longer one, changes that section,
   and a tick with the bare name is refused with the reference and line of both.
-- [ ] Given two sections `Checks` with equal names up to the outermost heading,
+- [x] Given two sections `Checks` with equal names up to the outermost heading,
   when the checklists are listed, then they are `checks/1` and `checks/2` in
   document order, a tick of `checks/2:1` changes the second only, and a tick of
   `checks:1` is refused with both references; given a third `Checks` under
@@ -418,26 +418,26 @@ the sweep and the sessions, with the commit they ran on and what they found.
   `checks/2`, and when `checks/1:1` is ticked, then it is refused, the message
   names both headings it could mean, and no file changes. Given one `Steps` with
   a subheading `1`, then `steps/1` names the subheading.
-- [ ] Given every work item in this repository's `meta/work/`, when each is
+- [x] Given every work item in this repository's `meta/work/`, when each is
   listed, then each reference that is not `null` names, in a listing limited to
   it, the section it was printed for.
-- [ ] Given an argument without a colon, without a section or an index, or with
+- [x] Given an argument without a colon, without a section or an index, or with
   an index such as `0`, `01`, `1.`, `1..2`, `+1` or `a`, when it is given to
   `tick`, `untick` or `move`, then the command exits 2, names the argument and
   no file changes.
-- [ ] Given a checklist item named by its reference, top-level or nested, when
+- [x] Given a checklist item named by its reference, top-level or nested, when
   it is ticked, then its box becomes `[x]` and the file, its frontmatter
   included, differs from the original in that one box only, those of its parent
   and of its nested items included; and unticking it restores the original file
   byte for byte.
-- [ ] Given that work item, when several items of two sections, a parent and its
+- [x] Given that work item, when several items of two sections, a parent and its
   nested item among them, are ticked in one call, then all are ticked; and when
   any one of them is refused, then no file is changed. An item named by two
   references counts once, also in a move. Given a tick of every
   item where some are already ticked, then the rest are ticked and the command
   exits 0; and given only no-ops, then it exits 0 and the file is byte for byte
   unchanged.
-- [ ] Given the state code of a listing, when it is passed with `--if-unchanged`
+- [x] Given the state code of a listing, when it is passed with `--if-unchanged`
   to `tick`, `untick` or `move` and an item has since been added, removed,
   reworded, ticked or put in another place, in any section, or a heading added,
   removed, renamed or put under another parent, or two sections of one name with
@@ -447,10 +447,10 @@ the sweep and the sessions, with the commit they ran on and what they found.
   frontmatter, prose outside the lists and headings, or blank lines between the
   sections have changed, then the change is made; and without the option the
   command changes what the reference names now.
-- [ ] Given a tick, an untick and a move in three calls, each with the code that
+- [x] Given a tick, an untick and a move in three calls, each with the code that
   the call before it printed, when no other program changes the file, then all
   three are made; and that code is the one a listing gives.
-- [ ] Given an item with continuation lines and a nested list, when it is moved
+- [x] Given an item with continuation lines and a nested list, when it is moved
   to a section of a follow-up that has items of its own, then the source no
   longer holds it, it stands on the line after that section's last item with its
   lines unchanged, also when a deeper heading with a checklist follows, and the
@@ -459,28 +459,28 @@ the sweep and the sessions, with the commit they ran on and what they found.
   without a final newline gets one before the moved lines; and the same holds
   when the source and target sections have different names, when the follow-up
   is a draft in `drafts/` and when the item has no box.
-- [ ] Given a target section that holds only its heading, when an item is moved
+- [x] Given a target section that holds only its heading, when an item is moved
   there, then the section reads heading, blank line, item, blank line, next
   heading, whatever that heading's level, or ends the file after the item when
   no heading follows; given a section that holds only prose, then the item
   follows the prose after one blank line; and given a source section whose only
   item is moved, then its heading stays.
-- [ ] Given a request to move items 4 and 2 of a section, in that order, when it
+- [x] Given a request to move items 4 and 2 of a section, in that order, when it
   is applied, then the target section ends with 2 followed by 4, also when the
   two have the same text, and the source keeps its other items in order.
-- [ ] Given a move whose target section the follow-up does not have, when it is
+- [x] Given a move whose target section the follow-up does not have, when it is
   attempted, then the command exits non-zero, names the follow-up, lists the
   references it has, says that no section is created, and neither file is
   changed.
-- [ ] Given a move whose second write fails and whose writes can be undone, when
+- [x] Given a move whose second write fails and whose writes can be undone, when
   the command returns, then it exits non-zero and both files are as they were
   before it.
-- [ ] Given a move whose second write fails and cannot be undone, or whose
+- [x] Given a move whose second write fails and cannot be undone, or whose
   follow-up another program changes or removes between the two writes, when the
   command returns, then it exits 4, the command has not taken the checklist item
   out of both files, and the message has a code word for each of the two cases
   and names each file and what it holds.
-- [ ] Given each remaining refusal in the Requirements (an index that the
+- [x] Given each remaining refusal in the Requirements (an index that the
   section does not have; a tick or untick of an item with no box; a nested item
   named in a move, also beside its parent; a file with a lone carriage return; a follow-up that is the source, under any
   spelling of its path, does not exist or has no frontmatter; a target reference
