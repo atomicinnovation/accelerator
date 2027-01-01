@@ -39,7 +39,7 @@ function entry(overrides: Partial<IndexEntry> = {}): IndexEntry {
     path: RELPATH,
     relPath: RELPATH,
     slug: SLUG,
-    documentId: null,
+    documentId: SLUG,
     workItemId: "0007",
     workItemKey: null,
     draft: false,

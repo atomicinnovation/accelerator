@@ -280,6 +280,6 @@ async fn docs_list_serialises_each_document_id() {
     );
     assert_eq!(
         document_id_at("meta/plans/2026-04-18-foo.md"),
-        Some(serde_json::Value::Null)
+        Some(serde_json::json!("2026-04-18-foo"))
     );
 }

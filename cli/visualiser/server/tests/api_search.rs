@@ -459,7 +459,7 @@ async fn a_row_carries_the_document_id_and_rel_path() {
     );
 
     let anonymous = row_with_slug("kiwi-anonymous");
-    assert!(anonymous["documentId"].is_null(), "got {anonymous:?}");
+    assert_eq!(anonymous["documentId"], "2026-04-02-kiwi-anonymous");
     assert_eq!(
         anonymous["relPath"],
         "meta/plans/2026-04-02-kiwi-anonymous.md"

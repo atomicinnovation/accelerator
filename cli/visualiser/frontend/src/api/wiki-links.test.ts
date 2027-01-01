@@ -305,7 +305,6 @@ describe("resolveWikiLink", () => {
     const decision = makeIndexEntry({
       type: "decisions",
       relPath: "meta/decisions/ADR-0068-qux.md",
-      documentId: null,
       frontmatter: { adr_id: "ADR-0068" },
     });
     expect(

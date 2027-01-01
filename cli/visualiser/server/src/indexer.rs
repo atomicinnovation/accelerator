@@ -10,6 +10,7 @@ use crate::clusters::Completeness;
 use crate::file_driver::{FileContent, FileDriver, FileDriverError};
 use crate::frontmatter::{self, FrontmatterState};
 use corpus::DocTypeKey;
+use work::work_item_files::DRAFTS_DIRECTORY;
 
 pub const FRONTMATTER_MALFORMED: &str = "malformed";
 
@@ -149,10 +150,10 @@ pub struct IndexEntry {
     #[serde(serialize_with = "serialize_served_path")]
     pub rel_path: PathBuf,
     pub slug: Option<String>,
-    /// What the library's URLs call this document: its frontmatter `id`
-    /// unless another document of the same type shares it, otherwise a
-    /// nested manifest's directory name.
-    pub document_id: Option<String>,
+    /// What the library's URLs call this document, which no other document
+    /// of its type is called: its frontmatter `id` unless another document
+    /// lays claim to it, otherwise the name its path gives it.
+    pub document_id: String,
     /// The document's own non-empty frontmatter `id`, whether or not
     /// another document of the same type shares it.
     #[serde(skip)]
@@ -1606,6 +1607,9 @@ fn build_entry(
     };
 
     let frontmatter_id = non_empty_frontmatter_id(&parsed.state);
+    let document_id = frontmatter_id
+        .clone()
+        .unwrap_or_else(|| document_id_from_path(kind, &path));
     let rel_path = path
         .strip_prefix(project_root)
         .map_or_else(|_| path.clone(), std::path::Path::to_path_buf);
@@ -1615,7 +1619,7 @@ fn build_entry(
         path,
         rel_path,
         slug: slug_val,
-        document_id: frontmatter_id.clone(),
+        document_id,
         frontmatter_id,
         draft: work_item_id
             .as_deref()
@@ -1642,14 +1646,15 @@ fn build_entry(
 fn publish_document_ids(entries: &mut HashMap<PathBuf, IndexEntry>) {
     let claims = DocumentIdClaims::of(entries.values());
     for entry in entries.values_mut() {
-        entry.document_id = claims
-            .uncontested_id_of(entry)
-            .or_else(|| manifest_directory_of(entry));
+        entry.document_id =
+            claims.uncontested_id_of(entry).unwrap_or_else(|| {
+                document_id_from_path(entry.r#type, &entry.path)
+            });
     }
 }
 
 /// Who lays claim to each id within a doc type: the documents whose
-/// frontmatter gives it, and the one it would fall back to naming.
+/// frontmatter gives it, and the one whose path does.
 struct DocumentIdClaims {
     claimants: HashMap<(DocTypeKey, String), HashSet<PathBuf>>,
 }
@@ -1664,7 +1669,7 @@ impl DocumentIdClaims {
                 .frontmatter_id
                 .clone()
                 .into_iter()
-                .chain(manifest_directory_of(entry));
+                .chain([document_id_from_path(entry.r#type, &entry.path)]);
             for id in claimed {
                 claimants
                     .entry((entry.r#type, id))
@@ -1682,14 +1687,25 @@ impl DocumentIdClaims {
     }
 }
 
-fn manifest_directory_of(entry: &IndexEntry) -> Option<String> {
-    entry.r#type.nested_manifest_filename()?;
-    entry
-        .path
-        .parent()?
-        .file_name()?
-        .to_str()
-        .map(str::to_owned)
+/// The name a document's path gives it, which no other document of its type
+/// has: a nested manifest's directory, a draft's place among the drafts, or
+/// the filename stem.
+fn document_id_from_path(kind: DocTypeKey, path: &Path) -> String {
+    let name_of = |path: Option<&Path>| {
+        path.and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let directory = name_of(path.parent());
+    if kind.nested_manifest_filename().is_some() {
+        return directory;
+    }
+    let filename = name_of(Some(path));
+    let stem = filename.strip_suffix(".md").unwrap_or(&filename);
+    if kind == DocTypeKey::WorkItems && directory == DRAFTS_DIRECTORY {
+        return format!("{DRAFTS_DIRECTORY}/{stem}");
+    }
+    stem.to_owned()
 }
 
 fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
@@ -1880,7 +1896,7 @@ mod document_id_tests {
         idx.get(&file).await.expect("indexed")
     }
 
-    async fn id_of_document_at(path: &str, content: &str) -> Option<String> {
+    async fn id_of_document_at(path: &str, content: &str) -> String {
         entry_at(path, content).await.document_id
     }
 
@@ -1891,7 +1907,7 @@ mod document_id_tests {
             "---\nid: \"prompt-caching\"\n---\n",
         )
         .await;
-        assert_eq!(id.as_deref(), Some("prompt-caching"));
+        assert_eq!(id, "prompt-caching");
     }
 
     #[tokio::test]
@@ -1902,48 +1918,48 @@ mod document_id_tests {
             "---\nid: \"2026-05-06-135214-current-app\"\n---\n",
         )
         .await;
-        assert_eq!(id.as_deref(), Some("2026-05-06-135214-current-app"));
+        assert_eq!(id, "2026-05-06-135214-current-app");
     }
 
     #[tokio::test]
-    async fn a_plan_without_an_id_carries_none() {
+    async fn a_plan_without_an_id_carries_its_filename_stem() {
         let id = id_of_document_at(
             "meta/plans/2026-01-01-foo.md",
             "---\ntitle: \"Foo\"\n---\n",
         )
         .await;
-        assert_eq!(id, None);
+        assert_eq!(id, "2026-01-01-foo");
     }
 
     #[tokio::test]
-    async fn a_plan_with_an_empty_id_carries_none() {
+    async fn a_plan_with_an_empty_id_carries_its_filename_stem() {
         let id = id_of_document_at(
             "meta/plans/2026-01-01-foo.md",
             "---\nid: \"\"\n---\n",
         )
         .await;
-        assert_eq!(id, None);
+        assert_eq!(id, "2026-01-01-foo");
     }
 
     #[tokio::test]
-    async fn a_plan_with_an_unquoted_numeric_id_carries_none() {
+    async fn a_plan_with_an_unquoted_numeric_id_carries_its_filename_stem() {
         let id = id_of_document_at(
             "meta/plans/2026-01-01-foo.md",
             "---\nid: 42\n---\n",
         )
         .await;
-        assert_eq!(id, None);
+        assert_eq!(id, "2026-01-01-foo");
     }
 
     #[tokio::test]
-    async fn a_plan_with_malformed_frontmatter_carries_none() {
+    async fn a_plan_with_malformed_frontmatter_carries_its_filename_stem() {
         let entry = entry_at(
             "meta/plans/2026-01-01-foo.md",
             "---\nid: [\"unclosed\n---\n",
         )
         .await;
         assert_eq!(entry.frontmatter_state, "malformed");
-        assert_eq!(entry.document_id, None);
+        assert_eq!(entry.document_id, "2026-01-01-foo");
     }
 
     #[tokio::test]
@@ -1951,7 +1967,7 @@ mod document_id_tests {
     ) {
         let entry =
             entry_at("meta/work/0042-foo.md", "---\nid: \"42\"\n---\n").await;
-        assert_eq!(entry.document_id.as_deref(), Some("42"));
+        assert_eq!(entry.document_id, "42");
         assert_eq!(entry.work_item_id, None);
     }
 
@@ -1987,7 +2003,7 @@ mod document_id_tests {
             }
         }
 
-        async fn id_at(&self, path: &str) -> Option<String> {
+        async fn id_at(&self, path: &str) -> String {
             self.indexer
                 .get(&self.root.join(path))
                 .await
@@ -2015,15 +2031,21 @@ mod document_id_tests {
     const SHARED_ID: &str = "---\nid: \"inventory\"\n---\n";
 
     #[tokio::test]
-    async fn plans_sharing_an_id_carry_none() {
+    async fn plans_sharing_an_id_carry_their_filename_stems() {
         let corpus = Corpus::of(&[
             ("meta/plans/2026-01-01-a.md", "---\nid: \"plan\"\n---\n"),
             ("meta/plans/2026-01-02-b.md", "---\nid: \"plan\"\n---\n"),
         ])
         .await;
 
-        assert_eq!(corpus.id_at("meta/plans/2026-01-01-a.md").await, None);
-        assert_eq!(corpus.id_at("meta/plans/2026-01-02-b.md").await, None);
+        assert_eq!(
+            corpus.id_at("meta/plans/2026-01-01-a.md").await,
+            "2026-01-01-a"
+        );
+        assert_eq!(
+            corpus.id_at("meta/plans/2026-01-02-b.md").await,
+            "2026-01-02-b"
+        );
     }
 
     #[tokio::test]
@@ -2034,14 +2056,8 @@ mod document_id_tests {
         ])
         .await;
 
-        assert_eq!(
-            corpus.id_at(FIRST_INVENTORY).await.as_deref(),
-            Some("2026-01-01-a"),
-        );
-        assert_eq!(
-            corpus.id_at(SECOND_INVENTORY).await.as_deref(),
-            Some("2026-01-02-b"),
-        );
+        assert_eq!(corpus.id_at(FIRST_INVENTORY).await, "2026-01-01-a",);
+        assert_eq!(corpus.id_at(SECOND_INVENTORY).await, "2026-01-02-b",);
     }
 
     #[tokio::test]
@@ -2055,9 +2071,8 @@ mod document_id_tests {
         assert_eq!(
             corpus
                 .id_at("meta/research/topics/prompt-caching/manifest.md")
-                .await
-                .as_deref(),
-            Some("prompt-caching"),
+                .await,
+            "prompt-caching",
         );
     }
 
@@ -2078,16 +2093,45 @@ mod document_id_tests {
         assert_eq!(
             corpus
                 .id_at("meta/research/topics/2025-agents/manifest.md")
-                .await
-                .as_deref(),
-            Some("2025-agents"),
+                .await,
+            "2025-agents",
         );
         assert_eq!(
             corpus
                 .id_at("meta/research/topics/agents/manifest.md")
-                .await
-                .as_deref(),
-            Some("agents"),
+                .await,
+            "agents",
+        );
+    }
+
+    #[tokio::test]
+    async fn an_id_that_is_another_documents_filename_stem_is_withheld() {
+        let corpus = Corpus::of(&[
+            ("meta/plans/2026-02-02-bar.md", "---\nid: \"foo\"\n---\n"),
+            ("meta/plans/foo.md", "---\ntitle: \"Foo\"\n---\n"),
+        ])
+        .await;
+
+        assert_eq!(
+            corpus.id_at("meta/plans/2026-02-02-bar.md").await,
+            "2026-02-02-bar",
+        );
+        assert_eq!(corpus.id_at("meta/plans/foo.md").await, "foo");
+    }
+
+    #[tokio::test]
+    async fn a_draft_is_told_apart_from_the_work_item_it_was_copied_from() {
+        let content = "---\nid: \"0042\"\n---\n";
+        let corpus = Corpus::of(&[
+            ("meta/work/0042-login.md", content),
+            ("meta/work/drafts/0042-login.md", content),
+        ])
+        .await;
+
+        assert_eq!(corpus.id_at("meta/work/0042-login.md").await, "0042-login");
+        assert_eq!(
+            corpus.id_at("meta/work/drafts/0042-login.md").await,
+            "drafts/0042-login",
         );
     }
 
@@ -2102,19 +2146,10 @@ mod document_id_tests {
         ])
         .await;
 
+        assert_eq!(corpus.id_at("meta/plans/2026-01-01-foo.md").await, "foo",);
         assert_eq!(
-            corpus
-                .id_at("meta/plans/2026-01-01-foo.md")
-                .await
-                .as_deref(),
-            Some("foo"),
-        );
-        assert_eq!(
-            corpus
-                .id_at("meta/research/topics/foo/manifest.md")
-                .await
-                .as_deref(),
-            Some("foo"),
+            corpus.id_at("meta/research/topics/foo/manifest.md").await,
+            "foo",
         );
     }
 
@@ -2130,14 +2165,8 @@ mod document_id_tests {
             .rewrite(SECOND_INVENTORY, "---\nid: \"2026-01-02-b\"\n---\n")
             .await;
 
-        assert_eq!(
-            corpus.id_at(FIRST_INVENTORY).await.as_deref(),
-            Some("inventory"),
-        );
-        assert_eq!(
-            corpus.id_at(SECOND_INVENTORY).await.as_deref(),
-            Some("2026-01-02-b"),
-        );
+        assert_eq!(corpus.id_at(FIRST_INVENTORY).await, "inventory",);
+        assert_eq!(corpus.id_at(SECOND_INVENTORY).await, "2026-01-02-b",);
     }
 
     #[tokio::test]
@@ -2152,8 +2181,14 @@ mod document_id_tests {
             .rewrite("meta/plans/2026-01-02-b.md", "---\nid: \"plan\"\n---\n")
             .await;
 
-        assert_eq!(corpus.id_at("meta/plans/2026-01-01-a.md").await, None);
-        assert_eq!(corpus.id_at("meta/plans/2026-01-02-b.md").await, None);
+        assert_eq!(
+            corpus.id_at("meta/plans/2026-01-01-a.md").await,
+            "2026-01-01-a"
+        );
+        assert_eq!(
+            corpus.id_at("meta/plans/2026-01-02-b.md").await,
+            "2026-01-02-b"
+        );
     }
 
     #[tokio::test]
@@ -2166,10 +2201,7 @@ mod document_id_tests {
 
         corpus.delete(SECOND_INVENTORY).await;
 
-        assert_eq!(
-            corpus.id_at(FIRST_INVENTORY).await.as_deref(),
-            Some("inventory"),
-        );
+        assert_eq!(corpus.id_at(FIRST_INVENTORY).await, "inventory",);
     }
 }
 
@@ -3286,7 +3318,7 @@ mod tests {
             path: PathBuf::from("/tmp/x.md"),
             rel_path: PathBuf::from("x.md"),
             slug: None,
-            document_id: None,
+            document_id: "x".into(),
             frontmatter_id: None,
             work_item_id: Some(work_item_id.to_string()),
             work_item_key: None,
@@ -3312,7 +3344,7 @@ mod tests {
             path: PathBuf::from("/tmp/x.md"),
             rel_path: PathBuf::from("x.md"),
             slug: None,
-            document_id: None,
+            document_id: "x".into(),
             frontmatter_id: None,
             work_item_id: None,
             work_item_key: None,

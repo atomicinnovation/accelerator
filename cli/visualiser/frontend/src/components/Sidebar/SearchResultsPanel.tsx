@@ -67,11 +67,7 @@ export function SearchResultsPanel({ query }: { query: string }) {
             {results.map((r) => (
               <Link
                 key={`${r.docType}:${r.relPath || r.slug}:${r.mtimeMs}`}
-                {...libraryLink({
-                  type: r.docType,
-                  documentId: r.documentId,
-                  relPath: r.relPath,
-                })}
+                {...libraryLink({ type: r.docType, documentId: r.documentId })}
                 className={styles.searchRowLink}
                 role="option"
                 tabIndex={0}

@@ -225,7 +225,6 @@ describe("RelatedArtifacts", () => {
         type: "plan-reviews",
         relPath: `meta/reviews/plans/2026-01-01-foo-review-${n}.md`,
         path: `/x/meta/reviews/plans/2026-01-01-foo-review-${n}.md`,
-        documentId: null,
         slug: "foo",
         title: `Review ${n}`,
       });
@@ -247,7 +246,6 @@ describe("RelatedArtifacts", () => {
       type: "plans",
       relPath: "meta/plans/foo.md",
       path: "/x/meta/plans/foo.md",
-      documentId: null,
       title: "Bare plan",
     });
     await renderRouted(
@@ -261,7 +259,6 @@ describe("RelatedArtifacts", () => {
       type: "plans",
       relPath: "meta/plans/2026-04-18-foo.md",
       path: "/x/meta/plans/2026-04-18-foo.md",
-      documentId: null,
       slug: "foo",
       workItemId: null,
       title: "Foo Plan",

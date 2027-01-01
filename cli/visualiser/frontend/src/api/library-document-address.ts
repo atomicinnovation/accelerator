@@ -1,10 +1,7 @@
 import { interpolatePath } from "@tanstack/react-router";
 import type { DocTypeKey, IndexEntry } from "./types";
 
-export type LibraryDocument = Pick<
-  IndexEntry,
-  "type" | "documentId" | "relPath"
->;
+export type LibraryDocument = Pick<IndexEntry, "type" | "documentId">;
 
 export interface LibraryLink {
   to: "/library/$type/$documentId";
@@ -15,20 +12,21 @@ function filenameStemOf(relPath: string): string {
   return relPath.split("/").at(-1)?.replace(/\.md$/, "") ?? relPath;
 }
 
-export function documentIdOf(document: LibraryDocument): string {
-  return document.documentId ?? filenameStemOf(document.relPath);
+/** What a server that predates document ids would have its documents called. */
+export function legacyDocumentIdOf(relPath: string): string {
+  return filenameStemOf(relPath);
 }
 
 export function displayedIdentifierOf(
-  entry: LibraryDocument & Pick<IndexEntry, "workItemId">,
+  entry: Pick<IndexEntry, "workItemId" | "documentId">,
 ): string {
-  return entry.workItemId || documentIdOf(entry);
+  return entry.workItemId || entry.documentId;
 }
 
 export function libraryLink(document: LibraryDocument): LibraryLink {
   return {
     to: "/library/$type/$documentId",
-    params: { type: document.type, documentId: documentIdOf(document) },
+    params: { type: document.type, documentId: document.documentId },
   };
 }
 

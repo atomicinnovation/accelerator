@@ -85,15 +85,21 @@ describe("fetchDocs", () => {
     expect(doc.workItemKey).toBeNull();
   });
 
-  it("reads an entry from a server that predates document ids as id-less", async () => {
+  it("names an entry from a server that predates document ids by its stem", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
-        docs: [{ type: "plans", path: "/p", relPath: "r" }],
+        docs: [
+          {
+            type: "plans",
+            path: "/p",
+            relPath: "meta/plans/2026-01-01-foo.md",
+          },
+        ],
       }),
     });
     const [doc] = await fetchDocs("plans");
-    expect(doc.documentId).toBeNull();
+    expect(doc.documentId).toBe("2026-01-01-foo");
   });
 
   it("url-encodes the type parameter", async () => {
@@ -598,7 +604,6 @@ describe("fetchSearch", () => {
         libraryLink({
           type: row.docType,
           documentId: row.documentId,
-          relPath: row.relPath,
         }),
       ),
     ).toBe("/library/plans/foo");
@@ -609,7 +614,7 @@ describe("fetchSearch", () => {
       docType: "plans",
       title: "Foo",
       slug: "foo",
-      documentId: null,
+      documentId: "2026-01-01-foo",
       relPath: "meta/plans/2026-01-01-foo.md",
       mtimeMs: 1,
     };

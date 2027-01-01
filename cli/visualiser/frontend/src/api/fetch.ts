@@ -1,3 +1,4 @@
+import { legacyDocumentIdOf } from "./library-document-address";
 import { normaliseSelection } from "./query-keys";
 import type {
   ActivityEvent,
@@ -125,7 +126,7 @@ type WireIndexEntry = Omit<
   linkedCount?: number;
   draft?: boolean;
   workItemKey?: string | null;
-  documentId?: string | null;
+  documentId?: string;
 };
 
 /** Normalises an `IndexEntry` shape from the wire. Servers older than the
@@ -139,7 +140,7 @@ function normaliseEntry(raw: WireIndexEntry): IndexEntry {
     linkedCount: raw.linkedCount ?? 0,
     draft: raw.draft ?? false,
     workItemKey: raw.workItemKey ?? null,
-    documentId: raw.documentId ?? null,
+    documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
   };
 }
 
@@ -245,13 +246,13 @@ export interface SearchResult {
   docType: DocTypeKey;
   title: string;
   slug: string;
-  documentId: string | null;
+  documentId: string;
   relPath: string;
   mtimeMs: number;
 }
 
 type WireSearchResult = Omit<SearchResult, "documentId" | "relPath"> & {
-  documentId?: string | null;
+  documentId?: string;
   relPath?: string;
 };
 
@@ -261,7 +262,11 @@ function normaliseSearchResult(raw: WireSearchResult): SearchResult {
   if (raw.relPath === undefined) {
     return { ...raw, documentId: raw.slug, relPath: "" };
   }
-  return { ...raw, documentId: raw.documentId ?? null, relPath: raw.relPath };
+  return {
+    ...raw,
+    documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
+    relPath: raw.relPath,
+  };
 }
 
 export async function fetchSearch(

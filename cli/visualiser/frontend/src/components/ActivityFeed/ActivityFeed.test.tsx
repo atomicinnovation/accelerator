@@ -402,7 +402,6 @@ describe("ActivityFeed row links", () => {
 
   it("links a document with no id by its filename stem", async () => {
     const plan = makeIndexEntry({
-      documentId: null,
       relPath: "meta/plans/foo.md",
     });
     mountWith({

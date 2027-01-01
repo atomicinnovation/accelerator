@@ -5,7 +5,7 @@ import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
   displayedIdentifierOf,
-  documentIdOf,
+  legacyDocumentIdOf,
   libraryHref,
   libraryLink,
   resolveLibraryDocument,
@@ -58,7 +58,6 @@ describe("resolveLibraryDocument", () => {
   it("matches a filename stem when neither an id nor a slug matches", () => {
     const plan = makeIndexEntry({
       relPath: "meta/plans/2026-01-01-foo.md",
-      documentId: null,
       slug: "foo",
     });
 
@@ -68,12 +67,10 @@ describe("resolveLibraryDocument", () => {
   it("prefers a stem match over an earlier entry whose slug is the document id", () => {
     const bySlug = makeIndexEntry({
       relPath: "meta/notes/2026-01-01-foo.md",
-      documentId: null,
       slug: "foo",
     });
     const byStem = makeIndexEntry({
       relPath: "meta/notes/foo.md",
-      documentId: null,
       slug: "other",
     });
 
@@ -84,13 +81,11 @@ describe("resolveLibraryDocument", () => {
     const first = makeIndexEntry({
       type: "plan-reviews",
       relPath: "meta/reviews/plans/2026-01-01-x-review-1.md",
-      documentId: null,
       slug: "x-review",
     });
     const second = makeIndexEntry({
       type: "plan-reviews",
       relPath: "meta/reviews/plans/2026-01-01-x-review-2.md",
-      documentId: null,
       slug: "x-review",
     });
 
@@ -110,25 +105,11 @@ describe("resolveLibraryDocument", () => {
   });
 });
 
-describe("documentIdOf", () => {
-  it("is the document's id", () => {
-    expect(
-      documentIdOf({
-        type: "plans",
-        documentId: "PP-1",
-        relPath: "meta/plans/2026-01-01-foo.md",
-      }),
-    ).toBe("PP-1");
-  });
-
-  it("is the filename stem when the document has no id", () => {
-    expect(
-      documentIdOf({
-        type: "plans",
-        documentId: null,
-        relPath: "meta/plans/2026-01-01-foo.md",
-      }),
-    ).toBe("2026-01-01-foo");
+describe("legacyDocumentIdOf", () => {
+  it("is the filename stem", () => {
+    expect(legacyDocumentIdOf("meta/plans/2026-01-01-foo.md")).toBe(
+      "2026-01-01-foo",
+    );
   });
 });
 
@@ -138,24 +119,10 @@ describe("libraryLink", () => {
       libraryLink({
         type: "topic-research",
         documentId: "b",
-        relPath: "meta/research/topics/b/manifest.md",
       }),
     ).toEqual({
       to: "/library/$type/$documentId",
       params: { type: "topic-research", documentId: "b" },
-    });
-  });
-
-  it("addresses a document with no id by its filename stem", () => {
-    expect(
-      libraryLink({
-        type: "plans",
-        documentId: null,
-        relPath: "meta/plans/foo.md",
-      }),
-    ).toEqual({
-      to: "/library/$type/$documentId",
-      params: { type: "plans", documentId: "foo" },
     });
   });
 });
@@ -166,8 +133,7 @@ describe("libraryHref", () => {
       libraryHref(
         libraryLink({
           type: "plans",
-          documentId: null,
-          relPath: "meta/plans/foo.md",
+          documentId: "foo",
         }),
       ),
     ).toBe("/library/plans/foo");
@@ -179,7 +145,6 @@ describe("libraryHref", () => {
         libraryLink({
           type: "plans",
           documentId: "a b?c",
-          relPath: "meta/plans/x.md",
         }),
       ),
     ).toBe("/library/plans/a%20b%3Fc");
@@ -192,7 +157,6 @@ describe("libraryHref", () => {
     const link = libraryLink({
       type: "plans",
       documentId: id,
-      relPath: "meta/plans/x.md",
     });
 
     renderWithRouterAt(<Link {...link}>doc</Link>);
@@ -227,7 +191,9 @@ describe("round trip", () => {
     ];
 
     for (const entry of entries) {
-      expect(resolveLibraryDocument(entries, documentIdOf(entry))).toBe(entry);
+      expect(
+        resolveLibraryDocument(entries, libraryLink(entry).params.documentId),
+      ).toBe(entry);
     }
   });
 
@@ -235,18 +201,18 @@ describe("round trip", () => {
     const entries = [
       makeIndexEntry({
         relPath: "meta/notes/2026-01-01-foo.md",
-        documentId: null,
         slug: "foo",
       }),
       makeIndexEntry({
         relPath: "meta/notes/foo.md",
-        documentId: null,
         slug: "bar",
       }),
     ];
 
     for (const entry of entries) {
-      expect(resolveLibraryDocument(entries, documentIdOf(entry))).toBe(entry);
+      expect(
+        resolveLibraryDocument(entries, libraryLink(entry).params.documentId),
+      ).toBe(entry);
     }
   });
 });
@@ -270,7 +236,6 @@ describe("displayedIdentifierOf", () => {
       displayedIdentifierOf(
         makeIndexEntry({
           relPath: "meta/plans/2026-04-18-foo.md",
-          documentId: null,
           slug: "foo",
           workItemId: null,
         }),

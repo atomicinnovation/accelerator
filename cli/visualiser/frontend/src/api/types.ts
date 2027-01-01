@@ -127,10 +127,10 @@ export interface IndexEntry {
   path: string;
   relPath: string;
   slug: string | null;
-  /** What the library's URLs call this document, as the server decides it;
-   *  null leaves the filename stem. Not the file's frontmatter `id`, which a
-   *  shared or missing one differs from. */
-  documentId: string | null;
+  /** What the library's URLs call this document, which no other document of
+   *  its type is called. Not always the file's frontmatter `id`, which can be
+   *  missing or shared. */
+  documentId: string;
   /** The work item's `id`, normalised under the configured scheme; null for
    *  other types, an `id` the scheme does not admit, or any item while the
    *  corpus cannot be trusted. */

@@ -29,7 +29,7 @@ pub(crate) struct SearchQuery {
 pub(crate) struct SearchResultRow {
     #[serde(with = "crate::doc_type_serde")]
     doc_type: DocTypeKey,
-    document_id: Option<String>,
+    document_id: String,
     title: String,
     slug: String,
     rel_path: String,
