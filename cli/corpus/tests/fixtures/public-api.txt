@@ -252,8 +252,9 @@ pub fn corpus::checklists::MalformedReference::fmt(&self, formatter: &mut core::
 impl core::marker::Copy for corpus::checklists::MalformedReference
 impl core::marker::StructuralPartialEq for corpus::checklists::MalformedReference
 pub struct corpus::checklists::SectionCandidate
+pub corpus::checklists::SectionCandidate::heading: alloc::string::String
 pub corpus::checklists::SectionCandidate::line: usize
-pub corpus::checklists::SectionCandidate::reference: corpus::checklists::SectionReference
+pub corpus::checklists::SectionCandidate::reference: core::option::Option<corpus::checklists::SectionReference>
 impl core::clone::Clone for corpus::checklists::SectionCandidate
 pub fn corpus::checklists::SectionCandidate::clone(&self) -> corpus::checklists::SectionCandidate
 impl core::cmp::Eq for corpus::checklists::SectionCandidate

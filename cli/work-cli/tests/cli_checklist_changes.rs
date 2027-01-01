@@ -991,7 +991,8 @@ fn a_section_that_a_reference_does_not_name_alone_is_refused(
         &[
             "E_SECTION_AMBIGUOUS: 'notes' fits several sections of \
              work/0001-search.md",
-            "\n    search/one/notes (line 5)\n    search/two/notes (line 11)\n",
+            "\n    one/notes: 'Notes' on line 5\n    two/notes: 'Notes' on line \
+             11\n",
         ],
     )?;
     let missing = item.tick(&["three:1"])?;
@@ -1055,8 +1056,9 @@ fn a_target_that_fits_two_sections_of_the_follow_up_is_refused(
         &[
             "E_SECTION_AMBIGUOUS",
             "sections of work/0002-later.md",
-            "\n    later/acceptance-criteria (line 8)\
-             \n    later/release/acceptance-criteria (line 18)\n",
+            "\n    later/acceptance-criteria: 'Acceptance Criteria' on line 8\
+             \n    release/acceptance-criteria: 'Acceptance Criteria' on line \
+             18\n",
         ],
     )?;
     pair.assert_hold(ITEM, &follow_up)

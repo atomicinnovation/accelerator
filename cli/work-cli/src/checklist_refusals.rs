@@ -518,12 +518,11 @@ mod tests {
             (WorkItemRole::Source, SOURCE),
             (WorkItemRole::FollowUp, FOLLOW_UP),
         ] {
-            let candidates =
-                [("one/speed", 1), ("two/speed", 3)].map(|(full, line)| {
-                    SectionCandidate {
-                        reference: reference(full),
-                        line,
-                    }
+            let candidates = [(1, Some(reference("one/speed"))), (3, None)]
+                .map(|(line, reference)| SectionCandidate {
+                    heading: "Speed".to_owned(),
+                    line,
+                    reference,
                 });
 
             assert_refusal(
@@ -537,12 +536,10 @@ mod tests {
                 exit_codes::ERROR,
                 &format!(
                     "Error: E_SECTION_AMBIGUOUS: 'speed' fits several \
-                     sections of {path}, because its heading stands there \
-                     more than once:\n    one/speed (line 1)\
-                     \n    two/speed (line 3)\nUse one that stands here \
-                     once and is not the end of another. To name a section by \
-                     any of the rest, one of those headings must be renamed \
-                     first."
+                     sections of {path}:\n    one/speed: 'Speed' on line 1\
+                     \n    no reference: 'Speed' on line 3\nUse the reference \
+                     of the one that is meant. To change one without a \
+                     reference, give its heading another name."
                 ),
             );
         }

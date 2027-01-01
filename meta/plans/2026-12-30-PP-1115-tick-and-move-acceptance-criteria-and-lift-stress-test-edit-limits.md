@@ -2917,7 +2917,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   empty target section could not be named.
 - **Cost**: a parent's name in front where a section without a box has the same
   name.
-- **Enforced at**: `cli/corpus/src/checklists.rs` — `fn fitted_by(`
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `fn ending_in(&self, names: &[String]) -> Vec<usize> {`
 - **Pinned by**: `cli/corpus/src/checklists.rs::a_name_of_a_section_without_a_box_counts`
 
 ### D36: Refuse a section that no reference names alone, and never number it
@@ -2928,11 +2929,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a number would change its meaning when a section is added above, and
   can be the name of another heading.
 - **Cost**: the user renames a heading before the section can be changed.
-- **Enforced at**: `cli/corpus/src/checklists.rs` —
-  `.find(|reference| self.fitted_by(reference).len() == 1);`
-- **Pinned by**:
-  - `cli/corpus/src/checklists.rs::sections_with_equal_paths_have_no_reference`
-  - `cli/corpus/src/checklists.rs::a_path_that_ends_another_has_no_reference`
+- **Enforced at**: nowhere since D66
+- **Pinned by**: nothing since D66
 
 ### D37: Keep the letters of every script in a name
 
@@ -3026,9 +3024,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: "use a full reference" is wrong when the full references are equal,
   and "rename a heading" is needless when they are not.
 - **Cost**: three messages for one code.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  nowhere since D55
-- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+- **Enforced at**: nowhere since D55
+- **Pinned by**: nothing since D55
 
 ### D45: Read the whole document back after an edit
 
@@ -3097,7 +3094,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   `/// The section of the follow-up to move the items to.`
 - **Pinned by**:
   - `cli/work-adapters/tests/checklists.rs::items_of_two_sections_move_into_one_of_another_name`
-  - `cli/work-adapters/tests/checklists.rs::a_target_that_no_reference_names_alone_is_refused`
+  - `cli/work-adapters/tests/checklists.rs::an_item_moves_to_the_second_of_two_headings_of_one_name`
 
 ### D50: Refuse a `null` or malformed section as a malformed request
 
@@ -3179,9 +3176,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: a sentence for each of three cases
 - **Why**: the sentence for the mixed case is right in the two others.
 - **Cost**: when every reference can be used, the reader has to see that.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `Use one that stands here once and is not the end of another. To name \`
-- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+- **Enforced at**: nowhere since D70
+- **Pinned by**: nothing since D70
 
 ### D56: Refuse a file that has a carriage return without a line feed
 
@@ -3300,7 +3296,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   `[] => Err(self.not_found(reference)),`
 - **Pinned by**:
   - `cli/corpus/src/checklists.rs::the_text_of_a_heading_that_stands_twice_fits_both_sections`
-  - `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_each_in_full`
+  - `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_the_one_of_each`
 
 ### D64: Name an item on the command line by its section and its index
 
@@ -3350,8 +3346,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   2`, which is `checks-2`.
 - **Cost**: a number changes its meaning when a heading of the name is added
   above. The state code catches that; a call without one does not.
-- **Enforced at**: not built yet; phase 2c, part 4
-- **Pinned by**: not built yet
+- **Enforced at**:
+  - `cli/corpus/src/checklists.rs` —
+    `let is_needed = !names.is_empty() && fitted.len() > 1;`
+  - `cli/corpus/src/checklists.rs` —
+    `numbered.sort_by_key(|(fitted, _)| *fitted);`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::sections_with_equal_paths_are_numbered_in_their_order`
+  - `cli/corpus/src/checklists.rs::as_few_sections_as_possible_are_counted`
+  - `cli/corpus/src/checklists.rs::a_number_counts_only_through_sections_that_names_confuse`
 
 ### D67: List every nested item, and tick it by itself
 
@@ -3414,8 +3417,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: with a heading index nearly every section has a reference that works,
   so the message can name it in place of a rule for finding it.
 - **Cost**: none known.
-- **Enforced at**: not built yet; phase 2c, part 4
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `reference: self.reference_of(*index),`
+- **Pinned by**: `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_the_one_of_each`
 
 ### D71: Leave the follow-up out of the state code of a move
 
@@ -3442,8 +3446,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   together need no rule of rank.
 - **Cost**: a section whose every reference clashes has none, until the other
   heading gets a word in its name.
-- **Enforced at**: not built yet; phase 2c, part 4
-- **Pinned by**: not built yet
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `if !fitted.contains(&numbered) {`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::a_number_that_is_also_a_name_is_read_in_both_ways`
+  - `cli/corpus/src/checklists.rs::a_reference_names_one_section_and_only_a_clash_leaves_one_without`
 
 ### D73: Refuse to move a nested item by itself
 

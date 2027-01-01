@@ -115,6 +115,9 @@ fn stays_in_a_name(character: char) -> bool {
 
 /// The names of a section's heading and of as many of those above it as are
 /// given, outermost first. Written with a `/` between them.
+///
+/// A number may follow, which counts from 1 through the sections that the names
+/// fit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionReference(Vec<String>);
 
@@ -208,11 +211,13 @@ fn whole_number(text: &str) -> Option<usize> {
         .filter(|number: &usize| *number > 0 && number.to_string() == text)
 }
 
-/// `reference` is the full one, up to the outermost heading.
+/// One of several sections that a reference fits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionCandidate {
-    pub reference: SectionReference,
+    pub heading: String,
     pub line: usize,
+    /// The one that fits it alone.
+    pub reference: Option<SectionReference>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,14 +249,27 @@ impl Sections {
             .filter(|(_, section)| section.holds_a_box())
     }
 
-    /// The shortest reference that fits the section at `index` alone.
+    /// The shortest names that fit the section at `index` alone. When none do,
+    /// those that fit the fewest sections, with its number among these.
     #[must_use]
     pub fn reference_of(&self, index: usize) -> Option<SectionReference> {
         let full = self.0.get(index)?.full_reference()?;
-        let shortest = full
+        let mut numbered: Vec<_> = full
             .ends()
-            .find(|reference| self.fitted_by(reference).len() == 1);
-        shortest
+            .filter_map(|SectionReference(mut names)| {
+                let named = self.ending_in(&names);
+                let place = named.iter().position(|at| *at == index)?;
+                names.push((place + 1).to_string());
+                Some((named.len(), SectionReference(names)))
+            })
+            .collect();
+        numbered.sort_by_key(|(fitted, _)| *fitted);
+        let numbered = numbered.into_iter().map(|(_, reference)| reference);
+        let first = full
+            .ends()
+            .chain(numbered)
+            .find(|reference| self.fitted_by(reference) == [index]);
+        first
     }
 
     /// The shortest reference of each section that has one.
@@ -272,11 +290,10 @@ impl Sections {
         &self,
         reference: &SectionReference,
     ) -> Result<usize, SectionProblem> {
-        let fitted = self.fitted_by(reference);
-        match fitted.as_slice() {
+        match self.fitted_by(reference)[..] {
             [] => Err(self.not_found(reference)),
-            [(index, _)] => Ok(*index),
-            _ => Err(ambiguous(fitted)),
+            [index] => Ok(index),
+            ref several => Err(self.ambiguous(several)),
         }
     }
 
@@ -286,7 +303,7 @@ impl Sections {
             .map(|reference| self.fitted_by(&reference))
             .unwrap_or_default();
         if meant.len() > 1 {
-            ambiguous(meant)
+            self.ambiguous(&meant)
         } else {
             SectionProblem::NotFound {
                 known: self.references(),
@@ -294,33 +311,55 @@ impl Sections {
         }
     }
 
+    fn ambiguous(&self, fitted: &[usize]) -> SectionProblem {
+        let candidates = fitted.iter().map(|index| {
+            let section = &self.0[*index];
+            SectionCandidate {
+                heading: section.headings.last().cloned().unwrap_or_default(),
+                line: section.line,
+                reference: self.reference_of(*index),
+            }
+        });
+        SectionProblem::Ambiguous {
+            candidates: candidates.collect(),
+        }
+    }
+
+    /// The sections that a reference fits with every part read as a name, or
+    /// with its last one read as a number behind the names.
     fn fitted_by(
         &self,
-        reference: &SectionReference,
-    ) -> Vec<(usize, SectionCandidate)> {
+        SectionReference(parts): &SectionReference,
+    ) -> Vec<usize> {
+        let mut fitted = self.ending_in(parts);
+        if let Some(numbered) = self.numbered(parts) {
+            if !fitted.contains(&numbered) {
+                fitted.push(numbered);
+                fitted.sort_unstable();
+            }
+        }
+        fitted
+    }
+
+    fn numbered(&self, parts: &[String]) -> Option<usize> {
+        let (number, names) = parts.split_last()?;
+        let number = whole_number(number)?;
+        let fitted = self.ending_in(names);
+        let is_needed = !names.is_empty() && fitted.len() > 1;
+        is_needed.then(|| fitted.get(number - 1).copied()).flatten()
+    }
+
+    fn ending_in(&self, names: &[String]) -> Vec<usize> {
         self.0
             .iter()
             .enumerate()
-            .filter_map(|(index, section)| {
-                let full = section.full_reference()?;
-                full.0.ends_with(&reference.0).then(|| {
-                    let candidate = SectionCandidate {
-                        reference: full,
-                        line: section.line,
-                    };
-                    (index, candidate)
-                })
+            .filter(|(_, section)| {
+                section
+                    .full_reference()
+                    .is_some_and(|full| full.0.ends_with(names))
             })
+            .map(|(index, _)| index)
             .collect()
-    }
-}
-
-fn ambiguous(fitted: Vec<(usize, SectionCandidate)>) -> SectionProblem {
-    SectionProblem::Ambiguous {
-        candidates: fitted
-            .into_iter()
-            .map(|(_, candidate)| candidate)
-            .collect(),
     }
 }
 
@@ -417,18 +456,26 @@ mod tests {
         sections: &Sections,
         reference: &str,
     ) -> Result<usize, SectionProblem> {
-        sections.find(&SectionReference(
-            reference.split('/').map(str::to_owned).collect(),
-        ))
+        sections.find(&self::reference(reference))
     }
 
-    fn candidate(reference: &str, line: usize) -> SectionCandidate {
-        SectionCandidate {
-            reference: SectionReference(
-                reference.split('/').map(str::to_owned).collect(),
-            ),
-            line,
-        }
+    fn reference(text: &str) -> SectionReference {
+        SectionReference(text.split('/').map(str::to_owned).collect())
+    }
+
+    fn ambiguous(
+        candidates: &[(&str, usize, Option<&str>)],
+    ) -> Result<usize, SectionProblem> {
+        Err(SectionProblem::Ambiguous {
+            candidates: candidates
+                .iter()
+                .map(|(heading, line, name)| SectionCandidate {
+                    heading: (*heading).to_owned(),
+                    line: *line,
+                    reference: name.map(reference),
+                })
+                .collect(),
+        })
     }
 
     #[test]
@@ -549,19 +596,22 @@ mod tests {
     }
 
     #[test]
-    fn sections_with_equal_paths_have_no_reference() {
+    fn sections_with_equal_paths_are_numbered_in_their_order() {
         let paths: &[&[&str]] =
             &[&["Title", "Parity"], &["Title", "Parity"], &["Title"]];
-        assert_references(paths, &[NO_REFERENCE, NO_REFERENCE, Some("title")]);
+        assert_references(
+            paths,
+            &[Some("parity/1"), Some("parity/2"), Some("title")],
+        );
 
+        let sections = sections(paths);
+        assert_eq!(find(&sections, "title/parity/2"), Ok(1));
         assert_eq!(
-            find(&sections(paths), "title/parity"),
-            Err(SectionProblem::Ambiguous {
-                candidates: vec![
-                    candidate("title/parity", 1),
-                    candidate("title/parity", 2),
-                ]
-            })
+            find(&sections, "parity"),
+            ambiguous(&[
+                ("Parity", 1, Some("parity/1")),
+                ("Parity", 2, Some("parity/2")),
+            ])
         );
     }
 
@@ -577,31 +627,158 @@ mod tests {
         for reference in ["Checks", "checks"] {
             assert_eq!(
                 find(&sections, reference),
-                Err(SectionProblem::Ambiguous {
-                    candidates: vec![
-                        candidate("title/checks", 2),
-                        candidate("title/release/checks", 3),
-                    ]
-                }),
+                ambiguous(&[
+                    ("Checks", 2, Some("title/checks")),
+                    ("Checks", 3, Some("release/checks")),
+                ]),
                 "{reference}"
             );
         }
     }
 
     #[test]
-    fn a_path_that_ends_another_has_no_reference() {
-        let paths: &[&[&str]] = &[&["Parity"], &["Release", "Parity"]];
-        assert_references(paths, &[NO_REFERENCE, Some("release/parity")]);
-
-        assert_eq!(
-            find(&sections(paths), "parity"),
-            Err(SectionProblem::Ambiguous {
-                candidates: vec![
-                    candidate("parity", 1),
-                    candidate("release/parity", 2),
-                ]
-            })
+    fn a_path_that_ends_another_is_numbered() {
+        assert_references(
+            &[&["Parity"], &["Release", "Parity"]],
+            &[Some("parity/1"), Some("release/parity")],
         );
+    }
+
+    #[test]
+    fn as_few_sections_as_possible_are_counted() {
+        let paths: &[&[&str]] = &[
+            &["Title", "Web", "Checks"],
+            &["Title", "Release", "Checks"],
+            &["Title", "Release", "Checks"],
+        ];
+        assert_references(
+            paths,
+            &[
+                Some("web/checks"),
+                Some("release/checks/1"),
+                Some("release/checks/2"),
+            ],
+        );
+        assert_eq!(find(&sections(paths), "checks/3"), Ok(2));
+        assert_references(
+            &[
+                &["Release"],
+                &["Release", "Checks"],
+                &["Release"],
+                &["Release", "Checks"],
+            ],
+            &[
+                Some("release/1"),
+                Some("checks/1"),
+                Some("release/2"),
+                Some("checks/2"),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_number_counts_only_through_sections_that_names_confuse() {
+        let sections = sections(&[
+            &["Title"],
+            &["Title", "Checks"],
+            &["Title", "Checks"],
+            &["Title", "Steps"],
+        ]);
+
+        for reference in [
+            "checks/0",
+            "checks/01",
+            "checks/+1",
+            "checks/3",
+            "checks/99999999999999999999",
+            "checks/1/1",
+            "steps/1",
+            "1",
+        ] {
+            assert!(
+                matches!(
+                    find(&sections, reference),
+                    Err(SectionProblem::NotFound { .. })
+                ),
+                "{reference}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_also_a_name_is_read_in_both_ways() {
+        let clash: &[&[&str]] = &[&["Checks"], &["Checks", "1"], &["Checks"]];
+        assert_references(clash, &[NO_REFERENCE, Some("1"), Some("checks/2")]);
+        assert_eq!(
+            find(&sections(clash), "checks/1"),
+            ambiguous(&[("Checks", 1, None), ("1", 2, Some("1"))])
+        );
+
+        let above: &[&[&str]] = &[
+            &["Release", "Checks"],
+            &["Checks"],
+            &["Checks", "1"],
+            &["Checks"],
+        ];
+        assert_references(
+            above,
+            &[
+                Some("release/checks"),
+                Some("checks/2"),
+                Some("1"),
+                Some("checks/3"),
+            ],
+        );
+
+        let alone: &[&[&str]] = &[&["Steps"], &["Steps", "1"]];
+        assert_eq!(find(&sections(alone), "steps/1"), Ok(1));
+        let agreeing: &[&[&str]] = &[&["2"], &["2", "2"]];
+        assert_eq!(find(&sections(agreeing), "2/2"), Ok(1));
+    }
+
+    #[test]
+    fn a_reference_names_one_section_and_only_a_clash_leaves_one_without() {
+        let documents: &[&[&[&str]]] = &[
+            &[&["A"], &["A"], &["A"]],
+            &[&["A"], &["A", "B"], &["A"], &["A", "B"], &["A", "B"]],
+            &[&["B"], &["A", "B"], &["C", "A", "B"], &["C", "A", "B"]],
+            &[&["A"], &["A", "1"], &["A"], &["A", "2"], &["A", "1"]],
+            &[&["1"], &["1", "1"], &["1", "1"], &["2"], &["1"]],
+            &[&["2"], &["2", "2"], &["2", "2", "2"], &["2"]],
+            &[&["A", "2"], &["A"], &["A"], &["B", "A"], &["B", "A", "2"]],
+            &[&["T", "A"], &["T", "A", "1"], &["T", "A"], &["T", "A", "2"]],
+        ];
+        for paths in documents {
+            let sections = sections(paths);
+            for (index, path) in paths.iter().enumerate() {
+                if let Some(reference) = sections.reference_of(index) {
+                    assert_eq!(
+                        sections.find(&reference),
+                        Ok(index),
+                        "{paths:?}"
+                    );
+                    continue;
+                }
+                let path = path.join("/").to_lowercase();
+                let ends = path
+                    .match_indices('/')
+                    .map(|(at, _)| &path[at + 1..])
+                    .chain([&*path]);
+                for end in ends {
+                    for number in 0..=paths.len() {
+                        let tried = match number {
+                            0 => end.to_owned(),
+                            _ => format!("{end}/{number}"),
+                        };
+                        assert_ne!(
+                            find(&sections, &tried),
+                            Ok(index),
+                            "{tried}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -654,7 +831,7 @@ mod tests {
                 Err(SectionProblem::NotFound {
                     known: ["title", "one/same", "two/same"]
                         .iter()
-                        .map(|known| candidate(known, 0).reference)
+                        .map(|known| self::reference(known))
                         .collect()
                 }),
                 "{reference}"
@@ -732,7 +909,7 @@ mod tests {
             assert_eq!(
                 read,
                 Ok(ItemReference {
-                    section: candidate(section, 0).reference,
+                    section: reference(section),
                     number
                 })
             );

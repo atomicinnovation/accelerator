@@ -739,8 +739,9 @@ Outro
     fn a_reference_that_fits_two_sections_is_refused_with_both() {
         let document = "# One\n## Speed\n- [ ] a\n# Two\n## Speed\n";
         let candidate = |reference, line| SectionCandidate {
-            reference: section(reference),
+            heading: "Speed".to_owned(),
             line,
+            reference: Some(section(reference)),
         };
 
         assert_eq!(

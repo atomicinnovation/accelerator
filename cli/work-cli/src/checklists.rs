@@ -112,14 +112,20 @@ fn section_ambiguous(
     candidates: &[SectionCandidate],
 ) -> Refusal {
     let lines = candidates.iter().map(|candidate| {
-        format!("{} (line {})", candidate.reference, candidate.line)
+        let SectionCandidate {
+            heading,
+            line,
+            reference,
+        } = candidate;
+        let reference = reference
+            .as_ref()
+            .map_or_else(|| "no reference".to_owned(), ToString::to_string);
+        format!("{reference}: '{heading}' on line {line}")
     });
     Refusal::from(format!(
-        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}, \
-         because its heading stands there more than once:{}\n\
-         Use one that stands here once and is not the end of another. To name \
-         a section by any of the rest, one of those headings must be renamed \
-         first.",
+        "E_SECTION_AMBIGUOUS: '{reference}' fits several sections of {}:{}\n\
+         Use the reference of the one that is meant. To change one without a \
+         reference, give its heading another name.",
         item.display(),
         indented(lines)
     ))

@@ -232,45 +232,31 @@ fn a_document_that_names_no_section_says_that_a_heading_is_missing(
 }
 
 #[test]
-fn a_reference_that_fits_several_sections_is_refused_with_each_in_full(
+fn a_reference_that_fits_several_sections_is_refused_with_the_one_of_each(
 ) -> Result<(), TestError> {
+    let filters = "\n    requirements/filter: 'Filter' on line 5\
+                   \n    release/filter: 'Filter' on line 11";
     for (content, reference, listed) in [
-        (
-            TWO_FILTERS,
-            "filter",
-            "\n    search/requirements/filter (line 5)\
-             \n    search/release/filter (line 11)",
-        ),
-        (
-            TWO_FILTERS,
-            "Filter",
-            "\n    search/requirements/filter (line 5)\
-             \n    search/release/filter (line 11)",
-        ),
+        (TWO_FILTERS, "filter", filters),
+        (TWO_FILTERS, "Filter", filters),
         (
             "---\nid: 1\n---\n# Same\n\n- [ ] a\n\n# Same\n\n- [ ] b\n",
-            "same",
-            "\n    same (line 4)\n    same (line 8)",
+            "Same",
+            "\n    same/1: 'Same' on line 4\n    same/2: 'Same' on line 8",
         ),
         (
-            "## Checks\n\n- [ ] a\n\n## Checks\n\n- [ ] b\n",
-            "Checks",
-            "\n    checks (line 1)\n    checks (line 5)",
-        ),
-        (
-            "## Parity\n\n- [ ] a\n\n# Release\n\n## Parity\n\n- [ ] b\n",
-            "parity",
-            "\n    parity (line 1)\n    release/parity (line 7)",
+            "# Checks\n\n## 1\n\n- [ ] a\n\n# Checks\n",
+            "checks/1",
+            "\n    no reference: 'Checks' on line 1\n    1: '1' on line 3",
         ),
     ] {
         assert_eq!(
             refused(content, &["--section", reference])?,
             format!(
                 "Error: E_SECTION_AMBIGUOUS: '{reference}' fits several \
-                 sections of 0001.md, because its heading stands there more \
-                 than once:{listed}\nUse one that stands here once and is \
-                 not the end of another. To name a section by any of the \
-                 rest, one of those headings must be renamed first.\n"
+                 sections of 0001.md:{listed}\nUse the reference of the one \
+                 that is meant. To change one without a reference, give its \
+                 heading another name.\n"
             )
         );
     }
@@ -281,7 +267,8 @@ fn a_reference_that_fits_several_sections_is_refused_with_each_in_full(
 fn a_checklist_that_no_reference_names_is_listed_with_null(
 ) -> Result<(), TestError> {
     let unnamed = "- [ ] a\n\n# ???\n\n- [ ] b\n\n# Same\n\n- [ ] c\n\n\
-                   # Same\n\n- [ ] d\n\n# Null\n\n- [ ] e\n";
+                   ## 1\n\n- [ ] d\n\n# Same\n\n- [ ] e\n\n# Null\n\n\
+                   - [ ] f\n";
 
     let listing = listed(unnamed, &[])?;
 
@@ -291,16 +278,17 @@ fn a_checklist_that_no_reference_names_is_listed_with_null(
             Value::Null,
             Value::Null,
             Value::Null,
-            Value::Null,
+            json!("1"),
+            json!("same/2"),
             json!("null")
         ]
     );
     assert_eq!(listing[0]["headings"], json!([]));
     assert_eq!(listing[0]["items"][0]["section"], Value::Null);
-    assert_eq!(listing[4]["items"][0]["section"], json!("null"));
+    assert_eq!(listing[5]["items"][0]["section"], json!("null"));
     assert_eq!(
         listed(unnamed, &["--section", "null"])?,
-        json!([listing[4].clone()])
+        json!([listing[5].clone()])
     );
     Ok(())
 }

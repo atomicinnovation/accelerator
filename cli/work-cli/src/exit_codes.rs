@@ -178,7 +178,7 @@
 //!   a section or a number, or a section with an empty part.
 //! - `1` — `E_SECTION_NOT_FOUND` (no section has the reference; those there are
 //!   listed) and `E_SECTION_AMBIGUOUS` (it fits several, each listed with its
-//!   full reference and its line), for `list --section` too.
+//!   line and its own reference), for `list --section` too.
 //! - `1` — `E_FOLLOW_UP_NOT_FOUND` (the work item to move to is not a file, or
 //!   has no frontmatter), `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (either
 //!   work item is named by a symbolic link to it, which a write would

@@ -524,19 +524,13 @@ fn an_item_whose_only_box_is_nested_moves_between_sections_without_one() {
 }
 
 #[test]
-fn a_target_that_no_reference_names_alone_is_refused() {
+fn an_item_moves_to_the_second_of_two_headings_of_one_name() {
     let source = "# Search\n\n- [ ] m\n";
-    let follow_up = "# ???\n\n# Same\n\n# Same\n\n# Other\n";
+    let follow_up = "# Same\n\n- a\n\n# Same\n\n- b\n";
 
     assert_eq!(
-        moved_to(source, follow_up, &[("search", 1)], "later"),
-        Err(ChecklistRefusal::Section {
-            work_item: WorkItemRole::FollowUp,
-            reference: reference("later"),
-            problem: SectionProblem::NotFound {
-                known: vec![reference("other")],
-            },
-        })
+        moved_to(source, follow_up, &[("search", 1)], "same/2"),
+        Ok(documents("# Search\n\n", &format!("{follow_up}- [ ] m\n")))
     );
     assert!(matches!(
         moved_to(source, follow_up, &[("search", 1)], "same"),

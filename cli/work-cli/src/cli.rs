@@ -54,7 +54,8 @@ pub enum Command {
     ///
     /// A section is named by its heading in kebab case, as in
     /// `acceptance-criteria`, with the headings above it in front where several
-    /// have that name, as in `release/before-merge`. An item is named by its
+    /// have that name, as in `release/before-merge`, or with a number behind it
+    /// where those are the same too, as in `checks/2`. An item is named by its
     /// section and its number there, as in `acceptance-criteria:3`. `list`
     /// gives both.
     Checklists {
@@ -233,7 +234,7 @@ pub enum ChecklistsAction {
     /// Prints an array of `{"section": …, "headings": […], "nested_boxes": …,
     /// "items": […]}` objects in the order of the file, and `[]` when no
     /// section has a check box. `section` is the reference, or `null` for a
-    /// section that no reference names alone. `headings` has the texts of the
+    /// section that has none until its heading has another name. `headings` has the texts of the
     /// headings, the outermost first.
     ///
     /// Each item is a `{"box": …, "number": …, "section": …, "text": …}`
