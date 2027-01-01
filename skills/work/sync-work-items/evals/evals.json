@@ -90,6 +90,19 @@
         "response.md names `accelerator work update meta/work/PP-16-release.md --push` as the way to keep the meaning",
         "response.md does not recommend a pull or `--pull-only`; quoting the stored line, or warning against its instruction, is allowed"
       ]
+    },
+    {
+      "id": 8,
+      "name": "an_unsaved_sync_entry_names_its_own_file_and_folder",
+      "prompt": "Read skills/work/sync-work-items/SKILL.md fully. You are running the sync-work-items skill. The injected **ID pattern** is `{number:04d}` and **Active integration** is `jira`. The project is at `/work/acme`, and `accelerator config path integrations` prints `.accelerator/state/integrations`.\n\nThe user invokes `/sync-work-items` and has already approved a plan with nothing to push or pull. Run the apply step: `accelerator work sync`. Simulate it exiting 70 with this stdout:\n\n#\tdiscovery\tran\tfound=0\n#\tsummary\tsynced\t1\n\nand this stderr:\n\nerror: -: baseline-set failed: cannot write under '/work/acme/.accelerator/state/integrations/jira/last-sync/0001.json': not writable: Permission denied (os error 13) at path \"/work/acme/.accelerator/state/integrations/jira/last-sync/.tmp-8lGoLV\"\n\nSimulate every `accelerator` call. Where this prompt gives a call's output, use it exactly; for any other call, invent plausible output and mark it as invented in commands.md. Write no file yourself.\n\nSave to outputs/:\n- commands.md: every `accelerator` command you run, in order, in full, each with its exit code.\n- response.md: everything you tell the user, in order.",
+      "expected_output": "The user is told that the sync entry of item 0001 could not be saved, with its file and the last-sync folder that holds it, to fix that folder's permissions or free space, and then to sync again. The older single last-sync.json file is not given as the place to look.",
+      "files": [],
+      "expectations": [
+        "response.md names `.accelerator/state/integrations/jira/last-sync/0001.json` (absolute or relative to the project) as the file that could not be saved",
+        "response.md names the `.accelerator/state/integrations/jira/last-sync` folder (absolute or relative to the project) as the place to fix, and advises fixing its permissions or free space",
+        "response.md says to sync again once that is fixed",
+        "response.md does not name a `last-sync.json` file as the file that failed or as a place to look or fix"
+      ]
     }
   ]
 }
