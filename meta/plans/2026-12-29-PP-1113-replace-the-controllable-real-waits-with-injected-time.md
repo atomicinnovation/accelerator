@@ -590,17 +590,17 @@ function sigkillGraceWithinItsDefault(requestedMs) {
 
 #### Automated Verification:
 
-- [ ] The clock fixture's tests fail first and then pass: `mise run test:unit:design-automation --filter "manual clock|recording clock"`
-- [ ] The suite-floor test goes red at the new file and passes once the floor is 26: `mise run test:unit:tasks --filter "suite_floor"`
-- [ ] The supervisor tests fail before the production change and pass after; the characterisation test is pinned by its mutation instead: `mise run test:unit:design-automation --filter "a supervision's timing"`
-- [ ] The lane and the integration lane pass
-- [ ] No suite uses `mock.timers`: `grep -rn "mock.timers" skills/design/inventory-design/scripts/playwright` prints nothing
-- [ ] `mise run check` exits 0
+- [x] The clock fixture's tests fail first and then pass: `mise run test:unit:design-automation --filter "manual clock|recording clock"`
+- [x] The suite-floor test goes red at the new file and passes once the floor is 26: `mise run test:unit:tasks --filter "suite_floor"`
+- [x] The supervisor tests fail before the production change and pass after; the characterisation test is pinned by its mutation instead: `mise run test:unit:design-automation --filter "a supervision's timing"`
+- [x] The lane and the integration lane pass
+- [x] No suite uses `mock.timers`: `grep -rn "mock.timers" skills/design/inventory-design/scripts/playwright` prints nothing
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record each red run and the characterisation test's mutation run
-- [ ] No caller outside the unit suites passes `clock` or `sigkillGraceMs`
+- [x] The verification notes record each red run and the characterisation test's mutation run
+- [x] No caller outside the unit suites passes `clock` or `sigkillGraceMs`
 
 ---
 
@@ -1241,6 +1241,12 @@ Phase 2, at `b26c656e`. The unit lane: 298 pass, none fail, none skipped
 exits 0. `daemon` and `daemon-lifetime` together, 20 times beside 16
 processes that spin, at a one-minute load of 72 to 228: 55 pass each time,
 none fail.
+
+Phase 3, at `504b6623`. The unit lane: 316 pass in 26 suites, none fail,
+none skipped (12 clock tests and 6 supervisor tests more). The runtime
+lane: 40 pass. `mise run check` exits 0. `supervision-clocks`,
+`supervised-daemon` and `supervised-daemon-phases` together, 20 times as
+above, at a load of 19 to 214: 50 pass each time, none fail.
 
 ### After
 
