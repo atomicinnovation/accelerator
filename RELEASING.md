@@ -75,7 +75,8 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 10. Commits the version bump, tags `v{version}`, pushes
 11. Creates a draft GitHub release (`tasks/github.py → create_release`)
 12. Uploads every release asset with one `gh release upload`, until the draft
-    holds each file with its local size and digest (`tasks/shared/draft_upload.py`)
+    holds each file with its local size and, where GitHub gives one, its digest
+    (`tasks/shared/draft_upload.py`)
 13. Downloads and re-verifies the signed files, six checks at a time, and
     publishes once when all have passed (`upload_and_verify_release`)
 
@@ -603,8 +604,14 @@ a rate limit, it waits 60, 120 and 240 seconds instead. The log names the files
 of each retry. After the fourth try the job fails, and the release stays a
 draft.
 
-A cancelled job stops its upload and publishes nothing. Its draft may hold half
-a file, which a later upload replaces.
+A file that GitHub lists without a digest is compared by size only, and the log
+names it. A file whose upload had finished, but which then has other content,
+is replaced and raises a warning on the job: find out who wrote it.
+
+A cancelled job stops its upload and publishes nothing. The draft may hold half
+a file. The signed files exist only on the runner of that job, so a draft left
+by a CI job whose upload did not finish cannot be completed later. Abandon it,
+as described below, and let the next push cut the next version.
 
 ### AssetVerificationError
 
@@ -613,6 +620,11 @@ When a run shows:
 ```
 ::error title=Launcher/manifest release v<ver>::AssetVerificationError — draft + tag PRESERVED for triage
 ```
+
+The same message with another error's name means that something else stopped
+finalise after the tag was pushed: `ReleaseHostError` and
+`IncompleteUploadError` an upload, `KeyboardInterrupt` a cancelled job. Start
+with `gh release view v<ver> --json isDraft,assets`.
 
 The draft and tag are preserved deliberately. The job's log names every file
 that failed its check, and why. Download the suspect asset

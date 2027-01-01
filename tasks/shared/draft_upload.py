@@ -1,12 +1,19 @@
 """Uploading files to a draft release until it holds every one whole."""
 
+import os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, Self
 
 from .hashing import compute_sha256
+from .workflow_annotations import (
+    Annotation,
+    Severity,
+    annotate_or_report,
+    annotations_file,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +27,11 @@ class Pause:
 
     after_a_fault: int
     after_a_rate_limit: int
+
+    def after(self, trouble: Exception) -> int:
+        if isinstance(trouble, ReleaseHostError) and trouble.rate_limited:
+            return self.after_a_rate_limit
+        return self.after_a_fault
 
 
 RETRY_PAUSES = (Pause(10, 60), Pause(30, 120), Pause(90, 240))
@@ -48,6 +60,12 @@ class DraftRelease(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class Shortfall:
+    why: str
+    other_content: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class LocalFile:
     path: Path
     size: int
@@ -59,23 +77,29 @@ class LocalFile:
             path=path, size=path.stat().st_size, sha256=compute_sha256(path)
         )
 
-    def shortfall(self, hosted: HostedFile | None) -> str | None:
+    def shortfall(self, hosted: HostedFile | None) -> Shortfall | None:
         if hosted is None:
-            return "missing"
+            return Shortfall("missing")
         if not hosted.uploaded:
-            return "its upload never finished"
+            return Shortfall("its upload never finished")
         if hosted.size != self.size:
-            return f"{hosted.size} of {self.size} bytes"
-        if hosted.sha256 is not None and hosted.sha256 != self.sha256:
-            return f"sha256:{hosted.sha256}, not sha256:{self.sha256}"
+            return Shortfall(
+                f"{hosted.size} of {self.size} bytes", other_content=True
+            )
+        if hosted.sha256 not in (None, self.sha256):
+            return Shortfall(
+                f"sha256:{hosted.sha256}, not sha256:{self.sha256}",
+                other_content=True,
+            )
         return None
 
 
 class IncompleteUploadError(RuntimeError):
-    def __init__(self, shortfalls: dict[Path, str]) -> None:
+    def __init__(self, shortfalls: dict[Path, Shortfall]) -> None:
         self.shortfalls = shortfalls
         listed = "\n".join(
-            f"{path.name}: {why}" for path, why in shortfalls.items()
+            f"{path.name}: {shortfall.why}"
+            for path, shortfall in shortfalls.items()
         )
         super().__init__(f"the release does not hold every file:\n{listed}")
 
@@ -87,56 +111,78 @@ def upload_every_file(
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     files = [LocalFile.at(path) for path in paths]
-    due = list(paths)
+    trouble = _trouble_after(lambda: _upload(release, paths, files))
     for pause in RETRY_PAUSES:
-        trouble = _trouble_after_uploading(release, due, files)
         if trouble is None:
             return
-        seconds = (
-            pause.after_a_rate_limit
-            if isinstance(trouble, ReleaseHostError) and trouble.rate_limited
-            else pause.after_a_fault
-        )
+        seconds = pause.after(trouble)
         print(f"{trouble}\nlooking again in {seconds} s", flush=True)
         sleep(seconds)
-        due = _files_known_to_be_due(release, files)
-    trouble = _trouble_after_uploading(release, due, files)
+        trouble = _trouble_after(lambda: _upload_what_is_due(release, files))
     if trouble is not None:
         raise trouble
 
 
-def _trouble_after_uploading(
-    release: DraftRelease, due: Sequence[Path], files: Sequence[LocalFile]
+def _trouble_after(
+    attempt: Callable[[], None],
 ) -> ReleaseHostError | IncompleteUploadError | None:
     try:
-        if due:
-            print(f"uploading {len(due)} files", flush=True)
-            release.upload(due)
-        shortfalls = _shortfalls(release, files)
-    except ReleaseHostError as failure:
-        return failure
-    return IncompleteUploadError(shortfalls) if shortfalls else None
+        attempt()
+    except (ReleaseHostError, IncompleteUploadError) as trouble:
+        return trouble
+    return None
 
 
-def _files_known_to_be_due(
+def _upload_what_is_due(
     release: DraftRelease, files: Sequence[LocalFile]
-) -> list[Path]:
-    try:
-        due = list(_shortfalls(release, files))
-    except ReleaseHostError as failure:
-        print(f"the release could not be read: {failure}", flush=True)
-        return []
-    if due:
-        print(f"due: {', '.join(path.name for path in due)}", flush=True)
-    return due
+) -> None:
+    shortfalls = _shortfalls(release, files)
+    if not shortfalls:
+        return
+    for path, shortfall in shortfalls.items():
+        if shortfall.other_content:
+            _warn_of_other_content(path, shortfall)
+    print(IncompleteUploadError(shortfalls), flush=True)
+    _upload(release, list(shortfalls), files)
+
+
+def _upload(
+    release: DraftRelease, due: Sequence[Path], files: Sequence[LocalFile]
+) -> None:
+    print(f"uploading {len(due)} files", flush=True)
+    release.upload(due)
+    shortfalls = _shortfalls(release, files)
+    if shortfalls:
+        raise IncompleteUploadError(shortfalls)
 
 
 def _shortfalls(
     release: DraftRelease, files: Sequence[LocalFile]
-) -> dict[Path, str]:
+) -> dict[Path, Shortfall]:
     hosted = {file.name: file for file in release.files()}
-    return {
-        file.path: why
+    shortfalls = {
+        file.path: shortfall
         for file in files
-        if (why := file.shortfall(hosted.get(file.path.name)))
+        if (shortfall := file.shortfall(hosted.get(file.path.name)))
     }
+    if not shortfalls:
+        _name_files_without_a_digest(hosted.values())
+    return shortfalls
+
+
+def _name_files_without_a_digest(hosted: Iterable[HostedFile]) -> None:
+    names = [file.name for file in hosted if file.sha256 is None]
+    if names:
+        print(f"compared by size only: {', '.join(names)}", flush=True)
+
+
+def _warn_of_other_content(path: Path, shortfall: Shortfall) -> None:
+    annotate_or_report(
+        Annotation(
+            Severity.WARNING,
+            f"{path.name} changed on the draft",
+            f"its upload had finished, but it was {shortfall.why}; finalise "
+            "replaces it. Find out who wrote it",
+        ),
+        annotations_file(os.environ),
+    )

@@ -28,6 +28,7 @@ from tasks.github import (
     verify_release_asset,
 )
 from tasks.shared.draft_upload import (
+    HostedFile,
     IncompleteUploadError,
     ReleaseHostError,
     upload_every_file,
@@ -183,6 +184,20 @@ class TestDownloadReleaseAsset:
             ):
                 download_release_asset(ctx, "v1.20.0", "binary", out)
 
+    def test_a_download_that_outlasts_its_limit_raises(
+        self, ctx, tmp_path, mocker
+    ):
+        mocker.patch.object(
+            subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired(["gh"], 120),
+        )
+
+        with pytest.raises(
+            AssetVerificationError, match="timed out for binary"
+        ):
+            download_release_asset(ctx, "v1.20.0", "binary", tmp_path / "out")
+
 
 # ── verify_release_asset() ────────────────────────────────────────────
 
@@ -232,15 +247,6 @@ class TestDownloadAndVerify:
         )
         with pytest.raises(AssetVerificationError, match="expected sha256"):
             download_and_verify(ctx, "v1.20.0", "binary", "b" * 64)
-
-    def test_timeout_raises(self, ctx, mocker):
-        mocker.patch.object(
-            gh,
-            "download_release_asset",
-            side_effect=subprocess.TimeoutExpired(["gh"], 120),
-        )
-        with pytest.raises(AssetVerificationError, match="timed out"):
-            download_and_verify(ctx, "v1.20.0", "binary", "a" * 64)
 
     def test_temp_file_cleaned_up_on_success(self, ctx, mocker, tmp_path):
         expected = (
@@ -425,10 +431,23 @@ def _setup_release(mocker, tmp_path: Path, *, create: bool = True) -> None:
 
 _LINUX_LONGEST_ARGUMENT_BYTES = 128 * 1024
 _MACOS_LONGEST_COMMAND_BYTES = 1024 * 1024
-_PRESERVED_ANNOTATION = (
-    "::error title=Launcher/manifest release v1.20.0::"
-    "AssetVerificationError — draft + tag PRESERVED for triage"
-)
+
+_LISTING_PRINTED_BY_GH = """\
+{"assets":[{"apiUrl":"https://api.github.com/repos/o/r/releases/assets/1",\
+"contentType":"application/octet-stream","createdAt":"2027-01-01T15:02:09Z",\
+"digest":"sha256:5140c9c62dee0915dabccf1754699d9a\
+4879d8dafbfb6b4b77f38536e3d2a091","downloadCount":6,\
+"id":"RA_kwDORnRTdc46q3gj","label":"","name":"manifest.minisig","size":308,\
+"state":"uploaded","updatedAt":"2027-01-01T15:02:09Z",\
+"url":"https://github.com/o/r/releases/download/v1/manifest.minisig"}]}
+"""
+
+
+def _preserved_after(failure: type[BaseException]) -> list[str]:
+    return [
+        "::error title=Launcher/manifest release v1.20.0::"
+        f"{failure.__name__} — draft + tag PRESERVED for triage"
+    ]
 
 
 @pytest.fixture
@@ -510,7 +529,7 @@ class TestUploadAndVerifyRelease:
     def test_a_broken_upload_sends_only_what_is_missing_and_publishes_all(
         self, context, host, pauses
     ):
-        host.script_uploads(UploadFault(stops_after=20, leaves_partial=True))
+        host.script_uploads(UploadFault(stops_after=20, leaves_partial=5))
 
         upload_and_verify_release(context, "1.20.0")
 
@@ -562,7 +581,7 @@ class TestUploadAndVerifyRelease:
         assert host.draft
         assert len(host.uploads) == 4
         assert {call[1] for call in host.calls} == {"upload", "view"}
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(ReleaseHostError)
 
     def test_a_file_that_never_arrives_leaves_a_draft_and_is_named(
         self, context, host
@@ -590,7 +609,7 @@ class TestUploadAndVerifyRelease:
         self, context, host, runner_temp
     ):
         host.script_uploads(
-            UploadFault(stops_after=20, leaves_partial=True, hangs=True)
+            UploadFault(stops_after=20, leaves_partial=5, hangs=True)
         )
         interrupting = _interrupt_when(lambda: host.hanging)
 
@@ -600,7 +619,7 @@ class TestUploadAndVerifyRelease:
         interrupting.join()
         assert host.draft
         assert [call[1] for call in host.calls] == ["upload"]
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
 
         upload_and_verify_release(context, "1.20.0")
 
@@ -695,7 +714,9 @@ class TestUploadAndVerifyRelease:
         output = capsys.readouterr()
         assert "PRESERVED" in output.out
         assert "::error" not in output.out + output.err
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(
+            AssetVerificationError
+        )
 
     def test_every_file_that_fails_its_check_is_named(
         self, context, host, mocker, capsys, runner_temp
@@ -721,7 +742,9 @@ class TestUploadAndVerifyRelease:
         assert f"{gone}: AssetVerificationError: gh release download" in output
         assert "3 of 65 checks failed" in output
         assert host.draft
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(
+            AssetVerificationError
+        )
 
     def test_every_check_is_over_before_the_release_is_published(
         self, context, host, mocker
@@ -758,7 +781,7 @@ class TestUploadAndVerifyRelease:
 
         interrupting.join()
         assert host.draft
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
 
     def test_an_unexpected_failure_of_a_check_keeps_the_draft(
         self, context, host, mocker, runner_temp
@@ -772,7 +795,26 @@ class TestUploadAndVerifyRelease:
 
         assert host.draft
         assert "delete" not in {call[1] for call in host.calls}
-        assert _annotations(runner_temp) == [_PRESERVED_ANNOTATION]
+        assert _annotations(runner_temp) == _preserved_after(RuntimeError)
+
+
+class TestGhDraftRelease:
+    def test_reads_each_files_state_from_what_gh_prints(self, host):
+        host.answer_view_with(_LISTING_PRINTED_BY_GH)
+
+        assert gh.GhDraftRelease("v1.20.0").files() == [
+            HostedFile(
+                name="manifest.minisig",
+                size=308,
+                uploaded=True,
+                sha256="5140c9c62dee0915dabccf1754699d9a"
+                "4879d8dafbfb6b4b77f38536e3d2a091",
+            )
+        ]
+
+    def test_another_tags_release_is_not_read(self, host):
+        with pytest.raises(ReleaseHostError, match="release not found"):
+            gh.GhDraftRelease("v1.19.0").files()
 
 
 class TestBuilderSeams:

@@ -10,6 +10,7 @@ from tasks.shared.draft_upload import (
     ReleaseHostError,
     upload_every_file,
 )
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 
 
 def hosted(path: Path, **changes: object) -> HostedFile:
@@ -120,6 +121,41 @@ def test_an_incomplete_file_goes_up_again(files, damaged):
     assert draft.uploads == [["a", "b", "c"], ["b"]]
 
 
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [({"sha256": "0" * 64}, "0" * 64), ({"size": 3}, "3 of 16 bytes")],
+    ids=["same size", "another size"],
+)
+def test_a_finished_file_with_other_content_raises_a_warning(
+    files, tmp_path, monkeypatch, changed, named
+):
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    draft = Draft(damage("b", **changed))
+
+    draft.receive(files)
+
+    [annotation] = (tmp_path / ANNOTATIONS_FILE_NAME).read_text().splitlines()
+    assert annotation.startswith("::warning title=b changed on the draft")
+    assert named in annotation
+
+
+def test_an_ordinary_shortfall_raises_no_warning(files, tmp_path, monkeypatch):
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    draft = Draft(keep(1, then=BROKEN), damage("b", uploaded=False))
+
+    draft.receive(files)
+
+    assert not (tmp_path / ANNOTATIONS_FILE_NAME).exists()
+
+
+def test_a_file_that_was_compared_by_size_only_is_named(files, capsys):
+    draft = Draft(damage("b", sha256=None))
+
+    draft.receive(files)
+
+    assert "compared by size only: b\n" in capsys.readouterr().out
+
+
 def test_a_file_without_a_digest_counts_by_its_size(files):
     draft = Draft(damage("b", sha256=None))
 
@@ -196,6 +232,24 @@ def test_a_release_that_stays_unreadable_fails(files):
     assert draft.uploads == [["a", "b", "c"]]
 
 
+def test_a_failed_read_before_a_retry_waits_like_any_other_fault(files):
+    draft = Draft(keep(1, then=BROKEN))
+    draft.unreadable = [LIMITED]
+
+    draft.receive(files)
+
+    assert draft.events == [
+        "upload",
+        "sleep 10",
+        "read",
+        "sleep 120",
+        "read",
+        "upload",
+        "read",
+    ]
+    assert draft.uploads == [["a", "b", "c"], ["b", "c"]]
+
+
 def test_each_retry_says_why_and_names_the_files(files, capsys):
     draft = Draft(keep(1, then=BROKEN))
 
@@ -203,7 +257,8 @@ def test_each_retry_says_why_and_names_the_files(files, capsys):
 
     output = capsys.readouterr().out
     assert "HTTP 502: Bad Gateway" in output
-    assert "b, c" in output
+    assert "b: missing" in output
+    assert "c: missing" in output
 
 
 def test_an_interruption_is_not_retried(files):

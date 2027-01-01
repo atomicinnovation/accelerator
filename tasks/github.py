@@ -121,23 +121,28 @@ def download_release_asset(
     context: Context, tag: str, asset_name: str, output_path: Path
 ) -> None:
     """Download a single asset from a GitHub release to output_path."""
-    result = subprocess.run(
-        [
-            "gh",
-            "release",
-            "download",
-            tag,
-            "--pattern",
-            asset_name,
-            "--output",
-            str(output_path),
-            "--clobber",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "release",
+                "download",
+                tag,
+                "--pattern",
+                asset_name,
+                "--output",
+                str(output_path),
+                "--clobber",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as expiry:
+        raise AssetVerificationError(
+            f"gh release download timed out for {asset_name}"
+        ) from expiry
     if result.returncode != 0:
         raise AssetVerificationError(
             f"gh release download failed: {result.stderr.strip()}"
@@ -164,12 +169,7 @@ def download_and_verify(
     with tempfile.NamedTemporaryFile(delete=False) as tmp:
         tmp_path = Path(tmp.name)
     try:
-        try:
-            download_release_asset(context, release_tag, asset_name, tmp_path)
-        except subprocess.TimeoutExpired as exc:
-            raise AssetVerificationError(
-                f"gh release download timed out for {asset_name}"
-            ) from exc
+        download_release_asset(context, release_tag, asset_name, tmp_path)
         verify_release_asset(context, tmp_path, expected_hex)
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -177,7 +177,7 @@ def download_and_verify(
 
 # ── unified launcher + manifest + sub-binary publish ──────────────────
 
-_PRESERVE_MESSAGE = "AssetVerificationError — draft + tag PRESERVED for triage"
+_PRESERVED = "draft + tag PRESERVED for triage"
 
 
 def _sig(binary: Path) -> Path:
@@ -517,13 +517,16 @@ def upload_and_verify_release(context: Context, version: str) -> None:
         upload_every_file(GhDraftRelease(tag), uploads)
         run_every_check(reverifies)
         context.run(f"gh release edit {tag} --draft=false", pty=True)
-    except Exception, KeyboardInterrupt:
+    except (Exception, KeyboardInterrupt) as failure:
         # Never delete a tag here: by the time this runs, `_publish` has pushed
         # the version bump and the marketplace `source.ref`, so deleting the tag
         # would break fresh installs and `/plugin update` for every user until a
         # correction is pushed. A preserved draft is re-drivable with --clobber,
         # so preserve it and alert for triage rather than tearing it down.
         _emit_forensic_alert(
-            context, tag, "Launcher/manifest", _PRESERVE_MESSAGE
+            context,
+            tag,
+            "Launcher/manifest",
+            f"{type(failure).__name__} — {_PRESERVED}",
         )
         raise

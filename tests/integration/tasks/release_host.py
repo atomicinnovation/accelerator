@@ -29,6 +29,8 @@ here = pathlib.Path(__file__).parent
 held = here / "held"
 state = here / "release.json"
 action, tag, *words = sys.argv[2:]
+if tag != "v1.20.0":
+    sys.exit("release not found")
 with (here / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps(sys.argv[1:]) + "\\n")
 
@@ -75,9 +77,9 @@ def upload():
     sources = [pathlib.Path(word) for word in words if word != "--clobber"]
     for position, source in enumerate(sources):
         if position == fault.get("stops_after"):
-            if fault["leaves_partial"]:
-                delete(source.name)
-                keep(source, partial=True, digest=False)
+            for half in sources[position : position + fault["leaves_partial"]]:
+                delete(half.name)
+                keep(half, partial=True, digest=False)
             if fault["hangs"]:
                 (here / "hanging").touch()
                 time.sleep(60)
@@ -88,11 +90,12 @@ def upload():
 
 
 def view():
-    unreadable = here / "unreadable-views"
-    left = int(unreadable.read_text()) if unreadable.exists() else 0
-    if left:
-        unreadable.write_text(str(left - 1))
-        sys.exit("HTTP 502: Bad Gateway")
+    if words != ["--json", "assets"]:
+        sys.exit("unexpected arguments")
+    recorded = here / "view-answer"
+    if recorded.exists():
+        print(recorded.read_text())
+        return
     print(json.dumps({{"assets": list(release()["assets"].values())}}))
 
 
@@ -117,7 +120,7 @@ class UploadFault:
 
     stops_after: int | None = None
     message: str = "HTTP 502: Bad Gateway"
-    leaves_partial: bool = False
+    leaves_partial: int = 0
     hangs: bool = False
     loses: tuple[str, ...] = ()
     digests: bool = True
@@ -143,8 +146,8 @@ class ReleaseHost:
             json.dumps([asdict(fault) for fault in faults])
         )
 
-    def refuse_views(self, count: int) -> None:
-        (self.root / "unreadable-views").write_text(str(count))
+    def answer_view_with(self, listing: str) -> None:
+        (self.root / "view-answer").write_text(listing)
 
     def lose(self, name: str) -> None:
         (self.root / "held" / name).unlink()
