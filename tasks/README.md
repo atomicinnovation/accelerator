@@ -171,19 +171,12 @@ Running a test runner directly is a last resort, for diagnosis. For `cli/`,
 `cargo nextest run` directly still passes: with nothing handed over, each
 test builds its fixtures privately and logs nothing.
 
-### Parallel pytest lanes
+### Waits that guard against a hang
 
-`test:unit:tasks` runs its tests across 2 pytest-xdist workers (`-n 2`, set in
-its command in `tasks/test/unit.py` and pinned by
-`tests/unit/tasks/test_pytest_lanes.py`), and `test:integration:dev` across
-`-n auto`. A test in either lane runs in a worker process beside others and in
-no fixed order, so it keeps its state under `tmp_path` or behind
-`monkeypatch`, binds no fixed port, and reads no other test's output. A wait
-that only guards against a hang is long, 60 s as a rule, since a busy runner
-can be slow to start a process. Where a test checks that something was ended
-early, the wait stays shorter than that thing's own life or limit. The unit
-lane's count is fixed, not `auto`, so a developer's many-core machine runs the
-same distribution as the 3- and 4-CPU runners.
+In `tests/unit/tasks`, a wait that only guards against a hang is long, 60 s as
+a rule, since a busy runner can be slow to start a process. Where a test checks
+that something was ended early, the wait stays shorter than that thing's own
+life or limit.
 
 ### Task freshness
 
