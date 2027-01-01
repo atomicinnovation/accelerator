@@ -40,6 +40,10 @@ from tests.unit.tasks.shared.build_measurement.repositories import (
     JjRepository,
     isolate,
 )
+from tests.unit.tasks.shared.build_measurement.repository_templates import (
+    RepositoryTemplates,
+    TemplatedRepository,
+)
 
 NOT_APPLIED = NamedCommitVerdict.NOT_APPLIED
 ACCEPTED = NamedCommitVerdict.ACCEPTED
@@ -50,10 +54,15 @@ REFERENCE = reference(f"{TASKS}|ubuntu|tests/test_a.py::test_a")
 NOT_HELD = "e" * 40
 
 
+@pytest.fixture(scope="module")
+def templates(new_folder):
+    return RepositoryTemplates(new_folder)
+
+
 @pytest.fixture(params=[JjRepository, GitRepository], ids=["jj", "git"])
-def repository(request, monkeypatch, tmp_path):
+def repository(request, monkeypatch, tmp_path, templates):
     isolate(monkeypatch, tmp_path)
-    return request.param(tmp_path / "repo")
+    return TemplatedRepository(tmp_path / "repo", request.param, templates)
 
 
 class _RecordingHistory:
