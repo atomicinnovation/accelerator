@@ -1,3 +1,4 @@
+import json
 import shlex
 import sys
 
@@ -53,6 +54,22 @@ def test_the_host_is_sampled_once_a_second(tmp_path):
 def test_the_task_graph_is_read_from_the_commands_output(tmp_path):
     argv = (sys.executable, "-c", "print('{}')")
     assert mise_tasks_json(tmp_path, argv=argv) == "{}\n"
+
+
+def test_the_task_listing_leaves_out_the_tasks_of_an_enclosing_checkout(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(tmp_path))
+    checkout = tmp_path / "workspaces" / "nested"
+    checkout.mkdir(parents=True)
+    (tmp_path / "mise.toml").write_text('[tasks.outer]\nrun = "true"\n')
+    (checkout / "mise.toml").write_text('[tasks.inner]\nrun = "true"\n')
+
+    listed = json.loads(mise_tasks_json(checkout))
+
+    names = {task["name"] for task in listed}
+    assert "inner" in names
+    assert "outer" not in names
 
 
 def test_a_failing_task_listing_names_the_command_and_its_stderr(tmp_path):
