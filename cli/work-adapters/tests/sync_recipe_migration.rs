@@ -53,6 +53,7 @@ use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
 use work_adapters::sync::test_support::entry_of;
+use work_adapters::sync::test_support::is_of_the_record;
 use work_adapters::sync::test_support::MemoryFiles;
 
 use crate::support::assert_recipe_one_entry;
@@ -185,7 +186,7 @@ struct Harness {
 fn legacy_fragment(id: &str, local_content: &str, projection: &str) -> String {
     support::entry_fragment(
         id,
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported(STAMP.to_owned()),
             digest::remote_body(projection),
             digest::local(local_content).expect("a work item"),
@@ -359,7 +360,7 @@ fn wrote_only_the_baseline(harness: &Harness) -> bool {
         .spy
         .writes()
         .iter()
-        .all(|path| path == Path::new(BASELINE_PATH))
+        .all(|path| is_of_the_record(path))
 }
 
 fn files_unchanged(harness: &Harness, seeds: &[Seed]) -> bool {

@@ -1,7 +1,6 @@
 //! The pending-push marker's JSON encoding and filesystem path — the
 //! adapter half of `work::sync::push_precondition`'s domain types.
 
-use std::path::Component;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -26,6 +25,8 @@ use work::sync::PendingPush;
 use work::sync::RemoteFingerprints;
 use work::sync::RequestFingerprint;
 use work::tracker_key::TrackerKey;
+
+use crate::sync::file_name::is_plain_file_name;
 
 /// Schema 3 adds the split fingerprints to every read-back and intended
 /// baseline; a schema-2 record has none, and resumes under the legacy
@@ -86,13 +87,7 @@ pub fn for_item(
     integration: &str,
     id: &str,
 ) -> Option<PathBuf> {
-    let mut components = Path::new(id).components();
-    match (components.next(), components.next()) {
-        (Some(Component::Normal(name)), None) if name == id => {
-            Some(path(integrations_dir, integration, id))
-        }
-        _ => None,
-    }
+    is_plain_file_name(id).then(|| path(integrations_dir, integration, id))
 }
 
 /// Prepares the pending-push directory, fail-closed.

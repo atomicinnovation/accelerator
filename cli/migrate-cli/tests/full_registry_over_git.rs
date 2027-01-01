@@ -276,20 +276,14 @@ fn seed_linear_baseline(
     )
 }
 
-fn linear_local_hash(
-    root: &Path,
-    id: &str,
-) -> Result<Option<String>, TestError> {
-    let content = read(
-        root,
-        ".accelerator/state/integrations/linear/last-sync.json",
-    )?;
-    let (baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(Some(&content));
-    Ok(baseline
-        .get(id)
-        .and_then(|entry| entry.legacy())
-        .and_then(|hashes| hashes.local.clone()))
+fn linear_local_hash(root: &Path, id: &str) -> Option<String> {
+    common::entry_of(
+        root.join(".accelerator/state/integrations/linear/last-sync.json"),
+        id,
+    )
+    .as_ref()
+    .and_then(|entry| entry.legacy())
+    .and_then(|hashes| hashes.local.clone())
 }
 
 #[test]
@@ -321,7 +315,7 @@ fn a_synced_item_written_after_0007_stays_in_sync_through_0008_and_0012(
     assert!(migrated.contains("id: \"0002\"\n"), "{migrated}");
     assert!(migrated.contains("tags: []\n"), "{migrated}");
     assert_eq!(
-        linear_local_hash(&root, "0002")?,
+        linear_local_hash(&root, "0002"),
         Some(work_adapters::sync::digest::local(&migrated)?)
     );
     for line in [

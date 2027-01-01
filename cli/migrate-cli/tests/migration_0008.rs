@@ -51,13 +51,11 @@ fn run(dir: &Path) -> std::io::Result<std::process::Output> {
 }
 
 fn baseline_local_hash(dir: &Path, id: &str) -> Option<String> {
-    let content = fs::read_to_string(
+    common::entry_of(
         dir.join(".accelerator/state/integrations/linear/last-sync.json"),
+        id,
     )
-    .ok()?;
-    let (baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(Some(&content));
-    baseline.get(id).map(|entry| {
+    .map(|entry| {
         entry
             .legacy()
             .and_then(|hashes| hashes.local.clone())
@@ -242,18 +240,15 @@ fn a_baseline_under_absolute_integrations_outside_the_repo_is_realigned(
     )?;
     let synced_hash = work_adapters::sync::digest::local(&synced)?;
     let modified_hash = "0".repeat(64);
-    write(
-        &integrations,
-        "jira/last-sync.json",
-        &format!(
-            "{{\"timestamp\": 1, \"items\": {{\"0001\": {{\
+    let old_document = format!(
+        "{{\"timestamp\": 1, \"items\": {{\"0001\": {{\
              \"remote_updated_at\": \"2026-06-01T00:00:00Z\", \
              \"remote_hash\": \"rh\", \"local_hash\": \"{synced_hash}\"}}, \
              \"0002\": {{\"remote_updated_at\": \"2026-06-01T00:00:00Z\", \
              \"remote_hash\": \"rh\", \
              \"local_hash\": \"{modified_hash}\"}}}}}}\n"
-        ),
-    )?;
+    );
+    write(&integrations, "jira/last-sync.json", &old_document)?;
     only_0008_pending(&root)?;
 
     let output = run_quietly(&root)?;
@@ -277,16 +272,17 @@ fn a_baseline_under_absolute_integrations_outside_the_repo_is_realigned(
     )?;
     assert_eq!(
         fs::read_to_string(integrations.join("jira/last-sync.json"))?,
+        old_document
+    );
+    assert_eq!(
+        fs::read_to_string(integrations.join("jira/last-sync/0001.json"))?,
         format!(
-            "{{\"timestamp\":1,\"items\":{{\"0001\":{{\
-             \"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
+            "{{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
              \"remote_hash\":\"rh\",\"local_hash\":\"{realigned_hash}\",\
-             \"local_synced_at\":1}},\"0002\":{{\
-             \"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
-             \"remote_hash\":\"rh\",\"local_hash\":\"{modified_hash}\",\
-             \"local_synced_at\":1}}}}}}\n"
+             \"local_synced_at\":1}}\n"
         )
     );
+    assert!(!integrations.join("jira/last-sync/0002.json").exists());
     assert_ne!(realigned_hash, synced_hash);
     Ok(())
 }

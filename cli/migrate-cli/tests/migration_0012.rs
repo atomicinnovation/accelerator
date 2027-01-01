@@ -121,11 +121,7 @@ fn baseline_local_hash(
     integration: &str,
     id: &str,
 ) -> Option<String> {
-    let content =
-        fs::read_to_string(dir.join(baseline_path(integration))).ok()?;
-    let (baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(Some(&content));
-    baseline.get(id).map(|entry| {
+    common::entry_of(dir.join(baseline_path(integration)), id).map(|entry| {
         entry
             .legacy()
             .and_then(|hashes| hashes.local.clone())
@@ -454,6 +450,7 @@ fn realigns_the_baseline_of_an_item_synced_with(
     )?)?;
     assert_ne!(after, before);
     assert_eq!(baseline_local_hash(root, integration, "0001"), Some(after));
+    assert!(read(root, &baseline_path(integration))?.contains(&before));
     assert!(
         stderr.contains(
             "0012: added tags to 1 work item(s) under meta/work, 1 sync \

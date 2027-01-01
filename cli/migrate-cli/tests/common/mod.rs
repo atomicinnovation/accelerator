@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::path::PathBuf;
 
 use tempfile::TempDir;
 use vcs_test_support::hermetic::Hermetic;
@@ -142,4 +143,18 @@ pub fn applied_ledger(root: &Path) -> Result<String, TestError> {
     Ok(fs::read_to_string(
         root.join(".accelerator/state/migrations-applied"),
     )?)
+}
+
+/// `id`'s entry in the sync record beside `old_document`, when it can be read.
+pub fn entry_of(
+    old_document: PathBuf,
+    id: &str,
+) -> Option<work_adapters::sync::baseline::Entry> {
+    let unwritten = corpus_adapters::FileCorpusStore::new(&old_document);
+    let record = work_adapters::sync::baseline_store::BaselineStore::new(
+        old_document,
+        &corpus_adapters::RealFs,
+        &unwritten,
+    );
+    record.load().ok()?.0.get(id).cloned()
 }

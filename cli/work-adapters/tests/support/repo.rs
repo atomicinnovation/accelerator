@@ -500,6 +500,35 @@ impl Repo {
         resolutions: &BTreeMap<String, Resolution>,
         mode: RunMode,
     ) -> RunReport {
+        self.sync_selecting(ItemSelection::All, direction, resolutions, mode)
+    }
+
+    /// As [`Self::sync_once`], over item `index` alone.
+    pub fn sync_targeting(&self, index: usize) -> RunReport {
+        let targeted: Vec<LocalItem> = self
+            .items
+            .iter()
+            .filter(|item| item.id == id(index))
+            .cloned()
+            .collect();
+        self.sync_selecting(
+            ItemSelection::Targeted {
+                items: &targeted,
+                pull_ids: &[],
+            },
+            SyncDirection::Bidirectional,
+            &BTreeMap::new(),
+            RunMode::Apply,
+        )
+    }
+
+    fn sync_selecting(
+        &self,
+        selection: ItemSelection<'_>,
+        direction: SyncDirection,
+        resolutions: &BTreeMap<String, Resolution>,
+        mode: RunMode,
+    ) -> RunReport {
         let author = UnusedAuthor;
         let ports = SyncPorts {
             tracker: &self.tracker,
@@ -532,7 +561,7 @@ impl Repo {
                 inventory: &work_adapters::sync::fetch::inventory_of(
                     &self.items,
                 ),
-                selection: ItemSelection::All,
+                selection,
                 direction,
                 strategy: RetrievalStrategy::Bulk,
                 resolutions,
@@ -637,13 +666,7 @@ impl Repo {
     /// mark, as an earlier push the tracker rewrote would leave it.
     #[must_use]
     pub fn marked(self, index: usize) -> Self {
-        let text = self
-            .integration_state
-            .content(BASELINE_PATH)
-            .expect("a baseline");
-        let mut document: serde_json::Value =
-            serde_json::from_str(&text).expect("the baseline is JSON");
-        document["items"][id(index)]["rewritten_on_push"] = serde_json::json!({
+        let mark = serde_json::json!({
             "lines": [{
                 "section": "Notes",
                 "sent": "See crates.io.",
@@ -653,6 +676,24 @@ impl Repo {
             "more": 0,
             "digest": "an earlier rewrite",
         });
+        self.with_verdict(index, mark)
+    }
+
+    /// The same repository with item `index`'s entry saying that the tracker
+    /// kept the meaning of its last push.
+    #[must_use]
+    pub fn judged_as_preserved(self, index: usize) -> Self {
+        self.with_verdict(index, serde_json::json!(false))
+    }
+
+    fn with_verdict(self, index: usize, verdict: serde_json::Value) -> Self {
+        let text = self
+            .integration_state
+            .content(BASELINE_PATH)
+            .expect("a baseline");
+        let mut document: serde_json::Value =
+            serde_json::from_str(&text).expect("the baseline is JSON");
+        document["items"][id(index)]["rewritten_on_push"] = verdict;
         self.integration_state
             .seed(BASELINE_PATH, &format!("{document}\n"));
         self
@@ -741,7 +782,7 @@ fn fragment(
             Entry::recorded(stamps(), recorded)
         }
     };
-    Some(super::entry_fragment(&id(index), entry))
+    Some(super::entry_fragment(&id(index), &entry))
 }
 
 /// The state and action `report` gives item `index`.

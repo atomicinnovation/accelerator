@@ -36,7 +36,6 @@ use work::sync::SyncState;
 use work::sync::Unclassifiable;
 use work_adapters::sync::apply::ApplyError;
 use work_adapters::sync::apply::ItemProgress;
-use work_adapters::sync::baseline::Degradation;
 use work_adapters::sync::dossiers::dossiers_gone_stale;
 use work_adapters::sync::dossiers::dossiers_to_refresh;
 use work_adapters::sync::dossiers::ConflictStatus;
@@ -413,7 +412,7 @@ const fn report_of(
         adoptions: Vec::new(),
         unretired_adoptions: Vec::new(),
         read_failure: None,
-        baseline_degradation: Degradation::None,
+        baseline_degradations: Vec::new(),
         finalisation: Finalisation::Finalised,
         dossiers: Vec::new(),
         stale_dossier_ids: Vec::new(),

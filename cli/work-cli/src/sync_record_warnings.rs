@@ -3,28 +3,39 @@
 use std::path::Path;
 
 use work_adapters::sync::baseline::Degradation;
-use work_adapters::sync::baseline_store::unparseable_copy;
 
 use crate::report_records::single_line;
 
-pub fn record_warning(
-    record: &Path,
-    degradation: &Degradation,
-) -> Option<String> {
+/// One warning for each part of the record beside `old_document` that reading
+/// it had to do without.
+pub fn record_warnings(
+    old_document: &Path,
+    degradations: &[Degradation],
+) -> Vec<String> {
+    degradations
+        .iter()
+        .map(|degradation| warning_of(old_document, degradation))
+        .collect()
+}
+
+fn warning_of(old_document: &Path, degradation: &Degradation) -> String {
     match degradation {
-        Degradation::None => None,
-        Degradation::Unparseable { detail } => Some(format!(
-            "warning: {} could not be parsed ({}); treating as empty, so every \
-             item is read again and a rewrite accepted with --accept-rewrite \
-             must be accepted again. A sync that writes keeps the document as \
-             {}",
-            single_line(&record.display().to_string()),
-            single_line(detail),
-            single_line(&unparseable_copy(record).display().to_string())
-        )),
-        Degradation::EntriesDiscarded { ids } => Some(format!(
+        Degradation::EntryFileUnreadable { path } => format!(
+            "warning: {} could not be read; the item has no sync entry, so \
+             its two sides are compared afresh. The next sync that settles it \
+             replaces the file",
+            single_line(&path.display().to_string())
+        ),
+        Degradation::Unparseable { detail } => format!(
+            "warning: {} could not be parsed ({}); entries that are only \
+             there are lost. Restore it from the repository's history, or \
+             delete it",
+            single_line(&old_document.display().to_string()),
+            single_line(detail)
+        ),
+        Degradation::EntriesDiscarded { ids } => format!(
             "warning: baseline entries discarded (malformed): {}",
             single_line(&ids.join(", "))
-        )),
+        ),
     }
 }

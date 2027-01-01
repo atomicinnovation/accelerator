@@ -17,7 +17,6 @@ use tempfile::TempDir;
 use tracker::BodyDialect;
 use tracker::PlainDialect;
 use tracker::RemoteTimestamp;
-use work_adapters::sync::baseline::Baseline;
 use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline::SyncStamps;
 use work_adapters::sync::baseline_digester::BaselineDigester;
@@ -26,6 +25,7 @@ use work_adapters::sync::files::SyncStore;
 use work_adapters::sync::realign::realign_baselines;
 use work_adapters::sync::realign::RealignError;
 use work_adapters::sync::test_support::entry_of;
+use work_adapters::sync::test_support::old_document;
 
 type TestError = Box<dyn std::error::Error>;
 
@@ -39,7 +39,7 @@ impl FileReader for RefusingReader {
 
 impl DirReader for RefusingReader {
     fn list(&self, _dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
-        Err(kernel::Error::Failed("permission denied".to_owned()))
+        Ok(None)
     }
 }
 
@@ -101,18 +101,14 @@ fn seed_split_baseline(
     let dir = integrations.join("linear");
     fs::create_dir_all(&dir)?;
     let path = dir.join("last-sync.json");
-    let mut baseline = Baseline::read(None).0;
-    baseline.seed(
-        "0001",
-        Entry::recorded(
-            SyncStamps {
-                remote_updated_at: RemoteTimestamp::NotRead,
-                local_synced_at: 1,
-            },
-            digester().digests(original, Some("Title\nBody\n"))?,
-        ),
+    let recorded = Entry::recorded(
+        SyncStamps {
+            remote_updated_at: RemoteTimestamp::NotRead,
+            local_synced_at: 1,
+        },
+        digester().digests(original, Some("Title\nBody\n"))?,
     );
-    fs::write(&path, baseline.render())?;
+    fs::write(&path, old_document(&[("0001", recorded)]))?;
     Ok(path)
 }
 

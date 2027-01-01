@@ -568,7 +568,7 @@ pub fn run_report() -> work_adapters::sync::run::RunReport {
         adoptions: Vec::new(),
         unretired_adoptions: Vec::new(),
         read_failure: None,
-        baseline_degradation: work_adapters::sync::baseline::Degradation::None,
+        baseline_degradations: Vec::new(),
         finalisation: work_adapters::sync::report::Finalisation::Finalised,
         dossiers: Vec::new(),
         stale_dossier_ids: Vec::new(),

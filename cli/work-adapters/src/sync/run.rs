@@ -344,7 +344,15 @@ fn finalise_baseline(
             judged,
         })
         .map_or_else(
-            |error| Finalisation::Failed(error.to_string()),
+            |failures| {
+                Finalisation::Failed(
+                    failures
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                )
+            },
             |()| Finalisation::Finalised,
         )
 }
@@ -1940,7 +1948,7 @@ fn apply_local_create(
 struct PreparedRun<'a> {
     run_start_epoch: u64,
     unsupported_recipe: BTreeSet<String>,
-    degradation: Degradation,
+    degradations: Vec<Degradation>,
     read_failure: Option<TrackerError>,
     keyed_read_budget_limited: bool,
     knowledge: RunKnowledge<'a>,
@@ -2319,7 +2327,7 @@ fn prepare_run<'a>(
     let run_start_epoch =
         ports.clock.run_start_epoch().map_err(RunError::Internal)?;
 
-    let (loaded_baseline, degradation) = baseline
+    let (loaded_baseline, degradations) = baseline
         .load()
         .map_err(|error| RunError::Internal(error.into()))?;
 
@@ -2402,7 +2410,7 @@ fn prepare_run<'a>(
     Ok(PreparedRun {
         run_start_epoch,
         unsupported_recipe,
-        degradation,
+        degradations,
         read_failure,
         keyed_read_budget_limited,
         knowledge,
@@ -2481,7 +2489,7 @@ fn execute<'a>(
     let PreparedRun {
         run_start_epoch,
         unsupported_recipe,
-        degradation,
+        degradations,
         read_failure,
         keyed_read_budget_limited,
         knowledge,
@@ -2548,7 +2556,7 @@ fn execute<'a>(
             adoptions,
             unretired_adoptions: Vec::new(),
             read_failure,
-            baseline_degradation: degradation,
+            baseline_degradations: degradations,
             finalisation: Finalisation::NotAttempted,
             dossiers,
             stale_dossier_ids,
@@ -2657,7 +2665,7 @@ fn execute<'a>(
         adoptions,
         unretired_adoptions,
         read_failure,
-        baseline_degradation: degradation,
+        baseline_degradations: degradations,
         finalisation,
         dossiers,
         stale_dossier_ids,

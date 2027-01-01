@@ -14,6 +14,7 @@ pub mod created_baseline;
 pub mod digest;
 pub mod dossiers;
 pub mod fetch;
+mod file_name;
 pub mod files;
 pub mod identity_settlement;
 pub mod item_snapshot;

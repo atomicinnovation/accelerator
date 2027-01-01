@@ -16,6 +16,7 @@ use crate::sync::baseline::Baseline;
 use crate::sync::baseline::Entry;
 use crate::sync::baseline_store::BaselineStore;
 use crate::sync::baseline_store::RecordReader;
+use crate::sync::rewrite_mark::render_string;
 
 /// Files by path, each change counted and open to an injected failure.
 #[derive(Default)]
@@ -71,6 +72,11 @@ impl MemoryFiles {
         self.writes.borrow_mut().clear();
         self.removals.borrow_mut().clear();
         self.changes.set(0);
+    }
+
+    /// Ends every injected failure.
+    pub fn recover(&self) {
+        self.faults.borrow_mut().clear();
     }
 
     /// Fails the `nth` write or removal, counted from one.
@@ -166,12 +172,59 @@ impl FileRemove for MemoryFiles {
     }
 }
 
+/// The one document an older release leaves, holding `entries`.
+#[must_use]
+pub fn old_document(entries: &[(&str, Entry)]) -> String {
+    let items: Vec<String> = entries
+        .iter()
+        .map(|(id, entry)| format!("{}:{}", render_string(id), entry.render()))
+        .collect();
+    format!("{{\"timestamp\":0,\"items\":{{{}}}}}\n", items.join(","))
+}
+
+/// The files of the sync record in `folder` on disk, by their path below it.
+#[must_use]
+pub fn files_of_the_record(folder: &Path) -> Vec<String> {
+    let old = Some("last-sync.json".to_owned())
+        .filter(|name| folder.join(name).exists());
+    let mut files: Vec<String> = std::fs::read_dir(folder.join("last-sync"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| {
+            format!("last-sync/{}", entry.file_name().to_string_lossy())
+        })
+        .chain(old)
+        .collect();
+    files.sort();
+    files
+}
+
+/// Whether `folder`, a tracker's own, holds a sync record.
+#[must_use]
+pub fn holds_a_record(reader: &dyn RecordReader, folder: &Path) -> bool {
+    BaselineStore::new(
+        folder.join("last-sync.json"),
+        reader,
+        &MemoryFiles::default(),
+    )
+    .holds_a_record()
+}
+
+/// Whether `path` is the old document or a file of the folder beside it.
+#[must_use]
+pub fn is_of_the_record(path: &Path) -> bool {
+    path.ends_with("last-sync.json")
+        || path
+            .parent()
+            .is_some_and(|folder| folder.ends_with("last-sync"))
+}
+
 /// `id`'s entry in the record beside `old_document`.
 ///
 /// # Panics
 ///
 /// When the record cannot be read.
-#[allow(clippy::expect_used)]
 pub fn entry_of(
     reader: &dyn RecordReader,
     old_document: impl AsRef<Path>,

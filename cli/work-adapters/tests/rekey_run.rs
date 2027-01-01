@@ -15,6 +15,7 @@ use corpus::store::RecoveryCopies as _;
 use corpus::StoreError;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::LockdirLock;
+use corpus_adapters::RealFs;
 use store::lock::LockOptions;
 use work::identity_run::HeldIdentityRun;
 use work::identity_run::IdentityRun;
@@ -41,6 +42,7 @@ use support::renumbered;
 use support::request;
 use support::restore;
 use support::scheme;
+use support::synced_entry;
 use support::Fault;
 use support::Mutations;
 use support::Ports;
@@ -48,13 +50,17 @@ use support::Recorder;
 use support::Repo;
 use support::ScriptedRepository;
 use support::TestError;
+use support::BASELINE;
 use support::FIRST;
 use support::FIRST_TARGET;
 use support::NOTE;
 use support::PLAN;
 use support::RUN_PLAN;
 use support::SYNCED;
+use support::SYNCED_ENTRY;
 use support::SYNCED_TARGET;
+use support::SYNCED_TARGET_ENTRY;
+use work_adapters::sync::test_support::entry_of;
 
 fn clean(repo: &Repo) -> ScriptedRepository {
     ScriptedRepository::clean_at(repo, "c1")
@@ -105,7 +111,16 @@ fn converged() -> Result<BTreeMap<String, String>, TestError> {
     let repo = Repo::new()?;
     let mutations = Mutations::new(Fault::Never);
     Ports::new(&repo, &mutations).apply(&clean(&repo))?;
+    assert_the_entry_moved(&repo);
     Ok(repo.tree())
+}
+
+fn assert_the_entry_moved(repo: &Repo) {
+    let entry = |id| entry_of(&RealFs, repo.path(BASELINE), id);
+    assert_eq!(entry("PP-760"), None);
+    assert_eq!(repo.read(SYNCED_ENTRY), None);
+    assert_eq!(entry("ACC-0042"), Some(synced_entry("synced")));
+    assert_eq!(entry("PP-761"), Some(synced_entry("another item")));
 }
 
 #[test]
@@ -417,6 +432,114 @@ fn not_reverted_lists_paths_to_restore_and_to_remove_and_names_the_base_revision
     let shown = NotRekeyed::NotReverted(unreverted).to_string();
     assert!(shown.contains("  restore from c1:"), "{shown}");
     assert!(shown.contains("  remove:"), "{shown}");
+    Ok(())
+}
+
+fn mutation_writing(path: &str) -> Result<usize, TestError> {
+    let repo = Repo::new()?;
+    let mutations = Mutations::new(Fault::Never);
+    Ports::new(&repo, &mutations).apply(&clean(&repo))?;
+    mutations
+        .log()
+        .iter()
+        .position(|written| *written == repo.path(path))
+        .ok_or_else(|| format!("nothing writes {path}").into())
+}
+
+#[test]
+fn a_rename_writes_the_new_entry_then_the_old_document_then_removes(
+) -> Result<(), TestError> {
+    let order = [SYNCED_TARGET_ENTRY, BASELINE, SYNCED_ENTRY]
+        .map(mutation_writing)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+
+    assert!(order.is_sorted(), "{order:?}");
+    Ok(())
+}
+
+#[test]
+fn discarding_a_re_key_stopped_inside_the_rename_lists_its_files(
+) -> Result<(), TestError> {
+    let repo = Repo::new()?;
+    halt_at(&repo, mutation_writing(SYNCED_ENTRY)?)?;
+    let mutations = Mutations::new(Fault::Never);
+    let ports = Ports::new(&repo, &mutations);
+    let before = repo.tree();
+
+    let outcome =
+        discard(&ports, &repo, Forcing::Unforced, &Recorder::default());
+
+    let Err(NotRekeyed::NotReverted(unreverted)) = outcome else {
+        return Err(format!("expected not reverted: {outcome:?}").into());
+    };
+    let restore = &unreverted.restore[&Some(base("c1"))];
+    assert!(restore.contains(&BASELINE.to_owned()), "{restore:?}");
+    assert!(!restore.contains(&SYNCED_ENTRY.to_owned()), "{restore:?}");
+    assert!(unreverted.remove.contains(&SYNCED_TARGET_ENTRY.to_owned()));
+    assert_eq!(repo.tree(), before);
+    Ok(())
+}
+
+/// Leaves a plan as an older release does, naming the old document alone of
+/// the record.
+fn forget_the_entry_files(repo: &Repo) -> Result<(), TestError> {
+    let text = repo.read(RUN_PLAN).ok_or("a plan in progress")?;
+    let mut plan: serde_json::Value = serde_json::from_str(&text)?;
+    forget_entry_files_in(&mut plan);
+    let left = plan.to_string();
+    assert!(left.contains("last-sync.json"), "{left}");
+    assert!(!left.contains("last-sync/"), "{left}");
+    repo.write(RUN_PLAN, &left)
+}
+
+fn forget_entry_files_in(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(object) => {
+            object.retain(|key, _| !key.contains("last-sync/"));
+            object.values_mut().for_each(forget_entry_files_in);
+        }
+        serde_json::Value::Array(values) => {
+            values.retain(|value| !value.to_string().contains("last-sync/"));
+            values.iter_mut().for_each(forget_entry_files_in);
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn a_run_plan_that_names_only_the_old_document_is_resumed(
+) -> Result<(), TestError> {
+    for written in [FIRST_TARGET, SYNCED_TARGET, SYNCED_TARGET_ENTRY] {
+        let repo = Repo::new()?;
+        halt_at(&repo, mutation_writing(written)?)?;
+        forget_the_entry_files(&repo)?;
+        let mutations = Mutations::new(Fault::Never);
+        let ports = Ports::new(&repo, &mutations);
+
+        let report = ports.apply(&clean(&repo))?;
+
+        assert_eq!(report, RekeyReport::Rekeyed { resumed: true });
+        assert_eq!(repo.tree(), converged()?, "halted at {written}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_re_key_stops_at_an_entry_file_that_is_no_text() -> Result<(), TestError> {
+    let repo = Repo::new()?;
+    std::fs::write(repo.path(SYNCED_ENTRY), [0xff, 0xfe])?;
+    let mutations = Mutations::new(Fault::Never);
+
+    let stopped = Ports::new(&repo, &mutations).apply(&clean(&repo));
+
+    assert!(
+        stopped
+            .as_ref()
+            .is_err_and(|error| error.to_string().contains("pp-760.json")),
+        "{stopped:?}"
+    );
+    assert!(repo.read(SYNCED).is_some());
     Ok(())
 }
 
@@ -847,6 +970,7 @@ mod in_a_real_repository {
     use work_adapters::rekey::run::RekeyAction;
     use work_adapters::rekey::run::RekeyReport;
 
+    use super::assert_the_entry_moved;
     use super::halted_at;
     use super::mutations_of_a_whole_run;
     use super::mutations_of_a_whole_run_over;
@@ -968,8 +1092,8 @@ mod in_a_real_repository {
         }
     }
 
-    const FOUR_FILE_MUTATIONS: usize = 13;
-    const FIVE_FILE_MUTATIONS: usize = 14;
+    const FOUR_FILE_MUTATIONS: usize = 15;
+    const FIVE_FILE_MUTATIONS: usize = 16;
 
     fn assert_counted_exactly(
         count: usize,
@@ -1082,6 +1206,7 @@ mod in_a_real_repository {
                 matches!(report, Ok(RekeyReport::Rekeyed { .. })),
                 "{vcs:?} halted at mutation {at}: {report:?}"
             );
+            assert_the_entry_moved(&repo);
             Ok(())
         })
     }

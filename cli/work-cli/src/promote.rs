@@ -643,6 +643,20 @@ mod tests {
     }
 
     #[test]
+    fn a_first_promotion_records_the_item_in_its_own_file_alone() {
+        let repo = Repo::new();
+
+        reported(repo.promote(&fresh(), None, false));
+
+        assert_eq!(
+            work_adapters::sync::test_support::files_of_the_record(
+                &repo.path(INTEGRATIONS).join("jira")
+            ),
+            ["last-sync/rec-1.json"]
+        );
+    }
+
+    #[test]
     fn promote_warns_when_the_retitle_is_rewritten() {
         let repo = Repo::new();
         with_a_dotted_token(&repo);

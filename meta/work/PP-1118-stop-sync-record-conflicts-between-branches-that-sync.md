@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-167"
 relates_to: ["work-item:PP-1093", "work-item:PP-978", "work-item:PP-1005", "work-item:PP-963", "work-item:PP-876", "work-item:PP-919", "work-item:PP-965"]
 tags: ["sync", "baseline", "migration"]
-last_updated: "2027-01-01T20:55:04+00:00"
+last_updated: "2027-01-01T22:22:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1069"]
@@ -138,11 +138,11 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
 
 **Merging**
 
-- [ ] Given two targeted runs that start from the same record, remove no entry,
+- [x] Given two targeted runs that start from the same record, remove no entry,
       and each sync a different item (two existing ones, and in a second case two new ones with
       consecutive keys), when both have finished, then the sets of record files
       they changed have no path in common.
-- [ ] Given the results of those runs on two branches of a jj repository, and in
+- [x] Given the results of those runs on two branches of a jj repository, and in
       a second case of a git repository, when they are merged, and in a further
       case one is rebased onto the other, then an automated test shows that
       there is no conflict and both entries are present. Given two runs that
@@ -151,71 +151,71 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
 
 **Writing**
 
-- [ ] Given a record in which every entry holds a verdict on its last push
+- [x] Given a record in which every entry holds a verdict on its last push
       (`rewritten_on_push`), and no local or remote change since the last sync,
       when a whole-corpus sync runs, and in a second case a targeted one, then
       no file of the record changes.
-- [ ] Given such a record and one changed item, when a whole-corpus sync
+- [x] Given such a record and one changed item, when a whole-corpus sync
       finishes, then that item's file is the only file of the record that
       changed.
-- [ ] Given an item whose entry a sync left untouched, when the item is edited
+- [x] Given an item whose entry a sync left untouched, when the item is edited
       afterwards, then `work sync --preview` reports the local change.
-- [ ] Given an item that has an entry but no `external_id`, when a run that did
+- [x] Given an item that has an entry but no `external_id`, when a run that did
       nothing for it finishes, then its entry is unchanged.
-- [ ] Given no record at all, when `work create --push`, `work promote`,
+- [x] Given no record at all, when `work create --push`, `work promote`,
       `work update --push` and a targeted `work sync` each run on one item, then
       its entry is in its own file and there is no `last-sync.json`.
-- [ ] Given a run that writes three entries, of which the second write fails,
+- [x] Given a run that writes three entries, of which the second write fails,
       then the first and third are saved, the second is as it was, and the run
       reports `baseline-set` with the second's path.
-- [ ] Given an entry file that holds conflict markers, when `work list`,
+- [x] Given an entry file that holds conflict markers, when `work list`,
       `work sync --preview` and `work sync` run, then stderr names its path and
       every other item has the state it would have had. The item itself is in
       conflict when its two sides differ, also when the old document holds an
       entry for it. When they agree, `work sync` writes it a whole entry.
-- [ ] Given a synced item, when `work rekey` gives it a new ID, then its entry
+- [x] Given a synced item, when `work rekey` gives it a new ID, then its entry
       is under the new ID with its values unchanged, and none is under the old
       ID. When the process is killed after the new file is written and before
       the old entry is gone, then running `work rekey` again ends in the same
       state. Given a re-key that changes only letter case, then no file of the
       record changes and the entry is found under the new ID.
-- [ ] Given IDs under `{number:04d}`, `{key}-{number:04d}` and `{tracker}` (a
+- [x] Given IDs under `{number:04d}`, `{key}-{number:04d}` and `{tracker}` (a
       Jira, a Linear and an `sc-` key), when their items are synced, then each
       entry is read back under its own ID. An entry written under `PP-12` is
       used for `pp-12`, and only one file exists.
-- [ ] Given an item whose ID is `..` or holds a path separator, when its entry
+- [x] Given an item whose ID is `..` or holds a path separator, when its entry
       would be written, then the run reports `baseline-set` naming the ID, writes
       no file for it, and saves its other entries.
 
 **The old document**
 
-- [ ] Given only an old document, when `work list` and `work sync --preview`
+- [x] Given only an old document, when `work list` and `work sync --preview`
       run, then each item has the state the CLI gave it before this story, for
       entries of every kind: with a `digest_recipe`, without one, with one this
       build does not know, and with a `rewritten_on_push` mark.
-- [ ] Given an old document that holds entries for items A and B, when A is
+- [x] Given an old document that holds entries for items A and B, when A is
       synced with a change, then A's entry is in its own file, the old document
       is byte for byte unchanged, and B is still judged by its entry there. The
       same holds when `work update --accept-rewrite` changes A's entry.
-- [ ] Given an entry for an item in both places that differ, then the item is
+- [x] Given an entry for an item in both places that differ, then the item is
       judged by its own file.
-- [ ] Given an item whose entry is in the old document, and in a second case in
+- [x] Given an item whose entry is in the old document, and in a second case in
       both places, when its entry is removed (by a re-key to another ID, an
       adoption, or a push that failed and may have been applied), then neither
       place holds one under that ID, and every other entry is unchanged. When
       the old document cannot be rewritten, or an adoption or a failed push meets
       one that cannot be parsed, then the removal fails and the item's own file
       is still there.
-- [ ] Given an old document and migrations 0008 and 0012 pending, when
+- [x] Given an old document and migrations 0008 and 0012 pending, when
       `accelerator migrate` rewrites a synced item, then the item is still
       reported as synced, and an item with an earlier local edit is still
       reported as changed.
 
 **Documents and local skills**
 
-- [ ] The two skills name the new directory, and name `last-sync.json` only as
+- [x] The two skills name the new directory, and name `last-sync.json` only as
       the old document. The changelog says what Requirements asks of it.
-- [ ] Given an approved pull request, when a later commit changes only
+- [x] Given an approved pull request, when a later commit changes only
       the active tracker's old document, or adds or changes that tracker's entry
       files, then `approved_diff.py` reports no path outside the approval. When it
       deletes an entry file, or changes any other file beside them, then that

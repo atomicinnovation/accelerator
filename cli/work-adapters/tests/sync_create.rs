@@ -2962,7 +2962,7 @@ fn each_failure_after_a_link_reads_created_then_after_link(
 
     let unrecorded = Fixture::new()?;
     let state = Spy::default();
-    state.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    state.fail_nth_write_to(Path::new("/baseline/last-sync/0001.json"), 1);
     let (error, class) = local_create_failing(
         &unrecorded,
         &RecordingTracker::holding(Vec::new()),
@@ -3048,7 +3048,9 @@ fn create_from_remote_failure(
 ) -> Result<ApplyError, TestError> {
     let fixture = Fixture::new()?;
     if baseline_fails {
-        fixture.spy.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+        fixture
+            .spy
+            .fail_nth_write_to(Path::new("/baseline/last-sync/9000.json"), 1);
     }
     let tracker = RecordingTracker::holding(vec![(
         ExternalId::new("ENG-9".to_owned()),
@@ -5193,13 +5195,44 @@ fn a_differing_adopt_over_a_stale_entry_stays_unconfirmed(
         "Earlier\nEarlier\n",
         "2026-06-01T00:00:00Z",
     );
-    fixture
-        .spy
-        .seed(BASELINE_PATH, &baseline_document(&[stale]));
+    fixture.spy.seed(
+        BASELINE_PATH,
+        &baseline_document(std::slice::from_ref(&stale)),
+    );
 
     differing_adopt(&fixture)?;
 
     assert!(fixture.baseline().get("0001").is_none());
+    Ok(())
+}
+
+#[test]
+fn a_differing_adopt_forgets_an_entry_held_in_both_places(
+) -> Result<(), TestError> {
+    let fixture = Fixture::new()?;
+    let stale = |id: &str| {
+        support::split_entry(
+            id,
+            &PlainDialect,
+            "---\ntitle: Earlier\n---\n\nEarlier\n",
+            "Earlier\nEarlier\n",
+            "2026-06-01T00:00:00Z",
+        )
+    };
+    let other = stale("0002");
+    fixture
+        .spy
+        .seed(BASELINE_PATH, &baseline_document(&[stale("0001"), other]));
+    let own_file = "/baseline/last-sync/0001.json";
+    fixture
+        .spy
+        .seed(own_file, stale("0001").split_once(':').expect("an entry").1);
+
+    differing_adopt(&fixture)?;
+
+    assert!(fixture.baseline().get("0001").is_none());
+    assert_eq!(fixture.spy.content(own_file), None);
+    assert!(fixture.baseline().get("0002").is_some());
     Ok(())
 }
 

@@ -529,7 +529,7 @@ const fn unreadable_corpus(cause: RetirementCause) -> FinishFailure {
 }
 
 /// Whether `retirement` still has a step to take: a file to write, create
-/// or remove, or a baseline entry still under the old ID.
+/// or remove, or a change of the sync record.
 ///
 /// # Errors
 ///
@@ -539,13 +539,15 @@ pub fn retirement_outstanding(
     ports: &RetirementPorts<'_>,
 ) -> Result<bool, FinishFailure> {
     let plan = plan_from_corpus(retirement, ports)?;
-    let baseline_still_old = ports.baseline.is_some_and(|store| {
-        store
-            .load()
-            .map(|(baseline, _)| baseline.get(retirement.old_id).is_some())
-            .unwrap_or(true)
+    let record_outstanding = ports.baseline.is_some_and(|record| {
+        record
+            .after_renaming(
+                &plan.baseline_rename.from,
+                &plan.baseline_rename.to,
+            )
+            .map_or(true, |changes| !changes.is_empty())
     });
-    Ok(!plan.leaves_corpus_unchanged() || baseline_still_old)
+    Ok(!plan.leaves_corpus_unchanged() || record_outstanding)
 }
 
 /// Plans and applies a retirement, whether fresh or interrupted.

@@ -2766,10 +2766,11 @@ fn an_unclassifiable_item_is_reported_as_a_failed_row() -> Result<(), TestError>
 #[test]
 fn a_failed_finalise_is_reported_as_failed() -> Result<(), TestError> {
     let scenario = unjudged_scenario(0)?;
+    let entry_file = "/baseline/last-sync/0001.json";
     scenario.spy.fail_changes_to(
-        BASELINE_PATH,
+        entry_file,
         StoreError::Io {
-            path: BASELINE_PATH.to_owned(),
+            path: entry_file.to_owned(),
             detail: "injected finalise failure".to_owned(),
         },
     );
@@ -2781,5 +2782,156 @@ fn a_failed_finalise_is_reported_as_failed() -> Result<(), TestError> {
         panic!("the finalise write failed: {:?}", report.finalisation);
     };
     assert!(reason.contains("injected finalise failure"), "{reason}");
+    assert!(reason.contains(entry_file), "{reason}");
+    Ok(())
+}
+
+/// Runs over `items`, with the change of `path` refused, and reports what
+/// failed.
+fn failures_refusing(
+    scenario: &Scenario,
+    path: Option<&str>,
+) -> Result<Vec<String>, TestError> {
+    if let Some(path) = path {
+        scenario.spy.fail_changes_to(
+            path,
+            StoreError::Io {
+                path: path.to_owned(),
+                detail: "no space left".to_owned(),
+            },
+        );
+    }
+    let report = execute(scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "the run is within its bounds")?;
+    Ok(report
+        .failures()
+        .map(|failure| {
+            format!(
+                "{}: {}: {}",
+                failure.subject, failure.operation, failure.cause
+            )
+        })
+        .collect())
+}
+
+#[test]
+fn an_entry_that_cannot_be_written_stops_no_other() -> Result<(), TestError> {
+    let scenario = scenario(3, 0)?;
+    let before = entry_of(&scenario.spy, BASELINE_PATH, "0002");
+    let refused = "/baseline/last-sync/0002.json";
+
+    let failures = failures_refusing(&scenario, Some(refused))?;
+
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].starts_with("0002: baseline-set: "),
+        "{failures:?}"
+    );
+    assert!(failures[0].contains(refused), "{failures:?}");
+    assert_eq!(entry_of(&scenario.spy, BASELINE_PATH, "0002"), before);
+    for id in ["0001", "0003"] {
+        assert_eq!(synced_at(&scenario.spy, id), Some(1_700_000_000), "{id}");
+    }
+    Ok(())
+}
+
+/// Items whose sides agree and which no record knows, one for each of `ids`.
+fn unrecorded_scenario(ids: &[&str]) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let mut items = Vec::new();
+    let mut issues = Vec::new();
+    for (index, id) in ids.iter().enumerate() {
+        let external = ExternalId::new(format!("ENG-{index}"));
+        let path = dir.path().join(format!("{index}.md"));
+        std::fs::write(
+            &path,
+            format!(
+                "---\ntitle: Title\nexternal_id: \"{external}\"\n---\n\nBody\n"
+            ),
+        )?;
+        items.push(LocalItem {
+            id: (*id).to_owned(),
+            path,
+            external_id: Some(external.clone()),
+        });
+        issues.push((
+            external.clone(),
+            RemoteIssue {
+                key: external,
+                updated: RemoteTimestamp::Reported(STAMP.to_owned()),
+                body: "Title\nBody\n".to_owned(),
+            },
+        ));
+    }
+    let spy = MemoryFiles::default();
+    spy.seed(BASELINE_PATH, &baseline_document(&[]));
+    Ok(Scenario {
+        items,
+        tracker: RecordingTracker::holding(issues),
+        spy,
+        dir,
+    })
+}
+
+#[test]
+fn an_id_that_names_no_file_fails_alone_and_writes_nothing_outside(
+) -> Result<(), TestError> {
+    for id in ["..", "../last-sync", "a/b"] {
+        let scenario = unrecorded_scenario(&["0001", id, "0003"])?;
+
+        let failures = failures_refusing(&scenario, None)?;
+
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{id}: baseline-set: ")),
+            "{failures:?}"
+        );
+        assert!(failures[0].contains(&format!("'{id}'")), "{failures:?}");
+        let mut written = scenario.spy.writes();
+        written.sort();
+        written.dedup();
+        assert_eq!(
+            written,
+            ["0001", "0003"].map(|id| PathBuf::from(format!(
+                "/baseline/last-sync/{id}.json"
+            )))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_entry_is_read_back_under_every_shape_of_id() -> Result<(), TestError> {
+    for (id, in_another_case) in [
+        ("0001", "0001"),
+        ("ACC-0001", "acc-0001"),
+        ("PP-12", "pp-12"),
+        ("ENG-7", "eng-7"),
+        ("sc-1234", "SC-1234"),
+    ] {
+        let scenario = unrecorded_scenario(&[id])?;
+        assert_eq!(failures_refusing(&scenario, None)?, [""; 0]);
+        let entry = entry_of(&scenario.spy, BASELINE_PATH, id);
+        assert!(entry.is_some(), "{id}");
+        scenario.spy.forget_changes();
+        let respelt = Scenario {
+            items: vec![LocalItem {
+                id: in_another_case.to_owned(),
+                ..scenario.items[0].clone()
+            }],
+            ..scenario
+        };
+
+        let report = execute(&respelt, 25, 25, RunMode::Apply)
+            .map_err(|_| "a settled item is within the bounds")?;
+
+        assert_eq!(report.reported[0].planned.state(), SyncState::Synced);
+        assert_eq!(
+            entry_of(&respelt.spy, BASELINE_PATH, in_another_case),
+            entry
+        );
+        assert_eq!(respelt.spy.write_count(), 0, "{id}");
+        assert_eq!(respelt.spy.snapshot().len(), 2, "the old document and one");
+    }
     Ok(())
 }

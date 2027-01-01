@@ -49,7 +49,7 @@ use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::item_snapshot::ItemSnapshot;
 
 use crate::report_records::single_line;
-use crate::sync_record_warnings::record_warning;
+use crate::sync_record_warnings::record_warnings;
 
 /// One scanned, well-formed work item with the fields the listing renders
 /// plus the identifiers the classifier keys on.
@@ -749,10 +749,9 @@ fn loaded(record: &BaselineStore<'_>) -> (Baseline, Vec<String>) {
                 vec![format!("warning: {}", single_line(&error.to_string()))],
             )
         },
-        |(baseline, degradation)| {
-            let warnings =
-                record_warning(record.path(), &degradation).into_iter();
-            (baseline, warnings.collect())
+        |(baseline, degradations)| {
+            let warnings = record_warnings(record.path(), &degradations);
+            (baseline, warnings)
         },
     )
 }
@@ -1471,13 +1470,13 @@ mod tests {
         baseline: &Baseline,
     ) -> BTreeMap<String, SyncState> {
         let baseline_path = dir.join("last-sync.json");
-        std::fs::write(&baseline_path, baseline.render()).unwrap();
         let writer = corpus_adapters::FileCorpusStore::new(dir);
-        let mut store = work_adapters::sync::baseline_store::BaselineStore::new(
-            baseline_path,
-            &corpus_adapters::RealFs,
-            &writer,
-        );
+        let mut store = BaselineStore::new(baseline_path, &RealFs, &writer);
+        for item in items {
+            if let Some(entry) = baseline.get(&item.id) {
+                store.seed(&item.id, entry).unwrap();
+            }
+        }
         let previewed = work_adapters::sync::run::run(
             &work_adapters::sync::run::SyncPorts {
                 tracker,

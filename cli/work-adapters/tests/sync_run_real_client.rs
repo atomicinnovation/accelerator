@@ -11,6 +11,7 @@
 mod support;
 
 use corpus_adapters::CommonMarkBody;
+use corpus_adapters::RealFs;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -58,6 +59,7 @@ use work::sync::RewriteKind;
 use work::sync::SyncDirection;
 use work::sync::SyncState;
 use work_adapters::sync::baseline_store::BaselineStore;
+use work_adapters::sync::baseline_store::RecordReader;
 use work_adapters::sync::digest;
 use work_adapters::sync::fetch::LocalItem;
 use work_adapters::sync::fetch::RetrievalStrategy;
@@ -71,6 +73,7 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::entry_of;
 use work_adapters::sync::test_support::MemoryFiles;
 
 type TestError = Box<dyn std::error::Error>;
@@ -2354,9 +2357,12 @@ fn kinds_in(report: &RunReport) -> Vec<RewriteKind> {
         .collect()
 }
 
-fn mark_in(baseline: Option<&str>, id: &str) -> MarkState {
-    let (baseline, _) = work_adapters::sync::baseline::Baseline::read(baseline);
-    match baseline.get(id) {
+fn mark_in(
+    reader: &dyn RecordReader,
+    record: impl AsRef<Path>,
+    id: &str,
+) -> MarkState {
+    match entry_of(reader, record, id) {
         Some(work_adapters::sync::baseline::Entry::Split(entry)) => {
             entry.mark().clone()
         }
@@ -2852,11 +2858,8 @@ fn sync_update_escapes(
         "{case}"
     );
     item.assert_unchanged(&spy, &case)?;
-    let baseline = written(&spy, Path::new(BASELINE_PATH));
     assert!(
-        baseline
-            .as_deref()
-            .is_some_and(|baseline| baseline.contains("\"0001\"")),
+        spy.content("/baseline/last-sync/0001.json").is_some(),
         "{case}: the baseline is recorded"
     );
     if matches!(tracker, Tracker::Linear) && form == ReadBackForm::AsSent {
@@ -2871,7 +2874,7 @@ fn sync_update_escapes(
     Ok(Pushed {
         noticed: noticed_in(&report),
         kinds: kinds_in(&report),
-        mark: mark_in(baseline.as_deref(), "0001"),
+        mark: mark_in(&spy, BASELINE_PATH, "0001"),
     })
 }
 
@@ -2931,10 +2934,7 @@ fn sync_create_escapes(
     Ok(Pushed {
         noticed: noticed_in(&report),
         kinds: kinds_in(&report),
-        mark: mark_in(
-            written(&spy, Path::new(BASELINE_PATH)).as_deref(),
-            "0001",
-        ),
+        mark: mark_in(&spy, BASELINE_PATH, "0001"),
     })
 }
 
@@ -2964,13 +2964,14 @@ impl PromotionRepo {
         self.dir.path().join(relative)
     }
 
-    fn mark(&self, tracker: Tracker) -> Result<MarkState, TestError> {
-        let baseline = std::fs::read_to_string(
+    fn mark(&self, tracker: Tracker) -> MarkState {
+        mark_in(
+            &RealFs,
             self.path(".accelerator/state/integrations")
                 .join(tracker.integration())
                 .join("last-sync.json"),
-        )?;
-        Ok(mark_in(Some(&baseline), tracker.key()))
+            tracker.key(),
+        )
     }
 
     fn draft_body(&self) -> Result<String, TestError> {
@@ -3125,7 +3126,7 @@ fn promotion_escapes(
     Ok(Pushed {
         noticed,
         kinds: Vec::new(),
-        mark: repo.mark(tracker)?,
+        mark: repo.mark(tracker),
     })
 }
 

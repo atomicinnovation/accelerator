@@ -654,10 +654,10 @@ together".
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli`
-- [ ] `mise run test:unit:tasks --filter sync_work_items`
-- [ ] `mise run check`, with `public-api:check` showing no drift
-- [ ] `rg last-sync.json cli --glob '!**/tests/**'` names the old document only
+- [x] `mise run test:unit:cli`
+- [x] `mise run test:unit:tasks --filter sync_work_items`
+- [x] `mise run check`, with `public-api:check` showing no drift
+- [x] `rg last-sync.json cli --glob '!**/tests/**'` names the old document only
 - [ ] `mise run` exits 0
 
 #### Manual Verification
@@ -755,3 +755,99 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_an_entry_of_the_sync_record_keeps_the_approval`
   - `.claude/skills/orchestrate-work/tests/test_approval.py::test_any_other_change_beside_the_entries_ends_the_approval`
+
+### D4: One file for each item, beside the old document
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - one line for each item in one file
+  - a migration that converts the old document
+  - a merge driver
+- **Why**: neighbouring lines still conflict, and new items take consecutive
+  keys. Reading both places gives the outcome without a conversion that would
+  conflict with every open branch.
+- **Cost**: a few hundred small files, and two places to read until the old
+  document goes.
+- **Enforced at**:
+  - `cli/work-adapters/src/sync/baseline.rs` — `pub fn entry_path(old_document: &Path, id: &str) -> Option<PathBuf> {`
+  - `cli/work-adapters/src/sync/baseline_store.rs` — `fn entries_of<S: AsRef<str>>(`
+- **Pinned by**:
+  - `cli/work-adapters/tests/sync_record_merge.rs::branches_join_in_git`
+  - `cli/work-adapters/tests/sync_record_merge.rs::branches_join_in_jj`
+
+### D5: A damaged entry file hides the old entry
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fall back to the entry in the old document
+- **Why**: the old entry may be out of date, and an out-of-date entry can turn a
+  conflict into an overwrite.
+- **Cost**: the item is a conflict until somebody resolves it, even when the old
+  entry was right.
+- **Enforced at**: `cli/work-adapters/src/sync/baseline_store.rs` — `.push(Degradation::EntryFileUnreadable { path });`
+- **Pinned by**:
+  - `cli/work-adapters/src/sync/baseline_store.rs::a_damaged_own_file_hides_the_old_entry`
+  - `cli/work-cli/src/sync.rs::a_damaged_entry_file_costs_its_own_item_alone`
+
+### D6: A removal takes the old document first
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: delete the own file first
+- **Why**: a removal that stops half-way then leaves the newer entry, never the
+  older one alone.
+- **Cost**: a removal fails while the old document cannot be parsed.
+- **Enforced at**: `cli/work-adapters/src/sync/baseline_store.rs` — `Ok(without_the_entry`
+- **Pinned by**: `cli/work-adapters/src/sync/baseline_store.rs::a_removal_that_stops_half_way_never_leaves_the_older_entry`
+
+### D7: An entry is found in either letter case
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the ID's case in the file name
+- **Why**: two names that differ only in case are one file on some file systems
+  and two on others.
+- **Cost**: a lookup that misses goes through every entry.
+- **Enforced at**: `cli/work-adapters/src/sync/baseline.rs` — `fn spelling_of(&self, id: &str) -> Option<&String> {`
+- **Pinned by**: `cli/work-adapters/tests/sync_run.rs::an_entry_is_read_back_under_every_shape_of_id`
+
+### D8: A re-key records only the files it changes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: always record the old document
+- **Why**: what the re-key predicts is then what it writes, so a resume tells
+  its own writes from an edit, and a discard lists what to revert.
+- **Cost**: each entry of a re-key reads the record twice.
+- **Enforced at**:
+  - `cli/work-adapters/src/rekey/execute.rs` — `fn record_changes_of(`
+  - `cli/work-adapters/src/retirement.rs` — `let record_outstanding = ports.baseline.is_some_and(|record| {`
+- **Pinned by**:
+  - `cli/work-adapters/tests/rekey_run.rs::a_run_plan_that_names_only_the_old_document_is_resumed`
+  - `cli/work-adapters/tests/rekey_run.rs::discarding_a_re_key_stopped_inside_the_rename_lists_its_files`
+
+### D9: Accepting a rewrite fails only when no entry can be read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fail whenever the old document cannot be parsed
+- **Why**: an own file that can be read is certain, whatever the old document
+  holds.
+- **Cost**: none.
+- **Enforced at**: `cli/work-adapters/src/sync/baseline_store.rs` — `.find_map(|degradation| self.hiding_an_entry(degradation))`
+- **Pinned by**:
+  - `cli/work-adapters/src/sync/baseline_store.rs::accepting_where_a_damaged_file_may_hold_the_entry_names_it`
+  - `cli/work-adapters/src/sync/baseline_store.rs::a_damaged_old_document_does_not_stop_accepting_from_an_own_file`
+
+### D10: A refused write names the entry's file
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pass on the store's error, which names the folder
+- **Why**: every item's file is in one folder, so the folder does not say whose
+  entry was lost.
+- **Cost**: the message no longer shows the folder that has to be opened up as a
+  path of its own.
+- **Enforced at**: `cli/work-adapters/src/sync/baseline_store.rs` — `fn naming_the_file(path: &Path, error: StoreError) -> StoreError {`
+- **Pinned by**: `cli/work-adapters/src/sync/baseline_store.rs::a_write_refused_for_its_folder_names_the_file`

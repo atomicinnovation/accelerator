@@ -53,6 +53,7 @@ use work_adapters::retirement::RetirementPorts;
 use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::fetch::WorkingCopyStatus;
+use work_adapters::sync::test_support::old_document;
 
 static TRACKER: std::sync::LazyLock<work::id_scheme::IdScheme> =
     std::sync::LazyLock::new(|| {
@@ -72,6 +73,10 @@ const PLAN: &str = "meta/plans/plan.md";
 const NOTE: &str = "meta/notes/unrelated.md";
 const OUTSIDE: &str = "README.md";
 const BASELINE: &str = ".accelerator/state/integrations/linear/last-sync.json";
+const DRAFT_ENTRY: &str =
+    ".accelerator/state/integrations/linear/last-sync/draft-k7mq3x.json";
+const TARGET_ENTRY: &str =
+    ".accelerator/state/integrations/linear/last-sync/pp-900.json";
 const RECOVERY: &str =
     ".accelerator/state/retirement-recovery/draft-k7mq3x--PP-900";
 
@@ -108,8 +113,8 @@ impl WorkingCopyStatus for EveryPath {
 }
 
 /// Delegates to a real store, failing the `fail_at`th mutating operation
-/// counted from zero across rewrites, creation, removal and the baseline
-/// write, and every later one when `keep_failing`; `before_failing` runs
+/// counted from zero across rewrites, creation, removal and the steps of the
+/// record's rename, and every later one when `keep_failing`; `before_failing` runs
 /// just before the first failure is returned.
 struct Faulty {
     inner: FileCorpusStore,
@@ -200,8 +205,12 @@ impl Repo {
         let store = FileCorpusStore::new(repo.root());
         fs::create_dir_all(repo.path(BASELINE).parent().ok_or("no parent")?)?;
         let baseline = BaselineStore::new(repo.path(BASELINE), &RealFs, &store);
-        baseline.seed("draft-k7mq3x", entry("draft"))?;
-        baseline.seed("0001", entry("child"))?;
+        baseline.seed("draft-k7mq3x", &entry("draft"))?;
+        baseline.seed("0001", &entry("child"))?;
+        repo.write(
+            BASELINE,
+            &old_document(&[("draft-k7mq3x", entry("out of date"))]),
+        )?;
         Ok(repo)
     }
 
@@ -224,11 +233,28 @@ impl Repo {
         fs::read_to_string(self.path(relative)).ok()
     }
 
-    fn snapshot(&self) -> Vec<(&'static str, Option<String>)> {
-        [DRAFT, TARGET, CHILD, PLAN, NOTE, OUTSIDE, BASELINE]
+    fn corpus(&self) -> Vec<(&'static str, Option<String>)> {
+        self.snapshot()
             .into_iter()
-            .map(|path| (path, self.read(path)))
+            .filter(|(path, _)| path.starts_with("meta/"))
             .collect()
+    }
+
+    fn snapshot(&self) -> Vec<(&'static str, Option<String>)> {
+        [
+            DRAFT,
+            TARGET,
+            CHILD,
+            PLAN,
+            NOTE,
+            OUTSIDE,
+            BASELINE,
+            DRAFT_ENTRY,
+            TARGET_ENTRY,
+        ]
+        .into_iter()
+        .map(|path| (path, self.read(path)))
+        .collect()
     }
 
     fn work_dir(&self) -> PathBuf {
@@ -488,7 +514,7 @@ impl<'a> Harness<'a> {
     }
 }
 
-const OPERATIONS: usize = 5;
+const OPERATIONS: usize = 7;
 
 #[test]
 fn applying_a_plan_writes_every_rewrite_and_moves_the_file(
@@ -566,7 +592,7 @@ fn a_completed_retirement_without_a_baseline_is_not_outstanding(
 fn a_failure_at_any_step_restores_everything() -> Result<(), TestError> {
     for fail_at in 0..OPERATIONS {
         let repo = Repo::new()?;
-        let before = repo.snapshot();
+        let before = repo.corpus();
         let harness = Harness::failing_at(&repo, Some(fail_at));
 
         let result = harness.apply(&harness.plan()?);
@@ -575,8 +601,75 @@ fn a_failure_at_any_step_restores_everything() -> Result<(), TestError> {
             matches!(result, Err(RetirementFailure::RolledBack { .. })),
             "operation {fail_at}: {result:?}"
         );
-        assert_eq!(repo.snapshot(), before, "operation {fail_at}");
+        assert_eq!(repo.corpus(), before, "operation {fail_at}");
+        assert_eq!(
+            repo.baseline_entry("draft-k7mq3x")?,
+            Some(entry("draft")),
+            "operation {fail_at}"
+        );
     }
+    Ok(())
+}
+
+#[test]
+fn a_retirement_repeated_after_a_failure_at_any_step_moves_the_entry(
+) -> Result<(), TestError> {
+    for fail_at in 0..OPERATIONS {
+        let repo = Repo::new()?;
+        let failing = Harness::failing_at(&repo, Some(fail_at));
+        assert!(failing.apply(&failing.plan()?).is_err());
+
+        Harness::new(&repo).finish().map_err(|f| format!("{f:?}"))?;
+
+        assert_eq!(repo.baseline_entry("draft-k7mq3x")?, None);
+        assert_eq!(repo.read(DRAFT_ENTRY), None, "operation {fail_at}");
+        assert_eq!(
+            repo.baseline_entry("PP-900")?,
+            Some(entry("draft")),
+            "operation {fail_at}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_re_key_of_case_alone_changes_no_file_of_the_record(
+) -> Result<(), TestError> {
+    let repo = Repo::new()?;
+    let old_file = "meta/work/case.md";
+    repo.write(old_file, "---\nid: \"pp-12\"\ntitle: \"Case\"\n---\n")?;
+    repo.write(BASELINE, &old_document(&[("pp-12", entry("case"))]))?;
+    let record =
+        || [BASELINE, DRAFT_ENTRY, TARGET_ENTRY].map(|path| repo.read(path));
+    let before = record();
+
+    Harness::new(&repo)
+        .finish_retirement(&Retirement {
+            old_id: "pp-12",
+            new_id: "PP-12",
+            new_external_id: None,
+        })
+        .map_err(|f| format!("{f:?}"))?;
+
+    assert_eq!(repo.read(old_file), None);
+    assert_eq!(record(), before);
+    assert_eq!(repo.baseline_entry("PP-12")?, Some(entry("case")));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_file_under_the_old_id_is_outstanding() -> Result<(), TestError> {
+    let repo = Repo::new()?;
+    let harness = Harness::new(&repo);
+    harness.finish().map_err(|f| format!("{f:?}"))?;
+    assert!(!harness.outstanding().map_err(|f| format!("{f:?}"))?);
+
+    repo.write(DRAFT_ENTRY, "<<<<<<< ours\n")?;
+
+    assert!(harness.outstanding().map_err(|f| format!("{f:?}"))?);
+    harness.finish().map_err(|f| format!("{f:?}"))?;
+    assert_eq!(repo.read(DRAFT_ENTRY), None);
+    assert!(!harness.outstanding().map_err(|f| format!("{f:?}"))?);
     Ok(())
 }
 
