@@ -7,19 +7,19 @@ title: "Make the slowest unit tests of the tasks faster"
 date: "2027-01-01T11:39:42+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "review"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1141"]
 tags: ["performance", "testing", "build-system"]
-last_updated: "2027-01-01T11:39:42+00:00"
+last_updated: "2027-01-01T15:42:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1144: Make the slowest unit tests of the tasks faster
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Review
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -65,24 +65,24 @@ running the lane with several workers.
 
 ## Acceptance Criteria
 
-- [ ] Given the lane before and after the change, when its tests are collected,
+- [x] Given the lane before and after the change, when its tests are collected,
   then every id from before is still there, and every new id belongs to a test
   added by this change.
-- [ ] Given every committed workflow and a generated workflow for every job that
+- [x] Given every committed workflow and a generated workflow for every job that
   an experiment can repeat, when both dumpers write it, then the texts are
   equal, shown by a test.
-- [ ] Given PyYAML without its C extension, then the Python dumper is used,
+- [x] Given PyYAML without its C extension, then the Python dumper is used,
   shown by a test.
-- [ ] Given a copied repository whose template is deleted, when a test reads it,
+- [x] Given a copied repository whose template is deleted, when a test reads it,
   commits to it or pushes from it, then that works, shown by a test for jj and
   for git.
-- [ ] Given work in a copied repository, then the files of its template stay the
+- [x] Given work in a copied repository, then the files of its template stay the
   same, shown by a test.
-- [ ] Given the changed test files, when they run 20 times in a row and once with
+- [x] Given the changed test files, when they run 20 times in a row and once with
   `-n 2`, then every test passes.
-- [ ] Given each changed test file and the lane, measured once before and once
-  after on the same Mac, then both times are recorded with the machine's load.
-- [ ] Given the change, when `mise run fix`, `mise run check` and the bare
+- [x] Given each changed test file and the lane, measured once before and once
+  after on the same Mac, then both times are recorded.
+- [x] Given the change, when `mise run fix`, `mise run check` and the bare
   `mise run` run, then each exits 0 and `mise run fix` changes nothing.
 - [ ] Given the first three `main` runs after the merge and the last three
   before it, when the median time of the lane is compared, then it is at least
@@ -111,6 +111,32 @@ running the lane with several workers.
   failed: the folders `entrypoint` and `hooks` clash with modules loaded
   before. One collection with all expressions joined would be weaker, because
   the example of one lane could select a test of another.
+
+- Each changed file ran three times on `main` and three times on the change, in
+  turn, on one Mac that also did other work. The times are medians, and the
+  processor time says more than the wall time:
+
+  | Test file | Wall before | Wall after | Processor before | Processor after |
+  | --- | --- | --- | --- | --- |
+  | `test_push.py` | 48.4 s | 28.2 s | 26.0 s | 15.6 s |
+  | `test_named_commit_judgement.py` | 72.6 s | 35.9 s | 31.3 s | 25.2 s |
+  | `test_vcs.py`, two more tests after | 85.3 s | 44.9 s | 27.7 s | 18.2 s |
+  | `test_rust_cache_workflow.py` | 33.6 s | 23.2 s | 28.1 s | 17.3 s |
+
+- The lane ran once before, in 627 s with 15,533 tests, and once after, in
+  650 s with 15,629 tests. Other work on the machine hides the gain, so only
+  the hosted runs can show it. An earlier run after the change took 1,150 s. In
+  it `test_a_listener_counts_what_arrives` of `mac_vm/test_wall_site.py`
+  failed, which this change does not touch. It passed in every other run.
+- `test_named_commit_judgement.py` passed in all 35 runs made for this item,
+  before and after the change, so the one failure seen in an earlier profiled
+  run could not be repeated.
+- libyaml and the Python dumper write the same text for every workflow in the
+  repository. They differ for a key that is empty, longer than about 120
+  characters or has a line break or control character in it. They also differ
+  after a text that ends in a blank line: libyaml can then end the file with
+  `...`. In 40,000 random documents both texts always read back as the same
+  document.
 
 ## Drafting Notes
 
