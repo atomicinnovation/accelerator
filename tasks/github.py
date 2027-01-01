@@ -3,10 +3,10 @@ import os
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import semver
 from invoke import Context, task
@@ -14,6 +14,11 @@ from invoke import Context, task
 if TYPE_CHECKING:
     from tasks.manifest import Manifest
 
+from tasks.shared.draft_upload import (
+    HostedFile,
+    ReleaseHostError,
+    upload_every_file,
+)
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.hashing import compute_sha256
 from tasks.shared.paths import (
@@ -416,17 +421,80 @@ def _subbinary_reverifies(
     return items
 
 
-def _upload_clobber(context: Context, tag: str, path: Path) -> None:
-    context.run(f"gh release upload {tag} {path} --clobber", pty=True)
+UPLOAD_LIMIT_SECONDS = 1800
+LISTING_LIMIT_SECONDS = 120
+
+
+class GhDraftRelease:
+    """The draft release of one tag, reached through gh.
+
+    gh runs as a direct child, not through the task's context: an interrupt
+    must end the upload and the task, and invoke answers one by passing it to
+    the command and carrying on once that ends.
+    """
+
+    def __init__(self, tag: str) -> None:
+        self._tag = tag
+
+    def upload(self, files: Sequence[Path]) -> None:
+        self._gh(
+            "upload",
+            self._tag,
+            *(str(path) for path in files),
+            "--clobber",
+            limit=UPLOAD_LIMIT_SECONDS,
+        )
+
+    def files(self) -> list[HostedFile]:
+        listing = self._gh(
+            "view", self._tag, "--json", "assets", limit=LISTING_LIMIT_SECONDS
+        )
+        return [_hosted_file(asset) for asset in json.loads(listing)["assets"]]
+
+    def _gh(self, action: str, *arguments: str, limit: int) -> str:
+        try:
+            result = subprocess.run(
+                ["gh", "release", action, *arguments],
+                capture_output=True,
+                text=True,
+                timeout=limit,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as expiry:
+            raise ReleaseHostError(
+                f"gh release {action} did not end within {limit} s"
+            ) from expiry
+        if result.returncode != 0:
+            reason = result.stderr.strip()
+            raise ReleaseHostError(
+                f"gh release {action} exited {result.returncode}: {reason}",
+                rate_limited=_names_a_rate_limit(reason),
+            )
+        return result.stdout
+
+
+def _names_a_rate_limit(reason: str) -> bool:
+    return "rate limit" in reason.lower() or "HTTP 429" in reason
+
+
+def _hosted_file(asset: Mapping[str, Any]) -> HostedFile:
+    digest = asset["digest"]
+    return HostedFile(
+        name=asset["name"],
+        size=asset["size"],
+        uploaded=asset["state"] == "uploaded",
+        sha256=digest.removeprefix("sha256:") if digest else None,
+    )
 
 
 @task
 def upload_and_verify_release(context: Context, version: str) -> None:
     """Upload every release asset, re-verify, then publish once.
 
-    Owns the single `--draft=false` transition, flipped only after every asset
-    (launcher shim-minisig, manifest shim-minisig, sub-binary and tree-archive
-    sha256 + inline signature, tree attestation shim-minisig) re-verifies. Any
+    Owns the single `--draft=false` transition, flipped only after the draft
+    holds every file whole and every asset (launcher shim-minisig, manifest
+    shim-minisig, sub-binary and tree-archive sha256 + inline signature, tree
+    attestation shim-minisig) re-verifies. Any
     failure — verification or otherwise — preserves the draft with a forensic
     alert and re-raises; no path deletes the tag, because `_publish` has already
     pushed the version bump and the marketplace ref, so a delete would break
@@ -450,8 +518,7 @@ def upload_and_verify_release(context: Context, version: str) -> None:
         )
     reverifies = _release_reverifies(context, tag, tokens, tree_tokens)
     try:
-        for path in uploads:
-            _upload_clobber(context, tag, path)
+        upload_every_file(GhDraftRelease(tag), uploads)
         for item in reverifies:
             try:
                 item.run()
@@ -463,7 +530,7 @@ def upload_and_verify_release(context: Context, version: str) -> None:
         context.run(f"gh release edit {tag} --draft=false", pty=True)
     except AssetVerificationError:
         raise
-    except Exception:
+    except Exception, KeyboardInterrupt:
         # Never delete a tag here: by the time this runs, `_publish` has pushed
         # the version bump and the marketplace `source.ref`, so deleting the tag
         # would break fresh installs and `/plugin update` for every user until a
