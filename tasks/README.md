@@ -3347,6 +3347,12 @@ A suite whose top-level `describe` blocks would serialise long waits is split
 into files of its own rather than nesting the blocks under one concurrent
 `describe`, so each runs in its own process with no shared process state.
 
+The cases of a suite share one event loop, so a case that holds it delays the
+deadlines of the others. Reading what a real browser process waits for holds it
+for up to 5 s, so `supervisionAgainstTheFakeBrowser` leaves that reading out,
+and the one supervised case that takes it has a suite to itself,
+`supervised-daemon-browser-sample.test.js`.
+
 Revisit the setting when a daemon's start-up fails a case in this lane, or
 when a change adds another suite that forks daemons or brings real CPU load.
 The time the burst adds to a start-up on the runners, read from the cases'
