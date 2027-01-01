@@ -80,8 +80,10 @@ without an entry another time, which nothing reads.
 ### Potential Issues
 
 - **An older fault in re-keys of case alone.** Retiring such an item a second time
-  deletes its file. A re-key that is killed after that entry and then resumed does
-  this. It was so before this change, and it needs a work item of its own.
+  deletes its file. No command plans such a re-key, since each one compares IDs
+  without regard to case, so only a run plan or a retirement record changed by hand
+  can ask for it. It was so before this change, and it needs a small work item of its
+  own.
 - A team that mixes releases can meet the effects named under D1 and D5. They are in
   the changelog and the sync guide.
 
