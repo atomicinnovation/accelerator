@@ -993,7 +993,7 @@ The file stays sequential, because it patches `console.error`.
 |---|---|
 | "a warm-up pays the slow first launch itself…" | `launchMs ≥ SLOW_FIRST_LAUNCH_MS − 50` |
 | "without a warm-up…" | the deadline at `FOLLOWING_TEST_DEADLINE_MS` |
-| "a warm-up whose launch never returns…" | the rejection between `deadlineMs − 50` and `+ allowance` |
+| "a warm-up whose launch never returns…" | the rejection between `deadlineMs − 50` and `+ allowance`, measured once its daemon has started (D18) |
 | "a command that ignores its timeout still stops the daemon at its own backstop…" | `shutdown_began ≥ sentAt + 5000 − 50` |
 | "the backstop's answer is the one recorded…" | `response_sent ≥ sentAt + wall clock + 2000 − 50` |
 | "a launch that outlasts its budget…" | the sleep to `sentAt + wall clock + grace + 50`, and the budget's answer at 5000 ms |
@@ -1398,6 +1398,7 @@ Phases 1 to 4 merged. 13 cases failed, all for a start-up slower than 6 s:
 | Cases | How they failed | Cured by |
 |---|---|---|
 | eight of `daemon-lifetime`, three of `daemon-latest-request-record` | `server-info.json did not appear within 6000ms` | D16, in Phase 5. The conversions as planned cure none: they start once the daemon has |
+| "a warm-up whose launch never returns…" (`browser-warm-up`) | phase `unrecorded`, not `cold-start`: the deadline passed between the start-up and the reading of the request | D18. It belongs to no phase of this plan |
 
 With every daemon held at its fork for 6200 ms, in a copy outside the
 repository (`before` is `main` at `352c8ac9`):
@@ -1407,6 +1408,20 @@ repository (`before` is `main` at `352c8ac9`):
 | `daemon-lifetime` | 19 of 19 | 0 of 21 |
 | `daemon-latest-request-record` | 10 of 10 | 0 of 10 |
 | `daemon-browser-acquisition` | 8 of 8 | 0 of 8 |
+| `browser-warm-up` | 2 of 8 | 1 of 8 |
+
+The one that stays in `browser-warm-up`, "a warm-up does not spare the
+following test its own daemon's load of playwright-core", did not fail in the
+run. Its following test has a real deadline of 7 s, which two cases of the
+named real-timing set share through `followingTest` (see "Follow-ups").
+
+Three mutations, each on a copy outside the repository, fail the warm-up case:
+
+| Mutation | How it failed |
+|---|---|
+| a clock that never runs on | `test timed out after 36000ms` |
+| a supervisor's deadline 8 s late | `the warm-up rejected after 14060ms` |
+| daemons that are never stopped | `the warm-up left its daemon running` |
 
 ### After
 
@@ -1434,6 +1449,12 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 
 ### Follow-ups
 
+- PP-1113's Requirement 5, and its criterion on the named real-timing set,
+  allow a clock for one case's start-up only. D18 adds a second case, and D16
+  changes the start-up limit that the set's forked daemons have. The work item
+  has to name both.
+- `followingTest` in `warm-up-runner.js` still charges a start-up to its real
+  7 s deadline. Three cases use it, two of them in the named real-timing set.
 - The three wedged-shutdown cases pass when their daemon never starts: they
   then have no pid to look for. They did so before this plan. Phase 6 converts
   them, and has to assert that the daemon started.
@@ -1690,3 +1711,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: each converted case names its grace.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-browser-acquisition.test.js` — `const wallClockGraceMs = 200;`
 - **Pinned by**: `lib/daemon-browser-acquisition.test.js::a cold command that ignores its timeout is stopped by a backstop started once its page is ready`
+
+### D18: The warm-up case takes the clock for its daemon's start-up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - lengthen its deadline, which would hide a slow start-up
+  - let `warmUpBrowser` take a clock, which cannot stand still by itself
+- **Why**: the case failed in main run 53164650989 for the reason D1 names.
+  Its deadline, and everything it measures after the start-up, stay on real
+  time. `warmUpBrowser` takes the function that supervises its daemon, and
+  only this case passes one.
+- **Cost**: a second exception in the named real-timing set, and one more
+  option on a production function.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/browser-warm-up.js` — `supervise = superviseDaemons`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `superviseApartFromStartUp(options, exercise, clock)`
+- **Pinned by**: `lib/browser-warm-up.test.js::a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon`

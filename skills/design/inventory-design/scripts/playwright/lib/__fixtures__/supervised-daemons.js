@@ -89,8 +89,8 @@ function standingStillForStartUps(clock, { startUpLimitMs = START_UP_LIMIT_MS, .
   ];
 }
 
-export function superviseApartFromStartUp(options, exercise) {
-  return superviseDaemons(...standingStillForStartUps(manualClock(), options, exercise));
+export function superviseApartFromStartUp(options, exercise, clock = manualClock()) {
+  return superviseDaemons(...standingStillForStartUps(clock, options, exercise));
 }
 
 export async function rejectionApartFromStartUp(options, exercise) {

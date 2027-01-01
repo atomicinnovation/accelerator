@@ -5,9 +5,9 @@ const WARM_UP_TOKEN = 'browserwarmupbrowserwarmupbrows0';
 const REPORT_PREFIX = 'design-automation: Chromium warm-up';
 const FIRST_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };
 
-export async function warmUpBrowser({ resolveNode, resolveRuntime, deadlineMs }) {
+export async function warmUpBrowser({ resolveNode, resolveRuntime, deadlineMs, supervise = superviseDaemons }) {
   let coldStart = null;
-  await superviseDaemons(
+  await supervise(
     {
       token: WARM_UP_TOKEN,
       deadlineMs,

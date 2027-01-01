@@ -17,6 +17,8 @@ import {
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
+import { superviseApartFromStartUp } from './__fixtures__/supervised-daemons.js';
+import { manualClock } from './__fixtures__/supervision-clocks.js';
 import {
   atLeast,
   CASE_TIMEOUT_MS,
@@ -61,13 +63,14 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
     const deadlineMs = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS;
     const scratch = mkdtempSync(resolve(tmpdir(), 'browser-warm-up-'));
     const pidLog = resolve(scratch, 'pids');
-    const startedAt = Date.now();
+    const clock = manualClock();
     try {
       await assert.rejects(
         warmUpBrowser({
           resolveNode: () => process.execPath,
           resolveRuntime: fakeBrowserRuntime({ FAKE_PLAYWRIGHT_LAUNCH_MS: '600000', FAKE_PLAYWRIGHT_PID_LOG: pidLog }),
           deadlineMs,
+          supervise: (options, exercise) => superviseApartFromStartUp(options, exercise, clock),
         }),
         failure => {
           assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
@@ -76,7 +79,7 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
           return true;
         }
       );
-      const afterMs = Date.now() - startedAt;
+      const afterMs = clock.monotonicNow();
       assert.ok(
         afterMs >= deadlineMs - TIMER_GRANULARITY_MS && afterMs <= deadlineMs + CONTENTION_ALLOWANCE_MS,
         `the warm-up rejected after ${afterMs}ms`
