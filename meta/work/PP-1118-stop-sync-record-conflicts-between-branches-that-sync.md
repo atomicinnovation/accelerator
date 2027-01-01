@@ -142,13 +142,12 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
       and each sync a different item (two existing ones, and in a second case two new ones with
       consecutive keys), when both have finished, then the sets of record files
       they changed have no path in common.
-- [ ] Given the results of those runs on two branches of a jj repository, when
-      they are merged, and in a second case one is rebased onto the other, then
+- [ ] Given the results of those runs on two branches of a jj repository, and in
+      a second case of a git repository, when they are merged, and in a further
+      case one is rebased onto the other, then an automated test shows that
       there is no conflict and both entries are present. Given two runs that
       change the same item's entry differently, then of all the files of the
       record only that item's is in conflict.
-- [ ] The pull request's description holds the maintainer's result of one plain
-      `git merge` of the same branches, by hand, with the same outcomes.
 
 **Writing**
 
@@ -204,8 +203,9 @@ The maintainer decided on 2027-01-01 to do this story before PP-1122.
       both places, when its entry is removed (by a re-key to another ID, an
       adoption, or a push that failed and may have been applied), then neither
       place holds one under that ID, and every other entry is unchanged. When
-      the old document cannot be rewritten, then the item's own file is still
-      there.
+      the old document cannot be rewritten, or an adoption or a failed push meets
+      one that cannot be parsed, then the removal fails and the item's own file
+      is still there.
 - [ ] Given an old document and migrations 0008 and 0012 pending, when
       `accelerator migrate` rewrites a synced item, then the item is still
       reported as synced, and an item with an earlier local edit is still
