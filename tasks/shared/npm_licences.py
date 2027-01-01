@@ -14,6 +14,7 @@ _NOTICE_FILE = re.compile(
     r"([\w.-]+[-_])?(NOTICES?|COPYRIGHT)([-._][\w.-]+)?", re.IGNORECASE
 )
 _CODE_SUFFIXES = frozenset({".js", ".cjs", ".mjs", ".ts", ".json", ".map"})
+_TEXT_FILE = re.compile(r"[^.]+(\.\d[\w.-]*)?(\.(txt|md))?", re.IGNORECASE)
 
 _PACKAGE_NAME = re.compile(r"(@[^/\\]+/)?[^@./\\][^/\\]*")
 _DEPENDENCY_FIELDS = (
@@ -79,7 +80,12 @@ class _InstalledPackage:
             for field in _DEPENDENCY_FIELDS
         ):
             raise _malformed_manifest(directory)
-        return cls(directory, manifest)
+        package = cls(directory, manifest)
+        if not all(
+            isinstance(name, str) for name in package._bundled_dependencies()
+        ):
+            raise _malformed_manifest(directory)
+        return package
 
     @property
     def label(self) -> str:
@@ -147,7 +153,11 @@ def production_attributions(
 def _production_closure(
     project: Path, problems: list[str]
 ) -> Iterator[_InstalledPackage]:
-    root = _InstalledPackage.at(project)
+    try:
+        root = _InstalledPackage.at(project)
+    except _UnattributablePackageError as problem:
+        problems.append(str(problem))
+        return
     visited = {project.resolve()}
     waiting = [root]
     while waiting:
@@ -316,15 +326,20 @@ def _texts_of_files_named(
         file.read_text(encoding="utf-8-sig").strip()
         for path in named
         for file in _files_of(path)
-        if file.suffix.lower() not in _CODE_SUFFIXES
     )
     return [text for text in texts if text]
 
 
 def _files_of(path: Path) -> list[Path]:
     if path.is_dir():
-        return sorted(file for file in path.rglob("*") if file.is_file())
-    return [path]
+        return sorted(
+            file
+            for file in path.rglob("*")
+            if file.is_file() and _TEXT_FILE.fullmatch(file.name)
+        )
+    if path.is_file() and path.suffix.lower() not in _CODE_SUFFIXES:
+        return [path]
+    return []
 
 
 def _copyright_line(texts: list[str]) -> str | None:

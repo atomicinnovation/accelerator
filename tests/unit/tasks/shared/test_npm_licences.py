@@ -254,6 +254,7 @@ class TestProductionClosure:
             b"\xff",
             b'{"dependencies": null}',
             b'{"dependencies": ["a"]}',
+            b'{"bundleDependencies": [1, "b"]}',
         ],
     )
     def test_a_malformed_manifest_names_its_package(
@@ -265,6 +266,11 @@ class TestProductionClosure:
         with pytest.raises(
             UnattributableClosureError, match=r"node_modules/pkg: .*malformed"
         ):
+            project.attributions()
+
+    def test_a_malformed_project_manifest_fails(self, project):
+        (project.root / "package.json").write_text("{")
+        with pytest.raises(UnattributableClosureError, match="malformed"):
             project.attributions()
 
 
@@ -430,6 +436,38 @@ class TestLicenceText:
         folder.mkdir()
         (folder / "BSD.txt").write_text("bsd")
         assert project.attribution().text == "pkg text\n\nbsd"
+
+    @pytest.mark.parametrize(
+        "filename", ["MIT", "BSD-3.0", "mit.md", "nested/MIT.txt"]
+    )
+    def test_may_live_only_in_a_licence_folder(self, lone_package, filename):
+        project = lone_package(files={})
+        file = project.root / "node_modules" / "pkg" / "license" / filename
+        file.parent.mkdir(parents=True)
+        file.write_text("the text")
+        assert project.attribution().text == "the text"
+
+    @pytest.mark.parametrize("filename", ["style.css", "index.tsx", "logo.png"])
+    def test_other_files_of_a_licence_folder_are_no_text(
+        self, lone_package, filename
+    ):
+        project = lone_package(files={})
+        folder = project.root / "node_modules" / "pkg" / "license"
+        folder.mkdir()
+        (folder / filename).write_bytes(b"\xff")
+        with pytest.raises(
+            UnattributableClosureError, match="ships no licence text"
+        ):
+            project.attributions()
+
+    def test_a_dangling_link_is_no_text(self, lone_package):
+        project = lone_package(files={})
+        link = project.root / "node_modules" / "pkg" / "LICENSE.md"
+        link.symlink_to("gone.md")
+        with pytest.raises(
+            UnattributableClosureError, match="ships no licence text"
+        ):
+            project.attributions()
 
     def test_that_is_not_utf_8_fails(self, lone_package):
         project = lone_package()
