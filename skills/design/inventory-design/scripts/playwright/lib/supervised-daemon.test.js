@@ -521,6 +521,45 @@ describe("a supervision's timing", { concurrency: true }, () => {
     assert.deepEqual(timers.filter(({ ended }) => !ended), []);
   });
 
+  test('stopping a daemon arms its kill at the SIGKILL grace it is given', { timeout: WEDGED_CASE_TIMEOUT_MS }, async () => {
+    const timers = await timersOfAPassingSupervision({ sigkillGraceMs: 700 });
+
+    assert.ok(delaysOf('timeout', timers).includes(700), JSON.stringify(timers));
+  });
+
+  test('stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened', { timeout: 2 * WEDGED_CASE_TIMEOUT_MS }, async () => {
+    for (const unshortened of [{}, { sigkillGraceMs: 9000 }]) {
+      const delays = delaysOf('timeout', await timersOfAPassingSupervision(unshortened));
+
+      assert.ok(delays.includes(5000), JSON.stringify(delays));
+      assert.ok(!delays.includes(9000), JSON.stringify(delays));
+    }
+  });
+
+  test('a SIGKILL grace that is not a positive whole number is refused before any daemon starts', () => {
+    for (const [sigkillGraceMs, described] of [
+      [0, '0 (number)'],
+      [-1, '-1 (number)'],
+      [1.5, '1.5 (number)'],
+      ['500', "'500' (string)"],
+      [NaN, 'NaN (number)'],
+    ]) {
+      let exercised = false;
+      assert.throws(
+        () => {
+          superviseDaemons(supervisionAgainstTheFakeBrowser({ sigkillGraceMs }), async () => {
+            exercised = true;
+          });
+        },
+        {
+          name: 'TypeError',
+          message: `a SIGKILL grace must be a positive whole number of milliseconds, got ${described}`,
+        }
+      );
+      assert.ok(!exercised, `the body ran with a grace of ${described}`);
+    }
+  });
+
   test('a supervision given no clock arms its timers on the real ones', { timeout: CASE_TIMEOUT_MS }, async () => {
     const { afterMs } = await supervisedRejection(
       supervisionAgainstTheFakeBrowser({ deadlineMs: 300 }),

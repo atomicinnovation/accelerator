@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { inspect } from 'node:util';
 
 import {
   describeBrowserProcesses,
@@ -33,6 +34,15 @@ const REAL_CLOCK = {
   clearInterval,
   monotonicNow: () => performance.now(),
 };
+
+function sigkillGraceWithinItsDefault(requestedMs) {
+  if (!Number.isInteger(requestedMs) || requestedMs <= 0) {
+    throw new TypeError(
+      `a SIGKILL grace must be a positive whole number of milliseconds, got ${inspect(requestedMs)} (${typeof requestedMs})`
+    );
+  }
+  return Math.min(requestedMs, SIGKILL_GRACE_MS);
+}
 
 export class DaemonSupervisionFailure extends Error {
   constructor(headline, { phase = null, evidence = null } = {}) {
@@ -137,10 +147,12 @@ class ForkedDaemon {
   #client = null;
   #stopping = false;
   #clock;
+  #sigkillGraceMs;
 
-  constructor({ stateDir, node, env, handOffIdentity, clock }) {
+  constructor({ stateDir, node, env, handOffIdentity, clock, sigkillGraceMs }) {
     this.stateDir = stateDir;
     this.#clock = clock;
+    this.#sigkillGraceMs = sigkillGraceMs;
     this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
       execPath: node,
       execArgv: [],
@@ -190,7 +202,7 @@ class ForkedDaemon {
     this.#identityPipe.destroy();
     if (this.#hasExited()) return;
     this.#child.kill('SIGTERM');
-    const sigkill = this.#clock.setTimeout(() => this.#killWithItsBrowser(), SIGKILL_GRACE_MS);
+    const sigkill = this.#clock.setTimeout(() => this.#killWithItsBrowser(), this.#sigkillGraceMs);
     this.exited.then(() => this.#clock.clearTimeout(sigkill));
   }
 
@@ -281,6 +293,7 @@ class DaemonSupervision {
     routeTo = info => info.url,
     readBrowserProcesses = readBrowserProcessesOf,
     readBrowserWait = readBrowserWaitOf,
+    sigkillGraceMs = SIGKILL_GRACE_MS,
     clock = REAL_CLOCK,
   }) {
     this.#options = {
@@ -298,6 +311,7 @@ class DaemonSupervision {
       routeTo,
       readBrowserProcesses,
       readBrowserWait,
+      sigkillGraceMs: sigkillGraceWithinItsDefault(sigkillGraceMs),
       clock,
     };
   }
@@ -464,7 +478,7 @@ class DaemonSupervision {
   }
 
   async #startDaemon(env = {}) {
-    const { resolveNode, resolveRuntime, baseEnv, handOffIdentity, clock } = this.#options;
+    const { resolveNode, resolveRuntime, baseEnv, handOffIdentity, clock, sigkillGraceMs } = this.#options;
     const stateDir = this.#claimTmpDir();
     const daemon = new ForkedDaemon({
       stateDir,
@@ -479,6 +493,7 @@ class DaemonSupervision {
       },
       handOffIdentity,
       clock,
+      sigkillGraceMs,
     });
     this.#daemons.add(daemon);
     const startingUp = { daemon, requestId: null, startedUp: false };

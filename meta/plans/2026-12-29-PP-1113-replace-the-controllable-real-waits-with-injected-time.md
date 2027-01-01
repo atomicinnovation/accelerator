@@ -1229,6 +1229,9 @@ repository.
 | a supervision arms its deadline on the clock it is given | the supervisor without a clock; again with its timers on the clock and its deadline on `performance.now()` | both times `the supervision was still pending at 6000ms` |
 | a supervision polls for its daemon's start-up on its clock, and clears what it armed | the supervisor without a clock; again with the poll on the global `setInterval`; again with the kill never cleared | on its first assertion, its first and its second |
 | a supervision given no clock arms its timers on the real ones (passes before the change) | a default clock whose `setTimeout` never fires | the rejection never comes |
+| stopping a daemon arms its kill at the SIGKILL grace it is given | the supervisor without the option; again with the option ignored | 700 is not among the delays armed |
+| stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened | the supervisor without a clock; again with no cap on the grace | no delay recorded; 9000 is armed |
+| a SIGKILL grace that is not a positive whole number is refused before any daemon starts | the supervisor without the option | `Missing expected exception (TypeError)` |
 
 ### Runs after each phase
 
@@ -1366,3 +1369,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the supervisor must settle within one turn of the event loop.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/supervised-daemons.js` — `export async function assertRejectsExactlyAt(clock, boundMs, supervision) {`
 - **Pinned by**: `lib/supervised-daemon.test.js::a supervision arms its deadline on the clock it is given`
+
+### D10: A bad SIGKILL grace throws at once, and a long one is capped
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reject the supervision's promise
+  - fall back to the default with a warning, as the daemon does
+- **Why**: the option comes from a test's own code, not from an
+  environment, so a bad value is a mistake to show there. It is refused as
+  `daemonTestsAgainst` refuses a bad timeout.
+- **Cost**: a caller that passes more than 5000 is not told that it is
+  capped.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `function sigkillGraceWithinItsDefault(requestedMs) {`
+- **Pinned by**:
+  - `lib/supervised-daemon.test.js::a SIGKILL grace that is not a positive whole number is refused before any daemon starts`
+  - `lib/supervised-daemon.test.js::stopping a daemon arms its kill five seconds after SIGTERM unless the grace is shortened`
