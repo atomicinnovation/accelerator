@@ -38,7 +38,8 @@ class Obstacle(StrEnum):
     )
     SWITCH_STAYS = (
         "the switch may still be on. To be sure, delete the variable "
-        "ACCELERATOR_MAC_VM_UNTIL on GitHub"
+        "ACCELERATOR_MAC_VM_UNTIL on GitHub. Until then this tries again, and "
+        "Ctrl-C ends the tries"
     )
     FAULT = "this program has a fault"
 
@@ -53,6 +54,9 @@ class Result(StrEnum):
     ENDED = "the machine ended"
     PASSED = "passed"
     FAILED = "failed"
+    ENDED_FROM_OUTSIDE = "ended from outside"
+    SWITCH_IS_OFF = "the switch is off"
+    SWITCH_STAYED_ON = "the switch stayed on"
     WARNING = "warning"
     SERVES = "serves"
     STOPS = "stops"

@@ -277,9 +277,9 @@ class Registrar:
     ) -> Reason:
         deadline = self.clocks.seconds() + seconds
         while not keeper.has_input(self.patience.tick):
-            self.guard.pulse()
             if self.guard.ends_at_once or not has_a_runner:
                 self._require_that_it_may_go_on()
+            self.guard.pulse()
             if self.clocks.seconds() > deadline:
                 raise NotServedError(Obstacle.KEEPER_IS_SLOW)
         answer = keeper.read_answer(self.patience.answer)
@@ -311,9 +311,9 @@ class Registrar:
         began = self.clocks.seconds()
         followed = _FollowedJob(job, runner, asked=began)
         while not keeper.has_input(self.patience.tick):
-            self.guard.pulse()
             if self.guard.ends_at_once:
                 return Obstacle.STOP_WAS_ASKED
+            self.guard.pulse()
             if self.clocks.seconds() - began > self.patience.job:
                 return Reason.TOO_LONG
             if cause := self._end_on_github(followed):
@@ -406,8 +406,11 @@ class Registrar:
         was_ended_from_outside = (
             not machine.ended_by_itself or conclusion == "cancelled"
         )
-        if not _a_step_ran(shown) and not was_ended_from_outside:
-            self._refuse(machine.job, Obstacle.REFUSED_IN_THE_VM)
+        if not _a_step_ran(shown):
+            if was_ended_from_outside:
+                self.log.record(machine.job, Result.ENDED_FROM_OUTSIDE)
+            else:
+                self._refuse(machine.job, Obstacle.REFUSED_IN_THE_VM)
             return
         has_passed = conclusion == "success"
         self.log.record(

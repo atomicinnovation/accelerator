@@ -232,10 +232,16 @@ class Service:
             self.fault = type(error).__name__
             self._cause = Obstacle.FAULT
         finally:
+            cause = self._cause or Obstacle.FAULT
+            self.log.record(None, Result.STOPS, cause)
             self._clear_for_sure()
+            self.log.record(
+                None,
+                Result.SWITCH_STAYED_ON
+                if self._may_be_set
+                else Result.SWITCH_IS_OFF,
+            )
         registrar.take_leave()
-        cause = self._cause or Obstacle.FAULT
-        self.log.record(None, Result.STOPS, cause)
         return cause
 
     def _look_again_and_again(self, registrar: Registrar) -> None:

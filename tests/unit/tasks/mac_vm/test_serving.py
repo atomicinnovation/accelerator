@@ -342,9 +342,10 @@ class TestTheSwitch:
         assert _start(post) == 0
 
         assert served.reasons[-2:] == [
-            Obstacle.SWITCH_STAYS.value,
             Obstacle.STOP_WAS_ASKED.value,
+            Obstacle.SWITCH_STAYS.value,
         ]
+        assert "the switch is off" in served.results
         assert SWITCH in "\n".join(served.lines)
         assert 1000 <= served.world.passed < 1100
         assert not served.switch_is_on
@@ -368,6 +369,7 @@ class TestTheSwitch:
         assert _start(post) == 1
 
         assert served.world.passed < 700
+        assert "the switch stayed on" in served.results
         assert "may still be on" in person.text
 
     def test_a_sleep_is_no_silence_of_github(self, served, post):
@@ -437,8 +439,8 @@ class TestTheSwitch:
         assert _start(post) == 1
 
         assert served.reasons == [
-            Obstacle.SWITCH_STAYS.value,
             Obstacle.GITHUB_IS_SILENT.value,
+            Obstacle.SWITCH_STAYS.value,
         ]
         assert HOUR <= served.world.passed < HOUR + 60
 
@@ -496,6 +498,19 @@ class TestTheStop:
         assert len(served.github.runners) == 1
         assert Obstacle.RUNNER_STAYS.value in served.reasons
 
+    def test_at_once_does_not_wait_for_a_slow_github(self, served, post):
+        closed = []
+        served.keeper.machine_ends = lambda channel: (
+            closed.append(served.world.passed),
+            served.keeper.vms.clear(),
+        )
+        served.world.at(201, lambda: served.asks_to_stop(at_once=True))
+        served.world.at(201, lambda: setattr(served.github, "each_takes", 19))
+
+        _start(post)
+
+        assert closed[0] < 205
+
     def test_at_once_removes_a_runner_that_still_waits(self, served, post):
         served.keeper.when_configured = lambda channel: None
         served.world.at(80, lambda: served.asks_to_stop(at_once=True))
@@ -533,7 +548,7 @@ class TestTheStop:
 
         _start(post)
 
-        assert "passed" in [record["result"] for record in served.records]
+        assert "passed" in served.results
 
     def test_a_note_that_cannot_be_written_hides_no_ending(
         self, served, post, person, monkeypatch

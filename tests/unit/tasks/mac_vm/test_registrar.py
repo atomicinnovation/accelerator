@@ -942,7 +942,7 @@ class TestAfterTheMachine:
 
         self._look_until_settled(served)
 
-        assert served.records[-1]["result"] == "failed"
+        assert served.records[-1]["result"] == "ended from outside"
 
     def test_a_runner_whose_name_comes_late_keeps_its_job(self, served):
         def configured(channel):

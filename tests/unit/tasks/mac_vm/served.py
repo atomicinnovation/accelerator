@@ -102,6 +102,10 @@ class Served:
         return [json.loads(line) for line in file.read_text().splitlines()]
 
     @property
+    def results(self) -> list[str]:
+        return [record["result"] for record in self.records]
+
+    @property
     def reasons(self) -> list[str]:
         return [
             record["reason"]
