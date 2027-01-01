@@ -1,7 +1,10 @@
 import { interpolatePath } from "@tanstack/react-router";
 import type { DocTypeKey, IndexEntry } from "./types";
 
-export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath">;
+export type LibraryDocument = Pick<
+  IndexEntry,
+  "type" | "documentId" | "relPath"
+>;
 
 export interface LibraryLink {
   to: "/library/$type/$documentId";
@@ -13,7 +16,7 @@ function filenameStemOf(relPath: string): string {
 }
 
 export function documentIdOf(document: LibraryDocument): string {
-  return document.id ?? filenameStemOf(document.relPath);
+  return document.documentId ?? filenameStemOf(document.relPath);
 }
 
 export function displayedIdentifierOf(
@@ -45,7 +48,7 @@ export function resolveLibraryDocument(
   documentId: string,
 ): IndexEntry | undefined {
   return (
-    entries.find((e) => e.id === documentId) ??
+    entries.find((e) => e.documentId === documentId) ??
     entries.find((e) => filenameStemOf(e.relPath) === documentId) ??
     entries.find((e) => e.slug === documentId)
   );

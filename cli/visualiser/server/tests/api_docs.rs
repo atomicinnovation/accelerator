@@ -243,7 +243,7 @@ async fn docs_list_returns_empty_array_for_type_with_no_files() {
 }
 
 #[tokio::test]
-async fn docs_list_serialises_each_entry_id() {
+async fn docs_list_serialises_each_document_id() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = common::seeded_cfg(tmp.path());
     std::fs::write(
@@ -267,19 +267,19 @@ async fn docs_list_serialises_each_entry_id() {
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     let docs = v["docs"].as_array().unwrap();
-    let id_at = |rel_path: &str| {
+    let document_id_at = |rel_path: &str| {
         docs.iter()
             .find(|d| d["relPath"] == rel_path)
             .unwrap_or_else(|| panic!("no entry at {rel_path}: {docs:?}"))
-            .get("id")
+            .get("documentId")
             .cloned()
     };
     assert_eq!(
-        id_at("meta/plans/2026-04-19-identified.md"),
+        document_id_at("meta/plans/2026-04-19-identified.md"),
         Some(serde_json::json!("2026-04-19-identified"))
     );
     assert_eq!(
-        id_at("meta/plans/2026-04-18-foo.md"),
+        document_id_at("meta/plans/2026-04-18-foo.md"),
         Some(serde_json::Value::Null)
     );
 }

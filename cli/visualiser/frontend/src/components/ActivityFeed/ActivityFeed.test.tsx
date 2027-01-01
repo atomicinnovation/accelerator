@@ -316,7 +316,7 @@ function rowHrefs(): Array<string | null> {
 function setEntry(dir: string): IndexEntry {
   return makeIndexEntry({
     type: "topic-research",
-    id: dir,
+    documentId: dir,
     slug: "shared",
     relPath: `meta/research/topics/${dir}/manifest.md`,
   });
@@ -325,7 +325,7 @@ function setEntry(dir: string): IndexEntry {
 function inventoryEntry(dir: string): IndexEntry {
   return makeIndexEntry({
     type: "design-inventories",
-    id: dir,
+    documentId: dir,
     slug: "shared",
     relPath: `meta/research/design-inventories/${dir}/inventory.md`,
   });
@@ -379,12 +379,12 @@ describe("ActivityFeed row links", () => {
   it("finds each row's document in its own doc type's listing", async () => {
     const plan = makeIndexEntry({
       type: "plans",
-      id: "plan-id",
+      documentId: "plan-id",
       relPath: "meta/plans/same.md",
     });
     const workItem = makeIndexEntry({
       type: "work-items",
-      id: "0042",
+      documentId: "0042",
       relPath: "meta/work/0042-thing.md",
     });
     mountWith({
@@ -401,7 +401,10 @@ describe("ActivityFeed row links", () => {
   });
 
   it("links a document with no id by its filename stem", async () => {
-    const plan = makeIndexEntry({ id: null, relPath: "meta/plans/foo.md" });
+    const plan = makeIndexEntry({
+      documentId: null,
+      relPath: "meta/plans/foo.md",
+    });
     mountWith({
       initial: [rowFor(plan, NEWER)],
       listings: { plans: [plan] },
@@ -440,7 +443,7 @@ describe("ActivityFeed row links", () => {
   it("links a live row for a new document once its listing refetches", async () => {
     const existing = makeIndexEntry({ relPath: "meta/plans/existing.md" });
     const created = makeIndexEntry({
-      id: "created-id",
+      documentId: "created-id",
       relPath: "meta/plans/created.md",
     });
     const plans = [existing];

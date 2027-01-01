@@ -36,7 +36,7 @@ const exampleAdr = makeIndexEntry({
   type: "decisions",
   relPath: "meta/decisions/ADR-0001-example.md",
   path: "/x/meta/decisions/ADR-0001-example.md",
-  id: "ADR-0001",
+  documentId: "ADR-0001",
   title: "Example decision",
 });
 
@@ -169,7 +169,7 @@ describe("RelatedArtifacts", () => {
       type: "topic-research",
       relPath: "meta/research/topics/a/manifest.md",
       path: "/x/meta/research/topics/a/manifest.md",
-      id: "a",
+      documentId: "a",
       slug: null,
       title: "Set A",
     });
@@ -177,7 +177,7 @@ describe("RelatedArtifacts", () => {
       type: "topic-research",
       relPath: "meta/research/topics/b/manifest.md",
       path: "/x/meta/research/topics/b/manifest.md",
-      id: "b",
+      documentId: "b",
       slug: null,
       title: "Set B",
     });
@@ -196,7 +196,7 @@ describe("RelatedArtifacts", () => {
         type: "design-inventories",
         relPath: `meta/research/design-inventories/${dir}/inventory.md`,
         path: `/x/meta/research/design-inventories/${dir}/inventory.md`,
-        id: dir,
+        documentId: dir,
         slug: null,
         title,
       });
@@ -225,7 +225,7 @@ describe("RelatedArtifacts", () => {
         type: "plan-reviews",
         relPath: `meta/reviews/plans/2026-01-01-foo-review-${n}.md`,
         path: `/x/meta/reviews/plans/2026-01-01-foo-review-${n}.md`,
-        id: null,
+        documentId: null,
         slug: "foo",
         title: `Review ${n}`,
       });
@@ -247,7 +247,7 @@ describe("RelatedArtifacts", () => {
       type: "plans",
       relPath: "meta/plans/foo.md",
       path: "/x/meta/plans/foo.md",
-      id: null,
+      documentId: null,
       title: "Bare plan",
     });
     await renderRouted(
@@ -261,7 +261,7 @@ describe("RelatedArtifacts", () => {
       type: "plans",
       relPath: "meta/plans/2026-04-18-foo.md",
       path: "/x/meta/plans/2026-04-18-foo.md",
-      id: null,
+      documentId: null,
       slug: "foo",
       workItemId: null,
       title: "Foo Plan",

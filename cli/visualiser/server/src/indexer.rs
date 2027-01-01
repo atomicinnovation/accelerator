@@ -149,10 +149,10 @@ pub struct IndexEntry {
     #[serde(serialize_with = "serialize_served_path")]
     pub rel_path: PathBuf,
     pub slug: Option<String>,
-    /// The `id` the library links this document by: its frontmatter `id`
+    /// What the library's URLs call this document: its frontmatter `id`
     /// unless another document of the same type shares it, otherwise a
     /// nested manifest's directory name.
-    pub id: Option<String>,
+    pub document_id: Option<String>,
     /// The document's own non-empty frontmatter `id`, whether or not
     /// another document of the same type shares it.
     #[serde(skip)]
@@ -1605,7 +1605,7 @@ fn build_entry(
         }
     };
 
-    let frontmatter_id = document_id(&parsed.state);
+    let frontmatter_id = non_empty_frontmatter_id(&parsed.state);
     let rel_path = path
         .strip_prefix(project_root)
         .map_or_else(|_| path.clone(), std::path::Path::to_path_buf);
@@ -1615,7 +1615,7 @@ fn build_entry(
         path,
         rel_path,
         slug: slug_val,
-        id: frontmatter_id.clone(),
+        document_id: frontmatter_id.clone(),
         frontmatter_id,
         draft: work_item_id
             .as_deref()
@@ -1656,7 +1656,7 @@ fn publish_document_ids(entries: &mut HashMap<PathBuf, IndexEntry>) {
             .frontmatter_id
             .clone()
             .filter(|id| !shared.contains(&(entry.r#type, id.clone())));
-        entry.id =
+        entry.document_id =
             unique_frontmatter_id.or_else(|| manifest_directory_of(entry));
     }
 }
@@ -1678,7 +1678,7 @@ fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
     }
 }
 
-fn document_id(state: &FrontmatterState) -> Option<String> {
+fn non_empty_frontmatter_id(state: &FrontmatterState) -> Option<String> {
     raw_frontmatter_id(state)
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
@@ -1860,7 +1860,7 @@ mod document_id_tests {
     }
 
     async fn id_of_document_at(path: &str, content: &str) -> Option<String> {
-        entry_at(path, content).await.id
+        entry_at(path, content).await.document_id
     }
 
     #[tokio::test]
@@ -1922,7 +1922,7 @@ mod document_id_tests {
         )
         .await;
         assert_eq!(entry.frontmatter_state, "malformed");
-        assert_eq!(entry.id, None);
+        assert_eq!(entry.document_id, None);
     }
 
     #[tokio::test]
@@ -1930,7 +1930,7 @@ mod document_id_tests {
     ) {
         let entry =
             entry_at("meta/work/0042-foo.md", "---\nid: \"42\"\n---\n").await;
-        assert_eq!(entry.id.as_deref(), Some("42"));
+        assert_eq!(entry.document_id.as_deref(), Some("42"));
         assert_eq!(entry.work_item_id, None);
     }
 
@@ -1971,7 +1971,7 @@ mod document_id_tests {
                 .get(&self.root.join(path))
                 .await
                 .expect("indexed")
-                .id
+                .document_id
         }
 
         async fn rewrite(&self, path: &str, content: &str) {
@@ -3235,7 +3235,7 @@ mod tests {
             path: PathBuf::from("/tmp/x.md"),
             rel_path: PathBuf::from("x.md"),
             slug: None,
-            id: None,
+            document_id: None,
             frontmatter_id: None,
             work_item_id: Some(work_item_id.to_string()),
             work_item_key: None,
@@ -3261,7 +3261,7 @@ mod tests {
             path: PathBuf::from("/tmp/x.md"),
             rel_path: PathBuf::from("x.md"),
             slug: None,
-            id: None,
+            document_id: None,
             frontmatter_id: None,
             work_item_id: None,
             work_item_key: None,

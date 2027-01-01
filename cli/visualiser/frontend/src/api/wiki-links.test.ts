@@ -209,14 +209,14 @@ describe("resolveWikiLink", () => {
   const adr = makeIndexEntry({
     type: "decisions",
     relPath: "meta/decisions/ADR-0017-foo.md",
-    id: "ADR-0017",
+    documentId: "ADR-0017",
     title: "Configuration extension points",
     frontmatter: { adr_id: "ADR-0017" },
   });
   const workItem = makeIndexEntry({
     type: "work-items",
     relPath: "meta/work/0001-foo.md",
-    id: "0001",
+    documentId: "0001",
     title: "Three-layer review system architecture",
     workItemId: "0001",
   });
@@ -265,7 +265,7 @@ describe("resolveWikiLink", () => {
     const projItem = makeIndexEntry({
       type: "work-items",
       relPath: "meta/work/PROJ-0042-foo.md",
-      id: "PROJ-0042",
+      documentId: "PROJ-0042",
       title: "Foo work item",
       workItemId: "PROJ-0042",
     });
@@ -280,7 +280,7 @@ describe("resolveWikiLink", () => {
     const item = makeIndexEntry({
       type: "work-items",
       relPath: "meta/work/0042-bar.md",
-      id: "0042",
+      documentId: "0042",
       workItemId: "0042",
     });
     expect(
@@ -293,7 +293,7 @@ describe("resolveWikiLink", () => {
     const decision = makeIndexEntry({
       type: "decisions",
       relPath: "meta/decisions/ADR-0067-baz.md",
-      id: "ADR-0067",
+      documentId: "ADR-0067",
       frontmatter: { adr_id: "ADR-0067" },
     });
     expect(
@@ -305,7 +305,7 @@ describe("resolveWikiLink", () => {
     const decision = makeIndexEntry({
       type: "decisions",
       relPath: "meta/decisions/ADR-0068-qux.md",
-      id: null,
+      documentId: null,
       frontmatter: { adr_id: "ADR-0068" },
     });
     expect(

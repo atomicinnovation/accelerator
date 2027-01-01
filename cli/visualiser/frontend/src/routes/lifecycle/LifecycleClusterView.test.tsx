@@ -172,7 +172,7 @@ describe("LifecycleClusterContent", () => {
         type: "design-inventories",
         relPath: `meta/research/design-inventories/${dir}/inventory.md`,
         path: `/x/meta/research/design-inventories/${dir}/inventory.md`,
-        id: dir,
+        documentId: dir,
         title,
       });
     vi.spyOn(fetchModule, "fetchLifecycleCluster").mockResolvedValue({
@@ -203,7 +203,7 @@ describe("LifecycleClusterContent", () => {
         makeIndexEntry({
           type: "plans",
           relPath: "meta/plans/2026-04-18-foo.md",
-          id: "2026-04-18-PP-1-foo",
+          documentId: "2026-04-18-PP-1-foo",
           title: "Identified plan",
         }),
       ],

@@ -16,7 +16,7 @@ function makeWrapper(qc: QueryClient) {
 const exampleAdr = makeIndexEntry({
   type: "decisions",
   relPath: "meta/decisions/ADR-0001-example.md",
-  id: "ADR-0001",
+  documentId: "ADR-0001",
   title: "Example decision",
   frontmatter: { adr_id: "ADR-0001" },
 });

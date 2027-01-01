@@ -325,7 +325,7 @@ describe("KanbanBoard", () => {
     const entry = makeIndexEntry({
       type: "work-items",
       relPath: "meta/work/0007-parent-epic.md",
-      id: "0007",
+      documentId: "0007",
       title: "Parent epic",
       frontmatter: { kind: "epic", status: "done" },
     });

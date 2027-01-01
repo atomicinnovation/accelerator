@@ -17,13 +17,13 @@ describe("resolveLibraryDocument", () => {
     const set = makeIndexEntry({
       type: "topic-research",
       relPath: "meta/research/topics/prompt-caching/manifest.md",
-      id: "prompt-caching",
+      documentId: "prompt-caching",
       slug: null,
     });
     const other = makeIndexEntry({
       type: "topic-research",
       relPath: "meta/research/topics/mcp/manifest.md",
-      id: "mcp",
+      documentId: "mcp",
       slug: null,
     });
 
@@ -33,12 +33,12 @@ describe("resolveLibraryDocument", () => {
   it("prefers an id match over an earlier entry whose slug is the document id", () => {
     const bySlug = makeIndexEntry({
       relPath: "meta/plans/2026-01-01-foo.md",
-      id: "2026-01-01-foo",
+      documentId: "2026-01-01-foo",
       slug: "x",
     });
     const byId = makeIndexEntry({
       relPath: "meta/plans/2026-02-02-bar.md",
-      id: "x",
+      documentId: "x",
       slug: "bar",
     });
 
@@ -48,7 +48,7 @@ describe("resolveLibraryDocument", () => {
   it("matches a slug when no id matches", () => {
     const plan = makeIndexEntry({
       relPath: "meta/plans/2026-01-01-foo.md",
-      id: "2026-01-01-foo",
+      documentId: "2026-01-01-foo",
       slug: "foo",
     });
 
@@ -58,7 +58,7 @@ describe("resolveLibraryDocument", () => {
   it("matches a filename stem when neither an id nor a slug matches", () => {
     const plan = makeIndexEntry({
       relPath: "meta/plans/2026-01-01-foo.md",
-      id: null,
+      documentId: null,
       slug: "foo",
     });
 
@@ -68,12 +68,12 @@ describe("resolveLibraryDocument", () => {
   it("prefers a stem match over an earlier entry whose slug is the document id", () => {
     const bySlug = makeIndexEntry({
       relPath: "meta/notes/2026-01-01-foo.md",
-      id: null,
+      documentId: null,
       slug: "foo",
     });
     const byStem = makeIndexEntry({
       relPath: "meta/notes/foo.md",
-      id: null,
+      documentId: null,
       slug: "other",
     });
 
@@ -84,13 +84,13 @@ describe("resolveLibraryDocument", () => {
     const first = makeIndexEntry({
       type: "plan-reviews",
       relPath: "meta/reviews/plans/2026-01-01-x-review-1.md",
-      id: null,
+      documentId: null,
       slug: "x-review",
     });
     const second = makeIndexEntry({
       type: "plan-reviews",
       relPath: "meta/reviews/plans/2026-01-01-x-review-2.md",
-      id: null,
+      documentId: null,
       slug: "x-review",
     });
 
@@ -102,7 +102,7 @@ describe("resolveLibraryDocument", () => {
   it("finds nothing when no entry matches", () => {
     const plan = makeIndexEntry({
       relPath: "meta/plans/foo.md",
-      id: "foo",
+      documentId: "foo",
       slug: "foo",
     });
 
@@ -115,7 +115,7 @@ describe("documentIdOf", () => {
     expect(
       documentIdOf({
         type: "plans",
-        id: "PP-1",
+        documentId: "PP-1",
         relPath: "meta/plans/2026-01-01-foo.md",
       }),
     ).toBe("PP-1");
@@ -125,7 +125,7 @@ describe("documentIdOf", () => {
     expect(
       documentIdOf({
         type: "plans",
-        id: null,
+        documentId: null,
         relPath: "meta/plans/2026-01-01-foo.md",
       }),
     ).toBe("2026-01-01-foo");
@@ -137,7 +137,7 @@ describe("libraryLink", () => {
     expect(
       libraryLink({
         type: "topic-research",
-        id: "b",
+        documentId: "b",
         relPath: "meta/research/topics/b/manifest.md",
       }),
     ).toEqual({
@@ -148,7 +148,11 @@ describe("libraryLink", () => {
 
   it("addresses a document with no id by its filename stem", () => {
     expect(
-      libraryLink({ type: "plans", id: null, relPath: "meta/plans/foo.md" }),
+      libraryLink({
+        type: "plans",
+        documentId: null,
+        relPath: "meta/plans/foo.md",
+      }),
     ).toEqual({
       to: "/library/$type/$documentId",
       params: { type: "plans", documentId: "foo" },
@@ -160,7 +164,11 @@ describe("libraryHref", () => {
   it("renders the link as a path", () => {
     expect(
       libraryHref(
-        libraryLink({ type: "plans", id: null, relPath: "meta/plans/foo.md" }),
+        libraryLink({
+          type: "plans",
+          documentId: null,
+          relPath: "meta/plans/foo.md",
+        }),
       ),
     ).toBe("/library/plans/foo");
   });
@@ -168,7 +176,11 @@ describe("libraryHref", () => {
   it("percent-encodes a reserved character in an id", () => {
     expect(
       libraryHref(
-        libraryLink({ type: "plans", id: "a b?c", relPath: "meta/plans/x.md" }),
+        libraryLink({
+          type: "plans",
+          documentId: "a b?c",
+          relPath: "meta/plans/x.md",
+        }),
       ),
     ).toBe("/library/plans/a%20b%3Fc");
   });
@@ -177,7 +189,11 @@ describe("libraryHref", () => {
     ["a plain id", "PP-1"],
     ["an id with a reserved character", "a b?c#d"],
   ])("matches a rendered router link's href for %s", async (_, id) => {
-    const link = libraryLink({ type: "plans", id, relPath: "meta/plans/x.md" });
+    const link = libraryLink({
+      type: "plans",
+      documentId: id,
+      relPath: "meta/plans/x.md",
+    });
 
     renderWithRouterAt(<Link {...link}>doc</Link>);
 
@@ -194,18 +210,18 @@ describe("round trip", () => {
       makeIndexEntry({
         type: "topic-research",
         relPath: "meta/research/topics/a/manifest.md",
-        id: "a",
+        documentId: "a",
         slug: null,
       }),
       makeIndexEntry({
         type: "topic-research",
         relPath: "meta/research/topics/b/manifest.md",
-        id: "b",
+        documentId: "b",
         slug: null,
       }),
       makeIndexEntry({
         relPath: "meta/plans/2026-01-01-manifest.md",
-        id: "2026-01-01-manifest",
+        documentId: "2026-01-01-manifest",
         slug: "manifest",
       }),
     ];
@@ -219,12 +235,12 @@ describe("round trip", () => {
     const entries = [
       makeIndexEntry({
         relPath: "meta/notes/2026-01-01-foo.md",
-        id: null,
+        documentId: null,
         slug: "foo",
       }),
       makeIndexEntry({
         relPath: "meta/notes/foo.md",
-        id: null,
+        documentId: null,
         slug: "bar",
       }),
     ];
@@ -242,7 +258,7 @@ describe("displayedIdentifierOf", () => {
         makeIndexEntry({
           type: "work-items",
           relPath: "meta/work/0042-foo.md",
-          id: "42",
+          documentId: "42",
           workItemId: "0042",
         }),
       ),
@@ -254,7 +270,7 @@ describe("displayedIdentifierOf", () => {
       displayedIdentifierOf(
         makeIndexEntry({
           relPath: "meta/plans/2026-04-18-foo.md",
-          id: null,
+          documentId: null,
           slug: "foo",
           workItemId: null,
         }),

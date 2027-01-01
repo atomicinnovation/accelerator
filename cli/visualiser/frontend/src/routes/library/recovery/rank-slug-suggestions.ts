@@ -10,7 +10,7 @@ export const MAX_SUGGESTIONS = 5;
  *  shown to the reader; it is never the address a suggestion links to. */
 export interface SlugCandidate {
   type: DocTypeKey;
-  id: string | null;
+  documentId: string | null;
   slug: string;
   title: string;
   mtimeMs: number;

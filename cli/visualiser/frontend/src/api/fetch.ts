@@ -119,13 +119,13 @@ export async function fetchTypes(): Promise<DocType[]> {
  *  the boundary. */
 type WireIndexEntry = Omit<
   IndexEntry,
-  "completeness" | "linkedCount" | "draft" | "workItemKey" | "id"
+  "completeness" | "linkedCount" | "draft" | "workItemKey" | "documentId"
 > & {
   completeness?: IndexEntry["completeness"];
   linkedCount?: number;
   draft?: boolean;
   workItemKey?: string | null;
-  id?: string | null;
+  documentId?: string | null;
 };
 
 /** Normalises an `IndexEntry` shape from the wire. Servers older than the
@@ -139,7 +139,7 @@ function normaliseEntry(raw: WireIndexEntry): IndexEntry {
     linkedCount: raw.linkedCount ?? 0,
     draft: raw.draft ?? false,
     workItemKey: raw.workItemKey ?? null,
-    id: raw.id ?? null,
+    documentId: raw.documentId ?? null,
   };
 }
 
@@ -245,23 +245,23 @@ export interface SearchResult {
   docType: DocTypeKey;
   title: string;
   slug: string;
-  id: string | null;
+  documentId: string | null;
   relPath: string;
   mtimeMs: number;
 }
 
-type WireSearchResult = Omit<SearchResult, "id" | "relPath"> & {
-  id?: string | null;
+type WireSearchResult = Omit<SearchResult, "documentId" | "relPath"> & {
+  documentId?: string | null;
   relPath?: string;
 };
 
-/** A server that predates ids sends neither `id` nor `relPath`, so its rows
+/** A server that predates ids sends neither `documentId` nor `relPath`, so its rows
  *  are addressed by their slug, which the library still resolves. */
 function normaliseSearchResult(raw: WireSearchResult): SearchResult {
   if (raw.relPath === undefined) {
-    return { ...raw, id: raw.slug, relPath: "" };
+    return { ...raw, documentId: raw.slug, relPath: "" };
   }
-  return { ...raw, id: raw.id ?? null, relPath: raw.relPath };
+  return { ...raw, documentId: raw.documentId ?? null, relPath: raw.relPath };
 }
 
 export async function fetchSearch(

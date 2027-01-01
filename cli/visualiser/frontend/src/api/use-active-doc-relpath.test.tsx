@@ -20,7 +20,7 @@ function entry(overrides: Partial<IndexEntry>): IndexEntry {
     path: "meta/work/0007-foo.md",
     relPath: "meta/work/0007-foo.md",
     slug: "0007-foo",
-    id: null,
+    documentId: null,
     workItemId: "0007",
     workItemKey: null,
     draft: false,
@@ -121,7 +121,11 @@ describe("useActiveDocRelPath", () => {
     ["filename stem", "0007-foo"],
   ])("resolves a document addressed by its %s", async (_, documentId) => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
-      entry({ id: "0007", slug: "foo", relPath: "meta/work/0007-foo.md" }),
+      entry({
+        documentId: "0007",
+        slug: "foo",
+        relPath: "meta/work/0007-foo.md",
+      }),
     ]);
     const { captureRef } = renderAt(`/library/work-items/${documentId}`);
     await waitFor(() =>

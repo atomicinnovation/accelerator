@@ -19,7 +19,7 @@ const mockEntry: IndexEntry = {
   path: "/p/meta/plans/2026-01-01-foo.md",
   relPath: "meta/plans/2026-01-01-foo.md",
   slug: "foo",
-  id: null,
+  documentId: null,
   workItemId: null,
   workItemKey: null,
   draft: false,
@@ -78,7 +78,7 @@ describe("LibraryDocView", () => {
     ["filename stem", "2026-01-01-foo"],
   ])("opens a document addressed by its %s", async (_, documentId) => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
-      { ...mockEntry, id: "2026-01-01-foo-plan" },
+      { ...mockEntry, documentId: "2026-01-01-foo-plan" },
     ]);
     vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
       content: "Body text.",
@@ -92,7 +92,7 @@ describe("LibraryDocView", () => {
   });
 
   it("opens a document whose id has reserved characters at its library href", async () => {
-    const plan: IndexEntry = { ...mockEntry, id: "a b?c#d/e%f" };
+    const plan: IndexEntry = { ...mockEntry, documentId: "a b?c#d/e%f" };
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([plan]);
     vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
       content: "Body text.",
@@ -114,7 +114,7 @@ describe("LibraryDocView", () => {
       path: "/p/meta/decisions/ADR-0067-baz.md",
       relPath: "meta/decisions/ADR-0067-baz.md",
       slug: "baz",
-      id: "ADR-0067",
+      documentId: "ADR-0067",
       title: "Baz decision",
       frontmatter: { adr_id: "ADR-0067" },
     };
@@ -323,7 +323,7 @@ describe("LibraryDocView", () => {
       ...mockEntry,
       type: "decisions",
       relPath: "meta/decisions/ADR-0001-example.md",
-      id: "ADR-0001",
+      documentId: "ADR-0001",
       title: "Example decision",
       frontmatter: { adr_id: "ADR-0001" },
     };
@@ -511,7 +511,7 @@ describe("LibraryDocView", () => {
       type: "work-items",
       relPath: "meta/work/0041-page-wrapper.md",
       slug: "0041-page-wrapper",
-      id: "0041",
+      documentId: "0041",
       workItemId: "0041",
       workItemKey: null,
       title: "Page wrapper",

@@ -202,7 +202,7 @@ describe("NotFoundSurface", () => {
         makeIndexEntry({
           type: "topic-research",
           slug: "error-screen-study",
-          id: "x",
+          documentId: "x",
           relPath: "meta/research/topics/x/manifest.md",
           title: "Error screen study",
         }),
@@ -224,7 +224,7 @@ describe("NotFoundSurface", () => {
         makeIndexEntry({
           type: "plan-reviews",
           slug: "error-screen-review",
-          id: `2026-01-01-error-screen-review-${n}`,
+          documentId: `2026-01-01-error-screen-review-${n}`,
           relPath: `meta/reviews/plans/2026-01-01-error-screen-review-${n}.md`,
           title: `Error screen review ${n}`,
           mtimeMs: n,

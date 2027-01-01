@@ -55,7 +55,7 @@ export function useNearbySlugSuggestions(
       for (const e of r.data ?? []) {
         candidates.push({
           type: e.type,
-          id: e.id,
+          documentId: e.documentId,
           slug: descriptiveSlugOf(e),
           title: e.title,
           mtimeMs: e.mtimeMs,

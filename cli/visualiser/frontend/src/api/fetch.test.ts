@@ -93,7 +93,7 @@ describe("fetchDocs", () => {
       }),
     });
     const [doc] = await fetchDocs("plans");
-    expect(doc.id).toBeNull();
+    expect(doc.documentId).toBeNull();
   });
 
   it("url-encodes the type parameter", async () => {
@@ -595,7 +595,11 @@ describe("fetchSearch", () => {
 
     expect(
       libraryHref(
-        libraryLink({ type: row.docType, id: row.id, relPath: row.relPath }),
+        libraryLink({
+          type: row.docType,
+          documentId: row.documentId,
+          relPath: row.relPath,
+        }),
       ),
     ).toBe("/library/plans/foo");
   });
@@ -605,7 +609,7 @@ describe("fetchSearch", () => {
       docType: "plans",
       title: "Foo",
       slug: "foo",
-      id: null,
+      documentId: null,
       relPath: "meta/plans/2026-01-01-foo.md",
       mtimeMs: 1,
     };
