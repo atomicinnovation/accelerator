@@ -368,9 +368,9 @@ documents of these skills say "the tracker's sync record" and stay.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work) + package(accelerator-migrate)'`
-- [ ] `mise run cli:check` and `mise run pup:check`
-- [ ] `uv run --frozen pytest .claude/skills/orchestrate-work/tests`
+- [x] `mise run test:unit:cli --filter 'package(work-adapters) + package(accelerator-work) + package(accelerator-migrate)'`
+- [x] `mise run cli:check` and `mise run pup:check`
+- [x] `uv run --frozen pytest .claude/skills/orchestrate-work/tests`
 
 #### Manual Verification
 

@@ -113,6 +113,7 @@ use crate::report_records::single_line;
 use crate::report_records::TsvRecord;
 use crate::resolve::IdentityCandidate;
 use crate::resolve::RunOutcome;
+use crate::sync_record_warnings::record_warning;
 use crate::tracker_registry::SelectionError;
 use crate::tracker_registry::TrackerRegistry;
 pub use console::Console;
@@ -2497,29 +2498,10 @@ fn report_finished_run(
     context: &FinishedRunContext<'_>,
     report: &RunReport,
 ) -> ExitCode {
-    match &report.baseline_degradation {
-        baseline::Degradation::Unparseable { detail } => {
-            let path =
-                baseline::path(context.integrations_root, context.integration);
-            let kept =
-                work_adapters::sync::baseline_store::unparseable_copy(&path);
-            console.warn(format_args!(
-                "warning: {} could not be parsed ({}); treating as empty, so \
-                 every item is read again and a rewrite accepted with \
-                 --accept-rewrite must be accepted again. A sync that writes \
-                 keeps the document as {}",
-                single_line(&path.display().to_string()),
-                single_line(detail),
-                single_line(&kept.display().to_string())
-            ));
-        }
-        baseline::Degradation::EntriesDiscarded { ids } => {
-            console.warn(format_args!(
-                "warning: baseline entries discarded (malformed): {}",
-                single_line(&ids.join(", "))
-            ));
-        }
-        baseline::Degradation::None => {}
+    let record = baseline::path(context.integrations_root, context.integration);
+    if let Some(warning) = record_warning(&record, &report.baseline_degradation)
+    {
+        console.warn(warning);
     }
     if report.keyed_read_budget_limited {
         console.warn(

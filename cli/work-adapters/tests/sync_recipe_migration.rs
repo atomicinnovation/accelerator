@@ -7,15 +7,10 @@
 
 mod support;
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
 
-use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
-use corpus::store::FileRemove;
-use corpus::store::StoreError;
 use corpus_adapters::CommonMarkBody;
 use jira_client::JiraBodyDialect;
 use tracker::BodyDialect;
@@ -57,6 +52,8 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::entry_of;
+use work_adapters::sync::test_support::MemoryFiles;
 
 use crate::support::assert_recipe_one_entry;
 
@@ -75,60 +72,6 @@ const JIRA_EARLIER: &str = "{\"content\":[{\"content\":[{\"text\":\
 const JIRA_MENTION: &str = "{\"content\":[{\"content\":[{\
     \"attrs\":{\"id\":\"u1\",\"text\":\"@someone\"},\"type\":\"mention\"}],\
     \"type\":\"paragraph\"}],\"type\":\"doc\",\"version\":1}";
-
-#[derive(Default)]
-struct Spy {
-    files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
-    writes: RefCell<Vec<PathBuf>>,
-    removals: RefCell<Vec<PathBuf>>,
-}
-
-impl Spy {
-    fn seed(&self, path: &str, content: &str) {
-        self.files
-            .borrow_mut()
-            .insert(PathBuf::from(path), content.as_bytes().to_vec());
-    }
-
-    fn content(&self, path: &str) -> Option<String> {
-        self.files
-            .borrow()
-            .get(Path::new(path))
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-    }
-
-    fn writes(&self) -> Vec<PathBuf> {
-        self.writes.borrow().clone()
-    }
-}
-
-impl FileReader for Spy {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        Ok(self
-            .files
-            .borrow()
-            .get(path)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned()))
-    }
-}
-
-impl AtomicWrite for Spy {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        self.writes.borrow_mut().push(path.to_path_buf());
-        self.files
-            .borrow_mut()
-            .insert(path.to_path_buf(), bytes.to_vec());
-        Ok(())
-    }
-}
-
-impl FileRemove for Spy {
-    fn remove(&self, path: &Path) -> Result<(), StoreError> {
-        self.removals.borrow_mut().push(path.to_path_buf());
-        self.files.borrow_mut().remove(path);
-        Ok(())
-    }
-}
 
 struct Status(Dirtiness);
 
@@ -235,7 +178,7 @@ struct Harness {
     dir: tempfile::TempDir,
     items: Vec<LocalItem>,
     tracker: RecordingTracker,
-    spy: Spy,
+    spy: MemoryFiles,
     seeded: String,
 }
 
@@ -305,7 +248,7 @@ fn harness(
     }
     let seeded =
         format!("{{\"timestamp\":0,\"items\":{{{}}}}}\n", entries.join(","));
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &seeded);
     let tracker = if jira {
         support::jira_recording_tracker(issues)
@@ -384,10 +327,7 @@ fn sync_once(harness: &Harness) -> RunReport {
 }
 
 fn entry(harness: &Harness, id: &str) -> Option<Entry> {
-    Baseline::read(harness.spy.content(BASELINE_PATH).as_deref())
-        .0
-        .get(id)
-        .cloned()
+    entry_of(&harness.spy, BASELINE_PATH, id)
 }
 
 fn seeded_entry(harness: &Harness, id: &str) -> Option<Entry> {

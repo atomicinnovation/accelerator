@@ -8,10 +8,11 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
-use corpus::store::StoreError;
 use corpus_adapters::CommonMarkBody;
+use corpus_adapters::FileCorpusStore;
+use corpus_adapters::RealFs;
 use tempfile::TempDir;
 use tracker::BodyDialect;
 use tracker::PlainDialect;
@@ -21,24 +22,12 @@ use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline::SyncStamps;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::digest;
+use work_adapters::sync::files::SyncStore;
 use work_adapters::sync::realign::realign_baselines;
 use work_adapters::sync::realign::RealignError;
+use work_adapters::sync::test_support::entry_of;
 
 type TestError = Box<dyn std::error::Error>;
-
-struct DiskReader;
-
-impl FileReader for DiskReader {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        match fs::read_to_string(path) {
-            Ok(content) => Ok(Some(content)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Ok(None)
-            }
-            Err(error) => Err(kernel::Error::Failed(error.to_string())),
-        }
-    }
-}
 
 struct RefusingReader;
 
@@ -48,14 +37,9 @@ impl FileReader for RefusingReader {
     }
 }
 
-struct DiskWriter;
-
-impl AtomicWrite for DiskWriter {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        fs::write(path, bytes).map_err(|error| StoreError::Io {
-            path: path.display().to_string(),
-            detail: error.to_string(),
-        })
+impl DirReader for RefusingReader {
+    fn list(&self, _dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        Err(kernel::Error::Failed("permission denied".to_owned()))
     }
 }
 
@@ -87,19 +71,17 @@ fn seed_baseline(
     Ok(path)
 }
 
-fn local_hash(baseline: &Path, id: &str) -> Result<Option<String>, TestError> {
-    let content = fs::read_to_string(baseline)?;
-    let (baseline, _) = Baseline::read(Some(&content));
-    Ok(baseline.get(id).map(|entry| {
+fn local_hash(baseline: &Path, id: &str) -> Option<String> {
+    entry_of(&RealFs, baseline, id).map(|entry| {
         entry
             .legacy()
             .and_then(|hashes| hashes.local.clone())
             .unwrap_or_default()
-    }))
+    })
 }
 
-fn disk_writer_at(_dir: &Path) -> Box<dyn AtomicWrite> {
-    Box::new(DiskWriter)
+fn disk_writer_at(dir: &Path) -> Box<dyn SyncStore> {
+    Box::new(FileCorpusStore::new(dir))
 }
 
 /// Plain body rules for each tracker this binary knows, whose fixtures hold
@@ -134,9 +116,8 @@ fn seed_split_baseline(
     Ok(path)
 }
 
-fn entry(baseline: &Path) -> Result<Option<Entry>, TestError> {
-    let (baseline, _) = Baseline::read(Some(&fs::read_to_string(baseline)?));
-    Ok(baseline.get("0001").cloned())
+fn entry(baseline: &Path) -> Option<Entry> {
+    entry_of(&RealFs, baseline, "0001")
 }
 
 struct Corpus {
@@ -176,7 +157,7 @@ fn a_synced_entry_advances_to_the_re_rendered_digest() -> Result<(), TestError>
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -184,7 +165,7 @@ fn a_synced_entry_advances_to_the_re_rendered_digest() -> Result<(), TestError>
 
     assert_eq!(realigned, 1);
     assert_eq!(
-        local_hash(&baseline, "0001")?,
+        local_hash(&baseline, "0001"),
         Some(digest::local(&rendered)?)
     );
     Ok(())
@@ -202,7 +183,7 @@ fn a_synced_split_entry_advances_both_recipes_local_digests(
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -210,7 +191,7 @@ fn a_synced_split_entry_advances_both_recipes_local_digests(
 
     assert_eq!(realigned, 1);
     let expected = digester().digests(&rendered, Some("Title\nBody\n"))?;
-    let Some(Entry::Split(entry)) = entry(&baseline)? else {
+    let Some(Entry::Split(entry)) = entry(&baseline) else {
         return Err("the entry stays recipe 1".into());
     };
     assert_eq!(entry.legacy(), &expected.legacy);
@@ -232,7 +213,7 @@ fn a_diverged_split_entry_keeps_its_baseline() -> Result<(), TestError> {
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -255,14 +236,14 @@ fn a_diverged_entry_keeps_its_baseline() -> Result<(), TestError> {
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
     )?;
 
     assert_eq!(realigned, 0);
-    assert_eq!(local_hash(&baseline, "0001")?, Some(stale));
+    assert_eq!(local_hash(&baseline, "0001"), Some(stale));
     Ok(())
 }
 
@@ -280,7 +261,7 @@ fn an_unchanged_digest_is_not_counted() -> Result<(), TestError> {
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -301,7 +282,7 @@ fn an_integration_without_a_baseline_realigns_nothing() -> Result<(), TestError>
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -322,15 +303,15 @@ fn each_baseline_is_written_from_its_own_directory() -> Result<(), TestError> {
     fs::write(&corpus.item, quoted_work_item("0001", "Twice"))?;
     let roots = Rc::new(RefCell::new(Vec::new()));
     let recorded = Rc::clone(&roots);
-    let writer_at = move |dir: &Path| -> Box<dyn AtomicWrite> {
+    let writer_at = move |dir: &Path| -> Box<dyn SyncStore> {
         recorded.borrow_mut().push(dir.to_path_buf());
-        Box::new(DiskWriter)
+        Box::new(FileCorpusStore::new(dir))
     };
 
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -363,7 +344,7 @@ fn an_unlistable_integrations_root_is_a_listing_error() -> Result<(), TestError>
     let result = realign_baselines(
         &not_a_directory,
         &[],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
@@ -418,7 +399,7 @@ fn a_realigned_entry_keeps_its_rewrite_mark_and_unknown_keys(
         "digest": "earlier",
     });
     fs::write(&baseline, document.to_string())?;
-    let Some(Entry::Split(before)) = entry(&baseline)? else {
+    let Some(Entry::Split(before)) = entry(&baseline) else {
         return Err("the seeded entry is recipe 1".into());
     };
     fs::write(&corpus.item, quoted_work_item("0001", "Synced"))?;
@@ -426,14 +407,14 @@ fn a_realigned_entry_keeps_its_rewrite_mark_and_unknown_keys(
     let realigned = realign_baselines(
         &corpus.integrations,
         &[(corpus.item.clone(), original)],
-        &DiskReader,
+        &RealFs,
         &disk_writer_at,
         &plain_rules,
         &CommonMarkBody,
     )?;
 
     assert_eq!(realigned, 1);
-    let Some(Entry::Split(after)) = entry(&baseline)? else {
+    let Some(Entry::Split(after)) = entry(&baseline) else {
         return Err("the entry stays recipe 1".into());
     };
     assert_eq!(after.mark(), before.mark());

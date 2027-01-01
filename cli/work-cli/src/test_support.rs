@@ -345,11 +345,16 @@ impl PushingRepo {
             .unwrap_or_default()
     }
 
-    pub fn baseline(&self, integration: &str) -> String {
-        std::fs::read_to_string(
+    pub fn entry(
+        &self,
+        integration: &str,
+        id: &str,
+    ) -> Option<work_adapters::sync::baseline::Entry> {
+        work_adapters::sync::test_support::entry_of(
+            &corpus_adapters::RealFs,
             self.path(&format!("integrations/{integration}/last-sync.json")),
+            id,
         )
-        .unwrap_or_default()
     }
 }
 

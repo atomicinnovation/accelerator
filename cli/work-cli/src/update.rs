@@ -338,18 +338,17 @@ fn push_update(
                     .join("\n"),
             )
         })?;
-    work_adapters::sync::adoption_records::retire_confirmed(
-        &integrations_root,
-        &integration,
-        &baseline_writer,
-        &recorded,
-    );
+    if let Ok((baseline, _)) = baseline_store.load() {
+        work_adapters::sync::adoption_records::retire_confirmed(
+            &integrations_root,
+            &integration,
+            &baseline_writer,
+            &baseline,
+        );
+    }
 
-    let on_push = verdict.into_notice(pushed);
-    let rewrite = match recorded.get(&id) {
-        Some(entry) => entry.rewrite_after_push(on_push, pushed),
-        None => on_push,
-    };
+    let rewrite =
+        recorded.rewrite_after_push(verdict.into_notice(pushed), pushed);
     Ok(rewrite_block(rewrite.as_ref(), &root, &integration))
 }
 

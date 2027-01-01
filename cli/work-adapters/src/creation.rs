@@ -14,7 +14,6 @@ use corpus::lock::HeldLock;
 use corpus::lock::LockName;
 use corpus::scan::FileReader;
 use corpus::store::ExclusiveCreate;
-use corpus::store::FileRemove;
 use corpus::AtomicWrite;
 use corpus::StoreError;
 use tracker::ExternalId;
@@ -62,8 +61,10 @@ use crate::remote_create::RemoteCreate;
 use crate::sync::baseline;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
+use crate::sync::baseline_store::RecordReader;
 use crate::sync::created_baseline::record_created_baseline;
 use crate::sync::digest;
+use crate::sync::files::SyncStore;
 use crate::sync::pending_push;
 use crate::sync::pending_push::Marker;
 use crate::sync::pending_push::MarkerError;
@@ -74,9 +75,9 @@ use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 
 /// The file store every creation strategy writes through.
-pub trait CreationStore: AtomicWrite + ExclusiveCreate + FileRemove {}
+pub trait CreationStore: SyncStore + ExclusiveCreate {}
 
-impl<T: AtomicWrite + ExclusiveCreate + FileRemove> CreationStore for T {}
+impl<T: SyncStore + ExclusiveCreate> CreationStore for T {}
 
 /// The item being created, rendered for whichever ID it comes to take.
 pub trait NewItem {
@@ -150,7 +151,7 @@ pub struct Creation<'a> {
     pub work_dir: &'a Path,
     pub state_dir: &'a Path,
     pub store_at: &'a StoreAt<'a>,
-    pub reader: &'a dyn FileReader,
+    pub reader: &'a dyn RecordReader,
     pub lock: &'a dyn ExclusiveLock,
     pub now: u64,
 }

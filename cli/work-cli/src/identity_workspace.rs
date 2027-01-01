@@ -20,6 +20,7 @@ use work_adapters::retirement::RetirementPorts;
 use work_adapters::retirement_records::FileRetirementRecords;
 use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_store::BaselineStore;
+use work_adapters::sync::files::SyncStore;
 use work_adapters::sync::working_copy_status::VcsWorkingCopyStatus;
 
 use crate::bounded_roots::RootRefusal;
@@ -316,10 +317,7 @@ impl IdentityWorkspace {
         baseline::path(&self.integrations_root, &self.integration)
     }
 
-    pub fn baseline<'a>(
-        &self,
-        writer: &'a dyn AtomicWrite,
-    ) -> BaselineStore<'a> {
+    pub fn baseline<'a>(&self, writer: &'a dyn SyncStore) -> BaselineStore<'a> {
         BaselineStore::new(self.baseline_path(), &RealFs, writer)
     }
 

@@ -1417,9 +1417,9 @@ mod tests {
 
     #[test]
     fn create_push_warns_when_the_read_back_is_rewritten() {
-        for (repo, integration) in [
-            (PushingRepo::new(), "jira"),
-            (PushingRepo::tracker_owned(), "linear"),
+        for (repo, integration, id) in [
+            (PushingRepo::new(), "jira", "0001"),
+            (PushingRepo::tracker_owned(), "linear", KEY),
         ] {
             let args = dotted_args(&repo, None);
 
@@ -1440,10 +1440,9 @@ mod tests {
                     .display()
                     .to_string(),
             );
-            assert!(!repo.baseline(integration).is_empty(), "{integration}");
             assert!(
                 matches!(
-                    only_mark(&repo.baseline(integration)),
+                    mark_of(&repo, integration, id),
                     work_adapters::sync::rewrite_mark::MarkState::Marked(_)
                 ),
                 "{integration}"
@@ -1451,16 +1450,12 @@ mod tests {
         }
     }
 
-    fn only_mark(
-        baseline: &str,
+    fn mark_of(
+        repo: &PushingRepo,
+        integration: &str,
+        id: &str,
     ) -> work_adapters::sync::rewrite_mark::MarkState {
-        let (baseline, _) =
-            work_adapters::sync::baseline::Baseline::read(Some(baseline));
-        let ids = baseline.ids();
-        let [id] = ids.as_slice() else {
-            panic!("one entry is recorded: {ids:?}");
-        };
-        match baseline.get(id) {
+        match repo.entry(integration, id) {
             Some(work_adapters::sync::baseline::Entry::Split(entry)) => {
                 entry.mark().clone()
             }
@@ -1470,9 +1465,9 @@ mod tests {
 
     #[test]
     fn a_faithful_create_push_is_not_noticed() {
-        for (repo, integration) in [
-            (PushingRepo::new(), "jira"),
-            (PushingRepo::tracker_owned(), "linear"),
+        for (repo, integration, id) in [
+            (PushingRepo::new(), "jira", "0001"),
+            (PushingRepo::tracker_owned(), "linear", KEY),
         ] {
             let args = dotted_args(&repo, None);
             let tracker = Rc::new(RecordingTracker::holding(Vec::new()));
@@ -1481,7 +1476,7 @@ mod tests {
 
             assert_eq!(report.rewrite, None);
             assert_eq!(
-                only_mark(&repo.baseline(integration)),
+                mark_of(&repo, integration, id),
                 work_adapters::sync::rewrite_mark::MarkState::Preserved,
                 "{integration}"
             );
@@ -1505,7 +1500,7 @@ mod tests {
         assert_eq!(reused.outcome, PushOutcome::WriteOnce);
         assert!(reused.rewrite.is_some());
         assert!(matches!(
-            only_mark(&repo.baseline("jira")),
+            mark_of(&repo, "jira", "0400"),
             work_adapters::sync::rewrite_mark::MarkState::Marked(_)
         ));
         assert_eq!(creates(&tracker), 1);
@@ -1538,7 +1533,7 @@ mod tests {
                 "{written}"
             );
             assert!(repo.drafts().is_empty(), "the draft is gone");
-            assert!(!repo.baseline(integration).is_empty(), "{integration}");
+            assert!(repo.entry(integration, KEY).is_some(), "{integration}");
         }
     }
 
@@ -1733,9 +1728,6 @@ mod tests {
         assert_eq!(report.outcome, PushOutcome::WriteOnce);
         let written =
             std::fs::read_to_string(path.expect("written")).expect("read");
-        let baseline = repo.baseline("jira");
-        let (baseline, _) =
-            work_adapters::sync::baseline::Baseline::read(Some(&baseline));
         let remote = tracker
             .show(&tracker::ExternalId::new(
                 report.external_id.expect("a key"),
@@ -1748,8 +1740,9 @@ mod tests {
             )
             .digests(&written, Some(&remote.body))
             .expect("digests");
-        let Some((legacy, split)) = baseline
-            .get("0001")
+        let entry = repo.entry("jira", "0001");
+        let Some((legacy, split)) = entry
+            .as_ref()
             .and_then(|entry| entry.legacy().zip(entry.split()))
         else {
             panic!("a recipe-1 entry is recorded");

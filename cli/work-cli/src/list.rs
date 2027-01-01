@@ -5,6 +5,8 @@
 //! a presentation mapping over one source of truth, never a second one.
 
 use corpus_adapters::CommonMarkBody;
+use corpus_adapters::FileCorpusStore;
+use corpus_adapters::RealFs;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -34,15 +36,20 @@ use work_adapters::filesystem::FilesystemWorkItemFiles;
 
 use work_adapters::corpus_trust::refuse_untrusted_under;
 use work_adapters::frontmatter_strings::FrontmatterStrings;
+use work_adapters::sync::baseline;
 use work_adapters::sync::baseline::Baseline;
 use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline_digester::BaselineDigester;
+use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::digest::split_frontmatter_and_body;
 use work_adapters::sync::fetch;
 use work_adapters::sync::fetch::LocalItem;
 use work_adapters::sync::fetch::RetrievalStrategy;
 use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::item_snapshot::ItemSnapshot;
+
+use crate::report_records::single_line;
+use crate::sync_record_warnings::record_warning;
 
 /// One scanned, well-formed work item with the fields the listing renders
 /// plus the identifiers the classifier keys on.
@@ -566,13 +573,13 @@ pub enum RewriteStanding {
 /// stands.
 #[must_use]
 pub fn rewrites_on_push(
+    items: &[ScannedItem],
     baseline: &Baseline,
 ) -> BTreeMap<String, RewriteStanding> {
-    baseline
-        .ids()
-        .into_iter()
-        .filter_map(|id| {
-            let Some(Entry::Split(entry)) = baseline.get(&id) else {
+    items
+        .iter()
+        .filter_map(|item| {
+            let Some(Entry::Split(entry)) = baseline.get(&item.id) else {
                 return None;
             };
             let standing = if entry.mark().mark()?.is_accepted() {
@@ -580,7 +587,7 @@ pub fn rewrites_on_push(
             } else {
                 RewriteStanding::Rewritten
             };
-            Some((id, standing))
+            Some((item.id.clone(), standing))
         })
         .collect()
 }
@@ -640,7 +647,7 @@ pub fn run(
         Ok(scan_result) => scan_result,
         Err(error) => return RunOutcome::Failed(error.to_string()),
     };
-    let warnings: Vec<String> =
+    let mut warnings: Vec<String> =
         untrusted.into_iter().chain(scan_result.warnings).collect();
     if scan_result.items.is_empty() {
         return RunOutcome::EmptyDirectory {
@@ -658,12 +665,13 @@ pub fn run(
         term: args.term.clone(),
     };
 
-    let labels = classify_labels(config, &root, registry, &scan_result.items);
+    let sync = sync_listing(config, &root, registry, &scan_result.items);
+    warnings.extend(sync.warnings);
 
     let output = render(
         &scan_result.items,
         &filter,
-        labels.as_ref(),
+        sync.labels.as_ref(),
         args.hierarchy,
         &scheme,
     );
@@ -674,54 +682,92 @@ fn is_draft(item: &ScannedItem) -> bool {
     DraftId::parse(&item.id).is_some()
 }
 
-/// The Sync column's labels, or `None` when the column is not rendered: it
-/// is rendered once a sync baseline exists or any item is a draft.
-fn classify_labels(
+/// What the listing shows of the sync record.
+#[derive(Default)]
+struct SyncListing {
+    /// `None` when the Sync column is not rendered: it is rendered once a
+    /// sync record exists or any item is a draft.
+    labels: Option<BTreeMap<String, String>>,
+    warnings: Vec<String>,
+}
+
+fn sync_listing(
     config: &dyn ConfigAccess,
     root: &Path,
     registry: &dyn crate::tracker_registry::TrackerRegistry,
     items: &[ScannedItem],
-) -> Option<BTreeMap<String, String>> {
+) -> SyncListing {
     let integration =
         crate::config::effective_nonempty(config, "work.integration")
             .unwrap_or_default();
-    let baseline_path = (!integration.is_empty())
-        .then(|| crate::sync::integrations_dir(config, root).ok())
-        .flatten()
-        .map(|integrations_root| {
-            work_adapters::sync::baseline::path(
-                &integrations_root,
-                &integration,
-            )
-        })
-        .filter(|path| path.is_file());
-
-    if baseline_path.is_none() && !items.iter().any(is_draft) {
-        return None;
+    if let Ok(integrations_root) = crate::sync::integrations_dir(config, root) {
+        if !integration.is_empty() {
+            let folder = integrations_root.join(&integration);
+            let writer = FileCorpusStore::new(&folder);
+            let record = BaselineStore::new(
+                baseline::path(&integrations_root, &integration),
+                &RealFs,
+                &writer,
+            );
+            if record.holds_a_record() {
+                let (baseline, warnings) = loaded(&record);
+                let states = resolve_states(
+                    registry,
+                    &integration,
+                    &folder,
+                    &baseline,
+                    items,
+                )
+                .unwrap_or_default();
+                return SyncListing {
+                    labels: Some(sync_column(
+                        items,
+                        &states,
+                        &rewrites_on_push(items, &baseline),
+                    )),
+                    warnings,
+                };
+            }
+        }
     }
-    let Some(path) = baseline_path else {
-        return Some(sync_column(items, &BTreeMap::new(), &BTreeMap::new()));
-    };
-    let content = std::fs::read_to_string(&path).ok();
-    let (baseline, _) = Baseline::read(content.as_deref());
-    let states =
-        resolve_states(registry, &integration, &path, &baseline, items)
-            .unwrap_or_default();
-    Some(sync_column(items, &states, &rewrites_on_push(&baseline)))
+    SyncListing {
+        labels: items
+            .iter()
+            .any(is_draft)
+            .then(|| sync_column(items, &BTreeMap::new(), &BTreeMap::new())),
+        warnings: Vec::new(),
+    }
+}
+
+/// The record's entries, none when it cannot be read, and a warning for
+/// what it has lost.
+fn loaded(record: &BaselineStore<'_>) -> (Baseline, Vec<String>) {
+    record.load().map_or_else(
+        |error| {
+            (
+                Baseline::read(None).0,
+                vec![format!("warning: {}", single_line(&error.to_string()))],
+            )
+        },
+        |(baseline, degradation)| {
+            let warnings =
+                record_warning(record.path(), &degradation).into_iter();
+            (baseline, warnings.collect())
+        },
+    )
 }
 
 fn resolve_states(
     registry: &dyn crate::tracker_registry::TrackerRegistry,
     integration: &str,
-    baseline_path: &Path,
+    folder: &Path,
     baseline: &Baseline,
     items: &[ScannedItem],
 ) -> Option<BTreeMap<String, SyncState>> {
     use vcs_adapters::library::InProcessProbe;
     use work_adapters::sync::working_copy_status::VcsWorkingCopyStatus;
     let tracker = registry.resolve(integration).ok()?;
-    let root = baseline_path.parent()?;
-    let status = VcsWorkingCopyStatus::probed_from(root, &InProcessProbe);
+    let status = VcsWorkingCopyStatus::probed_from(folder, &InProcessProbe);
     let locals = local_items(items);
     Some(classify(&locals, tracker.as_ref(), baseline, &status))
 }
@@ -1053,7 +1099,8 @@ mod tests {
             ("0003".to_owned(), SyncState::Synced),
         ]);
 
-        let column = sync_column(&items, &states, &rewrites_on_push(&baseline));
+        let column =
+            sync_column(&items, &states, &rewrites_on_push(&items, &baseline));
 
         assert_eq!(column["0001"], "🟢 synced · rewritten on push");
         assert_eq!(column["0002"], "🟢 synced");
@@ -1104,6 +1151,10 @@ mod tests {
     }
 
     fn listed(dir: &Path) -> String {
+        listing(dir).0
+    }
+
+    fn listing(dir: &Path) -> (String, Vec<String>) {
         let composed = config_adapters::compose(
             dir,
             config_adapters::LegacyPolicy::Reject,
@@ -1119,7 +1170,7 @@ mod tests {
             term: None,
         };
         match run(dir, &composed.service, &NoTracker, &args) {
-            RunOutcome::Rendered { output, .. } => output,
+            RunOutcome::Rendered { output, warnings } => (output, warnings),
             _ => unreachable!("the listing renders"),
         }
     }
@@ -1152,6 +1203,59 @@ mod tests {
         let listing = listed(repo.path());
 
         assert!(header(&listing).contains("Sync"), "{listing}");
+    }
+
+    fn seed_record(repo: &Path, relative: &str, content: &str) -> PathBuf {
+        let path = repo
+            .join(".accelerator/state/integrations/jira")
+            .join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_document_with_conflict_markers_is_named_and_every_item_is_listed() {
+        let repo =
+            integrated_repo(&[("0001-a.md", "0001"), ("0002-b.md", "0002")]);
+        let record = seed_record(
+            repo.path(),
+            "last-sync.json",
+            "<<<<<<< ours\n{}\n=======\n{}\n>>>>>>> theirs\n",
+        );
+
+        let (listing, warnings) = listing(repo.path());
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with(&format!(
+                "warning: {} could not be parsed",
+                record.display()
+            )),
+            "{warnings:?}"
+        );
+        assert!(header(&listing).contains("Sync"), "{listing}");
+        assert!(listing.contains("| 0001"), "{listing}");
+        assert!(listing.contains("| 0002"), "{listing}");
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_is_named_and_every_item_is_listed() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let repo = integrated_repo(&[("0001-a.md", "0001")]);
+        let record = seed_record(repo.path(), "last-sync.json", "{}");
+        std::fs::set_permissions(
+            &record,
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .unwrap();
+
+        let (listing, warnings) = listing(repo.path());
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("last-sync.json"), "{warnings:?}");
+        assert!(header(&listing).contains("Sync"), "{listing}");
+        assert!(listing.contains("| 0001"), "{listing}");
     }
 
     #[test]

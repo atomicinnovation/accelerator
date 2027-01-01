@@ -23,6 +23,7 @@ use std::sync::Mutex;
 use corpus::lock::ExclusiveLock;
 use corpus::lock::HeldLock;
 use corpus::lock::LockName;
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::CopyComparison;
@@ -61,6 +62,7 @@ use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::files::SyncFiles;
 use work_adapters::sync::operation::SyncOperation;
 use work_adapters::sync::recovery_label::RecoveryLabel;
+use work_adapters::sync::test_support::MemoryFiles;
 
 use crate::support::assert_recipe_one_entry;
 
@@ -226,6 +228,16 @@ impl FileReader for Fake {
     fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
         self.record(format!("read:{}", path.display()));
         Ok(self.content(path))
+    }
+}
+
+impl DirReader for Fake {
+    fn list(&self, dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        let held = MemoryFiles::default();
+        for path in self.files.borrow().keys() {
+            held.seed(path, "");
+        }
+        held.list(dir)
     }
 }
 

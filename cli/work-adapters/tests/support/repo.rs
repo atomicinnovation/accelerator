@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use corpus::lock::ExclusiveLock;
 use corpus::lock::HeldLock;
 use corpus::lock::LockName;
-use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::CopyComparison;
 use corpus::store::FileRemove;
@@ -34,7 +33,6 @@ use work::sync::LegacyHashes;
 use work::sync::Resolution;
 use work::sync::SyncDirection;
 use work::sync::SyncState;
-use work_adapters::sync::baseline::Baseline;
 use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline::SyncStamps;
 use work_adapters::sync::baseline_digester::BaselineDigester;
@@ -52,6 +50,8 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::entry_of;
+use work_adapters::sync::test_support::MemoryFiles;
 
 pub const BASELINE_PATH: &str = "/baseline/last-sync.json";
 pub const STAMP: &str = "2026-06-01T00:00:00Z";
@@ -89,50 +89,6 @@ impl AtomicWrite for WorkItems {
 impl FileRemove for WorkItems {
     fn remove(&self, path: &Path) -> Result<(), StoreError> {
         std::fs::remove_file(path).map_err(|error| io(path, &error))
-    }
-}
-
-/// The integration state, of which a run here writes only the baseline,
-/// held in memory.
-#[derive(Default)]
-struct IntegrationState {
-    baseline: RefCell<Option<String>>,
-}
-
-impl IntegrationState {
-    fn refuse_other_than_the_baseline(path: &Path) -> Result<(), StoreError> {
-        if path == Path::new(BASELINE_PATH) {
-            Ok(())
-        } else {
-            Err(StoreError::UnsafePath {
-                path: path.display().to_string(),
-            })
-        }
-    }
-}
-
-impl FileReader for IntegrationState {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        Self::refuse_other_than_the_baseline(path)
-            .map_err(|error| kernel::Error::Failed(error.to_string()))?;
-        Ok(self.baseline.borrow().clone())
-    }
-}
-
-impl AtomicWrite for IntegrationState {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        Self::refuse_other_than_the_baseline(path)?;
-        *self.baseline.borrow_mut() =
-            Some(String::from_utf8_lossy(bytes).into_owned());
-        Ok(())
-    }
-}
-
-impl FileRemove for IntegrationState {
-    fn remove(&self, path: &Path) -> Result<(), StoreError> {
-        Self::refuse_other_than_the_baseline(path)?;
-        *self.baseline.borrow_mut() = None;
-        Ok(())
     }
 }
 
@@ -380,7 +336,7 @@ pub struct Repo {
     pub items: Vec<LocalItem>,
     pub tracker: RecordingTracker,
     work_items: WorkItems,
-    integration_state: IntegrationState,
+    integration_state: MemoryFiles,
     events: FileEvents,
     tracking: Option<Box<dyn RepositoryTracking>>,
 }
@@ -511,11 +467,14 @@ impl Repo {
         paths: Vec<(usize, PathBuf)>,
         entries: &[String],
     ) -> Self {
-        let integration_state = IntegrationState::default();
-        *integration_state.baseline.borrow_mut() = Some(format!(
-            "{{\"timestamp\":0,\"items\":{{{}}}}}\n",
-            entries.join(",")
-        ));
+        let integration_state = MemoryFiles::default();
+        integration_state.seed(
+            BASELINE_PATH,
+            &format!(
+                "{{\"timestamp\":0,\"items\":{{{}}}}}\n",
+                entries.join(",")
+            ),
+        );
         Self {
             dir,
             tracker_kind,
@@ -665,22 +624,23 @@ impl Repo {
             .path
     }
 
-    pub fn baseline_text(&self) -> Option<String> {
-        self.integration_state.baseline.borrow().clone()
+    /// Every file of the sync record, by path.
+    pub fn record(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+        self.integration_state.snapshot()
     }
 
     pub fn entry(&self, index: usize) -> Option<Entry> {
-        Baseline::read(self.baseline_text().as_deref())
-            .0
-            .get(&id(index))
-            .cloned()
+        entry_of(&self.integration_state, BASELINE_PATH, &id(index))
     }
 
     /// The same repository with item `index`'s entry carrying a rewrite
     /// mark, as an earlier push the tracker rewrote would leave it.
     #[must_use]
     pub fn marked(self, index: usize) -> Self {
-        let text = self.baseline_text().expect("a baseline");
+        let text = self
+            .integration_state
+            .content(BASELINE_PATH)
+            .expect("a baseline");
         let mut document: serde_json::Value =
             serde_json::from_str(&text).expect("the baseline is JSON");
         document["items"][id(index)]["rewritten_on_push"] = serde_json::json!({
@@ -693,8 +653,8 @@ impl Repo {
             "more": 0,
             "digest": "an earlier rewrite",
         });
-        *self.integration_state.baseline.borrow_mut() =
-            Some(format!("{document}\n"));
+        self.integration_state
+            .seed(BASELINE_PATH, &format!("{document}\n"));
         self
     }
 

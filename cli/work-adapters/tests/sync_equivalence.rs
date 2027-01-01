@@ -983,11 +983,11 @@ fn a_conflicting_preview_leaves_last_sync_json_byte_identical() {
         &linear(TITLE, "Edited remotely\n"),
         MOVED_STAMP,
     );
-    let before = repo.baseline_text();
+    let before = repo.record();
 
     repo.preview();
 
-    assert_eq!(repo.baseline_text(), before);
+    assert_eq!(repo.record(), before);
 }
 
 #[test]

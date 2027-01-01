@@ -667,11 +667,6 @@ impl Baseline {
         self.items.get(id)
     }
 
-    #[must_use]
-    pub fn ids(&self) -> Vec<String> {
-        self.items.keys().cloned().collect()
-    }
-
     /// Records `fidelity` as the verdict on the body `id` last sent. A no-op
     /// for an entry that has no place for one.
     pub fn judge(&mut self, id: &str, fidelity: &PushFidelity) {

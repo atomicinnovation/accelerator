@@ -45,11 +45,8 @@ pub fn record_created_baseline(
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use std::path::Path;
-
-    use corpus::scan::FileReader;
-    use corpus::store::AtomicWrite;
-    use corpus::store::StoreError;
+    use corpus_adapters::FileCorpusStore;
+    use corpus_adapters::RealFs;
     use tracker::RemoteTimestamp;
     use work::promotion::IntendedBaseline;
     use work::promotion::LocalDigests;
@@ -64,23 +61,6 @@ mod tests {
     use crate::sync::baseline::Entry;
     use crate::sync::baseline_store::BaselineStore;
     use work::sync::MarkChange;
-
-    struct Disk;
-
-    impl FileReader for Disk {
-        fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-            Ok(std::fs::read_to_string(path).ok())
-        }
-    }
-
-    impl AtomicWrite for Disk {
-        fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-            std::fs::write(path, bytes).map_err(|error| StoreError::Io {
-                path: path.display().to_string(),
-                detail: error.to_string(),
-            })
-        }
-    }
 
     fn local_fingerprints() -> LocalFingerprints {
         LocalFingerprints {
@@ -114,8 +94,12 @@ mod tests {
         local: Option<LocalFingerprints>,
     ) -> Entry {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store =
-            BaselineStore::new(dir.path().join("last-sync.json"), &Disk, &Disk);
+        let writer = FileCorpusStore::new(dir.path());
+        let store = BaselineStore::new(
+            dir.path().join("last-sync.json"),
+            &RealFs,
+            &writer,
+        );
         record_created_baseline(
             "PP-900",
             &IntendedBaseline {

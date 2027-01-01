@@ -21,10 +21,6 @@ use std::time::Duration;
 
 use config::credentials::Secret;
 use config::credentials::TokenSource;
-use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
-use corpus::store::FileRemove;
-use corpus::store::StoreError;
 use graphql_test_support::MockGraphQLServer;
 use http_test_support::MockHTTPServer;
 use http_test_support::RequestKey;
@@ -75,6 +71,7 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::MemoryFiles;
 
 type TestError = Box<dyn std::error::Error>;
 
@@ -87,49 +84,6 @@ const BASELINE_PATH: &str = "/baseline/last-sync.json";
 /// here.
 const LINEAR_TEAM_KEY: &str = "ENG";
 const LINEAR_TEAM_ID: &str = "5c9f2a1b-0000-4000-8000-000000000001";
-
-#[derive(Default)]
-struct Spy {
-    files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
-    writes: RefCell<Vec<PathBuf>>,
-    removals: RefCell<Vec<PathBuf>>,
-}
-
-impl Spy {
-    fn seed(&self, path: &str, content: &str) {
-        self.files
-            .borrow_mut()
-            .insert(PathBuf::from(path), content.as_bytes().to_vec());
-    }
-}
-
-impl FileReader for Spy {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        Ok(self
-            .files
-            .borrow()
-            .get(path)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned()))
-    }
-}
-
-impl AtomicWrite for Spy {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        self.writes.borrow_mut().push(path.to_path_buf());
-        self.files
-            .borrow_mut()
-            .insert(path.to_path_buf(), bytes.to_vec());
-        Ok(())
-    }
-}
-
-impl FileRemove for Spy {
-    fn remove(&self, path: &Path) -> Result<(), StoreError> {
-        self.removals.borrow_mut().push(path.to_path_buf());
-        self.files.borrow_mut().remove(path);
-        Ok(())
-    }
-}
 
 struct AlwaysClean;
 
@@ -280,7 +234,7 @@ fn item_file(
 
 fn execute(
     tracker: &dyn RemoteTracker,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     direction: SyncDirection,
     scope: tracker::SearchScope,
@@ -292,7 +246,7 @@ fn execute(
 fn execute_as(
     integration: &str,
     tracker: &dyn RemoteTracker,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     direction: SyncDirection,
     scope: tracker::SearchScope,
@@ -336,7 +290,7 @@ fn execute_as(
 /// exercised without a search against the mock.
 fn push_only_report(
     tracker: &dyn RemoteTracker,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     mode: RunMode,
 ) -> RunReport {
@@ -391,7 +345,7 @@ fn jira_classifies_a_locally_modified_item_through_the_real_client(
     // classification of LocallyModified proves the engine compared against
     // exactly that projection.
     let projected = client.show(&ExternalId::new("ENG-1".to_owned()))?.body;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&support::split_entry(
@@ -449,7 +403,7 @@ fn jira_aborts_a_capped_keyed_read_and_deletes_nothing() -> Result<(), TestError
         },
     );
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&entry("0002", STAMP, "stale", "stale")),
@@ -534,7 +488,7 @@ fn linear_classifies_a_locally_modified_item_through_the_real_client(
     );
     let client = linear_client(&server.base_url(), TransportConfig::default());
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&support::split_entry(
@@ -592,7 +546,7 @@ fn linear_aborts_a_capped_keyed_read_and_deletes_nothing(
         },
     );
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&entry("0002", LINEAR_STAMP, "stale", "stale")),
@@ -697,7 +651,7 @@ fn jira_builds_a_dossier_per_conflict_with_values_bound_to_each_side(
     );
     let client = jira_client(&server.base_url(), TransportConfig::default());
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &format!(
@@ -779,7 +733,7 @@ fn linear_discovery_bounds_the_search_to_the_resolved_team_uuid() {
     );
     let client = linear_client(&server.base_url(), TransportConfig::default());
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     let report = execute(
@@ -847,7 +801,7 @@ fn linear_discovery_with_no_key_refuses_before_any_request() {
     );
     let client = linear_client(&server.base_url(), TransportConfig::default());
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     let error = execute(
@@ -960,7 +914,7 @@ fn discover(
     client: &LinearClient,
     scope: tracker::SearchScope,
 ) -> Result<RunReport, work_adapters::sync::run::RunError> {
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
     execute(
         client,
@@ -1358,7 +1312,7 @@ const LOCAL_FRONTMATTER: &str =
 
 fn execute_targeted(
     tracker: &dyn RemoteTracker,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     resolutions: &BTreeMap<String, Resolution>,
 ) -> RunReport {
@@ -1408,7 +1362,7 @@ impl work_adapters::sync::create::LocalAuthor for RecordingAuthor {
 
 fn execute_targeted_pulling(
     tracker: &dyn RemoteTracker,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     resolutions: &BTreeMap<String, Resolution>,
     pull_ids: &[ExternalId],
@@ -1469,7 +1423,7 @@ fn every_pull_entry_point_writes_the_description_without_a_title_line(
                 let (_server, client) = tracker.serve_discovered();
                 execute_targeted_pulling(
                     client.as_ref(),
-                    &Spy::default(),
+                    &MemoryFiles::default(),
                     &[],
                     &BTreeMap::new(),
                     &[ExternalId::new(tracker.key().to_owned())],
@@ -1492,7 +1446,7 @@ fn every_pull_entry_point_writes_the_description_without_a_title_line(
             } else {
                 digest::local(&local_content)?
             };
-            let spy = Spy::default();
+            let spy = MemoryFiles::default();
             spy.seed(
                 BASELINE_PATH,
                 &baseline_document(&entry(
@@ -1524,11 +1478,7 @@ fn every_pull_entry_point_writes_the_description_without_a_title_line(
                 assert_eq!(remote_sides, [line_trimmed], "{case}");
                 continue;
             }
-            let written = spy
-                .files
-                .borrow()
-                .get(&path)
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+            let written = spy.content(&path);
             assert_eq!(
                 written,
                 Some(format!("{LOCAL_FRONTMATTER}\n{description}")),
@@ -1547,7 +1497,7 @@ fn jira_pull_writes_rendered_markdown_through_the_real_client(
     let local_content = format!("{LOCAL_FRONTMATTER}\nLocal body\n");
     std::fs::write(&path, &local_content)?;
     let items = [linked_item(&path)];
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&entry(
@@ -1606,11 +1556,8 @@ fn linked_item(path: &Path) -> LocalItem {
     }
 }
 
-fn written(spy: &Spy, path: &Path) -> Option<String> {
-    spy.files
-        .borrow()
-        .get(path)
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+fn written(spy: &MemoryFiles, path: &Path) -> Option<String> {
+    spy.content(path)
 }
 
 fn failure_class(
@@ -1642,7 +1589,7 @@ fn every_pull_entry_point_refuses_unrenderable_jira_adf_and_writes_nothing(
         } else {
             digest::local(&local_content)?
         };
-        let spy = Spy::default();
+        let spy = MemoryFiles::default();
         spy.seed(
             BASELINE_PATH,
             &baseline_document(&entry("0001", STAMP, "stale", &local_hash)),
@@ -1664,7 +1611,7 @@ fn every_pull_entry_point_refuses_unrenderable_jira_adf_and_writes_nothing(
         assert_eq!(written(&spy, &path), None, "{case}");
     }
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     let (_server, client) = serve_unrenderable_jira();
     let report = execute_targeted_pulling(
         &client,
@@ -1688,7 +1635,7 @@ fn a_dossier_for_an_unrenderable_remote_names_the_reason_instead_of_a_body(
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("0001.md");
     std::fs::write(&path, format!("{LOCAL_FRONTMATTER}\nLocal body\n"))?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&support::split_entry(
@@ -1827,7 +1774,7 @@ fn shortcut_story_server(number: u64, body: &str) -> MockHTTPServer {
 }
 
 fn shortcut_baseline(
-    spy: &Spy,
+    spy: &MemoryFiles,
     client: &dyn RemoteTracker,
     id: &str,
     external: &str,
@@ -1902,7 +1849,7 @@ fn shortcut_classifies_a_locally_modified_story_through_the_real_client(
     let item = shortcut_item(dir.path(), "0001", "sc-14")?;
     let server = shortcut_story_server(14, "Remote body\n");
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     shortcut_baseline(&spy, &client, "0001", "sc-14")?;
 
     let report = execute_as(
@@ -1938,7 +1885,7 @@ fn shortcut_classifies_a_locally_modified_epic_through_the_real_client(
         shortcut_entity(17, "Remote epic body\n"),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     shortcut_baseline(&spy, &client, "0002", "epic-17")?;
 
     let report = execute_as(
@@ -1965,7 +1912,7 @@ fn shortcut_pulls_a_story_edited_only_in_shortcut() -> Result<(), TestError> {
     let item = shortcut_item(dir.path(), "0003", "sc-14")?;
     let server = shortcut_story_server(14, "Edited in Shortcut\n");
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     let local = std::fs::read_to_string(&item.path)?;
     spy.seed(
         BASELINE_PATH,
@@ -2008,7 +1955,7 @@ fn shortcut_builds_a_dossier_when_both_sides_changed() -> Result<(), TestError>
         shortcut_page(&serde_json::json!([])),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&entry(
@@ -2053,7 +2000,7 @@ fn shortcut_discovery_searches_the_base_team_by_uuid() {
         }])),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     let report = execute_as(
@@ -2085,7 +2032,7 @@ fn shortcut_additional_teams_search_each_team_by_uuid() {
         shortcut_page(&serde_json::json!([])),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     execute_as(
@@ -2119,7 +2066,7 @@ fn shortcut_all_teams_searches_every_visible_team() {
         shortcut_page(&serde_json::json!([])),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     execute_as(
@@ -2152,7 +2099,7 @@ fn shortcut_additional_team_the_token_cannot_see_refuses_naming_it() {
     let server = MockHTTPServer::start();
     serve_shortcut_teams(&server);
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(""));
 
     let error = execute_as(
@@ -2207,7 +2154,7 @@ fn shortcut_push_refused_403_is_retryable_and_nothing_landed(
         ),
     );
     let client = shortcut_client(&server.base_url());
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     shortcut_baseline(&spy, &client, "0005", "sc-14")?;
 
     let report = execute_as(
@@ -2262,7 +2209,7 @@ fn shortcut_push_sends_the_body_to_the_story_and_the_epic(
             shortcut_entity(number, "Local body\n"),
         );
         let client = shortcut_client(&server.base_url());
-        let spy = Spy::default();
+        let spy = MemoryFiles::default();
         shortcut_baseline(&spy, &client, id, external)?;
 
         let report = execute_as(
@@ -2750,7 +2697,7 @@ impl work_adapters::sync::create::LocalAuthor for LinkRecordingAuthor {
 
 fn push_run(
     remote: &PushRemote,
-    spy: &Spy,
+    spy: &MemoryFiles,
     items: &[LocalItem],
     author: &dyn work_adapters::sync::create::LocalAuthor,
     mode: RunMode,
@@ -2828,7 +2775,11 @@ impl PushedItem {
             .unwrap_or_default()
     }
 
-    fn assert_unchanged(&self, spy: &Spy, case: &str) -> Result<(), TestError> {
+    fn assert_unchanged(
+        &self,
+        spy: &MemoryFiles,
+        case: &str,
+    ) -> Result<(), TestError> {
         assert_eq!(
             std::fs::read_to_string(&self.path)?,
             self.content,
@@ -2864,7 +2815,7 @@ fn sync_update_escapes(
         .client
         .show(&ExternalId::new(tracker.key().to_owned()))?
         .body;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(
         BASELINE_PATH,
         &baseline_document(&earlier.on(support::split_entry(
@@ -2944,7 +2895,7 @@ fn sync_create_escapes(
             body: &read_back,
         },
     )]);
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     let earlier_entry = match earlier {
         EarlierMark::Unmarked => String::new(),
         EarlierMark::Marked => earlier.on(support::split_entry(

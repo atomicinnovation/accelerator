@@ -7,6 +7,7 @@ mod support;
 
 use crate::support::assert_recipe_one_entry;
 use corpus_adapters::CommonMarkBody;
+use corpus_adapters::RealFs;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,6 +15,7 @@ use std::path::PathBuf;
 use tracker::PlainDialect;
 use work_adapters::sync::baseline::Baseline;
 
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::FileRemove;
@@ -59,6 +61,8 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::recorded;
+use work_adapters::sync::test_support::MemoryFiles;
 
 type TestError = Box<dyn std::error::Error>;
 
@@ -171,6 +175,16 @@ impl FileRemove for Spy {
         }
         self.files.borrow_mut().remove(path);
         Ok(())
+    }
+}
+
+impl DirReader for Spy {
+    fn list(&self, dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        let held = MemoryFiles::default();
+        for path in self.files.borrow().keys() {
+            held.seed(path, "");
+        }
+        held.list(dir)
     }
 }
 
@@ -327,7 +341,7 @@ impl Fixture {
 
     /// A local draft with no `external_id`, so it classifies `Unsynced`.
     fn baseline(&self) -> Baseline {
-        Baseline::read(self.spy.content(BASELINE_PATH).as_deref()).0
+        recorded(&self.spy, BASELINE_PATH)
     }
 
     fn unsynced_item(
@@ -1638,8 +1652,7 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
         let authored = author.authored.borrow().clone();
         let path = fixture.dir.path().join("9000.md");
         let file = std::fs::read_to_string(&path)?;
-        let baseline = fixture.spy.content(BASELINE_PATH);
-        (authored, file, baseline)
+        (authored, file, fixture.baseline())
     };
 
     let via_pull = {
@@ -1669,20 +1682,15 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
         let authored = author.authored.borrow().clone();
         let path = fixture.dir.path().join("9000.md");
         let file = std::fs::read_to_string(&path)?;
-        let baseline = fixture.spy.content(BASELINE_PATH);
-        (authored, file, baseline)
+        (authored, file, fixture.baseline())
     };
 
     assert_eq!(via_discovery.0, via_pull.0, "identical id allocation");
     assert_eq!(via_discovery.1, via_pull.1, "identical authored file");
-    let (discovery_baseline, _) = work_adapters::sync::baseline::Baseline::read(
-        via_discovery.2.as_deref(),
-    );
-    let (pull_baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(via_pull.2.as_deref());
+    assert!(via_discovery.2.get("9000").is_some());
     assert_eq!(
-        discovery_baseline.get("9000"),
-        pull_baseline.get("9000"),
+        via_discovery.2.get("9000"),
+        via_pull.2.get("9000"),
         "identical baseline entry"
     );
     Ok(())
@@ -1738,19 +1746,9 @@ fn a_re_run_reconciles_the_pulled_id_and_leaves_its_entry(
         1,
         "no duplicate author on the re-run"
     );
-    let written = fixture
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the re-run writes the baseline");
-    let (baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(Some(&written));
     assert_eq!(
-        baseline
-            .get("9000")
-            .and_then(work_adapters::sync::baseline::Entry::stamps)
-            .expect("the pulled item has a baseline entry")
-            .local_synced_at,
-        1_000,
+        stored_watermark(&fixture, "9000"),
+        Some(1_000),
         "a re-run that did nothing for the item leaves its entry"
     );
     Ok(())
@@ -2011,7 +2009,7 @@ fn create_from_local_writes_the_marker_before_the_create(
     };
     let baseline_path = fixture.dir.path().join("last-sync.json");
     std::fs::write(&baseline_path, baseline_document(&[]))?;
-    let reader = RealRead;
+    let reader = RealFs;
     let mut store = BaselineStore::new(baseline_path, &reader, &real);
     let resolutions: BTreeMap<String, Resolution> = BTreeMap::new();
     let request = SyncRequest {
@@ -2276,7 +2274,7 @@ fn run_create_from_local_on_disk(
     let baseline_path = fixture.dir.path().join("last-sync.json");
     std::fs::write(&baseline_path, baseline_document(&[]))
         .expect("seed the baseline");
-    let reader = RealRead;
+    let reader = RealFs;
     let mut store = BaselineStore::new(baseline_path, &reader, &real);
     let resolutions: BTreeMap<String, Resolution> = BTreeMap::new();
     let request = SyncRequest {
@@ -2680,20 +2678,6 @@ impl FileRemove for RealWrite {
                 })
             }
             _ => Ok(()),
-        }
-    }
-}
-
-struct RealRead;
-
-impl FileReader for RealRead {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        match std::fs::read_to_string(path) {
-            Ok(content) => Ok(Some(content)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Ok(None)
-            }
-            Err(error) => Err(kernel::Error::Failed(error.to_string())),
         }
     }
 }

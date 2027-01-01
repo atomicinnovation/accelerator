@@ -4,31 +4,37 @@
 use std::path::Path;
 use std::path::PathBuf;
 
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
 use corpus::store::StoreError;
 
 use crate::sync::baseline::Baseline;
 use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
+use crate::sync::files::SyncStore;
 use work::sync::MarkChange;
 use work::sync::MarkStanding;
 use work::sync::PushFidelity;
 
-/// Reads and writes one baseline document.
+/// What the record is read through: its files, and the folder that holds them.
+pub trait RecordReader: FileReader + DirReader {}
+
+impl<T: FileReader + DirReader + ?Sized> RecordReader for T {}
+
+/// Reads and writes one tracker's sync record.
 ///
 /// Every mutation re-reads before it renders, rather than holding one
 /// in-memory document for a whole run, which would widen the lost-update
 /// window from a single write to the entire run.
 ///
 /// The read side is injected as well as the write side: with a write-only
-/// seam, a spy `AtomicWrite` would see the writes while reads still came
+/// seam, a spy `SyncStore` would see the writes while reads still came
 /// from disk, so successive `set` calls would each start from the pre-run
 /// document.
 pub struct BaselineStore<'a> {
-    path: PathBuf,
-    reader: &'a dyn FileReader,
-    writer: &'a dyn AtomicWrite,
+    old_document: PathBuf,
+    reader: &'a dyn RecordReader,
+    writer: &'a dyn SyncStore,
 }
 
 /// Where a baseline document that could not be parsed is kept once a write
@@ -57,12 +63,12 @@ pub enum RewriteAcceptance {
 impl<'a> BaselineStore<'a> {
     #[must_use]
     pub const fn new(
-        path: PathBuf,
-        reader: &'a dyn FileReader,
-        writer: &'a dyn AtomicWrite,
+        old_document: PathBuf,
+        reader: &'a dyn RecordReader,
+        writer: &'a dyn SyncStore,
     ) -> Self {
         Self {
-            path,
+            old_document,
             reader,
             writer,
         }
@@ -78,11 +84,18 @@ impl<'a> BaselineStore<'a> {
         Ok(Baseline::read(self.content()?.as_deref()))
     }
 
+    /// Whether any sync has left a record, a damaged or an unreadable one
+    /// included.
+    #[must_use]
+    pub fn holds_a_record(&self) -> bool {
+        !matches!(self.reader.read(&self.old_document), Ok(None))
+    }
+
     fn content(&self) -> Result<Option<String>, StoreError> {
         self.reader
-            .read(&self.path)
+            .read(&self.old_document)
             .map_err(|error| StoreError::Io {
-                path: self.path.display().to_string(),
+                path: self.old_document.display().to_string(),
                 detail: error.to_string(),
             })
     }
@@ -96,25 +109,28 @@ impl<'a> BaselineStore<'a> {
         if let (Degradation::Unparseable { .. }, Some(content)) =
             (degradation, content)
         {
-            self.writer
-                .write(&unparseable_copy(&self.path), content.as_bytes())?;
+            self.writer.write(
+                &unparseable_copy(&self.old_document),
+                content.as_bytes(),
+            )?;
         }
         Ok(baseline)
     }
 
     #[must_use]
     pub fn path(&self) -> &Path {
-        &self.path
+        &self.old_document
     }
 
     fn write_document(&self, baseline: &Baseline) -> Result<(), StoreError> {
-        self.writer.write(&self.path, baseline.render().as_bytes())
+        self.writer
+            .write(&self.old_document, baseline.render().as_bytes())
     }
 
     /// Writes `id`'s entry, its rewrite mark as `change` leaves the one
     /// recorded before, and keeping every key the earlier entry held that
     /// this build does not know. An entry that would differ only in the time
-    /// of its sync is left as it is. Returns the baseline as it then stands.
+    /// of its sync is left as it is. Returns the entry as it then stands.
     ///
     /// # Errors
     ///
@@ -124,7 +140,7 @@ impl<'a> BaselineStore<'a> {
         id: &str,
         entry: Entry,
         change: MarkChange<'_>,
-    ) -> Result<Baseline, StoreError> {
+    ) -> Result<Entry, StoreError> {
         let mut baseline = self.load_for_writing()?;
         let entry = match (entry, baseline.get(id)) {
             (Entry::Split(recorded), Some(Entry::Split(previous))) => {
@@ -135,15 +151,15 @@ impl<'a> BaselineStore<'a> {
             }
             (entry, _) => entry,
         };
-        if baseline
+        if let Some(held) = baseline
             .get(id)
-            .is_some_and(|held| held.records_the_same_sync_as(&entry))
+            .filter(|held| held.records_the_same_sync_as(&entry))
         {
-            return Ok(baseline);
+            return Ok(held.clone());
         }
-        baseline.set(id, entry);
+        baseline.set(id, entry.clone());
         self.write_document(&baseline)?;
-        Ok(baseline)
+        Ok(entry)
     }
 
     /// Accepts the rewrite `id`'s entry is marked with, writing nothing when
@@ -159,7 +175,7 @@ impl<'a> BaselineStore<'a> {
         let (mut baseline, degradation) = self.load()?;
         if let Degradation::Unparseable { detail } = degradation {
             return Err(StoreError::Io {
-                path: self.path.display().to_string(),
+                path: self.old_document.display().to_string(),
                 detail,
             });
         }
@@ -275,12 +291,8 @@ impl<'a> BaselineStore<'a> {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
-    use std::cell::RefCell;
-    use std::collections::BTreeMap;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
-    use corpus::scan::FileReader;
-    use corpus::store::AtomicWrite;
     use corpus::store::StoreError;
 
     use tracker::RemoteTimestamp;
@@ -297,32 +309,10 @@ mod tests {
     use crate::sync::baseline::SyncStamps;
     use crate::sync::push_fidelity::digested;
     use crate::sync::rewrite_mark::MarkState;
+    use crate::sync::test_support::MemoryFiles;
     use work::sync::ChangedLine;
     use work::sync::MarkChange;
     use work::sync::PushFidelity;
-
-    #[derive(Default)]
-    struct MemoryFile {
-        files: RefCell<BTreeMap<PathBuf, String>>,
-        writes: RefCell<usize>,
-    }
-
-    impl FileReader for MemoryFile {
-        fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-            Ok(self.files.borrow().get(path).cloned())
-        }
-    }
-
-    impl AtomicWrite for MemoryFile {
-        fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-            *self.writes.borrow_mut() += 1;
-            self.files.borrow_mut().insert(
-                path.to_path_buf(),
-                String::from_utf8_lossy(bytes).into_owned(),
-            );
-            Ok(())
-        }
-    }
 
     fn entry(local_hash: &str) -> Entry {
         Entry::Legacy {
@@ -339,17 +329,17 @@ mod tests {
 
     #[test]
     fn renaming_an_entry_moves_it_in_one_write() -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         store.seed("draft-k7mq3x", entry("moved"))?;
         store.seed("0001", entry("kept"))?;
-        *file.writes.borrow_mut() = 0;
+        file.forget_changes();
 
         store.rename("draft-k7mq3x", "PP-900")?;
 
         let (baseline, _) = store.load()?;
-        assert_eq!(*file.writes.borrow(), 1);
+        assert_eq!(file.write_count(), 1);
         assert_eq!(baseline.get("draft-k7mq3x"), None);
         assert_eq!(baseline.get("PP-900"), Some(&entry("moved")));
         assert_eq!(baseline.get("0001"), Some(&entry("kept")));
@@ -359,7 +349,7 @@ mod tests {
     #[test]
     fn finalise_run_blanks_both_split_local_hashes_and_the_legacy_local_hash(
     ) -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let mut store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         let remote = RemoteFingerprints {
@@ -421,10 +411,8 @@ mod tests {
     #[test]
     fn finalise_run_leaves_an_unknown_recipe_entry_unblanked(
     ) -> Result<(), StoreError> {
-        let file = MemoryFile::default();
-        file.files
-            .borrow_mut()
-            .insert(PathBuf::from("last-sync.json"), UNKNOWN_RECIPE.to_owned());
+        let file = MemoryFiles::default();
+        file.seed("last-sync.json", UNKNOWN_RECIPE);
         let mut store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
@@ -434,8 +422,8 @@ mod tests {
         })?;
 
         assert_eq!(
-            file.files.borrow().get(Path::new("last-sync.json")),
-            Some(&UNKNOWN_RECIPE.to_owned())
+            file.content("last-sync.json"),
+            Some(UNKNOWN_RECIPE.to_owned())
         );
         Ok(())
     }
@@ -443,18 +431,16 @@ mod tests {
     #[test]
     fn a_rename_carries_an_unknown_recipe_entry_to_the_new_id(
     ) -> Result<(), StoreError> {
-        let file = MemoryFile::default();
-        file.files
-            .borrow_mut()
-            .insert(PathBuf::from("last-sync.json"), UNKNOWN_RECIPE.to_owned());
+        let file = MemoryFiles::default();
+        file.seed("last-sync.json", UNKNOWN_RECIPE);
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
         store.rename("draft-k7mq3x", "PP-900")?;
 
         assert_eq!(
-            file.files.borrow().get(Path::new("last-sync.json")),
-            Some(&UNKNOWN_RECIPE.replace("draft-k7mq3x", "PP-900"))
+            file.content("last-sync.json"),
+            Some(UNKNOWN_RECIPE.replace("draft-k7mq3x", "PP-900"))
         );
         Ok(())
     }
@@ -469,10 +455,8 @@ mod tests {
         \"sent\":\"a\",\"stored\":\"b\"}],\"more\":0,\
         \"digest\":\"earlier\",\"sections\":[\"Notes\"]}}}}\n";
 
-    fn marked_store(file: &MemoryFile) -> BaselineStore<'_> {
-        file.files
-            .borrow_mut()
-            .insert(PathBuf::from("last-sync.json"), MARKED.to_owned());
+    fn marked_store(file: &MemoryFiles) -> BaselineStore<'_> {
+        file.seed("last-sync.json", MARKED);
         BaselineStore::new(PathBuf::from("last-sync.json"), file, file)
     }
 
@@ -492,16 +476,12 @@ mod tests {
         )
     }
 
-    fn stored(file: &MemoryFile) -> String {
-        file.files
-            .borrow()
-            .get(Path::new("last-sync.json"))
-            .cloned()
-            .unwrap_or_default()
+    fn stored(file: &MemoryFiles) -> String {
+        file.content("last-sync.json").unwrap_or_default()
     }
 
     fn mark_after(
-        file: &MemoryFile,
+        file: &MemoryFiles,
         store: &BaselineStore<'_>,
     ) -> Result<MarkState, StoreError> {
         let (baseline, _) = store.load()?;
@@ -527,7 +507,7 @@ mod tests {
             MarkChange::Agreed,
             MarkChange::Keep,
         ] {
-            let file = MemoryFile::default();
+            let file = MemoryFiles::default();
             let store = marked_store(&file);
 
             store.record("0001", recorded_entry(), change)?;
@@ -543,7 +523,7 @@ mod tests {
             },
             |store: &mut BaselineStore<'_>| store.rename("0001", "0002"),
         ] {
-            let file = MemoryFile::default();
+            let file = MemoryFiles::default();
             let mut store = marked_store(&file);
 
             rewrite(&mut store)?;
@@ -558,7 +538,7 @@ mod tests {
     fn a_recorded_entry_takes_the_mark_its_change_leaves(
     ) -> Result<(), StoreError> {
         let rewritten = rewrite();
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store = marked_store(&file);
         let (previous, _) = store.load()?;
         let Some(Entry::Split(previous)) = previous.get("0001").cloned() else {
@@ -579,7 +559,7 @@ mod tests {
                 previous.mark().after(MarkChange::Judged(&rewritten)),
             ),
         ] {
-            let file = MemoryFile::default();
+            let file = MemoryFiles::default();
             let store = marked_store(&file);
 
             store.record("0001", recorded_entry(), change)?;
@@ -592,7 +572,7 @@ mod tests {
     #[test]
     fn a_first_record_of_a_rewrite_marks_the_entry() -> Result<(), StoreError> {
         let rewritten = rewrite();
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
@@ -608,7 +588,7 @@ mod tests {
 
     #[test]
     fn accepting_a_marked_rewrite_accepts_it() -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store = marked_store(&file);
 
         assert_eq!(store.accept_rewrite("0001")?, RewriteAcceptance::Accepted);
@@ -622,8 +602,8 @@ mod tests {
     #[test]
     fn accepting_where_no_rewrite_is_marked_writes_nothing(
     ) -> Result<(), StoreError> {
-        let absent = MemoryFile::default();
-        let unmarked = MemoryFile::default();
+        let absent = MemoryFiles::default();
+        let unmarked = MemoryFiles::default();
         let store = BaselineStore::new(
             PathBuf::from("last-sync.json"),
             &absent,
@@ -654,14 +634,12 @@ mod tests {
     #[test]
     fn accepting_a_mark_this_build_cannot_read_writes_nothing(
     ) -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         let unreadable = MARKED.replace("\"more\":0", "\"more\":\"none\"");
         assert_ne!(unreadable, MARKED);
-        file.files
-            .borrow_mut()
-            .insert(PathBuf::from("last-sync.json"), unreadable.clone());
+        file.seed("last-sync.json", &unreadable);
 
         assert_eq!(
             store.accept_rewrite("0001")?,
@@ -672,46 +650,21 @@ mod tests {
         Ok(())
     }
 
-    struct ReadOnce<'file> {
-        file: &'file MemoryFile,
-        reads: RefCell<usize>,
-    }
-
-    impl FileReader for ReadOnce<'_> {
-        fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-            *self.reads.borrow_mut() += 1;
-            if *self.reads.borrow() > 1 {
-                return Err(kernel::Error::Failed(
-                    "the disk went away".to_owned(),
-                ));
-            }
-            self.file.read(path)
-        }
-    }
-
     #[test]
-    fn a_record_returns_the_baseline_it_wrote_without_reading_it_again(
-    ) -> Result<(), StoreError> {
+    fn a_record_returns_the_entry_as_it_then_stands() -> Result<(), StoreError>
+    {
         let rewritten = rewrite();
-        let file = MemoryFile::default();
-        let reader = ReadOnce {
-            file: &file,
-            reads: RefCell::new(0),
-        };
+        let file = MemoryFiles::default();
         let store =
-            BaselineStore::new(PathBuf::from("last-sync.json"), &reader, &file);
+            BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
-        let recorded = store.record(
-            "0001",
-            recorded_entry(),
-            MarkChange::Created(Some(&rewritten)),
-        )?;
+        for change in [MarkChange::Created(Some(&rewritten)), MarkChange::Keep]
+        {
+            let returned = store.record("0001", recorded_entry(), change)?;
 
-        let Some(Entry::Split(entry)) = recorded.get("0001") else {
-            panic!("a split entry: {}", stored(&file));
-        };
-        assert!(matches!(entry.mark(), MarkState::Marked(_)));
-        assert_eq!(recorded.render(), stored(&file));
+            let (stored, _) = store.load()?;
+            assert_eq!(stored.get("0001"), Some(&returned), "{change:?}");
+        }
         Ok(())
     }
 
@@ -719,7 +672,7 @@ mod tests {
     fn a_legacy_entry_reports_the_rewrite_without_persisting_it(
     ) -> Result<(), StoreError> {
         let rewritten = rewrite();
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         store.seed("0001", entry("earlier"))?;
@@ -751,10 +704,8 @@ mod tests {
             },
             |store: &BaselineStore<'_>| store.remove("0001"),
         ] {
-            let file = MemoryFile::default();
-            file.files
-                .borrow_mut()
-                .insert(PathBuf::from("last-sync.json"), conflicted.to_owned());
+            let file = MemoryFiles::default();
+            file.seed("last-sync.json", conflicted);
             let store = BaselineStore::new(
                 PathBuf::from("last-sync.json"),
                 &file,
@@ -764,10 +715,7 @@ mod tests {
             write(&store)?;
 
             assert_eq!(
-                file.files
-                    .borrow()
-                    .get(Path::new("last-sync.unparseable.json"))
-                    .map(String::as_str),
+                file.content("last-sync.unparseable.json").as_deref(),
                 Some(conflicted)
             );
             assert!(stored(&file).starts_with("{\"timestamp\""));
@@ -777,21 +725,19 @@ mod tests {
 
     #[test]
     fn accepting_from_a_document_that_cannot_be_parsed_fails() {
-        let file = MemoryFile::default();
-        file.files
-            .borrow_mut()
-            .insert(PathBuf::from("last-sync.json"), "<<<<<<< ours".to_owned());
+        let file = MemoryFiles::default();
+        file.seed("last-sync.json", "<<<<<<< ours");
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
         assert!(store.accept_rewrite("0001").is_err());
-        assert_eq!(*file.writes.borrow(), 0);
+        assert_eq!(file.write_count(), 0);
     }
 
     #[test]
     fn recording_an_entry_that_differs_only_in_time_writes_nothing(
     ) -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         let synced_at = |epoch| {
@@ -811,26 +757,26 @@ mod tests {
         };
         store.record("0001", synced_at(1), MarkChange::Agreed)?;
         let before = stored(&file);
-        *file.writes.borrow_mut() = 0;
+        file.forget_changes();
 
         store.record("0001", synced_at(2), MarkChange::Agreed)?;
 
-        assert_eq!(*file.writes.borrow(), 0);
+        assert_eq!(file.write_count(), 0);
         assert_eq!(stored(&file), before);
         Ok(())
     }
 
     #[test]
     fn renaming_an_absent_entry_is_a_no_op() -> Result<(), StoreError> {
-        let file = MemoryFile::default();
+        let file = MemoryFiles::default();
         let store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
         store.seed("0001", entry("kept"))?;
-        *file.writes.borrow_mut() = 0;
+        file.forget_changes();
 
         store.rename("draft-k7mq3x", "PP-900")?;
 
-        assert_eq!(*file.writes.borrow(), 0);
+        assert_eq!(file.write_count(), 0);
         Ok(())
     }
 }

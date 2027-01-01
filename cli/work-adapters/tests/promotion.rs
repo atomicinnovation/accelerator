@@ -15,6 +15,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use tracker::PlainDialect;
 
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::ExclusiveCreate;
@@ -1070,6 +1071,12 @@ impl FileReader for DraftUnfencedOnceShown<'_> {
             return Ok(Some(DRAFT_CONTENT.replacen("---\n\n", "\n", 1)));
         }
         RealFs.read(path)
+    }
+}
+
+impl DirReader for DraftUnfencedOnceShown<'_> {
+    fn list(&self, dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        RealFs.list(dir)
     }
 }
 

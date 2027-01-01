@@ -349,7 +349,7 @@ fn a_remote_that_cannot_be_judged_is_read_once() {
 fn a_preview_notices_a_rewrite_no_push_judged_and_records_nothing() {
     let repo =
         after_an_unjudged_push(Tracker::Linear, &projected("Item", LINKED));
-    let before = repo.baseline_text();
+    let before = repo.record();
 
     let report = repo.preview();
 
@@ -357,7 +357,7 @@ fn a_preview_notices_a_rewrite_no_push_judged_and_records_nothing() {
         notices(&report),
         [(RewriteKind::StillOnPush, earlier_lines())]
     );
-    assert_eq!(repo.baseline_text(), before);
+    assert_eq!(repo.record(), before);
 }
 
 #[test]
