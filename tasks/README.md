@@ -269,7 +269,7 @@ The locks do not reach every reader or writer of `dist/`:
   locks, so for as long as it runs `dist/` may hold no `index.html`;
 - across concurrent `mise run`s, the tasks that depend on
   `build:frontend` directly (`build:server:release`,
-  `build:server:cross-compile`, `test:unit:visualiser` and the e2e
+  `build:cli:cross-compile`, `test:unit:visualiser` and the e2e
   lanes, which serve `dist/` for the whole suite). Inside one run they
   start only after the exchange, but an exchange from a second,
   concurrent run can land while they read.
@@ -484,10 +484,10 @@ the check that pull-request CI leaves out:
    Python packages, so without this step they test the old version and can pass.
 4. Run every command in the package's row.
 
-| Package                     | Commands                                                                  |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs`                                  |
-| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`, `mise run build:server:cross-compile` |
+| Package                     | Commands                                 |
+| --------------------------- | ---------------------------------------- |
+| `httpx`, `cryptography`     | `mise run vendor:verify-upstream-inputs` |
+| `ziglang`, `cargo-zigbuild` | `mise run build:cli:cross-compile`       |
 
 **When an update fails its checks**, fix it on its branch and merge it by hand:
 
@@ -745,11 +745,23 @@ every triple is stripped, so gating darwin would put a 9%-margin heuristic on
 When it fires: re-measure, then adjust the constants in `tasks/build.py` only if
 the drop is understood.
 
+### One cross-compile for every shipped binary
+
+`build:cli:cross-compile` builds the whole `cli/` workspace once per triple, and
+every shipped binary comes from that build, the visualiser server included.
+Cargo unifies features over all the packages it builds together, so each library
+in a shipped binary has every feature that any member asks for. A server built
+alone, as `build:server:release` and the `test:*:visualiser` lanes build it, can
+therefore lack a feature that the shipped one has. To list the features of a
+selection without building, run `RUSTC_BOOTSTRAP=1 cargo build --release -Z
+unstable-options --unit-graph` with it. Leaving the server out of the build with
+`--exclude` would take features away from the other binaries.
+
 ### The test-loopback release guard
 
-`build:cli:cross-compile` and `build:server:cross-compile` both refuse to
-stage a binary carrying a `*_TEST_LOOPBACK_MARKER`, and give its staged file
-name in the error. Each prints one flushed line for each binary that passes:
+`build:cli:cross-compile` refuses to stage a binary carrying a
+`*_TEST_LOOPBACK_MARKER`, and gives its staged file name in the error. It
+prints one flushed line for each binary that passes:
 
 ```text
 test-loopback scan: accelerator-visualiser-darwin-arm64 (aarch64-apple-darwin) carries no marker
@@ -759,17 +771,15 @@ Each seamed binary takes that marker, and the `compile_error!` that refuses
 `test-loopback` in a release build, from `declare!` in
 `cli/test-loopback-seam`, not from its own `main.rs`.
 
-Together the two tasks scan every unarchived binary a release attaches, and
-the `accelerator-verify` shims they build. Those shims are not attached: the
+The task scans every unarchived binary a release attaches, and the
+`accelerator-verify` shims it builds. Those shims are not attached: the
 plugin ships the copies in `bin/`, which `build:vendor-verify-shims` refreshes
 from the staged ones on demand. The debug archives are not scanned separately,
 because each wraps a staged server that was. The third-party `driver` and
 `browser` archives are not scanned. They are pinned by digest.
 
-The server is scanned in its own task because the CLI workspace build compiles
-it again, into the same path, after the shipped copy is staged. It has no
-`test-loopback` feature, but the scan would catch a marker if it ever took the
-seam.
+The server has no `test-loopback` feature, but the scan would catch a marker
+if it ever took the seam.
 
 `test:integration:release-guard` proves the scan on
 `cli/test-loopback-canary`, a never-shipped binary whose whole graph is the
@@ -3237,8 +3247,8 @@ descriptors, so from a stock shell the link dies partway through with
 `ProcessFdQuotaExceeded` on an object it cannot open — a failure that reads like
 a broken build but is purely an environment limit.
 
-Both cross-compile tasks therefore call `raise_descriptor_limit()`
-(`tasks/shared/limits.py`) before their first `cargo zigbuild`. `setrlimit` is
+`build:cli:cross-compile` therefore calls `raise_descriptor_limit()`
+(`tasks/shared/limits.py`) before its first `cargo zigbuild`. `setrlimit` is
 inherited across `fork`/`exec`, so raising it once in the task process covers
 cargo, rustc and the zig wrapper beneath them, and no contributor needs a
 `ulimit -n` in their shell profile. The raise is best-effort: it never lowers an
@@ -3750,8 +3760,8 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    platform)` **only** because of that prefix; a bare token stages
    `dist/release/<token>-<platform>` and signing then fails on a missing
    `accelerator-<token>-<platform>`. It also gives you `_assert_magic_bytes`,
-   for musl `_assert_static_elf`, and the test-loopback scan, through
-   `_stage_release_binary`. `build:cli:cross-compile` is already called from
+   for musl `_assert_static_elf`, `_assert_no_e2e_insecure`, and the
+   test-loopback scan, through `_stage_release_binary`. `build:cli:cross-compile` is already called from
    `prerelease_prepare` and `release_prepare` (`tasks/release.py`).
    **No action when** you take that route — no new task and no `mise.toml` leaf
    are needed. A crate that cannot ride that loop needs its own staging task
