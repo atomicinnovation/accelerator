@@ -1813,6 +1813,13 @@ if __name__ == "__main__":
 Where the code or the tests differ from the plan, by phase.
 
 - **Phase 1**: none.
+- **Phase 2, the tests**: the fakes and fixtures of `test_watch_pr.py` moved to
+  `watch_support.py` and `conftest.py`, so that the new test files share them.
+  The tests of the new reads are in `test_github_reads.py`.
+- **Phase 2, the reads**: one function runs `gh` and one reads its JSON, in
+  place of a handler in each method. So `view` and the question whether the base
+  is busy also become a `HostError` on a failure or an answer that is no JSON.
+  Both were `watch error` and status 7 before, except a failed `view`.
 
 ## Decision Log
 
@@ -1833,3 +1840,29 @@ Numbers from D26 on are decisions made while implementing.
 - **Cost**: a rare re-test that was not needed.
 - **Enforced at**: `.claude/skills/land-pr/scripts/staleness.py` — `GITHUB_MERGES_THE_BASE_BEFORE_IT_CREATES_THE_RUN = timedelta(minutes=1)`
 - **Pinned by**: `.claude/skills/land-pr/tests/test_staleness.py::test_a_merge_counts_from_a_minute_before_the_run`
+
+### D22: End every `gh` call after a time limit, and try again at the next poll
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: no limit, as before
+- **Why**: a call that hangs while the watch has the merge turn would stop every
+  merge of the run.
+- **Cost**: a log that takes longer than 300 seconds to download is never read.
+- **Enforced at**:
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `SECONDS_TO_ANSWER = 60.0`
+  - `.claude/skills/land-pr/scripts/watch_pr.py` — `SECONDS_TO_DOWNLOAD = 300.0`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_github_reads.py::test_a_command_that_takes_too_long_once_is_tried_again_at_the_next_poll`
+
+### D26: Treat every unusable answer of GitHub as an outage
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: end the watch with its own failure status, as before, when
+  `view` gives no JSON or the list of the base's runs cannot be read
+- **Why**: a proxy's error page or a failed list is as short-lived as any other
+  outage, and the next poll settles it.
+- **Cost**: a lasting fault of that kind shows as `GitHub unreachable` and ends
+  only at the time limit.
+- **Enforced at**: `.claude/skills/land-pr/scripts/watch_pr.py` — `def _answer_to(command: list[str]) -> object:`
+- **Pinned by**: `.claude/skills/land-pr/tests/test_github_reads.py::test_a_read_without_an_answer_is_a_fault_of_the_host`

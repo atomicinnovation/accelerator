@@ -42,6 +42,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum, auto
 from pathlib import Path
 from urllib.parse import quote
@@ -59,6 +60,7 @@ from item_status import (
     what_ends_the_watch,
 )
 from run_state import locked
+from staleness import PullRequest
 
 MERGED = 0
 READY = 0
@@ -73,6 +75,8 @@ WITHHELD = 8
 NOT_THE_APPROVED_COMMIT = 9
 PATIENCE_WITH_THE_RECORD = 10.0
 SECONDS_TO_MERGE = 60.0
+SECONDS_TO_ANSWER = 60.0
+SECONDS_TO_DOWNLOAD = 300.0
 WATCH_FAULTS = (
     OSError,
     subprocess.SubprocessError,
@@ -98,6 +102,11 @@ VIEW_FIELDS = (
     "state,mergeStateStatus,reviewDecision,headRefOid,baseRefName,"
     "statusCheckRollup"
 )
+MERGE_FIELDS = "mergedAt,mergeCommit,baseRefName,changedFiles"
+
+
+class HostError(OSError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -106,12 +115,19 @@ class Check:
     outcome: str
     conclusion: str
     run_id: int | None
+    recorded_at: str | None
 
     @classmethod
     def from_rollup(cls, entry: dict) -> Check:
         if entry.get("__typename") == "StatusContext":
             state = entry.get("state", "")
-            return cls(entry["context"], _outcome_of(state), state, None)
+            return cls(
+                entry["context"],
+                _outcome_of(state),
+                state,
+                None,
+                entry.get("startedAt"),
+            )
         conclusion = entry.get("conclusion") or ""
         if entry.get("status") != "COMPLETED":
             conclusion = ""
@@ -121,6 +137,7 @@ class Check:
             _outcome_of(conclusion),
             conclusion,
             int(run.group(1)) if run else None,
+            entry.get("startedAt"),
         )
 
 
@@ -156,18 +173,41 @@ def required_checks_from(
     return required
 
 
+def _run(
+    command: list[str], timeout: float = SECONDS_TO_ANSWER
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise HostError(str(error)) from error
+
+
+def _answer_to(command: list[str]) -> object:
+    result = _run(command)
+    if result.returncode:
+        raise HostError(result.stderr.strip() or "gh gave no reason")
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise HostError(f"gh gave no JSON: {error}") from error
+
+
 class GitHub:
     def __init__(self, repo: str | None) -> None:
         self.repo_arguments = ["--repo", repo] if repo else []
         self.repo_path = f"repos/{repo}" if repo else "repos/{owner}/{repo}"
 
     def _api(self, path: str) -> tuple[bool, str]:
-        result = subprocess.run(
-            ["gh", "api", f"{self.repo_path}/{path}"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            result = _run(["gh", "api", f"{self.repo_path}/{path}"])
+        except HostError as error:
+            return False, str(error)
         if result.returncode == 0:
             return True, result.stdout
         return False, f"{result.stderr} {result.stdout}"
@@ -179,40 +219,63 @@ class GitHub:
             self._api(f"rules/branches/{branch}"),
         )
 
-    def _gh(self, *arguments: str, check: bool = True) -> str:
-        return subprocess.run(
-            ["gh", *arguments, *self.repo_arguments],
-            capture_output=True,
-            text=True,
-            check=check,
-        ).stdout
-
     def view(self, pr: str) -> dict:
-        try:
-            return json.loads(self._gh("pr", "view", pr, "--json", VIEW_FIELDS))
-        except subprocess.CalledProcessError as error:
-            raise OSError(
-                error.stderr.strip() or "gh pr view failed"
-            ) from error
+        return self._view(pr, VIEW_FIELDS)
+
+    def pull_request(self, number: str) -> PullRequest:
+        answer = self._view(number, MERGE_FIELDS)
+        merged_at = answer["mergedAt"]
+        merge_commit = answer["mergeCommit"]
+        return PullRequest(
+            number,
+            answer["baseRefName"],
+            datetime.fromisoformat(merged_at) if merged_at else None,
+            answer["changedFiles"],
+            merge_commit["oid"] if merge_commit else None,
+        )
+
+    def _view(self, pr: str, fields: str) -> dict:
+        return _answer_to(
+            ["gh", "pr", "view", pr, "--json", fields, *self.repo_arguments]
+        )
+
+    def changed_files(self, number: str) -> list[dict]:
+        files = f"{self.repo_path}/pulls/{number}/files?per_page=100"
+        pages = _answer_to(["gh", "api", "--paginate", "--slurp", files])
+        return [file for page in pages for file in page]
+
+    def run_created_at(self, run_id: int) -> str:
+        run = f"{self.repo_path}/actions/runs/{run_id}"
+        return _answer_to(["gh", "api", run])["created_at"]
+
+    def holds(self, head: str, commit: str) -> bool:
+        comparison = f"{self.repo_path}/compare/{commit}...{head}?per_page=1"
+        return _answer_to(["gh", "api", comparison])["behind_by"] == 0
 
     def rerun(self, run_id: int) -> None:
-        self._gh("run", "rerun", str(run_id), "--failed", check=False)
+        _run(
+            [
+                *("gh", "run", "rerun", str(run_id), "--failed"),
+                *self.repo_arguments,
+            ]
+        )
 
     def failed_log(self, run_id: int) -> str:
-        return self._gh("run", "view", str(run_id), "--log-failed", check=False)
+        return _run(
+            [
+                *("gh", "run", "view", str(run_id), "--log-failed"),
+                *self.repo_arguments,
+            ],
+            timeout=SECONDS_TO_DOWNLOAD,
+        ).stdout
 
     def base_busy(self, base: str) -> bool:
-        runs = json.loads(
-            self._gh(
-                "run",
-                "list",
-                "--branch",
-                base,
-                "--limit",
-                "20",
-                "--json",
-                "status",
-            )
+        runs = _answer_to(
+            [
+                *("gh", "run", "list", "--branch", base),
+                *("--limit", "20", "--json", "status"),
+                *self.repo_arguments,
+            ]
         )
         return any(run["status"] in BUSY_RUN_STATES for run in runs)
 
@@ -362,9 +425,13 @@ class Watch:
         except OSError as error:
             self.reporter.say(f"GitHub unreachable: {error}")
             return None
-        judgement = self.judge(pr)
-        if judgement is Judgement.MERGEABLE:
-            return self.merge_when_allowed(pr)
+        try:
+            judgement = self.judge(pr)
+            if judgement is Judgement.MERGEABLE:
+                return self.merge_when_allowed(pr)
+        except HostError as error:
+            self.reporter.say(f"GitHub unreachable: {error}")
+            return None
         return judgement
 
     def judge(self, pr: dict) -> int | Judgement | None:
