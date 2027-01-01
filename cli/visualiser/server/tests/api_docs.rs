@@ -283,3 +283,37 @@ async fn docs_list_serialises_each_document_id() {
         Some(serde_json::json!("2026-04-18-foo"))
     );
 }
+
+#[tokio::test]
+async fn docs_list_serialises_an_id_withheld_from_its_holders() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::seeded_cfg(tmp.path());
+    for stem in ["2026-04-19-original", "2026-04-20-copy"] {
+        std::fs::write(
+            tmp.path().join(format!("meta/plans/{stem}.md")),
+            "---\nid: \"2026-04-19-original-plan\"\n---\n",
+        )
+        .unwrap();
+    }
+    let activity = Arc::new(Activity::new());
+    let state = AppState::build(cfg, activity).await.unwrap();
+    let res = build_router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/docs?type=plans")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let holders: Vec<&str> = v["docs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["frontmatterId"] == "2026-04-19-original-plan")
+        .map(|d| d["documentId"].as_str().unwrap())
+        .collect();
+    assert_eq!(holders, ["2026-04-19-original", "2026-04-20-copy"]);
+}

@@ -20,6 +20,7 @@ const mockEntry: IndexEntry = {
   relPath: "meta/plans/2026-01-01-foo.md",
   slug: "foo",
   documentId: "2026-01-01-foo",
+  frontmatterId: null,
   workItemId: null,
   workItemKey: null,
   draft: false,
@@ -267,6 +268,31 @@ describe("LibraryDocView", () => {
         level: 1,
         name: /Document not found/i,
       }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains that documents share the id in the URL", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      {
+        ...mockEntry,
+        relPath: "meta/plans/original.md",
+        documentId: "original",
+        frontmatterId: "the-plan",
+      },
+      {
+        ...mockEntry,
+        relPath: "meta/plans/copy.md",
+        documentId: "copy",
+        frontmatterId: "the-plan",
+      },
+    ]);
+
+    render(<LibraryDocView type="plans" documentId="the-plan" />, {
+      wrapper: Wrapper,
+    });
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Id is shared" }),
     ).toBeInTheDocument();
   });
 

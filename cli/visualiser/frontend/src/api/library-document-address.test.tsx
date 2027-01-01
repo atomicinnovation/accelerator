@@ -5,6 +5,7 @@ import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
   displayedIdentifierOf,
+  documentsClaiming,
   legacyDocumentIdOf,
   libraryHref,
   libraryLink,
@@ -115,6 +116,28 @@ describe("resolveLibraryDocument", () => {
     });
 
     expect(resolveLibraryDocument([plan], "missing")).toBeUndefined();
+  });
+});
+
+describe("documentsClaiming", () => {
+  it("is every document whose frontmatter gives the id", () => {
+    const original = makeIndexEntry({
+      relPath: "meta/work/PP-1-login.md",
+      frontmatterId: "PP-1",
+    });
+    const copy = makeIndexEntry({
+      relPath: "meta/work/PP-1-login-copy.md",
+      frontmatterId: "PP-1",
+    });
+    const other = makeIndexEntry({
+      relPath: "meta/work/PP-2-logout.md",
+      frontmatterId: "PP-2",
+    });
+
+    expect(documentsClaiming([original, other, copy], "PP-1")).toEqual([
+      original,
+      copy,
+    ]);
   });
 });
 

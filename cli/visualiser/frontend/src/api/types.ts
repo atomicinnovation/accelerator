@@ -131,6 +131,8 @@ export interface IndexEntry {
    *  its type is called. Not always the file's frontmatter `id`, which can be
    *  missing or shared. */
   documentId: string;
+  /** The `id` in the document's own frontmatter; null when it has none. */
+  frontmatterId: string | null;
   /** The work item's `id`, normalised under the configured scheme; null for
    *  other types, an `id` the scheme does not admit, or any item while the
    *  corpus cannot be trusted. */

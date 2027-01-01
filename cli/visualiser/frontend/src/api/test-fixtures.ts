@@ -37,6 +37,7 @@ export function makeIndexEntry(
     relPath: "foo.md",
     slug: "foo",
     documentId: legacyDocumentIdOf(overrides.relPath ?? "foo.md"),
+    frontmatterId: null,
     workItemId: null,
     workItemKey: null,
     draft: false,

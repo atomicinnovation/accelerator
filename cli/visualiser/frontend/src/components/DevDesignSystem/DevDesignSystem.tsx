@@ -941,6 +941,7 @@ const KANBAN_ENTRY: IndexEntry = {
   relPath: "meta/work/0086-kanban-drag-and-drop.md",
   slug: "kanban-drag-and-drop",
   documentId: "0086-kanban-drag-and-drop",
+  frontmatterId: null,
   workItemId: "0086",
   workItemKey: null,
   draft: false,

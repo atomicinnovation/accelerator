@@ -51,3 +51,12 @@ export function resolveLibraryDocument(
     entries.find((e) => e.slug === documentId)
   );
 }
+
+/** The documents whose own frontmatter gives `id`. Where several do, it is no
+ *  document's address. */
+export function documentsClaiming(
+  entries: readonly IndexEntry[],
+  id: string,
+): IndexEntry[] {
+  return entries.filter((e) => e.frontmatterId === id);
+}

@@ -21,6 +21,7 @@ function entry(overrides: Partial<IndexEntry>): IndexEntry {
     relPath: "meta/work/0007-foo.md",
     slug: "0007-foo",
     documentId: "0007-foo",
+    frontmatterId: null,
     workItemId: "0007",
     workItemKey: null,
     draft: false,

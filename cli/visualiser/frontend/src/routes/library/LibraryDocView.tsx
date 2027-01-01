@@ -3,7 +3,10 @@ import { useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { fetchDocs } from "../../api/fetch";
 import { formatBytes, formatEtagShort } from "../../api/format";
-import { resolveLibraryDocument } from "../../api/library-document-address";
+import {
+  documentsClaiming,
+  resolveLibraryDocument,
+} from "../../api/library-document-address";
 import { queryKeys } from "../../api/query-keys";
 import { chipVariantFor } from "../../api/status-variant";
 import type { DocTypeKey } from "../../api/types";
@@ -25,6 +28,7 @@ import styles from "./LibraryDocView.module.css";
 import { errorMessage } from "./recovery/error-message";
 import { LoadErrorSurface } from "./recovery/LoadErrorSurface";
 import { NotFoundSurface } from "./recovery/NotFoundSurface";
+import { SharedIdSurface } from "./recovery/SharedIdSurface";
 
 /** Strip a leading YAML frontmatter block (`---\n…\n---\n`) from the
  *  raw document content. The server returns the file verbatim, so
@@ -127,6 +131,12 @@ export function LibraryDocView({
   // True 404 — gated on `entries.length > 0` so loading/empty states fall
   // through to the Loading… default rather than rendering the not-found surface.
   if (!entry && entries.length > 0) {
+    const holders = documentsClaiming(entries, documentId);
+    if (holders.length > 1) {
+      return (
+        <SharedIdSurface sharedId={documentId} type={type} holders={holders} />
+      );
+    }
     return <NotFoundSurface missingDocumentId={documentId} knownType={type} />;
   }
 

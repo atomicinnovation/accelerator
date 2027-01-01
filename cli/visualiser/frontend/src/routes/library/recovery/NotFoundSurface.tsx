@@ -1,8 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { libraryLink } from "../../../api/library-document-address";
-import { DOC_TYPE_LABELS_SINGULAR, type DocTypeKey } from "../../../api/types";
-import { Glyph } from "../../../components/Glyph/Glyph";
-import { DOC_TYPE_COLOR_VAR } from "../../../components/Glyph/Glyph.constants";
+import type { DocTypeKey } from "../../../api/types";
+import { DocumentLinkList } from "./DocumentLinkList";
 import { RecoverySurface } from "./RecoverySurface";
 import styles from "./RecoverySurface.module.css";
 import { useDelayedFlag } from "./use-delayed-flag";
@@ -72,30 +69,13 @@ export function NotFoundSurface({
       {!isPending && suggestions.length > 0 && (
         <div className={styles.suggestions}>
           <h2 className={styles.suggestHeading}>Did you mean…</h2>
-          <ul className={styles.suggestList}>
-            {suggestions.map((s) => (
-              <li key={s.relPath}>
-                <Link {...libraryLink(s)} className={styles.suggestRowLink}>
-                  <Glyph docType={s.type} size={24} />
-                  <div className={styles.suggestRowBody}>
-                    <div className={styles.suggestRowTitle}>{s.title}</div>
-                    <div className={styles.suggestRowSub}>
-                      <span
-                        className={styles.suggestRowType}
-                        style={{ color: DOC_TYPE_COLOR_VAR[s.type] }}
-                      >
-                        {DOC_TYPE_LABELS_SINGULAR[s.type]}
-                      </span>
-                      <span className={styles.suggestRowSep}>·</span>
-                      <span className={styles.suggestRowPath}>
-                        {s.type}/{s.slug}
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <DocumentLinkList
+            label="Did you mean…"
+            documents={suggestions.map((s) => ({
+              ...s,
+              identifier: `${s.type}/${s.slug}`,
+            }))}
+          />
         </div>
       )}
     </RecoverySurface>

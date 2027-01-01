@@ -14,6 +14,7 @@ const planEntry: IndexEntry = {
   relPath: "meta/plans/2026-01-01-foo.md",
   slug: "foo",
   documentId: "2026-01-01-foo",
+  frontmatterId: null,
   workItemId: null,
   workItemKey: null,
   draft: false,

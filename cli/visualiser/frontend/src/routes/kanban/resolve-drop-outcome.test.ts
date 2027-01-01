@@ -10,6 +10,7 @@ function makeEntry(relPath: string, status: string): IndexEntry {
     relPath,
     slug: relPath.split("/").pop()!.replace(".md", ""),
     documentId: relPath,
+    frontmatterId: null,
     workItemId: null,
     workItemKey: null,
     draft: false,

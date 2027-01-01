@@ -120,13 +120,19 @@ export async function fetchTypes(): Promise<DocType[]> {
  *  the boundary. */
 type WireIndexEntry = Omit<
   IndexEntry,
-  "completeness" | "linkedCount" | "draft" | "workItemKey" | "documentId"
+  | "completeness"
+  | "linkedCount"
+  | "draft"
+  | "workItemKey"
+  | "documentId"
+  | "frontmatterId"
 > & {
   completeness?: IndexEntry["completeness"];
   linkedCount?: number;
   draft?: boolean;
   workItemKey?: string | null;
   documentId?: string;
+  frontmatterId?: string | null;
 };
 
 /** Normalises an `IndexEntry` shape from the wire. Servers older than the
@@ -141,6 +147,7 @@ function normaliseEntry(raw: WireIndexEntry): IndexEntry {
     draft: raw.draft ?? false,
     workItemKey: raw.workItemKey ?? null,
     documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
+    frontmatterId: raw.frontmatterId ?? null,
   };
 }
 

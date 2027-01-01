@@ -156,7 +156,6 @@ pub struct IndexEntry {
     pub document_id: String,
     /// The document's own non-empty frontmatter `id`, whether or not
     /// another document of the same type shares it.
-    #[serde(skip)]
     pub frontmatter_id: Option<String>,
     /// The work item's `id` frontmatter, normalised under the configured
     /// scheme; `None` for other types, an `id` the scheme does not admit, or
