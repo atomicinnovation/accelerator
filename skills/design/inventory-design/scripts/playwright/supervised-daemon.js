@@ -329,7 +329,7 @@ class DaemonSupervision {
     if (outcome.failed) this.#settled.reject(outcome.error);
     else this.#settled.resolve(outcome.value);
     this.#stopDaemons();
-    this.#removeTmpDirsOnceDaemonsHaveGone();
+    this.#removeTmpDirsOnceNothingReadsThem();
   }
 
   #refuseIfClosed() {
@@ -380,7 +380,7 @@ class DaemonSupervision {
 
   #withinDeadline(outcome, awaited) {
     return new Promise((settle, fail) => {
-      const pendingWait = { ...awaited, reject: fail };
+      const pendingWait = { ...awaited, outcome, reject: fail };
       this.#pendingWaits.add(pendingWait);
       outcome
         .then(settle, fail)
@@ -517,9 +517,10 @@ class DaemonSupervision {
     for (const daemon of this.#daemons) daemon.stop();
   }
 
-  #removeTmpDirsOnceDaemonsHaveGone() {
+  #removeTmpDirsOnceNothingReadsThem() {
     const exits = [...this.#daemons].map(daemon => daemon.exited);
-    Promise.all(exits).then(() => {
+    const outcomes = [...this.#pendingWaits].map(pendingWait => pendingWait.outcome);
+    Promise.allSettled([...exits, ...outcomes]).then(() => {
       for (const dir of this.#tmpDirs) {
         try {
           rmSync(dir, { recursive: true, force: true });
