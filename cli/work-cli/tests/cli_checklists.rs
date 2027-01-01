@@ -179,6 +179,21 @@ fn the_state_is_another_after_any_change_that_a_reference_or_an_item_shows(
 }
 
 #[test]
+fn the_state_is_another_when_two_sections_of_one_name_exchange_their_items(
+) -> Result<(), TestError> {
+    let checks = |first: &str, second: &str| {
+        format!("# Checks\n\n- [ ] {first}\n\n# Checks\n\n- [ ] {second}\n")
+    };
+
+    let before = listed(&checks("a", "b"), &[])?;
+    let after = listed(&checks("b", "a"), &[])?;
+
+    assert_eq!(references(&before), references(&after));
+    assert_ne!(before["state"], after["state"]);
+    Ok(())
+}
+
+#[test]
 fn the_state_is_the_same_after_any_other_change() -> Result<(), TestError> {
     let before = listed(MIXED_ITEM, &[])?["state"].clone();
     for edit in [

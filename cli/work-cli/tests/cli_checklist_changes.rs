@@ -1003,13 +1003,13 @@ fn start(dir: &Path, command: &[&str]) -> Result<Child, TestError> {
 }
 
 /// The output of a command that reads `content` from a pipe in place of the
-/// work item, and whether the item was locked when it was read. Reading a pipe
-/// waits for its writer, which stops the command there.
+/// work item, which has to be locked then. Reading a pipe waits for its writer,
+/// which stops the command there.
 fn run_on_a_pipe(
     item: &Item,
     command: &[&str],
     content: &str,
-) -> Result<(Output, bool), TestError> {
+) -> Result<Output, TestError> {
     let path = item.path();
     fs::remove_file(&path)?;
     assert!(Command::new("mkfifo").arg(&path).status()?.success());
@@ -1020,11 +1020,14 @@ fn run_on_a_pipe(
         fs::OpenOptions::new().write(true).open(pipe)
     });
     wait_for(&mut child, || writer.is_finished())?;
-    let is_locked = path.with_extension("md.lockdir").exists();
+    if !path.with_extension("md.lockdir").exists() {
+        child.kill()?;
+        return Err("the work item was read without its lock".into());
+    }
     let mut pipe = writer.join().map_err(|_| "the writer panicked")??;
     pipe.write_all(content.as_bytes())?;
     drop(pipe);
-    Ok((child.wait_with_output()?, is_locked))
+    Ok(child.wait_with_output()?)
 }
 
 #[test]
@@ -1034,17 +1037,14 @@ fn a_work_item_is_locked_before_it_is_read_or_its_state_compared(
     let state = pair.item.state()?;
     let tick = ["checklists", "tick", PATH, "searching:1"];
 
-    let (moved, is_locked) = run_on_a_pipe(
+    let moved = run_on_a_pipe(
         &pair.item,
         &guarded(&move_of(PATH, SIBLING, &["searching:1"]), "another"),
         ITEM,
     )?;
-    assert!(is_locked, "the source of a move was read without its lock");
     assert_reported(&moved, 4, &["E_CHECKLISTS_CHANGED"])?;
 
-    let (ticked, is_locked) =
-        run_on_a_pipe(&pair.item, &guarded(&tick, &state), ITEM)?;
-    assert!(is_locked, "the work item was read without its lock");
+    let ticked = run_on_a_pipe(&pair.item, &guarded(&tick, &state), ITEM)?;
     pair.item.assert_applied(&ticked, &first_ticked())
 }
 
