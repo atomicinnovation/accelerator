@@ -181,7 +181,7 @@ export async function startDaemon({ stateDir }) {
     }
   );
 
-  const { forcedExitGraceMs } = daemonGracesFrom(process.env, warn);
+  const { forcedExitGraceMs, wallClockGraceMs } = daemonGracesFrom(process.env, warn);
 
   const requestPhases = requestPhaseRecorder({ stateDir, warn });
   requestPhases.forgetPredecessor();
@@ -339,7 +339,7 @@ export async function startDaemon({ stateDir }) {
       // one caller who never does.
       respond(res, 200, envelope, phases);
       await shutdown('wall-clock', { op: opName, wall_clock_ms: WALL_CLOCK_MS });
-    }, WALL_CLOCK_MS + WALL_CLOCK_GRACE_DEFAULT_MS);
+    }, WALL_CLOCK_MS + wallClockGraceMs);
     return function disarmWallClock() {
       clearTimeout(backstop);
     };

@@ -1215,6 +1215,7 @@ Phase 2. The TAP files are in the coordinator's
 | the four resolver tests | a stub that returns `{}` | each on its own assertion |
 | PROTOCOL.md documents every command the daemon dispatches | `daemon.js` naming the variables, `PROTOCOL.md` not | `ACCELERATOR_PLAYWRIGHT_FORCED_EXIT_GRACE_MS undocumented` |
 | a daemon stopped mid-launch exits at its forced-exit grace, before the launch arrives | the hard-coded 3000 ms | `the launch arrived before the exit`, 1 !== 0 |
+| a backstop fires at its wall-clock grace | the hard-coded 2000 ms | the evaluation answered `done`, so `undefined !== 'wall-clock-exceeded'` |
 
 ### After
 

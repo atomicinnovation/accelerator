@@ -363,6 +363,24 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       }
     );
   });
+
+  test('a backstop fires at its wall-clock grace', { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '100',
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_GRACE_MS: '200',
+        },
+      },
+      async daemon => {
+        const answer = await daemon.send(evaluation(1500));
+
+        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
+      }
+    );
+  });
+
   test('a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires', { timeout: 30000 }, async () => {
     const wallClock = 500;
     const budgetPastTheBackstop = CONTENTION_ALLOWANCE_MS;
