@@ -9,6 +9,7 @@ mod canonical;
 
 pub use crate::body::canonical::equivalent;
 pub use crate::body::canonical::CanonicalBody;
+use crate::checklists::BoxState;
 
 /// A parsed Markdown body: its source text and its top-level blocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,14 +67,8 @@ pub struct TableCell(pub Vec<Inline>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItem {
-    pub task: Option<TaskMarker>,
+    pub task: Option<BoxState>,
     pub blocks: Vec<Block>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TaskMarker {
-    Open,
-    Done,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

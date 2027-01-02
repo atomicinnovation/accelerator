@@ -46,6 +46,8 @@ use work_adapters::work_item_link;
 
 use crate::bounded_roots::BoundedRoot;
 use crate::config::announced_scheme_for_writing;
+use crate::item_file::store_beside;
+use crate::item_file::work_dir_of;
 
 /// The default kind, status, and priority an imported remote issue is authored
 /// with. A tracker issue carries no work-item taxonomy, so the import picks
@@ -255,14 +257,6 @@ fn clear_external_id(
         store,
         path,
     )
-}
-
-fn work_dir_of(path: &Path) -> &Path {
-    path.parent().unwrap_or_else(|| Path::new("."))
-}
-
-fn store_beside(path: &Path) -> FileCorpusStore {
-    FileCorpusStore::new(work_dir_of(path))
 }
 
 impl LocalAuthor for ConfiguredLocalAuthor<'_> {

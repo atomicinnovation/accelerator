@@ -8,12 +8,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use ::config::ConfigAccess;
-use corpus::lock::ExclusiveLock as _;
-use corpus::lock::LockName;
-use corpus::AtomicWrite;
 use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
-use corpus_adapters::LockdirLock;
 use corpus_adapters::RealFs;
 use document::Mapping;
 use document::Scalar;
@@ -39,6 +35,10 @@ use work_adapters::sync::baseline_store::BaselineStore;
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::exit_codes;
+use crate::item_file::lock;
+use crate::item_file::read;
+use crate::item_file::with_directory;
+use crate::item_file::write;
 use crate::refusal::Refusal;
 use crate::report_records::rewrite_block;
 use crate::tracker_registry::SelectionError;
@@ -303,10 +303,7 @@ fn push_update(
         .update(&external_id, Some(&title), &body)
         .map_err(|error| push_failure(error, path, &baseline_store, &id))?;
 
-    let store =
-        FileCorpusStore::new(path.parent().unwrap_or_else(|| Path::new(".")));
-    AtomicWrite::write(&store, path, rendered.as_bytes())
-        .map_err(|error| TryRunError::Generic(error.to_string()))?;
+    write(path, rendered)?;
 
     let remote = tracker.show(&external_id).ok();
     let digester = BaselineDigester::new(tracker.as_ref(), &CommonMarkBody);
@@ -463,16 +460,9 @@ fn try_run(
     } else {
         None
     };
-    let work_dir = args.path.parent().unwrap_or_else(|| Path::new("."));
-    let _guard = LockdirLock::new(work_dir)
-        .acquire(&LockName::ForFile(args.path.clone()))
-        .map_err(|error| {
-            format!("could not acquire the update lock: {error}")
-        })?;
+    let _guard = lock(&args.path)?;
 
-    let content = std::fs::read_to_string(&args.path).map_err(|error| {
-        format!("could not read {}: {error}", args.path.display())
-    })?;
+    let content = read(&args.path)?;
     let split = document::split(&content).map_err(|error| error.to_string())?;
     let mut yaml =
         document::parse(&content).map_err(|error| error.to_string())?;
@@ -526,11 +516,7 @@ fn try_run(
         );
     }
 
-    let store = FileCorpusStore::new(
-        args.path.parent().unwrap_or_else(|| Path::new(".")),
-    );
-    AtomicWrite::write(&store, &args.path, rendered.as_bytes())
-        .map_err(|error| error.to_string())?;
+    write(&args.path, &rendered)?;
     Ok(Vec::new())
 }
 
@@ -541,7 +527,11 @@ pub fn run(
     args: &UpdateArgs,
     registry: &dyn TrackerRegistry,
 ) -> RunOutcome {
-    match try_run(start, config, args, registry) {
+    let args = UpdateArgs {
+        path: with_directory(&args.path),
+        ..args.clone()
+    };
+    match try_run(start, config, &args, registry) {
         Ok(warnings) => RunOutcome::Updated { warnings },
         Err(TryRunError::Generic(message)) => RunOutcome::Failed(message),
         Err(TryRunError::NotAvailable(message)) => {
@@ -569,6 +559,8 @@ pub fn run(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
+    use corpus::lock::LockName;
+    use corpus_adapters::LockdirLock;
     use std::cell::RefCell;
     use std::collections::HashMap;
 
@@ -726,6 +718,30 @@ mod tests {
         assert!(std::fs::read_to_string(&item)
             .expect("item")
             .contains("status: \"ready\""));
+    }
+
+    #[test]
+    fn a_bare_file_name_is_given_its_directory_whether_pushed_or_not() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(root.path().join(".jj")).expect("anchor root");
+        let bare_name = std::path::PathBuf::from("no-such-item.md");
+
+        for push in [true, false] {
+            let outcome = run(
+                root.path(),
+                &linear(),
+                &update_args(bare_name.clone(), push),
+                &untouched_registry(),
+            );
+
+            let RunOutcome::Failed(message) = outcome else {
+                panic!("an update of a missing item succeeded");
+            };
+            assert!(
+                message.starts_with("could not read ./no-such-item.md"),
+                "push {push}: {message}"
+            );
+        }
     }
 
     #[test]

@@ -92,6 +92,17 @@ fn set_changes_exactly_the_given_fields() -> Result<(), TestError> {
 }
 
 #[test]
+fn a_bare_file_name_in_the_working_directory_is_updated(
+) -> Result<(), TestError> {
+    let repo = scratch_repo()?;
+    let path = write_fixture(repo.path(), "f1.md", BASIC_FIXTURE)?;
+    let output = run(repo.path(), &["f1.md", "--set", "status=ready"])?;
+    assert!(output.status.success(), "{output:?}");
+    assert!(fs::read_to_string(&path)?.contains("status: \"ready\""));
+    Ok(())
+}
+
+#[test]
 fn add_tag_appends_a_new_tag_without_losing_existing_ones(
 ) -> Result<(), TestError> {
     let repo = scratch_repo()?;

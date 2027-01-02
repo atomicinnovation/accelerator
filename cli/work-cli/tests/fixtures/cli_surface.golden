@@ -1,5 +1,5 @@
 === accelerator-work --help ===
-The `accelerator-work` command-line surface: work-item lifecycle primitives (`create`, `create-batch`, `show`, `resolve`, `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used by the skills that orchestrate them
+The `accelerator-work` command-line surface: work-item lifecycle primitives (`create`, `create-batch`, `show`, `checklists`, `resolve`, `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used by the skills that orchestrate them
 
 Usage: accelerator-work <COMMAND>
 
@@ -7,6 +7,7 @@ Commands:
   resolve           Resolve a user-supplied work-item identifier (a path, a full ID, or a bare number) to a canonical file path
   template-hints    Print the work-item template's hint values for a frontmatter field (e.g. `kind`, `status`, `priority`), one per line. Always exits 0
   show              Print a work item: the whole file, or a single frontmatter field
+  checklists        List the checklists of a work item, and tick, untick or move their items
   diff              Show a per-section diff between two work-item-shaped files, for conflict-resolution review. `local` is the `-` side, `remote` is the `+` side
   create            Atomically create a new work item under the configured pattern, allocating its own ID unless `--id` names it
   create-batch      Create every item a JSON manifest describes, parents first, each as `create` would, linking each child's `parent` to the ID its parent took
@@ -55,6 +56,103 @@ Arguments:
 Options:
       --field <FIELD>  Print only this frontmatter field's raw value instead of the whole file
   -h, --help           Print help
+
+=== accelerator-work checklists --help ===
+List the checklists of a work item, and tick, untick or move their items.
+
+A section is a heading, at any level, with the text under it up to the next one, and a checklist is a section with a check box. Nothing in a code fence, an HTML comment or a quotation counts.
+
+A section is named by its heading in kebab case, as in `acceptance-criteria`, with the headings above it in front where several have that name, as in `release/before-merge`, or with a number behind it where those are the same too, as in `checks/2`. Any letter case does.
+
+An item is named by its section and its index there, which counts from 1: `acceptance-criteria:3` is the third item, and `checks/2:1.2` the second one inside the first of the second `Checks`. It is not the number that an ordered list shows. `list` gives both.
+
+Usage: accelerator-work checklists <COMMAND>
+
+Commands:
+  list    Print the checklists of a work item as JSON. Read-only
+  tick    Tick checklist items, all or none. One that is ticked stays so
+  untick  Untick checklist items, all or none. One that is unticked stays so
+  move    Move checklist items to a section of a follow-up item
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+=== accelerator-work checklists list --help ===
+Print the checklists of a work item as JSON. Read-only.
+
+Prints `{"state": …, "checklists": [{"section": …, "headings": […], "items": [{"index": …, "box": …, "text": …}]}]}` in the order of the file, each item before those nested in it. Without a check box in any section, `checklists` is `[]`.
+
+`section` is the reference, or `null` for a section that has none until its heading has another name. `headings` has the texts of the headings, the outermost first. `box` is `"ticked"`, `"unticked"`, or `null` for an item without one. `state` is a code for all checklists of the work item, which stays the same as long as every reference and every item does.
+
+Usage: accelerator-work checklists list [OPTIONS] <PATH>
+
+Arguments:
+  <PATH>
+          The work-item file to read
+
+Options:
+      --section <REFERENCE>
+          List only the section with this reference, also when it has no check box. A longer reference than needed is accepted
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+=== accelerator-work checklists tick --help ===
+Tick checklist items, all or none. One that is ticked stays so
+
+Usage: accelerator-work checklists tick [OPTIONS] <PATH> <ITEM>...
+
+Arguments:
+  <PATH>     The work-item file, not a symbolic link to it
+  <ITEM>...  The items, each as `<section>:<index>`, as in `checks:3`
+
+Options:
+      --if-unchanged <STATE>  Refuse, exit 4, when the checklists no longer have this `state`, as `list` gave it. Each change prints the state that it leaves
+  -h, --help                  Print help
+
+=== accelerator-work checklists untick --help ===
+Untick checklist items, all or none. One that is unticked stays so
+
+Usage: accelerator-work checklists untick [OPTIONS] <PATH> <ITEM>...
+
+Arguments:
+  <PATH>     The work-item file, not a symbolic link to it
+  <ITEM>...  The items, each as `<section>:<index>`, as in `checks:3`
+
+Options:
+      --if-unchanged <STATE>  Refuse, exit 4, when the checklists no longer have this `state`, as `list` gave it. Each change prints the state that it leaves
+  -h, --help                  Print help
+
+=== accelerator-work checklists move --help ===
+Move checklist items to a section of a follow-up item.
+
+Each goes with its box and every line it holds, its nested items too, after the last item of that section, which must exist. A nested item does not move by itself.
+
+A failed move is undone. One that is cut short can leave an item in both files, never in neither, and the next attempt says so. Save neither file in another program meanwhile: most such saves stop the move, but one just before a write can be lost.
+
+Usage: accelerator-work checklists move [OPTIONS] --to <PATH> --section <REFERENCE> <PATH> <ITEM>...
+
+Arguments:
+  <PATH>
+          The work-item file, not a symbolic link to it
+
+  <ITEM>...
+          The items, each as `<section>:<index>`, as in `checks:3`
+
+Options:
+      --if-unchanged <STATE>
+          Refuse, exit 4, when the checklists no longer have this `state`, as `list` gave it. Each change prints the state that it leaves
+
+      --to <PATH>
+          The follow-up, an existing work item
+
+      --section <REFERENCE>
+          The section of the follow-up to move the items to
+
+  -h, --help
+          Print help (see a summary with '-h')
 
 === accelerator-work diff --help ===
 Show a per-section diff between two work-item-shaped files, for conflict-resolution review. `local` is the `-` side, `remote` is the `+` side

@@ -4,6 +4,9 @@
 mod batch_journal;
 mod batch_manifest;
 mod bounded_roots;
+mod checklist_changes;
+mod checklist_refusals;
+mod checklists;
 mod cli;
 mod config;
 mod corpus_trust;
@@ -16,6 +19,7 @@ mod finished_run;
 mod id;
 mod identity_run;
 mod identity_workspace;
+mod item_file;
 mod list;
 mod promote;
 mod promotion_report;
@@ -43,11 +47,14 @@ use config_adapters::compose;
 use config_adapters::plugin_root_from_env;
 use config_adapters::Composed;
 use config_adapters::LegacyPolicy;
+use corpus::checklists::BoxState;
 use linear_client::healing::CatalogueHealing;
 use linear_client::healing::FetchUnavailable;
 
+use crate::cli::ChecklistsAction;
 use crate::cli::Cli;
 use crate::cli::Command;
+use crate::item_file::BesideEachFile;
 use crate::resolve::RunOutcome;
 
 fn current_dir() -> Result<std::path::PathBuf, kernel::Error> {
@@ -203,6 +210,35 @@ fn run_show(path: &Path, field: Option<&str>) -> ExitCode {
             );
             ExitCode::FAILURE
         }
+    }
+}
+
+fn run_checklists(action: &ChecklistsAction) -> ExitCode {
+    let printed = match action {
+        ChecklistsAction::List { path, section } => {
+            checklists::list(path, section.as_ref())
+        }
+        ChecklistsAction::Tick(named) => {
+            checklist_changes::mark(named, BoxState::Ticked, &BesideEachFile)
+        }
+        ChecklistsAction::Untick(named) => {
+            checklist_changes::mark(named, BoxState::Unticked, &BesideEachFile)
+        }
+        ChecklistsAction::Move { named, to, section } => {
+            checklist_changes::move_to_follow_up(
+                named,
+                to,
+                section,
+                &BesideEachFile,
+            )
+        }
+    };
+    match printed {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(refusal) => refusal.report(),
     }
 }
 
@@ -484,6 +520,7 @@ fn main() -> ExitCode {
         Command::Resolve { input } => run_resolve(&input),
         Command::TemplateHints { field } => run_template_hints(&field),
         Command::Show { path, field } => run_show(&path, field.as_deref()),
+        Command::Checklists { action } => run_checklists(&action),
         Command::Diff { local, remote } => run_diff(&local, &remote),
         Command::Create(args) => run_create(*args),
         Command::CreateBatch(args) => run_create_batch(&args),

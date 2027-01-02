@@ -168,6 +168,36 @@
 //!   configured, as for `work promote`. Finishing a run, applying a
 //!   preview and discarding never select one.
 //!
+//! `work checklists` prints `Error: <code>: <what>. <remedy>` for the refusals
+//! below, and reports the first item at fault, in the order of the arguments.
+//! A file that cannot be read, locked or, for a tick, written exits `1` with a
+//! plain message:
+//!
+//! - `2` — from the argument parser: an item without a section or an index, or
+//!   a section with an empty part.
+//! - `1` — `E_SECTION_NOT_FOUND` and `E_SECTION_AMBIGUOUS` (the reference fits
+//!   several sections), for `list --section` too.
+//! - `1` — `E_FOLLOW_UP_NOT_FOUND` (not a file, or not a work item),
+//!   `E_FOLLOW_UP_IS_SOURCE`, `E_ITEM_IS_LINK` (a write would replace the
+//!   link), `E_CHECKLIST_ITEM_NOT_FOUND`, `E_CHECKLIST_ITEM_NO_BOX`,
+//!   `E_CHECKLIST_ITEM_NESTED` (an item to move stands in another) and
+//!   `E_CHECKLIST_ITEM_MISPLACED` (the changed text would not read back as
+//!   expected).
+//! - `1` — `E_MOVE_UNDONE`: a write failed, and both work items are as they
+//!   were.
+//! - `4` — `E_CHECKLISTS_CHANGED`: another state than that of
+//!   `--if-unchanged`, looked at before any reference.
+//! - `4` — `E_CHECKLIST_ITEM_DUPLICATE`: the target section already holds the
+//!   text of an item to move, as an interrupted move leaves it.
+//! - `4` — `E_SOURCE_CHANGED` and `E_FOLLOW_UP_CHANGED`: a program that takes
+//!   no lock changed that work item during the move. It is left so; the source
+//!   keeps its items, and the follow-up can hold a copy in the second case.
+//! - `4` — `E_MOVE_RESTORE_INCOMPLETE`: a write failed and a work item could
+//!   not be put back. The message says what each one left changed holds.
+//! - `4` — `E_MOVE_SAVED_OVER`: another program saved over a finished move, so
+//!   that the follow-up lacks moved items, whose lines are printed, or the
+//!   source holds them again. Both are left so.
+//!
 //! Every command that reads the ID scheme (`create`, `create-batch`,
 //! `id next`, `id check`, `resolve`, `list`, `promote`, `rekey` and `sync`)
 //! reports its config refusals at start, each exiting `1` and naming the
@@ -175,7 +205,8 @@
 //! `E_WORK_KEY_REQUIRED`. `list` reads the scheme without requiring a key, so
 //! it never gives `E_WORK_KEY_REQUIRED`, and `id canonicalise` maps them to
 //! its own `E_PATTERN*` codes. Commands that never read the scheme (`show`,
-//! `diff`, `update`, `template-hints`, `link-external-id`) do not refuse.
+//! `checklists`, `diff`, `update`, `template-hints`, `link-external-id`) do
+//! not refuse.
 //!
 //! `work sync`, `work promote`, `work create`, `work create-batch`,
 //! `work id next`, `work id check` and `work update --push` hold the

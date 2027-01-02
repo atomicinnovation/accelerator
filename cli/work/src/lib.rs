@@ -4,6 +4,7 @@
 //! no subprocess, no regex — those live in the adapter/binary layers.
 
 mod after_fixing;
+pub mod checklists;
 pub mod convergence;
 pub mod corpus_trust;
 pub mod create;

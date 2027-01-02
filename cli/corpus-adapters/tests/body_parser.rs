@@ -1,7 +1,7 @@
 use corpus::body::{
     Alignment, Block, BodyParser, Inline, ListItem, TableCell, TableRow,
-    TaskMarker,
 };
+use corpus::checklists::BoxState;
 use corpus_adapters::CommonMarkBody;
 
 fn blocks(markdown: &str) -> Vec<Block> {
@@ -75,9 +75,9 @@ fn a_task_marker_parses_as_checked_regardless_of_case() {
     assert_eq!(
         tasks,
         vec![
-            Some(TaskMarker::Done),
-            Some(TaskMarker::Done),
-            Some(TaskMarker::Open),
+            Some(BoxState::Ticked),
+            Some(BoxState::Ticked),
+            Some(BoxState::Unticked),
         ]
     );
 }

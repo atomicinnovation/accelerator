@@ -7,11 +7,13 @@ use work::tracker_key::TrackerKey;
 use clap::Args;
 use clap::Parser;
 use clap::Subcommand;
+use corpus::checklists::ItemReference;
+use corpus::checklists::SectionReference;
 
 /// The `accelerator-work` command-line surface: work-item lifecycle
-/// primitives (`create`, `create-batch`, `show`, `resolve`, `diff`,
-/// `update`, `sync`, `promote`, `rekey`) plus small utility subcommands used
-/// by the skills that orchestrate them.
+/// primitives (`create`, `create-batch`, `show`, `checklists`, `resolve`,
+/// `diff`, `update`, `sync`, `promote`, `rekey`) plus small utility
+/// subcommands used by the skills that orchestrate them.
 #[derive(Parser)]
 #[command(name = "accelerator-work", disable_version_flag = true)]
 pub struct Cli {
@@ -42,6 +44,26 @@ pub enum Command {
         /// whole file.
         #[arg(long)]
         field: Option<String>,
+    },
+    /// List the checklists of a work item, and tick, untick or move their
+    /// items.
+    ///
+    /// A section is a heading, at any level, with the text under it up to the
+    /// next one, and a checklist is a section with a check box. Nothing in a
+    /// code fence, an HTML comment or a quotation counts.
+    ///
+    /// A section is named by its heading in kebab case, as in
+    /// `acceptance-criteria`, with the headings above it in front where several
+    /// have that name, as in `release/before-merge`, or with a number behind it
+    /// where those are the same too, as in `checks/2`. Any letter case does.
+    ///
+    /// An item is named by its section and its index there, which counts from
+    /// 1: `acceptance-criteria:3` is the third item, and `checks/2:1.2` the
+    /// second one inside the first of the second `Checks`. It is not the number
+    /// that an ordered list shows. `list` gives both.
+    Checklists {
+        #[command(subcommand)]
+        action: ChecklistsAction,
     },
     /// Show a per-section diff between two work-item-shaped files, for
     /// conflict-resolution review. `local` is the `-` side, `remote` is the
@@ -209,6 +231,67 @@ pub const RETIRED_CANONICALISE_ID: &str =
     "`work canonicalise-id` is now `work id canonicalise`";
 
 #[derive(Subcommand)]
+pub enum ChecklistsAction {
+    /// Print the checklists of a work item as JSON. Read-only.
+    ///
+    /// Prints `{"state": …, "checklists": [{"section": …, "headings": […],
+    /// "items": [{"index": …, "box": …, "text": …}]}]}` in the order of the
+    /// file, each item before those nested in it. Without a check box in any
+    /// section, `checklists` is `[]`.
+    ///
+    /// `section` is the reference, or `null` for a section that has none until
+    /// its heading has another name. `headings` has the texts of the headings,
+    /// the outermost first. `box` is `"ticked"`, `"unticked"`, or `null` for an
+    /// item without one. `state` is a code for all checklists of the work item,
+    /// which stays the same as long as every reference and every item does.
+    List {
+        /// The work-item file to read.
+        path: PathBuf,
+        /// List only the section with this reference, also when it has no
+        /// check box. A longer reference than needed is accepted.
+        #[arg(long, value_name = "REFERENCE")]
+        section: Option<SectionReference>,
+    },
+    /// Tick checklist items, all or none. One that is ticked stays so.
+    Tick(NamedItems),
+    /// Untick checklist items, all or none. One that is unticked stays so.
+    Untick(NamedItems),
+    /// Move checklist items to a section of a follow-up item.
+    ///
+    /// Each goes with its box and every line it holds, its nested items too,
+    /// after the last item of that section, which must exist. A nested item
+    /// does not move by itself.
+    ///
+    /// A failed move is undone. One that is cut short can leave an item in both
+    /// files, never in neither, and the next attempt says so. Save neither file
+    /// in another program meanwhile: most such saves stop the move, but one
+    /// just before a write can be lost.
+    Move {
+        #[command(flatten)]
+        named: NamedItems,
+        /// The follow-up, an existing work item.
+        #[arg(long, value_name = "PATH")]
+        to: PathBuf,
+        /// The section of the follow-up to move the items to.
+        #[arg(long, value_name = "REFERENCE")]
+        section: SectionReference,
+    },
+}
+
+#[derive(Args)]
+pub struct NamedItems {
+    /// The work-item file, not a symbolic link to it.
+    pub path: PathBuf,
+    /// The items, each as `<section>:<index>`, as in `checks:3`.
+    #[arg(required = true, value_name = "ITEM")]
+    pub items: Vec<ItemReference>,
+    /// Refuse, exit 4, when the checklists no longer have this `state`, as
+    /// `list` gave it. Each change prints the state that it leaves.
+    #[arg(long, value_name = "STATE")]
+    pub if_unchanged: Option<String>,
+}
+
+#[derive(Subcommand)]
 pub enum IdAction {
     /// Canonicalise an existing work item's ID under the configured pattern
     /// (zero-pads a bare number, prepends the default project when the
@@ -322,7 +405,7 @@ pub struct ListArgs {
 }
 
 /// `work update`'s flags — boxed for the same reason as [`CreateArgs`].
-#[derive(Args)]
+#[derive(Args, Clone)]
 pub struct UpdateArgs {
     /// The work-item file to update.
     pub path: PathBuf,
