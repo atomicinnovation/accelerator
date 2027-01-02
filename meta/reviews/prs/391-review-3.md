@@ -70,17 +70,22 @@ output in both:
 20 faults were put into the changed code and the code whose tests moved, one at a
 time. Each fails a test.
 
-### Open, for a decision
+### Open when reviewed
 
-Line counts are estimates, with tests.
+Line counts are estimates, with tests. The maintainer decided the first two on
+2027-01-01. Together they made `cli/` 83 lines shorter.
 
 - Accept a section in any case or spacing, so that `Acceptance-Criteria:3` works
   (about 60 lines fewer). D58 refuses it with the right reference.
+  **Decided: accept any letter case.** D81 replaces D58. Spacing is not
+  accepted: `'Release/Before merge:1'` is answered with the references that the
+  work item has.
 - End an added line as the file's first line ends (about 50 lines fewer). D25
   looks at the section's heading, for a file with both kinds of line ending.
+  **Decided: the first line.** D82 replaces D25.
 - Leave out the look at both files after a finished move (about 180 lines
   fewer). Not advised: an item that another program's save removes would then be
-  lost without a message.
+  lost without a message. Still open.
 
 ### Known and left
 
