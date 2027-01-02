@@ -18,13 +18,14 @@
   before using it anywhere else.
 - **One definition of what a record means.** `scripts/item_status.py` says what
   an item's record means for the run: settled, deferred, closed, waited for,
-  approved, or overtaken by its deferral. `run_state.py`, `recovery.py` and
-  `approval.py` import it, and so do `watch_pr.py` of `/land-pr` and
-  `render_progress.py` of `/report-progress`, each from its own location. Never
-  keep a second set of statuses.
+  approved, or overtaken by its deferral. `run_state.py`, `recovery.py`,
+  `approval.py` and `retest.py` import it, and so do `watch_pr.py` of `/land-pr`
+  and `render_progress.py` of `/report-progress`, each from its own location.
+  Never keep a second set of statuses.
 - **A rule about the record belongs in a script.** `run_state.py tick`,
-  `continue` and `recover` decide what a record allows, in one write each, and
-  their tests cover every status. The documents say when to run them.
+  `continue`, `landed` and `recover`, and `retest.py`, decide what a record
+  allows, in one write each, and their tests cover every status. The documents
+  say when to run them.
 - **What must hold for every record is tested over every record.**
   `tests/test_record_invariants.py` builds each combination of status, step,
   hold, question, wait, approval and base. Add a new field or status there
@@ -40,7 +41,8 @@
      `test_watch_pr.py` tests that, since no record holds the head.
   4. A wait or a question ends with its cause: each is recorded in one place,
      and what ends it removes that record. A new approval removes the
-     `lapsed_approval` that its question was about.
+     `lapsed_approval` that its question was about. An item that continues loses
+     its `merge_as_it_stands`.
   5. The report says `moving` only when something moves, and `finished` only
      when nothing is left to do.
   6. Who withdraws an approval never does so in vain: the watch merges only while

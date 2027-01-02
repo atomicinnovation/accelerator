@@ -4,6 +4,10 @@
 mod support;
 
 use std::process::Child;
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::sync::Condvar;
+use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -15,6 +19,8 @@ use research::sources::metadata::RECOMMENDED_KEYS;
 use research::sources::service::CrossrefPool;
 use research::sources::service::Service;
 use support::arxiv_fixture;
+use support::assert_no_needless_wait;
+use support::assert_turn_taken_at_once;
 use support::config_with;
 use support::crossref_fixture;
 use support::doi_binding;
@@ -23,12 +29,13 @@ use support::fetch_from;
 use support::search_binding;
 use support::spawn_in_real_time;
 use support::spawn_in_real_time_with;
+use support::wall_now;
 use support::web_fixture;
 use support::LegacyFile;
 use support::Project;
 use support::Run;
 use support::SeededTicket;
-use support::StateFile;
+use support::Wait;
 use support::CALL_BUDGET_MS;
 use support::CLOCK_EPOCH_MS;
 
@@ -324,41 +331,42 @@ fn finish(child: Child) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).expect("a JSON document")
 }
 
-/// When each caller's request after a public pool's `429` arrived, counted
-/// from the `429`: A's retry and B's first.
-fn arrivals_after_a_public_retry_after() -> [(&'static str, Duration); 2] {
-    const ANSWERED_AFTER: Duration = Duration::from_millis(500);
-    let project = Project::new();
+/// When each caller's request after a public pool's `429` arrived in
+/// `project`, counted from the `429`: A's retry and B's first.
+fn arrivals_after_a_public_retry_after(
+    project: &Project,
+) -> [(&'static str, Duration); 2] {
+    let (throttle, told_to_throttle) = mpsc::channel();
+    let told_to_throttle = Mutex::new(told_to_throttle);
     let server = serving(
         PROCEEDINGS,
         Route::Sequence(vec![
-            Route::Delayed {
-                delay: ANSWERED_AFTER,
-                route: Box::new(throttled(PUBLIC_RETRY_AFTER.as_secs())),
-            },
+            Route::ByBody(Arc::new(move |_| {
+                told_to_throttle
+                    .lock()
+                    .expect("one receiver")
+                    .recv()
+                    .expect("both calls queued");
+                throttled(PUBLIC_RETRY_AFTER.as_secs())
+            })),
             record("proceedings-371920-372066.json"),
         ]),
     );
     let key = works(PROCEEDINGS);
 
-    let a = spawn_in_real_time(
-        &project,
-        &server,
-        &["doi", "metadata", PROCEEDINGS],
-    );
+    let a =
+        spawn_in_real_time(project, &server, &["doi", "metadata", PROCEEDINGS]);
     eventually("sent A's request", || server.hits(&key) == 1);
-    let b = spawn_in_real_time(
-        &project,
-        &server,
-        &["doi", "metadata", PROCEEDINGS],
-    );
+    let b =
+        spawn_in_real_time(project, &server, &["doi", "metadata", PROCEEDINGS]);
     eventually("queued B", || project.service_tickets(PUBLIC).len() == 2);
+    let throttled_at = Instant::now();
+    throttle.send(()).expect("A's request is held");
     assert_eq!(finish(a)["status"], "ok");
     assert_eq!(finish(b)["status"], "ok");
 
     let hits = server.hit_instants(&key);
     assert_eq!(hits.len(), 3);
-    let throttled_at = hits[0] + ANSWERED_AFTER;
     [("A's retry", hits[1]), ("B's first", hits[2])].map(|(caller, at)| {
         (caller, at.saturating_duration_since(throttled_at))
     })
@@ -366,12 +374,34 @@ fn arrivals_after_a_public_retry_after() -> [(&'static str, Duration); 2] {
 
 const PUBLIC_RETRY_AFTER: Duration = Duration::from_secs(2);
 
-/// How late after a deferral ends a held-back caller may send.
-const RESUMED_WITHIN: Duration = Duration::from_secs(1);
+/// Asserts the throttled call waited out its own `Retry-After` once, that it
+/// deferred every other call for no longer, and that no call of `service`
+/// then asked to wait past the deferral.
+fn assert_resumed_without_needless_waits(
+    project: &Project,
+    service: Service,
+    interval: Duration,
+    retry_after: Duration,
+) {
+    let (own_retry_after, waits): (Vec<_>, Vec<_>) = project
+        .waits()
+        .into_iter()
+        .partition(|wait| wait.lasting == retry_after);
+    assert_eq!(own_retry_after.len(), 1, "{own_retry_after:?}");
+    let deferral = project
+        .stored_pacing(service, "not_before_ms")
+        .expect("a recorded deferral");
+    assert!(
+        deferral <= own_retry_after[0].asked_at + retry_after,
+        "the deferral outlasts the Retry-After"
+    );
+    assert_sends_without_needless_waits(project, &waits, service, interval);
+}
 
 #[test]
 fn a_retry_after_holds_back_every_caller_in_the_project() {
-    for (caller, after) in arrivals_after_a_public_retry_after() {
+    for (caller, after) in arrivals_after_a_public_retry_after(&Project::new())
+    {
         assert!(
             after >= PUBLIC_RETRY_AFTER,
             "{caller} arrived {after:?} after the 429"
@@ -381,12 +411,16 @@ fn a_retry_after_holds_back_every_caller_in_the_project() {
 
 #[test]
 fn every_public_caller_resumes_promptly_after_a_retry_after() {
-    for (caller, after) in arrivals_after_a_public_retry_after() {
-        assert!(
-            after < PUBLIC_RETRY_AFTER + RESUMED_WITHIN,
-            "{caller} arrived {after:?} after the 429"
-        );
-    }
+    let project = Project::new();
+
+    arrivals_after_a_public_retry_after(&project);
+
+    assert_resumed_without_needless_waits(
+        &project,
+        PUBLIC,
+        PUBLIC_INTERVAL,
+        PUBLIC_RETRY_AFTER,
+    );
 }
 
 #[test]
@@ -786,6 +820,7 @@ fn every_key_doi_metadata_prints_follows_every_key_web_metadata_prints() {
 /// with `env`.
 struct Wave<'a> {
     service: Service,
+    interval: Duration,
     doi: &'a str,
     env: &'a [(&'a str, &'a str)],
     calls: usize,
@@ -795,6 +830,7 @@ impl Wave<'static> {
     const fn anonymous(calls: usize) -> Self {
         Self {
             service: PUBLIC,
+            interval: PUBLIC_INTERVAL,
             doi: PROCEEDINGS,
             env: &[],
             calls,
@@ -804,6 +840,7 @@ impl Wave<'static> {
     const fn polite(calls: usize) -> Self {
         Self {
             service: POLITE,
+            interval: POLITE_INTERVAL,
             doi: PROCEEDINGS,
             env: &[(MAILTO, "research@example.org")],
             calls,
@@ -814,6 +851,9 @@ impl Wave<'static> {
 /// Starts every wave's calls behind barriers holding each pool's serving
 /// slots, releases them once all have joined, and returns the instants each
 /// wave's requests arrived.
+///
+/// Requests can arrive late but never before they were sent, so none may
+/// arrive sooner after the release than the intervals before it allow.
 fn released_together(
     project: &Project,
     server: &MockHTTPServer,
@@ -845,13 +885,27 @@ fn released_together(
             project.service_tickets(wave.service).len() == *joined
         })
     });
+    let released = Instant::now();
     drop(barriers);
     for child in children {
         assert_eq!(finish(child)["status"], "ok");
     }
     waves
         .iter()
-        .map(|wave| server.hit_instants(&works(wave.doi)))
+        .map(|wave| {
+            let mut hits = server.hit_instants(&works(wave.doi));
+            hits.sort_unstable();
+            let mut earliest = released;
+            for hit in &hits {
+                assert!(
+                    *hit + STAMP_PRECISION >= earliest,
+                    "a request arrived {:?} early",
+                    earliest - *hit
+                );
+                earliest += wave.interval;
+            }
+            hits
+        })
         .collect()
 }
 
@@ -894,11 +948,50 @@ fn public_pool_calls_start_without_needless_waits() {
     let hits = hits_released_together(&project, &server, 10);
 
     assert_eq!(hits.len(), 10);
-    let sent = sends(&project, PUBLIC);
-    assert_eq!(sent.len(), 10);
-    assert_no_needless_wait(&sent, PUBLIC_INTERVAL);
+    assert_eq!(sends(&project, PUBLIC).len(), 10);
+    assert_sends_without_needless_waits(
+        &project,
+        &project.waits(),
+        PUBLIC,
+        PUBLIC_INTERVAL,
+    );
 }
 
+#[test]
+fn a_call_takes_its_turn_as_soon_as_its_pool_is_free() {
+    for (service, env) in [
+        (PUBLIC, &[][..]),
+        (POLITE, &[(MAILTO, "research@example.org")][..]),
+    ] {
+        let project = Project::new();
+        let server = proceedings_server();
+        let barrier = project.hold_barrier(service);
+        let held = project.service_tickets(service).len();
+        let call = spawn_in_real_time_with(
+            &project,
+            &server,
+            &["doi", "metadata", PROCEEDINGS],
+            env,
+        );
+        eventually("queued the call", || {
+            project.service_tickets(service).len() == held + 1
+        });
+
+        drop(barrier);
+        let released = wall_now();
+
+        assert_eq!(finish(call)["status"], "ok");
+        assert_turn_taken_at_once(
+            &project.waits(),
+            &service.pacing(),
+            released,
+        );
+    }
+}
+
+/// The gate stores a send in whole milliseconds, so the next may follow it by
+/// up to this much less than the interval.
+const STAMP_PRECISION: Duration = Duration::from_millis(1);
 const PUBLIC_INTERVAL: Duration = Duration::from_millis(210);
 const POLITE_INTERVAL: Duration = Duration::from_millis(110);
 
@@ -912,20 +1005,9 @@ fn sends(project: &Project, service: Service) -> Vec<Duration> {
     stamps.into_iter().map(Duration::from_millis).collect()
 }
 
-/// A send may trail its interval by one hand-off: the previous call's own
-/// round trip and the next caller's admission poll. A slow runner cannot fit
-/// these inside the interval, and with one call in flight nothing overlaps
-/// them.
-const HAND_OFF_ALLOWANCE: Duration = Duration::from_millis(100);
-
 fn assert_public_rate(sends: &[Duration]) {
     assert_eq!(sends.len(), 10);
     assert_at_most_per_second(sends, 5);
-}
-
-fn assert_polite_rate(sends: &[Duration]) {
-    assert_eq!(sends.len(), 10);
-    assert_at_most_per_second(sends, 10);
 }
 
 fn assert_at_most_per_second(sends: &[Duration], limit: usize) {
@@ -941,30 +1023,29 @@ fn assert_at_most_per_second(sends: &[Duration], limit: usize) {
     }
 }
 
-/// Reports the mean and largest hand-off overhead beyond one interval, and
-/// every gap, so a failure tells a slow hand-off on most sends from a few
-/// late wake-ups.
-fn assert_no_needless_wait(sends: &[Duration], interval: Duration) {
-    let last = sends.len() - 1;
-    let spread = sends[last] - sends[0];
-    let largest_gap = sends
-        .windows(2)
-        .map(|pair| pair[1] - pair[0])
-        .max()
-        .expect("gaps");
-    let gaps = u32::try_from(last).expect("a few gaps");
-    let ceiling = (interval + HAND_OFF_ALLOWANCE) * gaps;
-    assert!(
-        spread < ceiling,
-        "the last started {spread:?} after the first, past {ceiling:?}: mean \
-         hand-off overhead {:?}, largest {:?}, every gap {:?}",
-        spread.saturating_sub(interval * gaps) / gaps,
-        largest_gap.saturating_sub(interval),
-        sends
-            .windows(2)
-            .map(|pair| pair[1] - pair[0])
-            .collect::<Vec<_>>()
-    );
+/// Asserts no call of `service`, whose sends are `interval` apart, asked to
+/// wait past the moment its send was allowed: once the interval after the
+/// last send and any deferral have passed, plus one interval for each other
+/// slot, whose holder may have reserved the send before it.
+fn assert_sends_without_needless_waits(
+    project: &Project,
+    waits: &[Wait],
+    service: Service,
+    interval: Duration,
+) {
+    let sends = sends(project, service);
+    let deferral = project.stored_pacing(service, "not_before_ms");
+    let pacing = service.pacing();
+    let reserved_ahead = interval * u32::from(pacing.slots().get() - 1);
+    assert_no_needless_wait(waits, &pacing, |reckoned_at| {
+        let last_send = sends.iter().rfind(|sent| **sent <= reckoned_at);
+        let spaced = last_send.map(|sent| *sent + interval);
+        [spaced, deferral]
+            .into_iter()
+            .flatten()
+            .fold(reckoned_at, Duration::max)
+            + reserved_ahead
+    });
 }
 
 #[test]
@@ -1195,9 +1276,13 @@ fn polite_pool_calls_start_without_needless_waits() {
         .expect("one wave");
 
     assert_eq!(hits.len(), 10);
-    let sent = sends(&project, POLITE);
-    assert_eq!(sent.len(), 10);
-    assert_no_needless_wait(&sent, POLITE_INTERVAL);
+    assert_eq!(sends(&project, POLITE).len(), 10);
+    assert_sends_without_needless_waits(
+        &project,
+        &project.waits(),
+        POLITE,
+        POLITE_INTERVAL,
+    );
 }
 
 #[test]
@@ -1253,7 +1338,7 @@ fn each_pool_keeps_to_its_own_limits_when_both_are_busy() {
         &project,
         &server,
         &[
-            Wave::polite(10),
+            Wave::polite(12),
             Wave {
                 doi: ANONYMOUS_DOI,
                 ..Wave::anonymous(10)
@@ -1261,45 +1346,90 @@ fn each_pool_keeps_to_its_own_limits_when_both_are_busy() {
         ],
     );
 
-    assert_eq!(hits.iter().map(Vec::len).collect::<Vec<_>>(), [10, 10]);
-    assert_polite_rate(&sends(&project, POLITE));
+    assert_eq!(hits.iter().map(Vec::len).collect::<Vec<_>>(), [12, 10]);
+    let polite = sends(&project, POLITE);
+    assert_eq!(polite.len(), 12);
+    assert_at_most_per_second(&polite, 10);
     assert_public_rate(&sends(&project, PUBLIC));
 }
 
-fn largest_overlap(hits: &[Instant], in_flight_for: Duration) -> usize {
-    hits.iter()
-        .map(|instant| {
-            hits.iter()
-                .filter(|start| {
-                    **start <= *instant && *instant < **start + in_flight_for
-                })
-                .count()
-        })
-        .max()
-        .unwrap_or(0)
+/// How many requests the server holds unanswered at once.
+#[derive(Default)]
+struct InFlight {
+    counted: Mutex<Counted>,
+    joined: Condvar,
+}
+
+#[derive(Default)]
+struct Counted {
+    now: usize,
+    most: usize,
+}
+
+impl Counted {
+    fn join(&mut self) {
+        self.now += 1;
+        self.most = self.most.max(self.now);
+    }
+}
+
+impl InFlight {
+    /// Holds a request until `together` have been in flight at once, and then
+    /// for long enough that one more would be seen if it were let through.
+    /// However slowly the calls start, none is answered before they meet.
+    fn held_until_together(&self, together: usize) {
+        const NEVER_MET: Duration = Duration::from_secs(20);
+        const ROOM_FOR_ONE_MORE: Duration = Duration::from_millis(500);
+        self.counted.lock().expect("counted").join();
+        self.joined.notify_all();
+        drop(
+            self.joined
+                .wait_timeout_while(
+                    self.counted.lock().expect("counted"),
+                    NEVER_MET,
+                    |counted| counted.most < together,
+                )
+                .expect("counted"),
+        );
+        std::thread::sleep(ROOM_FOR_ONE_MORE);
+        self.counted.lock().expect("counted").now -= 1;
+    }
+
+    fn most(&self) -> usize {
+        self.counted.lock().expect("counted").most
+    }
 }
 
 #[test]
 fn polite_pool_calls_keep_at_most_three_in_flight() {
-    const ANSWERED_AFTER: Duration = Duration::from_millis(500);
+    const SLOTS: usize = 3;
     let project = Project::new();
-    let server = answered_after(ANSWERED_AFTER);
+    let in_flight = Arc::new(InFlight::default());
+    let answering = Arc::clone(&in_flight);
+    let server = serving(
+        PROCEEDINGS,
+        Route::ByBody(Arc::new(move |_| {
+            answering.held_until_together(SLOTS);
+            record("proceedings-371920-372066.json")
+        })),
+    );
 
     let hits = released_together(&project, &server, &[Wave::polite(10)])
         .pop()
         .expect("one wave");
 
     assert_eq!(hits.len(), 10);
-    assert_eq!(largest_overlap(&hits, ANSWERED_AFTER), 3);
+    assert_eq!(in_flight.most(), SLOTS);
 }
 
-/// When each polite caller's request after a `429` arrived, counted from
-/// the `429`: A's retry, then B's and C's first.
-fn arrivals_after_a_polite_retry_after() -> Vec<(&'static str, Duration)> {
+/// When each polite caller's request after a `429` arrived in `project`,
+/// counted from the `429`: A's retry, then B's and C's first.
+fn arrivals_after_a_polite_retry_after(
+    project: &Project,
+) -> Vec<(&'static str, Duration)> {
     const B: &str = "10.1145/3448016.3457556";
     const C: &str = "10.4213/tmf1151";
     let polite = [(MAILTO, "research@example.org")];
-    let project = Project::new();
     let server = serving(
         PROCEEDINGS,
         Route::Sequence(vec![
@@ -1312,24 +1442,17 @@ fn arrivals_after_a_polite_retry_after() -> Vec<(&'static str, Duration)> {
     }
 
     let a = spawn_in_real_time_with(
-        &project,
+        project,
         &server,
         &["doi", "metadata", PROCEEDINGS],
         &polite,
     );
     eventually("recorded A's deferral", || {
-        std::fs::read_to_string(
-            project.service_state(POLITE, StateFile::Pacing),
-        )
-        .ok()
-        .and_then(|pacing| {
-            serde_json::from_str::<serde_json::Value>(&pacing).ok()
-        })
-        .is_some_and(|pacing| pacing["not_before_ms"].is_u64())
+        project.stored_pacing(POLITE, "not_before_ms").is_some()
     });
     let later = [B, C].map(|doi| {
         spawn_in_real_time_with(
-            &project,
+            project,
             &server,
             &["doi", "metadata", doi],
             &polite,
@@ -1360,7 +1483,8 @@ const POLITE_RETRY_AFTER: Duration = Duration::from_secs(2);
 
 #[test]
 fn a_retry_after_holds_back_every_polite_caller() {
-    for (caller, after) in arrivals_after_a_polite_retry_after() {
+    for (caller, after) in arrivals_after_a_polite_retry_after(&Project::new())
+    {
         assert!(
             after >= POLITE_RETRY_AFTER,
             "{caller} arrived {after:?} after the 429"
@@ -1370,12 +1494,16 @@ fn a_retry_after_holds_back_every_polite_caller() {
 
 #[test]
 fn every_polite_caller_resumes_promptly_after_a_retry_after() {
-    for (caller, after) in arrivals_after_a_polite_retry_after() {
-        assert!(
-            after < POLITE_RETRY_AFTER + RESUMED_WITHIN,
-            "{caller} arrived {after:?} after the 429"
-        );
-    }
+    let project = Project::new();
+
+    arrivals_after_a_polite_retry_after(&project);
+
+    assert_resumed_without_needless_waits(
+        &project,
+        POLITE,
+        POLITE_INTERVAL,
+        POLITE_RETRY_AFTER,
+    );
 }
 
 const RESOLVE: &str = "ACCELERATOR_RESEARCH_TEST_RESOLVE";

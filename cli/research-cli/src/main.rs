@@ -549,10 +549,13 @@ fn failure(message: &str) -> ExitCode {
 
 #[cfg(feature = "test-loopback")]
 fn selected_clock() -> Rc<dyn Clock> {
-    loopback::logging_clock().map_or_else(
-        || Rc::new(SystemClock) as Rc<dyn Clock>,
-        |clock| Rc::new(clock),
-    )
+    if let Some(clock) = loopback::logging_clock() {
+        return Rc::new(clock);
+    }
+    if let Some(clock) = loopback::wait_logging_clock() {
+        return Rc::new(clock);
+    }
+    Rc::new(SystemClock)
 }
 
 #[cfg(not(feature = "test-loopback"))]

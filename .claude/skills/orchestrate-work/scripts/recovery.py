@@ -10,6 +10,7 @@ from item_status import (
     POST_LANDING_STEPS,
     STEPS_NO_WAIT_STOPS,
     WATCH_STEP,
+    awaits_a_merge_nobody_asked_for,
     has_a_standing_wait,
     has_an_open_live_session,
     in_agreed_order,
@@ -34,7 +35,11 @@ def recovery_of(
             lines.append(f"recheck {key}")
         if has_an_open_live_session(item):
             lines.append(f"live-session {key}")
-        if item.get("open_decision") or waits_for_an_answer(item):
+        if (
+            item.get("open_decision")
+            or waits_for_an_answer(item)
+            or awaits_a_merge_nobody_asked_for(item, state)
+        ):
             lines.append(f"ask {key}")
         if item.get("split_off") and not _is_being_split(item):
             lines.append(f"split-off {key}")

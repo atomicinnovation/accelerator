@@ -1376,7 +1376,7 @@ def test_an_ended_approval_is_given_again_only_for_a_new_question(run, ending):
 def test_a_withdrawal_that_cannot_be_written_warns_of_a_merge(run, monkeypatch):
     run.give()
     before = run.item
-    monkeypatch.setattr(run.module, "PATIENCE_OF_A_WITHDRAWAL", 0.01)
+    monkeypatch.setattr(run.module, "PATIENCE_WITH_A_MERGE", 0.01)
 
     with sys.modules["run_state"].locked(run.dir, 1):
         status, said = run("withdraw", "wait", "--at", LATER)
@@ -1391,7 +1391,7 @@ def test_a_withdrawal_that_cannot_be_written_warns_of_a_merge(run, monkeypatch):
 
 
 def test_a_withdrawal_waits_longer_than_a_merge_may_take(run):
-    assert run.module.PATIENCE_OF_A_WITHDRAWAL > 60
+    assert run.module.PATIENCE_WITH_A_MERGE > 60
 
 
 @pytest.mark.parametrize("approved_before", [True, False])

@@ -91,6 +91,10 @@ on its own and stop at a known verdict.
 
 - The verdict thresholds already exist in both skills' verdict sections
   (`review-work-item` around line 285, `review-plan` around line 339).
+- `/review-plan` never marks a plan `ready`, so a reviewed plan still says
+  `draft`. `create-plan` writes `draft` and `validate-plan` writes `done`; no
+  skill writes the `ready` that `templates/plan.md` lists. Nothing depends on
+  it, but it misleads a reader. Settle it when this item changes `/review-plan`.
 
 ## Drafting Notes
 

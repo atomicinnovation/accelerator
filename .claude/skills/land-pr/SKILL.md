@@ -73,10 +73,13 @@ The skill-specific context above, when the project provides it, says:
 - **Hold while busy** — whether to hold a merge while the base branch has
   runs in progress.
 - **Rate limits** — limits on the host's API or CI to respect.
+- **Ignored prefixes** — where files lie that many items change and CI barely
+  reads. They do not make two pull requests related (glossary).
 
-Without it, take these from CLAUDE.md and the project's documentation; with
-neither, rerun only infrastructure failures, use the host's default merge
-method, and do not hold.
+What it does not say, take from CLAUDE.md and the project's documentation, the
+ignored prefixes excepted: without them no path is ignored. With neither, rerun
+only infrastructure failures, use the host's default merge method, and do not
+hold.
 
 ## Every description goes through /describe-pr
 
@@ -155,8 +158,8 @@ update" say, leaving out what needs a pull request while there is none.
 
 ## Stage: update
 
-The base moved: the pull request is behind it, conflicts with it, or the
-branch it stacks on has merged.
+The base moved: the pull request is behind it, conflicts with it, is stale (see
+"Staleness check" in the glossary), or the branch it stacks on has merged.
 
 1. Fetch. Write the full ID of the branch's tip on the remote, as just fetched,
    to the step report, for the carry-over. Then rebase the item's branch onto
@@ -168,10 +171,17 @@ branch it stacks on has merged.
    <path>`, taking the three versions from the VCS. A conflict it names, and
    any conflict in code or documents you cannot resolve with certainty, is
    passed back.
-3. Run the project's checks as CLAUDE.md says; push the branch by name. Off a
-   merged base, then retarget the pull request to the default branch with the
-   host's CLI, and only after that unset `items/{item}/stacked_on` with
-   `{run-state} unset`.
+3. Run the project's checks as CLAUDE.md says. Off a merged base, fetch once
+   more, and keep the tip that step 1 noted: the CI run may test no newer base
+   than the branch holds. When the branch's own tip on the remote is no longer
+   that one, somebody else pushed: withdraw the approval, take those commits into
+   the item's branch, or pass them back when you cannot with certainty, and start
+   again at step 1. When the default branch has moved, rebase onto it. If that
+   rebase had a conflict, step 2 applies to it, the checks run again, and then
+   this fetch too: nothing slow comes between the last fetch and the push. Push
+   the branch by name. Off a merged base, then retarget the pull request to the
+   default branch with the host's CLI, and only after that unset
+   `items/{item}/stacked_on` with `{run-state} unset`.
 4. Run the carry-over for the commit you pushed ("The approval").
 5. If no approval stands now, run `/describe-pr <n>` if the change alters what
    the description says.
@@ -180,10 +190,12 @@ branch it stacks on has merged.
 ## Stage: repair
 
 The watch ended with failing checks, a refused merge, or requested
-changes. The brief carries the watch's last line and exit status.
+changes. The brief carries the watch's last line and exit status, and the merges
+that caused the last re-test.
 
 1. Find the cause from the failed checks' logs, the merge refusal or the
-   review, in this subagent. Write the diagnosis to the step report.
+   review, in this subagent. After a re-test, look first for a clash with the
+   merges that the brief names. Write the diagnosis to the step report.
 2. A failure the project documents as transient that the watch did not
    rerun: rerun it, and propose adding it to the skill's customisation in
    the step report.
@@ -260,14 +272,15 @@ A JSON object, with each field optional:
 
 ```
 {"transient": ["<check name pattern>"], "transient_log": ["<log pattern>"],
- "max_reruns": <n>, "hold_while_busy": true}
+ "max_reruns": <n>, "hold_while_busy": true,
+ "ignored_prefixes": ["<path prefix>"]}
 ```
 
 Take the patterns from the project's documented transient failures and
-this skill's customisation; no pattern may hold a single quote. The
-coordinator builds the watch command from these options, the pull request
-number and the run's merge method, and alone decides whether to add
-`--merge`.
+this skill's customisation, and the ignored prefixes from the customisation
+alone; no pattern or prefix may hold a single quote. The coordinator builds the
+watch command from these options, the pull request number and the run's merge
+method, and alone decides whether to add `--merge`.
 
 Only the checks the base branch's protection and rulesets require block
 the merge; the watch reads that set from the forge and reports a failure
@@ -282,7 +295,7 @@ per change of state and exits with: 0 merged (or ready, without
 `--merge`), 1 checks failing, 2 merge refused, 3 behind or in conflict
 with its base, 4 closed, 5 timed out, 6 changes requested, 7 the watch
 itself failed, 8 merge withheld because the item's record no longer allows it,
-9 the head is not the approved commit.
+9 the head is not the approved commit, 10 stale.
 
 ## Record and return
 

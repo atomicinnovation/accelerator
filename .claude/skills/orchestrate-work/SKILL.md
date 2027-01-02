@@ -255,13 +255,16 @@ the watch options for the item in `items/<key>/watch`. Then:
 
    The options come from the `items/<key>/watch` object: `--transient
    '<pattern>'` for each `transient` entry, `--transient-log '<pattern>'`
-   for each `transient_log` entry, `--max-reruns <n>`, and
-   `--hold-while-busy` when it is true. Refuse a pattern that holds a
-   single quote. Add `--merge` only with merge authority. With `--run`, the
-   watch ends once the item's record no longer allows the merge. Run it in the
-   background, so each line it prints arrives as a notification.
+   for each `transient_log` entry, `--ignore-prefix '<prefix>'` for each
+   `ignored_prefixes` entry, `--max-reruns <n>`, and `--hold-while-busy` when it
+   is true. Refuse a pattern or a prefix that holds a single quote. Add `--merge`
+   only with merge authority. With `--run`, the watch ends once the item's record
+   no longer allows the merge. Run it in the background, so each line it prints
+   arrives as a notification.
 3. **On the watch's exit status**, act on its row in `landing.md` ("The watch's
-   exit status").
+   exit status"). It also says how a stale pull request is re-tested, at most
+   twice without the user, and what an item that lands sets going for the others
+   that wait for the user's merge.
 
 Every pull-request description, at creation and at every change, comes from
 `/describe-pr`, run by the `land-pr` subagent. Never write or edit a

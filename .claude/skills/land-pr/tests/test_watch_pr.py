@@ -1,124 +1,16 @@
-import fcntl
-import json
-import os
 import subprocess
-from contextlib import contextmanager
 
 import pytest
-
-HEAD = "abc123"
-
-
-def check(name, conclusion="SUCCESS", status="COMPLETED", run=100):
-    return {
-        "__typename": "CheckRun",
-        "name": name,
-        "status": status,
-        "conclusion": conclusion if status == "COMPLETED" else "",
-        "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/9",
-    }
-
-
-def status_context(context, state):
-    return {"__typename": "StatusContext", "context": context, "state": state}
-
-
-def view(checks=(), state="OPEN", merge_state="CLEAN", review="", head=HEAD):
-    return {
-        "state": state,
-        "mergeStateStatus": merge_state,
-        "reviewDecision": review,
-        "headRefOid": head,
-        "baseRefName": "main",
-        "statusCheckRollup": list(checks),
-    }
-
-
-EVERY_REPORTED_CHECK = object()
-
-
-def names_reported_in(views):
-    return {
-        entry.get("name") or entry.get("context")
-        for each in views
-        for entry in each["statusCheckRollup"]
-    }
-
-
-class FakeGitHub:
-    def __init__(
-        self,
-        views,
-        busy=(),
-        logs=None,
-        merge_result=(True, ""),
-        required=EVERY_REPORTED_CHECK,
-    ):
-        self.views = list(views)
-        self.required = (
-            names_reported_in(views)
-            if required is EVERY_REPORTED_CHECK
-            else required
-        )
-        self.outages = 0
-        self.busy = list(busy)
-        self.logs = logs or {}
-        self.merge_result = merge_result
-        self.reruns = []
-        self.merges = []
-
-    def view(self, pr):
-        if self.outages:
-            self.outages -= 1
-            raise OSError("network down")
-        return self.views.pop(0) if len(self.views) > 1 else self.views[0]
-
-    def rerun(self, run_id):
-        self.reruns.append(run_id)
-
-    def failed_log(self, run_id):
-        return self.logs.get(run_id, "")
-
-    def required_checks(self, base):
-        return self.required
-
-    def base_busy(self, base):
-        return self.busy.pop(0) if self.busy else False
-
-    def merge(self, pr, method, head, lock):
-        self.merges.append((pr, method, head))
-        return self.merge_result
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 0.0
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.now += seconds
-
-
-@pytest.fixture
-def watch_pr(script):
-    return script("watch_pr")
-
-
-@pytest.fixture
-def watch(watch_pr, capsys):
-    def run(github, *arguments):
-        clock = FakeClock()
-        status = watch_pr.main(
-            ["17", "--interval", "10", "--timeout", "1000", *arguments],
-            github=github,
-            clock=clock,
-            stamp=lambda: "2026-03-04T05:06:07+00:00",
-        )
-        return status, capsys.readouterr().out.splitlines()
-
-    return run
+from watch_support import (
+    HEAD,
+    FakeGitHub,
+    check,
+    held,
+    is_held,
+    status_context,
+    view,
+    watch_of_an_item,
+)
 
 
 def test_a_merged_pull_request_is_reported_as_merged(watch, watch_pr):
@@ -578,26 +470,9 @@ def test_an_owner_and_name_repository_is_accepted(watch_pr):
     )
 
 
-SETTINGS = {"involvement": {"run": 2}, "merge_authority": True}
-
-
-@pytest.fixture
-def record(tmp_path):
-    def write(settings=None, **fields):
-        item = {"status": "running", "next": "L7", "pr": 17, **fields}
-        state = {"settings": SETTINGS | (settings or {}), "items": {"a": item}}
-        (tmp_path / "state.json").write_text(json.dumps(state))
-        return tmp_path
-
-    return write
-
-
-def watch_of_an_item(run_dir):
-    return ("--merge", "--run", str(run_dir), "--subject", "a")
-
-
 def test_a_merge_its_record_allows_goes_ahead(watch, watch_pr, record):
-    github = FakeGitHub([view([check("build")]), view(state="MERGED")])
+    ready = view([check("build")])
+    github = FakeGitHub([ready, ready, view(state="MERGED")])
 
     status, _ = watch(github, *watch_of_an_item(record()))
 
@@ -651,17 +526,17 @@ def test_a_change_of_the_record_ends_a_running_watch_at_its_next_poll(
     assert github.merges == []
 
 
-def test_a_decision_made_while_the_base_is_busy_withholds_the_merge(
+def test_a_decision_made_during_the_staleness_check_withholds_the_merge(
     watch, watch_pr, record
 ):
     class UserWhoDecidesLast(FakeGitHub):
-        def base_busy(self, base):
+        def run_created_at(self, run_id):
             record(open_decision="Defer it?")
-            return False
+            return super().run_created_at(run_id)
 
     github = UserWhoDecidesLast([view([check("build")])])
 
-    status, _ = watch(github, *watch_of_an_item(record()), "--hold-while-busy")
+    status, _ = watch(github, *watch_of_an_item(record()))
 
     assert status == watch_pr.WITHHELD
     assert github.merges == []
@@ -761,7 +636,9 @@ def approved_record(record):
 def test_the_approved_commit_is_the_one_merged(
     watch, watch_pr, approved_record
 ):
-    github = FakeGitHub([ready_at(APPROVED), view(state="MERGED")])
+    github = FakeGitHub(
+        [ready_at(APPROVED), ready_at(APPROVED), view(state="MERGED")]
+    )
 
     status, _ = watch(github, *watch_of_an_approved_item(approved_record()))
 
@@ -861,7 +738,12 @@ def test_an_item_that_needs_no_approval_is_merged_whatever_its_head(
 ):
     run_dir = record(level=2, approved=APPROVAL)
     github = FakeGitHub(
-        [waiting_at(APPROVED), ready_at(OUTSIDE), view(state="MERGED")]
+        [
+            waiting_at(APPROVED),
+            ready_at(OUTSIDE),
+            ready_at(OUTSIDE),
+            view(state="MERGED"),
+        ]
     )
 
     status, _ = watch(github, *watch_of_an_item(run_dir))
@@ -876,9 +758,9 @@ def test_the_approval_is_read_again_as_the_last_act_of_the_watch(
     watch, watch_pr, approved_record, merging, approved, status, line
 ):
     class UserWhoDecidesAfterTheLastPoll(FakeGitHub):
-        def required_checks(self, base):
+        def run_created_at(self, run_id):
             approved_record(approved)
-            return super().required_checks(base)
+            return super().run_created_at(run_id)
 
     github = UserWhoDecidesAfterTheLastPoll([ready_at(APPROVED)])
 
@@ -897,7 +779,8 @@ def test_a_refused_merge_is_explained_by_a_head_that_moved(
     watch, watch_pr, approved_record
 ):
     github = FakeGitHub(
-        [ready_at(APPROVED), ready_at(OUTSIDE)], merge_result=HEAD_WAS_MODIFIED
+        [ready_at(APPROVED), ready_at(APPROVED), ready_at(OUTSIDE)],
+        merge_result=HEAD_WAS_MODIFIED,
     )
 
     status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
@@ -975,27 +858,6 @@ def test_github_is_told_to_merge_no_other_commit(watch_pr, monkeypatch):
     ]
 
 
-@contextmanager
-def held(run_dir):
-    holder = os.open(run_dir, os.O_RDONLY)
-    fcntl.flock(holder, fcntl.LOCK_EX)
-    try:
-        yield
-    finally:
-        os.close(holder)
-
-
-def is_held(run_dir):
-    other = os.open(run_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    finally:
-        os.close(other)
-    return False
-
-
 def test_nobody_can_change_the_record_while_the_watch_merges(
     watch, watch_pr, approved_record
 ):
@@ -1008,7 +870,7 @@ def test_nobody_can_change_the_record_while_the_watch_merges(
             return super().merge(pr, method, head, lock)
 
     github = GitHubThatLooksAtTheRecord(
-        [ready_at(APPROVED), view(state="MERGED")]
+        [ready_at(APPROVED), ready_at(APPROVED), view(state="MERGED")]
     )
 
     status, _ = watch(github, *watch_of_an_approved_item(run_dir))
@@ -1062,12 +924,17 @@ def test_a_merge_without_an_answer_is_looked_up_before_anything_is_said(
     watch, watch_pr, approved_record
 ):
     github = GitHubThatNeverAnswersTheMerge(
-        [ready_at(APPROVED), view(state="MERGED", head=APPROVED)]
+        [
+            ready_at(APPROVED),
+            ready_at(APPROVED),
+            view(state="MERGED", head=APPROVED),
+        ]
     )
 
     status, lines = watch(github, *watch_of_an_approved_item(approved_record()))
 
     assert (status, lines) == (watch_pr.MERGED, ["merged"])
+    assert github.merges == [("17", "merge", APPROVED)]
 
 
 @pytest.mark.parametrize("readable", [True, False])
@@ -1081,6 +948,7 @@ def test_a_merge_without_an_answer_leaves_the_watch_running(
 
     github = GitHub(
         [
+            ready_at(APPROVED),
             ready_at(APPROVED),
             *([ready_at(APPROVED)] if readable else []),
             view(state="MERGED", head=APPROVED),
@@ -1108,10 +976,10 @@ def test_nothing_is_reported_while_the_record_is_held(
     run_dir = approved_record()
 
     class UserWhoDecidesLast(FakeGitHub):
-        def required_checks(self, base):
+        def run_created_at(self, run_id):
             if held_back:
                 approved_record(None)
-            return super().required_checks(base)
+            return super().run_created_at(run_id)
 
     seen = []
 
@@ -1128,9 +996,45 @@ def test_nothing_is_reported_while_the_record_is_held(
             "--interval",
             "0",
         ],
-        github=UserWhoDecidesLast([ready_at(APPROVED), view(state="MERGED")]),
+        github=UserWhoDecidesLast(
+            [ready_at(APPROVED), ready_at(APPROVED), view(state="MERGED")]
+        ),
         stamp=stamp,
     )
 
     assert seen
     assert not any(seen)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        FileNotFoundError("accelerator"),
+        subprocess.CalledProcessError(1, "accelerator"),
+        subprocess.TimeoutExpired("accelerator", 60),
+    ],
+    ids=["missing", "failed", "too-slow"],
+)
+def test_an_unknown_time_does_not_end_the_watch(watch_pr, monkeypatch, fault):
+    limits = []
+
+    def fail(command, timeout=None, **_):
+        limits.append(timeout)
+        raise fault
+
+    monkeypatch.setattr(watch_pr.subprocess, "run", fail)
+
+    assert watch_pr.derived_utc_time() == "unknown-time"
+    assert limits == [60]
+
+
+def test_a_watch_that_cannot_record_its_end_still_reports_its_own_failure(
+    watch, watch_pr, tmp_path
+):
+    status, lines = watch(
+        FakeGitHub([view([check("build", "FAILURE")])]),
+        *("--events", str(tmp_path / "missing" / "events.log")),
+    )
+
+    assert status == watch_pr.WATCH_ERROR
+    assert lines[-1].startswith("watch error: ")

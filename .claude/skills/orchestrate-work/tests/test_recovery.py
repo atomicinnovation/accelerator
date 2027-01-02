@@ -408,3 +408,28 @@ def test_a_lapsed_approval_is_asked_for_after_a_recovery(
     recovered, _ = recover(items)
 
     assert run_state.plan_tick({"items": recovered}, AT) == ["approval a"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "lines"), [({}, ["ask a"]), ({"asked_at": AT}, [])]
+)
+def test_a_merge_that_nobody_asked_the_user_for_is_asked_for(
+    recover, asked, lines
+):
+    items = {"a": item("blocked", "L7", pr=12)}
+    waits = {"w1": {"item": "a", "kind": "user-merge", **asked}}
+
+    assert recover(items, waits=waits) == (items, lines)
+
+
+def test_a_watch_started_again_for_the_users_merge_starts_after_a_recovery(
+    recover, run_state
+):
+    waits = {"w1": {"item": "a", "kind": "user-merge", "asked_at": AT}}
+
+    recovered, lines = recover({"a": item("running", "L7", pr=12)}, waits=waits)
+
+    assert lines == []
+    settings = {"involvement": {"run": 2}}
+    state = {"items": recovered, "waits": waits, "settings": settings}
+    assert "watch a" in run_state.plan_tick(state, AT)

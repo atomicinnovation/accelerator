@@ -360,6 +360,27 @@ touches.
   ends once the item's record no longer allows the merge: another next step, a
   hold, an open decision, or an approval that is due and not given. Where an
   approval is required, it merges only the approved commit.
+- **Related pull requests** — two pull requests that change at least one path
+  in common. A pull request's paths are those the host lists for it, with both
+  the old and the new path of a renamed file. Paths under an **ignored prefix**,
+  which the project names for `/land-pr`, do not count. When the host lists
+  fewer files than it counts, the list is incomplete and the two count as
+  related.
+- **Staleness check** — what a watch does last before it merges a pull request
+  or reports it ready, when its base requires a check. It looks for related pull
+  requests of other items of the run that merged into the same base since the CI
+  run was created that the required checks come from, or within the minute
+  before. Of several runs, the earliest counts. A required check without a run
+  counts from when the host recorded it. A merge that the branch already holds
+  does not count. With one that counts, the pull request is **stale**, and the
+  watch ends. The host says whether and when a pull request merged, never the
+  state file.
+- **Merge turn** — the right of one watch of a run at a time to do the staleness
+  check and merge. The watch holds it until the host shows the merge or refuses
+  it. The system frees it when the watch ends, however it ends, so no file needs
+  cleaning up.
+- **Re-test** — the `update` that a stale pull request gets, and the CI run that
+  follows. An item gets two without the user; `items/<key>/re_tests` counts them.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
   a failure of any other check (an **optional check**) is reported once,

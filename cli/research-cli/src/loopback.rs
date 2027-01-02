@@ -1,6 +1,6 @@
 //! The test-only seam: loopback source APIs, a stand-in address for a web
-//! page's host, and a clock that logs its waits instead of sleeping, so the
-//! integration suites run the real binary against a mock in real time.
+//! page's host, and clocks that log their waits, slept or not, so the
+//! integration suites run the real binary against a mock.
 
 use std::cell::Cell;
 use std::io::Write as _;
@@ -21,6 +21,7 @@ use research::sources::web::fetch::PageRequest;
 use research::sources::web::fetch::PageResponse;
 use research::sources::web::fetch::PageTransport;
 use research::sources::web::fetch::ResolveFailure;
+use research_adapters::clock::SystemClock;
 
 use crate::web_command::WebAdapters;
 
@@ -31,6 +32,7 @@ const CROSSREF_API_URL: &str = "ACCELERATOR_CROSSREF_API_URL";
 const DOI_RESOLVER_URL: &str = "ACCELERATOR_DOI_RESOLVER_URL";
 const CLOCK_LOG: &str = "ACCELERATOR_RESEARCH_TEST_CLOCK_LOG";
 const CLOCK_EPOCH: &str = "ACCELERATOR_RESEARCH_TEST_CLOCK_EPOCH";
+const WAIT_LOG: &str = "ACCELERATOR_RESEARCH_TEST_WAIT_LOG";
 const CALL_BUDGET: &str = "ACCELERATOR_RESEARCH_TEST_CALL_BUDGET_MS";
 const RESOLVE: &str = "ACCELERATOR_RESEARCH_TEST_RESOLVE";
 const LOOPBACK_ORIGINS: [&str; 3] =
@@ -296,6 +298,73 @@ impl Clock for LoggingClock {
     }
 }
 
+/// The real clock with its waits logged, when a wait log is named.
+pub fn wait_logging_clock() -> Option<WaitLoggingClock> {
+    std::env::var_os(WAIT_LOG)
+        .map(|log| WaitLoggingClock::new(PathBuf::from(log)))
+}
+
+/// The real clock. Each wait is logged before it is slept: when it was asked
+/// for, when it was to end, and how long it was to last, all in nanoseconds.
+///
+/// The end is counted from the caller's last reading of the wall clock, which
+/// is what the caller worked its wait out from. A busy machine delays a call
+/// between that reading and its sleep, but moves none of what it asked for.
+pub struct WaitLoggingClock {
+    log: PathBuf,
+    last_read: Cell<Option<SystemTime>>,
+}
+
+impl WaitLoggingClock {
+    const fn new(log: PathBuf) -> Self {
+        Self {
+            log,
+            last_read: Cell::new(None),
+        }
+    }
+}
+
+impl Clock for WaitLoggingClock {
+    fn now(&self) -> Instant {
+        SystemClock.now()
+    }
+
+    fn wall_now(&self) -> SystemTime {
+        let now = SystemClock.wall_now();
+        self.last_read.set(Some(now));
+        now
+    }
+
+    fn sleep(&self, duration: Duration) {
+        let asked_at = SystemClock.wall_now();
+        let ends_at = self.last_read.get().unwrap_or(asked_at) + duration;
+        let line = format!(
+            "{} {} {}\n",
+            nanos_since_epoch(asked_at),
+            nanos_since_epoch(ends_at),
+            duration.as_nanos()
+        );
+        let appended = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log)
+            .and_then(|mut log| log.write_all(line.as_bytes()));
+        if let Err(error) = appended {
+            eprintln!(
+                "could not log a wait to {}: {error}",
+                self.log.display()
+            );
+        }
+        SystemClock.sleep(duration);
+    }
+}
+
+fn nanos_since_epoch(at: SystemTime) -> u128 {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+}
+
 const GUARD_PANIC: &str = "ACCELERATOR_RESEARCH_TEST_GUARD_PANIC";
 
 /// Fails the guard once it has identified a confined call, so the suite can
@@ -318,6 +387,7 @@ mod tests {
     use network::host_reach::classify_address;
     use network::Host;
     use network::HostReach;
+    use research::sources::ports::Clock as _;
     use research::sources::web::fetch::HostResolver;
     use research::sources::web::fetch::PageRequest;
     use research::sources::web::fetch::PageResponse;
@@ -328,10 +398,34 @@ mod tests {
     use super::is_loopback;
     use super::stand_in_from;
     use super::through_stand_in;
+    use super::WaitLoggingClock;
     use super::STAND_IN;
     use crate::web_command::WebAdapters;
 
     const MOCK: &str = "127.0.0.1:4321";
+
+    #[test]
+    fn a_logged_wait_is_slept_and_ends_by_the_wall_clock_last_read() {
+        let scratch = tempfile::tempdir().expect("tempdir");
+        let log = scratch.path().join("waits.log");
+        let clock = WaitLoggingClock::new(log.clone());
+        let wait = Duration::from_millis(20);
+        let read = clock.wall_now();
+        std::thread::sleep(Duration::from_millis(5));
+        let asked_after = clock.now();
+
+        clock.sleep(wait);
+
+        assert!(clock.now() - asked_after >= wait);
+        let line = std::fs::read_to_string(log).expect("the wait log");
+        let logged = line
+            .split_whitespace()
+            .map(|nanos| nanos.parse().expect("nanoseconds"))
+            .collect::<Vec<u128>>();
+        let read = super::nanos_since_epoch(read);
+        assert!(logged[0] > read, "asked after the reading: {line}");
+        assert_eq!(logged[1..], [read + wait.as_nanos(), wait.as_nanos()]);
+    }
 
     #[test]
     fn a_loopback_origin_with_a_port_and_any_path_is_a_loopback_url() {

@@ -1434,3 +1434,239 @@ def test_an_amendment_that_is_refused_leaves_the_item_as_it_was(
 def test_only_an_item_of_the_run_is_amended(run_dir, run_state):
     with pytest.raises(run_state.UnknownItemError):
         run_state.amend_item(run_dir, "b", dict, AT)
+
+
+USER_MERGE_OF_B = {"item": "b", "kind": "user-merge", "asked_at": AT}
+AWAITS_ITS_MERGE = {"status": "blocked", "next": "L7", "pr": 2}
+
+
+def land(run_state, run_dir, key="a", step="W13", *options):
+    run_state.main(
+        [
+            *("landed", str(run_dir), key, "--next", step),
+            *("--as", "coordinator", "--at", LATER, *options),
+        ]
+    )
+
+
+@pytest.fixture
+def landing(run_dir, run_state):
+    def record(waits=None, **others):
+        run_state.update(
+            run_dir,
+            "settings",
+            {"involvement": {"run": 2}, "parallelism": {"items": 2}},
+            AT,
+            by="coordinator",
+        )
+        record_items(
+            run_state,
+            run_dir,
+            {"a": item("running", "L7", pr=1), **others},
+            {"w1": USER_MERGE_OF_B} if waits is None else waits,
+        )
+
+    return record
+
+
+def watches(run_state, run_dir):
+    return [
+        line
+        for line in run_state.tick(run_dir, LATER)
+        if line.startswith("watch")
+    ]
+
+
+@pytest.mark.parametrize("step", ["W13", "W14"])
+def test_a_landing_starts_the_watch_of_what_waits_for_the_users_merge(
+    run_dir, run_state, landing, monkeypatch, step
+):
+    landing(b=AWAITS_ITS_MERGE)
+    writes = []
+    write = run_state._write
+
+    def counted(*arguments):
+        writes.append(arguments)
+        write(*arguments)
+
+    monkeypatch.setattr(run_state, "_write", counted)
+
+    land(run_state, run_dir, step=step)
+
+    assert len(writes) == 1
+    assert state_of(run_dir)["items"] == {
+        "a": item("landed", step, pr=1),
+        "b": AWAITS_ITS_MERGE | {"status": "ready"},
+    }
+    assert state_of(run_dir)["waits"] == {"w1": USER_MERGE_OF_B}
+    assert watches(run_state, run_dir) == ["watch b"]
+
+
+def test_a_watch_started_again_takes_a_place_in_the_budget(
+    run_dir, run_state, landing
+):
+    landing(
+        b=AWAITS_ITS_MERGE,
+        c=item("running", "W5"),
+        d=item("running", "W5"),
+    )
+
+    land(run_state, run_dir)
+
+    assert watches(run_state, run_dir) == []
+
+
+@pytest.mark.parametrize(
+    "stopped", [{"on_hold": "unstacking"}, {"open_decision": "Defer it?"}]
+)
+def test_a_landing_reaches_an_item_that_the_tick_still_holds_back(
+    run_dir, run_state, landing, stopped
+):
+    landing(b=AWAITS_ITS_MERGE | stopped)
+
+    land(run_state, run_dir)
+
+    assert state_of(run_dir)["items"]["b"]["status"] == "ready"
+    assert watches(run_state, run_dir) == []
+
+
+@pytest.mark.parametrize(
+    ("other", "waits"),
+    [
+        (AWAITS_ITS_MERGE | {"merge_as_it_stands": True}, None),
+        (AWAITS_ITS_MERGE, {"w1": {"item": "b"}}),
+        (AWAITS_ITS_MERGE, {"w1": USER_MERGE_OF_B, "w2": {"item": "b"}}),
+        (item("running", "W5"), None),
+        (item("deferred", "L7"), None),
+    ],
+    ids=["as-it-stands", "another-wait", "both", "another-step", "deferred"],
+)
+def test_a_landing_leaves_every_other_item_alone(
+    run_dir, run_state, landing, other, waits
+):
+    landing(waits, b=other)
+
+    land(run_state, run_dir)
+
+    assert state_of(run_dir)["items"]["b"] == other
+
+
+def test_an_item_whose_watch_runs_at_a_landing_is_checked_again(
+    run_dir, run_state, landing
+):
+    watched = item("running", "L7", pr=2)
+    landing(b=watched)
+
+    land(run_state, run_dir)
+
+    items = state_of(run_dir)["items"]
+    assert items["b"] == watched | {"check_again": True}
+    assert "check_again" not in items["a"]
+
+
+def test_only_an_item_of_the_run_lands(run_dir, run_state, landing, capsys):
+    landing(b=AWAITS_ITS_MERGE)
+    before = state_of(run_dir)
+
+    with pytest.raises(SystemExit):
+        land(run_state, run_dir, key="PP-1")
+
+    assert "PP-1" in capsys.readouterr().err
+    assert state_of(run_dir) == before
+
+
+@pytest.mark.parametrize("step", ["L7", "W12"])
+def test_a_landing_leads_to_a_step_after_it(run_dir, run_state, landing, step):
+    landing()
+
+    with pytest.raises(SystemExit):
+        land(run_state, run_dir, step=step)
+
+
+def test_only_the_coordinator_records_a_landing(
+    run_dir, run_state, landing, capsys
+):
+    landing()
+    before = state_of(run_dir)
+
+    with pytest.raises(SystemExit):
+        run_state.main(["landed", str(run_dir), "a", "--next", "W13"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert state_of(run_dir) == before
+
+
+def test_a_landing_that_cannot_be_written_changes_nothing(
+    run_dir, run_state, landing
+):
+    landing(b=AWAITS_ITS_MERGE)
+    before = state_of(run_dir)
+
+    with run_state.locked(run_dir, 1), pytest.raises(TimeoutError):
+        run_state.land_item(run_dir, "a", "W13", LATER, patience=0.01)
+
+    assert state_of(run_dir) == before
+
+
+def test_a_landing_waits_as_long_as_a_merge_may_take(
+    run_dir, run_state, landing, monkeypatch
+):
+    landing()
+    patience = []
+    locked = run_state.locked
+
+    def noted(directory, seconds):
+        patience.append(seconds)
+        return locked(directory, seconds)
+
+    monkeypatch.setattr(run_state, "locked", noted)
+
+    land(run_state, run_dir)
+
+    assert patience == [run_state.PATIENCE_WITH_A_MERGE]
+
+
+@pytest.mark.parametrize("status", ["blocked", "deferred", "paused"])
+@pytest.mark.parametrize(
+    ("waits", "expected"),
+    [
+        ({"w1": USER_MERGE_OF_B}, "ready"),
+        ({"w1": USER_MERGE_OF_B, "w2": {"item": "b"}}, "blocked"),
+    ],
+    ids=["user-merge", "another-wait"],
+)
+def test_a_wait_for_the_users_merge_holds_no_item_back_from_its_watch(
+    run_dir, run_state, landing, status, waits, expected
+):
+    landing(waits, b=AWAITS_ITS_MERGE | {"status": status})
+    land(run_state, run_dir)
+
+    if state_of(run_dir)["items"]["b"]["status"] != "ready":
+        continue_item(run_state, run_dir, "b")
+
+    assert state_of(run_dir)["items"]["b"]["status"] == expected
+    assert watches(run_state, run_dir) == (
+        ["watch b"] if expected == "ready" else []
+    )
+
+
+def test_a_wait_for_the_users_merge_holds_an_item_at_any_other_step(
+    run_dir, run_state, landing
+):
+    landing(b=item("paused", "update"))
+
+    continue_item(run_state, run_dir, "b")
+
+    assert state_of(run_dir)["items"]["b"]["status"] == "blocked"
+
+
+def test_an_item_that_continues_is_no_longer_merged_as_it_stands(
+    run_dir, run_state, landing
+):
+    landing(b=AWAITS_ITS_MERGE | {"merge_as_it_stands": True})
+
+    continue_item(run_state, run_dir, "b", "--released", "w1")
+
+    assert state_of(run_dir)["items"]["b"] == (
+        AWAITS_ITS_MERGE | {"status": "ready"}
+    )

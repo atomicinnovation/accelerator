@@ -49,7 +49,10 @@ before the first tick:
    its item as `--live` below. An `approved: true` names
    no commit and is no approval: the next tick replaces it and asks the user
    once more. A question for an approval that has no `Commit:` line is void,
-   with any answer to it: have it prepared and ask again.
+   with any answer to it: have it prepared and ask again. Give each wait for the
+   user's merge of an item's own pull request `"kind": "user-merge"`, so that a
+   landing starts its watch again, and, when the user has been asked, the time as
+   its `asked_at`.
 2. Settle what only the journal holds ("Open obligations", below).
 3. Run `run_state.py recover <run dir> --as coordinator`, with `--live <key>`
    for each item whose agent or watch still runs, so that no item has two agents
@@ -69,6 +72,9 @@ before the first tick:
      {run dir} <key>`. When it prints `approved` and the question's own commit,
      the answer is recorded: let the item continue. Otherwise ask for it again.
      Never take the approval of a pull request from the journal or a file.
+     An open decision that gives its time is answered only by a newer entry. For a
+     wait for the user's merge without an `asked_at`, ask the user to merge
+     and set it.
      When the same item also has a `resume` line, settle the question first, and
      dispatch one agent.
    - **`recheck <key>`**: the item is `blocked` and no wait holds it. Add its
