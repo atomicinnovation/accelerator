@@ -351,7 +351,7 @@ impl EditedDocument {
     /// Puts `taken` directly after the last item of the section, or a blank
     /// line after its content when it has none.
     fn append(&mut self, section: usize, taken: Vec<TakenItem>) {
-        let newline = self.line_ending(section);
+        let newline = self.line_ending();
         let Gap {
             replaced,
             before,
@@ -373,24 +373,13 @@ impl EditedDocument {
         self.sections[section].items.extend(items);
     }
 
-    /// The ending of the section's heading, or of the document's first line
-    /// when the heading has none. An edit of the frontmatter can leave the
-    /// two different.
-    fn line_ending(&self, section: usize) -> &'static str {
-        let is_ended = |line: &&str| line.ends_with('\n');
-        let start = self.sections[section].span.start;
-        let heading = self.text[start..].split_inclusive('\n');
-        let first = self.text.split_inclusive('\n');
-        heading.take(1).chain(first.take(1)).find(is_ended).map_or(
-            "\n",
-            |line| {
-                if line.ends_with("\r\n") {
-                    "\r\n"
-                } else {
-                    "\n"
-                }
-            },
-        )
+    fn line_ending(&self) -> &'static str {
+        let first = self.text.split_inclusive('\n').next();
+        if first.is_some_and(|line| line.ends_with("\r\n")) {
+            "\r\n"
+        } else {
+            "\n"
+        }
     }
 
     fn gap_after_the_last(

@@ -446,27 +446,17 @@ fn moved_lines_keep_their_endings_and_added_ones_take_the_follow_ups() {
 }
 
 #[test]
-fn added_lines_take_the_ending_of_the_section_not_of_the_frontmatter() {
-    let body = |section: &str| section.replace('\n', "\r\n");
-    let head = "---\nid: \"0002\"\n---\n";
-
-    assert_moved(
-        &item("- a\n- b"),
-        &format!("{head}{}", body("## Acceptance Criteria\n\n## Next\n")),
-        &[2],
-        &item("- a\n"),
-        &format!(
-            "{head}{}",
-            body("## Acceptance Criteria\n\n- b\n\n## Next\n")
-        ),
-    );
-    assert_moved(
-        &item("- a\n- b\n"),
-        &format!("{}## Acceptance Criteria", body(head)),
-        &[2],
-        &item("- a\n"),
-        &format!("{}\r\n\r\n- b\n", body(head) + "## Acceptance Criteria"),
-    );
+fn added_lines_take_the_ending_of_the_first_line_of_the_follow_up() {
+    for (follow_up, added) in [
+        ("---\n---\r\n# Later\r\n\r\n- z", "\n- a\n"),
+        ("---\r\n---\n# Later\n\n- z", "\r\n- a\r\n"),
+        ("# Later", "\n\n- a\n"),
+    ] {
+        assert_eq!(
+            moved_to("# Search\n\n- a", follow_up, &["search:1"], "later"),
+            Ok(documents("# Search\n\n", &format!("{follow_up}{added}")))
+        );
+    }
 }
 
 #[test]

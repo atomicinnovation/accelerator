@@ -279,7 +279,8 @@ The terms used below:
     between two blank lines, one of them is deleted from the source; no blank
     line is carried to the follow-up. A source section left with no items keeps
     its heading. A follow-up that does not end in a newline gets one before the
-    moved lines;
+    moved lines. A line ending that the move adds is that of the follow-up's
+    first line;
   - several items moved in one call go to one target section, in the order they
     had in the source, whatever order the call names them in, also when two of
     them have the same text;
@@ -728,7 +729,8 @@ Decisions and details since the research. The Requirements agree with them:
   document would not read back as expected, such as an indented item that would
   nest under the one before it.
 - **Line endings.** A follow-up that does not end in a newline gets one before
-  the moved lines. The moved lines keep their own line endings.
+  the moved lines. The moved lines keep their own line endings. An added one is
+  that of the follow-up's first line (owner's decision, 2027-01-01).
 - **A process stopped between the two writes of a move** leaves the criterion in
   both items, never in neither: the follow-up is written first
   (`cli/work-adapters/src/retirement.rs:425` is the model for the undo).

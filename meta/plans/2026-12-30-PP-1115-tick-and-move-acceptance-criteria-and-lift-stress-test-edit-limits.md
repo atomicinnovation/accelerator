@@ -759,7 +759,7 @@ source, each with its own lines and line endings.
 
 "Content" is the heading, or the heading and its prose. When the line before the
 insertion has no line ending, or the moved block has none, one is added in the
-style of the follow-up's section heading.
+style of the follow-up's first line.
 
 **Reading back.** Both results are read again. The source must hold its old
 criteria without the moved ones, and the follow-up its old ones and then the
@@ -2859,14 +2859,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D25: End an added line as the section's heading ends
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D82
 - **Alternatives**: follow the first line of the file, as the plan first said
 - **Why**: a field change writes the frontmatter with line feeds and leaves the
   body as it was, so the first line can differ from the section.
 - **Cost**: none known.
-- **Enforced at**: `cli/work/src/checklists.rs` —
-  `let heading = self.text[start..].split_inclusive('\n');`
-- **Pinned by**: `cli/work-adapters/tests/checklists.rs::added_lines_take_the_ending_of_the_section_not_of_the_frontmatter`
+- **Enforced at**: nowhere since D82
+- **Pinned by**: nothing since D82
 
 ### D26: Keep the checks of the two paths of a move in the command
 
@@ -3593,3 +3592,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/corpus/src/checklists.rs::a_reference_is_read_in_lower_case`
   - `cli/corpus/src/checklists.rs::letters_of_every_script_stay_in_a_name`
   - `cli/work-cli/tests/cli_checklist_changes.rs::items_of_several_sections_are_ticked_together`
+
+### D82: End an added line as the first line of the file ends
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D25
+- **Alternatives**: follow the section's heading, as D25 did
+- **Why**: the maintainer chose it on 2027-01-01. The two differ only in a file
+  that already holds both endings, and Markdown reads either.
+- **Cost**: where a field change wrote the frontmatter of a CRLF file with line
+  feeds, an added line in the body gets a line feed.
+- **Enforced at**: `cli/work/src/checklists.rs` —
+  `let first = self.text.split_inclusive('\n').next();`
+- **Pinned by**: `cli/work-adapters/tests/checklists.rs::added_lines_take_the_ending_of_the_first_line_of_the_follow_up`

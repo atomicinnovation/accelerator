@@ -455,9 +455,8 @@
   only the boxes that are named. `move … --to <path> --section <reference>` puts
   items, with every line they hold, at the end of a section of another work
   item. A call changes every item it names or none, and no move takes an item
-  from both files. With
-  `--if-unchanged <state>`, the code that `list` and each change print, a call is
-  refused when the checklists have changed since.
+  from both files. With `--if-unchanged <state>`, the code that `list` and each
+  change print, a call is refused when the checklists have changed since.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`
   and run `/accelerator:init-shortcut` to sync work items with Shortcut
   stories and epics through its REST API v4. A story's key is `sc-1234` and an
