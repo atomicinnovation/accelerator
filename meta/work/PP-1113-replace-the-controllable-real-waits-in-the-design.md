@@ -13,7 +13,7 @@ priority: "medium"
 blocked_by: ["work-item:PP-1107"]
 relates_to: ["work-item:PP-1107", "work-item:PP-1080"]
 tags: ["build-system", "design-automation", "tests", "performance"]
-last_updated: "2027-01-02T11:06:39+00:00"
+last_updated: "2027-01-02T12:54:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -43,7 +43,8 @@ daemon starts, so that a slow start-up no longer fails a case that tests
 something else.
 
 **Progress on 2 January 2027.** Phases 1 to 4 of the plan merged with #422 and
-phases 5 and 6 with #427, both on 1 January. Phases 7 to 9 are open.
+phases 5 and 6 with #427, both on 1 January. Phases 7 to 9 merged with #438 on
+2 January. One acceptance criterion is still open.
 
 The case lists and floors below were brought up to `main` at `afa9e0ff`
 on 1 January 2027. The counts in this summary and in the context are those
@@ -301,14 +302,14 @@ Out of scope:
 - [x] Given a SIGKILL grace option that is not a positive integer, when
       `superviseDaemons` is called, then it throws before forking any
       daemon; given one above 5000 ms, the supervisor uses 5000 ms.
-- [ ] Given the supervisor, when its tests run, then a supervision given
+- [x] Given the supervisor, when its tests run, then a supervision given
       no clock arms its timers on the real timers (a test pins it); no
       suite uses `mock.timers`; diagnoses still stamp `Date.now()`; and
       "a body that overruns with no daemon wait pending…" and "a daemon
       that never starts up is named in start-up at the deadline" run with
       `DEADLINE_MS` unchanged and finish, run alone, with a TAP
       `duration_ms` below 1000 ms.
-- [ ] Given the diff, when every caller of the daemon and of
+- [x] Given the diff, when every caller of the daemon and of
       `superviseDaemons` outside the unit suites is read (the production
       callers `run.js`, `browser-warm-up.js`, `run-browser-warm-up.js`,
       `daemon-test-declaration.js`, the integration-lane callers
@@ -318,7 +319,7 @@ Out of scope:
       gains no variable. Forwarding a caller's options unchanged through
       `daemon-test-declaration.js`'s existing config spread is not
       passing a new value.
-- [ ] Given each case Requirements 3 and 4 convert, when the production
+- [x] Given each case Requirements 3 and 4 convert, when the production
       behaviour it pins is broken (the change undone or the condition
       inverted), then the case fails; the failing run is recorded per case
       in the plan's verification notes, naming the behaviour the case
@@ -338,10 +339,10 @@ Out of scope:
       before (a changed assertion is listed beside its replacement), and
       the median of three TAP `duration_ms` readings after, from its suite
       run alone, is below the median of three before.
-- [ ] Given each case of Requirement 4, when the verification notes are
+- [x] Given each case of Requirement 4, when the verification notes are
       read, then it is classified with its reason and is either converted
       or records why it stays real.
-- [ ] Given the named real-timing set, when the diff is read, then none of
+- [x] Given the named real-timing set, when the diff is read, then none of
       its cases injects a duration or a clock, except the clock that
       stands still for the start-up of "a daemon stopped during a launch
       that never returns loses the connection before the deadline" and of
@@ -355,16 +356,16 @@ Out of scope:
       deadline does not use; and no deadline, bound, `DEADLINE_MS`, idle
       budget or allowance they use has changed, apart from the start-up
       limit of a daemon forked without the supervisor, 6 s to 10 s.
-- [ ] Given the plan's verification notes, when they are read, then they
+- [x] Given the plan's verification notes, when they are read, then they
       list each case of the named real-timing set with the assertion that
       measures it on a real clock.
-- [ ] Given the lane after the change, when it runs, then it executes at
+- [x] Given the lane after the change, when it runs, then it executes at
       least 291 cases across at least 25 suites, the floors in
       `tasks/test/unit.py` at `afa9e0ff`, and skips none; neither floor is
       lowered; and
       every case name is unchanged unless the rename is recorded in the
       plan's verification notes with its old and new name.
-- [ ] Given the final code, when `test:unit:design-automation` runs 20
+- [x] Given the final code, when `test:unit:design-automation` runs 20
       times in a row locally, then it passes every time; and at least 2
       CI `test-unit` jobs per OS (Ubuntu and macOS) on the pull request's
       head pass it.
@@ -372,9 +373,9 @@ Out of scope:
       when the cases of Requirement 7 run, then they pass; and given a
       daemon that never starts, when such a case runs, then it fails at
       the start-up limit, named as start-up, and leaves no daemon.
-- [ ] The verification notes record Requirement 6's before and after
+- [x] The verification notes record Requirement 6's before and after
       measurements.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
