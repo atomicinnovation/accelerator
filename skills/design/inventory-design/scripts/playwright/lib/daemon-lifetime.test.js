@@ -15,7 +15,7 @@ import {
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { holdStill, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import { START_UP_LIMIT_MS } from './__fixtures__/supervised-daemons.js';
 import {
   BUDGET_THAT_NEVER_RUNS_OUT,
@@ -64,7 +64,7 @@ describe("a forked daemon's start-up", { concurrency: true }, () => {
           startUpLimitMs: 200,
           handOffIdentity: (_pipe, pid) => {
             pids.push(pid);
-            process.kill(pid, 'SIGSTOP');
+            holdStill(pid);
           },
         },
         neverReached

@@ -154,6 +154,7 @@ class ForkedDaemon {
     this.#clock = clock;
     this.#sigkillGraceMs = sigkillGraceMs;
     this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
+      detached: true,
       execPath: node,
       execArgv: [],
       env: { ...env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(IDENTITY_FD) },

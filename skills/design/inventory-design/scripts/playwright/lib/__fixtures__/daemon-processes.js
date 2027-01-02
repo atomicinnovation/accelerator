@@ -13,6 +13,20 @@ export function isAlive(pid) {
   }
 }
 
+function processGroupOf(pid) {
+  const { stdout } = spawnSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' });
+  return Number(stdout);
+}
+
+// The kernel can send SIGHUP to every member of a process group that holds a
+// stopped process, which would end the whole test run.
+export function holdStill(pid) {
+  process.kill(pid, 'SIGSTOP');
+  if (processGroupOf(pid) === pid) return;
+  process.kill(pid, 'SIGKILL');
+  assert.fail(`process ${pid} was held still in the process group of its tests`);
+}
+
 export function killSurvivors(pids) {
   for (const pid of pids) {
     if (isAlive(pid)) process.kill(pid, 'SIGKILL');
