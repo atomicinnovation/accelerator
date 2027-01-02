@@ -102,6 +102,7 @@ struct Replacement {
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Block {
     Checklist(Checklist),
+    Sources(Sources),
 }
 
 #[derive(Debug, Serialize)]
@@ -123,6 +124,58 @@ struct ChecklistItem {
     text: Text,
     meta: Vec<Text>,
     chips: Vec<Mark>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Sources {
+    heading: String,
+    entries: Vec<SourceEntry>,
+    empty_state: Option<String>,
+    unread: Option<UnreadLines>,
+    link_opens_in_new_tab: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SourceEntry {
+    title: String,
+    url: Option<String>,
+    tier: SourceTier,
+    venue: Option<String>,
+    metadata: Vec<SourceMetadataPair>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum SourceTier {
+    Tiered(Box<TieredSource>),
+    Rejected(RejectedTier),
+}
+
+#[derive(Debug, Serialize)]
+struct TieredSource {
+    base: Mark,
+    retracted: Option<Mark>,
+    withdrawn: Option<Mark>,
+    also: Vec<Mark>,
+}
+
+#[derive(Debug, Serialize)]
+struct RejectedTier {
+    label: String,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SourceMetadataPair {
+    key: String,
+    value: String,
+}
+
+#[derive(Debug, Serialize)]
+struct UnreadLines {
+    summary: String,
+    lines: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -165,8 +218,7 @@ fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
 
 impl SetPageDocumentResponse {
     /// `body_etags` holds, by member path, the etag of each body the view
-    /// read, so a renderer can tell whether its replacements' line numbers
-    /// still count lines in the body `/api/docs` serves.
+    /// read.
     pub(crate) fn of(
         document: page::SetPageDocument,
         body_etags: &HashMap<String, String>,
@@ -180,7 +232,12 @@ impl SetPageDocumentResponse {
                 .members
                 .into_iter()
                 .map(|member| {
-                    let etag = body_etags.get(&member.path).cloned();
+                    let etag = member
+                        .body
+                        .etag_vouched_for(
+                            body_etags.get(&member.path).map(String::as_str),
+                        )
+                        .map(str::to_owned);
                     MemberPresentation::of(member, etag)
                 })
                 .collect(),
@@ -305,6 +362,7 @@ impl From<page::Block> for Block {
             page::Block::Checklist(checklist) => {
                 Self::Checklist(checklist.into())
             }
+            page::Block::Sources(sources) => Self::Sources(sources.into()),
         }
     }
 }
@@ -335,6 +393,81 @@ impl From<page::ChecklistItem> for ChecklistItem {
             text: item.text.into(),
             meta: all(item.meta),
             chips: all(item.chips),
+        }
+    }
+}
+
+impl From<page::Sources> for Sources {
+    fn from(sources: page::Sources) -> Self {
+        Self {
+            heading: sources.heading,
+            entries: all(sources.entries),
+            empty_state: sources.empty_state,
+            unread: sources.unread.map(UnreadLines::from),
+            link_opens_in_new_tab: sources.link_opens_in_new_tab,
+        }
+    }
+}
+
+impl From<page::SourceEntry> for SourceEntry {
+    fn from(entry: page::SourceEntry) -> Self {
+        Self {
+            title: entry.title,
+            url: entry.url.map(|url| url.as_str().to_owned()),
+            tier: entry.tier.into(),
+            venue: entry.venue,
+            metadata: all(entry.metadata),
+        }
+    }
+}
+
+impl From<page::SourceTier> for SourceTier {
+    fn from(tier: page::SourceTier) -> Self {
+        match tier {
+            page::SourceTier::Tiered(tiered) => {
+                Self::Tiered(Box::new((*tiered).into()))
+            }
+            page::SourceTier::Rejected(rejected) => {
+                Self::Rejected(rejected.into())
+            }
+        }
+    }
+}
+
+impl From<page::TieredSource> for TieredSource {
+    fn from(tiered: page::TieredSource) -> Self {
+        Self {
+            base: tiered.base.into(),
+            retracted: tiered.retracted.map(Mark::from),
+            withdrawn: tiered.withdrawn.map(Mark::from),
+            also: all(tiered.also),
+        }
+    }
+}
+
+impl From<page::RejectedTier> for RejectedTier {
+    fn from(rejected: page::RejectedTier) -> Self {
+        Self {
+            label: rejected.label,
+            text: rejected.text,
+        }
+    }
+}
+
+impl From<page::SourceMetadataPair> for SourceMetadataPair {
+    fn from(pair: page::SourceMetadataPair) -> Self {
+        Self {
+            key: pair.key,
+            value: pair.value,
+        }
+    }
+}
+
+impl From<page::UnreadLines> for UnreadLines {
+    fn from(unread: page::UnreadLines) -> Self {
+        Self {
+            summary: unread.summary,
+            lines: unread.lines,
         }
     }
 }
@@ -392,9 +525,10 @@ mod tests {
     use corpus::set::page::{
         Block, Checklist, ChecklistGroup, ChecklistItem, Details, EmptyState,
         Entry, Group, Link, Mark, MemberBody, MemberPresentation, Notice,
-        NoticeTone, PageHeader, Pip, Replacement, Reveal, Section,
-        SectionContent, SetPageDocument, Span, Stage, Text, Token, TokenStyle,
-        Tone,
+        NoticeTone, PageHeader, Pip, RejectedTier, Replacement, Reveal,
+        Section, SectionContent, SetPageDocument, SourceEntry,
+        SourceMetadataPair, SourceTier, Sources, Span, Stage, Text,
+        TieredSource, Token, TokenStyle, Tone, UnreadLines, WebAddress,
     };
     use serde_json::{json, Value};
 
@@ -484,7 +618,37 @@ mod tests {
         { "tone": "amber", "pip": null, "text": "stale",
           "detail": "covers 1 of 2 rounds", "href": null } ],
       "notes": [],
-      "body": { "replacements": [], "unreadable": null, "etag": null } }
+      "body": {
+        "replacements": [
+          { "firstLine": 24, "lastLine": 28,
+            "block": {
+              "kind": "sources", "heading": "Sources",
+              "entries": [
+                { "title": "Planning survey",
+                  "url": "https://blog.example/planning",
+                  "tier": {
+                    "kind": "tiered",
+                    "base": { "tone": "strong", "pip": "hollow",
+                      "text": "tier-2", "detail": "reputable secondary",
+                      "href": null },
+                    "retracted": null, "withdrawn": null,
+                    "also": [
+                      { "tone": "quiet", "pip": null,
+                        "text": "also tier-1", "detail": null,
+                        "href": null } ] },
+                  "venue": "blog.example",
+                  "metadata": [{ "key": "accessed", "value": "2026-12-01" }] },
+                { "title": "Agent notes", "url": null,
+                  "tier": { "kind": "rejected",
+                    "label": "unrecognised tier", "text": "tier-4" },
+                  "venue": null, "metadata": [] } ],
+              "emptyState": null,
+              "unread": {
+                "summary": "1 line in this section could not be read",
+                "lines": ["See the appendix for more."] },
+              "linkOpensInNewTab": "opens in a new tab" } } ],
+        "unreadable": null,
+        "etag": "sha256-1f2e3d4c" } }
   ]
 }"#;
 
@@ -509,6 +673,32 @@ mod tests {
             reveal: Reveal::WhileOpen,
             children: vec![level_note],
             ..Entry::link("findings/01-how-do-agents-plan-web.md")
+        };
+        let planning_survey = SourceEntry {
+            title: "Planning survey".to_owned(),
+            url: WebAddress::parse("https://blog.example/planning"),
+            tier: SourceTier::Tiered(Box::new(TieredSource {
+                base: Mark {
+                    pip: Some(Pip::Hollow),
+                    detail: Some("reputable secondary".to_owned()),
+                    ..Mark::new(Tone::Strong, "tier-2")
+                },
+                retracted: None,
+                withdrawn: None,
+                also: vec![Mark::new(Tone::Quiet, "also tier-1")],
+            })),
+            venue: Some("blog.example".to_owned()),
+            metadata: vec![metadata("accessed", "2026-12-01")],
+        };
+        let agent_notes = SourceEntry {
+            title: "Agent notes".to_owned(),
+            url: None,
+            tier: SourceTier::Rejected(RejectedTier {
+                label: "unrecognised tier".to_owned(),
+                text: "tier-4".to_owned(),
+            }),
+            venue: None,
+            metadata: Vec::new(),
         };
         let example = SetPageDocument {
             header: PageHeader {
@@ -543,12 +733,38 @@ mod tests {
                     "covers 1 of 2 rounds",
                 )],
                 notes: Vec::new(),
-                body: MemberBody::default(),
+                body: MemberBody {
+                    replacements: vec![Replacement {
+                        first_line: 24,
+                        last_line: 28,
+                        block: Block::Sources(Sources {
+                            heading: "Sources".to_owned(),
+                            entries: vec![planning_survey, agent_notes],
+                            empty_state: None,
+                            unread: Some(UnreadLines {
+                                summary:
+                                    "1 line in this section could not be read"
+                                        .to_owned(),
+                                lines: vec![
+                                    "See the appendix for more.".to_owned()
+                                ],
+                            }),
+                            link_opens_in_new_tab: "opens in a new tab"
+                                .to_owned(),
+                        }),
+                    }],
+                    unreadable: None,
+                },
             }],
         };
+        let etags = HashMap::from([(
+            "synthesis.md".to_owned(),
+            "sha256-1f2e3d4c".to_owned(),
+        )]);
 
         assert_eq!(
-            served(example),
+            serde_json::to_value(SetPageDocumentResponse::of(example, &etags))
+                .unwrap(),
             serde_json::from_str::<Value>(SPEC_EXAMPLE).unwrap()
         );
     }
@@ -775,6 +991,214 @@ mod tests {
                     "etag": null,
                 },
             }])
+        );
+    }
+
+    fn member_with(replacements: Vec<Replacement>) -> MemberPresentation {
+        MemberPresentation {
+            path: "findings/01-a-web.md".to_owned(),
+            title: None,
+            marks: Vec::new(),
+            notes: Vec::new(),
+            body: MemberBody {
+                replacements,
+                unreadable: None,
+            },
+        }
+    }
+
+    #[test]
+    fn a_member_without_replacements_serves_no_etag() {
+        let checklist = Replacement {
+            first_line: 1,
+            last_line: 1,
+            block: Block::Checklist(Checklist {
+                summary: None,
+                groups: Vec::new(),
+            }),
+        };
+        let rewritten = MemberPresentation {
+            path: "outline.md".to_owned(),
+            ..member_with(vec![checklist])
+        };
+        let untouched = member_with(Vec::new());
+        let etags = HashMap::from([
+            ("outline.md".to_owned(), "sha256-a".to_owned()),
+            ("findings/01-a-web.md".to_owned(), "sha256-b".to_owned()),
+        ]);
+
+        let served = serde_json::to_value(SetPageDocumentResponse::of(
+            SetPageDocument {
+                members: vec![rewritten, untouched],
+                ..document(Vec::new())
+            },
+            &etags,
+        ))
+        .unwrap();
+
+        let served_etags: Vec<&Value> = served["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| &member["body"]["etag"])
+            .collect();
+        assert_eq!(served_etags, [&json!("sha256-a"), &Value::Null]);
+    }
+
+    fn metadata(key: &str, value: &str) -> SourceMetadataPair {
+        SourceMetadataPair {
+            key: key.to_owned(),
+            value: value.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_member_body_writes_its_sources_replacement() {
+        let tiered = SourceEntry {
+            title: "Agent survey".to_owned(),
+            url: WebAddress::parse("https://a.example/survey"),
+            tier: SourceTier::Tiered(Box::new(TieredSource {
+                base: Mark {
+                    pip: Some(Pip::Faded),
+                    detail: Some("unvetted".to_owned()),
+                    ..Mark::new(Tone::Quiet, "tier-3")
+                },
+                retracted: Some(Mark::new(Tone::Red, "retracted")),
+                withdrawn: Some(Mark::new(Tone::Red, "withdrawn")),
+                also: vec![
+                    Mark::new(Tone::Quiet, "also tier-2"),
+                    Mark::new(Tone::Quiet, "also tier-1"),
+                ],
+            })),
+            venue: Some("Example Blog".to_owned()),
+            metadata: vec![
+                metadata("doi", "10.1/x"),
+                metadata("accessed", "2026-12-01"),
+            ],
+        };
+        let rejected = SourceEntry {
+            title: "Odd source".to_owned(),
+            url: None,
+            tier: SourceTier::Rejected(RejectedTier {
+                label: "unrecognised tier".to_owned(),
+                text: "tier-4".to_owned(),
+            }),
+            venue: None,
+            metadata: Vec::new(),
+        };
+        let listed = Replacement {
+            first_line: 12,
+            last_line: 18,
+            block: Block::Sources(Sources {
+                heading: "Sources".to_owned(),
+                entries: vec![tiered, rejected],
+                empty_state: None,
+                unread: Some(UnreadLines {
+                    summary: "1 line in this section could not be read"
+                        .to_owned(),
+                    lines: vec!["  - doi: 10.1/x".to_owned()],
+                }),
+                link_opens_in_new_tab: "opens in a new tab".to_owned(),
+            }),
+        };
+        let declared_empty = Replacement {
+            first_line: 20,
+            last_line: 22,
+            block: Block::Sources(Sources {
+                heading: "Sources".to_owned(),
+                entries: Vec::new(),
+                empty_state: Some("No sources found.".to_owned()),
+                unread: None,
+                link_opens_in_new_tab: "opens in a new tab".to_owned(),
+            }),
+        };
+
+        let mark = |tone: &str, pip: Value, text: &str, detail: Value| {
+            json!({
+                "tone": tone, "pip": pip, "text": text, "detail": detail,
+                "href": null,
+            })
+        };
+        assert_eq!(
+            served(SetPageDocument {
+                members: vec![member_with(vec![listed, declared_empty])],
+                ..document(Vec::new())
+            })["members"][0]["body"]["replacements"],
+            json!([
+                {
+                    "firstLine": 12,
+                    "lastLine": 18,
+                    "block": {
+                        "kind": "sources",
+                        "heading": "Sources",
+                        "entries": [
+                            {
+                                "title": "Agent survey",
+                                "url": "https://a.example/survey",
+                                "tier": {
+                                    "kind": "tiered",
+                                    "base": mark(
+                                        "quiet", json!("faded"), "tier-3",
+                                        json!("unvetted"),
+                                    ),
+                                    "retracted": mark(
+                                        "red", Value::Null, "retracted",
+                                        Value::Null,
+                                    ),
+                                    "withdrawn": mark(
+                                        "red", Value::Null, "withdrawn",
+                                        Value::Null,
+                                    ),
+                                    "also": [
+                                        mark(
+                                            "quiet", Value::Null,
+                                            "also tier-2", Value::Null,
+                                        ),
+                                        mark(
+                                            "quiet", Value::Null,
+                                            "also tier-1", Value::Null,
+                                        ),
+                                    ],
+                                },
+                                "venue": "Example Blog",
+                                "metadata": [
+                                    { "key": "doi", "value": "10.1/x" },
+                                    { "key": "accessed", "value": "2026-12-01" },
+                                ],
+                            },
+                            {
+                                "title": "Odd source",
+                                "url": null,
+                                "tier": {
+                                    "kind": "rejected",
+                                    "label": "unrecognised tier",
+                                    "text": "tier-4",
+                                },
+                                "venue": null,
+                                "metadata": [],
+                            },
+                        ],
+                        "emptyState": null,
+                        "unread": {
+                            "summary": "1 line in this section could not be read",
+                            "lines": ["  - doi: 10.1/x"],
+                        },
+                        "linkOpensInNewTab": "opens in a new tab",
+                    },
+                },
+                {
+                    "firstLine": 20,
+                    "lastLine": 22,
+                    "block": {
+                        "kind": "sources",
+                        "heading": "Sources",
+                        "entries": [],
+                        "emptyState": "No sources found.",
+                        "unread": null,
+                        "linkOpensInNewTab": "opens in a new tab",
+                    },
+                },
+            ])
         );
     }
 

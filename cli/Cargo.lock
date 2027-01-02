@@ -7,6 +7,7 @@ name = "accelerator"
 version = "1.24.0-pre.169"
 dependencies = [
  "clap",
+ "cli-test-support",
  "config",
  "config-adapters",
  "exacl",
@@ -84,6 +85,7 @@ name = "accelerator-design"
 version = "1.24.0-pre.169"
 dependencies = [
  "clap",
+ "cli-test-support",
  "config",
  "config-adapters",
  "design",
@@ -814,6 +816,8 @@ dependencies = [
  "http-test-support",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

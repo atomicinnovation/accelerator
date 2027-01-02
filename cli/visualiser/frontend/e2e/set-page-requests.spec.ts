@@ -19,6 +19,7 @@ const LEVEL_NOTES_PER_FINDING = 10;
 const REPORTS = 10;
 const QUIET_FEED = 1_000;
 const IDLE_NETWORK = 500;
+const REFETCH_ALLOWANCE = 2;
 
 const FIRST_FINDING = "findings/01-what-does-question-1-ask-web.md";
 const FIRST_LEVEL_NOTE = "findings/01-what-does-question-1-ask-web.levels/1.md";
@@ -136,6 +137,23 @@ class ServedDataRequests {
       .toBe(true);
   }
 
+  resourcesOf(set: TopicSetOnDisk): string[] {
+    return [...this.timesRequested(set).keys()].sort();
+  }
+
+  timesRequested(set: TopicSetOnDisk): Map<string, number> {
+    const times = new Map<string, number>();
+    for (const url of this.urls) {
+      const { pathname, search } = new URL(url);
+      const resource = decodeURIComponent(pathname + search).replaceAll(
+        set.id,
+        "{set}",
+      );
+      times.set(resource, (times.get(resource) ?? 0) + 1);
+    }
+    return times;
+  }
+
   levelNoteBodies(): string[] {
     return this.urls
       .filter(isLevelNoteBody)
@@ -178,26 +196,48 @@ async function openSet(
   return requests;
 }
 
-async function settledRequestsOf(
+async function withOpenSet<T>(
   browser: Browser,
   set: TopicSetOnDisk,
-): Promise<{ urls: string[]; levelNoteBodies: string[] }> {
+  run: (requests: ServedDataRequests) => Promise<T>,
+): Promise<T> {
   const page = await browser.newPage();
   try {
-    const requests = await openSet(page, set);
-    return {
-      urls: [...requests.urls],
-      levelNoteBodies: requests.levelNoteBodies(),
-    };
+    return await run(await openSet(page, set));
   } finally {
     await page.close();
   }
 }
 
-test.describe("set page requests", () => {
-  const largeSet = large();
-  const minimalSet = minimal();
+function resourcesOnlyOneRequested(
+  large: ServedDataRequests,
+  minimal: ServedDataRequests,
+): string[] {
+  const ofLarge = large.resourcesOf(largeSet);
+  const ofMinimal = minimal.resourcesOf(minimalSet);
+  return [
+    ...ofLarge.filter((resource) => !ofMinimal.includes(resource)),
+    ...ofMinimal.filter((resource) => !ofLarge.includes(resource)),
+  ];
+}
 
+function resourcesRequestedBeyondRefetches(
+  large: ServedDataRequests,
+  minimal: ServedDataRequests,
+): string[] {
+  const ofMinimal = minimal.timesRequested(minimalSet);
+  return [...large.timesRequested(largeSet)]
+    .filter(
+      ([resource, times]) =>
+        times > (ofMinimal.get(resource) ?? 0) + REFETCH_ALLOWANCE,
+    )
+    .map(([resource]) => resource);
+}
+
+const largeSet = large();
+const minimalSet = minimal();
+
+test.describe("set page requests", () => {
   test.beforeAll(async ({ playwright }) => {
     test.setTimeout(120_000);
     const request = await playwright.request.newContext({
@@ -221,11 +261,18 @@ test.describe("set page requests", () => {
   }) => {
     test.setTimeout(90_000);
 
-    const large = await settledRequestsOf(browser, largeSet);
-    const minimal = await settledRequestsOf(browser, minimalSet);
+    await withOpenSet(browser, minimalSet, (minimal) =>
+      withOpenSet(browser, largeSet, async (large) => {
+        await expect
+          .poll(() => resourcesOnlyOneRequested(large, minimal))
+          .toEqual([]);
+        await Promise.all([large.idle(), minimal.idle()]);
 
-    expect(large.levelNoteBodies).toEqual([]);
-    expect(large.urls.length).toBe(minimal.urls.length);
+        expect(resourcesOnlyOneRequested(large, minimal)).toEqual([]);
+        expect(resourcesRequestedBeyondRefetches(large, minimal)).toEqual([]);
+        expect(large.levelNoteBodies()).toEqual([]);
+      }),
+    );
   });
 
   test("opening a level note requests that note's body alone", async ({

@@ -290,15 +290,15 @@ fn the_section_state_says_whether_it_lists_sources_or_declares_none() {
             vec![],
         ),
         (
-            section(&["None found.", "Some prose."]),
+            section(&["Some prose.", "None found."]),
             State::DeclaredEmpty,
             0,
-            vec![unread(3, "Some prose.")],
+            vec![unread(2, "Some prose.")],
         ),
         (
-            section(&[" None found."]),
-            State::UndeclaredEmpty,
-            0,
+            section(&[" None found.", one_entry]),
+            State::Populated,
+            1,
             vec![unread(2, " None found.")],
         ),
         (
@@ -368,7 +368,7 @@ fn a_level_one_heading_closes_the_section() {
     let parsed = SourcesSection::parse(&body);
     assert!(parsed.unread().is_empty());
     let span = parsed.span().expect(&body);
-    assert_eq!((span.start(), span.end()), (1, 4));
+    assert_eq!((span.start(), span.end()), (1, 3));
 }
 
 #[test]
@@ -399,8 +399,8 @@ fn only_the_first_exactly_named_section_is_read() {
 fn the_section_closes_at_the_next_level_two_heading() {
     let body = [
         "## Sources",
-        "- [A](https://a.example/) — tier-1",
         "### Notes",
+        "- [A](https://a.example/) — tier-1",
         "## Appendix",
         "- [B](https://b.example/) — tier-2",
     ]
@@ -410,7 +410,46 @@ fn the_section_closes_at_the_next_level_two_heading() {
         parsed.entries(),
         [entry("A", "https://a.example/", "tier-1", None)]
     );
-    assert_eq!(parsed.unread(), [unread(3, "### Notes")]);
+    assert_eq!(parsed.unread(), [unread(2, "### Notes")]);
+}
+
+#[test]
+fn the_section_ends_at_its_last_source_line() {
+    let body = [
+        "## Sources",
+        "- [A](https://a.example/) — tier-1",
+        "  - doi: 10.1/a",
+        "",
+        "### Notes",
+        "Some prose.",
+        "[^1]: A footnote.",
+    ]
+    .join("\n");
+    let parsed = SourcesSection::parse(&body);
+    assert!(parsed.unread().is_empty());
+    let span = parsed.span().expect(&body);
+    assert_eq!((span.start(), span.end()), (1, 4));
+}
+
+#[test]
+fn a_list_item_that_cannot_be_read_stays_in_the_section() {
+    for list_item in ["- [B](https://b.example/)", "- a note", "  - not a pair"]
+    {
+        let body = section(&[
+            "- [A](https://a.example/) — tier-1",
+            "Some prose.",
+            list_item,
+            "Trailing prose.",
+        ]);
+        let parsed = SourcesSection::parse(&body);
+        assert_eq!(
+            parsed.unread(),
+            [unread(3, "Some prose."), unread(4, list_item)],
+            "{list_item}"
+        );
+        let span = parsed.span().expect(&body);
+        assert_eq!((span.start(), span.end()), (1, 5), "{list_item}");
+    }
 }
 
 #[test]
@@ -436,14 +475,14 @@ fn unread_lines_are_reported_as_written_in_order() {
 }
 
 #[test]
-fn the_span_runs_from_the_heading_to_the_line_after_the_section() {
+fn the_span_runs_from_the_heading_to_the_line_after_its_last_source_line() {
     let span_of = |body: &str| {
         SourcesSection::parse(body)
             .span()
             .map(|span| (span.start(), span.end()))
     };
 
-    assert_eq!(span_of(&TEN_LINES.join("\n")), Some((4, 8)));
+    assert_eq!(span_of(&TEN_LINES.join("\n")), Some((4, 7)));
 
     for body in running_to_the_end() {
         assert_eq!(span_of(&body), Some((4, 11)), "{body:?}");
@@ -481,7 +520,8 @@ fn a_crlf_document_reads_as_its_lf_twin() {
 
 #[test]
 fn only_one_trailing_carriage_return_is_dropped() {
-    let body = "## Sources\nSome prose.\r\r\n";
+    let body =
+        "## Sources\nSome prose.\r\r\n- [A](https://a.example/) — tier-1\n";
     assert_eq!(
         SourcesSection::parse(body).unread(),
         [unread(2, "Some prose.\r")]
@@ -490,7 +530,7 @@ fn only_one_trailing_carriage_return_is_dropped() {
 
 #[test]
 fn a_lone_carriage_return_does_not_break_a_line() {
-    let body = section(&["a\rb", "Later prose."]);
+    let body = section(&["a\rb", "Later prose.", "None found."]);
     assert_eq!(
         SourcesSection::parse(&body).unread(),
         [unread(2, "a\rb"), unread(3, "Later prose.")]
@@ -664,7 +704,7 @@ fn splitting_at_the_section_gives_the_text_before_and_after_it() {
             span_read_from(&body).split(),
             (
                 [&TEN_LINES[..3], &[""]].concat().join(separator).as_str(),
-                TEN_LINES[7..].join(separator).as_str(),
+                TEN_LINES[6..].join(separator).as_str(),
             ),
             "{body:?}"
         );
@@ -694,9 +734,8 @@ fn the_citing_once_worked_example_reads_as_three_cited_sources() {
         "blog.example\n",
         "  - openalex_id: W1\n",
         "  - doi: 10.example/notifier\n",
-        "\n",
     );
-    let after = "## Next\n\nWhat follows.\n";
+    let after = "\n## Next\n\nWhat follows.\n";
     let body = [before, sources, after].concat();
 
     let parsed = SourcesSection::parse(&body);
@@ -747,6 +786,6 @@ fn the_citing_once_worked_example_reads_as_three_cited_sources() {
     assert!(parsed.unread().is_empty());
 
     let span = parsed.span().expect(&body);
-    assert_eq!((span.start(), span.end()), (5, 14));
+    assert_eq!((span.start(), span.end()), (5, 13));
     assert_eq!(span.split(), (before, after));
 }

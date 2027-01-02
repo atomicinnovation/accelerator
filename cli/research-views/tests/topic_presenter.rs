@@ -74,14 +74,26 @@ fn the_presenter_presents_the_topic_research_set_as_its_topic_view() {
 }
 
 #[test]
-fn the_presenter_asks_for_the_recognised_outline_only() {
-    let set = snapshot(lap::SET_ID, &lap::base());
-    assert_eq!(TopicPresenter.bodies_needed(&set), ["outline.md"]);
+fn the_presenter_asks_for_every_document_of_the_set() {
+    let every_path = |files: &Files| {
+        let mut paths: Vec<String> =
+            files.iter().map(|(path, _)| (*path).to_owned()).collect();
+        paths.sort();
+        paths
+    };
+    let asked_for = |files: &Files| {
+        let mut paths =
+            TopicPresenter.bodies_needed(&snapshot(lap::SET_ID, files));
+        paths.sort();
+        paths
+    };
+
+    let recognised = lap::base();
+    assert_eq!(asked_for(&recognised), every_path(&recognised));
 
     let mut unrecognised = lap::base();
     unrecognised[2].1 = unrecognised[2].1.replace("kind: \"outline\"\n", "");
-    let set = snapshot(lap::SET_ID, &unrecognised);
-    assert!(TopicPresenter.bodies_needed(&set).is_empty());
+    assert_eq!(asked_for(&unrecognised), every_path(&unrecognised));
 }
 
 #[test]
@@ -113,9 +125,10 @@ fn no_member_body_appears_in_the_topic_page() {
     );
     for (at, (path, text)) in files.iter_mut().enumerate() {
         if *path != "outline.md" {
-            text.push_str("\nMARKER-MEMBER-");
-            text.push_str(&at.to_string());
-            text.push('\n');
+            *text = after_frontmatter(text, &format!("MARKER-MEMBER-{at}\n"));
+            text.push_str(
+                "\n## Sources\n\n- [T](https://a.example/) — tier-1 — v\n",
+            );
         }
     }
     let set = snapshot(lap::SET_ID, &files);
@@ -125,6 +138,42 @@ fn no_member_body_appears_in_the_topic_page() {
     let rendered = format!("{page:?}");
     assert!(!rendered.contains("MARKER"), "{rendered}");
     assert!(rendered.contains("Round 1"), "the outline was read");
+}
+
+fn after_frontmatter(text: &str, inserted: &str) -> String {
+    let closing = "\n---\n";
+    text.find(closing).map_or_else(
+        || format!("{inserted}{text}"),
+        |at| {
+            let (frontmatter, body) = text.split_at(at + closing.len());
+            format!("{frontmatter}{inserted}{body}")
+        },
+    )
+}
+
+#[test]
+fn the_presenter_serves_the_sources_of_the_bodies_it_read() {
+    let mut files = lap::base();
+    files[3].1.push_str(
+        "\n## Sources\n\n- [Survey](https://a.example/) — tier-2 — v\n",
+    );
+    let path = files[3].0;
+
+    let page = presented(&files);
+
+    let titles: Vec<&str> = page
+        .members
+        .iter()
+        .filter(|member| member.path == path)
+        .flat_map(|member| &member.body.replacements)
+        .filter_map(|replacement| match &replacement.block {
+            Block::Sources(sources) => Some(&sources.entries),
+            Block::Checklist(_) => None,
+        })
+        .flatten()
+        .map(|entry| entry.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Survey"]);
 }
 
 #[test]

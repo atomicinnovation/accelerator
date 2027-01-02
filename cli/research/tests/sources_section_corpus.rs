@@ -8,7 +8,7 @@ use research::topic::sources_section::SourcesSection;
 use research::topic::sources_section::TierReading;
 
 const HEADING_LINE: &str = "## Sources\n";
-const FOLLOWING_SECTION: &str = "## Next\n\nWhat follows.\n";
+const FOLLOWING_SECTION: &str = "\n## Next\n\nWhat follows.\n";
 
 struct Document {
     path: PathBuf,
@@ -32,7 +32,7 @@ impl Document {
         let Self {
             before, listing, ..
         } = self;
-        format!("{before}{HEADING_LINE}{listing}\n{FOLLOWING_SECTION}")
+        format!("{before}{HEADING_LINE}{listing}{FOLLOWING_SECTION}")
     }
 
     fn lines_opening_with(&self, opening: &str) -> usize {

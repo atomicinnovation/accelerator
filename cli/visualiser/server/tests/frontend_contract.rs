@@ -12,9 +12,10 @@ use common::{journal_cfg, JOURNAL, JOURNALS_DIR};
 use corpus::set::page::{
     Block, Bodies, Checklist, ChecklistGroup, ChecklistItem, Details,
     EmptyState, Entry, Group, Link, Mark, MemberBody, MemberPresentation,
-    Notice, NoticeTone, PageHeader, Pip, Replacement, Reveal, Section,
-    SectionContent, SetPageDocument, SetPresenter, SetSnapshot, Span, Stage,
-    Text, Token, TokenStyle, Tone,
+    Notice, NoticeTone, PageHeader, Pip, RejectedTier, Replacement, Reveal,
+    Section, SectionContent, SetPageDocument, SetPresenter, SetSnapshot,
+    SourceEntry, SourceMetadataPair, SourceTier, Sources, Span, Stage, Text,
+    TieredSource, Token, TokenStyle, Tone, UnreadLines, WebAddress,
 };
 use corpus::set::SetDeclaration;
 use http_body_util::BodyExt;
@@ -77,6 +78,10 @@ fn document(frontmatter: &str) -> String {
     format!("---\n{frontmatter}\n---\n\nBody.\n")
 }
 
+fn citing(document: &str, sources: &str) -> String {
+    format!("{document}\n## Sources\n\n{sources}")
+}
+
 const RICH: &str = "meta/research/topics/rich";
 const UNTRUSTED: &str = "meta/research/topics/untrusted";
 
@@ -104,10 +109,20 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             rich("findings/01-how-do-agents-plan-web.md"),
-            document(
-                "kind: finding\nquestion: How do agents plan?\n\
-                 source_profile: web\nround: 1\ndepth: 2\n\
-                 date: \"2026-05-05T10:00:00+00:00\"",
+            citing(
+                &document(
+                    "kind: finding\nquestion: How do agents plan?\n\
+                     source_profile: web\nround: 1\ndepth: 2\n\
+                     date: \"2026-05-05T10:00:00+00:00\"",
+                ),
+                "- [Planning survey](https://a.example/survey) — tier-1 — \
+                 Journal of Agents\n  - doi: 10.1/survey\n\
+                 - [Agent blog](https://blog.example/post) — tier-3 \
+                 (retracted; also tier-2) — Example Blog\n\
+                 - [Withdrawn preprint](http://b.example/preprint) — tier-2 \
+                 (withdrawn)\nSee also the framework docs.\n\
+                 - [Untiered notes](https://c.example/notes) — tier-4 — \
+                 c.example\n",
             ),
         ),
         (
@@ -127,9 +142,12 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             rich("reports/how-do-agents-plan.md"),
-            document(
-                "kind: report\nquestion: How do agents plan?\n\
-                 coverage: partial\nrounds_covered: 2",
+            citing(
+                &document(
+                    "kind: report\nquestion: How do agents plan?\n\
+                     coverage: partial\nrounds_covered: 2",
+                ),
+                "None found.\n",
             ),
         ),
         (rich("findings/02-stray-web.md"), document("kind: bogus")),
@@ -145,8 +163,13 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             untrusted("findings/01-a-web.md"),
-            document(
-                "kind: finding\nquestion: A?\nsource_profile: web\nround: 1",
+            citing(
+                &document(
+                    "kind: finding\nquestion: A?\nsource_profile: web\n\
+                     round: 1",
+                ),
+                "- [x](javascript:void0) — tier-2 — v\n\
+                 - [y](data:text/html,x) — tier-2 — v\n",
             ),
         ),
     ]
@@ -206,6 +229,78 @@ fn unreadable(path: &str, tone: NoticeTone) -> MemberPresentation {
                 link: None,
             }),
         },
+    }
+}
+
+fn cites(path: &str, sources: Sources) -> MemberPresentation {
+    MemberPresentation {
+        path: path.to_owned(),
+        title: None,
+        marks: Vec::new(),
+        notes: Vec::new(),
+        body: MemberBody {
+            replacements: vec![Replacement {
+                first_line: 5,
+                last_line: 9,
+                block: Block::Sources(sources),
+            }],
+            unreadable: None,
+        },
+    }
+}
+
+fn every_source_element() -> Sources {
+    let tiered = SourceEntry {
+        title: "A survey".to_owned(),
+        url: WebAddress::parse("https://a.example/survey"),
+        tier: SourceTier::Tiered(Box::new(TieredSource {
+            base: Mark {
+                pip: Some(Pip::Faded),
+                detail: Some("unvetted".to_owned()),
+                ..Mark::new(Tone::Quiet, "tier-3")
+            },
+            retracted: Some(Mark::new(Tone::Red, "retracted")),
+            withdrawn: Some(Mark::new(Tone::Red, "withdrawn")),
+            also: vec![
+                Mark::new(Tone::Quiet, "also tier-2"),
+                Mark::new(Tone::Quiet, "also tier-1"),
+            ],
+        })),
+        venue: Some("a.example".to_owned()),
+        metadata: vec![SourceMetadataPair {
+            key: "doi".to_owned(),
+            value: "10.1/x".to_owned(),
+        }],
+    };
+    let rejected = SourceEntry {
+        title: "An odd source".to_owned(),
+        url: None,
+        tier: SourceTier::Rejected(RejectedTier {
+            label: "unrecognised tier".to_owned(),
+            text: "tier-4".to_owned(),
+        }),
+        venue: None,
+        metadata: Vec::new(),
+    };
+    Sources {
+        heading: "Sources".to_owned(),
+        entries: vec![tiered, rejected],
+        empty_state: None,
+        unread: Some(UnreadLines {
+            summary: "1 line in this section could not be read".to_owned(),
+            lines: vec!["  - doi: 10.1/y".to_owned()],
+        }),
+        link_opens_in_new_tab: "opens in a new tab".to_owned(),
+    }
+}
+
+fn no_sources_found() -> Sources {
+    Sources {
+        heading: "Sources".to_owned(),
+        entries: Vec::new(),
+        empty_state: Some("No sources found.".to_owned()),
+        unread: None,
+        link_opens_in_new_tab: "opens in a new tab".to_owned(),
     }
 }
 
@@ -334,6 +429,8 @@ impl SetPresenter for Showcase {
                 },
                 unreadable("entries/tuesday.md", NoticeTone::Neutral),
                 unreadable("entries/wednesday.md", NoticeTone::Warn),
+                cites("entries/thursday.md", every_source_element()),
+                cites("entries/friday.md", no_sources_found()),
             ],
         }
     }

@@ -559,3 +559,95 @@ describe("SetPage outline", () => {
     expect(screen.queryByRole("region", { name: "Round 1" })).toBeNull();
   });
 });
+
+describe("SetPage sources", () => {
+  const FINDING_PATH = "findings/01-how-do-agents-plan-web.md";
+  const FINDING = TOPIC_PAGE.members.find(
+    (member) => member.path === FINDING_PATH,
+  );
+  const FINDING_CONTENT = [
+    "---",
+    "title: How do agents plan?",
+    "---",
+    "## Answer",
+    "",
+    "Agents plan in rounds.",
+    "",
+    "## Evidence",
+    "",
+    "The survey covers it.",
+    "",
+    "## Sources",
+    "",
+    "- [Planning survey](https://a.example/survey) — tier-1 — Journal of Agents",
+    "  - doi: 10.1/survey",
+    "- [Agent blog](https://blog.example/post) — tier-3 (retracted; also tier-2) — Example Blog",
+    "- [Withdrawn preprint](http://b.example/preprint) — tier-2 (withdrawn)",
+    "- [Untiered notes](https://c.example/notes) — tier-4 — c.example",
+    "See also the framework docs.",
+    "## Follow-ups",
+    "",
+    "Ask about memory next.",
+    "",
+  ].join("\n");
+
+  function serveFinding(page: SetPageDocument) {
+    servePresentedSet("x", page);
+    const bodies = bodiesOf("x", page);
+    vi.spyOn(fetchModule, "fetchDocContent").mockImplementation((relPath) =>
+      relPath === bodyPathOf("x", FINDING_PATH)
+        ? Promise.resolve({
+            content: FINDING_CONTENT,
+            etag: `"${FINDING?.body.etag}"`,
+          })
+        : Promise.resolve({ content: bodies[relPath] ?? "", etag: '"e"' }),
+    );
+  }
+
+  it("shows a member's sources structured between the sections around them", async () => {
+    serveFinding(TOPIC_PAGE);
+
+    renderAppAt(`${SET_URL}/${FINDING_PATH}`);
+
+    const sources = await screen.findByRole("region", { name: "Sources" });
+    expect(screen.getAllByRole("heading", { name: "Sources" })).toHaveLength(1);
+    expect(
+      within(sources).getByRole("link", {
+        name: "Planning survey opens in a new tab",
+      }),
+    ).toHaveAttribute("href", "https://a.example/survey");
+    expect(within(sources).getByText("retracted")).toBeInTheDocument();
+    expect(screen.getByText("The survey covers it.")).toBeInTheDocument();
+    expect(screen.getByText("Ask about memory next.")).toBeInTheDocument();
+    expect(screen.queryByText(/tier-3 \(retracted; also tier-2\)/)).toBeNull();
+    expect(screen.queryByText(/— tier-1 —/)).toBeNull();
+  });
+
+  it("shows a sources block in a set of a type other than topic research", async () => {
+    const sourcesOnly: SetPageDocument = withMember(TOPIC_PAGE, FINDING_PATH, {
+      body: {
+        ...(FINDING?.body ?? { unreadable: null, etag: null }),
+        replacements: [
+          {
+            firstLine: 12,
+            lastLine: 19,
+            block: {
+              kind: "sources",
+              heading: "Cited works",
+              entries: [],
+              emptyState: "Nothing cited.",
+              unread: null,
+            },
+          },
+        ],
+      },
+    });
+    serveFinding(sourcesOnly);
+
+    renderAppAt(`${SET_URL}/${FINDING_PATH}`);
+
+    const sources = await screen.findByRole("region", { name: "Cited works" });
+    expect(within(sources).getByText("Nothing cited.")).toBeInTheDocument();
+    expect(screen.queryByText(/Planning survey/)).toBeNull();
+  });
+});

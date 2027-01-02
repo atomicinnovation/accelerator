@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { lifecycleStageVariant } from "../../../api/status-variant";
 import type { PageMark } from "../../../api/types";
 import { Chip } from "../../../components/Chip/Chip";
@@ -9,33 +9,97 @@ import { useLinkToMember } from "./set-member-links";
 import { type KnownPip, markLookOf, pipOf } from "./tolerance";
 
 export type MarkShape = "pill" | "tag";
+export type DetailShown = "split" | "hover";
 
 interface MarkProps {
   mark: PageMark;
   shape?: MarkShape;
+  detailShown?: DetailShown;
 }
 
-export function Mark({ mark, shape = "pill" }: MarkProps) {
+export function Mark({
+  mark,
+  shape = "pill",
+  detailShown = "split",
+}: MarkProps) {
   const insideLink = useIsInsideLink();
-  const drawn = <DrawnMark mark={mark} shape={shape} />;
-  return mark.href === null || insideLink ? (
-    drawn
-  ) : (
-    <MarkLink path={mark.href} shape={shape}>
-      {drawn}
-    </MarkLink>
+  const linked = mark.href !== null && !insideLink;
+  const hoverDetail = detailShown === "hover" ? mark.detail : null;
+  const face = (describedBy?: string) => {
+    const drawn = (
+      <MarkFace mark={mark} shape={shape} detailShown={detailShown} />
+    );
+    return mark.href === null || insideLink ? (
+      drawn
+    ) : (
+      <MarkLink path={mark.href} shape={shape} describedBy={describedBy}>
+        {drawn}
+      </MarkLink>
+    );
+  };
+  if (hoverDetail === null) return face();
+  return (
+    <HoverDetail
+      detail={hoverDetail}
+      tabStop={hoverTabStopOf(linked, insideLink)}
+    >
+      {face}
+    </HoverDetail>
   );
 }
 
-function DrawnMark({ mark, shape }: Required<MarkProps>) {
+type HoverTabStop = "itself" | "its-link" | "none";
+
+function hoverTabStopOf(linked: boolean, insideLink: boolean): HoverTabStop {
+  if (linked) return "its-link";
+  return insideLink ? "none" : "itself";
+}
+
+interface HoverDetailProps {
+  detail: string;
+  tabStop: HoverTabStop;
+  children: (describedBy?: string) => ReactNode;
+}
+
+function HoverDetail({ detail, tabStop, children }: HoverDetailProps) {
+  const detailId = useId();
+  const [dismissed, setDismissed] = useState(false);
+  const ownTabStop =
+    tabStop === "itself" ? { tabIndex: 0, "aria-describedby": detailId } : {};
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only let the tooltip be dismissed, and a mark has no action for a role to name
+    <span
+      className={styles.hoverShell}
+      data-dismissed={dismissed || undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setDismissed(true);
+      }}
+      onBlur={() => setDismissed(false)}
+      onMouseLeave={() => setDismissed(false)}
+      {...ownTabStop}
+    >
+      {children(tabStop === "its-link" ? detailId : undefined)}
+      <span
+        role="tooltip"
+        id={detailId}
+        className={`srOnly ${styles.hoverDetail}`}
+      >
+        {detail}
+      </span>
+    </span>
+  );
+}
+
+function MarkFace({ mark, shape, detailShown }: Required<MarkProps>) {
   const look = markLookOf(mark.tone);
   const pip = pipOf(mark.pip);
-  const split = mark.detail !== null || undefined;
+  const splitDetail = detailShown === "split" ? mark.detail : null;
+  const split = splitDetail !== null || undefined;
   const label = (
     <>
       <span className={styles.text}>{mark.text}</span>
-      {mark.detail !== null && (
-        <span className={styles.detail}>{mark.detail}</span>
+      {splitDetail !== null && (
+        <span className={styles.detail}>{splitDetail}</span>
       )}
     </>
   );
@@ -71,16 +135,18 @@ function Pip({ pip }: { pip: KnownPip }) {
 interface MarkLinkProps {
   path: string;
   shape: MarkShape;
+  describedBy?: string;
   children: ReactNode;
 }
 
-function MarkLink({ path, shape, children }: MarkLinkProps) {
+function MarkLink({ path, shape, describedBy, children }: MarkLinkProps) {
   const linkToMember = useLinkToMember();
   return (
     <LibraryLinkTo
       link={linkToMember(path)}
       className={styles.link}
       data-shape={shape}
+      aria-describedby={describedBy}
     >
       {children}
     </LibraryLinkTo>

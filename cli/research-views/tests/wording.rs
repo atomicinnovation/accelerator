@@ -5,6 +5,7 @@ use std::path::Path;
 
 use corpus::set::page::Span;
 use corpus::set::page::Text;
+use research::sources::record::Tier;
 use research::topic::coverage::Coverage;
 use research::topic::layout::entry::NameRemedy;
 use research::topic::layout::kind::RoundDocument;
@@ -21,7 +22,7 @@ use research_views::wording;
 
 type TestError = Box<dyn Error>;
 
-const LABEL_ROWS: usize = 91;
+const LABEL_ROWS: usize = 108;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Label {
@@ -69,10 +70,20 @@ enum Label {
     FocusAreaTag,
     FocusAreaRounds,
     ChecklistHeading,
+    SourcesHeading,
+    SourcesEmpty,
+    SourceOpensInNewTab,
+    RejectedTier,
+    Retracted,
+    Withdrawn,
+    Tier,
+    AlsoTier,
+    TierMeaning,
+    UnreadLines,
 }
 
 impl Label {
-    const ALL: [Self; 44] = [
+    const ALL: [Self; 54] = [
         Self::Reopened,
         Self::SetErrorMark,
         Self::Stale,
@@ -117,6 +128,16 @@ impl Label {
         Self::FocusAreaTag,
         Self::FocusAreaRounds,
         Self::ChecklistHeading,
+        Self::SourcesHeading,
+        Self::SourcesEmpty,
+        Self::SourceOpensInNewTab,
+        Self::RejectedTier,
+        Self::Retracted,
+        Self::Withdrawn,
+        Self::Tier,
+        Self::AlsoTier,
+        Self::TierMeaning,
+        Self::UnreadLines,
     ];
 
     const fn name(self) -> &'static str {
@@ -165,6 +186,16 @@ impl Label {
             Self::FocusAreaTag => "focus-area-tag",
             Self::FocusAreaRounds => "focus-area-rounds",
             Self::ChecklistHeading => "checklist-heading",
+            Self::SourcesHeading => "sources-heading",
+            Self::SourcesEmpty => "sources-empty",
+            Self::SourceOpensInNewTab => "source-opens-in-new-tab",
+            Self::RejectedTier => "rejected-tier",
+            Self::Retracted => "retracted",
+            Self::Withdrawn => "withdrawn",
+            Self::Tier => "tier",
+            Self::AlsoTier => "also-tier",
+            Self::TierMeaning => "tier-meaning",
+            Self::UnreadLines => "unread-lines",
         }
     }
 
@@ -205,6 +236,11 @@ impl Row {
         let name = self.input("kind")?;
         TopicMemberKind::named(name)
             .ok_or_else(|| format!("no kind is named {name}").into())
+    }
+
+    fn tier(&self) -> Result<Tier, TestError> {
+        let name = format!("tier-{}", self.input("n")?);
+        Tier::named(&name).ok_or_else(|| format!("no tier is {name}").into())
     }
 
     fn document(&self) -> Result<RoundDocument, TestError> {
@@ -409,6 +445,18 @@ fn worded(label: Label, row: &Row) -> Result<String, TestError> {
                 .unwrap_or_default()
         }
         Label::ChecklistHeading => wording::checklist_heading(row.number("n")?),
+        Label::SourcesHeading => wording::SOURCES_HEADING.to_owned(),
+        Label::SourcesEmpty => wording::SOURCES_EMPTY.to_owned(),
+        Label::SourceOpensInNewTab => {
+            wording::SOURCE_OPENS_IN_NEW_TAB.to_owned()
+        }
+        Label::RejectedTier => wording::REJECTED_TIER.to_owned(),
+        Label::Retracted => wording::RETRACTED.to_owned(),
+        Label::Withdrawn => wording::WITHDRAWN.to_owned(),
+        Label::Tier => wording::tier_label(row.tier()?).to_owned(),
+        Label::AlsoTier => wording::also_tier(row.tier()?),
+        Label::TierMeaning => wording::tier_meaning(row.tier()?).to_owned(),
+        Label::UnreadLines => wording::unread_lines(row.number("n")?),
     })
 }
 

@@ -17,3 +17,5 @@ graphql-test-support = { path = "../graphql-test-support" }
 http-test-support = { path = "../http-test-support" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
