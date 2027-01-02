@@ -32,6 +32,6 @@ function pidsIn(listing) {
   return listing.trim().split('\n').filter(Boolean).map(Number);
 }
 
-export function daemonsThatLoadedTheFake(pidLog) {
+export function pidsLoggedIn(pidLog) {
   return existsSync(pidLog) ? pidsIn(readFileSync(pidLog, 'utf8')) : [];
 }

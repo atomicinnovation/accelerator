@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 
 import { COLD_START_BOUND_MS, daemonTestsAgainst } from '../daemon-test-declaration.js';
 import { DaemonDeadlinePassed } from '../supervised-daemon.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { isAlive, killSurvivors, pidsLoggedIn } from './__fixtures__/daemon-processes.js';
 import { AGAINST_THE_FAKE_BROWSER } from './__fixtures__/daemon-test-declaration/against-the-fake-browser.js';
 import {
   CONTENTION_ALLOWANCE_MS,
@@ -36,18 +36,14 @@ function runDeclaredSuite(suite, { pidLog, endsWithinMs }) {
   });
 }
 
-function pidsIn(pidLog) {
-  return existsSync(pidLog) ? readFileSync(pidLog, 'utf8').trim().split('\n').map(Number) : [];
-}
-
 async function withDeclaredSuite(suite, { endsWithinMs }, examine) {
   const scratch = mkdtempSync(resolve(tmpdir(), 'daemon-test-declaration-'));
   const pidLog = resolve(scratch, 'pids');
   try {
     const tap = await runDeclaredSuite(suite, { pidLog, endsWithinMs });
-    examine({ tap, pids: pidsIn(pidLog) });
+    examine({ tap, pids: pidsLoggedIn(pidLog) });
   } finally {
-    killSurvivors(pidsIn(pidLog));
+    killSurvivors(pidsLoggedIn(pidLog));
     rmSync(scratch, { recursive: true, force: true });
   }
 }
