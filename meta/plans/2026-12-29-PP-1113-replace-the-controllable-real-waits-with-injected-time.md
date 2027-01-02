@@ -1660,14 +1660,27 @@ but for the start-up of two (D1, D18). `browser-warm-up-slow-first-launch` and
 has `test-timing.js`. The case timeout of the declared test rose from 30 to
 35 s (D22). Its hung command's deadline did not change.
 
-### The criterion that does not hold
+### The criterion on the converted cases
 
 PP-1113 wants every margin of PP-1107's classification unchanged in the
-converted cases, `WL-start-up` among them. That is the wait of `withDaemon` for
-its daemon to start. D16 raised it from 6 s to 10 s. The criterion on the named
-real-timing set allows this, but the one on the converted cases does not. So it
-stays open until PP-1113 allows it there too. No margin was shortened, and every
-other margin is unchanged.
+converted cases. Read again on the final code, against `afa9e0ff`:
+
+- **One margin changed.** `WL-start-up`, the wait for a daemon forked without the
+  supervisor to start, rose from 6 s to 10 s (D16, D24). The user allowed it on
+  2 January 2027 (D27).
+- **The other six are unchanged**, and so are the acquisition budgets that alone
+  guard an earlier phase.
+- **One budget outside the criterion changed.** That of "Playwright's launch
+  timeout is the acquisition budget left at the launch, plus one second" went
+  from 6000 to 5200 ms with its load. It keeps the whole allowance over the load,
+  and PP-1107 records that the case guards no earlier phase.
+- **Bounds:** each one in real time includes `CONTENTION_ALLOWANCE_MS`. Each one on
+  an advanced clock is exact, and the kill grace is checked at 4999 and 5000 ms.
+- **Asserts:** no case has fewer. Where a helper now holds them, they count with
+  it: 4 before and 6 now for the daemon that never starts up, 3 and 5 for the
+  start-up budget, 6 and 8 for the body that overruns, and 2 and 5 for the wedged
+  daemon.
+- **Medians:** all 19 are lower than before (see "After").
 
 ### Follow-ups
 
@@ -2063,3 +2076,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   error behind the case's timeout and was left running.
 - **Cost**: a case's timeout has to cover 5 s more.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `if (!leftByItself) child.kill('SIGKILL');`
+
+### D27: The converted cases have the longer start-up limit too
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - go back to 6 s for the converted cases, which a slow start-up would fail again
+  - leave PP-1113 open
+- **Why**: the limit covers the start-up alone, and none of these cases is about
+  it. PP-1113 allowed it for the named real-timing set only. The user allowed it
+  here as well on 2 January 2027.
+- **Cost**: a second exception in PP-1113's criteria.
+- **Enforced at**: `meta/work/PP-1113-replace-the-controllable-real-waits-in-the-design.md` — `without the supervisor, 6 s to 10 s (the user allowed this on`

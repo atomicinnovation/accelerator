@@ -16,9 +16,8 @@ schema_version: 1
 
 ## Validation Report: Replace the Controllable Real Waits with Injected Time
 
-Every phase is done and every check of the plan passes. One acceptance criterion
-of the work item does not hold as it is written, so the item stays open (see
-"Still Open").
+Every phase is done, every check of the plan passes, and every acceptance
+criterion of PP-1113 holds.
 
 ### Implementation Status
 
@@ -78,13 +77,7 @@ of the work item does not hold as it is written, so the item stays open (see
   processor time within 12 s, and failed once in 30 runs under heavy load
   before this change. It is unchanged.
 
-### Still Open
+### Changed After the First Validation
 
-- PP-1113 wants the margin `WL-start-up` unchanged in the converted cases. D16
-  raised it from 6 s to 10 s. PP-1113 allows that for the named real-timing set
-  only.
-
-### Recommendations:
-
-- Decide whether PP-1113 allows the longer start-up limit for the converted cases
-  too. If it does, the criterion holds and the item can close.
+- PP-1113 wanted the margin `WL-start-up` unchanged in the converted cases, but
+  D16 raised it from 6 s to 10 s. The user allowed it on 2 January 2027 (D27).

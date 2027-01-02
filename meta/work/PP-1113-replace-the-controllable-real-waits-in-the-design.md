@@ -7,20 +7,20 @@ title: "Replace the controllable real waits in the design-automation unit suites
 date: "2026-12-29T23:12:46+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "medium"
 blocked_by: ["work-item:PP-1107"]
 relates_to: ["work-item:PP-1107", "work-item:PP-1080"]
 tags: ["build-system", "design-automation", "tests", "performance"]
-last_updated: "2027-01-02T12:54:59+00:00"
+last_updated: "2027-01-02T12:59:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1113: Replace the controllable real waits in the design-automation unit suites with injected time
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -44,7 +44,7 @@ something else.
 
 **Progress on 2 January 2027.** Phases 1 to 4 of the plan merged with #422 and
 phases 5 and 6 with #427, both on 1 January. Phases 7 to 9 merged with #438 on
-2 January. One acceptance criterion is still open.
+2 January. Every acceptance criterion holds.
 
 The case lists and floors below were brought up to `main` at `afa9e0ff`
 on 1 January 2027. The counts in this summary and in the context are those
@@ -328,11 +328,13 @@ Out of scope:
       asserts the forked daemon's pid is gone (`process.kill(pid, 0)`
       throws) before the directory is removed, and that assertion is seen
       to fail with the wait removed.
-- [ ] Given each converted case, when its diff is read, then every margin
+- [x] Given each converted case, when its diff is read, then every margin
       PP-1107's classification names (`WL-start-up`, `WL-idle`, `WL-seen`,
       `SD-deadline`, `SD-bound`, `BW-following`, `BW-warm-up`) and every
       browser-acquisition budget that is the only guard on an earlier
-      phase is unchanged, any bound still judged in real time includes
+      phase is unchanged, apart from the start-up limit of a daemon forked
+      without the supervisor, 6 s to 10 s (the user allowed this on
+      2 January 2027), any bound still judged in real time includes
       `CONTENTION_ALLOWANCE_MS`, any bound judged on a clock the case
       advances is exact (pending one millisecond before it, settled at
       it), the case has no fewer `assert` calls than
@@ -498,6 +500,8 @@ Out of scope:
   with the coordinator's approval, after main run 53164650989 failed 13
   cases for a slow start-up: the warm-up case's clock, and the start-up
   limit of daemons forked without the supervisor.
+- The criterion on the converted cases gained the second of these exceptions on
+  2 January 2027, allowed by the user.
 
 ## References
 
