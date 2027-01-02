@@ -1499,10 +1499,11 @@ repository (`before` is `main` at `352c8ac9`):
 | `supervised-daemon-phases` | 1 of 11 | 0 of 11 |
 | `supervised-daemon` | 1 of 33 | 1 of 33: the case with a limit of 1000 ms, as in Phase 4 |
 
-The one that stays in `browser-warm-up`, "a warm-up does not spare the
+The one that stayed in `browser-warm-up`, "a warm-up does not spare the
 following test its own daemon's load of playwright-core", did not fail in the
 run. Its following test has a real deadline of 7 s, which two cases of the
-named real-timing set share through `followingTest` (see "Follow-ups").
+named real-timing set share through `followingTest`. D25 cures it: with every
+daemon held for 6200 ms, 0 of 8 cases of `browser-warm-up` fail.
 
 Three mutations, each on a copy outside the repository, fail the warm-up case:
 
@@ -1568,9 +1569,10 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 
 - Done: PP-1113's Requirement 5, and its criterion on the named real-timing
   set, allow what D16 and D18 change.
-- For Phases 7 to 9: `followingTest` in `warm-up-runner.js` still charges a
-  start-up to its real 7 s deadline. Three cases use it, two of them in the
-  named real-timing set.
+- Partly done after Phase 8 (D25): `followingTest` in `warm-up-runner.js`
+  charged a start-up to its real 7 s deadline in three cases. Two of them are
+  in the named real-timing set and still do. A clock for their start-ups needs
+  a change to PP-1113's Requirement 5 first.
 - For Phases 7 to 9: "those of its own daemon, each with its state and CPU
   time" (`supervised-daemon-browser-processes`) needs its helper to get 1 s of
   CPU within 12 s, and failed once in 30 loaded runs (see "Runs after each
@@ -1921,3 +1923,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   starts.
 - **Cost**: a start-up that hangs fails 4 s later than before.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `async function waitForInfo(stateDir, ms = START_UP_LIMIT_MS) {`
+
+### D25: The warm-up's following test takes the clock for its start-up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: give the clock to every user of `followingTest`, two of
+  which must keep real time
+- **Why**: the case is about a load that each daemon pays for itself, and a
+  start-up of over 6 s failed it. It passes the function that supervises, as
+  in D18.
+- **Cost**: one more option on a shared fixture, whose default is the real
+  supervisor.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `{ supervise = superviseDaemons } = {}`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `followingTest(resolveRuntime, { supervise: superviseApartFromStartUp });`
+- **Pinned by**: `lib/browser-warm-up.test.js::a warm-up does not spare the following test its own daemon's load of playwright-core`

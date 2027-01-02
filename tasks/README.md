@@ -3377,7 +3377,8 @@ A daemon that `withDaemon` forks without the supervisor has the same
 `START_UP_LIMIT_MS`, and its case's own waits begin once it has started. One
 that exits before then fails its case at once, with its stderr. The daemons of
 `daemon.test.js` have that limit too. A deadline that no clock holds still, such
-as the 7 s of the warm-up suites' following tests, still includes the start-up.
+as the 7 s of the slow-first-launch suite's following tests, still includes the
+start-up.
 
 A suite whose top-level `describe` blocks would serialise long waits is split
 into files of its own rather than nesting the blocks under one concurrent

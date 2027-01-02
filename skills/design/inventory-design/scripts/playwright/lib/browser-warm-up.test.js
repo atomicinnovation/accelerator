@@ -17,7 +17,7 @@ import {
 } from './__fixtures__/test-timing.js';
 import { daemonsThatLoadedTheFake, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
-import { superviseApartFromStartUp } from './__fixtures__/supervised-daemons.js';
+import { START_UP_LIMIT_MS, superviseApartFromStartUp } from './__fixtures__/supervised-daemons.js';
 import { manualClock } from './__fixtures__/supervision-clocks.js';
 import {
   atLeast,
@@ -99,14 +99,14 @@ describe('a warm-up that does not complete', { concurrency: true }, () => {
 });
 
 describe('a runner that pays only its playwright-core load', { concurrency: true }, () => {
-  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
+  test('a warm-up does not spare the following test its own daemon\'s load of playwright-core', { timeout: CASE_TIMEOUT_MS + START_UP_LIMIT_MS }, async () => {
     await onARunnerThatPaysOnlyItsLoad(async resolveRuntime => {
       const warmUp = await warmUpBrowser({
         resolveNode: () => process.execPath,
         resolveRuntime,
         deadlineMs: WARM_UP_DEADLINE_MS,
       });
-      const following = await followingTest(resolveRuntime);
+      const following = await followingTest(resolveRuntime, { supervise: superviseApartFromStartUp });
 
       assert.ok(atLeast(warmUp.loadMs, PER_PROCESS_LOAD_MS), `the warm-up reported ${JSON.stringify(warmUp)}`);
       assert.ok(
