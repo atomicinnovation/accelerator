@@ -1439,9 +1439,11 @@ own daemon, each with its state and CPU time"
 (`supervised-daemon-browser-processes`) wants its helper to have used 1 s of
 CPU within the 12 s bound, and the helper had got 0.84 s.
 
-Phases 7 and 8, at `a366025c`. The unit lane, 20 times in a row, one run after
-another, at a one-minute load of 8 to 22: 350 pass in 29 suites each time, none
-fail, none skipped. A run took 21.7 to 21.9 s. No run was repeated or left out.
+Phases 7 and 8, at `3813ffc8`. The unit lane, 20 times in a row, one run after
+another, at a one-minute load of 6 to 30: 350 pass in 29 suites each time, none
+fail, none skipped. A run took 21.6 to 22.3 s. No run was repeated or left out.
+An earlier 20 runs, before the corrections of the pull request's review, had
+passed too.
 
 **#418 met Phase 4 on `main`.** A diagnosis there samples the browser
 synchronously for up to 5 s. In macOS job 164576555783 that held a sibling's
@@ -1577,8 +1579,8 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 | takes its browser's processes with it | 11057 | 289 |
 
 The final measurement, after Phase 8, of each suite alone three times, with the
-code of `315b1b41`. The lane was measured at `a366025c`, which differs only in
-the case timeouts of `daemon-test-declaration` and in the lane's floor. One Mac,
+code of `315b1b41`. The lane, `daemon` and `daemon-test-declaration` were
+measured at `3813ffc8`, after the corrections of the review. One Mac,
 node 22.23.4, no `_GRACE_MS` variable set. The load was 8 to 26, because other
 work ran on the Mac. The baseline had 4 to 6.
 
@@ -1590,9 +1592,9 @@ work ran on the Mac. The baseline had 4 to 6.
 | `supervised-daemon-phases` | 6.14 | 6.26, 6.26, 6.26 | 6.26 |
 | `supervised-daemon-cold-start` | 13.63 | 13.62, 13.63, 13.62 | 13.62 |
 | `supervised-daemon-browser-processes` | 18.18 | 18.23, 18.23, 18.23 | 18.23 |
-| `daemon-test-declaration` | 11.49 | 21.36, 21.34, 21.44 | 21.36 |
-| `daemon` | 11.47 | 6.19, 6.21, 9.48 | 6.21 |
-| the lane | 23.23 | the first three of the 20 runs: 21.76, 21.76, 21.74 | 21.76 |
+| `daemon-test-declaration` | 11.49 | 21.36, 21.35, 21.39 | 21.36 |
+| `daemon` | 11.47 | 6.18, 6.15, 6.25 | 6.18 |
+| the lane | 23.23 | the first three of the 20 runs: 21.78, 21.73, 21.81 | 21.78 |
 
 - **`daemon-test-declaration` takes longer** because #418 gave its second case a
   third nested test, whose diagnosis alone holds its process for 8 s. That case
@@ -1620,8 +1622,8 @@ work ran on the Mac. The baseline had 4 to 6.
 | a daemon wedged in its shutdown neither… | 11076 | 258 |
 | a daemon wedged in its shutdown takes its browser's processes with it… | 11076 | 282 |
 | takes its browser's processes with it | 11057 | 295 |
-| runs under node --test, failing before its timeout… | 11449 | 7434 |
-| Playwright's launch timeout is the acquisition budget left… | 1728 | 333 |
+| runs under node --test, failing before its timeout… | 11449 | 7584 |
+| Playwright's launch timeout is the acquisition budget left… | 1728 | 327 |
 
 ### The named real-timing set
 
