@@ -12,7 +12,7 @@ kind: "story"
 priority: "high"
 relates_to: ["work-item:PP-1014", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1034", "work-item:PP-1116", "work-item:PP-1119"]
 tags: ["ci", "security", "github-actions", "macos", "runners"]
-last_updated: "2026-12-30T21:45:15+00:00"
+last_updated: "2027-01-02T13:21:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -632,8 +632,8 @@ plan's approval. Until then the plan uses the recommendation.
 - PP-1127 decides how other jobs lose the right to save caches. This item needs
   only `cache-mode: none` on its own jobs. If PP-1127 first solves the linter
   problem with that key, this item uses the solution.
-- PP-1034 studies which GitHub label gives which Mac. It keeps to GitHub's
-  machines and does not change.
+- PP-1034 was to study which GitHub label gives which Mac. The user closed it
+  on 2 January 2027 without the probe, so this item does not wait for it.
 - PP-1116 may let Dependabot merge by itself. Its pull requests bring in new
   packages, so they never run on the Mac.
 - Later changes to `test-unit`, `test-integration` or `test-e2e` must reach

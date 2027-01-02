@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2027-01-02T11:06:39+00:00"
+last_updated: "2027-01-02T13:21:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -513,6 +513,7 @@ user closes it below target.
 - PP-1030: Consolidate the short check jobs to cut per-run job
   demand. [14]
 - PP-1034: Probe how macOS runner labels and sizes are assigned. [15]
+  Abandoned by the user's decision on 2 January 2027, without the probe.
 - PP-1038: Run the stage 1 improvement loop until stage 1's targets
   hold.
 

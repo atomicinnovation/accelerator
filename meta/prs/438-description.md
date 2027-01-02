@@ -55,7 +55,7 @@ The plan expected about 18 s for the lane. Since the first measurement, #418 gav
 - [x] `mise run fix` changes nothing, and `mise run check` and the bare `mise run` exit 0
 - [x] Each changed behaviour was broken on purpose, and tests failed. Without the wait for the daemon's exit, 11 of the 13 cases of `daemon.test.js` fail; in the other two the daemon was already leaving
 - [x] With every daemon held for 6.2 s as it starts, all cases of `daemon.test.js` and `browser-warm-up.test.js` pass. With the earlier limits they fail
-- [ ] Two unit jobs on Ubuntu and two on macOS, on this pull request's head
+- [x] Two unit jobs on Ubuntu and two on macOS, on this pull request's head
 
 ## Notes for Reviewers
 
@@ -63,5 +63,5 @@ The plan expected about 18 s for the lane. Since the first measurement, #418 gav
 - **A kill after 1 s is shorter than the daemon's own forced exit of 3 s.** That is safe in the declared-test suite only because none of its daemons gets that far. Two leave within 5 ms, and the third is the one that has to be killed.
 - **Two cases can still fail when a daemon takes more than 6 s to start**: the two in `browser-warm-up-slow-first-launch.test.js`. PP-1113 keeps them wholly in real time. Changing that needs a change to the work item first.
 - **One case can still fail on a very busy machine**: "those of its own daemon, each with its state and CPU time" needs 1 s of processor time within 12 s. It failed once in 30 loaded runs during #427 and never in these 20.
-- PP-1113 stays open until the CI jobs above are recorded.
+- #427 raised the time a daemon may take to start from 6 s to 10 s. PP-1113 did not allow that for the converted cases until the user did, on 2 January 2027. All its criteria now hold.
 - A later change could move the cases of `daemon.test.js` onto `withDaemon`, which now does nearly the same as their own helper.
