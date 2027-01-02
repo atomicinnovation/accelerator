@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, openSync,
 import { fork as forkChild } from 'node:child_process';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { realpathSync } from 'node:fs';
 import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
@@ -20,11 +21,18 @@ import {
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
 } from './__fixtures__/test-timing.js';
 
-const CASE_TIMEOUT_MS = START_UP_LIMIT_MS + CONTENTION_ALLOWANCE_MS + DAEMON_FORCED_EXIT_MS;
+const STOP_LIMIT_MS = DAEMON_FORCED_EXIT_MS + CONTENTION_ALLOWANCE_MS;
+const CASE_TIMEOUT_MS = START_UP_LIMIT_MS + CONTENTION_ALLOWANCE_MS + STOP_LIMIT_MS;
 
 async function stop({ child, exited }) {
   child.kill('SIGTERM');
+  const leftByItself = await Promise.race([
+    exited.then(() => true),
+    sleep(STOP_LIMIT_MS, false, { ref: false }),
+  ]);
+  if (!leftByItself) child.kill('SIGKILL');
   await exited;
+  assert.ok(leftByItself, `the forked daemon did not leave within ${STOP_LIMIT_MS}ms of SIGTERM`);
   assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' }, 'the forked daemon was still there');
 }
 
@@ -32,8 +40,8 @@ async function withForkedDaemons(exercise) {
   const dir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-test-')));
   const forked = [];
 
-  function forkDaemonIntoDir(extraEnv) {
-    const child = forkDaemon(dir, extraEnv);
+  function forkDaemon(extraEnv, handOffIdentity) {
+    const child = forkDaemonInto(dir, extraEnv, handOffIdentity);
     forked.push({ child, exited: new Promise(settle => child.once('exit', settle)) });
     return child;
   }
@@ -43,7 +51,7 @@ async function withForkedDaemons(exercise) {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  const [exercised] = await Promise.allSettled([exercise({ dir, forkDaemon: forkDaemonIntoDir })]);
+  const [exercised] = await Promise.allSettled([exercise({ dir, forkDaemon })]);
   const [tornDown] = await Promise.allSettled([tearDown()]);
   for (const { status, reason } of [exercised, tornDown]) {
     if (status === 'rejected') throw reason;
@@ -113,7 +121,12 @@ async function waitForInfo(stateDir, ms = START_UP_LIMIT_MS) {
 const HANDOFF_FD = 4;
 const TEST_TOKEN = 'testtokentesttokentesttokentest0';
 
-function forkDaemon(dir, extraEnv = {}) {
+function handOffTestIdentity(pipe, pid) {
+  // Closing the write end is what gives the daemon a deterministic EOF.
+  pipe.end(`${pid}\n1700000000\np\n${TEST_TOKEN}\n`);
+}
+
+function forkDaemonInto(dir, extraEnv = {}, handOffIdentity = handOffTestIdentity) {
   const child = forkChild(
     pathResolve(import.meta.dirname, '../run.js'),
     ['daemon', '--state-dir', dir],
@@ -127,10 +140,7 @@ function forkDaemon(dir, extraEnv = {}) {
       stdio: ['pipe', 'pipe', 'pipe', 'ipc', 'pipe'],
     }
   );
-  // Closing the write end is what gives the daemon a deterministic EOF.
-  child.stdio[HANDOFF_FD].end(
-    `${child.pid}\n1700000000\np\n${TEST_TOKEN}\n`
-  );
+  handOffIdentity(child.stdio[HANDOFF_FD], child.pid);
   return child;
 }
 
@@ -262,17 +272,8 @@ test('a daemon whose handoff never arrives exits without publishing', { timeout:
   // The launcher-crashed-mid-handoff case: an immediate EOF with no data must
   // stop the daemon before it opens a socket or creates a browser, rather than
   // leaving it running unsupervised and un-recorded.
-  await withForkedDaemons(async ({ dir }) => {
-    const child = forkChild(
-      pathResolve(import.meta.dirname, '../run.js'),
-      ['daemon', '--state-dir', dir],
-      {
-        env: { ...process.env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(HANDOFF_FD) },
-        detached: false,
-        stdio: ['pipe', 'pipe', 'pipe', 'ipc', 'pipe'],
-      }
-    );
-    child.stdio[HANDOFF_FD].end();
+  await withForkedDaemons(async ({ dir, forkDaemon }) => {
+    const child = forkDaemon({}, pipe => pipe.end());
     const code = await new Promise(r => child.on('exit', r));
     assert.notEqual(code, 0);
     assert.equal(readServerInfo(dir), null);

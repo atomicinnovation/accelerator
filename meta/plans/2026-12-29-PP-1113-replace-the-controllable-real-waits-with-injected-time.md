@@ -967,6 +967,11 @@ The file stays sequential, because it patches `console.error`.
 `START_UP_LIMIT_MS` to start, as those of `withDaemon` have (D16), in place of
 6 s.
 
+**Changed by the review of the pull request (D26):** the teardown waits for a
+daemon for 8 s, then kills it and fails the case. "a daemon whose handoff never
+arrives exits without publishing" forks through the helper too, so the teardown
+covers its daemon.
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -1351,6 +1356,7 @@ Phase 8. Each mutation on a copy outside the repository.
 | What | Mutation | How it failed |
 |---|---|---|
 | the teardown of every forking case | it does not await the daemon's exit | `the forked daemon was still there`, in 11 of the 13 cases that start one; the daemon of the other two was already leaving |
+| the same | the daemon ignores SIGTERM | `the forked daemon did not leave within 8000ms of SIGTERM`, and no process is left. A case that fails by itself too shows its own error |
 | Playwright's launch timeout is the acquisition budget left at the launch, plus one second | the timeout is the whole budget plus one second | `the launch timeout after a slow load was 6200, expected between 1000 and 6000` |
 
 No assertion of a case changed; the teardown asserts once more for each daemon
@@ -1630,6 +1636,9 @@ has `test-timing.js`. The case timeout of the declared test rose from 30 to
 
 - The real-timing cases still use the copy of the daemon's 2000 ms wall-clock
   grace in `forked-daemon.js`. They should read the daemon's own default.
+- `withForkedDaemons` of `daemon.test.js` now does nearly what `withDaemon`
+  does. Its cases could move onto `withDaemon`, and would then also fail at once,
+  with its stderr, for a daemon that exits before it has started.
 
 - Done: PP-1113's Requirement 5, and its criterion on the named real-timing
   set, allow what D16 and D18 change.
@@ -1954,7 +1963,6 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a daemon added to this suite that does reach its forced exit would
   be killed first.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/daemon-test-declaration/suite.js` — `sigkillGraceMs: GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS,`
-- **Pinned by**: `lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
 
 ### D22: A nested run that hangs is ended before its case's own timeout
 
@@ -1971,7 +1979,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D23: A case of `daemon.test.js` ends once its daemons have gone
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D26
 - **Alternatives**: keep a fixed pause, and remove the directory whatever is
   still running
 - **Why**: a pause is too long for a daemon that leaves at once, and too short
@@ -2004,4 +2012,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `{ supervise = superviseDaemons } = {}`
   - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `followingTest(resolveRuntime, { supervise: superviseApartFromStartUp });`
-- **Pinned by**: `lib/browser-warm-up.test.js::a warm-up does not spare the following test its own daemon's load of playwright-core`
+
+### D26: A daemon of `daemon.test.js` that does not leave is killed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D23
+- **Alternatives**:
+  - wait for the exit without a limit, as the plan chose
+  - keep a fixed pause, and remove the directory whatever is still running
+- **Why**: a case still ends once its daemons have gone, and its own error
+  still comes first. Without a limit a daemon that could not shut down hid that
+  error behind the case's timeout and was left running.
+- **Cost**: a case's timeout has to cover 5 s more.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `if (!leftByItself) child.kill('SIGKILL');`

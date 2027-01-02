@@ -3376,7 +3376,8 @@ stands still, so a case starts all its daemons before it sends a cold command.
 A daemon that `withDaemon` forks without the supervisor has the same
 `START_UP_LIMIT_MS`, and its case's own waits begin once it has started. One
 that exits before then fails its case at once, with its stderr. The daemons of
-`daemon.test.js` have that limit too. A deadline that no clock holds still, such
+`daemon.test.js` have that limit too, but one that exits early fails its case
+only once the limit has passed, without its stderr. A deadline that no clock holds still, such
 as the 7 s of the slow-first-launch suite's following tests, still includes the
 start-up.
 

@@ -40,7 +40,8 @@ have to pass in CI, twice on each system, and can only run once it is open.
 | --- | --- |
 | The supervisor never sends its SIGKILL | The declared-test case fails and leaves no daemon |
 | The nested test's own timeout comes before its deadline | The declared-test case fails |
-| The teardown of `daemon.test.js` does not await the daemon | 11 cases fail |
+| The teardown of `daemon.test.js` does not await the daemon | 11 of 13 cases fail; the daemon of the others was already leaving |
+| A daemon of `daemon.test.js` ignores SIGTERM | The case fails within 8 s and leaves no daemon |
 | Playwright's launch timeout is the whole budget and one second | The launch-timeout case fails |
 | Every daemon starts 6.2 s late | `daemon` and `browser-warm-up` pass; with their earlier limits they fail |
 
@@ -62,8 +63,9 @@ have to pass in CI, twice on each system, and can only run once it is open.
 - `daemon.test.js` gives a daemon 10 s to start (D24), and the warm-up's
   following test leaves the start-up out of its deadline (D25). Both were
   follow-ups of Phases 5 and 6.
-- The lane takes 21.8 s, not the expected 18 s. A case that #418 added takes
-  21.3 s and sets it.
+- The lane takes 21.8 s, not the expected 18 s. #418 gave the second case of
+  `daemon-test-declaration` a third nested test. That case takes 21.3 s and sets
+  the lane's time.
 
 #### Potential Issues:
 
