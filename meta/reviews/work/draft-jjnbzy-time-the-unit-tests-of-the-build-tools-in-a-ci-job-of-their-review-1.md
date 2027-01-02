@@ -1,0 +1,138 @@
+---
+type: "work-item-review"
+id: "draft-jjnbzy-time-the-unit-tests-of-the-build-tools-in-a-ci-job-of-their-review-1"
+title: "Work Item Review: Time the unit tests of the build tools in a CI job of their own"
+date: "2027-01-01T17:03:38+00:00"
+author: "Toby Clemson"
+producer: "review-work-item"
+status: "complete"
+target: "work-item:PP-1149"
+work_item_id: "PP-1149"
+reviewer: "Toby Clemson"
+verdict: "REVISE"
+lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
+review_number: 1
+review_pass: 1
+tags: ["ci", "performance"]
+last_updated: "2027-01-01T17:03:38+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+## Work Item Review: Time the unit tests of the build tools in a CI job of their own
+
+**Verdict:** REVISE
+
+The spike asks one bounded question, has a time-box and names what it must
+record. Its end is weak: it does not say how the effect on "CI passed" is
+found, what result favours a split, or what follows from too few repetitions.
+It also leaves out the limits of the experiment harness and PP-1144, which
+changes the lane that it measures.
+
+### Cross-Cutting Themes
+
+- **The decision has no rule** (flagged by: clarity, testability, scope)
+- **Too few repetitions are likely, and nothing says what then** (flagged by:
+  testability, dependency, scope)
+- **PP-1144 changes the measured lane** (flagged by: dependency, scope)
+
+### Findings
+
+#### Major
+
+- 🟡 **Clarity**: What the split would change for "CI passed" is not stated
+  **Location**: Requirements
+- 🟡 **Testability**: The recommendation and the "CI passed" effect have no
+  method or threshold
+  **Location**: Acceptance Criteria
+- 🟡 **Testability**: No rule for what can be concluded when the time ends early
+  **Location**: Requirements
+- 🟡 **Dependency**: The order against PP-1144 is not stated
+  **Location**: Dependencies
+- 🟡 **Dependency**: Hosted macOS runners and the experiment budget are not named
+  **Location**: Dependencies
+
+#### Minor
+
+- 🔵 **Clarity, testability**: "Machine time per run" has two possible scopes
+  **Location**: Acceptance Criteria
+- 🔵 **Clarity**: Question 2 reads as if each job ran the same lanes
+  **Location**: Requirements
+- 🔵 **Clarity**: The step to five repetitions does not say what is extended
+  **Location**: Requirements
+- 🔵 **Clarity**: Nobody is named for "work on pull requests goes first"
+  **Location**: Requirements
+- 🔵 **Completeness, clarity**: Three of the seven lanes are not named
+  **Location**: Context
+- 🔵 **Scope**: Five repetitions may not fit into three hours
+  **Location**: Requirements
+- 🔵 **Scope**: Question 4 reaches beyond what the trial measures
+  **Location**: Requirements
+- 🔵 **Testability**: The waits of the trial may not show the cost of a split
+  **Location**: Acceptance Criteria
+- 🔵 **Testability**: The choice of the longer job and the bounds are not fixed
+  **Location**: Acceptance Criteria
+- 🔵 **Testability**: Equal caches and one base commit have no criterion
+  **Location**: Acceptance Criteria
+- 🔵 **Dependency**: PP-1129 may change the supply of runners
+  **Location**: Dependencies
+- 🔵 **Dependency**: PP-1040 depends on the decision
+  **Location**: Dependencies
+
+#### Suggestions
+
+- 🔵 **Completeness**: No section is named for the results
+  **Location**: Acceptance Criteria
+- 🔵 **Dependency**: PP-1015, the harness, is not named
+  **Location**: Technical Notes
+
+### Strengths
+
+- ✅ One question, one trial, one decision, and a clear boundary.
+- ✅ The forecast is written before the trial and can be proved wrong.
+- ✅ "The same tests" means names, and a job's time is defined.
+- ✅ A result against the split also closes the item.
+
+### Recommended Changes
+
+1. **Fix the rule for the recommendation before the trial** (addresses: the
+   first three major findings)
+2. **Name PP-1144, the runners and the harness's limits** (addresses: both
+   dependency findings)
+3. **Name the lanes, the jobs that are summed, and a section for the results**
+   (addresses: the minor findings)
+
+## Per-Lens Results
+
+### Clarity
+
+**Summary**: One coherent intent. The main ambiguity is the meaning of a change
+for "CI passed". One major, four minor findings, one suggestion.
+
+### Completeness
+
+**Summary**: Complete for a spike. One minor finding, one suggestion.
+
+### Dependency
+
+**Summary**: Nothing blocks the start. Two couplings change the value of the
+result. Two major, two minor findings, one suggestion.
+
+### Scope
+
+**Summary**: Well scoped. Two minor findings, one suggestion.
+
+### Testability
+
+**Summary**: Most criteria are records that a reader can check. The decision end
+is weak. Two major, four minor findings.
+
+## Changes After This Review
+
+Every finding was addressed in the item, and no second pass was made. The item
+now fixes the rule for the recommendation, the verdict "inconclusive", the
+threshold of 120 s and the bounds of the forecast before the trial. The commit
+that it measures contains PP-1144.
+
+---
+*Review generated by /accelerator:review-work-item*

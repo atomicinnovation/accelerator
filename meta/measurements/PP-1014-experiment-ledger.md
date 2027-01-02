@@ -2800,6 +2800,163 @@ workers, the rest before any reading:
 - The first worker ended 35 s to 51 s before the last on macOS, and 12 s on
   ubuntu.
 
+#### own-job-tasks-ubuntu: run `test:unit:tasks` in a unit job of its own on ubuntu, first slug
+
+- **Loop or stage**: Stage 2, restructuring jobs, builds and caches; a
+  measurement for the user's decision (PP-1149)
+- **Hypothesis**: `test:unit:tasks` ends the job because it shares the processors
+  with six other lanes. In a job of its own it ends sooner
+- **Predicted saving**: today's job takes 560 s to 660 s, this job 400 s to 520 s
+- **Falsifier**: the median of this job is not below the median of today's job
+- **Experiment slug**: `own-job-tasks-ubuntu`
+- **Base commit**: `002ccfc3` (the merge of PR #423)
+- **Run IDs per arm**:
+  - baseline: none
+  - candidate: none landed; 53201949644 failed and 53174337120 was rejected by its gate
+- **Re-runs**: none
+- **Decision**: ruled out by three failed repetitions; begun again as
+  `own-job2-tasks-ubuntu`
+- **Speed classes**: none
+- **Measured saving**: none
+- **Pull request**: none; `main.yml` stays as it is
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes:
+
+- All three repetitions failed one test of 15,804,
+  `test_no_workflow_reaches_a_ci_timing_task[ci-experiment.yml]`. Its reader
+  takes the option in `mise run --continue-on-error test:unit` for a task. The
+  harness writes that option into every arm, so no experiment that runs this
+  lane can pass until the reader on `main` skips options.
+- Their tests took 232, 310 and 333 s, for information only.
+
+#### own-job2-tasks-ubuntu: run `test:unit:tasks` in a unit job of its own on ubuntu
+
+- **Loop or stage**: Stage 2, restructuring jobs, builds and caches; a
+  measurement for the user's decision (PP-1149)
+- **Hypothesis**: `test:unit:tasks` ends the job because it shares the processors
+  with six other lanes. In a job of its own it ends sooner
+- **Predicted saving**: today's job takes 560 s to 660 s, this job 400 s to 520 s
+- **Falsifier**: the median of this job is not below the median of today's job
+- **Experiment slug**: `own-job2-tasks-ubuntu`
+- **Base commit**: `002ccfc3` (the merge of PR #423)
+- **Run IDs per arm**:
+  - baseline: 53209548733, of the slug `own-job2-today-ubuntu`
+  - candidate: 53205530874
+- **Re-runs**: none
+- **Decision**: a measurement only. PP-1149 recommends not to split: with all macOS
+  jobs back on pull requests, the gain on "CI passed" is below the 120 s fixed
+  before the trial
+- **Speed classes**: not judged; three repetitions per job
+- **Measured saving**: today's job 672 s at the median (617 to 685), this job 384 s
+  (302 to 414)
+- **Pull request**: none; `main.yml` stays as it is
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes:
+
+- The predictions and falsifiers of the four `own-job2` entries were written on
+  2027-01-01 before the first push, for the slugs `own-job-*`.
+- The harness repeats one job per experiment, and every job needed the
+  correction of the reader. So each of the three jobs is a candidate arm of its
+  own slug: `own-job2-today-*`, `own-job2-tasks-*` and `own-job2-others-*`.
+  The baseline named here is today's job with that correction.
+- The split jobs add `MISE_TASK_SKIP` to the environment of the step that runs
+  `mise run test:unit`, so mise leaves out the other lanes and what only they
+  need. Set-up and caches are those of today's job. All 19 jobs restored both
+  caches, with a full match of the cargo cache, and none saved one.
+- A step that names the lane itself fails nine tests of this lane. PP-1149 says
+  what a real split has to change in the guards.
+- `measure:compare-ci` cannot compare jobs of different slugs, and wants five
+  repetitions in a class. The times are from the GitHub API and the processor
+  counts and test names from the logs, read by a script outside the repository.
+- Both sides ran the same tests by name: 28,614 on ubuntu, 28,643 on macOS.
+
+#### own-job2-others-ubuntu: run the other six unit lanes without `test:unit:tasks` on ubuntu
+
+- **Loop or stage**: Stage 2, restructuring jobs, builds and caches; a
+  measurement for the user's decision (PP-1149)
+- **Hypothesis**: the other six lanes end sooner when `test:unit:tasks` does not
+  share their processors
+- **Predicted saving**: today's job takes 560 s to 660 s, this job 380 s to 500 s
+- **Falsifier**: the median of this job is not below the median of today's job
+- **Experiment slug**: `own-job2-others-ubuntu`
+- **Base commit**: `002ccfc3` (the merge of PR #423)
+- **Run IDs per arm**:
+  - baseline: 53209548733, of the slug `own-job2-today-ubuntu`
+  - candidate: 53213031861
+- **Re-runs**: none
+- **Decision**: a measurement only. PP-1149 recommends not to split: with all macOS
+  jobs back on pull requests, the gain on "CI passed" is below the 120 s fixed
+  before the trial
+- **Speed classes**: not judged; three repetitions per job
+- **Measured saving**: today's job 672 s at the median (617 to 685), this job 486 s
+  (436 to 491)
+- **Pull request**: none; `main.yml` stays as it is
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes: the method is in `own-job2-tasks-ubuntu`'s notes.
+
+#### own-job2-tasks-macos: run `test:unit:tasks` in a unit job of its own on macOS
+
+- **Loop or stage**: Stage 2, restructuring jobs, builds and caches; a
+  measurement for the user's decision (PP-1149)
+- **Hypothesis**: `test:unit:tasks` ends the job because it shares the processors
+  with six other lanes. In a job of its own it ends sooner
+- **Predicted saving**: today's job takes 900 s to 1,050 s; the longer of this job and
+  `own-job2-others-macos` takes 660 s to 780 s
+- **Falsifier**: the longer of the two medians is not at least 120 s below the
+  median of today's job
+- **Experiment slug**: `own-job2-tasks-macos`
+- **Base commit**: `002ccfc3` (the merge of PR #423)
+- **Run IDs per arm**:
+  - baseline: 53205297703, 53214681992 and 53221822701, of the slug
+    `own-job2-today-macos`
+  - candidate: 53207445436, 53212532971, 53219147812
+- **Re-runs**: none
+- **Decision**: a measurement only. PP-1149 recommends not to split: with all macOS
+  jobs back on pull requests, the gain on "CI passed" is below the 120 s fixed
+  before the trial
+- **Speed classes**: not judged; three repetitions per job, macOS is not calibrated
+- **Measured saving**: today's job 968 s at the median (889 to 1,053), this job 619 s
+  (580 to 646)
+- **Pull request**: none; `main.yml` stays as it is
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes: the method is in `own-job2-tasks-ubuntu`'s notes.
+
+#### own-job2-others-macos: run the other six unit lanes without `test:unit:tasks` on macOS
+
+- **Loop or stage**: Stage 2, restructuring jobs, builds and caches; a
+  measurement for the user's decision (PP-1149)
+- **Hypothesis**: the other six lanes end sooner when `test:unit:tasks` does not
+  share their processors
+- **Predicted saving**: as `own-job2-tasks-macos`
+- **Falsifier**: as `own-job2-tasks-macos`
+- **Experiment slug**: `own-job2-others-macos`
+- **Base commit**: `002ccfc3` (the merge of PR #423)
+- **Run IDs per arm**:
+  - baseline: 53205297703, 53214681992 and 53221822701, of the slug
+    `own-job2-today-macos`
+  - candidate: 53209996434, 53217835357, 53224055658; 53216048332 had 5
+    CPUs and does not count
+- **Re-runs**: none
+- **Decision**: a measurement only. PP-1149 recommends not to split: with all macOS
+  jobs back on pull requests, the gain on "CI passed" is below the 120 s fixed
+  before the trial
+- **Speed classes**: not judged; three repetitions per job, macOS is not calibrated
+- **Measured saving**: today's job 968 s at the median (889 to 1,053), this job 792 s
+  (714 to 833). The longer job is 176 s shorter, 12 s above the forecast
+- **Pull request**: none; `main.yml` stays as it is
+- **Post-merge comparison**: not merged
+- **Status**: complete
+
+Notes: the method is in `own-job2-tasks-ubuntu`'s notes.
+
 ## Gate changes
 
 #### test:integration:release-guard: prove the release guard on a test-loopback canary
