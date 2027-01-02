@@ -962,16 +962,20 @@ item also names were replaced by #375.
 
 The file stays sequential, because it patches `console.error`.
 
+**Added on 2 January 2027 (D24):** the file's daemons have
+`START_UP_LIMIT_MS` to start, as those of `withDaemon` have (D16), in place of
+6 s.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation --filter "launch timeout"` passes
-- [ ] The lane passes; `mise run check` exits 0
+- [x] `mise run test:unit:design-automation --filter "launch timeout"` passes
+- [x] The lane passes; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record each red run, and `daemon.test.js`'s run-alone median before and after
+- [x] The verification notes record each red run, and `daemon.test.js`'s run-alone median before and after
 
 ---
 
@@ -1341,6 +1345,20 @@ the supervisor's SIGTERM:
 | of the cold command | code 0 after 3 ms, through `server.close` |
 | whose browser never finishes closing | SIGKILL after 1059 ms; it never arms its forced exit |
 
+Phase 8. Each mutation on a copy outside the repository.
+
+| What | Mutation | How it failed |
+|---|---|---|
+| the teardown of every forking case | it does not await the daemon's exit | `the forked daemon was still there`, in 11 of the 13 cases that start one; the daemon of the other two was already leaving |
+| Playwright's launch timeout is the acquisition budget left at the launch, plus one second | the timeout is the whole budget plus one second | `the launch timeout after a slow load was 6200, expected between 1000 and 6000` |
+
+No assertion of a case changed; the teardown asserts once more for each daemon
+it stops.
+
+With every daemon held at its fork for 6200 ms, as in "A third flake", all 36
+cases of the file pass. With the earlier limit of 6 s, every case that waits
+for a daemon to start fails.
+
 Phase 4. A red run against the fixture's stub or an earlier step of it; each
 mutation on a copy outside the repository.
 
@@ -1557,7 +1575,7 @@ one-minute load of 18 to 40, because other work ran on the Mac:
   time" (`supervised-daemon-browser-processes`) needs its helper to get 1 s of
   CPU within 12 s, and failed once in 30 loaded runs (see "Runs after each
   phase").
-- For Phase 8: `daemon.test.js` still allows its daemons 6 s to start.
+- Done in Phase 8: `daemon.test.js` allowed its daemons 6 s to start.
 - Done in Phase 6: the three wedged-shutdown cases passed when their daemon
   never started. They now wait for its hung command first.
 
@@ -1881,3 +1899,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   printed and end the daemons in its log.
 - **Cost**: a nested run has 5 s less than its case.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `{ env, timeout: endsWithinMs },`
+
+### D23: A case of `daemon.test.js` ends once its daemons have gone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep a fixed pause, and remove the directory whatever is
+  still running
+- **Why**: a pause is too long for a daemon that leaves at once, and too short
+  for one that does not. The case's own error comes first, because a teardown
+  that fails too is usually its consequence.
+- **Cost**: a daemon that never leaves holds its case until the case's timeout.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' }, 'the forked daemon was still there');`
+
+### D24: The daemons of `daemon.test.js` have the same start-up limit
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep 6 s, as the plan chose for this file
+- **Why**: the reason of D16. No case of the file is about how fast its daemon
+  starts.
+- **Cost**: a start-up that hangs fails 4 s later than before.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `async function waitForInfo(stateDir, ms = START_UP_LIMIT_MS) {`
