@@ -7,7 +7,7 @@ title: "Probe macOS runner label and size assignment"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "abandoned"
 kind: "spike"
 priority: "low"
 parent: "work-item:PP-1014"
@@ -15,14 +15,14 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1027", "work-item:PP-1129", "work-item:PP-1133"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "macos", "runners", "experiments"]
-last_updated: "2027-01-02T13:07:50+00:00"
+last_updated: "2027-01-02T13:21:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1034: Probe macOS runner label and size assignment
 
 **Kind**: Spike
-**Status**: Ready
+**Status**: Abandoned
 **Priority**: Low
 **Author**: Toby Clemson
 
@@ -35,6 +35,9 @@ label, `macos-15` or `xcode-27`, give 5 processors reliably? If one does, the
 macOS unit test job could fall from about 17 minutes on the newest code to
 about 10, which 3 earlier jobs on 5 processors took. The evidence makes that
 unlikely, so the spike is short and ends at a fixed point.
+
+**Outcome (2027-01-02): abandoned. The user closed this spike without running
+the probe, so `macos-latest` stays.** See "Outcome" below.
 
 ## Context
 
@@ -151,6 +154,19 @@ tests, and the maintainer's own Mac, which is PP-1129.
       labels stay as they are.
 - [ ] No commit for this item changes a label in
       `.github/workflows/main.yml`, and no job ran on a paid runner.
+
+## Outcome
+
+On 2 January 2027 the user decided to close this item on the evidence above.
+
+- **5 processors are rare here.** Only 6 of the 529 macOS jobs that were read had
+  them, all within 22 hours, and nothing that a job can choose tells them apart.
+- **GitHub promises no more than 3.** Its documentation gives 3 processors for
+  every free arm64 label.
+- **The probe was not run.** Whether `macos-15` or `xcode-27` ever gives 5 is not
+  measured, so the criteria above stay open.
+- **When to look again:** only if GitHub documents 5 processors for a free arm64
+  label.
 
 ## Open Questions
 
