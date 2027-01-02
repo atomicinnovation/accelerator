@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { describeMachineUptime, readBrowserWaitOf } from '../browser-wait.js';
+import { holdStill } from './__fixtures__/daemon-processes.js';
 import { CONTENTION_ALLOWANCE_MS, eventually } from './__fixtures__/test-timing.js';
 
 const SAMPLED = `Analysis of sampling chrome-headless-shell (pid 18352) every 1 millisecond
@@ -159,9 +160,9 @@ describe('what a browser waits for', { concurrency: true }, () => {
   });
 
   test("is read by this system's own means from a process held still", { timeout: 5 * CONTENTION_ALLOWANCE_MS }, async () => {
-    const held = spawn('/bin/sleep', ['600'], { stdio: 'ignore' });
+    const held = spawn('/bin/sleep', ['600'], { detached: true, stdio: 'ignore' });
     try {
-      held.kill('SIGSTOP');
+      holdStill(held.pid);
       await eventually(() => isHeldStill(held.pid), CONTENTION_ALLOWANCE_MS, 'the process was not held still');
       const lines = readBrowserWaitOf(held.pid, { limitMs: 3 * CONTENTION_ALLOWANCE_MS });
 

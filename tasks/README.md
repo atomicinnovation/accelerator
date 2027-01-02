@@ -3444,6 +3444,14 @@ honour SIGTERM within 5 s is SIGKILLed together with the processes it started,
 so a wedged Chromium does not outlive it, and one whose test process dies stops
 itself.
 
+Each daemon under test leads a process group of its own. A test that holds a
+process still with SIGSTOP does so through `holdStill`
+(`lib/__fixtures__/daemon-processes.js`), which fails when that process shares
+the group of its tests: the kernel sends SIGHUP to every member of a group that
+becomes orphaned while a member is stopped, and that ends the lane. A held
+daemon cannot stop itself when its test process is killed, so one may be left
+after a run that was interrupted while it was held.
+
 That stderr includes Playwright's own log of the browser launch, each line
 starting with the UTC time it was written. For a failure in `cold-start` that
 was launching Chromium, it says how far the launch got:

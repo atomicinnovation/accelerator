@@ -14,7 +14,7 @@ import {
   IDLE_BUDGET_OUTLASTING_A_CONTENDED_START_UP_MS,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
-import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
+import { holdStill, isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 import { readServerInfo } from './state.js';
 import { manualClock, recordingClock } from './__fixtures__/supervision-clocks.js';
 import { nodeThatRecordsItsLaunches } from './__fixtures__/node-that-records-its-launches.js';
@@ -646,7 +646,7 @@ describe('a supervision timed apart from start-up', { concurrency: true }, () =>
         sigkillGraceMs: 200,
         handOffIdentity: (_pipe, pid) => {
           pids.push(pid);
-          process.kill(pid, 'SIGSTOP');
+          holdStill(pid);
         },
       }),
       daemons => daemons.startDaemon()

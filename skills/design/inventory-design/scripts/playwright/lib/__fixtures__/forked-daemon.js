@@ -117,6 +117,7 @@ function forkedDaemon({ stateDir, idleMs, extraEnv, handOffIdentity }) {
     resolve(import.meta.dirname, '../../run.js'),
     ['daemon', '--state-dir', stateDir],
     {
+      detached: true,
       env: {
         ...process.env,
         ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(HANDOFF_FD),
