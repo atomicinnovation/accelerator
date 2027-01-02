@@ -8,7 +8,7 @@ import re
 from typing import Literal
 
 type Offer = Literal["accept", "pick", "proposal", "reject"]
-type RefusalGate = Literal["status", "freshness", "conducted"]
+type RefusalGate = Literal["status", "freshness", "documents", "conducted"]
 
 STATUS_REFUSAL = (
     "{verb} refused: {slug} is {status}; it needs synthesised or complete. "
@@ -31,6 +31,15 @@ FRESHNESS_REFUSAL = (
     "Run conduct {slug}, then synthesise {slug}, then {verb} {slug} "
     "{question} again."
 )
+DOCUMENTS_REFUSAL = (
+    "{verb} refused: {slug}'s "
+    "{brief was|outline was|brief and outline were} not read."
+)
+DOCUMENTS_ITEM = "- {message}; {recovery}."
+DOCUMENTS_AGAIN = (
+    "Fix {it|them} as above, then run conduct {slug}, then synthesise "
+    "{slug}, then {verb} {slug} {question} again."
+)
 CONDUCTED_REFUSAL = "{verb} refused: {slug} is not fully conducted."
 HELD_BACK = "Held back from research:"
 HELD_BACK_ITEM = "- {question}: {reasons}"
@@ -46,6 +55,7 @@ CONDUCT_SYNTHESISE_AGAIN = (
 REFUSALS: dict[RefusalGate, str] = {
     "status": STATUS_REFUSAL,
     "freshness": FRESHNESS_REFUSAL,
+    "documents": DOCUMENTS_REFUSAL,
     "conducted": CONDUCTED_REFUSAL,
 }
 

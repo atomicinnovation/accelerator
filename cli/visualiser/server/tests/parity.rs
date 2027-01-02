@@ -121,7 +121,7 @@ fn doc_type_wire_and_config_keys_are_pinned() {
 fn parsed_json(input: &str) -> serde_json::Value {
     match frontmatter::parse(input.as_bytes()).state {
         FrontmatterState::Parsed(m) => {
-            serde_json::Value::Object(m.into_iter().collect())
+            serde_json::Value::Object(m.json().clone().into_iter().collect())
         }
         FrontmatterState::Absent => serde_json::json!("absent"),
         FrontmatterState::Malformed => serde_json::json!("malformed"),
@@ -194,8 +194,10 @@ fn entry(
         identity_key: None,
         draft: false,
         title: slug.to_string(),
-        frontmatter,
-        frontmatter_state: "parsed".to_string(),
+        frontmatter: frontmatter::parse(
+            format!("---\n{frontmatter}\n---\n").as_bytes(),
+        )
+        .state,
         work_item_refs: Vec::new(),
         mtime_ms: 1,
         size: 0,

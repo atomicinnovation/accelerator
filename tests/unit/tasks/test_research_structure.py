@@ -2409,11 +2409,11 @@ def test_consulting_takes_its_verdict_from_consultable() -> None:
     consult = _consult()
     assert CONSULTABLE in consult
     assert consult.index(CONSULTABLE) < consult.index("**Read.**")
-    for gate in ("status", "freshness", "conducted"):
+    for gate in ("status", "freshness", "documents", "conducted"):
         assert f"**`{gate}`**" in consult, (
             f"consulting must key the {gate} gate"
         )
-    assert consult.count("{verb} refused:") == 3, "one refusal per gate"
+    assert consult.count("{verb} refused:") == 4, "one refusal per gate"
     for restated in (
         "topic outstanding",
         "--start",
@@ -2671,6 +2671,8 @@ ASK_FORMATS = (
     formats.PLAN_WARNINGS,
     formats.PLAN_WARNING_ITEM,
     formats.CONDUCT_SYNTHESISE_AGAIN,
+    formats.DOCUMENTS_ITEM,
+    formats.DOCUMENTS_AGAIN,
     formats.COVERAGE,
     formats.COVERED,
     formats.GAPS,
@@ -4027,3 +4029,113 @@ def test_the_headless_allow_rules_are_every_research_topic_grant() -> None:
         "a headless session can drop every grant research-topic holds, so "
         "its allow rules must list each one"
     )
+
+
+GENERIC_FAILED_CALL_ROW = "| a failed call (`E_*` line) |"
+CATCH_ALL_WARNING_ROW = "| a warning | the warning verbatim |"
+UNREAD_BRIEF_ROW = (
+    "| a warning holding both `was not read:` and `so only web is researched` |"
+)
+
+
+def _failure_row_index(prefix: str) -> int:
+    rows = [row.lstrip() for row in _failure_reasons().splitlines()]
+    (index,) = [at for at, row in enumerate(rows) if row.startswith(prefix)]
+    return index
+
+
+STOPPED_BEFORE_THE_MANIFEST = (
+    "Nothing further was spawned and the manifest was not edited"
+)
+
+
+def test_an_outline_not_read_has_its_own_row() -> None:
+    (row,) = _rows_starting("| `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` |")
+    for step in (
+        "the line verbatim",
+        "then re-run `conduct`",
+        STOPPED_BEFORE_THE_MANIFEST,
+    ):
+        assert step in row, f"the outline row must state {step!r}"
+    assert _failure_row_index(
+        "| `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` |"
+    ) < _failure_row_index(GENERIC_FAILED_CALL_ROW)
+
+
+def test_a_misnamed_extension_has_its_own_row() -> None:
+    (row,) = _rows_starting("| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` |")
+    for step in (
+        "the line verbatim",
+        "rename it to",
+        "remove it or merge it into",
+        "then re-run `conduct`",
+        STOPPED_BEFORE_THE_MANIFEST,
+    ):
+        assert step in row, f"the misnamed-extension row must state {step!r}"
+    assert _failure_row_index(
+        "| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` |"
+    ) < _failure_row_index(GENERIC_FAILED_CALL_ROW)
+
+
+def test_a_document_not_read_has_its_own_row() -> None:
+    (row,) = _rows_starting(UNREAD_BRIEF_ROW)
+    assert "the warning verbatim" in row
+    assert _failure_row_index(UNREAD_BRIEF_ROW) < _failure_row_index(
+        CATCH_ALL_WARNING_ROW
+    )
+
+
+def test_the_unread_brief_row_matches_a_case_variant_brief() -> None:
+    warning = (
+        "warning: Brief.md was not read: it is not named exactly brief.md, "
+        "so only web is researched, and ask and report will refuse until it "
+        "is fixed; rename it to brief.md"
+    )
+    keys = re.findall(r"`([^`]+)`", UNREAD_BRIEF_ROW)
+    assert keys, UNREAD_BRIEF_ROW
+    for key in keys:
+        assert key in warning, f"the row's key {key!r} misses {warning!r}"
+
+
+def test_the_skipped_pair_row_points_at_an_unread_brief() -> None:
+    (row,) = _rows_starting("| a skipped pair |")
+    assert "or, when `brief.md` was not read, fix the brief first" in row
+
+
+def _conduct_precondition() -> str:
+    (precondition,) = [
+        " ".join(paragraph.split())
+        for paragraph in _read(RESEARCH_TOPIC).split("\n- ")
+        if paragraph.startswith("`conduct` requires")
+    ]
+    return precondition
+
+
+def test_the_conduct_precondition_leaves_recognition_to_conduct() -> None:
+    precondition = _conduct_precondition()
+    assert (
+        "a top-level entry named `outline.md` in any letter case"
+        in precondition
+    )
+    assert "whatever the filesystem" in precondition
+    assert "`E_TOPIC_RESEARCH_OUTLINE_NOT_READ`" in precondition
+    assert "relayed verbatim" in precondition
+    assert "kind" not in precondition, (
+        "whether the outline is recognised is conduct's to judge"
+    )
+
+
+def test_synthesise_relays_a_misnamed_extension_from_counts() -> None:
+    synthesise = " ".join(_synthesise().split())
+    assert "`E_TOPIC_RESEARCH_MISNAMED_EXTENSION`" in synthesise
+    assert "relay it verbatim" in synthesise
+    assert "re-runs `synthesise`" in synthesise
+
+
+def test_synthesise_cites_only_findings_with_a_lower_case_md_extension() -> (
+    None
+):
+    assert (
+        "Cite only findings named with a lower-case `.md` extension, the "
+        "ones the research CLI counts."
+    ) in " ".join(_synthesise().split())

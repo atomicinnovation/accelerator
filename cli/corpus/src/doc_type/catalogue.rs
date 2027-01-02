@@ -39,6 +39,10 @@ pub enum CatalogueError {
     SetDeclaredTwice {
         kind: DocTypeKey,
     },
+    DeclarationPairedTwice {
+        first: DocTypeKey,
+        second: DocTypeKey,
+    },
     UnparseableSlot {
         kind: DocTypeKey,
         pattern: &'static str,
@@ -83,6 +87,11 @@ impl fmt::Display for CatalogueError {
                 formatter,
                 "the set type {kind:?} is given two set declarations"
             ),
+            Self::DeclarationPairedTwice { first, second } => write!(
+                formatter,
+                "the set types {first:?} and {second:?} are given one set \
+                 declaration, which belongs to one set type only"
+            ),
             Self::UnparseableSlot {
                 kind,
                 pattern,
@@ -114,8 +123,9 @@ impl DocTypeCatalogue {
     /// A [`CatalogueError`] when two declarations share a wire token, a
     /// linkage type name or a config path key, when a set type has no set
     /// declaration or two, when a set declaration is given for a type that
-    /// is not a set type in the catalogue, when a slot does not parse, or
-    /// when two types are declared virtual.
+    /// is not a set type in the catalogue, when one set declaration is given
+    /// for two set types, when a slot does not parse, or when two types are
+    /// declared virtual.
     pub fn new(
         doc_types: &[DocTypeKey],
         set_declarations: &[DeclaredSet],
@@ -176,6 +186,19 @@ impl DocTypeCatalogue {
             .map(|(_, matcher)| matcher)
     }
 
+    /// The set type paired with this very declaration, compared by address,
+    /// so an equal declaration elsewhere finds none.
+    #[must_use]
+    pub fn from_set_declaration(
+        &self,
+        declaration: &SetDeclaration,
+    ) -> Option<DocTypeKey> {
+        self.set_matchers
+            .iter()
+            .find(|(_, matcher)| matcher.is_compiled_from(declaration))
+            .map(|(set_type, _)| *set_type)
+    }
+
     fn find(&self, matches: impl Fn(DocTypeKey) -> bool) -> Option<DocTypeKey> {
         self.doc_types.iter().copied().find(|kind| matches(*kind))
     }
@@ -203,12 +226,30 @@ fn paired_sets(
             })?;
         paired.push((kind, matcher));
     }
+    refuse_declarations_paired_twice(&paired)?;
     if let Some(&kind) = doc_types.iter().find(|kind| {
         kind.is_set() && !paired.iter().any(|(set_type, _)| set_type == *kind)
     }) {
         return Err(CatalogueError::MissingSetDeclaration { kind });
     }
     Ok(paired)
+}
+
+fn refuse_declarations_paired_twice(
+    paired: &[(DocTypeKey, SetMatcher)],
+) -> Result<(), CatalogueError> {
+    for (position, (first, matcher)) in paired.iter().enumerate() {
+        if let Some((second, _)) = paired[position + 1..]
+            .iter()
+            .find(|(_, other)| other.is_compiled_from(matcher.declaration()))
+        {
+            return Err(CatalogueError::DeclarationPairedTwice {
+                first: *first,
+                second: *second,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn refuse_kanban_sets(doc_types: &[DocTypeKey]) -> Result<(), CatalogueError> {
@@ -314,6 +355,17 @@ mod tests {
     };
 
     static ALBUM: SetDeclaration = SetDeclaration {
+        shape: SetShape {
+            root: "album.md",
+            member_slots: &[MemberSlot {
+                pattern: "photos/*.jpg",
+                kind: MemberKind::Asset,
+            }],
+        },
+        presentation: Presentation::EntryPoint,
+    };
+
+    static ALBUM_AGAIN: SetDeclaration = SetDeclaration {
         shape: SetShape {
             root: "album.md",
             member_slots: &[MemberSlot {
@@ -519,6 +571,94 @@ mod tests {
             sets_catalogue(&[
                 (key(&ALBUMS), &ALBUM),
                 (key(&DOSSIERS), &DOSSIER),
+                (key(&ALBUMS), &DOSSIER),
+            ])
+            .err(),
+            Some(CatalogueError::SetDeclaredTwice { kind: key(&ALBUMS) })
+        );
+    }
+
+    #[test]
+    fn a_set_type_is_found_from_its_declaration() -> Result<(), CatalogueError>
+    {
+        let catalogue = sets_catalogue(&[
+            (key(&ALBUMS), &ALBUM),
+            (key(&DOSSIERS), &DOSSIER),
+        ])?;
+        assert_eq!(catalogue.from_set_declaration(&ALBUM), Some(key(&ALBUMS)));
+        assert_eq!(
+            catalogue.from_set_declaration(&DOSSIER),
+            Some(key(&DOSSIERS))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_declaration_paired_with_no_type_finds_none(
+    ) -> Result<(), CatalogueError> {
+        let catalogue = sets_catalogue(&[
+            (key(&ALBUMS), &ALBUM),
+            (key(&DOSSIERS), &DOSSIER),
+        ])?;
+        assert_eq!(catalogue.from_set_declaration(&SPRAWLING_DOSSIER), None);
+        Ok(())
+    }
+
+    #[test]
+    fn an_equal_but_distinct_declaration_finds_none(
+    ) -> Result<(), CatalogueError> {
+        let catalogue = sets_catalogue(&[
+            (key(&ALBUMS), &ALBUM),
+            (key(&DOSSIERS), &DOSSIER),
+        ])?;
+        assert_eq!(format!("{ALBUM_AGAIN:?}"), format!("{ALBUM:?}"));
+        assert_eq!(catalogue.from_set_declaration(&ALBUM_AGAIN), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_declaration_paired_with_two_set_types_is_refused() {
+        let refusal =
+            sets_catalogue(&[(key(&ALBUMS), &ALBUM), (key(&DOSSIERS), &ALBUM)])
+                .err();
+        assert_eq!(
+            refusal,
+            Some(CatalogueError::DeclarationPairedTwice {
+                first: key(&ALBUMS),
+                second: key(&DOSSIERS),
+            })
+        );
+        assert_eq!(
+            refusal.map(|refusal| refusal.to_string()),
+            Some(
+                "the set types albums and dossiers are given one set \
+                 declaration, which belongs to one set type only"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_non_set_type_sharing_a_declaration_is_refused_as_not_a_set() {
+        assert_eq!(
+            sets_catalogue(&[
+                (key(&ALBUMS), &ALBUM),
+                (key(&DOSSIERS), &DOSSIER),
+                (key(&GADGETS), &ALBUM),
+            ])
+            .err(),
+            Some(CatalogueError::NotASet {
+                kind: key(&GADGETS)
+            })
+        );
+    }
+
+    #[test]
+    fn a_set_declared_twice_is_refused_before_a_declaration_paired_twice() {
+        assert_eq!(
+            sets_catalogue(&[
+                (key(&ALBUMS), &ALBUM),
+                (key(&DOSSIERS), &ALBUM),
                 (key(&ALBUMS), &DOSSIER),
             ])
             .err(),

@@ -583,3 +583,22 @@ def test_a_turn_that_left_no_snapshot_is_errored(tmp_path: Path) -> None:
     record = history.record(1, None, (), SUCCEEDED)
 
     assert turns.errored(record) == "no snapshot"
+
+
+@pytest.mark.parametrize(
+    "named", ["brief was", "outline was", "brief and outline were"]
+)
+def test_the_documents_refusal_names_each_document_it_did_not_read(
+    named: str,
+) -> None:
+    line = f"ask refused: llm-agent-planning's {named} not read."
+
+    assert formats.matches(
+        formats.DOCUMENTS_REFUSAL, line, verb="ask", slug="llm-agent-planning"
+    )
+
+
+def test_the_documents_refusal_rejects_a_headline_that_does_not_agree() -> None:
+    line = "ask refused: llm-agent-planning's brief were not read."
+
+    assert not formats.matches(formats.DOCUMENTS_REFUSAL, line)

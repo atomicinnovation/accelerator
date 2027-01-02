@@ -1,10 +1,16 @@
 //! The counts a set's files give, and whether its manifest and synthesis
 //! agree with them.
 
+use crate::topic::frontmatter_key::FINDING_COUNT;
+use crate::topic::frontmatter_key::REPORT_COUNT;
+use crate::topic::frontmatter_key::ROUNDS_COVERED;
+use crate::topic::frontmatter_key::ROUND_COUNT;
 use crate::topic::layout::entry::is_finding_entry;
 use crate::topic::layout::entry::is_report_entry;
 use crate::topic::layout::MANIFEST;
 use crate::topic::layout::SYNTHESIS;
+use crate::topic::stored::StoredValue;
+use crate::topic::stored::StructureKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountedFindings {
@@ -78,11 +84,49 @@ fn count_of(len: usize) -> u32 {
     u32::try_from(len).unwrap_or(u32::MAX)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum StoredCount {
     Count(u32),
+    #[default]
     Missing,
     Unreadable(String),
+}
+
+impl StoredCount {
+    #[must_use]
+    pub fn read(value: &StoredValue) -> Self {
+        match value {
+            StoredValue::Absent | StoredValue::Null => Self::Missing,
+            StoredValue::Integer(number) => u32::try_from(*number).map_or_else(
+                |_| Self::Unreadable(number.to_string()),
+                Self::Count,
+            ),
+            StoredValue::Text(text) => whole_number(text)
+                .map_or_else(|| Self::Unreadable(text.clone()), Self::Count),
+            StoredValue::Scalar(text) => Self::Unreadable(text.clone()),
+            StoredValue::TextList(_) => {
+                Self::Unreadable(StructureKind::List.name().to_owned())
+            }
+            StoredValue::Structure(kind) => {
+                Self::Unreadable(kind.name().to_owned())
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn or_zero(&self) -> u32 {
+        match self {
+            Self::Count(count) => *count,
+            Self::Missing | Self::Unreadable(_) => 0,
+        }
+    }
+}
+
+fn whole_number(text: &str) -> Option<u32> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,10 +154,10 @@ impl CountField {
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Manifest(FreshnessCount::RoundCount) => "round_count",
-            Self::Manifest(FreshnessCount::FindingCount) => "finding_count",
-            Self::ReportCount => "report_count",
-            Self::RoundsCovered => "rounds_covered",
+            Self::Manifest(FreshnessCount::RoundCount) => ROUND_COUNT,
+            Self::Manifest(FreshnessCount::FindingCount) => FINDING_COUNT,
+            Self::ReportCount => REPORT_COUNT,
+            Self::RoundsCovered => ROUNDS_COVERED,
         }
     }
 
@@ -268,6 +312,92 @@ mod tests {
     use super::ReportCountDrift;
     use super::StoredCount;
     use super::StoredCounts;
+    use crate::topic::stored::StoredValue;
+    use crate::topic::stored::StructureKind;
+
+    fn text(text: &str) -> StoredValue {
+        StoredValue::Text(text.to_owned())
+    }
+
+    #[test]
+    fn a_whole_number_is_a_count() {
+        assert_eq!(
+            StoredCount::read(&StoredValue::Integer(0)),
+            StoredCount::Count(0)
+        );
+        assert_eq!(
+            StoredCount::read(&StoredValue::Integer(i64::from(u32::MAX))),
+            StoredCount::Count(u32::MAX)
+        );
+    }
+
+    #[test]
+    fn a_quoted_whole_number_is_a_count() {
+        assert_eq!(StoredCount::read(&text("3")), StoredCount::Count(3));
+        assert_eq!(StoredCount::read(&text("0")), StoredCount::Count(0));
+    }
+
+    #[test]
+    fn a_number_outside_a_count_is_unreadable() {
+        let beyond = i64::from(u32::MAX) + 1;
+        assert_eq!(
+            StoredCount::read(&StoredValue::Integer(-1)),
+            StoredCount::Unreadable("-1".to_owned())
+        );
+        assert_eq!(
+            StoredCount::read(&StoredValue::Integer(beyond)),
+            StoredCount::Unreadable(beyond.to_string())
+        );
+        assert_eq!(
+            StoredCount::read(&text(&beyond.to_string())),
+            StoredCount::Unreadable(beyond.to_string())
+        );
+    }
+
+    #[test]
+    fn text_that_is_not_a_whole_number_is_unreadable() {
+        for written in [" 2", "", "two", "-1", "+2"] {
+            assert_eq!(
+                StoredCount::read(&text(written)),
+                StoredCount::Unreadable(written.to_owned()),
+                "{written:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_absent_or_null_count_is_missing() {
+        assert_eq!(
+            StoredCount::read(&StoredValue::Absent),
+            StoredCount::Missing
+        );
+        assert_eq!(StoredCount::read(&StoredValue::Null), StoredCount::Missing);
+        assert_eq!(StoredCount::default(), StoredCount::Missing);
+    }
+
+    #[test]
+    fn a_scalar_or_structure_count_is_unreadable_naming_it() {
+        for (value, named) in [
+            (StoredValue::Scalar("true".to_owned()), "true"),
+            (StoredValue::Scalar("3.0".to_owned()), "3.0"),
+            (StoredValue::TextList(vec!["1".to_owned()]), "a list"),
+            (StoredValue::Structure(StructureKind::List), "a list"),
+            (StoredValue::Structure(StructureKind::Mapping), "a mapping"),
+        ] {
+            assert_eq!(
+                StoredCount::read(&value),
+                StoredCount::Unreadable(named.to_owned()),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_or_unreadable_count_reads_as_zero() {
+        assert_eq!(StoredCount::Count(4).or_zero(), 4);
+        assert_eq!(StoredCount::Missing.or_zero(), 0);
+        assert_eq!(StoredCount::Unreadable("x".to_owned()).or_zero(), 0);
+    }
 
     #[test]
     fn the_report_count_is_named_by_its_manifest_field() {
@@ -350,10 +480,11 @@ mod tests {
     }
 
     #[test]
-    fn a_markdown_extension_counts_in_any_case() {
+    fn an_upper_case_extension_is_not_counted() {
         let counted = findings(&[("07-a-web.MD", Some(1))]);
 
-        assert_eq!(counted.finding_count(), 1);
+        assert_eq!(counted.finding_count(), 0);
+        assert_eq!(counted.round_count(), 0);
     }
 
     #[test]

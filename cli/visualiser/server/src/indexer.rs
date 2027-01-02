@@ -38,8 +38,6 @@ pub use self::set::{
     SetPlacement,
 };
 
-pub const FRONTMATTER_MALFORMED: &str = "malformed";
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndexEntry {
@@ -71,8 +69,8 @@ pub struct IndexEntry {
     /// A work item whose `id` is a draft's, which no tracker has confirmed.
     pub draft: bool,
     pub title: String,
-    pub frontmatter: serde_json::Value,
-    pub frontmatter_state: String,
+    #[serde(flatten, serialize_with = "frontmatter::serve")]
+    pub frontmatter: FrontmatterState,
     pub work_item_refs: Vec<String>,
     pub mtime_ms: i64,
     pub size: u64,
@@ -170,7 +168,7 @@ impl IndexEntry {
 
     fn has_same_content_as(&self, other: &Self) -> bool {
         self.etag == other.etag
-            && self.frontmatter_state == other.frontmatter_state
+            && self.frontmatter.as_str() == other.frontmatter.as_str()
     }
 
     /// The cluster facts are back-filled only after a change, so an entry
@@ -1592,7 +1590,7 @@ pub(crate) fn target_path_from_entry(
 ) -> Option<PathBuf> {
     corpus::cluster::target_path_from_entry(
         entry.r#type,
-        entry.frontmatter.get("target").and_then(|v| v.as_str()),
+        entry.frontmatter.field("target").and_then(|v| v.as_str()),
         documents_by_address,
         work_item_by_identity_key,
         work_item_cfg.convention(),
@@ -1995,22 +1993,6 @@ fn build_entry(
     let body_preview = frontmatter::body_preview_from(&parsed.body);
     let work_item_refs = frontmatter::read_ref_keys(&parsed.state);
 
-    let (state_str, fm_json) = match &parsed.state {
-        FrontmatterState::Parsed(m) => {
-            let mut o = serde_json::Map::new();
-            for (k, v) in m {
-                o.insert(k.clone(), v.clone());
-            }
-            ("parsed".to_string(), serde_json::Value::Object(o))
-        }
-        FrontmatterState::Absent => {
-            ("absent".to_string(), serde_json::Value::Null)
-        }
-        FrontmatterState::Malformed => {
-            ("malformed".to_string(), serde_json::Value::Null)
-        }
-    };
-
     let frontmatter_id = non_empty_frontmatter_id(&parsed.state);
     let document_id = document_id_from_path(kind, &path);
     let rel_path = path
@@ -2048,8 +2030,7 @@ fn build_entry(
         work_item_id,
         identity_key,
         title,
-        frontmatter: fm_json,
-        frontmatter_state: state_str,
+        frontmatter: parsed.state,
         work_item_refs,
         mtime_ms: content.mtime_ms,
         size: content.size,
@@ -2148,7 +2129,9 @@ fn filename_stem_of(path: &Path) -> String {
 }
 fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
     match state {
-        FrontmatterState::Parsed(map) => map.get("id").and_then(|v| v.as_str()),
+        FrontmatterState::Parsed(map) => {
+            map.json().get("id").and_then(|v| v.as_str())
+        }
         _ => None,
     }
 }
@@ -2353,6 +2336,39 @@ mod document_id_tests {
         assert_eq!(id, "2026-05-06-135214-current-app");
     }
 
+    #[tokio::test]
+    async fn an_entry_keeps_its_frontmatter_as_parsed() {
+        use corpus::value::{FrontmatterValue, Mapping, Scalar};
+        let entry = entry_at(
+            "meta/plans/2026-01-01-kept.md",
+            "---\nzeta: 1\nround_count: 2.5\nalpha: two\n---\nBody.\n",
+        )
+        .await;
+        let mut expected = Mapping::new();
+        expected.push("zeta".into(), FrontmatterValue::Scalar(Scalar::Int(1)));
+        expected.push(
+            "round_count".into(),
+            FrontmatterValue::Scalar(Scalar::Float(2.5)),
+        );
+        expected.push(
+            "alpha".into(),
+            FrontmatterValue::Scalar(Scalar::String("two".into())),
+        );
+        assert_eq!(
+            entry.frontmatter.mapping().map(AsRef::as_ref),
+            Some(&expected)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_malformed_or_absent_entry_keeps_no_parsed_frontmatter() {
+        for content in ["---\ntitle: Unclosed\n", "No frontmatter.\n"] {
+            let entry =
+                entry_at("meta/plans/2026-01-01-none.md", content).await;
+            assert_eq!(entry.frontmatter.mapping(), None, "{content:?}");
+        }
+    }
+
     async fn set_wire_fields_of(
         path: &str,
         content: &str,
@@ -2450,7 +2466,7 @@ mod document_id_tests {
             "---\nid: [\"unclosed\n---\n",
         )
         .await;
-        assert_eq!(entry.frontmatter_state, "malformed");
+        assert_eq!(entry.frontmatter.as_str(), "malformed");
         assert_eq!(entry.document_id, "2026-01-01-foo");
     }
 
@@ -3621,6 +3637,38 @@ mod tests {
     use crate::test_support::RecordingSink;
     use std::sync::Arc;
 
+    #[test]
+    fn an_entry_serves_its_frontmatter_and_its_state_from_one_field() {
+        for (state, served_frontmatter, served_state) in [
+            (
+                crate::test_support::parsed_frontmatter(
+                    serde_json::json!({ "status": "done" }),
+                ),
+                serde_json::json!({ "status": "done" }),
+                "parsed",
+            ),
+            (FrontmatterState::Absent, serde_json::Value::Null, "absent"),
+            (
+                FrontmatterState::Malformed,
+                serde_json::Value::Null,
+                "malformed",
+            ),
+        ] {
+            let mut entry = crate::test_support::entry_for_test(
+                DocTypeKey::PLANS,
+                "p",
+                0,
+                "P",
+            );
+            entry.frontmatter = state;
+
+            let served = serde_json::to_value(&entry).unwrap();
+
+            assert_eq!(served["frontmatter"], served_frontmatter);
+            assert_eq!(served["frontmatterState"], served_state);
+        }
+    }
+
     fn adr_0001() -> LinkageAddress {
         LinkageAddress::new("adr", "ADR-0001")
     }
@@ -3750,10 +3798,16 @@ mod tests {
                 (e.path.file_name().unwrap().to_string_lossy().to_string(), e)
             })
             .collect();
-        assert_eq!(by_name["2026-04-18-hello.md"].frontmatter_state, "parsed");
-        assert_eq!(by_name["2026-03-22-no-fm.md"].frontmatter_state, "absent");
         assert_eq!(
-            by_name["2026-04-01-malformed.md"].frontmatter_state,
+            by_name["2026-04-18-hello.md"].frontmatter.as_str(),
+            "parsed"
+        );
+        assert_eq!(
+            by_name["2026-03-22-no-fm.md"].frontmatter.as_str(),
+            "absent"
+        );
+        assert_eq!(
+            by_name["2026-04-01-malformed.md"].frontmatter.as_str(),
             "malformed"
         );
     }
@@ -3816,7 +3870,7 @@ mod tests {
         let path = tmp.path().join("meta/plans/2026-04-01-malformed.md");
         let entry =
             idx.get(&path).await.expect("malformed entry still indexed");
-        assert_eq!(entry.frontmatter_state, "malformed");
+        assert_eq!(entry.frontmatter.as_str(), "malformed");
         assert!(entry.etag.starts_with("sha256-"));
     }
 
@@ -4106,8 +4160,7 @@ mod tests {
             identity_key: Some(work_item_id.to_string()),
             draft: false,
             title: "Sample".into(),
-            frontmatter: serde_json::Value::Null,
-            frontmatter_state: "absent".into(),
+            frontmatter: FrontmatterState::Absent,
             work_item_refs: vec![],
             mtime_ms: 0,
             size: 0,
@@ -4133,8 +4186,7 @@ mod tests {
             identity_key: None,
             draft: false,
             title: "Sample".into(),
-            frontmatter: serde_json::Value::Null,
-            frontmatter_state: "absent".into(),
+            frontmatter: FrontmatterState::Absent,
             work_item_refs: vec![],
             mtime_ms: 0,
             size: 0,
@@ -6264,9 +6316,10 @@ mod target_path_resolution_tests {
     fn work_item_review_with_path_target_resolves_to_work_item_path() {
         let mut entry =
             entry_for_test(DocTypeKey::WORK_ITEM_REVIEWS, "x", 0, "R");
-        entry.frontmatter = serde_json::json!({
-            "target": "meta/work/0033-design-token-system.md"
-        });
+        entry.frontmatter =
+            crate::test_support::parsed_frontmatter(serde_json::json!({
+                "target": "meta/work/0033-design-token-system.md"
+            }));
         let root = PathBuf::from("/repo");
         let resolved = target_path_from_entry(
             &entry,
@@ -6287,9 +6340,10 @@ mod target_path_resolution_tests {
     #[test]
     fn validation_with_path_target_resolves_to_plan_path() {
         let mut entry = entry_for_test(DocTypeKey::VALIDATIONS, "x", 0, "V");
-        entry.frontmatter = serde_json::json!({
-            "target": "meta/plans/2026-04-21-foo.md"
-        });
+        entry.frontmatter =
+            crate::test_support::parsed_frontmatter(serde_json::json!({
+                "target": "meta/plans/2026-04-21-foo.md"
+            }));
         let root = PathBuf::from("/repo");
         let resolved = target_path_from_entry(
             &entry,
@@ -6307,9 +6361,10 @@ mod target_path_resolution_tests {
     #[test]
     fn plan_review_with_typed_plan_id_resolves_via_its_address() {
         let mut entry = entry_for_test(DocTypeKey::PLAN_REVIEWS, "x", 0, "R");
-        entry.frontmatter = serde_json::json!({
-            "target": "plan:2026-05-31-0040-pipeline"
-        });
+        entry.frontmatter =
+            crate::test_support::parsed_frontmatter(serde_json::json!({
+                "target": "plan:2026-05-31-0040-pipeline"
+            }));
         let plans = addresses_with_plan(
             "2026-05-31-0040-pipeline",
             PathBuf::from("/repo/meta/plans/2026-05-31-0040-pipeline.md"),
@@ -6332,9 +6387,10 @@ mod target_path_resolution_tests {
     #[test]
     fn pr_review_with_path_target_resolves_to_target_path() {
         let mut entry = entry_for_test(DocTypeKey::PR_REVIEWS, "x", 0, "PRR");
-        entry.frontmatter = serde_json::json!({
-            "target": "meta/prs/42-foo.md"
-        });
+        entry.frontmatter =
+            crate::test_support::parsed_frontmatter(serde_json::json!({
+                "target": "meta/prs/42-foo.md"
+            }));
         let resolved = target_path_from_entry(
             &entry,
             &HashMap::new(),
@@ -6366,8 +6422,9 @@ mod target_path_resolution_tests {
             DocTypeKey::WORK_ITEMS,
         ] {
             let mut entry = entry_for_test(kind, "x", 0, "T");
-            entry.frontmatter =
-                serde_json::json!({ "target": "meta/plans/foo.md" });
+            entry.frontmatter = crate::test_support::parsed_frontmatter(
+                serde_json::json!({ "target": "meta/plans/foo.md" }),
+            );
             assert_eq!(
                 target_path_from_entry(
                     &entry,
@@ -6392,7 +6449,9 @@ mod target_path_resolution_tests {
         // pinned to return None and resolved only by the cluster-key resolver.)
         let mut entry =
             entry_for_test(DocTypeKey::WORK_ITEM_REVIEWS, "x", 0, "R");
-        entry.frontmatter = serde_json::json!({ "target": "work-item:0042" });
+        entry.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "target": "work-item:0042" }),
+        );
         let mut work_item_by_identity_key = HashMap::new();
         work_item_by_identity_key.insert(
             "0042".to_string(),
@@ -6416,7 +6475,9 @@ mod target_path_resolution_tests {
         for raw in ["adr:0034", "pr:42"] {
             let mut entry =
                 entry_for_test(DocTypeKey::PR_REVIEWS, "x", 0, "PRR");
-            entry.frontmatter = serde_json::json!({ "target": raw });
+            entry.frontmatter = crate::test_support::parsed_frontmatter(
+                serde_json::json!({ "target": raw }),
+            );
             assert_eq!(
                 target_path_from_entry(
                     &entry,
@@ -6434,7 +6495,9 @@ mod target_path_resolution_tests {
     #[test]
     fn path_target_with_traversal_is_rejected_by_normalize_target_key() {
         let mut entry = entry_for_test(DocTypeKey::PLAN_REVIEWS, "x", 0, "R");
-        entry.frontmatter = serde_json::json!({ "target": "../../etc/passwd" });
+        entry.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "target": "../../etc/passwd" }),
+        );
         assert_eq!(
             target_path_from_entry(
                 &entry,
@@ -6450,8 +6513,9 @@ mod target_path_resolution_tests {
     #[test]
     fn path_target_resolves_against_supplied_project_root() {
         let mut entry = entry_for_test(DocTypeKey::PLAN_REVIEWS, "x", 0, "R");
-        entry.frontmatter =
-            serde_json::json!({ "target": "meta/plans/foo.md" });
+        entry.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "target": "meta/plans/foo.md" }),
+        );
         let resolved = target_path_from_entry(
             &entry,
             &HashMap::new(),
@@ -6776,7 +6840,7 @@ mod set_enumeration_tests {
         let directory = root.join(TOPICS).join("s");
 
         let set_root = indexer.get(&directory.join("manifest.md")).await;
-        assert_eq!(set_root.unwrap().frontmatter_state, "malformed");
+        assert_eq!(set_root.unwrap().frontmatter.as_str(), "malformed");
         let members = indexer.set_members(&directory).await;
         assert_eq!(members.len(), 1);
         assert_eq!(members[0].set_placement().unwrap().context.set_id, "s");
@@ -6820,7 +6884,7 @@ mod set_enumeration_tests {
             .map(|member| {
                 (
                     member.set_placement().unwrap().set_relative_path.clone(),
-                    member.frontmatter_state,
+                    member.frontmatter.as_str().to_owned(),
                 )
             })
             .collect();
@@ -6966,8 +7030,14 @@ mod set_enumeration_tests {
         let listing = indexer.all_by_type(DocTypeKey::DESIGN_INVENTORIES).await;
         assert_eq!(listing.len(), 1);
         assert_eq!(listing[0].title, "Inv");
-        assert_eq!(listing[0].frontmatter["status"], "accepted");
-        assert_eq!(listing[0].frontmatter["date"], "2026-05-06");
+        assert_eq!(
+            listing[0].frontmatter.field("status"),
+            Some(&serde_json::json!("accepted"))
+        );
+        assert_eq!(
+            listing[0].frontmatter.field("date"),
+            Some(&serde_json::json!("2026-05-06"))
+        );
     }
 
     #[tokio::test]
@@ -7131,7 +7201,10 @@ mod set_enumeration_tests {
         let member = indexer.get(&brief).await.unwrap();
         assert!(member.is_member());
         assert_eq!(member.set_placement().unwrap().context.set_id, "the-set");
-        assert_eq!(member.frontmatter["status"], "done");
+        assert_eq!(
+            member.frontmatter.field("status"),
+            Some(&serde_json::json!("done"))
+        );
     }
 }
 
@@ -7217,9 +7290,13 @@ mod set_membership_tests {
     #[tokio::test]
     async fn library_aggregates_count_and_facet_the_root_alone() {
         let mut root = dossier("dossier-a");
-        root.frontmatter = serde_json::json!({ "status": "draft" });
+        root.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "status": "draft" }),
+        );
         let mut member = set_member_for_test(&root, "notes/a.md");
-        member.frontmatter = serde_json::json!({ "status": "final" });
+        member.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "status": "final" }),
+        );
         member.slug = Some("another-slug".into());
         let indexer = indexed(vec![root, member]).await;
 
@@ -7357,7 +7434,9 @@ mod set_membership_tests {
     #[tokio::test]
     async fn reviews_by_target_holds_no_member() {
         let mut root = dossier("dossier-a");
-        root.frontmatter = serde_json::json!({ "target": "meta/plans/p.md" });
+        root.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "target": "meta/plans/p.md" }),
+        );
         let member = set_member_for_test(&root, "notes/a.md");
         let indexer = indexed(vec![root.clone(), member]).await;
 

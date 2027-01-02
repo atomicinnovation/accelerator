@@ -62,16 +62,16 @@ impl ClusterEntry for IndexEntry {
         self.mtime_ms
     }
     fn frontmatter_parsed(&self) -> bool {
-        self.frontmatter_state == "parsed"
+        self.frontmatter.is_parsed()
     }
     fn work_item_id(&self) -> Option<&str> {
         self.identity_key.as_deref()
     }
     fn parent(&self) -> Option<&str> {
-        self.frontmatter.get("parent").and_then(|v| v.as_str())
+        self.frontmatter.field("parent").and_then(|v| v.as_str())
     }
     fn target(&self) -> Option<&str> {
-        self.frontmatter.get("target").and_then(|v| v.as_str())
+        self.frontmatter.field("target").and_then(|v| v.as_str())
     }
 }
 
@@ -667,7 +667,9 @@ mod tests {
         let mut plan = entry_for_test(DocTypeKey::PLANS, "pipeline", 2, "Plan");
         plan.path =
             PathBuf::from("/repo/meta/plans/2026-05-31-0040-pipeline.md");
-        plan.frontmatter = json!({ "parent": "work-item:0040" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0040" }),
+        );
         let (clusters, _, cluster_key_by_path) =
             run_clusters(&[wi.clone(), plan.clone()], &cfg);
         assert_eq!(clusters.len(), 1);
@@ -697,14 +699,17 @@ mod tests {
             PathBuf::from("/repo/meta/plans/2026-05-31-0040-pipeline.md");
         let mut plan = entry_for_test(DocTypeKey::PLANS, "pipeline", 2, "Plan");
         plan.path = plan_path.clone();
-        plan.frontmatter = json!({ "parent": "work-item:0040" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0040" }),
+        );
         let mut val =
             entry_for_test(DocTypeKey::VALIDATIONS, "pipeline", 3, "Val");
         val.path = PathBuf::from(
             "/repo/meta/validations/2026-05-31-pipeline-validation.md",
         );
-        val.frontmatter =
-            json!({ "target": "meta/plans/2026-05-31-0040-pipeline.md" });
+        val.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "target": "meta/plans/2026-05-31-0040-pipeline.md" }),
+        );
         let (clusters, _, _) = run_clusters(&[wi, plan, val.clone()], &cfg);
         assert_eq!(clusters.len(), 1);
         assert_eq!(clusters[0].cluster_key.as_deref(), Some("0040"));
@@ -732,8 +737,9 @@ mod tests {
         review.path = PathBuf::from(
             "/repo/meta/reviews/work/0033-design-token-system-review-1.md",
         );
-        review.frontmatter =
-            json!({ "target": "meta/work/0033-design-token-system.md" });
+        review.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "target": "meta/work/0033-design-token-system.md" }),
+        );
         let (clusters, _, _) =
             run_clusters(&[wi.clone(), review.clone()], &cfg);
         assert_eq!(clusters.len(), 1);
@@ -766,8 +772,9 @@ mod tests {
         wi.identity_key = Some("0033".into());
         wi.path = PathBuf::from("/repo/meta/work/0033-design-token-system.md");
         let mut plan = entry_for_test(DocTypeKey::PLANS, "tokens", 2, "Plan");
-        plan.frontmatter =
-            json!({ "parent": "meta/work/0033-design-token-system.md" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "meta/work/0033-design-token-system.md" }),
+        );
         let (clusters, _, _) = run_clusters(&[wi, plan], &cfg);
         assert_eq!(clusters.len(), 1);
         assert_eq!(clusters[0].cluster_key.as_deref(), Some("0033"));
@@ -781,7 +788,9 @@ mod tests {
         wi.work_item_id = Some("PROJ-0040".into());
         wi.identity_key = Some("PROJ-0040".into());
         let mut plan = entry_for_test(DocTypeKey::PLANS, "pipeline", 2, "Plan");
-        plan.frontmatter = json!({ "parent": "work-item:PROJ-0040" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:PROJ-0040" }),
+        );
         let (clusters, _, _) = run_clusters(&[wi, plan], &cfg);
         assert_eq!(clusters.len(), 1);
         assert_eq!(clusters[0].cluster_key.as_deref(), Some("PROJ-0040"));
@@ -837,7 +846,9 @@ mod tests {
         plan.path = PathBuf::from(
             "/repo/meta/plans/2026-05-18-0042-templates-view-redesign.md",
         );
-        plan.frontmatter = json!({ "parent": "work-item:0042" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0042" }),
+        );
         let mut research = entry_for_test(
             DocTypeKey::RESEARCH,
             "templates-view-redesign",
@@ -885,7 +896,9 @@ mod tests {
         wi.work_item_id = Some("0040".into());
         wi.identity_key = Some("0040".into());
         let mut plan = entry_for_test(DocTypeKey::PLANS, "pipeline", 2, "Plan");
-        plan.frontmatter = json!({ "parent": "work-item:0040" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0040" }),
+        );
         let (_, _, cluster_key_by_path) =
             run_clusters(&[wi.clone(), plan.clone()], &cfg);
         assert_eq!(cluster_key_by_path[&wi.path].as_deref(), Some("0040"));
@@ -945,7 +958,9 @@ mod tests {
         wi.work_item_id = Some("0042".into());
         wi.identity_key = Some("0042".into());
         let mut plan = entry_for_test(DocTypeKey::PLANS, "pipeline", 2, "Plan");
-        plan.frontmatter = json!({ "parent": "work-item:0042" });
+        plan.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0042" }),
+        );
         let (clusters, _, _) = run_clusters(&[wi, plan], &cfg);
         let cluster = clusters.into_iter().next().expect("one cluster");
         let json = serde_json::to_value(&cluster).unwrap();
@@ -973,8 +988,12 @@ mod tests {
         a.path = PathBuf::from("/repo/meta/plans/a.md");
         let mut b = entry_for_test(DocTypeKey::RESEARCH, "alpha-slug", 2, "B");
         b.path = PathBuf::from("/repo/meta/research/b.md");
-        a.frontmatter = json!({ "parent": "work-item:0040" });
-        b.frontmatter = json!({ "parent": "work-item:0040" });
+        a.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0040" }),
+        );
+        b.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "work-item:0040" }),
+        );
         let (clusters, _, _) = run_clusters(&[a, b], &cfg);
         assert_eq!(clusters.len(), 1);
         assert_eq!(clusters[0].slug, "beta-slug");
@@ -1009,7 +1028,9 @@ mod tests {
     async fn a_roots_cluster_is_the_same_with_its_members_present() {
         let item = work_item("0001");
         let mut root = crate::test_support::dossier("dossier-a");
-        root.frontmatter = json!({ "parent": "0001" });
+        root.frontmatter = crate::test_support::parsed_frontmatter(
+            json!({ "parent": "0001" }),
+        );
         let member = crate::test_support::set_member_for_test(&root, "a.md");
 
         let without = recomputed(vec![item.clone(), root.clone()]).await;

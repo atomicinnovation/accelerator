@@ -23,7 +23,7 @@ def is_finding(path: str) -> bool:
     return (
         directory == "findings"
         and not name.startswith(".")
-        and name.lower().endswith(".md")
+        and name.endswith(".md")
         and bool(separated)
         and index.isascii()
         and index.isdigit()

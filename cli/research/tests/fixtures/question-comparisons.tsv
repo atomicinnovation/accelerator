@@ -1,0 +1,9 @@
+# Whether two outline or finding questions compare equal after NFKC
+# folding and whitespace collapsing. ␠ is a space. Every row must fold
+# the same through FakeUnicode as through the real tables.
+first	second	verdict
+How do agents plan?	␠␠How do␠␠agents plan?	equal
+Ａre plans revised?	Are plans revised?	equal
+How do agents plan?	how do agents plan?	unequal
+How do agents plan?	How do agents plan.	unequal
+How do agents plan？	How do agents plan?	equal

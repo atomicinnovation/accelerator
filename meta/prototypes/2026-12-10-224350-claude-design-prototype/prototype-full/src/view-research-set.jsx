@@ -9,6 +9,23 @@
 
 const rsetEnc = encodeURIComponent;
 
+const RSET_KIND_PHRASES = {
+  "brief": "a brief", "outline": "an outline", "synthesis": "a synthesis",
+  "finding": "a finding", "level-note": "a level note", "report": "a report",
+};
+const RSET_TOP_LEVEL = "the set's top level";
+const RSET_EXPECTED_DIRECTORIES = {
+  "brief": RSET_TOP_LEVEL, "outline": RSET_TOP_LEVEL, "synthesis": RSET_TOP_LEVEL,
+  "finding": "findings/", "level-note": "findings/", "report": "reports/",
+};
+const RSET_EXPECTED_NAMES = {
+  "brief": "brief.md", "outline": "outline.md", "synthesis": "synthesis.md",
+  "finding": "NN-question-profile.md",
+  "level-note": "<finding>.levels/<lineage>.md",
+  "report": "a visible name ending in lower-case .md, directly in reports/",
+};
+const rsetSetsKindTo = (r, document) => `has kind '${r.kind}'; set 'kind' to '${document}'`;
+
 const RSET_LABELS = {
   // Status + reopened
   reopened: "reopened",
@@ -30,20 +47,46 @@ const RSET_LABELS = {
   // Groups
   unmatchedGroup: "Unmatched findings",
   unmatchedNote: "question not in the outline",
-  unplacedGroup: "Unplaced documents",
-  unplacedMark: "unplaced",
+  unrecognisedGroup: "Unrecognised documents",
+  unrecognisedMark: "unrecognised",
+  kindPhrase: (kind) => RSET_KIND_PHRASES[kind] || `a ${kind}`,
+  expectedDirectory: (kind) => RSET_EXPECTED_DIRECTORIES[kind] || "its kind's place",
+  expectedName: (kind) => RSET_EXPECTED_NAMES[kind] || "a name ending in lower-case .md",
   reasons: {
     "unparseable": () => "frontmatter could not be parsed",
     "not-member-kind": (r) => `kind “${r.kind}” is not a member kind`,
     "no-kind": () => "no kind declared",
-    "misplaced": (r) => `kind “${r.kind}” does not belong in ${r.folder || "the set root"}`,
+    "misplaced": (r) => `${RSET_LABELS.kindPhrase(r.kind)} belongs in ${RSET_LABELS.expectedDirectory(r.kind)}`,
+    "misnamed": (r) => `name not accepted for ${RSET_LABELS.kindPhrase(r.kind)}: expected ${RSET_LABELS.expectedName(r.kind)}`,
+    "orphaned": (r) => `no recognised finding at ${r.findingPath}`,
   },
+  unknownReason: (r) => `not recognised (${r.code})`,
+  reason: (r) => (RSET_LABELS.reasons[r.code] || RSET_LABELS.unknownReason)(r),
+  documentRemedies: {
+    "unparseable": () => "its frontmatter cannot be parsed; fix its frontmatter",
+    "no-kind": (r, document) => `names no kind; add 'kind: ${document}' to its frontmatter`,
+    "not-member-kind": rsetSetsKindTo,
+    "misplaced": rsetSetsKindTo,
+    "misnamed": (r, document, exactNameTaken) => {
+      if (r.kind !== document) return rsetSetsKindTo(r, document);
+      const fix = exactNameTaken ? `remove it or merge it into ${document}.md` : `rename it to ${document}.md`;
+      return `is not named exactly ${document}.md; ${fix}`;
+    },
+  },
+  unknownDocumentRemedy: (r) => `code ${r.code}`,
+  documentRemedy: (standing, document) =>
+    (RSET_LABELS.documentRemedies[standing.reason.code] || RSET_LABELS.unknownDocumentRemedy)(standing.reason, document, standing.exactNameTaken),
+  briefUnrecognised: (path, remedyLabel) => `${path} is not recognised (${remedyLabel}), so only web is researched`,
   // Empty states
   empty: {
     outline:   { title: "No outline yet",   body: "Research rounds are planned in outline.md once the brief is settled." },
     findings:  { title: "No findings yet",  body: "Findings appear here as each round is researched." },
     synthesis: { title: "No synthesis yet", body: "synthesis.md is written once the findings are in." },
     reports:   { title: "No reports yet",   body: "Reports answer questions from the corpus once there is one." },
+    outlineMissing: { title: "No outline.md", body: "Every finding is unmatched; the outline must be named exactly outline.md." },
+    briefMissing:   { title: "No brief.md",   body: "Only web is researched; the brief must be named exactly brief.md." },
+    outlineUnreadable: (path) => `${path} could not be read, so no finding can be matched to a question`,
+    outlineUnrecognised: (path, remedyLabel) => `${path} is not recognised (${remedyLabel}), so no finding can be matched to a question`,
   },
   // Document states
   removedTitle: "Document removed",
@@ -56,8 +99,9 @@ const RSET_LABELS = {
   setErrorTitle: "Set manifest unreadable",
   setErrorBody: {
     "unparseable": () => "manifest.md has frontmatter that could not be parsed, so this set has no status. Every member is still listed.",
-    "bad-status": (e) => `manifest.md has status “${e.status}”, which is not a set status, so this set has no status. Every member is still listed.`,
-    "missing": () => "manifest.md is missing, so this set has no status. Every member is still listed.",
+    "bad-status": (e) => e.recordedStatus == null
+      ? "manifest.md names no status, so this set has no status. Every member is still listed."
+      : `manifest.md has status “${e.recordedStatus}”, which is not a set status, so this set has no status. Every member is still listed.`,
   },
   // Outline
   focusNoFindings: "not yet researched",
@@ -81,10 +125,14 @@ function rsetHref(setId, path, state) {
   return h;
 }
 
-function rsetFiles(setId, state) {
+function rsetVariant(setId, state) {
   const v = state && window.RESEARCH_SET_VARIANTS[state];
-  if (v && v.setId === setId) return v.files;
-  return window.RESEARCH_SETS[setId] || null;
+  return v && v.setId === setId ? v : null;
+}
+
+function rsetFiles(setId, state) {
+  const v = rsetVariant(setId, state);
+  return v ? v.files : window.RESEARCH_SETS[setId] || null;
 }
 
 // ── Marks ──────────────────────────────────────────────────────────────────
@@ -121,9 +169,8 @@ function ReportReopenedMark() {
   );
 }
 
-function UnplacedReason({ doc }) {
-  const r = doc.unplaced;
-  return <span className="ac-rmark-reason">{RSET_LABELS.reasons[r.code](r)}</span>;
+function UnrecognisedReason({ doc }) {
+  return <span className="ac-rmark-reason">{RSET_LABELS.reason(doc.unrecognised)}</span>;
 }
 
 function RsetEmpty({ which }) {
@@ -132,6 +179,14 @@ function RsetEmpty({ which }) {
     <div className="ac-rset__empty">
       <div className="ac-rset__empty-t">{e.title}</div>
       <div className="ac-rset__empty-b">{e.body}</div>
+    </div>
+  );
+}
+
+function RsetPathNote({ path, text }) {
+  return (
+    <div className="ac-rset__empty">
+      <div className="ac-rset__empty-b"><span className="mono">{path}</span>{text.slice(path.length)}</div>
     </div>
   );
 }
@@ -250,7 +305,7 @@ function RsetPair({ pair, href }) {
 function RsetOutlineRounds({ set, href }) {
   const rounds = set.outline.rounds;
   const items = rounds.flatMap((r) => r.items);
-  const pairs = items.flatMap((it) => it.pairs);
+  const pairs = [...new Map(items.flatMap((it) => it.pairs.map((p) => [`${it.focusArea.id}|${p.profile}`, p]))).values()];
   const done = pairs.filter((p) => p.state === "researched").length;
   return (
     <div className="ac-outline">
@@ -286,6 +341,26 @@ function RsetOutlineRounds({ set, href }) {
   );
 }
 
+function RsetOutlineSlot({ set, href, is }) {
+  const outline = set.outline;
+  if (!outline) return <RsetEmpty which={set.findings.length ? "outlineMissing" : "outline"}/>;
+  if (outline.standing === "unrecognised") {
+    return (
+      <RsetPathNote path={outline.path}
+        text={RSET_LABELS.empty.outlineUnrecognised(outline.path, RSET_LABELS.documentRemedy(outline, "outline"))}/>
+    );
+  }
+  return (
+    <>
+      <RsetNavItem href={href(outline.path)} active={is(outline.path)}>
+        <span className="ac-rset__item-l">Outline</span>
+        <span className="ac-rset__item-path">outline.md</span>
+      </RsetNavItem>
+      {!outline.readable && <RsetPathNote path={outline.path} text={RSET_LABELS.empty.outlineUnreadable(outline.path)}/>}
+    </>
+  );
+}
+
 function RsetNav({ set, openPath, state }) {
   const href = (p) => rsetHref(set.id, p, state);
   const is = (p) => openPath === p;
@@ -316,21 +391,23 @@ function RsetNav({ set, openPath, state }) {
               <span className="ac-rset__item-path">manifest.md</span>
             </RsetNavItem>
           </li>
-          {set.brief && (
+          {set.brief ? (
             <li>
-              <RsetNavItem href={href(set.brief.path)} active={is(set.brief.path)}>
-                <span className="ac-rset__item-l">Brief</span>
-                <span className="ac-rset__item-path">brief.md</span>
-              </RsetNavItem>
+              {set.brief.standing === "recognised" ? (
+                <RsetNavItem href={href(set.brief.path)} active={is(set.brief.path)}>
+                  <span className="ac-rset__item-l">Brief</span>
+                  <span className="ac-rset__item-path">brief.md</span>
+                </RsetNavItem>
+              ) : (
+                <RsetPathNote path={set.brief.path}
+                  text={RSET_LABELS.briefUnrecognised(set.brief.path, RSET_LABELS.documentRemedy(set.brief, "brief"))}/>
+              )}
             </li>
+          ) : (
+            <li><RsetEmpty which="briefMissing"/></li>
           )}
           <li>
-            {set.outline ? (
-              <RsetNavItem href={href(set.outline.path)} active={is(set.outline.path)}>
-                <span className="ac-rset__item-l">Outline</span>
-                <span className="ac-rset__item-path">outline.md</span>
-              </RsetNavItem>
-            ) : <RsetEmpty which="outline"/>}
+            <RsetOutlineSlot set={set} href={href} is={is}/>
           </li>
           <li>
             {set.synthesis ? (
@@ -379,14 +456,14 @@ function RsetNav({ set, openPath, state }) {
         )}
       </RsetNavSection>
 
-      {set.unplaced.length > 0 && (
-        <RsetNavSection title={RSET_LABELS.unplacedGroup} count={set.unplaced.length}>
+      {set.unrecognisedMembers.length > 0 && (
+        <RsetNavSection title={RSET_LABELS.unrecognisedGroup} count={set.unrecognisedMembers.length}>
           <ul className="ac-rset__list">
-            {set.unplaced.map((d) => (
+            {set.unrecognisedMembers.map((d) => (
               <li key={d.path}>
                 <RsetNavItem href={href(d.path)} active={is(d.path)} className="ac-rset__item--stack">
                   <span className="ac-rset__item-path ac-rset__item-path--wrap">{d.path}</span>
-                  <UnplacedReason doc={d}/>
+                  <UnrecognisedReason doc={d}/>
                 </RsetNavItem>
               </li>
             ))}
@@ -484,7 +561,7 @@ function RsetFrontmatter({ fm }) {
 
 function RsetBody({ set, doc, state, frozen }) {
   const href = (p) => rsetHref(set.id, p, state);
-  if (set.outline && set.outline.path === doc.path) {
+  if (set.outline && set.outline.standing === "recognised" && set.outline.path === doc.path) {
     const parts = window.RSET.splitOutlineBody(doc.body);
     if (parts.hasRounds) {
       return (
@@ -517,13 +594,13 @@ function RsetMember({ set, doc, state, frozen }) {
         <div className="ac-rset__docpath">{set.id}/{doc.path}</div>
         <h1 className="ac-rset__doctitle">{doc.title}</h1>
         <div className="ac-rset__chips">
-          {doc.unplaced && (
-            <span className="ac-rmark ac-rmark--unplaced ac-rmark--split">
-              <span className="ac-rmark__k">{RSET_LABELS.unplacedMark}</span>
-              <span className="ac-rmark__v">{RSET_LABELS.reasons[doc.unplaced.code](doc.unplaced)}</span>
+          {doc.unrecognised && (
+            <span className="ac-rmark ac-rmark--unrecognised ac-rmark--split">
+              <span className="ac-rmark__k">{RSET_LABELS.unrecognisedMark}</span>
+              <span className="ac-rmark__v">{RSET_LABELS.reason(doc.unrecognised)}</span>
             </span>
           )}
-          {doc.kind && !doc.unplaced && <Chip tone="neutral">{doc.kind}</Chip>}
+          {doc.kind && !doc.unrecognised && <Chip tone="neutral">{doc.kind}</Chip>}
           {fm.status && !set.error && <StatusBadge status={fm.status} docType="topic-research"/>}
           {report && <CoverageMark coverage={report.coverage}/>}
           {report && report.stale && <StaleMark set={set} item={report}/>}
@@ -532,10 +609,16 @@ function RsetMember({ set, doc, state, frozen }) {
         </div>
         {report && report.reopened && <div style={{marginTop:8}}><ReportReopenedMark/></div>}
       </div>
-      {doc.fmState === "ok" && <RsetFrontmatter fm={fm}/>}
-      {doc.fmState === "malformed"
-        ? <pre className="ac-rset__raw">{doc.raw}</pre>
-        : <RsetBody set={set} doc={doc} state={state} frozen={frozen}/>}
+      {!doc.readable
+        ? <RsetPathNote path={doc.path} text={RSET_LABELS.empty.outlineUnreadable(doc.path)}/>
+        : (
+          <>
+            {doc.fmState === "ok" && <RsetFrontmatter fm={fm}/>}
+            {doc.fmState === "malformed"
+              ? <pre className="ac-rset__raw">{doc.raw}</pre>
+              : <RsetBody set={set} doc={doc} state={state} frozen={frozen}/>}
+          </>
+        )}
     </article>
   );
 }
@@ -568,7 +651,12 @@ function RsetSetError({ set }) {
 // frozen: { removedPath, sourcesOpen } — fixed states for the design renderings.
 function ResearchSetPage({ setId, member, state, frozen }) {
   const files = rsetFiles(setId, state);
-  const set = React.useMemo(() => files ? window.RSET.buildSet(setId, files) : null, [setId, files]);
+  const variant = rsetVariant(setId, state);
+  const unreadablePaths = variant ? variant.unreadable : undefined;
+  const set = React.useMemo(
+    () => files ? window.RSET.buildSet(setId, files, unreadablePaths) : null,
+    [setId, files, unreadablePaths],
+  );
   // Each member opens at its top; the set nav keeps its own scroll.
   const docRef = React.useRef(null);
   React.useLayoutEffect(() => { if (docRef.current) docRef.current.scrollTop = 0; }, [member, state]);

@@ -1,0 +1,24 @@
+[package]
+name = "research-views"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.accelerator]
+role = "adapter"
+context = "research"
+
+[lints]
+workspace = true
+
+[dependencies]
+corpus = { path = "../corpus" }
+research = { path = "../research" }
+research-declarations = { path = "../research-declarations" }
+unicode-text = { path = "../unicode-text" }
+
+[dev-dependencies]
+cli-test-support = { path = "../cli-test-support" }
+corpus-adapters = { path = "../corpus-adapters" }

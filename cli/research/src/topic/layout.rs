@@ -2,6 +2,7 @@
 
 pub mod entry;
 pub mod finding_path;
+pub mod kind;
 pub mod lineage;
 pub mod note_ref;
 pub mod slug;

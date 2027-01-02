@@ -33,6 +33,7 @@ class Role(StrEnum):
     BOOTSTRAP_VERIFIER = "bootstrap-verifier"
     DECLARATIONS = "declarations"
     DECLARATIONS_ASSEMBLY = "declarations-assembly"
+    VIEWS_ASSEMBLY = "views-assembly"
 
     @property
     def carries_context(self) -> bool:
@@ -95,6 +96,10 @@ class Rule(StrEnum):
         "only composition roots and the launcher depend on the declarations "
         "assembly"
     )
+    VIEWS_ASSEMBLY = (
+        "the views assembly depends only on platform domains and adapters"
+    )
+    VIEWS_ASSEMBLY_REACH = "only composition roots depend on the views assembly"
     DECLARATION = "malformed role declaration"
 
 
@@ -426,6 +431,12 @@ def _declarations_reach(source: Crate, target: Crate) -> list[Rule]:
             return (
                 [] if source.role.is_composition_root else [Rule.ASSEMBLY_REACH]
             )
+        case Role.VIEWS_ASSEMBLY:
+            return (
+                []
+                if source.role is Role.COMPOSITION_ROOT
+                else [Rule.VIEWS_ASSEMBLY_REACH]
+            )
         case _:
             return []
 
@@ -445,9 +456,13 @@ def _declarations_crate_rules(target: Crate) -> list[Rule]:
     return [] if permitted else [Rule.DECLARATIONS]
 
 
-def _assembly_rules(target: Crate) -> list[Rule]:
-    permitted = target.role is Role.DECLARATIONS or _is_platform_domain(target)
-    return [] if permitted else [Rule.ASSEMBLY]
+def _assembly_rules(source: Crate, target: Crate) -> list[Rule]:
+    if source.role is Role.DECLARATIONS_ASSEMBLY:
+        assembled, rule = Role.DECLARATIONS, Rule.ASSEMBLY
+    else:
+        assembled, rule = Role.ADAPTER, Rule.VIEWS_ASSEMBLY
+    permitted = target.role is assembled or _is_platform_domain(target)
+    return [] if permitted else [rule]
 
 
 def _source_rules(source: Crate, target: Crate) -> list[Rule]:
@@ -474,8 +489,8 @@ def _source_rules(source: Crate, target: Crate) -> list[Rule]:
             return _launcher_rules(target)
         case Role.DECLARATIONS:
             return _declarations_crate_rules(target)
-        case Role.DECLARATIONS_ASSEMBLY:
-            return _assembly_rules(target)
+        case Role.DECLARATIONS_ASSEMBLY | Role.VIEWS_ASSEMBLY:
+            return _assembly_rules(source, target)
         case Role.TEST_SUPPORT | Role.BOOTSTRAP_VERIFIER:
             return []
 
