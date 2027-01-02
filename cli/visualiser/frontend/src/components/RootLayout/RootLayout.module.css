@@ -38,6 +38,10 @@
   scrollbar-width: thin;
 }
 
+.main:has(> [data-set-page]) {
+  overflow: hidden;
+}
+
 /* WebKit scrollbar styling — mirrors the Firefox declarations above so
    light mode no longer ships the default dark macOS scrollbar against
    our light surface. */

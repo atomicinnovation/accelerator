@@ -108,6 +108,7 @@ fn alone(slot: &'static MemberSlot) -> &'static SetDeclaration {
             member_slots: std::slice::from_ref(slot),
         },
         presentation: SET.presentation,
+        status_ramp: None,
     }))
 }
 

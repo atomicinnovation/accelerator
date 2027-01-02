@@ -1,15 +1,5 @@
 import { defineConfig } from "@playwright/test";
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(
-      `${name} must be set by the docker invoke task — refusing to run ` +
-        `against an unconfigured origin/channel/locale.`,
-    );
-  }
-  return value;
-}
+import { required } from "./e2e/required-environment";
 
 // Visual-regression screenshot specs run only here, inside the pinned Playwright
 // Linux image. The Rust server runs on the host; this config reaches it via
@@ -22,6 +12,8 @@ export default defineConfig({
   // pinned container.
   snapshotPathTemplate:
     "{snapshotDir}/{testFileName}-snapshots/{arg}{-projectName}{ext}",
+  globalSetup: "./e2e/docker-global-setup.ts",
+  globalTeardown: "./e2e/docker-global-teardown.ts",
   timeout: 30_000,
   retries: 1,
   workers: 1,

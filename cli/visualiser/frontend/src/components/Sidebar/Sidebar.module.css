@@ -434,6 +434,10 @@
   line-height: 1.3;
 }
 
+.searchRowStatus {
+  margin-top: 3px;
+}
+
 .searchRowSub {
   font-size: var(--size-105);
   color: var(--ac-fg-muted);

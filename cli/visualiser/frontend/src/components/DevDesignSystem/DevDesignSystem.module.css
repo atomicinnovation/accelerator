@@ -300,11 +300,13 @@
   color: var(--ac-accent);
   background: transparent;
   border: 0;
+  border-bottom: 1px dashed currentColor;
+  border-radius: var(--radius-2);
   padding: 0;
   cursor: pointer;
 }
 .link:hover {
-  text-decoration: underline;
+  background: var(--ac-accent-faint);
 }
 .caption {
   font-family: var(--ac-font-mono);
@@ -827,9 +829,35 @@
   line-height: 1;
   margin-left: var(--sp-1);
 }
-.inlineLink {
-  color: var(--ac-accent);
-  font-size: var(--size-140);
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.rowLink {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--sp-3);
+  align-items: center;
+  width: 100%;
+  max-width: 320px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-4);
+  color: inherit;
+  text-decoration: none;
+}
+.rowLink:hover {
+  background: var(--ac-bg-hover);
+  border-color: var(--ac-stroke);
+}
+.rowLinkText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rowLinkChevron {
+  color: var(--ac-fg-faint);
 }
 
 /* ─── Inputs & form ─── */

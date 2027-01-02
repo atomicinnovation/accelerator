@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { splitByBareIds } from "../../api/wiki-links";
+import { InlineLink } from "../InlineLink/InlineLink";
 import type { Resolver } from "../MarkdownRenderer/wiki-link-plugin";
 import styles from "./FrontmatterTable.module.css";
 
@@ -47,9 +48,9 @@ function renderScalar(
     if (result.kind === "resolved") {
       return (
         // biome-ignore lint/suspicious/noArrayIndexKey: positional segments of one split string — no stable id (text may repeat); the list is static and never reorders
-        <a key={i} href={result.href} title={result.title}>
+        <InlineLink key={i} href={result.href} title={result.title}>
           {seg.text}
-        </a>
+        </InlineLink>
       );
     }
     if (result.kind === "pending") {

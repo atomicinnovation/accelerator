@@ -8,6 +8,7 @@ export interface DocumentBeingRead {
   frontmatterState: IndexEntry["frontmatterState"];
   etag: string;
   size: number | null;
+  isSetMember: boolean;
 }
 
 export function libraryEntryBeingRead(entry: IndexEntry): DocumentBeingRead {
@@ -19,6 +20,7 @@ export function libraryEntryBeingRead(entry: IndexEntry): DocumentBeingRead {
     frontmatterState: entry.frontmatterState,
     etag: entry.etag,
     size: entry.size,
+    isSetMember: false,
   };
 }
 
@@ -35,6 +37,7 @@ export function setMemberBeingRead(
     frontmatterState: member.frontmatterState,
     etag: member.etag,
     size: null,
+    isSetMember: true,
   };
 }
 

@@ -72,6 +72,16 @@ describe("remarkWikiLinks: rewrites resolved ref to a link node with title as di
     ]);
     expect(link.data?.hProperties?.title).toBe("[[ADR-0001]]");
   });
+
+  it("marks the resolved link as a wiki-link", () => {
+    const tree = transform("see [[ADR-0001]]\n", resolveAlwaysResolved);
+    const para = tree.children[0];
+    if (para.type !== "paragraph") throw new Error("expected a paragraph");
+    expect(para.children[1]).toMatchObject({
+      type: "link",
+      data: { hProperties: { className: "wiki-link" } },
+    });
+  });
 });
 
 // ── Step 4.3 ────────────────────────────────────────────────────────────────

@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { chipVariantFor } from "../../api/status-variant";
 import type { LibraryFacet, LibrarySelectionPerType } from "../../api/types";
 import { FilterPill } from "./FilterPill";
 
@@ -151,18 +150,39 @@ describe("FilterPill", () => {
     const facet: LibraryFacet = {
       id: "status",
       label: "Status",
-      options: [{ id: "synthesised", label: "Synthesised", count: 2 }],
+      options: [{ id: "inked", label: "Inked", count: 2 }],
     };
     render(
       <FilterPill
         facets={[facet]}
         selection={{}}
         onChange={() => {}}
-        statusVariantFor={(value) => chipVariantFor("topic-research", value)}
+        statusVariantFor={() => "lifecycle-stage-2"}
       />,
     );
     await user.click(screen.getByRole("button", { name: /filter/i }));
-    const chip = screen.getByText("Synthesised").closest("[data-variant]");
-    expect(chip?.getAttribute("data-variant")).toBe("lifecycle-synthesised");
+    const chip = screen.getByText("Inked").closest("[data-variant]");
+    expect(chip?.getAttribute("data-variant")).toBe("lifecycle-stage-2");
+  });
+
+  it("shows a withheld status option as its plain label", async () => {
+    const user = userEvent.setup();
+    const facet: LibraryFacet = {
+      id: "status",
+      label: "Status",
+      options: [{ id: "done", label: "Done", count: 2 }],
+    };
+    render(
+      <FilterPill
+        facets={[facet]}
+        selection={{}}
+        onChange={() => {}}
+        statusVariantFor={() => null}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+    const option = screen.getByRole("menuitemcheckbox", { name: /Done/ });
+    expect(option).toHaveTextContent("Done");
+    expect(option.querySelector("[data-variant]")).toBeNull();
   });
 });

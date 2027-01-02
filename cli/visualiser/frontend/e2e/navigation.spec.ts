@@ -59,3 +59,33 @@ test("library → lifecycle → library deep-link round trip", async ({ page }) 
     .click();
   await expect(page).toHaveURL(/\/library\/plans\//);
 });
+
+test("a long member path truncates its crumbs and keeps the top bar's controls in view", async ({
+  page,
+}) => {
+  const memberPath =
+    "findings/level-notes/a-member-path-long-enough-to-overflow-a-topbar.md";
+  expect(memberPath).toHaveLength(70);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto(
+    `/library/topic-research/prompt-caching-economics/${memberPath}`,
+  );
+
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  const lastCrumb = breadcrumb.locator('[aria-current="page"]');
+  await expect(lastCrumb).toHaveText(memberPath);
+  expect(
+    await lastCrumb.evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true);
+  for (const name of ["Library", "prompt-caching-economics"]) {
+    const earlierCrumb = breadcrumb.getByRole("link", { name });
+    expect(
+      await earlierCrumb.evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(false);
+  }
+
+  const themeToggle = page.locator('[data-slot="theme-toggle"]');
+  const box = await themeToggle.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(900);
+});

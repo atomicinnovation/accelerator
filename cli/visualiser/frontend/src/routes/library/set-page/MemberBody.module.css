@@ -1,0 +1,16 @@
+.raw {
+  margin: 0;
+  padding: var(--sp-3) 14px;
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-115);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: var(--ac-fg);
+  background: var(--ac-bg-sunken);
+  border: 1px solid var(--ac-stroke);
+  border-radius: var(--radius-4);
+}
+
+.markdown {
+  margin-top: var(--sp-4);
+}

@@ -1,3 +1,4 @@
+import os
 import shlex
 import sys
 from collections.abc import Callable
@@ -5,7 +6,7 @@ from collections.abc import Callable
 from invoke import Context, Exit, task
 
 from tasks.shared.dev.host_server import run_against_host_server
-from tasks.shared.paths import CLI_TARGET_DIR, FRONTEND
+from tasks.shared.paths import CLI_TARGET_DIR, FRONTEND, SERVER
 from tasks.shared.playwright import (
     BROWSER_LOCALE,
     CHROMIUM_CHANNEL,
@@ -27,6 +28,10 @@ from tasks.test.filters import (
 )
 
 SERVER_BIN = CLI_TARGET_DIR / "debug/accelerator-visualiser"
+MUTABLE_FIXTURE_SET = (
+    SERVER / "tests/fixtures/meta/research/topics/llm-agent-planning"
+)
+MUTABLE_SET_MOUNT = "/mutable-set"
 
 
 @task(help={"filter_": PLAYWRIGHT_HOST_FILTER_HELP})
@@ -75,12 +80,20 @@ def docker_visual_command(
     update: bool,
     cache_deps: bool = False,
     selection: Selection = _UNFILTERED,
+    host_owner: tuple[int, int] | None = None,
 ) -> str:
     """Assemble the `docker run` command for the visual-regression specs.
 
     Returned as a single ``shlex.join``-ed string so nested-quote bugs are
     designed out and the unit tests assert on discrete tokens.
+
+    Beyond the frontend, exactly one fixture directory is mounted, read-write:
+    the topic-research set a view deletes a member from while it is open. The
+    container still runs as root, which its `npm ci` bootstrap needs, so the
+    host's uid and gid travel with it and teardown hands every restored file
+    back to the host.
     """
+    uid, gid = host_owner or (os.getuid(), os.getgid())
     pw = (
         "npx playwright test --config playwright.docker.config.ts "
         f"{PLAYWRIGHT_REPORTER_NAMING_EACH_TEST} --project visual-regression"
@@ -104,14 +117,15 @@ def docker_visual_command(
         "docker", "run", "--rm",
         f"--platform={PLAYWRIGHT_PLATFORM}", "--ipc=host",
         "--add-host=host.docker.internal:host-gateway",
-        # Mount only the frontend dir (least privilege): the container needs the
-        # specs/config/baselines, not the whole repo. The host server runs
-        # outside the container and is reached over BASE_URL, so .e2e-port is
-        # never read inside it.
+        # Mount the frontend dir and the one mutable set (least privilege): the
+        # container needs the specs/config/baselines, not the whole repo. The
+        # host server runs outside the container and is reached over BASE_URL,
+        # so .e2e-port is never read inside it.
         "-v", f"{FRONTEND}:/work",
         # Mask node_modules so the container's Linux-native binaries never
         # clobber the host tree (anonymous by default; named iff --cache-deps).
         "-v", node_modules_volume,
+        "-v", f"{MUTABLE_FIXTURE_SET}:{MUTABLE_SET_MOUNT}",
         "-w", "/work",
         "-e", "CI=1",
         "-e", f"BASE_URL={base_url}",
@@ -119,6 +133,9 @@ def docker_visual_command(
         "-e", f"PLAYWRIGHT_LOCALE={BROWSER_LOCALE}",
         "-e", f"LANG={E2E_LANG}",
         "-e", f"LC_ALL={E2E_LANG}",
+        "-e", f"E2E_MUTABLE_SET_DIR={MUTABLE_SET_MOUNT}",
+        "-e", f"E2E_HOST_UID={uid}",
+        "-e", f"E2E_HOST_GID={gid}",
         image,
         "bash", "-c", bootstrap,
     ]  # fmt: skip

@@ -104,6 +104,20 @@ describe("FrontmatterChips", () => {
     });
   });
 
+  describe("a withheld status chip", () => {
+    it("omits the status chip and keeps the others", () => {
+      render(
+        <FrontmatterChips
+          state="parsed"
+          frontmatter={{ status: "inked", author: "Ada" }}
+          statusVariant={null}
+        />,
+      );
+      expect(screen.queryByTestId("status-badge")).toBeNull();
+      expect(screen.getByTestId("frontmatter-chip")).toHaveTextContent("Ada");
+    });
+  });
+
   describe("absent state", () => {
     it("renders the empty chip-strip container so the subtitle slot keeps its height", () => {
       const { container } = render(<FrontmatterChips state="absent" />);

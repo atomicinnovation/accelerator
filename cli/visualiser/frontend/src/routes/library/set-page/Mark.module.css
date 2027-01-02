@@ -1,0 +1,130 @@
+.mark,
+.stage > * {
+  box-sizing: border-box;
+  height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--size-105);
+  vertical-align: middle;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ac-stroke);
+  font-family: var(--ac-font-mono);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: var(--ac-bg-raised);
+  color: var(--ac-fg-muted);
+}
+
+.mark[data-shape='tag'],
+.link[data-shape='tag'] {
+  border-radius: var(--radius-4);
+}
+
+.stage {
+  display: inline-flex;
+}
+
+.mark[data-look='quiet'] {
+  background: transparent;
+  font-weight: 400;
+}
+
+.mark[data-look='strong'] {
+  color: var(--ac-fg);
+  background: var(--ac-bg-sunken);
+  border-color: var(--ac-stroke-strong);
+}
+
+.mark[data-look='accent'] {
+  color: var(--ac-accent);
+  background: var(--ac-accent-faint);
+  border-color: var(--ac-accent-tint);
+}
+
+.mark[data-look='green'] {
+  color: var(--ac-mark-green);
+  background: var(--ac-mark-green-bg);
+  border-color: var(--ac-mark-green-bd);
+}
+
+.mark[data-look='amber'] {
+  color: var(--ac-mark-amber);
+  background: var(--ac-mark-amber-bg);
+  border-color: var(--ac-mark-amber-bd);
+}
+
+.mark[data-look='red'] {
+  color: var(--ac-mark-red);
+  background: var(--ac-mark-red-bg);
+  border-color: var(--ac-mark-red-bd);
+}
+
+.detail {
+  border-left: 1px solid;
+  border-left-color: inherit;
+  font-weight: 400;
+}
+
+.stage .detail {
+  margin-left: var(--sp-1);
+  padding-left: var(--sp-1);
+}
+
+.pip {
+  flex: none;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+}
+
+.pip[data-pip='filled'] {
+  background: currentColor;
+}
+
+.pip[data-pip='hollow'] {
+  border: 1.5px solid currentColor;
+}
+
+.pip[data-pip='faded'] {
+  background: currentColor;
+  opacity: 0.4;
+}
+
+.mark[data-split] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.mark[data-split] > .pip {
+  margin-left: var(--sp-2);
+}
+
+.mark[data-split] > .text,
+.mark[data-split] > .detail {
+  padding: 0 var(--sp-2);
+}
+
+.link {
+  display: inline-flex;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+
+.link:hover .mark[data-look='accent'] {
+  background: var(--ac-accent-tint);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 2px;
+}

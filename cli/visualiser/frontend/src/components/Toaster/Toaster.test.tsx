@@ -286,6 +286,37 @@ describe("Toaster", () => {
     expect(handle.dismissToast).toHaveBeenCalledWith(5);
   });
 
+  it("renders a warn toast in the polite region with the alert icon, announced as a warning", () => {
+    mockToastState({
+      toasts: [
+        {
+          id: 1,
+          heading: "Document deleted",
+          message: "`meta/work/0007-foo.md` was deleted from disk.",
+          kind: "warn",
+        },
+      ],
+    });
+    render(<Toaster />);
+    const polite = screen.getByTestId("toaster-region-polite");
+    const card = within(polite)
+      .getByText("Document deleted")
+      .closest("[data-kind]")!;
+    expect(card.getAttribute("data-kind")).toBe("warn");
+    const iconPaths = Array.from(
+      within(card as HTMLElement)
+        .getByTestId("toaster-icon")
+        .querySelectorAll("path"),
+    ).map((p) => p.getAttribute("d"));
+    expect(iconPaths).toEqual(["M12 3 2 21h20z", "M12 10v5"]);
+    expect(card.textContent?.startsWith("Warning: ")).toBe(true);
+    expect(
+      within(screen.getByTestId("toaster-region-assertive")).queryByText(
+        "Document deleted",
+      ),
+    ).toBeNull();
+  });
+
   describe("CSS source assertions", () => {
     it(".toast binds var(--ac-bg-card)", () => {
       expect(toasterCss).toMatch(
@@ -321,6 +352,12 @@ describe("Toaster", () => {
       );
       expect(toasterCss).toMatch(
         /\[data-kind='error'\][^{]*\{[^}]*--toast-accent:\s*var\(--ac-err\)/,
+      );
+    });
+
+    it("data-kind='warn' remaps --toast-accent to --ac-warn", () => {
+      expect(toasterCss).toMatch(
+        /\[data-kind='warn'\][^{]*\{[^}]*--toast-accent:\s*var\(--ac-warn\)/,
       );
     });
   });

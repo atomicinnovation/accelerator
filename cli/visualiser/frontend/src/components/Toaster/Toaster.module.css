@@ -44,6 +44,7 @@
 }
 
 .toast[data-kind='ok']    { --toast-accent: var(--ac-ok); }
+.toast[data-kind='warn']  { --toast-accent: var(--ac-warn); }
 .toast[data-kind='error'] { --toast-accent: var(--ac-err); }
 
 .icon {

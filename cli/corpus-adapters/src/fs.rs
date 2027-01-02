@@ -312,6 +312,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     fn set_entries(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {

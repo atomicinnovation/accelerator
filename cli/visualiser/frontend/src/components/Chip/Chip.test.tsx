@@ -76,6 +76,11 @@ describe("Chip", () => {
       ["amber"],
       ["red"],
       ["violet"],
+      ["lifecycle-stage-1"],
+      ["lifecycle-stage-2"],
+      ["lifecycle-stage-3"],
+      ["lifecycle-stage-4"],
+      ["lifecycle-stage-5"],
     ] as const)("renders variant=%s with the matching data-variant attribute", (variant) => {
       const { container } = render(<Chip variant={variant}>x</Chip>);
       expect(

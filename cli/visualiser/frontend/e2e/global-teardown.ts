@@ -1,12 +1,11 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { restoreFixtures } from "./fixture-snapshot.js";
-import { FIXTURE_META_DIR, SNAPSHOT_FILE } from "./global-setup.js";
+import { releaseFixtures, removeRuntimeSets } from "./fixture-snapshot.js";
+import {
+  FIXTURE_META_DIR,
+  FIXTURE_META_ROOT,
+  SNAPSHOT_FILE,
+} from "./global-setup.js";
 
 export default function globalTeardown() {
-  if (!existsSync(SNAPSHOT_FILE)) return;
-  restoreFixtures(
-    FIXTURE_META_DIR,
-    JSON.parse(readFileSync(SNAPSHOT_FILE, "utf-8")),
-  );
-  rmSync(SNAPSHOT_FILE);
+  removeRuntimeSets(FIXTURE_META_DIR);
+  releaseFixtures(FIXTURE_META_ROOT, SNAPSHOT_FILE);
 }

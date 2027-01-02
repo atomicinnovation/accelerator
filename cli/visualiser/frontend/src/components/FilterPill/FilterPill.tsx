@@ -6,15 +6,14 @@ import { Icon } from "../Icon/Icon";
 import { Popover } from "../Popover/Popover";
 import styles from "./FilterPill.module.css";
 
+export type StatusVariantFor = (status: unknown) => ChipVariant | null;
+
 export interface FilterPillProps {
   facets: LibraryFacet[];
   selection: LibrarySelectionPerType;
   onChange: (next: LibrarySelectionPerType) => void;
   isFetching?: boolean;
-  /** Resolve the status-facet chip variant for a status value. The caller
-   *  (a single-type view) supplies its type-aware resolver; absent, the
-   *  shared semantic lexicon applies. Keeps this presenter doc-type-agnostic. */
-  statusVariantFor?: (value: unknown) => ChipVariant;
+  statusVariantFor?: StatusVariantFor;
 }
 
 const SEARCH_THRESHOLD = 8;
@@ -105,7 +104,7 @@ function FacetSection({
   facet: LibraryFacet;
   selected: string[];
   onToggle: (optionId: string) => void;
-  statusVariantFor?: (value: unknown) => ChipVariant;
+  statusVariantFor?: StatusVariantFor;
 }) {
   const [query, setQuery] = useState("");
   const showSearch = facet.options.length > SEARCH_THRESHOLD;
@@ -164,18 +163,14 @@ function FacetSection({
                 aria-hidden="true"
               />
               <span className={styles.optionLabel}>
-                {facet.id === "status" ? (
-                  <Chip
-                    variant={
-                      statusVariantFor?.(option.id) ??
-                      statusToVariant(option.id)
-                    }
-                  >
-                    {option.label}
-                  </Chip>
-                ) : (
-                  option.label
-                )}
+                <OptionLabel
+                  label={option.label}
+                  chipVariant={
+                    facet.id === "status"
+                      ? statusOptionVariant(statusVariantFor, option.id)
+                      : null
+                  }
+                />
               </span>
               <span className={styles.optionCount}>{option.count}</span>
             </li>
@@ -187,4 +182,22 @@ function FacetSection({
       </ul>
     </section>
   );
+}
+
+function statusOptionVariant(
+  statusVariantFor: StatusVariantFor | undefined,
+  status: string,
+): ChipVariant | null {
+  return statusVariantFor ? statusVariantFor(status) : statusToVariant(status);
+}
+
+function OptionLabel({
+  label,
+  chipVariant,
+}: {
+  label: string;
+  chipVariant: ChipVariant | null;
+}) {
+  if (chipVariant === null) return label;
+  return <Chip variant={chipVariant}>{label}</Chip>;
 }

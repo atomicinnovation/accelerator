@@ -11,6 +11,8 @@ import { useSelfCauseRegistry } from "./self-cause";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
 import { useDocEventsContext } from "./use-doc-events";
 import {
+  DOCUMENT_DELETED_HEADING,
+  documentDeletedMessage,
   EXTERNAL_EDIT_HEADING,
   externalEditMessage,
   useExternalEditToast,
@@ -78,9 +80,12 @@ describe("externalEditMessage", () => {
       "`a/b.md` was updated while you were looking at it.",
     );
   });
-  it("formats deleted", () => {
-    expect(externalEditMessage("a/b.md", "deleted")).toBe(
-      "`a/b.md` was deleted while you were looking at it.",
+});
+
+describe("documentDeletedMessage", () => {
+  it("names the deleted path", () => {
+    expect(documentDeletedMessage("a/b.md")).toBe(
+      "`a/b.md` was deleted from disk.",
     );
   });
 });
@@ -110,13 +115,14 @@ describe("useExternalEditToast", () => {
     });
   });
 
-  it("raises toast for deleted → deleted", () => {
+  it("raises a Document deleted warning when the active document is deleted", () => {
     const { subscribe, showToast } = setupMocks({ relPath: "X" });
     renderHook(() => useExternalEditToast());
     captureListener(subscribe)(makeDocChanged("X", "deleted", "e"));
     expect(showToast).toHaveBeenCalledWith({
-      heading: EXTERNAL_EDIT_HEADING,
-      message: "`X` was deleted while you were looking at it.",
+      heading: DOCUMENT_DELETED_HEADING,
+      message: "`X` was deleted from disk.",
+      kind: "warn",
     });
   });
 

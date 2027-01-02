@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.js";
 import { FIXTURE_META_DIR } from "./global-setup.js";
 
@@ -30,6 +30,7 @@ test("the topic-research listing links each set to its own id", async ({
   await expect(page).toHaveURL(
     /\/library\/topic-research\/mcp-transport-layer$/,
   );
+  await expect(setNavigationTitled("mcp-transport-layer")(page)).toBeVisible();
   await expect(
     page
       .getByRole("heading", { level: 1, name: "MCP Transport Layer" })
@@ -87,7 +88,18 @@ test("plan reviews sharing a slug each link to their own filename stem", async (
 interface EditedDocument {
   file: string;
   href: string;
-  title: string;
+  shownBy: (page: Page) => Locator;
+}
+
+function setNavigationTitled(title: string): (page: Page) => Locator {
+  return (page) =>
+    page
+      .getByRole("navigation", { name: "Set navigation" })
+      .getByRole("link", { name: title, exact: true });
+}
+
+function headingTitled(title: string): (page: Page) => Locator {
+  return (page) => page.getByRole("heading", { level: 1, name: title }).first();
 }
 
 async function editEachAndFollowItsActivityRow(
@@ -117,9 +129,7 @@ async function editEachAndFollowItsActivityRow(
     for (const edited of documents) {
       await activity.locator(`a[href="${edited.href}"]`).first().click();
       await expect(page).toHaveURL(new RegExp(`${edited.href}$`));
-      await expect(
-        page.getByRole("heading", { level: 1, name: edited.title }).first(),
-      ).toBeVisible();
+      await expect(edited.shownBy(page)).toBeVisible();
     }
   } finally {
     documents.forEach((d, i) => {
@@ -135,12 +145,12 @@ test("activity rows for edited research sets each open their own set", async ({
     {
       file: "research/topics/mcp-transport-layer/manifest.md",
       href: "/library/topic-research/mcp-transport-layer",
-      title: "MCP Transport Layer",
+      shownBy: setNavigationTitled("mcp-transport-layer"),
     },
     {
       file: "research/topics/model-context-protocol/manifest.md",
       href: "/library/topic-research/model-context-protocol",
-      title: "Model Context Protocol",
+      shownBy: setNavigationTitled("model-context-protocol"),
     },
   ]);
 });
@@ -152,12 +162,12 @@ test("activity rows for edited design inventories each open their own inventory"
     {
       file: "research/design-inventories/2026-05-26-ac2-coverage/inventory.md",
       href: "/library/design-inventories/2026-05-26-ac2-coverage",
-      title: "AC2 Coverage (design inventories)",
+      shownBy: headingTitled("AC2 Coverage (design inventories)"),
     },
     {
       file: "research/design-inventories/2026-05-26-example/inventory.md",
       href: "/library/design-inventories/2026-05-26-example",
-      title: "Example Design Inventory",
+      shownBy: headingTitled("Example Design Inventory"),
     },
   ]);
 });

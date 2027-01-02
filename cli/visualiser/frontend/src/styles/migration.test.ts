@@ -3,9 +3,11 @@ import {
   CODE_SURFACE_TOKENS,
   CODE_SYNTAX_TOKENS,
   DARK_COLOR_TOKENS,
+  DARK_LIFECYCLE_MIX_TOKENS,
   DARK_SHADOW_TOKENS,
   LAYOUT_TOKENS,
   LIGHT_COLOR_TOKENS,
+  LIGHT_LIFECYCLE_MIX_TOKENS,
   LIGHT_SHADOW_TOKENS,
   RADIUS_TOKENS,
   SPACING_TOKENS,
@@ -68,10 +70,18 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/DevDesignSystem/DevDesignSystem.module.css",
     literal: "1px",
-    count: 45,
+    count: 47,
     kind: "irreducible",
     reason:
-      "hairline borders — chrome (marquee/TOC/section/footer 7) + TOC list hairline gap (1px) + token/type cards + glyph card + glyph-card dashed size divider + mark cards (17, deviations aside removed) + interactive primitives (tier pill, topbar button, search input, search kbd, nav demo = 5) + composites & chrome (13) + the big-glyph cell hover translateY(-1px) lift + custom checkbox box border + checkmark translate(-1px) nudge — below --sp-1 floor, no border-width token",
+      "hairline borders — chrome (marquee/TOC/section/footer 7) + TOC list hairline gap (1px) + token/type cards + glyph card + glyph-card dashed size divider + mark cards (17, deviations aside removed) + interactive primitives (tier pill, topbar button, search input, search kbd, nav demo, ds-link dashed rule, row link = 7) + composites & chrome (13) + the big-glyph cell hover translateY(-1px) lift + custom checkbox box border + checkmark translate(-1px) nudge — below --sp-1 floor, no border-width token",
+  },
+  {
+    file: "components/DevDesignSystem/DevDesignSystem.module.css",
+    literal: "320px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "Links demo row-link width — prototype view-dev.jsx:599 maxWidth 320, off the spacing scale",
   },
   // Prototype-fidelity convergence: off-scale dev-page measurements ported
   // verbatim from the prototype `ds-*` chrome (no --sp-* / token equivalent).
@@ -280,17 +290,558 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/FrontmatterTable/FrontmatterTable.module.css",
     literal: "1px",
-    count: 2,
+    count: 1,
     kind: "irreducible",
-    reason:
-      "container border + anchor dashed border-bottom — below --sp-1 floor",
+    reason: "container border — below --sp-1 floor",
+  },
+  // components/InlineLink/InlineLink.module.css
+  {
+    file: "components/InlineLink/InlineLink.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "dashed border-bottom width — below --sp-1 floor",
   },
   {
-    file: "components/FrontmatterTable/FrontmatterTable.module.css",
+    file: "components/InlineLink/InlineLink.module.css",
     literal: "2px",
     count: 2,
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
+  // routes/library/set-page/Mark.module.css
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "one fixed badge height across the set page — prototype app.css .ac-rset .ac-rmark height: 22px",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "6px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "pip dot width + height and the pip-to-text gap — prototype app.css .ac-pair::before / .ac-pair gap, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason: "mark border + split detail hairline — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "1.5px",
+    count: 1,
+    kind: "irreducible",
+    reason: "hollow pip ring — prototype app.css .ac-pair--outstanding::before",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "0.02em",
+    count: 1,
+    kind: "irreducible",
+    reason: "mark letter-spacing — prototype app.css .ac-rmark, as the chip's",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
+  // routes/library/set-page/Notice.module.css
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "10px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "icon-to-text gap — prototype app.css .ac-rset__state, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "notice horizontal padding — prototype app.css .ac-rset__state, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "20px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "notice bottom margin — prototype app.css .ac-rset__state, between --sp-4 and --sp-5",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "1px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "notice border, icon nudge and inline code border — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "3px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "the notice's left rule and the body's top margin — prototype app.css .ac-rset__state / .ac-rset__state-b, below --sp-1 floor",
+  },
+  // routes/library/set-page/NavigationEntry.module.css
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "row vertical padding and child-list bottom margin — prototype app.css .ac-rset__item / .ac-rset__levels, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "row horizontal padding and the follow-up indent — prototype app.css .ac-rset__item / .ac-rset__fu-q, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "2px",
+    count: 5,
+    kind: "irreducible",
+    reason:
+      "focus-ring outline + inset offset, follow-up gap and dash offset, child-list top margin — prototype app.css .ac-rset__*, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "one fixed badge height across the set page — prototype app.css .ac-rset__profile height: 22px",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "1px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "emphasis token border, follow-up dash height, child-list rule and gap — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "5px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "mark row gap and a level note's vertical padding — prototype app.css .ac-rset__marks / .ac-rset__level, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "a level note's line gap — prototype app.css .ac-rset__level, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "2.6em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "a level note's lineage column, wide enough for 3-1-1 — prototype app.css .ac-rset__lineage min-width",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "0.6em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "follow-up dash aligned to the first line's x-height — prototype app.css .ac-rset__fu-q::before",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "4px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "follow-up dash width — prototype app.css .ac-rset__fu-q::before, a glyph not a gap",
+  },
+  // routes/library/set-page/NavigationGroup.module.css
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "7px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tag-to-heading gap — prototype app.css .ac-rset__focus-h, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "10px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "heading, subheading and empty-text horizontal padding — prototype app.css .ac-rset__focus-*, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "34px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "subheading and empty-text indent past the tag — prototype app.css .ac-rset__focus-rounds / .ac-rset__focus-none",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason: "tag baseline nudge and entry gap — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "subheading and empty-text top padding — prototype app.css .ac-rset__focus-*, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "subheading bottom padding — prototype app.css .ac-rset__focus-rounds, below --sp-1 floor",
+  },
+  // routes/library/set-page/NavigationSection.module.css
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "10px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "section top margin, heading and note horizontal padding, group gap — prototype app.css .ac-rset__section*, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "heading vertical padding and note bottom padding — prototype app.css .ac-rset__section-h / -note, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "entry gap — prototype app.css .ac-rset__list, below --sp-1 floor",
+  },
+  // routes/library/set-page/NoteCard.module.css
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "card margin and line gap — prototype app.css .ac-rset__empty, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "10px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "card horizontal padding — prototype app.css .ac-rset__empty, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "dashed card border — below --sp-1 floor",
+  },
+  // routes/library/set-page/BackToSet.module.css
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "command link's top margin and horizontal padding — prototype app.css .ac-rset__state-link / .ac-topbar__btn, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "command link's icon gap and vertical padding — prototype app.css .ac-topbar__btn, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "command link border — prototype app.css .ac-sort-btn, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason: "focus ring width — below --sp-1 floor",
+  },
+  // routes/library/set-page/ChecklistBlock.module.css
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "checklist's top margin and chip gap — prototype app.css .ac-outline / .ac-oitem__pairs, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "checklist's bottom margin and tick box gap — prototype app.css .ac-outline / .ac-oitem, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "1px",
+    count: 3,
+    kind: "irreducible",
+    reason: "summary, card and item rule borders — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "group heading's top margin — prototype app.css .ac-outline__round .ac-md-h2, between --sp-5 and --sp-6",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "17px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "tick box column, width and height — prototype app.css .ac-oitem__box, fixed component dimension",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "item's horizontal padding — prototype app.css .ac-oitem, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick box's top offset — prototype app.css .ac-oitem__box, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "1.5px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick box border — prototype app.css .ac-oitem__box, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "meta line's top margin — prototype app.css .ac-oitem__meta, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "#ffffff",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick on --ac-accent — theme-invariant white (mirrors the markdown task box)",
+  },
+  // routes/library/set-page/MemberBody.module.css
+  {
+    file: "routes/library/set-page/MemberBody.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "raw file's horizontal padding — prototype app.css .ac-rset__raw, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/MemberBody.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "raw file border — below --sp-1 floor",
+  },
+  // routes/library/set-page/MemberView.module.css
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "20px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "member head's bottom margin — prototype app.css .ac-rset__dochead, between --sp-4 and --sp-5",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "path line's bottom margin and the marks' gap — prototype app.css .ac-rset__docpath / .ac-rset__chips, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "member head's rule — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "0.01em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title tracking — prototype app.css .ac-rset__doctitle, no tracking token",
+  },
+  // routes/library/set-page/PlainMemberListing.module.css
+  {
+    file: "routes/library/set-page/PlainMemberListing.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "entry gap — prototype app.css .ac-rset__list, below --sp-1 floor",
+  },
+  // routes/library/set-page/SetHeader.module.css
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "head's horizontal padding and the marks' top margin — prototype app.css .ac-rset__head / .ac-rset__statusrow, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "head's bottom padding — prototype app.css .ac-rset__head, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "6px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "title's bleed and horizontal padding, and the marks' gap — prototype app.css .ac-rset__title / .ac-rset__statusrow, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title's vertical padding — prototype app.css .ac-rset__title, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "head's rule — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason: "focus ring width — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "0.005em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title tracking — prototype app.css .ac-rset__title, no tracking token",
+  },
+  // routes/library/set-page/SetPageLayout.module.css
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "304px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "navigation column width — prototype app.css .ac-rset, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "336px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "navigation column width on wide screens — prototype app.css .ac-rset, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "1536px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "wide-screen breakpoint — prototype app.css .ac-rset media query, no breakpoint token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "820px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "document column measure — prototype app.css .ac-rset__docinner, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "28px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "document column top padding — prototype app.css .ac-rset__docinner, between --sp-5 and --sp-6",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "navigation pane's rule — below --sp-1 floor",
   },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
@@ -668,9 +1219,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/Sidebar/Sidebar.module.css",
     literal: "3px",
-    count: 1,
+    count: 2,
     kind: "irreducible",
-    reason: "input focus-ring spread — below --sp-1 floor",
+    reason:
+      "input focus-ring spread, result-row status chip top margin (prototype search.jsx) — below --sp-1 floor",
   },
   {
     file: "components/Sidebar/Sidebar.module.css",
@@ -826,6 +1378,22 @@ const EXCEPTIONS: ReadonlyArray<
     count: 2,
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
+  {
+    file: "components/Breadcrumbs/Breadcrumbs.module.css",
+    literal: "2.5em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "truncated crumb's minimum width — prototype app.css:160 `.ac-topbar__crumbs > button` min-width, scales with the crumb text",
+  },
+  {
+    file: "components/Breadcrumbs/Breadcrumbs.module.css",
+    literal: "240px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "non-final crumb's maximum width — prototype app.css:160 `.ac-topbar__crumbs > button` max-width, no layout-width token",
   },
   // components/OriginPill/OriginPill.module.css
   {
@@ -1268,6 +1836,14 @@ const EXCEPTIONS: ReadonlyArray<
   },
   {
     file: "routes/library/LibraryOverviewHub.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "card status chip top margin over the body row gap, 6px from the latest line as in prototype view-library.jsx — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/LibraryOverviewHub.module.css",
     literal: "0.12em",
     count: 1,
     kind: "irreducible",
@@ -1703,9 +2279,26 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "styles/wiki-links.global.css",
     literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "unresolved dotted + resolved dashed border-bottom widths — below --sp-1 floor",
+  },
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "2px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "resolved wikilink inline padding (prototype app.css:964) + focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "0.92em",
     count: 1,
     kind: "irreducible",
-    reason: "border-bottom width — below --sp-1 floor",
+    reason:
+      "resolved wikilink sized relative to its surrounding text (prototype app.css:964), so it tracks headings and body alike",
   },
   // components/Toaster/Toaster.module.css
   {
@@ -1853,20 +2446,61 @@ describe("color-mix() convention (Phase 4 special conventions)", () => {
   const PIPELINE_COLOR_MIX_RE =
     /color-mix\(\s*in\s+srgb\s*,\s*currentColor\s+(\d+)%\s*,\s*(var\(--ac-bg-card\)|transparent)\s*\)/g;
   const PIPELINE_ALLOWED_PERCENTAGES = new Set([14, 22, 30]);
+  // Lifecycle-blend family: a chip's stage colour mixed in oklab over the
+  // raised surface (fill) or the chip text (edge), by the theme's mix tokens.
+  const LIFECYCLE_BLEND_COLOR_MIX_RE =
+    /color-mix\(\s*in\s+oklab\s*,\s*var\(--chip-lifecycle-stage\)\s+var\(--ac-lifecycle-(fill|edge)-mix\)\s*,\s*var\(--(ac-bg-raised|ac-lifecycle-fg)\)\s*\)/g;
   const COLOR_MIX_ANY_RE = /color-mix\(/g;
+
+  function followsConvention(css: string): boolean {
+    const totalSites = (css.match(COLOR_MIX_ANY_RE) ?? []).length;
+    const statusSites = [...css.matchAll(STATUS_COLOR_MIX_RE)];
+    const pipelineSites = [...css.matchAll(PIPELINE_COLOR_MIX_RE)];
+    const blendSites = [...css.matchAll(LIFECYCLE_BLEND_COLOR_MIX_RE)];
+    return (
+      statusSites.length + pipelineSites.length + blendSites.length ===
+        totalSites &&
+      statusSites.every((m) =>
+        STATUS_ALLOWED_PERCENTAGES.has(parseInt(m[2], 10)),
+      ) &&
+      pipelineSites.every((m) =>
+        PIPELINE_ALLOWED_PERCENTAGES.has(parseInt(m[1], 10)),
+      )
+    );
+  }
+
+  it("accepts the lifecycle blend's fill and edge", () => {
+    expect(
+      followsConvention(`
+        background: color-mix(
+          in oklab,
+          var(--chip-lifecycle-stage) var(--ac-lifecycle-fill-mix),
+          var(--ac-bg-raised)
+        );
+        border-color: color-mix(
+          in oklab,
+          var(--chip-lifecycle-stage) var(--ac-lifecycle-edge-mix),
+          var(--ac-lifecycle-fg)
+        );`),
+    ).toBe(true);
+  });
+
+  it("rejects any other oklab mix", () => {
+    expect(
+      followsConvention(
+        "background: color-mix(in oklab, var(--ac-ok) 32%, var(--ac-bg));",
+      ),
+    ).toBe(false);
+    expect(
+      followsConvention(
+        "background: color-mix(in oklab, var(--chip-lifecycle-stage) 32%, var(--ac-bg-raised));",
+      ),
+    ).toBe(false);
+  });
 
   for (const [path, css] of Object.entries(allCss)) {
     it(`${path} color-mix sites use the locked-in convention`, () => {
-      const totalSites = (css.match(COLOR_MIX_ANY_RE) ?? []).length;
-      const statusSites = [...css.matchAll(STATUS_COLOR_MIX_RE)];
-      const pipelineSites = [...css.matchAll(PIPELINE_COLOR_MIX_RE)];
-      expect(statusSites.length + pipelineSites.length).toBe(totalSites);
-      for (const m of statusSites) {
-        expect(STATUS_ALLOWED_PERCENTAGES.has(parseInt(m[2], 10))).toBe(true);
-      }
-      for (const m of pipelineSites) {
-        expect(PIPELINE_ALLOWED_PERCENTAGES.has(parseInt(m[1], 10))).toBe(true);
-      }
+      expect(followsConvention(css)).toBe(true);
     });
   }
 });
@@ -1883,6 +2517,8 @@ describe("var(--NAME) references resolve to declared tokens", () => {
     ...Object.keys(LAYOUT_TOKENS),
     ...Object.keys(CODE_SURFACE_TOKENS),
     ...Object.keys(CODE_SYNTAX_TOKENS),
+    ...Object.keys(LIGHT_LIFECYCLE_MIX_TOKENS),
+    ...Object.keys(DARK_LIFECYCLE_MIX_TOKENS),
   ]);
   // File-scoped local custom properties — declared at the top of the
   // module's own stylesheet and consumed only within that file. These
@@ -1906,6 +2542,7 @@ describe("var(--NAME) references resolve to declared tokens", () => {
     ]),
     "components/Pipeline/Pipeline.module.css": new Set(["next-accent"]),
     "components/Toaster/Toaster.module.css": new Set(["toast-accent"]),
+    "components/Chip/Chip.module.css": new Set(["chip-lifecycle-stage"]),
     // --kanban-cols is set inline (React style) on the .columns grid from the
     // configured column count; consumed only here as the grid track repeat.
     "routes/kanban/KanbanBoard.module.css": new Set(["kanban-cols"]),
@@ -1929,7 +2566,7 @@ describe("var(--NAME) references resolve to declared tokens", () => {
 //   AC5_REGRESSION_SLACK). The implementer bumps AC5_FLOOR upward in
 //   the same commit that adds new var(--*) references.
 // - `AC5_TARGET = 300` is the work-item contract.
-const AC5_FLOOR = 1533; // 0083: P11 retired the 5 showcase modules (1622→1546); prototype-fidelity passes removed the deviations panel + dead .tocActions (1546→1529) then re-added the shared .row helper + TOC line-height (1529→1532); the empty/banner + custom-checkbox convergence nets +1 (1532→1533). Coverage in surviving files is unchanged.
+const AC5_FLOOR = 1852;
 const AC5_TARGET = 300; // contract from work item AC5
 const AC5_REGRESSION_SLACK = 0;
 
@@ -2118,6 +2755,9 @@ describe("0038: --radius-pill is reserved for non-status surfaces", () => {
     "components/FilterPill/FilterPill.module.css",
     "routes/kanban/KanbanColumn.module.css",
     "routes/lifecycle/LifecycleIndex.module.css",
+    // A set page mark is drawn in a tone the served document names, which
+    // the chip's variants do not cover.
+    "routes/library/set-page/Mark.module.css",
   ]);
 
   it("no module outside the allow-list defines a pill-radius element", () => {
@@ -2174,7 +2814,16 @@ const FONT_SIZE_LITERAL_EXCEPTIONS: ReadonlyArray<{
   count: number;
   reason: string;
   reference: string;
-}> = [];
+}> = [
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "0.92em",
+    count: 1,
+    reason:
+      "a resolved wikilink is sized relative to its surrounding text, so it tracks headings and body alike",
+    reference: "prototype app.css:964 (.ac-md-wikilink)",
+  },
+];
 
 // Shared by both literal-ban gates (font-size + border-radius). Hoisted to
 // module scope so the AC4 / 0090 radius gate reuses one definition rather than
@@ -2208,8 +2857,9 @@ describe("AC2 / 0075: no font-size literals in module or global CSS", () => {
       );
 
       const exemptForFile = new Map<string, number>();
+      const file = path === "styles/global.css" ? path : srcRelative(path);
       for (const e of FONT_SIZE_LITERAL_EXCEPTIONS) {
-        if (e.file === path) {
+        if (e.file === file) {
           exemptForFile.set(
             e.literal,
             (exemptForFile.get(e.literal) ?? 0) + e.count,

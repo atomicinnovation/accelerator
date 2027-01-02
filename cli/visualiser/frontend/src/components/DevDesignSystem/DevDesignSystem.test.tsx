@@ -8,6 +8,7 @@ import {
   SPACING_TOKENS,
 } from "../../styles/tokens";
 import { ICON_NAMES } from "../Icon/Icon";
+import inlineLinkStyles from "../InlineLink/InlineLink.module.css";
 import { DevDesignSystem } from "./DevDesignSystem";
 import { DEV_CHORD_HINT, DEV_SECTIONS } from "./dev-constants";
 import {
@@ -308,11 +309,37 @@ describe("DevDesignSystem section content — interactive primitives (Phase 8)",
     ).toHaveLength(4);
   });
 
-  it("buttons render the seven variants", () => {
+  it("buttons render the six button variants", () => {
     const { getByTestId } = renderPage();
     expect(
       getByTestId("ds-buttons").querySelectorAll("[data-btn]"),
-    ).toHaveLength(7);
+    ).toHaveLength(6);
+  });
+
+  it("links show each link kind under a Links heading", () => {
+    const { getByTestId } = renderPage();
+    const buttons = within(getByTestId("ds-buttons"));
+    expect(buttons.getByRole("heading", { name: "Links" })).toBeInTheDocument();
+
+    const links = within(getByTestId("ds-links"));
+    expect(
+      links.getByRole("link", { name: "a reference in text" }),
+    ).toHaveClass(inlineLinkStyles.inlineLink);
+    expect(links.getByRole("link", { name: "PROJ-0007" })).toHaveClass(
+      "wiki-link",
+    );
+    expect(
+      links.getByRole("button", { name: "ds-link button" }),
+    ).toBeInTheDocument();
+    expect(links.getByRole("link", { name: /Row link/ })).toHaveTextContent(
+      "whole row is the target · hover surface",
+    );
+    expect(
+      links.getByRole("link", { name: "Command link" }),
+    ).toBeInTheDocument();
+    expect(
+      links.getByText("No link is underlined on hover."),
+    ).toBeInTheDocument();
   });
 
   it("form renders the search composite + two checkbox rows", () => {

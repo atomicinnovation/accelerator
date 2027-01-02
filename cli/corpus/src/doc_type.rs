@@ -32,6 +32,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static STAND_IN_TOPIC: SetDeclaration = SetDeclaration {
@@ -40,6 +41,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     #[test]

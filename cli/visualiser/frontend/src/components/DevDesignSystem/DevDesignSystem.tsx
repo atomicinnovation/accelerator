@@ -27,7 +27,9 @@ import { Chip, type ChipSize, type ChipVariant } from "../Chip/Chip";
 import { FrontmatterTable } from "../FrontmatterTable/FrontmatterTable";
 import { Glyph } from "../Glyph/Glyph";
 import { ICON_NAMES, Icon } from "../Icon/Icon";
+import { InlineLink } from "../InlineLink/InlineLink";
 import { MarkdownRenderer } from "../MarkdownRenderer/MarkdownRenderer";
+import { WIKI_LINK_CLASS } from "../MarkdownRenderer/wiki-link-plugin";
 import { OriginPill } from "../OriginPill/OriginPill";
 import { PipelineMini } from "../PipelineMini/PipelineMini";
 import { ResultBadge } from "../ResultBadge/ResultBadge";
@@ -795,8 +797,6 @@ function TierPillsSection() {
 }
 
 function ButtonsSection() {
-  // Three labelled subsections (prototype layout): topbar buttons, the filter
-  // badge, and links. Seven `data-btn` controls total.
   return (
     <div data-testid="ds-buttons">
       <h3 className={styles.h3}>Topbar buttons</h3>
@@ -839,14 +839,44 @@ function ButtonsSection() {
         </button>
       </div>
 
-      <h3 className={styles.h3}>Link</h3>
-      <div className={styles.row}>
-        <a href="#buttons" className={styles.inlineLink} data-btn>
-          standard inline link
-        </a>
-        <button type="button" className={styles.link} data-btn>
-          ds-link button
-        </button>
+      <h3 className={styles.h3}>Links</h3>
+      <div className={styles.links} data-testid="ds-links">
+        <div className={styles.row}>
+          <span>
+            Inline link:{" "}
+            <InlineLink href="#buttons">a reference in text</InlineLink>
+          </span>
+          <a href="#buttons" className={WIKI_LINK_CLASS}>
+            PROJ-0007
+          </a>
+          <button type="button" className={styles.link} data-btn>
+            ds-link button
+          </button>
+        </div>
+        <div className={styles.row}>
+          <a href="#buttons" className={styles.rowLink}>
+            <Glyph docType="plans" size={24} framed />
+            <span className={styles.rowLinkText}>
+              <span className={styles.relatedTitle}>Row link</span>
+              <span className={styles.relatedMeta}>
+                whole row is the target · hover surface
+              </span>
+            </span>
+            <Icon
+              name="chevron-right"
+              size={14}
+              className={styles.rowLinkChevron}
+            />
+          </a>
+        </div>
+        <div className={styles.row}>
+          <a href="#buttons" className={`${styles.btn} ${styles.btnBordered}`}>
+            <Icon name="chevron-left" size={13} /> Command link
+          </a>
+          <span className={styles.caption}>
+            No link is underlined on hover.
+          </span>
+        </div>
       </div>
     </div>
   );

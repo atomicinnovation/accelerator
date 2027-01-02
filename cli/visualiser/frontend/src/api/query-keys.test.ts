@@ -93,4 +93,12 @@ describe("queryKeys", () => {
     expect(queryKeys.disabled("related")).toEqual(["related", "__disabled__"]);
     expect(queryKeys.disabled("related")).not.toEqual(queryKeys.related("foo"));
   });
+  it("setView nests a set's view under the set's own key", () => {
+    const view = { name: "topic", href: "/api/sets/notes/x/views/topic" };
+    expect(queryKeys.setView("notes", "x", view)).toEqual([
+      ...queryKeys.set("notes", "x"),
+      "view",
+      "topic",
+    ]);
+  });
 });
