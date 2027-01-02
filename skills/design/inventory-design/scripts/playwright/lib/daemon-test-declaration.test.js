@@ -17,30 +17,40 @@ import {
 } from './__fixtures__/test-timing.js';
 
 const DECLARED_SUITES = resolve(import.meta.dirname, '__fixtures__/daemon-test-declaration');
+const SUITE_CASE_TIMEOUT_MS = 30000;
+const SLOW_COLD_STARTS_CASE_TIMEOUT_MS = 90000;
 
-function runDeclaredSuite(suite, pidLog) {
+function runDeclaredSuite(suite, { pidLog, endsWithinMs }) {
   const env = { ...process.env, DECLARATION_PID_LOG: pidLog };
   delete env.NODE_TEST_CONTEXT;
-  return new Promise(settle => {
+  return new Promise((settle, fail) => {
     execFile(
       process.execPath,
       ['--test', '--test-reporter=tap', resolve(DECLARED_SUITES, suite)],
-      { env },
-      (_error, stdout) => settle(stdout)
+      { env, timeout: endsWithinMs },
+      (error, stdout) => {
+        if (error?.killed) fail(new Error(`${suite} was still running after ${endsWithinMs}ms:\n${stdout}`));
+        else settle(stdout);
+      }
     );
   });
 }
 
-async function withDeclaredSuite(suite, examine) {
+function pidsIn(pidLog) {
+  return existsSync(pidLog) ? readFileSync(pidLog, 'utf8').trim().split('\n').map(Number) : [];
+}
+
+async function withDeclaredSuite(suite, { caseTimeoutMs }, examine) {
   const scratch = mkdtempSync(resolve(tmpdir(), 'daemon-test-declaration-'));
   const pidLog = resolve(scratch, 'pids');
-  let pids = [];
   try {
-    const tap = await runDeclaredSuite(suite, pidLog);
-    pids = existsSync(pidLog) ? readFileSync(pidLog, 'utf8').trim().split('\n').map(Number) : [];
-    examine({ tap, pids });
+    const tap = await runDeclaredSuite(suite, {
+      pidLog,
+      endsWithinMs: caseTimeoutMs - CONTENTION_ALLOWANCE_MS,
+    });
+    examine({ tap, pids: pidsIn(pidLog) });
   } finally {
-    killSurvivors(pids);
+    killSurvivors(pidsIn(pidLog));
     rmSync(scratch, { recursive: true, force: true });
   }
 }
@@ -58,8 +68,8 @@ function reportOf(tap, name) {
 }
 
 describe('a declared daemon test', { concurrency: true }, () => {
-  test('runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon', { timeout: 30000 }, () =>
-    withDeclaredSuite('suite.js', ({ tap, pids }) => {
+  test('runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon', { timeout: SUITE_CASE_TIMEOUT_MS }, () =>
+    withDeclaredSuite('suite.js', { caseTimeoutMs: SUITE_CASE_TIMEOUT_MS }, ({ tap, pids }) => {
       const hung = reportOf(tap, 'a command that never settles');
       assert.match(hung.verdict, /^not ok/, tap);
       assert.match(hung.report, /waiting on command/, tap);
@@ -78,8 +88,8 @@ describe('a declared daemon test', { concurrency: true }, () => {
       assert.deepEqual(pids.filter(isAlive), []);
     }));
 
-  test('passes despite a cold start slower than its deadline, and fails at the bound when one never finishes', { timeout: 90000 }, () =>
-    withDeclaredSuite('slow-cold-starts.js', ({ tap, pids }) => {
+  test('passes despite a cold start slower than its deadline, and fails at the bound when one never finishes', { timeout: SLOW_COLD_STARTS_CASE_TIMEOUT_MS }, () =>
+    withDeclaredSuite('slow-cold-starts.js', { caseTimeoutMs: SLOW_COLD_STARTS_CASE_TIMEOUT_MS }, ({ tap, pids }) => {
       const slow = reportOf(tap, 'a cold start slower than its deadline');
       assert.match(slow.verdict, /^ok/, tap);
       const launchMs = Number(/^# cold start .*, launch (\d+)ms,/m.exec(slow.report)?.[1]);

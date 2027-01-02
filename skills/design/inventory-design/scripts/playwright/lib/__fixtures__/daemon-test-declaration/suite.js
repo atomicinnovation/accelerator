@@ -4,7 +4,12 @@ import { daemonTestsAgainst, DIAGNOSIS_ALLOWANCE_MS } from '../../../daemon-test
 import { DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS } from '../test-timing.js';
 import { AGAINST_THE_FAKE_BROWSER, startedDaemon } from './against-the-fake-browser.js';
 
-const daemonTest = daemonTestsAgainst(AGAINST_THE_FAKE_BROWSER);
+const GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS = 1000;
+
+const daemonTest = daemonTestsAgainst({
+  ...AGAINST_THE_FAKE_BROWSER,
+  sigkillGraceMs: GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS,
+});
 
 const HUNG_COMMAND_TIMEOUT_MS = DEADLINE_OUTLASTING_A_CONTENDED_START_UP_MS + DIAGNOSIS_ALLOWANCE_MS;
 

@@ -899,19 +899,20 @@ pass. Its hung-command deadline stays real.
 - **Grace part:** delete the SIGKILL timer in `ForkedDaemon.stop`. The
   wedged daemon keeps the nested file alive and the case times out.
   Record the timeout and confirm that `killSurvivors` reaped the daemon.
-- **Hung part (unchanged, real):** set `deadlineMs: timeout`, so node's
-  own timeout wins.
+- **Hung part (unchanged, real):** set `deadlineMs: timeout`, and declare the
+  nested test with `timeout` alone, so node's own timeout wins. Without the
+  second change node's timeout still has the cold-start bound on top of it.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation --filter "runs under node --test"` passes
-- [ ] The lane passes; `mise run check` exits 0
+- [x] `mise run test:unit:design-automation --filter "runs under node --test"` passes
+- [x] The lane passes; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record:
+- [x] The verification notes record:
   - the red run;
   - the case's median before and after (11.4 s → about 7.5 s expected);
   - that no daemon survives the red run
@@ -1318,6 +1319,27 @@ No process was left after any of them. Assertions changed:
 
 Each bound replaced counts three asserts (pending, settled, rejected) where
 there was one, so no case has fewer than in the baseline.
+
+Phase 7. Each mutation on a copy outside the repository. The case is "runs
+under node --test, failing before its timeout named by phase, reporting cold
+starts and leaving no daemon".
+
+| Mutation | How it failed |
+|---|---|
+| the SIGKILL timer of `ForkedDaemon.stop` does nothing | `suite.js was still running after 25000ms`. Of the three daemons only the wedged one was left, and `killSurvivors` ended it |
+| the nested deadline is the test's own timeout, and the cold-start bound is not added to that timeout | the hung command failed with `test timed out after 7000ms`, so nothing named its phase |
+
+No process was left after either. No assertion of the case changed.
+
+**Why a grace of 1000 ms, below the forced exit's 3000 ms, is safe here.** No
+nested daemon reaches its forced exit. Each exit was recorded, measured from
+the supervisor's SIGTERM:
+
+| Nested daemon | Exit |
+|---|---|
+| of the hung command | code 0 after 5 ms, through `server.close` |
+| of the cold command | code 0 after 3 ms, through `server.close` |
+| whose browser never finishes closing | SIGKILL after 1059 ms; it never arms its forced exit |
 
 Phase 4. A red run against the fixture's stub or an earlier step of it; each
 mutation on a copy outside the repository.
@@ -1834,3 +1856,28 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the case waits 100 ms for a process killed too early to be reaped.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js` — `clock.advanceBy(SIGKILL_GRACE_MS - 1);`
 - **Pinned by**: `lib/supervised-daemon.test.js::a daemon wedged in its shutdown neither delays the deadline nor survives it`
+
+### D21: The nested suite names a SIGKILL grace of one second
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the nested suite a clock, which would also have to
+  leave its hung command in real time
+- **Why**: after its tests the nested run only waited for the kill of a daemon
+  that nothing else ends. None of its daemons can reach its forced exit, so a
+  grace below that exit cuts nothing short.
+- **Cost**: a daemon added to this suite that does reach its forced exit would
+  be killed first.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/daemon-test-declaration/suite.js` — `sigkillGraceMs: GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS,`
+- **Pinned by**: `lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
+
+### D22: A nested run that hangs is ended before its case's own timeout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave it to the case's timeout, which ends neither the
+  nested run nor its daemons
+- **Why**: the case can then name the hang, show what the nested run had
+  printed and end the daemons in its log.
+- **Cost**: a nested run has 5 s less than its case.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `{ env, timeout: endsWithinMs },`
