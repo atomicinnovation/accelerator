@@ -272,7 +272,6 @@ impl core::fmt::Debug for corpus::checklists::SectionCandidate
 pub fn corpus::checklists::SectionCandidate::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::checklists::SectionCandidate
 pub struct corpus::checklists::SectionReference(_)
-impl corpus::checklists::SectionReference
 impl core::clone::Clone for corpus::checklists::SectionReference
 pub fn corpus::checklists::SectionReference::clone(&self) -> corpus::checklists::SectionReference
 impl core::cmp::Eq for corpus::checklists::SectionReference
