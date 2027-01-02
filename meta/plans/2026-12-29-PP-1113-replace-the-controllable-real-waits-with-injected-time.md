@@ -997,7 +997,7 @@ The file stays sequential, because it patches `console.error`.
 #### Automated Verification:
 
 - [x] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
