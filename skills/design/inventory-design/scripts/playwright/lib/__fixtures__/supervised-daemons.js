@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 
 import { superviseDaemons } from '../../supervised-daemon.js';
-import { isAlive } from './daemon-processes.js';
+import { holdStill, isAlive } from './daemon-processes.js';
 import { manualClock } from './supervision-clocks.js';
 import { BROWSER_THAT_EVALUATES_IN_NODE, CONTENTION_ALLOWANCE_MS, TIMER_GRANULARITY_MS } from './test-timing.js';
 
@@ -37,7 +37,7 @@ export function supervisionAgainstTheFakeBrowser(options = {}) {
 // daemon that already waits for it is now and then never woken from that read.
 export function heldAtItsForkFor(delayMs) {
   return (pipe, pid) => {
-    process.kill(pid, 'SIGSTOP');
+    holdStill(pid);
     pipe.end(`${pid}\n1700000000\np\n${TEST_TOKEN}\n`);
     setTimeout(() => {
       if (isAlive(pid)) process.kill(pid, 'SIGCONT');
