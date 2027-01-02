@@ -7,7 +7,8 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -496,16 +497,45 @@ def _once_uploaded(mocker, then: Callable[[], None]) -> None:
     mocker.patch.object(gh, "upload_every_file", upload_then)
 
 
-def _interrupt_when(condition: Callable[[], bool]) -> threading.Thread:
+@contextmanager
+def _interrupted_when(
+    condition: Callable[[], bool],
+) -> Iterator[threading.Event]:
+    interrupted = threading.Event()
+    over = threading.Event()
+
     def interrupt() -> None:
-        deadline = time.monotonic() + 30
-        while not condition() and time.monotonic() < deadline:
-            time.sleep(0.02)
+        while not condition():
+            if over.wait(0.02):
+                return
         os.kill(os.getpid(), signal.SIGINT)
+        interrupted.set()
 
     thread = threading.Thread(target=interrupt, daemon=True)
     thread.start()
-    return thread
+    try:
+        yield interrupted
+    finally:
+        over.set()
+        thread.join()
+
+
+def _expire_a_limit_only_on_a_hanging_call(
+    monkeypatch, host: ReleaseHost
+) -> None:
+    class Process(subprocess.Popen):
+        def communicate(self, *sent, timeout=None):
+            while True:
+                try:
+                    return super().communicate(*sent, timeout=0.05)
+                except subprocess.TimeoutExpired:
+                    if not host.hangs_in(self.pid):
+                        continue
+                if timeout is None:
+                    pytest.fail("no limit ends the call that hangs")
+                raise subprocess.TimeoutExpired(self.args, timeout)
+
+    monkeypatch.setattr(subprocess, "Popen", Process)
 
 
 @pytest.mark.usefixtures("staged")
@@ -595,15 +625,19 @@ class TestUploadAndVerifyRelease:
         assert host.draft
 
     def test_an_upload_that_outlasts_its_limit_is_ended_and_retried(
-        self, context, host, monkeypatch
+        self, context, host, monkeypatch, capsys
     ):
-        monkeypatch.setattr(gh, "UPLOAD_LIMIT_SECONDS", 3)
+        _expire_a_limit_only_on_a_hanging_call(monkeypatch, host)
         host.script_uploads(UploadFault(stops_after=5, hangs=True))
 
         upload_and_verify_release(context, "1.20.0")
 
         assert len(host.uploads) == 2
         assert host.files == _published()
+        assert (
+            f"gh release upload did not end within {gh.UPLOAD_LIMIT_SECONDS} s"
+            in capsys.readouterr().out
+        )
 
     def test_an_interrupted_upload_leaves_a_draft_that_a_rerun_completes(
         self, context, host, runner_temp
@@ -611,12 +645,13 @@ class TestUploadAndVerifyRelease:
         host.script_uploads(
             UploadFault(stops_after=20, leaves_partial=5, hangs=True)
         )
-        interrupting = _interrupt_when(lambda: host.hanging)
 
-        with pytest.raises(KeyboardInterrupt):
+        with (
+            pytest.raises(KeyboardInterrupt),
+            _interrupted_when(lambda: host.hanging),
+        ):
             upload_and_verify_release(context, "1.20.0")
 
-        interrupting.join()
         assert host.draft
         assert [call[1] for call in host.calls] == ["upload"]
         assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
@@ -769,17 +804,18 @@ class TestUploadAndVerifyRelease:
     ):
         checking = threading.Event()
 
-        def check_signature(*_):
-            checking.set()
-            time.sleep(0.5)
+        with (
+            pytest.raises(KeyboardInterrupt),
+            _interrupted_when(checking.is_set) as interrupted,
+        ):
 
-        mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
-        interrupting = _interrupt_when(checking.is_set)
+            def check_signature(*_):
+                checking.set()
+                interrupted.wait()
 
-        with pytest.raises(KeyboardInterrupt):
+            mocker.patch.object(gh, "_run_shim", side_effect=check_signature)
             upload_and_verify_release(context, "1.20.0")
 
-        interrupting.join()
         assert host.draft
         assert _annotations(runner_temp) == _preserved_after(KeyboardInterrupt)
 
