@@ -3,9 +3,9 @@ import pytest
 from tests.unit.tasks.mise_task_graph import (
     invoke_module,
     tasks_in_module,
-    tasks_named_by_step,
     tasks_reached_by,
     tasks_run_by,
+    tasks_run_by_step,
 )
 
 
@@ -58,13 +58,17 @@ def test_a_job_reaches_the_tasks_it_runs_and_their_dependencies():
     assert {"pup:check", "deps:install:pup"} <= reached
 
 
-class TestTasksNamedByStep:
+class TestTasksRunByStep:
     @pytest.mark.parametrize(
         ("run", "tasks"),
         [
             ("mise run lint", ("lint",)),
             ("mise run lint ::: measure:x", ("lint", "measure:x")),
             ("mise run -q measure:x", ("measure:x",)),
+            (
+                "mise run --continue-on-error lint ::: measure:x",
+                ("lint", "measure:x"),
+            ),
             ("mise run a && mise run b", ("a", "b")),
             ("mise run a; mise run b", ("a", "b")),
             ("mise run a | mise run b", ("a", "b")),
@@ -77,5 +81,8 @@ class TestTasksNamedByStep:
             ("cargo build --release", ()),
         ],
     )
-    def test_a_step_names_each_task_its_mise_runs_run(self, run, tasks):
-        assert tasks_named_by_step(run) == tasks
+    def test_a_step_runs_each_task_its_mise_runs_name(self, run, tasks):
+        assert tasks_run_by_step({"run": run}) == tasks
+
+    def test_a_step_without_a_command_runs_no_task(self):
+        assert tasks_run_by_step({"uses": "actions/checkout@v4"}) == ()
