@@ -43,7 +43,6 @@ from tests.unit.tasks.mise_checksum_rules import mise_checksum_findings
 from tests.unit.tasks.mise_task_graph import (
     invoke_body,
     task_graph,
-    tasks_named_by_step,
     tasks_reached_by,
     tasks_run_by,
     tasks_run_by_step,
@@ -1178,7 +1177,7 @@ def _measure_task_offences(workflow, reached):
     offences = []
     for job_name, job in workflow["jobs"].items():
         for step in steps_of(job):
-            for task in tasks_named_by_step(step.get("run", "")):
+            for task in tasks_run_by_step(step):
                 offences.extend(
                     f"{job_name} runs {task}"
                     if offender == task

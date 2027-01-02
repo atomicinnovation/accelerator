@@ -3,10 +3,11 @@
 It answers the calls that publishing makes, as gh 2.89.0 does: an upload that
 fails leaves behind whatever it had uploaded by then, and `--clobber` deletes a
 file before it uploads the new one. Each scripted `UploadFault` applies to one
-upload call, in order.
+upload call, in order. An upload that hangs does so until its caller ends it.
 """
 
 import json
+import os
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -20,6 +21,7 @@ _SCRIPT = """\
 #!{python}
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -81,8 +83,9 @@ def upload():
                 delete(half.name)
                 keep(half, partial=True, digest=False)
             if fault["hangs"]:
-                (here / "hanging").touch()
-                time.sleep(60)
+                (here / "hanging").write_text(str(os.getpid()))
+                while os.getppid() == {caller}:
+                    time.sleep(0.1)
             sys.exit(fault["message"])
         delete(source.name)
         if source.name not in fault.get("loses", []):
@@ -132,7 +135,7 @@ class ReleaseHost:
         root.mkdir()
         (root / "held").mkdir()
         gh = root / "gh"
-        gh.write_text(_SCRIPT.format(python=sys.executable))
+        gh.write_text(_SCRIPT.format(python=sys.executable, caller=os.getpid()))
         gh.chmod(0o755)
         self._state.write_text(json.dumps({"draft": True, "assets": {}}))
         self.script_uploads()
@@ -169,6 +172,9 @@ class ReleaseHost:
     @property
     def hanging(self) -> bool:
         return (self.root / "hanging").exists()
+
+    def hangs_in(self, pid: int) -> bool:
+        return self.hanging and (self.root / "hanging").read_text() == str(pid)
 
     @property
     def calls(self) -> list[list[str]]:

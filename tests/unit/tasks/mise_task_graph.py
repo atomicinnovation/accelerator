@@ -8,7 +8,6 @@ from tasks.shared.build_measurement.task_graph import TaskGraph
 from tasks.shared.build_measurement.wiring import mise_tasks_json
 from tasks.shared.paths import REPO_ROOT
 
-_MISE_RUN = re.compile(r"\bmise run (?P<task>[^\s;&|]+)")
 _INVOKE_RUN = re.compile(r"^invoke (?P<name>\S+)")
 _INVOCATION_SEPARATOR = re.compile(r"\n|&&|;|\|")
 _MISE_RUN_INVOCATION = re.compile(r"\bmise run\s+(?P<rest>.*)")
@@ -59,7 +58,11 @@ def tasks_in_module(module: str) -> frozenset[str]:
 
 
 def tasks_run_by_step(step: Mapping) -> tuple[str, ...]:
-    return tuple(run["task"] for run in _MISE_RUN.finditer(step.get("run", "")))
+    return tuple(
+        task
+        for invocation in _INVOCATION_SEPARATOR.split(step.get("run", ""))
+        for task in _tasks_of_invocation(invocation)
+    )
 
 
 def tasks_run_by(job: Mapping) -> tuple[str, ...]:
@@ -86,12 +89,4 @@ def _tasks_of_invocation(invocation: str) -> tuple[str, ...]:
         group.split()[0]
         for group in " ".join(words).split(_PARALLEL_TASKS)
         if group.strip()
-    )
-
-
-def tasks_named_by_step(run: str) -> tuple[str, ...]:
-    return tuple(
-        task
-        for invocation in _INVOCATION_SEPARATOR.split(run)
-        for task in _tasks_of_invocation(invocation)
     )
