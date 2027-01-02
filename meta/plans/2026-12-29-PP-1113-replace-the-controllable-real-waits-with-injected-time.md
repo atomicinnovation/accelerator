@@ -996,14 +996,14 @@ The file stays sequential, because it patches `console.error`.
 
 #### Automated Verification:
 
-- [ ] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
+- [x] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record:
+- [ ] The verification notes record the CI jobs
+- [x] The verification notes record:
   - the before and after figures, per suite and per converted case;
-  - the CI jobs;
   - the follow-up for the fixture's copy of the wall-clock grace;
   - the named real-timing set, each case with its real-clock assertion:
 
@@ -1433,6 +1433,10 @@ own daemon, each with its state and CPU time"
 (`supervised-daemon-browser-processes`) wants its helper to have used 1 s of
 CPU within the 12 s bound, and the helper had got 0.84 s.
 
+Phases 7 and 8, at `a366025c`. The unit lane, 20 times in a row, one run after
+another, at a one-minute load of 8 to 22: 350 pass in 29 suites each time, none
+fail, none skipped. A run took 21.7 to 21.9 s. No run was repeated or left out.
+
 **#418 met Phase 4 on `main`.** A diagnosis there samples the browser
 synchronously for up to 5 s. In macOS job 164576555783 that held a sibling's
 rejection back to 17.8 s, where 12 s and an allowance of 5 s were expected.
@@ -1566,7 +1570,66 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 | a daemon wedged in its shutdown takes its browser's processes with it… | 11076 | 283 |
 | takes its browser's processes with it | 11057 | 289 |
 
+The final measurement, after Phase 8, of each suite alone three times, with the
+code of `315b1b41`. The lane was measured at `a366025c`, which differs only in
+the case timeouts of `daemon-test-declaration` and in the lane's floor. One Mac,
+node 22.23.4, no `_GRACE_MS` variable set. The load was 8 to 26, because other
+work ran on the Mac. The baseline had 4 to 6.
+
+| Suite | Median before (s) | Runs after (s) | Median after (s) |
+|---|---|---|---|
+| `daemon-lifetime` | 12.28 | 11.50, 11.49, 11.50 | 11.50 |
+| `daemon-browser-acquisition` | 7.14 | 7.13, 7.17, 7.20 | 7.17 |
+| `supervised-daemon` | 23.05 | 10.70, 10.68, 10.71 | 10.70 |
+| `supervised-daemon-phases` | 6.14 | 6.26, 6.26, 6.26 | 6.26 |
+| `supervised-daemon-cold-start` | 13.63 | 13.62, 13.63, 13.62 | 13.62 |
+| `supervised-daemon-browser-processes` | 18.18 | 18.23, 18.23, 18.23 | 18.23 |
+| `daemon-test-declaration` | 11.49 | 21.36, 21.34, 21.44 | 21.36 |
+| `daemon` | 11.47 | 6.19, 6.21, 9.48 | 6.21 |
+| the lane | 23.23 | the first three of the 20 runs: 21.76, 21.76, 21.74 | 21.76 |
+
+- **`daemon-test-declaration` takes longer** because #418 gave its second case a
+  third nested test, whose diagnosis alone holds its process for 8 s. That case
+  now takes 21.3 s and sets the time of the suite and of the lane. Without it
+  the lane would fall to about 18 s, as expected.
+- The TAP of the second of the 20 runs is at
+  `meta/measurements/2027-01-02-PP-1113-final-lane-all.tap`.
+
+| Case | Median before (ms) | After (ms) |
+|---|---|---|
+| a signal stop records the request it interrupted | 3115 | 414 |
+| an answered command is the daemon's last activity | 3118 | 618 |
+| a cold start that outlasts the idle budget is answered | 8097 | 5595 |
+| a command that outlasts the idle budget is answered | 8096 | 5595 |
+| idle time counts from the last response | 12090 | 10601 |
+| a late request is served and restarts the idle period | 12119 | 11106 |
+| an overlapping request does not end the idle period early… | 12115 | 11104 |
+| a fast cold start's budget… | 5573 | 5268 |
+| an abandoned launch that arrives late… | 7087 | 6593 |
+| a load of playwright-core that outlasts its budget… | 6578 | 5605 |
+| a cold command that ignores its timeout… | 4569 | 890 |
+| a daemon that never starts up is named in start-up at the deadline | 6085 | 44 |
+| a daemon that does not start within its start-up budget… | 1033 | 45 |
+| a body that overruns with no daemon wait pending… | 6606 | 119 |
+| a daemon wedged in its shutdown neither… | 11076 | 258 |
+| a daemon wedged in its shutdown takes its browser's processes with it… | 11076 | 282 |
+| takes its browser's processes with it | 11057 | 295 |
+| runs under node --test, failing before its timeout… | 11449 | 7434 |
+| Playwright's launch timeout is the acquisition budget left… | 1728 | 333 |
+
+### The named real-timing set
+
+Phase 9 lists each case with the assertion that measures it on a real clock.
+Read again on the final code: none of the set injects a duration or a clock,
+but for the start-up of two (D1, D18). `browser-warm-up-slow-first-launch` and
+`daemon-latest-request-record` have not changed since `afa9e0ff`, and neither
+has `test-timing.js`. The case timeout of the declared test rose from 30 to
+35 s (D22). Its hung command's deadline did not change.
+
 ### Follow-ups
+
+- The real-timing cases still use the copy of the daemon's 2000 ms wall-clock
+  grace in `forked-daemon.js`. They should read the daemon's own default.
 
 - Done: PP-1113's Requirement 5, and its criterion on the named real-timing
   set, allow what D16 and D18 change.
@@ -1574,10 +1637,11 @@ one-minute load of 18 to 40, because other work ran on the Mac:
   charged a start-up to its real 7 s deadline in three cases. Two of them are
   in the named real-timing set and still do. A clock for their start-ups needs
   a change to PP-1113's Requirement 5 first.
-- For Phases 7 to 9: "those of its own daemon, each with its state and CPU
+- Still open: "those of its own daemon, each with its state and CPU
   time" (`supervised-daemon-browser-processes`) needs its helper to get 1 s of
   CPU within 12 s, and failed once in 30 loaded runs (see "Runs after each
-  phase").
+  phase"). It passed in all 20 runs of Phase 9. Less processor time asked of the
+  helper would weaken the case, so nothing was changed.
 - Done in Phase 8: `daemon.test.js` allowed its daemons 6 s to start.
 - Done in Phase 6: the three wedged-shutdown cases passed when their daemon
   never started. They now wait for its hung command first.
