@@ -47,7 +47,7 @@ accelerator work checklists move   <item> acceptance-criteria:4 --to <other item
 
 **What the redesign deleted.** The first review of this pull request asked for simpler commands. These are gone: the JSON request file with its reader, the option `work update --checklists`, naming an item by a part of its text or by a listed entry, and the refusals that only those needed. In `cli/`, the redesign removes 6,700 lines and adds 3,552. The write order of a move, its undo and its locks (`item_changes.rs`) are as they were.
 
-**What the last review shortened.** The pull request adds 7,040 lines in `cli/`, 1,451 fewer than before it: about 2,100 of the command, and the rest tests and pinned output. The last 83 went with two rules that the maintainer made simpler: a reference in another letter case was refused, and an added line ended as the heading of its section did. Each rule of a change is tested once, with the real Markdown reader. A refusal gives the cause and what to do, mostly in two sentences:
+**What the last review shortened.** The pull request adds 7,040 lines in `cli/`, 1,451 fewer than before it: about 2,300 of the command, and the rest tests and pinned output. The last 83 went with two rules that the maintainer made simpler: a reference in another letter case was refused, and an added line ended as the heading of its section did. Each rule of a change is tested once, with the real Markdown reader. A refusal gives the cause and what to do, mostly in two sentences:
 
 ```
 Error: E_CHECKLIST_ITEM_NO_BOX: `checks:3` of ./a.md has no box. Leave it out, or put `[ ]` after its list marker.
