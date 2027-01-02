@@ -127,6 +127,12 @@ export interface IndexEntry {
   path: string;
   relPath: string;
   slug: string | null;
+  /** What the library's URLs call this document, which no other document of
+   *  its type is called. Not always the file's frontmatter `id`, which can be
+   *  missing or shared. */
+  documentId: string;
+  /** The `id` in the document's own frontmatter; null when it has none. */
+  frontmatterId: string | null;
   /** The work item's `id`, normalised under the configured scheme; null for
    *  other types, an `id` the scheme does not admit, or any item while the
    *  corpus cannot be trusted. */
@@ -224,10 +230,9 @@ export interface ActivityEvent {
   docType: DocTypeKey;
   path: string;
   timestamp: string;
-}
-
-export interface ActivityResponse {
-  events: ActivityEvent[];
+  /** What the library's URLs call the document now at `path`; null when none
+   *  is there. */
+  documentId: string | null;
 }
 
 export interface SseDocInvalidEvent {

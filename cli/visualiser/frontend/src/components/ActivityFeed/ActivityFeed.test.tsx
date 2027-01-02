@@ -1,18 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import type { ConnectionState } from "../../api/reconnecting-event-source";
 import type { ActivityEvent, SseEvent } from "../../api/types";
 import type { DocEventsHandle } from "../../api/use-doc-events";
 import * as docEventsModule from "../../api/use-doc-events";
-import { MemoryRouter } from "../../test/router-helpers";
+import { renderWithRouterAt } from "../../test/router-helpers";
 import { ActivityFeed } from "./ActivityFeed";
-
-// AC11 (self-caused events reach the feed) is covered at the hook layer
-// in `use-doc-events.test.ts` via the `subscribe + self-caused` test —
-// the ActivityFeed never consults the self-cause registry, so duplicating
-// the assertion here would not add incremental coverage.
+import styles from "./ActivityFeed.module.css";
 
 vi.mock("../../api/use-doc-events", async (importOriginal) => {
   const actual =
@@ -27,6 +23,7 @@ vi.mock("../../api/fetch", async (importOriginal) => {
   return {
     ...actual,
     fetchActivity: vi.fn(),
+    fetchDocs: vi.fn(),
   };
 });
 
@@ -69,11 +66,9 @@ function mountWith({
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  renderWithRouterAt(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <ActivityFeed />
-      </MemoryRouter>
+      <ActivityFeed />
     </QueryClientProvider>,
   );
   return { getListener: () => captured, queryClient };
@@ -85,6 +80,7 @@ function makeEvent(overrides: Partial<ActivityEvent> = {}): ActivityEvent {
     docType: "plans",
     path: "meta/plans/foo.md",
     timestamp: "2026-05-13T12:00:00Z",
+    documentId: "foo",
     ...overrides,
   };
 }
@@ -108,33 +104,73 @@ describe("ActivityFeed", () => {
     vi.clearAllMocks();
   });
 
-  it("renders rows from initial history with new SSE events prepended", async () => {
-    const initial = [
-      makeEvent({
-        path: "meta/plans/old.md",
-        timestamp: "2026-05-13T10:00:00Z",
-      }),
-    ];
-    const { getListener } = mountWith({ initial });
-
-    // Wait for initial fetch to resolve.
+  it("refetches the feed once on a doc-changed event and shows the server's rows", async () => {
+    const old = makeEvent({
+      path: "meta/plans/old.md",
+      timestamp: "2026-05-13T10:00:00Z",
+    });
+    const created = makeEvent({
+      action: "created",
+      path: "meta/plans/new.md",
+      timestamp: "2026-05-13T11:00:00Z",
+    });
+    const { getListener } = mountWith({ initial: [old] });
     await screen.findByText(/old\.md/);
+    vi.mocked(fetchModule.fetchActivity).mockResolvedValue([created, old]);
+
+    act(() => {
+      getListener()!(
+        makeSseEvent({ action: "created", path: "meta/plans/new.md" }),
+      );
+    });
+
+    await screen.findByText(/new\.md/);
+    expect(fetchModule.fetchActivity).toHaveBeenCalledTimes(2);
+    const items = screen.getAllByRole("listitem");
+    expect(items[0].textContent).toMatch(/created/);
+    expect(items[0].textContent).toMatch(/new\.md/);
+    expect(items[1].textContent).toMatch(/old\.md/);
+  });
+
+  it("shows a change that lands while the feed is first loading", async () => {
+    const { getListener } = mountWith({
+      initial: new Promise<ActivityEvent[]>(() => {}),
+    });
+    await waitFor(() => expect(getListener()).toBeDefined());
+    vi.mocked(fetchModule.fetchActivity).mockResolvedValue([
+      makeEvent({ path: "meta/plans/new.md" }),
+    ]);
+
+    act(() => {
+      getListener()!(
+        makeSseEvent({ action: "created", path: "meta/plans/new.md" }),
+      );
+    });
+
+    expect(await screen.findByText(/new\.md/)).toBeInTheDocument();
+  });
+
+  it("refetches on an event this tab caused and shows the row the server recorded", async () => {
+    const { getListener } = mountWith({ initial: [] });
+    await screen.findByTestId("activity-empty");
+    vi.mocked(fetchModule.fetchActivity).mockResolvedValue([
+      makeEvent({ path: "meta/work/0001-mine.md" }),
+    ]);
 
     act(() => {
       getListener()!(
         makeSseEvent({
-          action: "created",
-          path: "meta/plans/new.md",
-          timestamp: "2026-05-13T11:00:00Z",
+          docType: "work-items",
+          path: "meta/work/0001-mine.md",
+          etag: "sha256-written-by-this-tab",
         }),
       );
     });
 
-    const items = screen.getAllByRole("listitem");
-    expect(items[0].textContent).toMatch(/created/);
-    expect(items[0].textContent).toMatch(/new\.md/);
-    expect(items[1].textContent).toMatch(/edited/);
-    expect(items[1].textContent).toMatch(/old\.md/);
+    await waitFor(() =>
+      expect(fetchModule.fetchActivity).toHaveBeenCalledTimes(2),
+    );
+    await screen.findByText(/0001-mine\.md/);
   });
 
   it("shows LIVE badge when connectionState is open", async () => {
@@ -198,89 +234,85 @@ describe("ActivityFeed", () => {
     expect(screen.queryByTestId("activity-empty")).toBeNull();
     expect(screen.queryByRole("listitem")).toBeNull();
   });
+});
 
-  it("dedupes when a live event has the same identity as an initial entry", async () => {
-    const a = makeEvent({
-      path: "meta/plans/a.md",
-      timestamp: "2026-05-13T11:00:00Z",
-    });
-    const b = makeEvent({
-      path: "meta/plans/b.md",
-      timestamp: "2026-05-13T10:00:00Z",
-    });
-    const { getListener } = mountWith({ initial: [a, b] });
+function rowItems(): HTMLElement[] {
+  return screen.getAllByRole("listitem");
+}
 
-    await screen.findByText(/a\.md/);
+function rowHref(item: HTMLElement): string | null {
+  return within(item).queryByRole("link")?.getAttribute("href") ?? null;
+}
 
-    // Replay event `a` via the listener — same activityRowId.
-    act(() => {
-      getListener()!(
-        makeSseEvent({
-          action: a.action,
-          docType: a.docType,
-          path: a.path,
-          timestamp: a.timestamp,
-        }),
-      );
-    });
+function rowHrefs(): Array<string | null> {
+  return rowItems().map(rowHref);
+}
 
-    expect(screen.getAllByRole("listitem").length).toBe(2);
+const NEWER = "2026-05-13T11:00:00Z";
+const OLDER = "2026-05-13T10:00:00Z";
+
+describe("ActivityFeed row links", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("drops doc-changed events with empty action or timestamp", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { getListener } = mountWith({ initial: [] });
-    await screen.findByTestId("activity-empty");
-
-    act(() => {
-      getListener()!({
-        type: "doc-changed",
-        action: "" as "created",
-        docType: "plans",
-        path: "meta/plans/bad.md",
-        timestamp: "2026-05-13T12:00:00Z",
-      });
-    });
-
-    // Empty state still shown — bad event was dropped.
-    expect(screen.queryByText(/bad\.md/)).toBeNull();
-    expect(warn).toHaveBeenCalled();
-  });
-
-  it("orders newer initial entries above older live entries via sort step", async () => {
-    // Live event arrives first with older timestamp; initial fetch
-    // resolves later with a newer entry. Sort must place the newer one
-    // on top.
-    let resolveInitial!: (value: ActivityEvent[]) => void;
-    const pending = new Promise<ActivityEvent[]>((r) => {
-      resolveInitial = r;
-    });
-    const { getListener } = mountWith({ initial: pending });
-
-    // Live event (older).
-    await waitFor(() => expect(getListener()).toBeDefined());
-    act(() => {
-      getListener()!(
-        makeSseEvent({
-          path: "meta/plans/older-live.md",
-          timestamp: "2026-05-13T10:00:00Z",
-        }),
-      );
-    });
-
-    // Initial fetch resolves (newer).
-    await act(async () => {
-      resolveInitial([
+  it("links each row by the document id it carries", async () => {
+    mountWith({
+      initial: [
         makeEvent({
-          path: "meta/plans/newer-initial.md",
-          timestamp: "2026-05-13T11:00:00Z",
+          docType: "topic-research",
+          path: "meta/research/topics/a/manifest.md",
+          documentId: "a",
+          timestamp: NEWER,
         }),
-      ]);
+        makeEvent({
+          docType: "topic-research",
+          path: "meta/research/topics/b/manifest.md",
+          documentId: "b",
+          timestamp: OLDER,
+        }),
+      ],
     });
 
-    await screen.findByText(/newer-initial\.md/);
-    const items = screen.getAllByRole("listitem");
-    expect(items[0].textContent).toMatch(/newer-initial\.md/);
-    expect(items[1].textContent).toMatch(/older-live\.md/);
+    await screen.findAllByRole("link");
+    expect(rowHrefs()).toEqual([
+      "/library/topic-research/a",
+      "/library/topic-research/b",
+    ]);
+  });
+
+  it("fetches no doc listing to link its rows", async () => {
+    const { getListener } = mountWith({ initial: [makeEvent()] });
+    await screen.findByRole("link");
+
+    act(() => getListener()!(makeSseEvent()));
+
+    await waitFor(() =>
+      expect(fetchModule.fetchActivity).toHaveBeenCalledTimes(2),
+    );
+    expect(fetchModule.fetchDocs).not.toHaveBeenCalled();
+  });
+
+  it("renders the row of a document that is gone without a link affordance", async () => {
+    mountWith({
+      initial: [
+        makeEvent({
+          path: "meta/plans/gone.md",
+          documentId: null,
+          timestamp: NEWER,
+        }),
+        makeEvent({ path: "meta/plans/kept.md", timestamp: OLDER }),
+      ],
+    });
+    await screen.findByText(/gone\.md/);
+
+    const [unlinked, linked] = rowItems();
+    expect(unlinked).toHaveTextContent(/Plans/);
+    expect(unlinked).toHaveTextContent(/edited/);
+    expect(unlinked).toHaveTextContent(/gone\.md/);
+    expect(within(unlinked).queryByRole("link")).toBeNull();
+    expect(unlinked.querySelector(`.${styles.row}`)).not.toBeNull();
+    expect(unlinked.querySelector(`.${styles.linkedRow}`)).toBeNull();
+    expect(linked.querySelector(`.${styles.linkedRow}`)).not.toBeNull();
   });
 });

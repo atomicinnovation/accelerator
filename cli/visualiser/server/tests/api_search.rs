@@ -427,3 +427,58 @@ async fn mixed_case_query_and_field_classify_correctly() {
         .iter()
         .any(|r| r["slug"].as_str() == Some("foo-bar")));
 }
+
+#[tokio::test]
+async fn a_row_carries_the_document_id_and_rel_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::seeded_cfg(tmp.path());
+    let plans = tmp.path().join("meta/plans");
+    std::fs::write(
+        plans.join("2026-04-01-kiwi-identified.md"),
+        "---\nid: \"2026-04-01-kiwi-identified\"\ntitle: \"Kiwi\"\n---\n",
+    )
+    .unwrap();
+    write_plan_dated(&plans, "2026-04-02", "kiwi-anonymous", "Kiwi too", "");
+
+    let activity = Arc::new(Activity::new());
+    let state = AppState::build(cfg, activity).await.unwrap();
+    let v = fetch_search("/api/search?q=kiwi", state).await;
+    let results = v["results"].as_array().unwrap();
+    let row_with_slug = |slug: &str| {
+        results
+            .iter()
+            .find(|r| r["slug"] == slug)
+            .unwrap_or_else(|| panic!("no row for {slug}: {results:?}"))
+    };
+
+    let identified = row_with_slug("kiwi-identified");
+    assert_eq!(identified["documentId"], "2026-04-01-kiwi-identified");
+    assert_eq!(
+        identified["relPath"],
+        "meta/plans/2026-04-01-kiwi-identified.md"
+    );
+
+    let anonymous = row_with_slug("kiwi-anonymous");
+    assert_eq!(anonymous["documentId"], "2026-04-02-kiwi-anonymous");
+    assert_eq!(
+        anonymous["relPath"],
+        "meta/plans/2026-04-02-kiwi-anonymous.md"
+    );
+}
+
+#[tokio::test]
+async fn a_work_items_row_carries_its_work_item_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::seeded_cfg_with_work_items(tmp.path());
+    std::fs::write(
+        tmp.path().join("meta/work/0099-kiwi.md"),
+        "---\nid: \"0099\"\ntitle: \"Kiwi\"\n---\n",
+    )
+    .unwrap();
+
+    let activity = Arc::new(Activity::new());
+    let state = AppState::build(cfg, activity).await.unwrap();
+    let v = fetch_search("/api/search?q=kiwi", state).await;
+
+    assert_eq!(v["results"][0]["workItemId"], "0099");
+}

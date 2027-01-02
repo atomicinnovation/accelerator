@@ -15,6 +15,7 @@ import {
   fetchTypes,
   patchWorkItemFrontmatter,
 } from "./fetch";
+import { libraryHref, libraryLink } from "./library-document-address";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -82,6 +83,23 @@ describe("fetchDocs", () => {
     });
     const [doc] = await fetchDocs("work-items");
     expect(doc.workItemKey).toBeNull();
+  });
+
+  it("names an entry from a server that predates document ids by its stem", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        docs: [
+          {
+            type: "plans",
+            path: "/p",
+            relPath: "meta/plans/2026-01-01-foo.md",
+          },
+        ],
+      }),
+    });
+    const [doc] = await fetchDocs("plans");
+    expect(doc.documentId).toBe("2026-01-01-foo");
   });
 
   it("url-encodes the type parameter", async () => {
@@ -468,6 +486,26 @@ describe("fetchLifecycleCluster", () => {
 });
 
 describe("fetchActivity", () => {
+  it("names a row from a server that predates addressed rows by its stem", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        events: [
+          {
+            action: "edited",
+            docType: "plans",
+            path: "meta/plans/2026-01-01-foo.md",
+            timestamp: "2026-05-13T00:00:00Z",
+          },
+        ],
+      }),
+    });
+
+    const [row] = await fetchActivity(5);
+
+    expect(row.documentId).toBe("2026-01-01-foo");
+  });
+
   it("GETs /api/activity?limit=N and returns events array", async () => {
     const events = [
       {
@@ -475,6 +513,7 @@ describe("fetchActivity", () => {
         docType: "plans",
         path: "a",
         timestamp: "2026-05-13T00:00:00Z",
+        documentId: null,
       },
     ];
     mockFetch.mockResolvedValueOnce({
@@ -571,21 +610,42 @@ describe("fetchLibraryStructure", () => {
 });
 
 describe("fetchSearch", () => {
-  it("returns results on 2xx", async () => {
+  it("addresses a row from a server that predates ids by its slug", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         results: [{ docType: "plans", title: "Foo", slug: "foo", mtimeMs: 1 }],
       }),
     });
-    const out = await fetchSearch("foo");
-    expect(out).toHaveLength(1);
-    expect(out[0]).toEqual({
+
+    const [row] = await fetchSearch("foo");
+
+    expect(
+      libraryHref(
+        libraryLink({
+          type: row.docType,
+          documentId: row.documentId,
+        }),
+      ),
+    ).toBe("/library/plans/foo");
+  });
+
+  it("returns results on 2xx", async () => {
+    const row = {
       docType: "plans",
       title: "Foo",
       slug: "foo",
+      documentId: "2026-01-01-foo",
+      workItemId: null,
+      relPath: "meta/plans/2026-01-01-foo.md",
       mtimeMs: 1,
+    };
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ results: [row] }),
     });
+    const out = await fetchSearch("foo");
+    expect(out).toEqual([row]);
   });
 
   it("throws FetchError on non-2xx with /api/search in message but not raw q", async () => {
