@@ -889,8 +889,9 @@ pass. Its hung-command deadline stays real.
 
 **File**: `L/daemon-test-declaration.test.js`
 
-- `runDeclaredSuite` gains an `execFile` `timeout` of its own per case,
-  below that case's timeout (30 s here, 90 s for `slow-cold-starts.js`).
+- `runDeclaredSuite` gains an `execFile` `timeout` of its own per case:
+  30 s here, 90 s for `slow-cold-starts.js`. Each case's own timeout is 5 s
+  above it.
   A hung nested run is then killed, and the case's `finally` reads the
   pid log and reaps the daemons with `killSurvivors`.
 
@@ -899,19 +900,20 @@ pass. Its hung-command deadline stays real.
 - **Grace part:** delete the SIGKILL timer in `ForkedDaemon.stop`. The
   wedged daemon keeps the nested file alive and the case times out.
   Record the timeout and confirm that `killSurvivors` reaped the daemon.
-- **Hung part (unchanged, real):** set `deadlineMs: timeout`, so node's
-  own timeout wins.
+- **Hung part (unchanged, real):** set `deadlineMs: timeout`, and declare the
+  nested test with `timeout` alone, so node's own timeout wins. Without the
+  second change node's timeout still has the cold-start bound on top of it.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation --filter "runs under node --test"` passes
-- [ ] The lane passes; `mise run check` exits 0
+- [x] `mise run test:unit:design-automation --filter "runs under node --test"` passes
+- [x] The lane passes; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record:
+- [x] The verification notes record:
   - the red run;
   - the case's median before and after (11.4 s → about 7.5 s expected);
   - that no daemon survives the red run
@@ -961,16 +963,25 @@ item also names were replaced by #375.
 
 The file stays sequential, because it patches `console.error`.
 
+**Added on 2 January 2027 (D24):** the file's daemons have
+`START_UP_LIMIT_MS` to start, as those of `withDaemon` have (D16), in place of
+6 s.
+
+**Changed by the review of the pull request (D26):** the teardown waits for a
+daemon for 8 s, then kills it and fails the case. "a daemon whose handoff never
+arrives exits without publishing" forks through the helper too, so the teardown
+covers its daemon.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation --filter "launch timeout"` passes
-- [ ] The lane passes; `mise run check` exits 0
+- [x] `mise run test:unit:design-automation --filter "launch timeout"` passes
+- [x] The lane passes; `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record each red run, and `daemon.test.js`'s run-alone median before and after
+- [x] The verification notes record each red run, and `daemon.test.js`'s run-alone median before and after
 
 ---
 
@@ -990,14 +1001,14 @@ The file stays sequential, because it patches `console.error`.
 
 #### Automated Verification:
 
-- [ ] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
-- [ ] `mise run` exits 0
+- [x] 20 consecutive local lane runs pass, each with at least 291 cases, at least the suite floor, and no skips
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] The verification notes record:
+- [ ] The verification notes record the CI jobs
+- [x] The verification notes record:
   - the before and after figures, per suite and per converted case;
-  - the CI jobs;
   - the follow-up for the fixture's copy of the wall-clock grace;
   - the named real-timing set, each case with its real-clock assertion:
 
@@ -1319,6 +1330,42 @@ No process was left after any of them. Assertions changed:
 Each bound replaced counts three asserts (pending, settled, rejected) where
 there was one, so no case has fewer than in the baseline.
 
+Phase 7. Each mutation on a copy outside the repository. The case is "runs
+under node --test, failing before its timeout named by phase, reporting cold
+starts and leaving no daemon".
+
+| Mutation | How it failed |
+|---|---|
+| the SIGKILL timer of `ForkedDaemon.stop` does nothing | `suite.js was still running after 30000ms`. Of the three daemons only the wedged one was left, and `killSurvivors` ended it |
+| the nested deadline is the test's own timeout, and the cold-start bound is not added to that timeout | the hung command failed with `test timed out after 7000ms`, so nothing named its phase |
+
+No process was left after either. No assertion of the case changed.
+
+**Why a grace of 1000 ms, below the forced exit's 3000 ms, is safe here.** No
+nested daemon reaches its forced exit. Each exit was recorded, measured from
+the supervisor's SIGTERM:
+
+| Nested daemon | Exit |
+|---|---|
+| of the hung command | code 0 after 5 ms, through `server.close` |
+| of the cold command | code 0 after 3 ms, through `server.close` |
+| whose browser never finishes closing | SIGKILL after 1059 ms; it never arms its forced exit |
+
+Phase 8. Each mutation on a copy outside the repository.
+
+| What | Mutation | How it failed |
+|---|---|---|
+| the teardown of every forking case | it does not await the daemon's exit | `the forked daemon was still there`, in 11 of the 13 cases that start one; the daemon of the other two was already leaving |
+| the same | the daemon ignores SIGTERM | `the forked daemon did not leave within 8000ms of SIGTERM`, and no process is left. A case that fails by itself too shows its own error |
+| Playwright's launch timeout is the acquisition budget left at the launch, plus one second | the timeout is the whole budget plus one second | `the launch timeout after a slow load was 6200, expected between 1000 and 6000` |
+
+No assertion of a case changed; the teardown asserts once more for each daemon
+it stops.
+
+With every daemon held at its fork for 6200 ms, as in "A third flake", all 36
+cases of the file pass. With the earlier limit of 6 s, every case that waits
+for a daemon to start fails.
+
 Phase 4. A red run against the fixture's stub or an earlier step of it; each
 mutation on a copy outside the repository.
 
@@ -1392,6 +1439,12 @@ own daemon, each with its state and CPU time"
 (`supervised-daemon-browser-processes`) wants its helper to have used 1 s of
 CPU within the 12 s bound, and the helper had got 0.84 s.
 
+Phases 7 and 8, at `3813ffc8`. The unit lane, 20 times in a row, one run after
+another, at a one-minute load of 6 to 30: 350 pass in 29 suites each time, none
+fail, none skipped. A run took 21.6 to 22.3 s. No run was repeated or left out.
+An earlier 20 runs, before the corrections of the pull request's review, had
+passed too.
+
 **#418 met Phase 4 on `main`.** A diagnosis there samples the browser
 synchronously for up to 5 s. In macOS job 164576555783 that held a sibling's
 rejection back to 17.8 s, where 12 s and an allowance of 5 s were expected.
@@ -1459,10 +1512,11 @@ repository (`before` is `main` at `352c8ac9`):
 | `supervised-daemon-phases` | 1 of 11 | 0 of 11 |
 | `supervised-daemon` | 1 of 33 | 1 of 33: the case with a limit of 1000 ms, as in Phase 4 |
 
-The one that stays in `browser-warm-up`, "a warm-up does not spare the
+The one that stayed in `browser-warm-up`, "a warm-up does not spare the
 following test its own daemon's load of playwright-core", did not fail in the
 run. Its following test has a real deadline of 7 s, which two cases of the
-named real-timing set share through `followingTest` (see "Follow-ups").
+named real-timing set share through `followingTest`. D25 cures it: with every
+daemon held for 6200 ms, 0 of 8 cases of `browser-warm-up` fail.
 
 Three mutations, each on a copy outside the repository, fail the warm-up case:
 
@@ -1524,18 +1578,82 @@ one-minute load of 18 to 40, because other work ran on the Mac:
 | a daemon wedged in its shutdown takes its browser's processes with it… | 11076 | 283 |
 | takes its browser's processes with it | 11057 | 289 |
 
+The final measurement, after Phase 8, of each suite alone three times, with the
+code of `315b1b41`. The lane, `daemon` and `daemon-test-declaration` were
+measured at `3813ffc8`, after the corrections of the review. One Mac,
+node 22.23.4, no `_GRACE_MS` variable set. The load was 8 to 26, because other
+work ran on the Mac. The baseline had 4 to 6.
+
+| Suite | Median before (s) | Runs after (s) | Median after (s) |
+|---|---|---|---|
+| `daemon-lifetime` | 12.28 | 11.50, 11.49, 11.50 | 11.50 |
+| `daemon-browser-acquisition` | 7.14 | 7.13, 7.17, 7.20 | 7.17 |
+| `supervised-daemon` | 23.05 | 10.70, 10.68, 10.71 | 10.70 |
+| `supervised-daemon-phases` | 6.14 | 6.26, 6.26, 6.26 | 6.26 |
+| `supervised-daemon-cold-start` | 13.63 | 13.62, 13.63, 13.62 | 13.62 |
+| `supervised-daemon-browser-processes` | 18.18 | 18.23, 18.23, 18.23 | 18.23 |
+| `daemon-test-declaration` | 11.49 | 21.36, 21.35, 21.39 | 21.36 |
+| `daemon` | 11.47 | 6.18, 6.15, 6.25 | 6.18 |
+| the lane | 23.23 | the first three of the 20 runs: 21.78, 21.73, 21.81 | 21.78 |
+
+- **`daemon-test-declaration` takes longer** because #418 gave its second case a
+  third nested test, whose diagnosis alone holds its process for 8 s. That case
+  now takes 21.3 s and sets the time of the suite and of the lane. Without it
+  the lane would fall to about 18 s, as expected.
+- The TAP of the second of the 20 runs is at
+  `meta/measurements/2027-01-02-PP-1113-final-lane-all.tap`.
+
+| Case | Median before (ms) | After (ms) |
+|---|---|---|
+| a signal stop records the request it interrupted | 3115 | 414 |
+| an answered command is the daemon's last activity | 3118 | 618 |
+| a cold start that outlasts the idle budget is answered | 8097 | 5595 |
+| a command that outlasts the idle budget is answered | 8096 | 5595 |
+| idle time counts from the last response | 12090 | 10601 |
+| a late request is served and restarts the idle period | 12119 | 11106 |
+| an overlapping request does not end the idle period early… | 12115 | 11104 |
+| a fast cold start's budget… | 5573 | 5268 |
+| an abandoned launch that arrives late… | 7087 | 6593 |
+| a load of playwright-core that outlasts its budget… | 6578 | 5605 |
+| a cold command that ignores its timeout… | 4569 | 890 |
+| a daemon that never starts up is named in start-up at the deadline | 6085 | 44 |
+| a daemon that does not start within its start-up budget… | 1033 | 45 |
+| a body that overruns with no daemon wait pending… | 6606 | 119 |
+| a daemon wedged in its shutdown neither… | 11076 | 258 |
+| a daemon wedged in its shutdown takes its browser's processes with it… | 11076 | 282 |
+| takes its browser's processes with it | 11057 | 295 |
+| runs under node --test, failing before its timeout… | 11449 | 7584 |
+| Playwright's launch timeout is the acquisition budget left… | 1728 | 327 |
+
+### The named real-timing set
+
+Phase 9 lists each case with the assertion that measures it on a real clock.
+Read again on the final code: none of the set injects a duration or a clock,
+but for the start-up of two (D1, D18). `browser-warm-up-slow-first-launch` and
+`daemon-latest-request-record` have not changed since `afa9e0ff`, and neither
+has `test-timing.js`. The case timeout of the declared test rose from 30 to
+35 s (D22). Its hung command's deadline did not change.
+
 ### Follow-ups
+
+- The real-timing cases still use the copy of the daemon's 2000 ms wall-clock
+  grace in `forked-daemon.js`. They should read the daemon's own default.
+- `withForkedDaemons` of `daemon.test.js` now does nearly what `withDaemon`
+  does. Its cases could move onto `withDaemon`, and would then also fail at once,
+  with its stderr, for a daemon that exits before it has started.
 
 - Done: PP-1113's Requirement 5, and its criterion on the named real-timing
   set, allow what D16 and D18 change.
-- For Phases 7 to 9: `followingTest` in `warm-up-runner.js` still charges a
-  start-up to its real 7 s deadline. Three cases use it, two of them in the
-  named real-timing set.
-- For Phases 7 to 9: "those of its own daemon, each with its state and CPU
+- Partly done after Phase 8 (D25): `followingTest` in `warm-up-runner.js`
+  charged a start-up to its real 7 s deadline in three cases. Two of them are
+  in the named real-timing set and still do. A clock for their start-ups needs
+  a change to PP-1113's Requirement 5 first.
+- Still open: "those of its own daemon, each with its state and CPU
   time" (`supervised-daemon-browser-processes`) needs its helper to get 1 s of
   CPU within 12 s, and failed once in 30 loaded runs (see "Runs after each
-  phase").
-- For Phase 8: `daemon.test.js` still allows its daemons 6 s to start.
+  phase"). It passed in all 20 runs of Phase 9. Less processor time asked of the
+  helper would weaken the case, so nothing was changed.
+- Done in Phase 8: `daemon.test.js` allowed its daemons 6 s to start.
 - Done in Phase 6: the three wedged-shutdown cases passed when their daemon
   never started. They now wait for its hung command first.
 
@@ -1834,3 +1952,79 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the case waits 100 ms for a process killed too early to be reaped.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js` — `clock.advanceBy(SIGKILL_GRACE_MS - 1);`
 - **Pinned by**: `lib/supervised-daemon.test.js::a daemon wedged in its shutdown neither delays the deadline nor survives it`
+
+### D21: The nested suite names a SIGKILL grace of one second
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the nested suite a clock, which would also have to
+  leave its hung command in real time
+- **Why**: after its tests the nested run only waited for the kill of a daemon
+  that nothing else ends. None of its daemons can reach its forced exit, so a
+  grace below that exit cuts nothing short.
+- **Cost**: a daemon added to this suite that does reach its forced exit would
+  be killed first.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/daemon-test-declaration/suite.js` — `sigkillGraceMs: GRACE_FOR_DAEMONS_THAT_NEVER_REACH_THEIR_FORCED_EXIT_MS,`
+
+### D22: A nested run that hangs is ended before its case's own timeout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave it to the case's timeout, which ends neither the
+  nested run nor its daemons
+- **Why**: the case can then name the hang, show what the nested run had
+  printed and end the daemons in its log.
+- **Cost**: a case waits up to 5 s longer than its nested run may take. The
+  nested runs keep the 30 s and 90 s they had.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `{ env, timeout: endsWithinMs },`
+
+### D23: A case of `daemon.test.js` ends once its daemons have gone
+
+- **Decided in**: plan
+- **Status**: superseded by D26
+- **Alternatives**: keep a fixed pause, and remove the directory whatever is
+  still running
+- **Why**: a pause is too long for a daemon that leaves at once, and too short
+  for one that does not. The case's own error comes first, because a teardown
+  that fails too is usually its consequence.
+- **Cost**: a daemon that never leaves holds its case until the case's timeout.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' }, 'the forked daemon was still there');`
+
+### D24: The daemons of `daemon.test.js` have the same start-up limit
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep 6 s, as the plan chose for this file
+- **Why**: the reason of D16. No case of the file is about how fast its daemon
+  starts.
+- **Cost**: a start-up that hangs fails 4 s later than before.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `async function waitForInfo(stateDir, ms = START_UP_LIMIT_MS) {`
+
+### D25: The warm-up's following test takes the clock for its start-up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: give the clock to every user of `followingTest`, two of
+  which must keep real time
+- **Why**: the case is about a load that each daemon pays for itself, and a
+  start-up of over 6 s failed it. It passes the function that supervises, as
+  in D18.
+- **Cost**: one more option on a shared fixture, whose default is the real
+  supervisor.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/warm-up-runner.js` — `{ supervise = superviseDaemons } = {}`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js` — `followingTest(resolveRuntime, { supervise: superviseApartFromStartUp });`
+
+### D26: A daemon of `daemon.test.js` that does not leave is killed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D23
+- **Alternatives**:
+  - wait for the exit without a limit, as the plan chose
+  - keep a fixed pause, and remove the directory whatever is still running
+- **Why**: a case still ends once its daemons have gone, and its own error
+  still comes first. Without a limit a daemon that could not shut down hid that
+  error behind the case's timeout and was left running.
+- **Cost**: a case's timeout has to cover 5 s more.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js` — `if (!leftByItself) child.kill('SIGKILL');`

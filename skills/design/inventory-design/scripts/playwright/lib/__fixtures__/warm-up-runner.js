@@ -55,9 +55,9 @@ export function onARunnerWhoseFirstLaunchIsSlowerThanAnyContendedFastOne(exercis
   return onARunner({ firstLaunchMs: SLOWER_THAN_ANY_CONTENDED_FAST_LAUNCH_MS, importMs: 0 }, exercise);
 }
 
-export async function followingTest(resolveRuntime) {
+export async function followingTest(resolveRuntime, { supervise = superviseDaemons } = {}) {
   let coldStart = null;
-  const answer = await superviseDaemons(
+  const answer = await supervise(
     {
       deadlineMs: FOLLOWING_TEST_DEADLINE_MS,
       token: TEST_TOKEN,
