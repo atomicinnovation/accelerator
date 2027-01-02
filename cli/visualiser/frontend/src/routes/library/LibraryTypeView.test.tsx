@@ -71,6 +71,8 @@ const mockEntries: IndexEntry[] = [
     completeness: null,
     linkedCount: 0,
     clusterKey: null,
+    setId: null,
+    setRelativePath: null,
   },
   {
     type: "plans",
@@ -93,6 +95,8 @@ const mockEntries: IndexEntry[] = [
     completeness: null,
     linkedCount: 0,
     clusterKey: null,
+    setId: null,
+    setRelativePath: null,
   },
 ];
 
@@ -114,6 +118,15 @@ function spyOnStructure(value: LibraryStructureResponse = baseStructure) {
 }
 
 describe("LibraryTypeView", () => {
+  it("renders a type outside every phase when there is no templates type", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(mockEntries);
+    const structure = spyOnStructure({ ...baseStructure, templates: null });
+    render(<LibraryTypeView type="templates" />, { wrapper: Wrapper });
+
+    await waitFor(() => expect(structure).toHaveBeenCalled());
+    expect(await screen.findByText("Foo Plan")).toBeInTheDocument();
+  });
+
   it("renders the Page chrome with title and count subtitle", async () => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(mockEntries);
     spyOnStructure();

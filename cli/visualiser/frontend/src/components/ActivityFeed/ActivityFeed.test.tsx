@@ -173,6 +173,51 @@ describe("ActivityFeed", () => {
     await screen.findByText(/0001-mine\.md/);
   });
 
+  it("does not refetch on events other than doc-changed", async () => {
+    const old = makeEvent({ path: "meta/plans/old.md" });
+    const { getListener } = mountWith({ initial: [old] });
+    await screen.findByText(/old\.md/);
+
+    act(() => {
+      getListener()!({
+        type: "doc-invalid",
+        docType: "plans",
+        path: "meta/plans/old.md",
+      });
+      getListener()!({
+        type: "template-changed",
+        template: "plan",
+        timestamp: "2026-05-13T11:00:00Z",
+      });
+      getListener()!({ type: "resync" });
+    });
+
+    await act(async () => {});
+    expect(fetchModule.fetchActivity).toHaveBeenCalledTimes(1);
+  });
+  it("shows one row for a set whose members changed, as the server rolls them up", async () => {
+    const root = "meta/research/topics/s/manifest.md";
+    const { getListener } = mountWith({ initial: [] });
+    await screen.findByTestId("activity-empty");
+    vi.mocked(fetchModule.fetchActivity).mockResolvedValue([
+      makeEvent({ docType: "topic-research", path: root }),
+    ]);
+
+    act(() => {
+      for (const member of ["brief.md", "outline.md", "findings/01-a.md"]) {
+        getListener()!(
+          makeSseEvent({
+            docType: "topic-research",
+            path: `meta/research/topics/s/${member}`,
+          }),
+        );
+      }
+    });
+
+    await screen.findByText(/manifest\.md/);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/brief\.md/)).toBeNull();
+  });
   it("shows LIVE badge when connectionState is open", async () => {
     mountWith({ initial: [makeEvent()] });
     await screen.findByText(/foo\.md/);

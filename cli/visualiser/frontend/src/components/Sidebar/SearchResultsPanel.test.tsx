@@ -67,6 +67,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -95,6 +97,41 @@ describe("SearchResultsPanel", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it("renders a set's root and each of its members as rows of their own", async () => {
+    const qc = makeClient();
+    const setRow = (relativePath: string) => ({
+      docType: "topic-research" as const,
+      title: "Caching",
+      slug: "caching",
+      documentId: "caching",
+      workItemId: null,
+      relPath: `meta/research/topics/caching/${relativePath}`,
+      mtimeMs: 1,
+      setId: "caching",
+      setRelativePath: relativePath,
+    });
+    vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
+      setRow("manifest.md"),
+      setRow("brief.md"),
+      setRow("findings/01-cost.md"),
+    ]);
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    render(
+      <Wrap qc={qc}>
+        <SearchResultsPanel query="caching" />
+      </Wrap>,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    await flushMicrotasks();
+
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
   it("renders one row per result with the expected href in response order", async () => {
     const qc = makeClient();
     vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
@@ -106,6 +143,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/plans/2026-01-01-first.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "decisions",
@@ -115,6 +154,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/decisions/ADR-0002-second.md",
         mtimeMs: 2,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "codebase-research",
@@ -124,6 +165,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/research/codebase/2026-01-03-third.md",
         mtimeMs: 3,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "topic-research",
@@ -133,6 +176,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/research/topics/b/manifest.md",
         mtimeMs: 4,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -172,6 +217,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/reviews/plans/2026-01-01-foo-review-1.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "plan-reviews",
@@ -181,6 +228,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/reviews/plans/2026-01-01-foo-review-2.md",
         mtimeMs: 2,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -245,6 +294,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/pp.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "work-items",
@@ -254,6 +305,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/pwi.md",
         mtimeMs: 2,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { container } = render(
@@ -284,6 +337,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { container } = render(
@@ -311,6 +366,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/research/issues/2026-06-10-bash-prefix.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -340,6 +397,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo-bar-baz.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { container } = render(
@@ -367,6 +426,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -397,6 +458,8 @@ describe("SearchResultsPanel", () => {
         slug: "the-slug",
         relPath: "meta/foo.md",
         mtimeMs: 0,
+        setId: null,
+        setRelativePath: null,
         ...ids,
       },
     ]);
@@ -426,6 +489,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
       {
         docType: "plans",
@@ -435,6 +500,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo2.md",
         mtimeMs: 2,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { container } = render(
@@ -466,6 +533,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { container } = render(
@@ -492,6 +561,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -561,6 +632,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     render(
@@ -588,6 +661,8 @@ describe("SearchResultsPanel", () => {
         workItemId: null,
         relPath: "meta/foo.md",
         mtimeMs: 1,
+        setId: null,
+        setRelativePath: null,
       },
     ]);
     const { rerender } = render(
@@ -625,6 +700,8 @@ describe("SearchResultsPanel", () => {
             documentId: "foo",
             relPath: "meta/foo.md",
             mtimeMs: 1,
+            setId: null,
+            setRelativePath: null,
           },
           {
             docType: "plans",
@@ -633,6 +710,8 @@ describe("SearchResultsPanel", () => {
             documentId: "bar",
             relPath: "meta/bar.md",
             mtimeMs: 2,
+            setId: null,
+            setRelativePath: null,
           },
         ] as fetchModule.SearchResult[]);
       }

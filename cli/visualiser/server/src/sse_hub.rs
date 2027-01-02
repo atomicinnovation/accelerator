@@ -36,6 +36,9 @@ pub enum SsePayload {
         sha256: Option<String>,
         timestamp: DateTime<Utc>,
     },
+    /// Sent to a subscriber that fell behind and missed events, so it
+    /// refreshes everything it holds.
+    Resync,
 }
 
 pub struct SseHub {
@@ -66,7 +69,7 @@ mod tests {
     fn make_event(path: &str) -> SsePayload {
         SsePayload::DocChanged {
             action: ActionKind::Edited,
-            doc_type: corpus::DocTypeKey::Plans,
+            doc_type: corpus::DocTypeKey::PLANS,
             path: path.to_string(),
             etag: Some("sha256-abc".to_string()),
             timestamp: Utc::now(),
@@ -105,7 +108,7 @@ mod tests {
         for i in 0..10u32 {
             hub.broadcast(SsePayload::DocChanged {
                 action: ActionKind::Edited,
-                doc_type: corpus::DocTypeKey::Plans,
+                doc_type: corpus::DocTypeKey::PLANS,
                 path: format!("meta/plans/{i}.md"),
                 etag: Some("sha256-x".into()),
                 timestamp: Utc::now(),
@@ -120,7 +123,7 @@ mod tests {
         let ts = Utc.with_ymd_and_hms(2026, 5, 13, 12, 0, 0).unwrap();
         let changed = SsePayload::DocChanged {
             action: ActionKind::Edited,
-            doc_type: corpus::DocTypeKey::Plans,
+            doc_type: corpus::DocTypeKey::PLANS,
             path: "meta/plans/foo.md".into(),
             etag: Some("sha256-abc".into()),
             timestamp: ts,
@@ -137,7 +140,7 @@ mod tests {
 
         let deleted = SsePayload::DocChanged {
             action: ActionKind::Deleted,
-            doc_type: corpus::DocTypeKey::Plans,
+            doc_type: corpus::DocTypeKey::PLANS,
             path: "meta/plans/foo.md".into(),
             etag: None,
             timestamp: ts,
@@ -150,7 +153,7 @@ mod tests {
         );
 
         let invalid = SsePayload::DocInvalid {
-            doc_type: corpus::DocTypeKey::Plans,
+            doc_type: corpus::DocTypeKey::PLANS,
             path: "meta/plans/bad.md".into(),
         };
         let json = serde_json::to_string(&invalid).unwrap();
@@ -185,5 +188,13 @@ mod tests {
             "json: {json}"
         );
         assert!(json.contains("\"template\":\"adr\""), "json: {json}");
+    }
+
+    #[test]
+    fn a_resync_goes_on_the_wire_as_its_type_alone() {
+        assert_eq!(
+            serde_json::to_string(&SsePayload::Resync).unwrap(),
+            "{\"type\":\"resync\"}"
+        );
     }
 }

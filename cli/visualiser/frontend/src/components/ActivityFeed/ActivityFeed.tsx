@@ -37,7 +37,6 @@ async function refetchActivity(queryClient: QueryClient): Promise<void> {
   await queryClient.cancelQueries({ queryKey });
   await queryClient.invalidateQueries({ queryKey });
 }
-
 function ActivityRowContent({
   row,
   label,
@@ -71,7 +70,7 @@ function ActivityRowContent({
 }
 
 export function ActivityFeed() {
-  const { data: initial, isSuccess } = useQuery({
+  const { data, isSuccess } = useQuery({
     queryKey: queryKeys.activity(LIMIT),
     queryFn: () => fetchActivity(LIMIT),
   });
@@ -104,7 +103,7 @@ export function ActivityFeed() {
     [subscribe, queryClient],
   );
 
-  const rows = initial ?? [];
+  const rows = data ?? [];
   const isLive = connectionState === "open";
   const isEmptyHistory = isSuccess && rows.length === 0;
 
