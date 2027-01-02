@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1114", "work-item:PP-1121"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2027-01-01T11:16:26+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -93,9 +93,15 @@ cold-start bound or a timeout.
       start fails, then the failure is the same one, with one line saying why
       there is no stack.
 - [x] Given a start that succeeds or a test that is aborted, nothing is read.
-- [ ] After the merge, in the next macOS integration job on `main`: the step
+- [x] After the merge, in the next macOS integration job on `main`: the step
       "Run the browser integration tests" starts after "Run the integration
       tests without a browser" has ended, and later than 318 s into the job.
+      Run 53142740328, the first after the merge: the other lanes ended 606 s
+      into the job, and the browser step then ran from 606 to 639 s.
+
+On 2 January 2027, 13 macOS integration jobs on `main` have run in this order. In
+each the browser step started 453 to 768 s into the job, and no browser test
+failed. PP-1114 lists the runs and counts on to 20.
 
 ## Open Questions
 

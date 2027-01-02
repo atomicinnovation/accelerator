@@ -11,7 +11,7 @@ status: "ready"
 kind: "task"
 priority: "medium"
 tags: ["skills", "orchestration"]
-last_updated: "2026-12-29T22:21:12+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1102", "work-item:PP-1109", "work-item:PP-1098"]
@@ -328,6 +328,8 @@ None. The owner chooses the starting items in the set-up interview.
   orchestration skills as a first version, merged) and PP-1109 (the first round
   of user feedback, applied to the skills). PP-1098 and PP-1109 both edit the
   coordinator and the glossary; PP-1109 reconciles the wording.
+- No longer a blocker: PP-1125 (a merge approval covers only the commit that the
+  user saw), merged with #423 on 1 January 2027.
 - Blocks: the move of the skills into the plugin (not yet a work item; if a
   re-run work item is filed, the move waits for it too), and the fixes work item
   and any re-run work item the operator files, each created blocked by this one.

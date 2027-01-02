@@ -7,19 +7,19 @@ title: "Publish a release's files faster without weakening its checks"
 date: "2027-01-01T16:11:37+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1033", "work-item:PP-1135", "work-item:PP-1019"]
 tags: ["ci", "performance", "release", "github-actions"]
-last_updated: "2027-01-01T16:11:37+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1148: Publish a release's files faster without weakening its checks
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -113,7 +113,7 @@ Before the merge:
 
 After the merge, from an ordinary run on `main`:
 
-- [ ] Given the first prerelease that this change is part of, when its log, its
+- [x] Given the first prerelease that this change is part of, when its log, its
       release and its attestation are read, then the seconds of the upload, of the
       checks and of the pull are recorded here, the release has every file of
       the published list (135 today) with none missing, and the attested names and
@@ -121,6 +121,24 @@ After the merge, from an ordinary run on `main`:
 
 Whoever does this item records the run id, the times and the counts here. Nobody
 starts, re-runs or approves a workflow for this proof.
+
+Measured on 1 January 2027. Run 53191115882, attempt 2, published
+`v1.24.0-pre.164`, the first prerelease with this change. Run 53197026059
+published the next one:
+
+| What | `pre.163`, before | `pre.164` | `pre.165` |
+| --- | --- | --- | --- |
+| Processors of the runner | 5 | 3 | 5 |
+| Pull, with the start of its task | not read | 18 s | 1 s |
+| Upload of 135 files | not read | 103 s | 76 s |
+| 65 checks | not read | 25 s | 22 s |
+| Whole finalise step | 731 s | 135 s | 104 s |
+
+- Each log shows one upload call and no second try. The pull fetched `main`
+  only.
+- Each release has 135 files, all whole, with the same names as `pre.163`.
+- Each attestation names 135 files. Their names and digests equal the published
+  ones.
 
 ## Open Questions
 
@@ -133,7 +151,6 @@ None.
 - PP-1019 also asks for a parallel upload, and then for publishing the runtime
   archives once for each pin. This task does the first part only. PP-1019 is a
   draft and keeps the second part.
-- The last criterion waits for the first prerelease after the merge.
 - Outside system: GitHub's release service and its rate limits.
 - The user decides whether PP-1019 then loses its first part. This task does not
   change it.

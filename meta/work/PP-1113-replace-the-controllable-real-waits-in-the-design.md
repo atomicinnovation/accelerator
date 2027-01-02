@@ -13,7 +13,7 @@ priority: "medium"
 blocked_by: ["work-item:PP-1107"]
 relates_to: ["work-item:PP-1107", "work-item:PP-1080"]
 tags: ["build-system", "design-automation", "tests", "performance"]
-last_updated: "2027-01-01T17:27:02+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,6 +41,9 @@ while a small named set of real-timing tests keeps proving the real
 behaviour. The same clock also stands still while a supervised case's
 daemon starts, so that a slow start-up no longer fails a case that tests
 something else.
+
+**Progress on 2 January 2027.** Phases 1 to 4 of the plan merged with #422 and
+phases 5 and 6 with #427, both on 1 January. Phases 7 to 9 are open.
 
 The case lists and floors below were brought up to `main` at `afa9e0ff`
 on 1 January 2027. The counts in this summary and in the context are those
