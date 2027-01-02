@@ -43,6 +43,10 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   return {
     ...actual,
     useQuery: vi.fn(() => ({ data: [] })),
+    useQueryClient: vi.fn(() => ({
+      cancelQueries: vi.fn(async () => {}),
+      invalidateQueries: vi.fn(),
+    })),
   };
 });
 

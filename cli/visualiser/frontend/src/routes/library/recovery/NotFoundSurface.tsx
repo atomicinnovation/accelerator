@@ -1,17 +1,16 @@
-import { Link } from "@tanstack/react-router";
-import { DOC_TYPE_LABELS_SINGULAR, type DocTypeKey } from "../../../api/types";
-import { Glyph } from "../../../components/Glyph/Glyph";
-import { DOC_TYPE_COLOR_VAR } from "../../../components/Glyph/Glyph.constants";
+import { displayedIdentifierOf } from "../../../api/library-document-address";
+import type { DocTypeKey } from "../../../api/types";
+import { DocumentLinkList } from "./DocumentLinkList";
 import { RecoverySurface } from "./RecoverySurface";
 import styles from "./RecoverySurface.module.css";
 import { useDelayedFlag } from "./use-delayed-flag";
-import { useNearbySlugSuggestions } from "./use-nearby-slug-suggestions";
+import { useNearbyDocumentSuggestions } from "./use-nearby-document-suggestions";
 
 interface NotFoundSurfaceProps {
-  /** The missing document slug, when one is present (unknown-slug 404).
-   *  Absent on the router-level catch-all. Drives the H1, the mono-quoted
+  /** The document id from an unresolved library URL. Absent on the
+   *  router-level catch-all. Drives the H1, the mono-quoted
    *  query, and suggestion generation. */
-  missingSlug?: string;
+  missingDocumentId?: string;
   /** The valid doc type from the URL's first /library/ segment, when it
    *  passes isDocTypeKey. Drives the eyebrow, the per-type hero hue, and the
    *  `Back to {type} list` link. Absent ⇒ catch-all (DefaultBigGlyph, no
@@ -20,18 +19,18 @@ interface NotFoundSurfaceProps {
 }
 
 export function NotFoundSurface({
-  missingSlug,
+  missingDocumentId,
   knownType,
 }: NotFoundSurfaceProps) {
-  const { suggestions, isPending } = useNearbySlugSuggestions(
-    missingSlug ?? "",
+  const { suggestions, isPending } = useNearbyDocumentSuggestions(
+    missingDocumentId ?? "",
   );
   // Defer the working hint so the warm-cache path (fan-out settles near-
   // instantly under staleTime: Infinity) goes straight to the list with no
   // hint flash.
   const showHint = useDelayedFlag(isPending);
 
-  const title = missingSlug ? "Document not found" : "Page not found";
+  const title = missingDocumentId ? "Document not found" : "Page not found";
 
   // Concise status string announced to assistive tech only (the <h2> + links
   // are navigable content rendered outside the live region below).
@@ -48,10 +47,11 @@ export function NotFoundSurface({
   return (
     <RecoverySurface title={title} knownType={knownType}>
       <p className={styles.copy} data-testid="not-found-body">
-        {missingSlug ? (
+        {missingDocumentId ? (
           <>
-            We couldn&rsquo;t find a document with the slug{" "}
-            <code className={styles.mono}>{missingSlug}</code> in this library.
+            We couldn&rsquo;t find the document{" "}
+            <code className={styles.mono}>{missingDocumentId}</code> in this
+            library.
           </>
         ) : (
           <>That page doesn&rsquo;t exist in this workspace.</>
@@ -70,34 +70,13 @@ export function NotFoundSurface({
       {!isPending && suggestions.length > 0 && (
         <div className={styles.suggestions}>
           <h2 className={styles.suggestHeading}>Did you mean…</h2>
-          <ul className={styles.suggestList}>
-            {suggestions.map((s) => (
-              <li key={`${s.type}/${s.slug}`}>
-                <Link
-                  to="/library/$type/$fileSlug"
-                  params={{ type: s.type, fileSlug: s.slug }}
-                  className={styles.suggestRowLink}
-                >
-                  <Glyph docType={s.type} size={24} />
-                  <div className={styles.suggestRowBody}>
-                    <div className={styles.suggestRowTitle}>{s.title}</div>
-                    <div className={styles.suggestRowSub}>
-                      <span
-                        className={styles.suggestRowType}
-                        style={{ color: DOC_TYPE_COLOR_VAR[s.type] }}
-                      >
-                        {DOC_TYPE_LABELS_SINGULAR[s.type]}
-                      </span>
-                      <span className={styles.suggestRowSep}>·</span>
-                      <span className={styles.suggestRowPath}>
-                        {s.type}/{s.slug}
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <DocumentLinkList
+            label="Did you mean…"
+            documents={suggestions.map((s) => ({
+              ...s,
+              identifier: displayedIdentifierOf(s),
+            }))}
+          />
         </div>
       )}
     </RecoverySurface>

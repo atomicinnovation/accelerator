@@ -1,20 +1,20 @@
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { fetchDocs } from "../../../api/fetch";
-import { fileSlugFromRelPath } from "../../../api/path-utils";
+import { descriptiveSlugOf } from "../../../api/library-document-address";
 import { queryKeys } from "../../../api/query-keys";
 import { DOC_TYPE_KEYS, isPhysicalDocTypeKey } from "../../../api/types";
 import {
+  type DocumentCandidate,
   isSuggestible,
-  rankSlugSuggestions,
-  type SlugCandidate,
-} from "./rank-slug-suggestions";
+  rankDocumentSuggestions,
+} from "./rank-document-suggestions";
 
 const PHYSICAL_KEYS = DOC_TYPE_KEYS.filter(isPhysicalDocTypeKey);
 
-export interface NearbySlugSuggestions {
+export interface NearbyDocumentSuggestions {
   /** Ranked suggestions. Empty until the fan-out has settled (see `isPending`). */
-  suggestions: SlugCandidate[];
+  suggestions: DocumentCandidate[];
   /** True while the surface is enabled and at least one enabled query is still
    *  in flight — the surface shows a loading hint and withholds the list until
    *  this is false, so suggestions appear once in final ranked order rather than
@@ -22,10 +22,10 @@ export interface NearbySlugSuggestions {
   isPending: boolean;
 }
 
-export function useNearbySlugSuggestions(
-  missingSlug: string,
-): NearbySlugSuggestions {
-  const enabled = isSuggestible(missingSlug);
+export function useNearbyDocumentSuggestions(
+  missingDocumentId: string,
+): NearbyDocumentSuggestions {
+  const enabled = isSuggestible(missingDocumentId);
 
   const results = useQueries({
     queries: PHYSICAL_KEYS.map((type) => ({
@@ -50,12 +50,14 @@ export function useNearbySlugSuggestions(
     // block doesn't shuffle as individual queries resolve.
     if (isPending) return { suggestions: [], isPending: true };
 
-    const candidates: SlugCandidate[] = [];
+    const candidates: DocumentCandidate[] = [];
     for (const r of results) {
       for (const e of r.data ?? []) {
         candidates.push({
           type: e.type,
-          slug: e.slug ?? fileSlugFromRelPath(e.relPath),
+          documentId: e.documentId,
+          workItemId: e.workItemId,
+          slug: descriptiveSlugOf(e),
           title: e.title,
           mtimeMs: e.mtimeMs,
           relPath: e.relPath,
@@ -63,8 +65,8 @@ export function useNearbySlugSuggestions(
       }
     }
     return {
-      suggestions: rankSlugSuggestions(missingSlug, candidates),
+      suggestions: rankDocumentSuggestions(missingDocumentId, candidates),
       isPending: false,
     };
-  }, [enabled, isPending, missingSlug, ...results.map((r) => r.data)]);
+  }, [enabled, isPending, missingDocumentId, ...results.map((r) => r.data)]);
 }

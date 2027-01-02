@@ -10,7 +10,7 @@ import {
   type IndexEntry,
   isPhysicalDocTypeKey,
 } from "../../../api/types";
-import { useNearbySlugSuggestions } from "./use-nearby-slug-suggestions";
+import { useNearbyDocumentSuggestions } from "./use-nearby-document-suggestions";
 
 const PHYSICAL_KEYS = DOC_TYPE_KEYS.filter(isPhysicalDocTypeKey);
 
@@ -41,7 +41,7 @@ function defer<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-describe("useNearbySlugSuggestions", () => {
+describe("useNearbyDocumentSuggestions", () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it("aggregates across types and returns ranked candidates once settled", async () => {
@@ -81,7 +81,7 @@ describe("useNearbySlugSuggestions", () => {
     );
 
     const { result } = renderHook(
-      () => useNearbySlugSuggestions("error-screen"),
+      () => useNearbyDocumentSuggestions("error-screen"),
       { wrapper: makeWrapper(newClient()) },
     );
 
@@ -101,7 +101,7 @@ describe("useNearbySlugSuggestions", () => {
     );
 
     const { result } = renderHook(
-      () => useNearbySlugSuggestions("error-screen"),
+      () => useNearbyDocumentSuggestions("error-screen"),
       { wrapper: makeWrapper(newClient()) },
     );
 
@@ -154,7 +154,7 @@ describe("useNearbySlugSuggestions", () => {
     });
 
     const { result } = renderHook(
-      () => useNearbySlugSuggestions("error-screen"),
+      () => useNearbyDocumentSuggestions("error-screen"),
       { wrapper: makeWrapper(newClient()) },
     );
 
@@ -166,10 +166,10 @@ describe("useNearbySlugSuggestions", () => {
     ]);
   });
 
-  it("is disabled for sub-two-char slugs and does not call fetchDocs", async () => {
+  it("is disabled for sub-two-char document ids and does not call fetchDocs", async () => {
     const spy = vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([]);
 
-    const { result } = renderHook(() => useNearbySlugSuggestions("a"), {
+    const { result } = renderHook(() => useNearbyDocumentSuggestions("a"), {
       wrapper: makeWrapper(newClient()),
     });
 
@@ -195,7 +195,7 @@ describe("useNearbySlugSuggestions", () => {
       ),
     );
 
-    const { result } = renderHook(() => useNearbySlugSuggestions("error"), {
+    const { result } = renderHook(() => useNearbyDocumentSuggestions("error"), {
       wrapper: makeWrapper(newClient()),
     });
 
@@ -209,7 +209,7 @@ describe("useNearbySlugSuggestions", () => {
     const spy = vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([]);
 
     const { result } = renderHook(
-      () => useNearbySlugSuggestions("error-screen"),
+      () => useNearbyDocumentSuggestions("error-screen"),
       { wrapper: makeWrapper(newClient()) },
     );
 

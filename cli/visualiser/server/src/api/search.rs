@@ -29,8 +29,11 @@ pub(crate) struct SearchQuery {
 pub(crate) struct SearchResultRow {
     #[serde(with = "crate::doc_type_serde")]
     doc_type: DocTypeKey,
+    document_id: String,
+    work_item_id: Option<String>,
     title: String,
     slug: String,
+    rel_path: String,
     mtime_ms: i64,
 }
 
@@ -87,8 +90,11 @@ fn project(entry: &IndexEntry) -> Option<SearchResultRow> {
     let slug = entry.slug.clone()?;
     Some(SearchResultRow {
         doc_type: entry.r#type,
+        document_id: entry.document_id.clone(),
+        work_item_id: entry.work_item_id.clone(),
         title: entry.title.clone(),
         slug,
+        rel_path: entry.served_rel_path(),
         mtime_ms: entry.mtime_ms,
     })
 }
@@ -122,10 +128,7 @@ pub(crate) async fn search(
 
     for bucket in &mut buckets {
         bucket.sort_by_cached_key(|e| {
-            (
-                std::cmp::Reverse(e.mtime_ms),
-                e.rel_path.to_string_lossy().into_owned(),
-            )
+            (std::cmp::Reverse(e.mtime_ms), e.served_rel_path())
         });
     }
 

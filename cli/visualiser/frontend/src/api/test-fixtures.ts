@@ -1,3 +1,4 @@
+import { legacyDocumentIdOf } from "./library-document-address";
 import type { Completeness, IndexEntry, LifecycleCluster } from "./types";
 
 /** Test-only `Completeness` factory. Defaults to all-false with empty
@@ -25,7 +26,8 @@ export function makeCompleteness(
 
 /** Test-only `IndexEntry` factory. New required fields default here
  *  in one place; callers override only what they care about via
- *  `Partial<IndexEntry>`. */
+ *  `Partial<IndexEntry>`. A document given no id is called by its filename
+ *  stem, as the server would have it. */
 export function makeIndexEntry(
   overrides: Partial<IndexEntry> = {},
 ): IndexEntry {
@@ -34,6 +36,8 @@ export function makeIndexEntry(
     path: "/x/foo.md",
     relPath: "foo.md",
     slug: "foo",
+    documentId: legacyDocumentIdOf(overrides.relPath ?? "foo.md"),
+    frontmatterId: null,
     workItemId: null,
     workItemKey: null,
     draft: false,

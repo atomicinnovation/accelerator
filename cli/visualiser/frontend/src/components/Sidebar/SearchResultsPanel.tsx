@@ -1,4 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import {
+  displayedIdentifierOf,
+  libraryLink,
+} from "../../api/library-document-address";
 import { DOC_TYPE_LABELS_SINGULAR } from "../../api/types";
 import { useSearch } from "../../api/use-search";
 import { Glyph } from "../Glyph/Glyph";
@@ -65,9 +69,8 @@ export function SearchResultsPanel({ query }: { query: string }) {
           <div className={styles.searchList} role="listbox">
             {results.map((r) => (
               <Link
-                key={`${r.docType}/${r.slug}`}
-                to="/library/$type/$fileSlug"
-                params={{ type: r.docType, fileSlug: r.slug }}
+                key={`${r.docType}:${r.relPath || r.slug}:${r.mtimeMs}`}
+                {...libraryLink({ type: r.docType, documentId: r.documentId })}
                 className={styles.searchRowLink}
                 role="option"
                 tabIndex={0}
@@ -86,7 +89,7 @@ export function SearchResultsPanel({ query }: { query: string }) {
                     </span>
                     <span className={styles.searchRowSep}>·</span>
                     <span className={`${styles.mono} ${styles.searchRowPath}`}>
-                      {r.docType}/{r.slug}
+                      {displayedIdentifierOf(r)}
                     </span>
                   </div>
                 </div>

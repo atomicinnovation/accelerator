@@ -125,6 +125,7 @@ export function dispatchSseEvent(
     void queryClient.invalidateQueries({
       queryKey: queryKeys.docContent(event.path),
     });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.searchPrefix() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.lifecycle() });
     void queryClient.invalidateQueries({
       queryKey: queryKeys.lifecycleClusterPrefix(),

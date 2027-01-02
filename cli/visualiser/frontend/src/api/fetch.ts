@@ -1,7 +1,7 @@
+import { legacyDocumentIdOf } from "./library-document-address";
 import { normaliseSelection } from "./query-keys";
 import type {
   ActivityEvent,
-  ActivityResponse,
   DocType,
   DocTypeKey,
   IndexEntry,
@@ -119,12 +119,19 @@ export async function fetchTypes(): Promise<DocType[]> {
  *  the boundary. */
 type WireIndexEntry = Omit<
   IndexEntry,
-  "completeness" | "linkedCount" | "draft" | "workItemKey"
+  | "completeness"
+  | "linkedCount"
+  | "draft"
+  | "workItemKey"
+  | "documentId"
+  | "frontmatterId"
 > & {
   completeness?: IndexEntry["completeness"];
   linkedCount?: number;
   draft?: boolean;
   workItemKey?: string | null;
+  documentId?: string;
+  frontmatterId?: string | null;
 };
 
 /** Normalises an `IndexEntry` shape from the wire. Servers older than the
@@ -138,6 +145,8 @@ function normaliseEntry(raw: WireIndexEntry): IndexEntry {
     linkedCount: raw.linkedCount ?? 0,
     draft: raw.draft ?? false,
     workItemKey: raw.workItemKey ?? null,
+    documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
+    frontmatterId: raw.frontmatterId ?? null,
   };
 }
 
@@ -226,6 +235,16 @@ export async function fetchLifecycleCluster(
   return normaliseCluster(body);
 }
 
+type WireActivityEvent = Omit<ActivityEvent, "documentId"> & {
+  documentId?: string | null;
+};
+
+/** A server that predates addressed rows leaves each to its path. */
+function normaliseActivityEvent(raw: WireActivityEvent): ActivityEvent {
+  const { documentId = legacyDocumentIdOf(raw.path) } = raw;
+  return { ...raw, documentId };
+}
+
 export async function fetchActivity(limit: number): Promise<ActivityEvent[]> {
   const r = await fetch(
     `/api/activity?limit=${encodeURIComponent(String(limit))}`,
@@ -235,15 +254,43 @@ export async function fetchActivity(limit: number): Promise<ActivityEvent[]> {
       r.status,
       `GET /api/activity?limit=${limit}: ${r.status}`,
     );
-  const body: ActivityResponse = await r.json();
-  return body.events;
+  const body: { events: WireActivityEvent[] } = await r.json();
+  return body.events.map(normaliseActivityEvent);
 }
 
 export interface SearchResult {
   docType: DocTypeKey;
   title: string;
   slug: string;
+  documentId: string;
+  /** The work item's ID; null for any other document. */
+  workItemId: string | null;
+  relPath: string;
   mtimeMs: number;
+}
+
+type WireSearchResult = Omit<
+  SearchResult,
+  "documentId" | "workItemId" | "relPath"
+> & {
+  documentId?: string;
+  workItemId?: string | null;
+  relPath?: string;
+};
+
+/** A server that predates ids sends neither `documentId` nor `relPath`, so its rows
+ *  are addressed by their slug, which the library still resolves. */
+function normaliseSearchResult(raw: WireSearchResult): SearchResult {
+  const workItemId = raw.workItemId ?? null;
+  if (raw.relPath === undefined) {
+    return { ...raw, documentId: raw.slug, workItemId, relPath: "" };
+  }
+  return {
+    ...raw,
+    workItemId,
+    documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
+    relPath: raw.relPath,
+  };
 }
 
 export async function fetchSearch(
@@ -253,8 +300,8 @@ export async function fetchSearch(
   try {
     const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal });
     if (!r.ok) throw new FetchError(r.status, `GET /api/search: ${r.status}`);
-    const body: { results: SearchResult[] } = await r.json();
-    return body.results;
+    const body: { results: WireSearchResult[] } = await r.json();
+    return body.results.map(normaliseSearchResult);
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     console.error(err);

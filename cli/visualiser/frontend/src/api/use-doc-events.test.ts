@@ -4,6 +4,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "./query-keys";
 import { createSelfCauseRegistry } from "./self-cause";
+import type { SseEvent } from "./types";
 import {
   dispatchSseEvent,
   makeUseDocEvents,
@@ -36,6 +37,26 @@ describe("dispatchSseEvent", () => {
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: queryKeys.docs("plans") }),
     );
+  });
+
+  it.each<SseEvent>([
+    {
+      type: "doc-changed",
+      action: "edited",
+      docType: "plans",
+      path: "meta/plans/foo.md",
+      etag: "sha256-abc",
+      timestamp: "2026-05-13T00:00:00Z",
+    },
+    { type: "doc-invalid", docType: "plans", path: "meta/plans/foo.md" },
+  ])("marks past search results stale on a $type event", (event) => {
+    queryClient.setQueryData(queryKeys.search("foo"), []);
+
+    dispatchSseEvent(event, queryClient);
+
+    expect(
+      queryClient.getQueryState(queryKeys.search("foo"))?.isInvalidated,
+    ).toBe(true);
   });
 
   it("invalidates the types query on doc-changed event", () => {

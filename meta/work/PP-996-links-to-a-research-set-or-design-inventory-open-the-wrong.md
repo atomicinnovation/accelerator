@@ -14,7 +14,7 @@ parent: "work-item:PP-868"
 blocks: ["work-item:PP-998"]
 relates_to: ["work-item:PP-994"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T08:06:01+00:00"
+last_updated: "2027-01-01T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,8 +31,9 @@ In the visualiser, a link to a topic-research set or a design inventory from
 the activity feed or related items, and a link to a design inventory from a
 lifecycle view, opens whichever one sorts first by path, not the one named.
 With more than one of either, most such links land on the wrong document.
-The fix links every document by its frontmatter `id`, which no two
-documents of one type share.
+The fix links every document by a document id, which no two documents of
+one type share: its frontmatter `id`, or the name its path gives it when
+that `id` is missing or claimed by another document.
 
 ## Context
 
@@ -96,39 +97,39 @@ The other reachable cases follow the same pattern:
 
 The fix:
 
-- Carry each document's frontmatter `id` as an explicit `id` field on the
-  server's index entry (`IndexEntry`) and search row (`SearchResultRow`),
-  so no client reads it out of the frontmatter.
+- Carry each document's document id as a `documentId` field on the server's
+  index entry (`IndexEntry`) and search row (`SearchResultRow`). It is the
+  frontmatter `id` while no other document of the type has that `id` or
+  would be named it by its path. Otherwise it is the name its own path
+  gives: a manifest's directory name, `drafts/<stem>` for a draft work
+  item, or the filename's stem.
 - Build every library link to a document through one link builder,
   `libraryLink(entry)`. It returns the router target
   `{ to: "/library/$type/$documentId", params: { type, documentId } }`,
-  where `documentId` is the document's `id`, or its filename's stem when
-  it has none. A search row supplies its type and `id`; the other call
-  sites supply an index entry's. The builder names no doc type.
+  from the entry's or search row's type and `documentId`. The builder names
+  no doc type.
 - Give wiki links a string form, `libraryHref(link)`, which renders the
   builder's target through the router's own path builder, since the
   markdown renderer takes an `href`.
 - Rename the library document route's parameter from `$fileSlug` to
   `$documentId`.
 - Resolve a library URL through one resolver, which matches the URL's
-  segment against an entry's `id`, then its slug, then its filename's
-  stem, so slug and stem URLs already in use keep opening. `LibraryDocView`
-  and `useActiveDocRelPath` both call it.
+  segment against an entry's `documentId`, then its filename's stem, then
+  its slug, so slug and stem URLs already in use keep opening.
+  `LibraryDocView` and `useActiveDocRelPath` both call it.
+- When a URL holds a frontmatter `id` that several documents share, say so
+  and link each of them.
 - Use the builder at all eight call sites: the activity feed, related
   items, lifecycle views, wiki links, search results, the type listing,
   kanban work-item cards, and the not-found page's suggestions. Related
   items render a router `<Link>` in place of a built `href`. Member links
   later extend the builder (PP-998).
-- Keep ranking the not-found page's suggestions by slug; only their links
-  move to the builder.
-- On the activity feed, whose events carry a path and no `id`, find the
-  entry by matching the event's path in the type-listing response for the
-  event's doc type. This lookup is the fix for every doc type and stays:
-  it does not depend on whether the set model (PP-994) has landed, and no
-  later story removes it.
-- Render an activity row with no link when the type-listing response holds
-  no entry for its path: while that response is still loading, and for
-  good once the document has been deleted.
+- Match the not-found page's suggestions on the document id as well as the
+  slug, and link them through the builder.
+- Give each `/api/activity` row the `documentId` of the document now at its
+  path, found when the feed is read, and refetch the feed on each change.
+  The feed fetches no type listing.
+- Render an activity row with no link when no document is at its path.
 
 ## Acceptance Criteria
 
@@ -165,8 +166,12 @@ The fix:
       slug, and one holding its filename's stem, then each URL shows that
       document's page, and the active document is that document.
 - [ ] Given an activity row for a set whose directory has since been
-      deleted, and one for a deleted plan, then once the type-listing
-      response has refetched each row shows its text and no link.
+      deleted, and one for a deleted plan, then once the feed has
+      refetched every row for it, earlier ones included, shows its text and
+      no link.
+- [ ] Given a work item and a copy of it in `drafts/` with the same
+      filename and `id`, then each links to its own page, and the URL
+      holding the shared `id` names both.
 - [ ] Outside tests, no module except the builder's calls
       `fileSlugFromRelPath` or assembles a `/library/` document path, and
       no module except the resolver's matches a URL segment against an
@@ -191,23 +196,22 @@ The fix:
   PP-998 landed first, the affected surfaces would link to a not-found
   page.
 - Related: the set model (PP-994). Either may land first, and this fix is
-  the same in both orders. The lookup relies on PP-994 keeping a set's
-  activity row identified by its root's path, which that story states.
+  the same in both orders. An activity row's document is found by path, so
+  it relies on PP-994 keeping a set's row identified by its root's path,
+  which that story states.
   PP-994 and PP-998 link a set by its root's `id`, the key this story
   introduces, and PP-998 resolves a set's URL by it.
 
 ## Assumptions
 
 - Three call sites already hold the linked document's index entry: related
-  items, lifecycle views, and wiki links. Only the activity feed needs a
-  lookup, and the type listing it reads is one the frontend already
-  queries. This was read from the code, not tried.
+  items, lifecycle views, and wiki links. This was read from the code, not
+  tried.
 - `/library/topic-research/manifest` keeps resolving to the first set after
   this fix, through the resolver's stem match; nothing links to it any
   more. Making it not-found belongs to PP-998.
-- A document's `id` is unique within its doc type. Nothing enforces it; a
-  copied file with an unchanged `id` would open the first match, which is
-  for frontmatter validation to catch, not the visualiser.
+- A document's frontmatter `id` is meant to be unique within its doc type,
+  but nothing enforces it, so the server withholds one that is not.
 - An activity row for a deleted document of any doc type loses its link.
   Today such a link opens a not-found page, or for a set, the wrong set.
 
@@ -271,6 +275,15 @@ field on two server responses, and a route parameter rename.
   suggestion ranking left on slugs; `libraryLink` returns router params,
   `libraryHref` a string for wiki links, related items move to `<Link>`,
   and the route parameter becomes `$documentId`. Size moved from S to M.
+
+- Decisions on 2027-01-01, after the author's review of PR #265: the server
+  decides every document's whole address, so neither side can name two
+  documents alike; activity rows carry it, which does PP-1004's work here
+  and abandons that item; suggestions match the document id too.
+- A set's own frontmatter `id` still comes before its directory name. The
+  templates make the two equal, and a typed reference names a set by that
+  `id`, so a directory renamed later keeps its address. ADR-0077, which
+  lands with PP-994, records the same order for a set's identity.
 
 ## References
 
