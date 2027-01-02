@@ -25,7 +25,6 @@ use corpus::store::RecoveryCopies;
 use corpus::store::RecoveryEntry;
 use corpus::StoreError;
 use corpus_adapters::CommonMarkBody;
-use corpus_adapters::FileCorpusStore;
 use corpus_adapters::FileRecoveryCopies;
 use corpus_adapters::LockdirLock;
 use corpus_adapters::RealFs;
@@ -82,7 +81,6 @@ use work_adapters::retirement::CorpusLayout;
 use work_adapters::retirement::RetirementFiles;
 use work_adapters::retirement::RetirementPorts;
 use work_adapters::retirement_records::FileRetirementRecords;
-use work_adapters::sync::baseline::Baseline;
 use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline::SyncStamps;
 use work_adapters::sync::baseline_digester::BaselineDigester;
@@ -92,6 +90,7 @@ use work_adapters::sync::files::SyncFiles;
 use work_adapters::sync::files::SyncStore;
 use work_adapters::sync::recovery_label::RecoveryLabel;
 use work_adapters::sync::recovery_label::RecoveryLabels;
+use work_adapters::sync::test_support::old_document;
 
 static SCHEME: std::sync::LazyLock<IdScheme> = std::sync::LazyLock::new(scheme);
 
@@ -105,6 +104,11 @@ pub const FIRST_TARGET: &str = "meta/work/ACC-0041-first.md";
 pub const SYNCED_TARGET: &str = "meta/work/ACC-0042-sync.md";
 pub const BASELINE: &str =
     ".accelerator/state/integrations/linear/last-sync.json";
+pub const ENTRIES: &str = ".accelerator/state/integrations/linear/last-sync";
+pub const SYNCED_ENTRY: &str =
+    ".accelerator/state/integrations/linear/last-sync/pp-760.json";
+pub const SYNCED_TARGET_ENTRY: &str =
+    ".accelerator/state/integrations/linear/last-sync/acc-0042.json";
 pub const RUN_PLAN: &str = ".accelerator/state/rekey/run-plan.json";
 
 pub const FIRST_CONTENT: &str =
@@ -136,6 +140,21 @@ pub fn entries() -> Vec<RekeyEntry> {
     ]
 }
 
+pub fn synced_entry(local: &str) -> Entry {
+    Entry::Legacy {
+        stamps: SyncStamps {
+            remote_updated_at: RemoteTimestamp::NotRead,
+            local_synced_at: 0,
+        },
+        legacy: LegacyHashes {
+            local: Some(local.to_owned()),
+            remote: None,
+        },
+    }
+}
+
+/// A corpus whose synced item has an entry in both places of the record, each
+/// with its own content.
 pub struct Repo {
     dir: tempfile::TempDir,
 }
@@ -153,20 +172,16 @@ impl Repo {
         ] {
             repo.write(path, content)?;
         }
-        let store = FileCorpusStore::new(repo.root());
-        fs::create_dir_all(repo.path(BASELINE).parent().ok_or("no parent")?)?;
-        BaselineStore::new(repo.path(BASELINE), &RealFs, &store).seed(
-            "PP-760",
-            Entry::Legacy {
-                stamps: SyncStamps {
-                    remote_updated_at: RemoteTimestamp::NotRead,
-                    local_synced_at: 0,
-                },
-                legacy: LegacyHashes {
-                    local: Some("synced".to_owned()),
-                    remote: None,
-                },
-            },
+        repo.write(
+            BASELINE,
+            &old_document(&[
+                ("PP-760", synced_entry("out of date")),
+                ("PP-761", synced_entry("another item")),
+            ]),
+        )?;
+        repo.write(
+            SYNCED_ENTRY,
+            &format!("{}\n", synced_entry("synced").render()),
         )?;
         Ok(repo)
     }
@@ -216,7 +231,7 @@ impl Repo {
         self.path(".accelerator/state")
     }
 
-    /// Every file under `meta/` and the baseline, by repo-relative path;
+    /// Every file under `meta/` and of the sync record, by repo-relative path;
     /// lockdirs are left out, since a real kill can leave one a reclaim
     /// later removes.
     pub fn tree(&self) -> BTreeMap<String, String> {
@@ -225,6 +240,7 @@ impl Repo {
         if let Some(baseline) = self.read(BASELINE) {
             tree.insert(BASELINE.to_owned(), baseline);
         }
+        collect(self.root(), &self.path(ENTRIES), &mut tree);
         tree
     }
 }
@@ -565,7 +581,7 @@ pub fn split_entry(
         .expect("the local content is well formed");
     entry_fragment(
         id,
-        Entry::recorded(
+        &Entry::recorded(
             SyncStamps {
                 remote_updated_at: RemoteTimestamp::Reported(
                     remote_updated_at.to_owned(),
@@ -578,21 +594,8 @@ pub fn split_entry(
 }
 
 /// `entry` as `id`'s `last-sync.json` item fragment.
-///
-/// # Panics
-///
-/// Never: one rendered entry always has the sliced shape.
-#[allow(clippy::expect_used)]
-pub fn entry_fragment(id: &str, entry: Entry) -> String {
-    let mut baseline = Baseline::read(None).0;
-    baseline.seed(id, entry);
-    baseline
-        .render()
-        .trim_end()
-        .strip_prefix("{\"timestamp\":0,\"items\":{")
-        .and_then(|items| items.strip_suffix("}}"))
-        .expect("one rendered entry")
-        .to_owned()
+pub fn entry_fragment(id: &str, entry: &Entry) -> String {
+    format!("\"{id}\":{}", entry.render())
 }
 
 // "{key}" and "{number:04d}" are pattern tokens, not format args.

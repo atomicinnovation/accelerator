@@ -345,11 +345,16 @@ impl PushingRepo {
             .unwrap_or_default()
     }
 
-    pub fn baseline(&self, integration: &str) -> String {
-        std::fs::read_to_string(
+    pub fn entry(
+        &self,
+        integration: &str,
+        id: &str,
+    ) -> Option<work_adapters::sync::baseline::Entry> {
+        work_adapters::sync::test_support::entry_of(
+            &corpus_adapters::RealFs,
             self.path(&format!("integrations/{integration}/last-sync.json")),
+            id,
         )
-        .unwrap_or_default()
     }
 }
 
@@ -563,7 +568,7 @@ pub fn run_report() -> work_adapters::sync::run::RunReport {
         adoptions: Vec::new(),
         unretired_adoptions: Vec::new(),
         read_failure: None,
-        baseline_degradation: work_adapters::sync::baseline::Degradation::None,
+        baseline_degradations: Vec::new(),
         finalisation: work_adapters::sync::report::Finalisation::Finalised,
         dossiers: Vec::new(),
         stale_dossier_ids: Vec::new(),

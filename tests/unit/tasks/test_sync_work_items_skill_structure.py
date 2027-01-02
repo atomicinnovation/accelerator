@@ -412,7 +412,7 @@ class TestDispatch:
         self, output_section: str
     ) -> None:
         text = _prose(output_section)
-        assert "`<work.integration>/last-sync.json`" in text
+        assert "`<work.integration>/last-sync/<id>.json`" in text
         assert "`configure`" in text
 
 

@@ -14,6 +14,7 @@ pub mod created_baseline;
 pub mod digest;
 pub mod dossiers;
 pub mod fetch;
+mod file_name;
 pub mod files;
 pub mod identity_settlement;
 pub mod item_snapshot;
@@ -32,4 +33,6 @@ pub mod scope;
 pub mod send_refusal;
 pub mod settled_run;
 pub mod synced_fields;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod working_copy_status;

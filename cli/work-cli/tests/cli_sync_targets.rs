@@ -10,6 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::process::Stdio;
+use work_adapters::sync::test_support::is_of_the_record;
 
 mod common;
 
@@ -71,9 +72,7 @@ fn baseline_exists(dir: &Path) -> bool {
                 if walk(&path) {
                     return true;
                 }
-            } else if path.file_name().and_then(std::ffi::OsStr::to_str)
-                == Some("last-sync.json")
-            {
+            } else if is_of_the_record(&path) {
                 return true;
             }
         }

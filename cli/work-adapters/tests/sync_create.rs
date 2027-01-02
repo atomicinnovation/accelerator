@@ -7,6 +7,7 @@ mod support;
 
 use crate::support::assert_recipe_one_entry;
 use corpus_adapters::CommonMarkBody;
+use corpus_adapters::RealFs;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,6 +15,7 @@ use std::path::PathBuf;
 use tracker::PlainDialect;
 use work_adapters::sync::baseline::Baseline;
 
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::FileRemove;
@@ -59,6 +61,8 @@ use work_adapters::sync::run::RunMode;
 use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
+use work_adapters::sync::test_support::recorded;
+use work_adapters::sync::test_support::MemoryFiles;
 
 type TestError = Box<dyn std::error::Error>;
 
@@ -171,6 +175,16 @@ impl FileRemove for Spy {
         }
         self.files.borrow_mut().remove(path);
         Ok(())
+    }
+}
+
+impl DirReader for Spy {
+    fn list(&self, dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        let held = MemoryFiles::default();
+        for path in self.files.borrow().keys() {
+            held.seed(path, "");
+        }
+        held.list(dir)
     }
 }
 
@@ -327,7 +341,7 @@ impl Fixture {
 
     /// A local draft with no `external_id`, so it classifies `Unsynced`.
     fn baseline(&self) -> Baseline {
-        Baseline::read(self.spy.content(BASELINE_PATH).as_deref()).0
+        recorded(&self.spy, BASELINE_PATH)
     }
 
     fn unsynced_item(
@@ -1638,8 +1652,7 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
         let authored = author.authored.borrow().clone();
         let path = fixture.dir.path().join("9000.md");
         let file = std::fs::read_to_string(&path)?;
-        let baseline = fixture.spy.content(BASELINE_PATH);
-        (authored, file, baseline)
+        (authored, file, fixture.baseline())
     };
 
     let via_pull = {
@@ -1669,29 +1682,22 @@ fn a_discovery_import_and_a_targeted_pull_author_identically(
         let authored = author.authored.borrow().clone();
         let path = fixture.dir.path().join("9000.md");
         let file = std::fs::read_to_string(&path)?;
-        let baseline = fixture.spy.content(BASELINE_PATH);
-        (authored, file, baseline)
+        (authored, file, fixture.baseline())
     };
 
     assert_eq!(via_discovery.0, via_pull.0, "identical id allocation");
     assert_eq!(via_discovery.1, via_pull.1, "identical authored file");
-    // The document-level watermark legitimately differs — a full sync advances
-    // it, a targeted run does not — so compare the per-item baseline entry.
-    let (discovery_baseline, _) = work_adapters::sync::baseline::Baseline::read(
-        via_discovery.2.as_deref(),
-    );
-    let (pull_baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(via_pull.2.as_deref());
+    assert!(via_discovery.2.get("9000").is_some());
     assert_eq!(
-        discovery_baseline.get("9000"),
-        pull_baseline.get("9000"),
+        via_discovery.2.get("9000"),
+        via_pull.2.get("9000"),
         "identical baseline entry"
     );
     Ok(())
 }
 
 #[test]
-fn a_re_run_reconciles_the_pulled_id_and_advances_its_watermark(
+fn a_re_run_reconciles_the_pulled_id_and_leaves_its_entry(
 ) -> Result<(), TestError> {
     let fixture = Fixture::new()?;
     let external = ExternalId::new("ENG-7".to_owned());
@@ -1740,20 +1746,10 @@ fn a_re_run_reconciles_the_pulled_id_and_advances_its_watermark(
         1,
         "no duplicate author on the re-run"
     );
-    let written = fixture
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the re-run writes the baseline");
-    let (baseline, _) =
-        work_adapters::sync::baseline::Baseline::read(Some(&written));
     assert_eq!(
-        baseline
-            .get("9000")
-            .and_then(work_adapters::sync::baseline::Entry::stamps)
-            .expect("the pulled item has a baseline entry")
-            .local_synced_at,
-        2_000,
-        "the watermark advanced to the re-run epoch"
+        stored_watermark(&fixture, "9000"),
+        Some(1_000),
+        "a re-run that did nothing for the item leaves its entry"
     );
     Ok(())
 }
@@ -2013,7 +2009,7 @@ fn create_from_local_writes_the_marker_before_the_create(
     };
     let baseline_path = fixture.dir.path().join("last-sync.json");
     std::fs::write(&baseline_path, baseline_document(&[]))?;
-    let reader = RealRead;
+    let reader = RealFs;
     let mut store = BaselineStore::new(baseline_path, &reader, &real);
     let resolutions: BTreeMap<String, Resolution> = BTreeMap::new();
     let request = SyncRequest {
@@ -2278,7 +2274,7 @@ fn run_create_from_local_on_disk(
     let baseline_path = fixture.dir.path().join("last-sync.json");
     std::fs::write(&baseline_path, baseline_document(&[]))
         .expect("seed the baseline");
-    let reader = RealRead;
+    let reader = RealFs;
     let mut store = BaselineStore::new(baseline_path, &reader, &real);
     let resolutions: BTreeMap<String, Resolution> = BTreeMap::new();
     let request = SyncRequest {
@@ -2606,11 +2602,7 @@ fn an_unsafe_id_writes_no_marker() -> Result<(), TestError> {
     };
     assert_eq!(*operation, SyncOperation::MarkerWrite);
     assert_eq!(detail, "id cannot name a pending-push marker");
-    assert_eq!(
-        *integration_state.writes.borrow(),
-        vec![PathBuf::from(BASELINE_PATH)],
-        "only the run's own baseline finalise is written"
-    );
+    assert!(integration_state.writes.borrow().is_empty());
     assert!(work_items.writes.borrow().is_empty());
     assert!(tracker
         .calls()
@@ -2686,20 +2678,6 @@ impl FileRemove for RealWrite {
                 })
             }
             _ => Ok(()),
-        }
-    }
-}
-
-struct RealRead;
-
-impl FileReader for RealRead {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        match std::fs::read_to_string(path) {
-            Ok(content) => Ok(Some(content)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Ok(None)
-            }
-            Err(error) => Err(kernel::Error::Failed(error.to_string())),
         }
     }
 }
@@ -2984,7 +2962,7 @@ fn each_failure_after_a_link_reads_created_then_after_link(
 
     let unrecorded = Fixture::new()?;
     let state = Spy::default();
-    state.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    state.fail_nth_write_to(Path::new("/baseline/last-sync/0001.json"), 1);
     let (error, class) = local_create_failing(
         &unrecorded,
         &RecordingTracker::holding(Vec::new()),
@@ -3070,7 +3048,9 @@ fn create_from_remote_failure(
 ) -> Result<ApplyError, TestError> {
     let fixture = Fixture::new()?;
     if baseline_fails {
-        fixture.spy.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+        fixture
+            .spy
+            .fail_nth_write_to(Path::new("/baseline/last-sync/9000.json"), 1);
     }
     let tracker = RecordingTracker::holding(vec![(
         ExternalId::new("ENG-9".to_owned()),
@@ -3417,6 +3397,7 @@ struct OrderedRun<'a> {
     direction: SyncDirection,
     orders: &'a BTreeMap<String, PendingPushOrder>,
     mode: RunMode,
+    promote: bool,
 }
 
 impl<'a> OrderedRun<'a> {
@@ -3432,6 +3413,7 @@ impl<'a> OrderedRun<'a> {
             direction: SyncDirection::Bidirectional,
             orders,
             mode: RunMode::Apply,
+            promote: true,
         }
     }
 }
@@ -3480,7 +3462,7 @@ fn run_ordered(
         mode: ordered.mode,
         integrations_root: fixture.dir.path(),
         integration: "jira",
-        promote: true,
+        promote: ordered.promote,
         scope: scoped(),
     };
     run(&sync_ports, &mut store, &request)
@@ -3936,6 +3918,40 @@ fn a_failed_create_leaves_the_items_watermark_where_it_was(
     assert_eq!(row.planned.action(), Action::CreateFromLocal);
     assert!(matches!(row.outcome, ItemOutcome::Failed(_)));
     assert_eq!(stored_watermark(&fixture, "0001"), Some(0));
+    Ok(())
+}
+
+#[test]
+fn an_unsynced_item_that_a_run_did_nothing_for_keeps_its_entry(
+) -> Result<(), TestError> {
+    for (id, direction, promote) in [
+        ("draft-k7mq3x", SyncDirection::Bidirectional, false),
+        ("0001", SyncDirection::PullOnly, true),
+    ] {
+        let fixture = Fixture::new()?;
+        let item = fixture.unsynced_item(id, "Draft one")?;
+        seed_recorded_entry(&fixture, &item)?;
+        let before = fixture.spy.content(BASELINE_PATH);
+        let tracker = RecordingTracker::holding(Vec::new());
+        let author = RecordingAuthor::new(fixture.dir.path());
+
+        let report = run_ordered(
+            &fixture,
+            &tracker,
+            &author,
+            OrderedRun {
+                direction,
+                promote,
+                ..OrderedRun::over(
+                    std::slice::from_ref(&item),
+                    &BTreeMap::new(),
+                )
+            },
+        )?;
+
+        assert_eq!(only_row(&report, id).planned.action(), Action::Noop);
+        assert_eq!(fixture.spy.content(BASELINE_PATH), before, "{id}");
+    }
     Ok(())
 }
 
@@ -5179,13 +5195,44 @@ fn a_differing_adopt_over_a_stale_entry_stays_unconfirmed(
         "Earlier\nEarlier\n",
         "2026-06-01T00:00:00Z",
     );
-    fixture
-        .spy
-        .seed(BASELINE_PATH, &baseline_document(&[stale]));
+    fixture.spy.seed(
+        BASELINE_PATH,
+        &baseline_document(std::slice::from_ref(&stale)),
+    );
 
     differing_adopt(&fixture)?;
 
     assert!(fixture.baseline().get("0001").is_none());
+    Ok(())
+}
+
+#[test]
+fn a_differing_adopt_forgets_an_entry_held_in_both_places(
+) -> Result<(), TestError> {
+    let fixture = Fixture::new()?;
+    let stale = |id: &str| {
+        support::split_entry(
+            id,
+            &PlainDialect,
+            "---\ntitle: Earlier\n---\n\nEarlier\n",
+            "Earlier\nEarlier\n",
+            "2026-06-01T00:00:00Z",
+        )
+    };
+    let other = stale("0002");
+    fixture
+        .spy
+        .seed(BASELINE_PATH, &baseline_document(&[stale("0001"), other]));
+    let own_file = "/baseline/last-sync/0001.json";
+    fixture
+        .spy
+        .seed(own_file, stale("0001").split_once(':').expect("an entry").1);
+
+    differing_adopt(&fixture)?;
+
+    assert!(fixture.baseline().get("0001").is_none());
+    assert_eq!(fixture.spy.content(own_file), None);
+    assert!(fixture.baseline().get("0002").is_some());
     Ok(())
 }
 

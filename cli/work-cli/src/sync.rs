@@ -113,6 +113,7 @@ use crate::report_records::single_line;
 use crate::report_records::TsvRecord;
 use crate::resolve::IdentityCandidate;
 use crate::resolve::RunOutcome;
+use crate::sync_record_warnings::record_warnings;
 use crate::tracker_registry::SelectionError;
 use crate::tracker_registry::TrackerRegistry;
 pub use console::Console;
@@ -2497,29 +2498,9 @@ fn report_finished_run(
     context: &FinishedRunContext<'_>,
     report: &RunReport,
 ) -> ExitCode {
-    match &report.baseline_degradation {
-        baseline::Degradation::Unparseable { detail } => {
-            let path =
-                baseline::path(context.integrations_root, context.integration);
-            let kept =
-                work_adapters::sync::baseline_store::unparseable_copy(&path);
-            console.warn(format_args!(
-                "warning: {} could not be parsed ({}); treating as empty, so \
-                 every item is read again and a rewrite accepted with \
-                 --accept-rewrite must be accepted again. A sync that writes \
-                 keeps the document as {}",
-                single_line(&path.display().to_string()),
-                single_line(detail),
-                single_line(&kept.display().to_string())
-            ));
-        }
-        baseline::Degradation::EntriesDiscarded { ids } => {
-            console.warn(format_args!(
-                "warning: baseline entries discarded (malformed): {}",
-                single_line(&ids.join(", "))
-            ));
-        }
-        baseline::Degradation::None => {}
+    let record = baseline::path(context.integrations_root, context.integration);
+    for warning in record_warnings(&record, &report.baseline_degradations) {
+        console.warn(warning);
     }
     if report.keyed_read_budget_limited {
         console.warn(
@@ -5781,6 +5762,8 @@ mod tests {
     use corpus_adapters::FileCorpusStore;
     use work_adapters::sync::baseline_store::BaselineStore;
     use work_adapters::sync::files::SyncStore;
+    use work_adapters::sync::test_support::holds_a_record;
+    use work_adapters::sync::test_support::is_of_the_record;
 
     use crate::cli::SyncArgs;
     use crate::finaliser::FinishedRun;
@@ -6121,10 +6104,10 @@ mod tests {
     /// create-from-remote sequence completed through its final baseline write,
     /// not just that a file was authored.
     fn baseline_written(dir: &Path) -> bool {
-        std::fs::read_to_string(
-            dir.join(".accelerator/state/integrations/jira/last-sync.json"),
+        holds_a_record(
+            &corpus_adapters::RealFs,
+            &dir.join(".accelerator/state/integrations/jira"),
         )
-        .is_ok()
     }
 
     fn work_file(dir: &Path, id: &str, external: Option<&str>) {
@@ -6357,20 +6340,159 @@ mod tests {
         )
     }
 
-    fn recorded_remote_hash(dir: &Path) -> Option<String> {
-        let baseline: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(
-                dir.join(".accelerator/state/integrations/jira/last-sync.json"),
-            )
-            .expect("the create recorded a baseline"),
+    fn recorded_remote_hash(dir: &Path, id: &str) -> Option<String> {
+        recorded_entry(dir, id)
+            .expect("the create recorded a baseline")
+            .legacy()
+            .and_then(|legacy| legacy.remote.clone())
+    }
+
+    fn files_of_the_record(dir: &Path) -> Vec<String> {
+        work_adapters::sync::test_support::files_of_the_record(
+            &dir.join(".accelerator/state/integrations/jira"),
         )
-        .expect("the baseline is JSON");
-        baseline["items"]
-            .as_object()
-            .and_then(|items| items.values().next())
-            .and_then(|entry| entry["remote_hash"].as_str())
-            .filter(|hash| !hash.is_empty())
-            .map(str::to_owned)
+    }
+
+    #[test]
+    fn a_first_create_or_targeted_sync_records_the_item_in_its_own_file_alone()
+    {
+        let created = sync_repo();
+        create_pushed(
+            created.path(),
+            &Rc::new(RecordingTracker::holding(Vec::new())),
+        );
+        let targeted = sync_repo();
+        work_file(targeted.path(), "0001", Some("PP-1"));
+        let tracker = Rc::new(RecordingTracker::holding(vec![(
+            ExternalId::new("PP-1".to_owned()),
+            issue("\nBody"),
+        )]));
+        drive_sync(
+            targeted.path(),
+            &tracker,
+            &SyncArgs {
+                resolutions: vec![("0001".to_owned(), "remote".to_owned())],
+                ..sync_args(vec!["0001".to_owned()])
+            },
+        );
+
+        for dir in [created, targeted] {
+            assert_eq!(
+                files_of_the_record(dir.path()),
+                ["last-sync/0001.json"]
+            );
+        }
+    }
+
+    fn listed_over(dir: &Path, tracker: &Rc<RecordingTracker>) -> CapturedRun {
+        let composed = config_adapters::compose(
+            dir,
+            config_adapters::LegacyPolicy::Reject,
+        )
+        .expect("compose the test config");
+        let outcome = crate::list::run(
+            dir,
+            &composed.service,
+            &StubRegistry(Rc::clone(tracker)),
+            &crate::cli::ListArgs {
+                status: None,
+                kind: None,
+                priority: None,
+                parent: None,
+                tags: Vec::new(),
+                hierarchy: false,
+                term: None,
+            },
+        );
+        let crate::list::RunOutcome::Rendered { output, warnings } = outcome
+        else {
+            panic!("the listing renders");
+        };
+        CapturedRun {
+            out: output,
+            err: warnings.join("\n"),
+            code: ExitCode::SUCCESS,
+        }
+    }
+
+    #[test]
+    fn a_damaged_entry_file_costs_its_own_item_alone() {
+        let dir = sync_repo();
+        let tracker = edited_remotely_numbered(
+            dir.path(),
+            &[("0001", "PP-1"), ("0002", "PP-2")],
+        );
+        let old_document = work_adapters::sync::test_support::old_document(
+            &["0001", "0002"].map(|id| {
+                (id, recorded_entry(dir.path(), id).expect("a seeded entry"))
+            }),
+        );
+        std::fs::write(baseline_path_in(dir.path()), old_document)
+            .expect("write the old document");
+        let entries = baseline_path_in(dir.path()).with_extension("");
+        let damaged = entries.join("0001.json");
+        std::fs::remove_file(entries.join("0002.json"))
+            .expect("leave the second entry to the old document");
+        std::fs::write(&damaged, "<<<<<<< ours\n{}\n=======\n{}\n>>>>>>>\n")
+            .expect("damage the first entry");
+        commit_all(dir.path());
+        let named =
+            "last-sync/0001.json could not be read; the item has no sync entry";
+
+        let list = listed_over(dir.path(), &tracker);
+        let preview = drive_sync_captured(
+            dir.path(),
+            &tracker,
+            &SyncArgs {
+                preview: true,
+                ..sync_args(vec![])
+            },
+        );
+        let run = drive_sync_captured(dir.path(), &tracker, &sync_args(vec![]));
+
+        for run in [&list, &preview, &run] {
+            assert!(run.err.contains(named), "{}", run.err);
+            assert!(!run.err.contains("0002.json"), "{}", run.err);
+        }
+        let row = |id: &str| {
+            list.out
+                .lines()
+                .find(|line| line.contains(&format!("| {id}")))
+                .unwrap_or_else(|| panic!("{id} is listed: {}", list.out))
+                .to_owned()
+        };
+        assert!(row("0001").contains("conflict"), "{}", list.out);
+        assert!(row("0002").contains("remotely modified"), "{}", list.out);
+        for run in [&preview, &run] {
+            assert!(
+                run.out.contains("0001\tunresolved\tconflict"),
+                "{}",
+                run.out
+            );
+        }
+        assert!(preview.out.contains("remotely-modified"), "{}", preview.out);
+        assert!(std::fs::read_to_string(numbered_path(dir.path(), "0002"))
+            .expect("the second item")
+            .contains("Pulled body"));
+
+        let pulled = std::fs::read_to_string(numbered_path(dir.path(), "0002"))
+            .expect("the second item")
+            .replace("0002", "0001")
+            .replace("PP-2", "PP-1");
+        std::fs::write(numbered_path(dir.path(), "0001"), pulled)
+            .expect("make the sides agree");
+        let agreed =
+            drive_sync_captured(dir.path(), &tracker, &sync_args(vec![]));
+
+        assert!(agreed.err.contains(named), "{}", agreed.err);
+        assert!(recorded_entry(dir.path(), "0001").is_some());
+        let settled =
+            drive_sync_captured(dir.path(), &tracker, &sync_args(vec![]));
+        assert!(
+            !settled.err.contains("could not be read"),
+            "{}",
+            settled.err
+        );
     }
 
     #[test]
@@ -6458,7 +6580,7 @@ mod tests {
             _ => None,
         }
         .expect("the create writes the local item");
-        assert_eq!(recorded_remote_hash(dir.path()), None);
+        assert_eq!(recorded_remote_hash(dir.path(), "0001"), None);
         let (title, body, kind) = creating
             .calls()
             .into_iter()
@@ -6488,7 +6610,7 @@ mod tests {
             std::fs::read(&path).expect("the item exists"),
             local_before
         );
-        assert!(recorded_remote_hash(dir.path()).is_some());
+        assert!(recorded_remote_hash(dir.path(), "0001").is_some());
     }
 
     /// Keeps what the run handed it, and can report a failure of its own.
@@ -6708,7 +6830,7 @@ mod tests {
         baseline
             .seed(
                 "0001",
-                work_adapters::sync::baseline::Entry::recorded(
+                &work_adapters::sync::baseline::Entry::recorded(
                     work_adapters::sync::baseline::SyncStamps {
                         remote_updated_at: tracker::RemoteTimestamp::Reported(
                             "2026-01-01T00:00:00Z".to_owned(),
@@ -6957,7 +7079,7 @@ mod tests {
             path: &Path,
             bytes: &[u8],
         ) -> Result<(), corpus::store::StoreError> {
-            if path.ends_with("last-sync.json") && !self.failed.replace(true) {
+            if is_of_the_record(path) && !self.failed.replace(true) {
                 return Err(corpus::store::StoreError::Io {
                     path: path.display().to_string(),
                     detail: "injected baseline failure".to_owned(),
@@ -7160,7 +7282,7 @@ mod tests {
             baseline
                 .seed(
                     id,
-                    work_adapters::sync::baseline::Entry::recorded(
+                    &work_adapters::sync::baseline::Entry::recorded(
                         work_adapters::sync::baseline::SyncStamps {
                             remote_updated_at:
                                 tracker::RemoteTimestamp::Reported(
@@ -7306,7 +7428,7 @@ mod tests {
             &tracker,
             &super::stores::rooted_store,
             &failing_work_items(
-                |path| path.ends_with("last-sync.json"),
+                is_of_the_record,
                 crate::test_support::injected,
             ),
         );
@@ -7375,7 +7497,7 @@ mod tests {
                 super::exit_codes::UNRESOLVED,
             ),
             (
-                |path: &Path| path.ends_with("last-sync.json"),
+                is_of_the_record,
                 "0002\tfailed\tremotely-modified\tterminal",
                 super::exit_codes::TERMINAL,
             ),
@@ -8707,9 +8829,9 @@ mod tests {
         )]));
         drive_sync_captured(dir.path(), &tracker, &ordering("adopt:ENG-7"));
         drive_sync_captured(dir.path(), &tracker, &ordering("remote"));
-        std::fs::remove_file(
+        std::fs::remove_dir_all(
             dir.path()
-                .join(".accelerator/state/integrations/linear/last-sync.json"),
+                .join(".accelerator/state/integrations/linear/last-sync"),
         )
         .expect("lose the baseline");
 
@@ -9580,7 +9702,7 @@ mod tests {
             &targeting("0001", Some("remote")),
             &super::stores::rooted_store,
             &failing_work_items(
-                |path| path.ends_with("last-sync.json"),
+                is_of_the_record,
                 crate::test_support::injected,
             ),
         );

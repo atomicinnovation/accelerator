@@ -182,8 +182,7 @@ pub enum ItemSelection<'a> {
         pull_ids: &'a [ExternalId],
     },
     /// A whole-corpus run after the identity pass, reconciling only the
-    /// items the pass gathered facts for. Discovery and the document
-    /// watermark behave as under `All`.
+    /// items the pass gathered facts for. Discovery behaves as under `All`.
     Settled {
         items: &'a [LocalItem],
     },
@@ -331,42 +330,29 @@ impl SettledView {
 }
 
 /// Writes the run's baseline bookkeeping: blanks each unreconciled conflict's
-/// local hash, advances the reconciled items' watermarks, and — only for a
-/// whole-corpus run — advances the document-level fallback watermark.
-///
-/// An item left for a human (conflict, skipped-dirty, remote-absent), one
-/// whose remote read was indeterminate, or one whose apply failed keeps the
-/// watermark of the last run that did reconcile it, so a local edit predating
-/// this run is not buried.
+/// local hash, and adds the verdicts on entries that held none.
 fn finalise_baseline(
     baseline: &mut BaselineStore<'_>,
-    reported: &[ReportedItem],
     blank_local_hash: &[String],
     judged: &[(String, PushFidelity)],
-    run_start_epoch: u64,
-    selection: &ItemSelection<'_>,
 ) -> Finalisation {
     let blank_refs: Vec<&str> =
         blank_local_hash.iter().map(String::as_str).collect();
-    let advance_ids: Vec<&str> = reported
-        .iter()
-        .filter(|item| definitively_reconciled(item))
-        .map(|item| item.planned.id())
-        .collect();
-    let advance_document = matches!(
-        selection,
-        ItemSelection::All | ItemSelection::Settled { .. }
-    );
     baseline
         .finalise_run(&RunSettlement {
             blank: &blank_refs,
             judged,
-            advance: &advance_ids,
-            run_start_epoch,
-            advance_document,
         })
         .map_or_else(
-            |error| Finalisation::Failed(error.to_string()),
+            |failures| {
+                Finalisation::Failed(
+                    failures
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                )
+            },
             |()| Finalisation::Finalised,
         )
 }
@@ -450,27 +436,6 @@ fn settling_rewrite_notices(
             row.rewrite = suspected_rewrite(entry, item, pushed, knowledge);
         }
     }
-}
-
-/// Whether a run settled `item`, so its watermark may move. A change the run
-/// leaves pending, such as a local edit under `--pull-only`, keeps the old
-/// watermark, or the next run's mtime pre-filter would hide it.
-const fn definitively_reconciled(item: &ReportedItem) -> bool {
-    let deferred = matches!(item.planned.action(), Action::Noop)
-        && matches!(
-            item.planned.state(),
-            SyncState::LocallyModified | SyncState::RemotelyModified
-        );
-    !deferred
-        && !matches!(item.outcome, ItemOutcome::Failed(_))
-        && !matches!(
-            item.planned.action(),
-            Action::Prompt | Action::SkipConflict | Action::SkipDirty
-        )
-        && !matches!(
-            item.planned.state(),
-            SyncState::RemoteAbsent | SyncState::Indeterminate
-        )
 }
 
 /// A local work item whose frontmatter parses, so its title and body can be
@@ -1983,7 +1948,7 @@ fn apply_local_create(
 struct PreparedRun<'a> {
     run_start_epoch: u64,
     unsupported_recipe: BTreeSet<String>,
-    degradation: Degradation,
+    degradations: Vec<Degradation>,
     read_failure: Option<TrackerError>,
     keyed_read_budget_limited: bool,
     knowledge: RunKnowledge<'a>,
@@ -2362,7 +2327,7 @@ fn prepare_run<'a>(
     let run_start_epoch =
         ports.clock.run_start_epoch().map_err(RunError::Internal)?;
 
-    let (loaded_baseline, degradation) = baseline
+    let (loaded_baseline, degradations) = baseline
         .load()
         .map_err(|error| RunError::Internal(error.into()))?;
 
@@ -2445,7 +2410,7 @@ fn prepare_run<'a>(
     Ok(PreparedRun {
         run_start_epoch,
         unsupported_recipe,
-        degradation,
+        degradations,
         read_failure,
         keyed_read_budget_limited,
         knowledge,
@@ -2524,7 +2489,7 @@ fn execute<'a>(
     let PreparedRun {
         run_start_epoch,
         unsupported_recipe,
-        degradation,
+        degradations,
         read_failure,
         keyed_read_budget_limited,
         knowledge,
@@ -2591,7 +2556,7 @@ fn execute<'a>(
             adoptions,
             unretired_adoptions: Vec::new(),
             read_failure,
-            baseline_degradation: degradation,
+            baseline_degradations: degradations,
             finalisation: Finalisation::NotAttempted,
             dossiers,
             stale_dossier_ids,
@@ -2675,14 +2640,7 @@ fn execute<'a>(
             judging_unjudged_entries(&reported, &recorded, &knowledge)
         })
         .unwrap_or_default();
-    let finalisation = finalise_baseline(
-        baseline,
-        &reported,
-        &blank_local_hash,
-        &judged,
-        run_start_epoch,
-        &request.selection,
-    );
+    let finalisation = finalise_baseline(baseline, &blank_local_hash, &judged);
     if finalisation == Finalisation::Finalised {
         unretired =
             retire_confirmed_adoptions(&adoption_records, ports, baseline);
@@ -2707,7 +2665,7 @@ fn execute<'a>(
         adoptions,
         unretired_adoptions,
         read_failure,
-        baseline_degradation: degradation,
+        baseline_degradations: degradations,
         finalisation,
         dossiers,
         stale_dossier_ids,

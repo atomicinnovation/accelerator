@@ -34,6 +34,7 @@ use crate::retirement::FinishFailure;
 use crate::retirement::HookedFinishFailure;
 use crate::retirement::RetirementLockGuard;
 use crate::retirement::RetirementPorts;
+use crate::sync::baseline_store::RecordChange;
 
 /// The corpus a re-key retires over, with the repository root its write set
 /// is recorded relative to and the state directory its recovery copies sit
@@ -71,20 +72,40 @@ impl RekeyCorpus<'_> {
         }))
     }
 
-    /// Every path `plan` touches, repo-relative, with the sync baseline when
-    /// an integration is configured.
-    fn touched_by(&self, plan: &RetirementPlan) -> Vec<String> {
+    /// Every path `plan` touches, repo-relative, with the files of the sync
+    /// record that it changes when an integration is configured.
+    fn touched_by(
+        &self,
+        plan: &RetirementPlan,
+    ) -> Result<Vec<String>, NotRekeyed> {
         let mut paths: Vec<String> = [&plan.from, &plan.to]
             .into_iter()
             .chain(plan.rewrites.iter().map(|rewrite| &rewrite.path))
             .map(|path| self.relative(path))
             .collect();
         paths.extend(
-            self.ports
-                .baseline
-                .map(|baseline| self.relative(baseline.path())),
+            self.record_changes_of(plan)?
+                .iter()
+                .map(|change| self.relative(&change.path)),
         );
-        paths
+        Ok(paths)
+    }
+
+    fn record_changes_of(
+        &self,
+        plan: &RetirementPlan,
+    ) -> Result<Vec<RecordChange>, NotRekeyed> {
+        self.ports.baseline.map_or_else(
+            || Ok(Vec::new()),
+            |baseline| {
+                baseline
+                    .after_renaming(
+                        &plan.baseline_rename.from,
+                        &plan.baseline_rename.to,
+                    )
+                    .map_err(|error| inaccessible(baseline.path(), &error))
+            },
+        )
     }
 
     fn recorded(
@@ -128,17 +149,12 @@ impl RekeyCorpus<'_> {
         if plan.from_original.is_some() {
             intended.push((self.relative(&plan.from), StartState::Absent));
         }
-        if let Some(baseline) = self.ports.baseline {
-            let rendered = baseline
-                .rendered_after_renaming(
-                    &plan.baseline_rename.from,
-                    &plan.baseline_rename.to,
-                )
-                .map_err(|error| inaccessible(baseline.path(), &error))?;
-            intended.extend(
-                rendered.map(|content| written(baseline.path(), &content)),
-            );
-        }
+        intended.extend(self.record_changes_of(plan)?.iter().map(|change| {
+            change.content.as_deref().map_or_else(
+                || (self.relative(&change.path), StartState::Absent),
+                |content| written(&change.path, content),
+            )
+        }));
         Ok(intended)
     }
 
@@ -248,7 +264,7 @@ pub fn write_set(
             &snapshot.files,
         )
         .map_err(|refusal| refused_before_writing(entry, mover, refusal))?;
-        paths.extend(corpus.touched_by(&plan));
+        paths.extend(corpus.touched_by(&plan)?);
     }
     paths.sort();
     paths.dedup();
@@ -327,7 +343,7 @@ pub fn execute(
             lock,
             &mut |about_to_apply| {
                 let unrecorded: Vec<String> = corpus
-                    .touched_by(about_to_apply)
+                    .touched_by(about_to_apply)?
                     .into_iter()
                     .filter(|path| plan.write_set().recorded(path).is_none())
                     .collect();

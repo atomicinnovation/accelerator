@@ -451,9 +451,9 @@ file aside first, in the timestamped form the files rule gives.
 - **`#\tstale-dossier\t<id>\t<dossier-path>`**: the dossier no longer
   describes its item, so it is treated as unrenderable in Step 3.
 - **`error: -: <operation> failed: …`** (no row): a run-level failure.
-  - `baseline-set`: the run's record could not be saved. Locate the file with
-    `accelerator config path integrations` plus
-    `<work.integration>/last-sync.json` and advise fixing its directory's
+  - `baseline-set`: an item's sync entry could not be saved. The line names
+    its file, `<work.integration>/last-sync/<id>.json` under
+    `accelerator config path integrations`; advise fixing its directory's
     permissions or free space, then syncing again.
   - `configure` (exit `74`): relay the cause, which names the `paths.*` key to
     set or the directory to move, and sync again once it is fixed;

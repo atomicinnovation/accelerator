@@ -338,18 +338,17 @@ fn push_update(
                     .join("\n"),
             )
         })?;
-    work_adapters::sync::adoption_records::retire_confirmed(
-        &integrations_root,
-        &integration,
-        &baseline_writer,
-        &recorded,
-    );
+    if let Ok((baseline, _)) = baseline_store.load() {
+        work_adapters::sync::adoption_records::retire_confirmed(
+            &integrations_root,
+            &integration,
+            &baseline_writer,
+            &baseline,
+        );
+    }
 
-    let on_push = verdict.into_notice(pushed);
-    let rewrite = match recorded.get(&id) {
-        Some(entry) => entry.rewrite_after_push(on_push, pushed),
-        None => on_push,
-    };
+    let rewrite =
+        recorded.rewrite_after_push(verdict.into_notice(pushed), pushed);
     Ok(rewrite_block(rewrite.as_ref(), &root, &integration))
 }
 
@@ -393,11 +392,19 @@ fn push_failure(
             path.display()
         )),
         TrackerError::Terminal { detail } => {
-            baseline_store.remove(id).ok();
+            let entry = match baseline_store.remove(id) {
+                Ok(()) => "The baseline entry has been cleared; the next \
+                           sync will classify this item as a conflict."
+                    .to_owned(),
+                Err(error) => format!(
+                    "The baseline entry could not be cleared ({error}), so \
+                     the next sync may not notice what was applied; compare \
+                     the item with its issue before you sync it."
+                ),
+            };
             TryRunError::Terminal(format!(
                 "E_PUSH_TERMINAL: pushing {} failed and may have partially \
-                 applied: {detail}. The baseline entry has been cleared; the \
-                 next sync will classify this item as a conflict.",
+                 applied: {detail}. {entry}",
                 path.display()
             ))
         }
@@ -583,6 +590,7 @@ mod tests {
     use tracker_test_support::RecordingTracker;
     use work_adapters::sync::digest;
     use work_adapters::sync::rewrite_mark::MarkState;
+    use work_adapters::sync::test_support::entry_of;
 
     use super::*;
 
@@ -865,9 +873,7 @@ mod tests {
             &self,
             tracker: crate::test_support::real_trackers::Tracker,
         ) -> MarkState {
-            let text = std::fs::read_to_string(self.baseline_path(tracker))
-                .expect("the baseline is recorded");
-            match baseline::Baseline::read(Some(&text)).0.get("0001") {
+            match entry_of(&RealFs, self.baseline_path(tracker), "0001") {
                 Some(baseline::Entry::Split(entry)) => entry.mark().clone(),
                 other => panic!("a recipe-1 entry is recorded: {other:?}"),
             }
@@ -974,6 +980,130 @@ mod tests {
     }
 
     #[test]
+    fn a_first_push_records_the_item_in_its_own_file_alone() {
+        use crate::test_support::real_trackers::Tracker;
+
+        for tracker in Tracker::ALL {
+            let repo = PushedRepo::on(tracker);
+
+            let _ = warnings_of(
+                repo.push(&mut tracker.serve("Title", &repo.body())),
+            );
+
+            assert_eq!(
+                repo.files_of_the_record(tracker),
+                ["last-sync/0001.json"],
+                "{tracker:?}"
+            );
+        }
+    }
+
+    impl PushedRepo {
+        fn files_of_the_record(
+            &self,
+            tracker: crate::test_support::real_trackers::Tracker,
+        ) -> Vec<String> {
+            work_adapters::sync::test_support::files_of_the_record(
+                self.baseline_path(tracker).parent().expect("a folder"),
+            )
+        }
+
+        fn own_file(&self) -> std::path::PathBuf {
+            self.root
+                .path()
+                .join("integrations/linear/last-sync/0001.json")
+        }
+
+        /// Holds the item's entry in both places of the record.
+        fn recorded_twice() -> Self {
+            use crate::test_support::real_trackers::Tracker;
+            let repo = Self::on(Tracker::Linear).marked(Tracker::Linear);
+            let entry =
+                entry_of(&RealFs, repo.baseline_path(Tracker::Linear), "0001")
+                    .expect("the marked entry");
+            let own_file = repo.own_file();
+            std::fs::create_dir_all(own_file.parent().expect("a folder"))
+                .expect("the folder is made");
+            std::fs::write(own_file, entry.render()).expect("seed the entry");
+            repo
+        }
+
+        fn push_that_may_have_been_applied(&self) -> String {
+            use crate::test_support::real_trackers::Tracker;
+            let outcome = run(
+                self.root.path(),
+                &self.config,
+                &pushing_nothing_else(self.item.clone()),
+                &crate::test_support::FixedRegistry::holding(
+                    RecordingTracker::holding(Vec::new()).failing_update(
+                        tracker::ExternalId::new(
+                            Tracker::Linear.key().to_owned(),
+                        ),
+                        TrackerError::Terminal {
+                            detail: "the connection closed".to_owned(),
+                        },
+                    ),
+                ),
+            );
+            let RunOutcome::PushTerminal(message) = outcome else {
+                panic!("a push that may have been applied is terminal");
+            };
+            message
+        }
+    }
+
+    #[test]
+    fn a_push_that_may_have_been_applied_clears_the_entry_in_both_places() {
+        use crate::test_support::real_trackers::Tracker;
+        let repo = PushedRepo::recorded_twice();
+
+        let message = repo.push_that_may_have_been_applied();
+
+        assert!(message.contains("has been cleared"), "{message}");
+        assert!(message.contains("as a conflict"), "{message}");
+        assert_eq!(
+            entry_of(&RealFs, repo.baseline_path(Tracker::Linear), "0001"),
+            None
+        );
+        assert!(!repo.own_file().exists());
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_cleared_is_reported_and_promises_no_conflict() {
+        use crate::test_support::real_trackers::Tracker;
+        use std::os::unix::fs::PermissionsExt as _;
+        let unparseable = PushedRepo::recorded_twice();
+        std::fs::write(
+            unparseable.baseline_path(Tracker::Linear),
+            "<<<<<<< ours\n",
+        )
+        .expect("damage the old document");
+        let unwritable = PushedRepo::recorded_twice();
+        let old_document = unwritable.baseline_path(Tracker::Linear);
+        let folder = old_document.parent().expect("a folder");
+        std::fs::set_permissions(
+            folder,
+            std::fs::Permissions::from_mode(0o555),
+        )
+        .expect("seal the folder");
+
+        for repo in [&unparseable, &unwritable] {
+            let message = repo.push_that_may_have_been_applied();
+
+            assert!(message.starts_with("E_PUSH_TERMINAL: "), "{message}");
+            assert!(message.contains("could not be cleared"), "{message}");
+            assert!(message.contains("last-sync"), "{message}");
+            assert!(!message.contains("as a conflict"), "{message}");
+            assert!(repo.own_file().exists());
+        }
+        std::fs::set_permissions(
+            folder,
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("open the folder");
+    }
+
+    #[test]
     fn update_push_escapes_for_linear_alone() {
         use crate::test_support::real_trackers::Tracker;
 
@@ -1055,13 +1185,6 @@ mod tests {
                     .any(|line| line.contains("sent `See crates.io.`")),
                 "{tracker:?}: {warnings:?}"
             );
-            let baseline =
-                std::fs::read_to_string(repo.root.path().join(format!(
-                    "integrations/{}/last-sync.json",
-                    tracker.integration()
-                )))
-                .expect("the baseline is recorded");
-            assert!(baseline.contains("\"0001\""), "{tracker:?}");
             assert!(
                 matches!(repo.mark(tracker), MarkState::Marked(_)),
                 "{tracker:?}"
@@ -1167,7 +1290,7 @@ mod tests {
         BaselineStore::new(baseline_path, &RealFs, &store)
             .seed(
                 "0001",
-                baseline::Entry::recorded(
+                &baseline::Entry::recorded(
                     baseline::SyncStamps {
                         remote_updated_at: tracker::RemoteTimestamp::NotRead,
                         local_synced_at: 0,
@@ -1249,15 +1372,13 @@ mod tests {
         let expected = BaselineDigester::new(&PlainDialect, &CommonMarkBody)
             .digests(&written, Some(&format!("Title\n{pushed_body}")))
             .expect("digests");
-        let (baseline, _) = baseline::Baseline::read(
-            std::fs::read_to_string(
-                root.path().join("integrations/linear/last-sync.json"),
-            )
-            .ok()
-            .as_deref(),
+        let entry = entry_of(
+            &RealFs,
+            root.path().join("integrations/linear/last-sync.json"),
+            "0001",
         );
-        let Some((legacy, split)) = baseline
-            .get("0001")
+        let Some((legacy, split)) = entry
+            .as_ref()
             .and_then(|entry| entry.legacy().zip(entry.split()))
         else {
             panic!("a recipe-1 entry is recorded");

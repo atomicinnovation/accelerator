@@ -358,8 +358,9 @@ impl NotRekeyed {
                  interrupted (restore every corpus root to the revision \
                  before the commit that introduced the named alias, or \
                  finish the named entry by hand: keep the new file, remove \
-                 the old and, for a synced item, move its `last-sync.json` \
-                 entry from the old ID to the new) or an ID was created onto \
+                 the old and, for a synced item, move its sync entry \
+                 (`last-sync/<old ID>.json`, or its entry in \
+                 `last-sync.json`) from the old ID to the new) or an ID was created onto \
                  an existing alias (rename one item); restore from a named \
                  `RESTORE-PENDING` directory before removing it"
                 .to_owned(),

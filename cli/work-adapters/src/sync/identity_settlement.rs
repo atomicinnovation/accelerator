@@ -445,7 +445,10 @@ fn detect_identity_changes(
     let (baseline, _) = settlement
         .retirement
         .baseline
-        .map_or_else(|| Ok(Baseline::read(None)), BaselineStore::load)
+        .map_or_else(
+            || Ok((Baseline::read(None).0, Vec::new())),
+            BaselineStore::load,
+        )
         .map_err(|error| RunError::Internal(error.into()))?;
     let facts = fetch::gather(
         request.reconciled(),

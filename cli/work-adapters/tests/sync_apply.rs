@@ -23,6 +23,7 @@ use std::sync::Mutex;
 use corpus::lock::ExclusiveLock;
 use corpus::lock::HeldLock;
 use corpus::lock::LockName;
+use corpus::scan::DirReader;
 use corpus::scan::FileReader;
 use corpus::store::AtomicWrite;
 use corpus::store::CopyComparison;
@@ -61,6 +62,7 @@ use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::files::SyncFiles;
 use work_adapters::sync::operation::SyncOperation;
 use work_adapters::sync::recovery_label::RecoveryLabel;
+use work_adapters::sync::test_support::MemoryFiles;
 
 use crate::support::assert_recipe_one_entry;
 
@@ -226,6 +228,16 @@ impl FileReader for Fake {
     fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
         self.record(format!("read:{}", path.display()));
         Ok(self.content(path))
+    }
+}
+
+impl DirReader for Fake {
+    fn list(&self, dir: &Path) -> Result<Option<Vec<String>>, kernel::Error> {
+        let held = MemoryFiles::default();
+        for path in self.files.borrow().keys() {
+            held.seed(path, "");
+        }
+        held.list(dir)
     }
 }
 
@@ -528,6 +540,7 @@ fn ports(fake: &Fake) -> ApplierPorts<'_> {
 }
 
 const BASELINE_PATH: &str = "/baseline/last-sync.json";
+const ENTRY_PATH: &str = "/baseline/last-sync/0001.json";
 const CLASSIFIED: &str = "---\nstatus: draft\n---\n\nOld body\n";
 
 const fn item_content() -> &'static str {
@@ -577,7 +590,7 @@ fn push_writes_the_baseline_strictly_after_the_tracker_update(
         .expect("update was called");
     let baseline_write_index = calls
         .iter()
-        .position(|call| call == &format!("write:{BASELINE_PATH}"))
+        .position(|call| call == &format!("write:{ENTRY_PATH}"))
         .expect("baseline was written");
     assert!(update_index < baseline_write_index);
 
@@ -667,7 +680,7 @@ fn a_failed_update_leaves_the_baseline_entry_unset() -> Result<(), TestError> {
     assert!(!fake
         .calls()
         .iter()
-        .any(|call| call == &format!("write:{BASELINE_PATH}")));
+        .any(|call| call == &format!("write:{ENTRY_PATH}")));
     Ok(())
 }
 
@@ -814,7 +827,7 @@ fn pull_writes_the_baseline_strictly_after_the_local_write(
         .expect("item file was written");
     let baseline_write_index = calls
         .iter()
-        .position(|call| call == &format!("write:{BASELINE_PATH}"))
+        .position(|call| call == &format!("write:{ENTRY_PATH}"))
         .expect("baseline was written");
     assert!(item_write_index < baseline_write_index);
 
@@ -858,7 +871,7 @@ fn a_crash_between_side_effect_and_baseline_set_is_recoverable_on_re_run(
     let dir = tempfile::tempdir()?;
     let item_path = real_item_file(&dir, CLASSIFIED);
     let fake = Fake::default();
-    fake.fail_next_write_to(Path::new(BASELINE_PATH));
+    fake.fail_next_write_to(Path::new(ENTRY_PATH));
 
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
@@ -895,25 +908,6 @@ fn a_crash_between_side_effect_and_baseline_set_is_recoverable_on_re_run(
 }
 
 #[test]
-fn finalise_advances_the_global_timestamp() -> Result<(), TestError> {
-    let fake = Fake::default();
-    let mut store =
-        BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
-    {
-        store.finalise_run(
-            &work_adapters::sync::baseline_store::RunSettlement {
-                run_start_epoch: 1_700_000_000,
-                advance_document: true,
-                ..work_adapters::sync::baseline_store::RunSettlement::default()
-            },
-        )?;
-    }
-    let (baseline, _) = store.load()?;
-    assert_eq!(baseline.timestamp(), 1_700_000_000);
-    Ok(())
-}
-
-#[test]
 fn a_local_edit_between_classification_and_apply_is_not_absorbed_into_the_baseline(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
@@ -946,7 +940,7 @@ fn a_local_edit_between_classification_and_apply_is_not_absorbed_into_the_baseli
     assert!(!fake
         .calls()
         .iter()
-        .any(|call| call == &format!("write:{BASELINE_PATH}")));
+        .any(|call| call == &format!("write:{ENTRY_PATH}")));
     Ok(())
 }
 
@@ -1082,7 +1076,7 @@ fn a_failed_baseline_write_after_a_pull_is_terminal() -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
     let item_path = real_item_file(&dir, CLASSIFIED);
     let fake = Fake::default();
-    fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    fake.fail_nth_write_to(Path::new(ENTRY_PATH), 1);
 
     let error = pull_through(&fake, &item_path);
 
@@ -1314,7 +1308,7 @@ fn a_pull_takes_its_lock_then_keeps_a_copy_then_writes() -> Result<(), TestError
     let calls: Vec<String> = fake
         .calls()
         .into_iter()
-        .filter(|call| !call.contains(BASELINE_PATH))
+        .filter(|call| !call.contains("/baseline/last-sync"))
         .collect();
     assert_eq!(
         calls,
@@ -1432,7 +1426,7 @@ fn a_re_run_over_a_file_already_holding_the_target_keeps_no_copy(
     assert!(fake
         .calls()
         .contains(&format!("write:{}", item_path.display())));
-    assert!(fake.calls().contains(&format!("write:{BASELINE_PATH}")));
+    assert!(fake.calls().contains(&format!("write:{ENTRY_PATH}")));
     Ok(())
 }
 
@@ -1749,7 +1743,7 @@ fn push_through(fake: &Fake) -> Attempted<()> {
 fn a_failed_baseline_write_after_a_push_keeps_its_verdict() {
     let fake = Fake::default();
     fake.set_show_result(shown("Title\nOther text\n"));
-    fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    fake.fail_nth_write_to(Path::new(ENTRY_PATH), 1);
 
     let pushed = push_through(&fake);
 
@@ -1763,7 +1757,7 @@ fn a_failed_baseline_write_after_a_push_keeps_its_verdict() {
 #[test]
 fn a_failed_baseline_write_after_a_push_is_terminal() {
     let fake = Fake::default();
-    fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    fake.fail_nth_write_to(Path::new(ENTRY_PATH), 1);
 
     let error = push_through(&fake)
         .result
@@ -1817,7 +1811,7 @@ fn each_failing_step_of_a_record_only_apply_is_retryable(
     let missing = dir.path().join("0001-missing.md");
 
     let unwritable = Fake::default();
-    unwritable.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+    unwritable.fail_nth_write_to(Path::new(ENTRY_PATH), 1);
     let readable = Fake::default();
     for (step, fake, path, operation) in [
         (

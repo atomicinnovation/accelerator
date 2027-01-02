@@ -27,6 +27,7 @@ mod resolve;
 mod show;
 mod sync;
 mod sync_author;
+mod sync_record_warnings;
 mod template_hints;
 #[cfg(test)]
 mod test_support;

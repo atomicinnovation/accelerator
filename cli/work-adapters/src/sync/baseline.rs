@@ -1,4 +1,6 @@
-//! The sync baseline document: `<integrations>/<system>/last-sync.json`.
+//! A tracker's sync record: one entry for each work item, in
+//! `<integrations>/<system>/last-sync/<id>.json`, and the older releases' one
+//! document beside that folder, `last-sync.json`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,6 +16,7 @@ use work::sync::LocalFingerprints;
 use work::sync::RemoteFingerprints;
 use work::sync::SplitFingerprints;
 
+use crate::sync::file_name::is_plain_file_name;
 use crate::sync::rewrite_mark::render_object;
 use crate::sync::rewrite_mark::render_string;
 use crate::sync::rewrite_mark::MarkState;
@@ -45,9 +48,9 @@ impl DigestRecipe {
 /// What every recipe records beside its digests.
 ///
 /// `local_synced_at` is the item's own change-detection watermark — the epoch
-/// the mtime pre-filter gates against. An entry read from a document written
-/// before this field existed backfills it from the document-level `timestamp`,
-/// so gating is unchanged for an old baseline.
+/// the mtime pre-filter gates against. An entry of the old document written
+/// before this field existed backfills it from that document's `timestamp`, so
+/// gating is unchanged for an old baseline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncStamps {
     pub remote_updated_at: RemoteTimestamp,
@@ -254,6 +257,26 @@ impl SplitEntry {
 }
 
 impl Entry {
+    /// The entry an entry file holds, or `None` when it holds none.
+    #[must_use]
+    pub fn read(content: &str) -> Option<Self> {
+        parse_entry(&serde_json::from_str(content).ok()?, 0)
+    }
+
+    /// Compact JSON on one line.
+    ///
+    /// Built by hand rather than through `serde_json::Value`: this crate's
+    /// `serde_json` runs without `preserve_order`, and enabling that feature
+    /// would break the canonicalisation `project_remote` depends on.
+    #[must_use]
+    pub fn render(&self) -> String {
+        match self {
+            Self::Legacy { stamps, legacy } => render_legacy(stamps, legacy),
+            Self::Split(split) => split.render(),
+            Self::Unsupported { raw } => raw.to_string(),
+        }
+    }
+
     /// Whether nothing records that the tracker kept the meaning of the body
     /// last sent, in an entry that could.
     #[must_use]
@@ -394,36 +417,45 @@ impl Entry {
         }
     }
 
-    const fn stamps_mut(&mut self) -> Option<&mut SyncStamps> {
-        match self {
-            Self::Legacy { stamps, .. }
-            | Self::Split(SplitEntry { stamps, .. }) => Some(stamps),
-            Self::Unsupported { .. } => None,
+    /// Whether the two differ at most in the time of the sync.
+    #[must_use]
+    pub fn records_the_same_sync_as(&self, other: &Self) -> bool {
+        other.stamps().map_or_else(
+            || self == other,
+            |stamps| self.clone().synced_at(stamps.local_synced_at) == *other,
+        )
+    }
+
+    const fn synced_at(mut self, epoch: u64) -> Self {
+        if let Self::Legacy { stamps, .. }
+        | Self::Split(SplitEntry { stamps, .. }) = &mut self
+        {
+            stamps.local_synced_at = epoch;
         }
+        self
     }
 }
 
-/// Whether reading the document had to degrade, and how.
+/// A part of the record that reading it had to do without.
 ///
-/// Reported rather than swallowed even though behaviour is unaffected: a
-/// conflict-markered `last-sync.json` turns one silent parse failure into a
-/// corpus-wide re-sync with nothing pointing at the cause.
+/// Reported rather than swallowed: a conflict-markered `last-sync.json` turns
+/// one silent parse failure into a corpus-wide re-sync with nothing pointing at
+/// the cause.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Degradation {
-    None,
-    /// Degrades to an empty baseline, forcing a full re-hash.
-    Unparseable {
-        detail: String,
-    },
-    /// One or more entries were not JSON objects. Every other entry is
-    /// preserved.
-    EntriesDiscarded {
-        ids: Vec<String>,
-    },
+    /// The old document holds no entry that can be read.
+    Unparseable { detail: String },
+    /// One or more entries of the old document were not JSON objects. Every
+    /// other entry is preserved.
+    EntriesDiscarded { ids: Vec<String> },
+    /// An item's own file, such as one holding conflict markers. The item
+    /// has no entry, whatever the old document says, since that may be out of
+    /// date.
+    EntryFileUnreadable { path: PathBuf },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Baseline {
-    timestamp: u64,
     items: BTreeMap<String, Entry>,
 }
 
@@ -549,41 +581,30 @@ fn render_legacy(stamps: &SyncStamps, legacy: &LegacyHashes) -> String {
     )
 }
 
-fn render_entry(entry: &Entry) -> String {
-    match entry {
-        Entry::Legacy { stamps, legacy } => render_legacy(stamps, legacy),
-        Entry::Split(split) => split.render(),
-        Entry::Unsupported { raw } => raw.to_string(),
-    }
-}
-
 impl Baseline {
     const fn empty() -> Self {
         Self {
-            timestamp: 0,
             items: BTreeMap::new(),
         }
     }
 
+    /// The entries of the old document.
+    ///
     /// A missing file and unparseable content both degrade to an empty
     /// baseline, forcing a full re-hash rather than crashing. Only the
-    /// latter is a [`Degradation`]: a missing file is the routine
-    /// first-sync state.
+    /// latter is a [`Degradation`]: a missing file is the routine state.
     #[must_use]
-    pub fn read(content: Option<&str>) -> (Self, Degradation) {
+    pub fn read(content: Option<&str>) -> (Self, Option<Degradation>) {
         let Some(raw) = content else {
-            return (Self::empty(), Degradation::None);
+            return (Self::empty(), None);
         };
 
-        let parsed = serde_json::from_str::<Value>(raw)
-            .ok()
-            .and_then(|value| value.as_object().cloned());
-        let Some(object) = parsed else {
+        let Some(object) = parse_object(raw) else {
             return (
                 Self::empty(),
-                Degradation::Unparseable {
+                Some(Degradation::Unparseable {
                     detail: "content is not a JSON object".to_owned(),
-                },
+                }),
             );
         };
 
@@ -606,38 +627,14 @@ impl Baseline {
             }
         }
 
-        let degradation = if discarded.is_empty() {
-            Degradation::None
-        } else {
-            Degradation::EntriesDiscarded { ids: discarded }
-        };
+        let degradation = (!discarded.is_empty())
+            .then_some(Degradation::EntriesDiscarded { ids: discarded });
 
-        (Self { timestamp, items }, degradation)
-    }
-
-    /// Compact single-line JSON, `timestamp` before `items`, with a
-    /// trailing newline.
-    ///
-    /// Built by hand rather than through `serde_json::Value`: this crate's
-    /// `serde_json` runs without `preserve_order`, so a `Map` would
-    /// serialise alphabetically, and enabling that feature to fix the order
-    /// here would break the canonicalisation `project_remote` depends on.
-    #[must_use]
-    pub fn render(&self) -> String {
-        let mut items = String::from("{");
-        for (index, (id, entry)) in self.items.iter().enumerate() {
-            if index > 0 {
-                items.push(',');
-            }
-            items.push_str(&render_string(id));
-            items.push(':');
-            items.push_str(&render_entry(entry));
-        }
-        items.push('}');
-        format!("{{\"timestamp\":{},\"items\":{items}}}\n", self.timestamp)
+        (Self { items }, degradation)
     }
 
     pub(crate) fn set(&mut self, id: &str, entry: Entry) {
+        self.remove(id);
         self.items.insert(id.to_owned(), entry);
     }
 
@@ -648,51 +645,77 @@ impl Baseline {
     }
 
     pub fn remove(&mut self, id: &str) {
-        self.items.remove(id);
+        self.items.retain(|held, _| !held.eq_ignore_ascii_case(id));
     }
 
-    pub const fn set_timestamp(&mut self, epoch: u64) {
-        self.timestamp = epoch;
-    }
-
+    /// `id`'s entry, whatever letter case either is written in.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Entry> {
-        self.items.get(id)
+        self.items.get(self.spelling_of(id)?)
     }
 
-    #[must_use]
-    pub fn ids(&self) -> Vec<String> {
-        self.items.keys().cloned().collect()
+    fn spelling_of(&self, id: &str) -> Option<&String> {
+        self.items
+            .get_key_value(id)
+            .map(|(held, _)| held)
+            .or_else(|| {
+                self.items.keys().find(|held| held.eq_ignore_ascii_case(id))
+            })
     }
 
     /// Records `fidelity` as the verdict on the body `id` last sent. A no-op
     /// for an entry that has no place for one.
     pub fn judge(&mut self, id: &str, fidelity: &PushFidelity) {
-        if let Some(Entry::Split(entry)) = self.items.get_mut(id) {
+        let Some(held) = self.spelling_of(id).cloned() else {
+            return;
+        };
+        if let Some(Entry::Split(entry)) = self.items.get_mut(&held) {
             entry.mark = entry.mark.after(MarkChange::Judged(fidelity));
         }
     }
-
-    /// Advances one entry's change-detection watermark. A no-op for an id with
-    /// no entry, or one under an unknown recipe: an item is watermarked only
-    /// once it has a baseline record this binary can write.
-    pub fn advance_watermark(&mut self, id: &str, epoch: u64) {
-        if let Some(stamps) = self.items.get_mut(id).and_then(Entry::stamps_mut)
-        {
-            stamps.local_synced_at = epoch;
-        }
-    }
-
-    #[must_use]
-    pub const fn timestamp(&self) -> u64 {
-        self.timestamp
-    }
 }
 
-/// `<integrations>/<integration>/last-sync.json`.
+/// `<integrations>/<integration>/last-sync.json`, the old document: read for
+/// the items that have no file of their own, and written only to take an entry
+/// out.
 #[must_use]
 pub fn path(integrations_dir: &Path, integration: &str) -> PathBuf {
     integrations_dir.join(integration).join("last-sync.json")
+}
+
+/// The folder of the entry files beside `old_document`.
+#[must_use]
+pub fn entries_folder(old_document: &Path) -> PathBuf {
+    old_document.with_extension("")
+}
+
+/// `id`'s own file beside `old_document`, or `None` when the ID is not one
+/// plain file name and so could name a file outside the folder. In lower case,
+/// so that one item has one file on every file system.
+#[must_use]
+pub fn entry_path(old_document: &Path, id: &str) -> Option<PathBuf> {
+    is_plain_file_name(id).then(|| {
+        entries_folder(old_document)
+            .join(format!("{}.json", id.to_ascii_lowercase()))
+    })
+}
+
+/// The old document `content` without `id`'s entry, or `None` when it holds
+/// none that can be read. Every other value in it is kept as it is.
+#[must_use]
+pub(crate) fn without_entry(content: &str, id: &str) -> Option<String> {
+    let mut document = parse_object(content)?;
+    let items = document.get_mut("items")?.as_object_mut()?;
+    let before = items.len();
+    items.retain(|held, _| !held.eq_ignore_ascii_case(id));
+    (items.len() < before).then(|| format!("{}\n", Value::Object(document)))
+}
+
+fn parse_object(content: &str) -> Option<Map<String, Value>> {
+    match serde_json::from_str(content).ok()? {
+        Value::Object(object) => Some(object),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -708,7 +731,9 @@ mod tests {
     use work::sync::RemoteFingerprints;
     use work::sync::SplitFingerprints;
 
+    use super::entry_path;
     use super::path;
+    use super::without_entry;
     use super::Baseline;
     use super::Degradation;
     use super::Entry;
@@ -776,7 +801,7 @@ mod tests {
         format!("{{\"timestamp\":1700000000,\"items\":{{\"0001\":{entry}}}}}\n")
     }
 
-    fn read_one(entry: &str) -> (Entry, Degradation) {
+    fn read_one(entry: &str) -> (Entry, Option<Degradation>) {
         let (baseline, degradation) =
             Baseline::read(Some(&document_with(entry)));
         (
@@ -785,32 +810,19 @@ mod tests {
         )
     }
 
-    fn rendered_entry(entry: Entry) -> String {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
-        baseline.set("0001", entry);
-        let rendered = baseline.render();
-        rendered
-            .strip_prefix("{\"timestamp\":1700000000,\"items\":{\"0001\":")
-            .and_then(|rest| rest.strip_suffix("}}\n"))
-            .expect("one entry")
-            .to_owned()
-    }
-
     #[test]
     fn a_missing_baseline_reads_as_empty_with_no_degradation() {
         let (baseline, degradation) = Baseline::read(None);
-        assert_eq!(baseline.timestamp(), 0);
         assert_eq!(baseline.get("0001"), None);
-        assert_eq!(degradation, Degradation::None);
+        assert_eq!(degradation, None);
     }
 
     #[test]
     fn unparseable_content_reads_as_empty_and_reports_degradation() {
         let (baseline, degradation) =
             Baseline::read(Some("<<<<<<< HEAD\nconflict\n"));
-        assert_eq!(baseline.timestamp(), 0);
-        assert!(matches!(degradation, Degradation::Unparseable { .. }));
+        assert_eq!(baseline, Baseline::empty());
+        assert!(matches!(degradation, Some(Degradation::Unparseable { .. })));
     }
 
     #[test]
@@ -818,9 +830,8 @@ mod tests {
         let (baseline, degradation) = Baseline::read(Some(
             r#"{"timestamp":"not-a-number","items":{"0001":{"remote_updated_at":"x","remote_hash":"h","local_hash":"h"}}}"#,
         ));
-        assert_eq!(baseline.timestamp(), 0);
         assert!(baseline.get("0001").is_some());
-        assert_eq!(degradation, Degradation::None);
+        assert_eq!(degradation, None);
     }
 
     #[test]
@@ -832,25 +843,9 @@ mod tests {
         assert!(baseline.get("0002").is_some());
         assert_eq!(
             degradation,
-            Degradation::EntriesDiscarded {
+            Some(Degradation::EntriesDiscarded {
                 ids: vec!["0001".to_owned()]
-            }
-        );
-    }
-
-    #[test]
-    fn an_entry_watermark_round_trips_through_render_and_read() {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
-        baseline.set("0001", legacy_entry("", "", 1_699_500_000));
-        let (read_back, _) = Baseline::read(Some(&baseline.render()));
-        assert_eq!(
-            read_back
-                .get("0001")
-                .and_then(Entry::stamps)
-                .expect("entry present")
-                .local_synced_at,
-            1_699_500_000
+            })
         );
     }
 
@@ -863,7 +858,7 @@ mod tests {
             entry.stamps().expect("stamps").local_synced_at,
             1_700_000_000
         );
-        assert_eq!(degradation, Degradation::None);
+        assert_eq!(degradation, None);
     }
 
     #[test]
@@ -885,70 +880,35 @@ mod tests {
         };
         assert_eq!(legacy.local, None);
         assert_eq!(stamps.remote_updated_at, RemoteTimestamp::NotRead);
-        assert_eq!(degradation, Degradation::None);
-    }
-
-    #[test]
-    fn render_round_trips_through_read() {
-        let mut baseline = Baseline::empty();
-        baseline.set_timestamp(1_700_000_000);
-        baseline.set(
-            "0001",
-            Entry::Legacy {
-                stamps: stamps(
-                    RemoteTimestamp::Reported(
-                        "2026-06-01T00:00:00Z".to_owned(),
-                    ),
-                    1_699_000_000,
-                ),
-                legacy: LegacyHashes {
-                    local: Some("lh".to_owned()),
-                    remote: Some("rh".to_owned()),
-                },
-            },
-        );
-
-        let rendered = baseline.render();
-        let (read_back, degradation) = Baseline::read(Some(&rendered));
-
-        assert_eq!(degradation, Degradation::None);
-        assert_eq!(read_back.timestamp(), 1_700_000_000);
-        assert_eq!(read_back.get("0001"), baseline.get("0001"));
-    }
-
-    #[test]
-    fn render_emits_timestamp_before_items_with_a_trailing_newline() {
-        let baseline = Baseline::empty();
-        let rendered = baseline.render();
-        assert!(rendered.starts_with("{\"timestamp\":0,\"items\":"));
-        assert!(rendered.ends_with('\n'));
-        assert_eq!(rendered.matches('\n').count(), 1);
+        assert_eq!(degradation, None);
     }
 
     #[test]
     fn a_reported_stamp_round_trips_but_not_reported_collapses_to_not_read() {
-        let mut baseline = Baseline::empty();
-        baseline.set(
-            "0001",
-            Entry::Legacy {
-                stamps: stamps(RemoteTimestamp::NotReported, 0),
-                legacy: LegacyHashes::default(),
-            },
-        );
-        let (read_back, _) = Baseline::read(Some(&baseline.render()));
-        assert_eq!(
-            read_back
-                .get("0001")
-                .and_then(Entry::stamps)
-                .expect("entry present")
-                .remote_updated_at,
-            RemoteTimestamp::NotRead
-        );
+        let not_reported = Entry::Legacy {
+            stamps: stamps(RemoteTimestamp::NotReported, 0),
+            legacy: LegacyHashes::default(),
+        };
+        let reported = split_entry();
+
+        for (entry, expected) in [
+            (&not_reported, RemoteTimestamp::NotRead),
+            (
+                &reported,
+                RemoteTimestamp::Reported("2026-06-01T00:00:00Z".to_owned()),
+            ),
+        ] {
+            let read_back = Entry::read(&entry.render()).expect("an entry");
+            assert_eq!(
+                read_back.stamps().map(|stamps| &stamps.remote_updated_at),
+                Some(&expected)
+            );
+        }
     }
 
     #[test]
     fn an_absent_legacy_hash_renders_as_empty_and_reads_back_as_absent() {
-        let rendered = rendered_entry(legacy_entry("", "", 0));
+        let rendered = (legacy_entry("", "", 0)).render();
         assert!(rendered.contains("\"remote_hash\":\"\""), "{rendered}");
         assert!(rendered.contains("\"local_hash\":\"\""), "{rendered}");
 
@@ -977,20 +937,20 @@ mod tests {
     fn a_legacy_entry_renders_byte_identically() {
         let raw = r#"{"remote_updated_at":"t","remote_hash":"r","local_hash":"l","local_synced_at":5}"#;
         let (entry, _) = read_one(raw);
-        assert_eq!(rendered_entry(entry), raw);
+        assert_eq!(entry.render(), raw);
     }
 
     #[test]
     fn a_recipe_one_entry_round_trips_through_render_and_read() {
-        let (entry, degradation) = read_one(&rendered_entry(split_entry()));
+        let (entry, degradation) = read_one(&split_entry().render());
         assert_eq!(entry, split_entry());
-        assert_eq!(degradation, Degradation::None);
+        assert_eq!(degradation, None);
     }
 
     #[test]
     fn a_recipe_one_entry_renders_its_keys_in_fixed_order() {
         assert_eq!(
-            rendered_entry(split_entry()),
+            split_entry().render(),
             "{\"digest_recipe\":1,\"local_body_hash\":\"local-body\",\
              \"local_fields_hash\":\"local-fields\",\
              \"local_frontmatter_hash\":\"frontmatter\",\
@@ -1005,7 +965,7 @@ mod tests {
     #[test]
     fn a_blanked_recipe_one_hash_renders_as_empty_and_reads_back_as_absent() {
         let blanked = split_entry().without_local_digests();
-        let rendered = rendered_entry(blanked.clone());
+        let rendered = blanked.render();
         for key in [
             "local_body_hash",
             "local_fields_hash",
@@ -1032,13 +992,13 @@ mod tests {
         let raw = r#"{"digest_recipe":2,"local_body_hash":"b","novel_key":[1,2],"remote_updated_at":"t"}"#;
         let (entry, _) = read_one(raw);
         assert!(matches!(entry, Entry::Unsupported { .. }), "{entry:?}");
-        assert_eq!(rendered_entry(entry), raw);
+        assert_eq!(entry.render(), raw);
     }
 
     #[test]
     fn an_unknown_recipe_entry_reports_no_degradation() {
         let (_, degradation) = read_one(r#"{"digest_recipe":2}"#);
-        assert_eq!(degradation, Degradation::None);
+        assert_eq!(degradation, None);
     }
 
     #[test]
@@ -1047,7 +1007,7 @@ mod tests {
             let raw = format!("{{\"digest_recipe\":{marker}}}");
             let (entry, _) = read_one(&raw);
             assert!(matches!(entry, Entry::Unsupported { .. }), "{raw}");
-            assert_eq!(rendered_entry(entry), raw);
+            assert_eq!(entry.render(), raw);
         }
     }
 
@@ -1056,20 +1016,136 @@ mod tests {
         let raw = r#"{"digest_recipe":0}"#;
         let (entry, _) = read_one(raw);
         assert!(matches!(entry, Entry::Unsupported { .. }), "{entry:?}");
-        assert_eq!(rendered_entry(entry), raw);
+        assert_eq!(entry.render(), raw);
     }
 
     #[test]
-    fn an_unknown_recipe_entry_keeps_its_watermark() {
-        let raw = r#"{"digest_recipe":2,"local_synced_at":5}"#;
-        let (baseline, _) = Baseline::read(Some(&document_with(raw)));
-        let mut baseline = baseline;
-        baseline.advance_watermark("0001", 9);
+    fn two_entries_record_the_same_sync_when_only_its_time_differs() {
+        let at = |epoch| legacy_entry("r", "l", epoch);
+        let marked = |epoch| match split_entry().synced_at(epoch) {
+            Entry::Split(split) => {
+                Entry::Split(split.with_mark(MarkState::Preserved))
+            }
+            other => other,
+        };
+        let unknown = |raw| read_one(raw).0;
+
+        assert!(at(1).records_the_same_sync_as(&at(2)));
+        assert!(split_entry()
+            .synced_at(1)
+            .records_the_same_sync_as(&split_entry().synced_at(2)));
+        assert!(!at(1).records_the_same_sync_as(&legacy_entry("r", "m", 1)));
+        assert!(!split_entry().records_the_same_sync_as(&marked(1)));
+        assert!(!at(1).records_the_same_sync_as(&split_entry()));
+        let later_recipe = r#"{"digest_recipe":2,"local_synced_at":5}"#;
+        assert!(unknown(later_recipe)
+            .records_the_same_sync_as(&unknown(later_recipe)));
+        assert!(!unknown(later_recipe).records_the_same_sync_as(&unknown(
+            r#"{"digest_recipe":2,"local_synced_at":6}"#
+        )));
+    }
+
+    #[test]
+    fn an_entry_file_holds_one_json_object() {
+        let whole = split_entry().render();
+
+        assert_eq!(Entry::read(&format!("{whole}\n")), Some(split_entry()));
+        for damaged in ["", "[]", "null", "{} {}", &whole[1..]] {
+            assert_eq!(Entry::read(damaged), None, "{damaged}");
+        }
+    }
+
+    #[test]
+    fn an_entry_file_without_a_time_of_its_own_has_the_time_zero() {
+        let entry = Entry::read(r#"{"local_hash":"l"}"#).expect("an entry");
+
         assert_eq!(
-            baseline.render(),
-            document_with(raw),
-            "an entry this binary cannot write is never rewritten"
+            entry.stamps().map(|stamps| stamps.local_synced_at),
+            Some(0)
         );
+    }
+
+    #[test]
+    fn an_entry_is_found_in_either_case() {
+        let mut baseline = Baseline::empty();
+        baseline.set("PP-12", split_entry());
+
+        baseline.judge("pp-12", &PushFidelity::Preserved);
+
+        for id in ["PP-12", "pp-12", "Pp-12"] {
+            assert_eq!(
+                baseline.get(id).map(mark_of),
+                Some(&MarkState::Preserved),
+                "{id}"
+            );
+        }
+        assert_eq!(baseline.get("PP-1"), None);
+    }
+
+    fn in_both_spellings() -> Baseline {
+        Baseline::read(Some(
+            r#"{"items":{"PP-12":{"local_hash":"upper"},"pp-12":{"local_hash":"lower"}}}"#,
+        ))
+        .0
+    }
+
+    #[test]
+    fn the_exact_spelling_of_an_id_comes_first() {
+        let baseline = in_both_spellings();
+
+        for (id, local) in [("PP-12", "upper"), ("pp-12", "lower")] {
+            assert_eq!(
+                baseline
+                    .get(id)
+                    .and_then(Entry::legacy)
+                    .and_then(|legacy| legacy.local.as_deref()),
+                Some(local)
+            );
+        }
+    }
+
+    #[test]
+    fn setting_an_entry_replaces_every_spelling_of_its_id() {
+        let mut baseline = in_both_spellings();
+
+        baseline.set("Pp-12", split_entry());
+
+        assert_eq!(baseline.get("PP-12"), Some(&split_entry()));
+        assert_eq!(baseline.get("pp-12"), Some(&split_entry()));
+    }
+
+    #[test]
+    fn removing_an_entry_ignores_case() {
+        let mut baseline = in_both_spellings();
+
+        baseline.remove("Pp-12");
+
+        assert_eq!(baseline, Baseline::empty());
+    }
+
+    #[test]
+    fn taking_an_entry_out_of_a_document_without_it_changes_nothing() {
+        for document in [
+            r#"{"timestamp":1,"items":{"0001":{}}}"#,
+            r#"{"timestamp":1}"#,
+            r#"{"items":["0002"]}"#,
+            "<<<<<<< ours",
+        ] {
+            assert_eq!(without_entry(document, "0002"), None, "{document}");
+        }
+    }
+
+    #[test]
+    fn an_entry_file_is_named_by_its_id_in_lower_case() {
+        let old = path(Path::new("/state"), "jira");
+
+        assert_eq!(
+            entry_path(&old, "PP-12").as_deref(),
+            Some(Path::new("/state/jira/last-sync/pp-12.json"))
+        );
+        for unsafe_id in ["", ".", "..", "a/b", "/abs", "a/"] {
+            assert_eq!(entry_path(&old, unsafe_id), None, "{unsafe_id:?}");
+        }
     }
 
     #[test]
@@ -1083,9 +1159,8 @@ mod tests {
     #[test]
     fn a_recipe_one_entry_rewritten_by_the_legacy_writer_reads_back_as_a_valid_legacy_entry(
     ) {
-        let recipe_one: Value =
-            serde_json::from_str(&rendered_entry(split_entry()))
-                .expect("rendered entry is JSON");
+        let recipe_one: Value = serde_json::from_str(&split_entry().render())
+            .expect("rendered entry is JSON");
         let legacy_writer_output = format!(
             "{{\"remote_updated_at\":{},\"remote_hash\":{},\"local_hash\":{},\
              \"local_synced_at\":{}}}",
@@ -1251,7 +1326,7 @@ mod tests {
     #[test]
     fn a_rewrite_mark_round_trips() {
         let entry = marked(MarkState::Marked(Box::new(crates_io_mark(7))));
-        let rendered = rendered_entry(entry.clone());
+        let rendered = entry.render();
 
         assert_eq!(rendered, with_key(UNMARKED, MARK));
         assert_eq!(read_one(&rendered).0, entry);
@@ -1259,7 +1334,7 @@ mod tests {
 
     #[test]
     fn an_entry_without_the_mark_renders_as_before() {
-        assert_eq!(rendered_entry(split_entry()), UNMARKED);
+        assert_eq!(split_entry().render(), UNMARKED);
     }
 
     #[test]
@@ -1277,7 +1352,7 @@ mod tests {
                 changed(awkward, awkward, awkward),
             ])));
         let entry = marked(MarkState::Marked(Box::new(mark)));
-        let rendered = rendered_entry(entry.clone());
+        let rendered = entry.render();
 
         assert!(
             serde_json::from_str::<Value>(&document_with(&rendered)).is_ok(),
@@ -1308,7 +1383,7 @@ mod tests {
                 unreachable!("a split entry");
             };
             let kept = split.marked(MarkChange::Keep);
-            assert_eq!(rendered_entry(Entry::Split(kept)), stored, "{raw}");
+            assert_eq!((Entry::Split(kept)).render(), stored, "{raw}");
         }
     }
 
@@ -1340,7 +1415,7 @@ mod tests {
     #[test]
     fn known_keys_are_not_unknown() {
         let stored = with_key(UNMARKED, "\"novel\":[1]");
-        let rendered = rendered_entry(read_one(&stored).0);
+        let rendered = (read_one(&stored).0).render();
 
         assert_eq!(rendered, stored);
         for key in [
@@ -1371,17 +1446,16 @@ mod tests {
             changes: rewrite_of(vec![changed("Notes", "a", "b")]),
         };
 
-        let replaced = rendered_entry(Entry::Split(
-            split.clone().marked(MarkChange::Judged(&rewrite)),
-        ));
+        let replaced =
+            Entry::Split(split.clone().marked(MarkChange::Judged(&rewrite)))
+                .render();
         assert_eq!(replaced.matches("rewritten_on_push").count(), 1);
         assert!(matches!(
             mark_of(&read_one(&replaced).0),
             MarkState::Marked(_)
         ));
 
-        let cleared =
-            rendered_entry(Entry::Split(split.marked(MarkChange::Agreed)));
+        let cleared = (Entry::Split(split.marked(MarkChange::Agreed))).render();
         assert_eq!(cleared, with_key(UNMARKED, "\"rewritten_on_push\":false"));
     }
 
@@ -1392,7 +1466,7 @@ mod tests {
                    \"stored\":\"b\"}],\"more\":0,\"sections\":[\"Notes\"]}";
         let stored = with_key(UNMARKED, raw);
 
-        assert_eq!(rendered_entry(read_one(&stored).0), stored);
+        assert_eq!((read_one(&stored).0).render(), stored);
     }
 
     #[test]
@@ -1432,9 +1506,10 @@ mod tests {
             unreachable!("a split entry");
         };
 
-        let rendered = rendered_entry(Entry::Split(
+        let rendered = Entry::Split(
             split.marked(MarkChange::Judged(&PushFidelity::Preserved)),
-        ));
+        )
+        .render();
 
         assert_eq!(rendered, with_key(&stored, "\"rewritten_on_push\":false"));
     }

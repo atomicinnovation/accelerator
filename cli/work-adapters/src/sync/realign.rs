@@ -10,7 +10,6 @@ use std::path::PathBuf;
 
 use corpus::body::BodyParser;
 use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
 use corpus::store::StoreError;
 use tracker::BodyDialect;
 use work::sync::LegacyHashes;
@@ -18,7 +17,9 @@ use work::sync::LegacyHashes;
 use crate::sync::baseline;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
+use crate::sync::baseline_store::RecordReader;
 use crate::sync::digest;
+use crate::sync::files::SyncStore;
 use work::sync::MarkChange;
 
 #[derive(Debug)]
@@ -58,8 +59,8 @@ impl std::error::Error for RealignError {}
 pub fn realign_baselines(
     integrations_root: &Path,
     pre_migration: &[(PathBuf, String)],
-    reader: &dyn FileReader,
-    writer_at: &dyn Fn(&Path) -> Box<dyn AtomicWrite>,
+    reader: &dyn RecordReader,
+    writer_at: &dyn Fn(&Path) -> Box<dyn SyncStore>,
     body_rules: &dyn Fn(&str) -> Option<&'static dyn BodyDialect>,
     parser: &dyn BodyParser,
 ) -> Result<usize, RealignError> {

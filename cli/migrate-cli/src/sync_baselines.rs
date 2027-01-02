@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-use corpus::store::AtomicWrite;
 use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::RealFs;
@@ -14,11 +13,12 @@ use migrate::ports::MigrationError;
 use migrate::ports::SyncBaselines;
 use shortcut_client::ShortcutBodyDialect;
 use tracker::BodyDialect;
+use work_adapters::sync::files::SyncStore;
 use work_adapters::sync::realign::realign_baselines;
 
 pub struct WorkSyncBaselines;
 
-fn store_rooted_at(dir: &Path) -> Box<dyn AtomicWrite> {
+fn store_rooted_at(dir: &Path) -> Box<dyn SyncStore> {
     Box::new(FileCorpusStore::new(dir))
 }
 

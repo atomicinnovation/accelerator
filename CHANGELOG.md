@@ -146,7 +146,7 @@
   file that is not a work item (a README, say) is reported as
   `no-frontmatter` or `no-id` and does not fail the run; on a targeted run
   such a file outside the target is reported but does not change the exit
-  code. A failed write of `last-sync.json`, silent and exit `0` before, now
+  code. A failed write of the sync record, silent and exit `0` before, now
   prints `error: -: baseline-set failed:` and exits `70`. A per-item
   classification error, which aborted the whole run with exit `1`, now fails
   only that item (`<id>\tfailed\t-\tretryable`, exit `70`). A `meta/work`
@@ -403,8 +403,8 @@
   break shown as `⏎`),
   and how to keep the meaning. The push still succeeds, its baseline is
   recorded as before, and the exit code is unchanged. `/sync-work-items`, `/create-work-item` and
-  `/extract-work-items` relay the block. The item's entry in
-  `last-sync.json` records whether the tracker kept its meaning, and holds
+  `/extract-work-items` relay the block. The item's entry in the
+  sync record says whether the tracker kept its meaning, and holds
   the rewrite until a push is stored faithfully or a sync finds the local
   file and the remote agree. A sync reads and judges any item with no such
   record, so a push that could not be read back is judged later. Every
@@ -836,6 +836,20 @@
 
 ### Changed
 
+- **Branches that sync different work items no longer conflict in the sync
+  record.** Each item's entry is now a file of its own,
+  `<integrations>/<tracker>/last-sync/<id>.json` with the ID in lower case,
+  where every item shared one line of `last-sync.json`. A sync writes an entry
+  only when more than the time of the sync has changed, so an item that nobody
+  touched leaves no change to commit, where one sync used to rewrite the whole
+  record. `last-sync.json` stays and still counts for every item that has no
+  file yet.
+- **A damaged sync record costs only the items it concerns.** An entry file
+  with conflict markers counts as no entry for that one item, and `work sync`,
+  its preview and `work list` name it on stderr; `work list` used to say
+  nothing. When one entry cannot be written, a sync still saves the others.
+  `work update --push` says so when a push may have been applied and the item's
+  entry could not be cleared, where it promised a conflict all the same.
 - **A finding stem for a long question is cut at a word.** A question slug
   over 60 characters is now cut before the word that would pass 60, or at 60
   when that would leave 40 or fewer, as a report's name is. Findings already
@@ -1514,15 +1528,33 @@
 
 ### Migrations
 
+- **Nothing to run for the new sync record.** `last-sync.json` stays and is
+  still read, and an item gets its own file the next time a sync changes its
+  entry. Commit the new `last-sync/` folder beside it. The first sync of a
+  whole corpus can add many files at once, since it records for each item
+  whether the tracker kept its last push. A branch that changed
+  `last-sync.json` before the upgrade merges, or conflicts, as before.
 - **The first `work sync` after the upgrade finds the issues a tracker
   already rewrote.** It reads every linked issue once, compares its stored
-  description with the local file, and records the result in
-  `last-sync.json`. Each issue whose text changed meaning, such as a
+  description with the local file, and records the result in the
+  sync record. Each issue whose text changed meaning, such as a
   `crates.io` Linear turned into a link, is reported as `still rewritten on
   push` and flagged by `work list`. Repair each with
   `accelerator work update <path> --push`. That one sync makes a request per
   linked item; later syncs read only what changed.
-- **Everyone who syncs a repository should upgrade together.** Any baseline
+- **Everyone who syncs a repository should upgrade together.** An earlier
+  release reads and writes `last-sync.json` alone and never sees the files in
+  `last-sync/`. Until everyone has upgraded, an item that both releases have
+  synced can be reported as a conflict when it is none, and when one side of it
+  was set back to what the older entry recorded, the other side replaces it.
+  Once `last-sync/` exists, do not adopt an issue, re-key, or finish an
+  interrupted re-key with an earlier release. After an adoption made there, a
+  difference between the item and its new issue is not reported as a conflict:
+  the issue replaces the item's text. An entry that is only in `last-sync.json`
+  can also return when one branch removed it and another branch still had it.
+  If an item looks wrong, empty its file in `last-sync/`, or make an empty one,
+  and sync again, which compares its two sides afresh. Do not delete the file,
+  or an out-of-date entry in `last-sync.json` counts again. Besides, any baseline
   write by an earlier release — `work sync`, `work update --push`,
   `work create --push`, promotion or rename — drops every `rewritten_on_push`
   mark and every unknown key in the committed `last-sync.json`, though no
@@ -1583,16 +1615,13 @@
   re-key before upgrading: a run plan recorded under such a pattern cannot
   be read (`E_REKEY_PLAN_UNREADABLE`), and the new
   binary can only set it aside with `accelerator work rekey --discard`.
-- **The first sync rewrites `last-sync.json` under digest recipe 1.** Every
-  entry the run classifies is rewritten in one large diff, with no work-item
+- **The first sync records every item under digest recipe 1.** Every
+  entry the run classifies is written, each to its own file, with no work-item
   file changed and nothing sent to the tracker; commit the result. A Jira file
   that is exactly what an earlier pull wrote for the current remote migrates
   as it is, while one holding raw Jira ADF that has since changed is reported
   as a conflict. A title line an earlier pull left above a description stays
-  as ordinary text. An earlier release still reads the rewritten file, but its
-  writes strip the recipe-1 keys and the next sync under this release adds
-  them back, so a team should upgrade together to avoid churn in
-  `last-sync.json`.
+  as ordinary text.
 - **No manual step for the Linear catalogue.** An existing `catalogue.json`
   reads as incomplete entries, and filtered pulls fetch what they lack. The
   first apply-mode sync whose pull runs completes every synced team's entry

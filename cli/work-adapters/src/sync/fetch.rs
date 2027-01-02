@@ -145,15 +145,14 @@ impl GatheredFacts {
 
 /// `id`'s entry as the domain compares with it, and the watermark its local
 /// side was last synced at; an item with no entry compares against empty
-/// legacy hashes and the document's own timestamp.
+/// legacy hashes, and no time says that it is unchanged.
 fn domain_entry<'a>(
     baseline: &'a Baseline,
     id: &str,
 ) -> (BaselineEntry<'a>, u64) {
     let entry = baseline.get(id);
     let stamps = entry.and_then(Entry::stamps);
-    let watermark = stamps
-        .map_or_else(|| baseline.timestamp(), |stamps| stamps.local_synced_at);
+    let watermark = stamps.map_or(0, |stamps| stamps.local_synced_at);
     (
         BaselineEntry {
             remote_updated_at: stamps

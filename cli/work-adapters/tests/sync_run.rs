@@ -9,15 +9,11 @@
 mod support;
 
 use corpus_adapters::CommonMarkBody;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
-use corpus::scan::FileReader;
-use corpus::store::AtomicWrite;
-use corpus::store::FileRemove;
 use corpus::store::StoreError;
 use jira_client::JiraBodyDialect;
 use tracker::ExternalId;
@@ -27,10 +23,11 @@ use tracker::RemoteTimestamp;
 use tracker_test_support::Call;
 use tracker_test_support::RecordingTracker;
 use work::sync::Dirtiness;
+use work::sync::LegacyHashes;
 use work::sync::Resolution;
 use work::sync::SyncDirection;
 use work::sync::SyncState;
-use work_adapters::sync::baseline::Baseline;
+use work_adapters::sync::baseline::Entry;
 use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::digest;
 use work_adapters::sync::fetch::LocalItem;
@@ -49,83 +46,14 @@ use work_adapters::sync::run::RunReport;
 use work_adapters::sync::run::SyncPorts;
 use work_adapters::sync::run::SyncRequest;
 use work_adapters::sync::run::UnrenderableReason;
+use work_adapters::sync::test_support::entry_of;
+use work_adapters::sync::test_support::MemoryFiles;
 
 type TestError = Box<dyn std::error::Error>;
 
 const BASELINE_PATH: &str = "/baseline/last-sync.json";
 const STAMP: &str = "2026-06-01T00:00:00Z";
 const MOVED_STAMP: &str = "2026-07-01T00:00:00Z";
-
-/// Baseline store backing plus a write counter, so a refusal can be shown
-/// to happen before any write rather than merely to return an error.
-#[derive(Default)]
-struct Spy {
-    files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
-    writes: RefCell<Vec<PathBuf>>,
-    removals: RefCell<Vec<PathBuf>>,
-    refuse_writes_to: RefCell<Option<PathBuf>>,
-}
-
-impl Spy {
-    fn refuse_writes_to(&self, path: &str) {
-        *self.refuse_writes_to.borrow_mut() = Some(PathBuf::from(path));
-    }
-
-    fn seed(&self, path: &str, content: &str) {
-        self.files
-            .borrow_mut()
-            .insert(PathBuf::from(path), content.as_bytes().to_vec());
-    }
-
-    fn write_count(&self) -> usize {
-        self.writes.borrow().len()
-    }
-
-    fn content(&self, path: &str) -> Option<String> {
-        self.content_of(Path::new(path))
-    }
-
-    fn content_of(&self, path: &Path) -> Option<String> {
-        self.files
-            .borrow()
-            .get(path)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-    }
-}
-
-impl FileReader for Spy {
-    fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
-        Ok(self
-            .files
-            .borrow()
-            .get(path)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned()))
-    }
-}
-
-impl AtomicWrite for Spy {
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        if self.refuse_writes_to.borrow().as_deref() == Some(path) {
-            return Err(StoreError::Io {
-                path: path.display().to_string(),
-                detail: "injected finalise failure".to_owned(),
-            });
-        }
-        self.writes.borrow_mut().push(path.to_path_buf());
-        self.files
-            .borrow_mut()
-            .insert(path.to_path_buf(), bytes.to_vec());
-        Ok(())
-    }
-}
-
-impl FileRemove for Spy {
-    fn remove(&self, path: &Path) -> Result<(), StoreError> {
-        self.removals.borrow_mut().push(path.to_path_buf());
-        self.files.borrow_mut().remove(path);
-        Ok(())
-    }
-}
 
 struct AlwaysClean;
 
@@ -260,7 +188,7 @@ fn baseline_document(entries: &[String]) -> String {
 struct Scenario {
     items: Vec<LocalItem>,
     tracker: RecordingTracker,
-    spy: Spy,
+    spy: MemoryFiles,
     dir: tempfile::TempDir,
 }
 
@@ -283,7 +211,7 @@ fn scenario(pulls: usize, pushes: usize) -> Result<Scenario, TestError> {
         entries.push(entry);
     }
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&entries));
 
     Ok(Scenario {
@@ -485,12 +413,24 @@ fn project_item(report: &RunReport, id: &str) -> Option<(String, String)> {
 /// one baseline document — the watermark scenarios need "run at E1, then E2,
 /// then E3 against one baseline".
 fn run_with<'a>(
-    spy: &Spy,
+    spy: &MemoryFiles,
     tracker: &RecordingTracker,
     dir: &Path,
     corpus: &'a [LocalItem],
     selection: ItemSelection<'a>,
     epoch: u64,
+) -> Result<RunReport, RunError> {
+    run_in_mode(spy, tracker, dir, corpus, selection, epoch, RunMode::Apply)
+}
+
+fn run_in_mode<'a>(
+    spy: &MemoryFiles,
+    tracker: &RecordingTracker,
+    dir: &Path,
+    corpus: &'a [LocalItem],
+    selection: ItemSelection<'a>,
+    epoch: u64,
+    mode: RunMode,
 ) -> Result<RunReport, RunError> {
     let clock = FixedClock(epoch);
     let status = AlwaysClean;
@@ -516,7 +456,7 @@ fn run_with<'a>(
         pending_push_orders: &BTreeMap::new(),
         max_pulls: tracker::Ceiling::Bounded(25),
         max_pushes: tracker::Ceiling::Bounded(25),
-        mode: RunMode::Apply,
+        mode,
         integrations_root: dir,
         integration: "jira",
         promote: true,
@@ -549,7 +489,7 @@ fn a_targeted_run_does_not_bury_a_non_targeted_local_edit(
 
     let (b_item, b_issue, b_entry) = pullable(dir.path(), 2)?;
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[a_entry, b_entry]));
     let tracker = RecordingTracker::holding(vec![
         (
@@ -634,7 +574,7 @@ fn an_indeterminate_items_watermark_is_left_unadvanced() -> Result<(), TestError
     std::fs::write(&path, item_content(external.as_str()))?;
 
     let entry = "\"0001\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"h\",\"local_hash\":\"stale\",\"local_synced_at\":500}";
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
     let scenario = Scenario {
         items: vec![LocalItem {
@@ -652,18 +592,9 @@ fn an_indeterminate_items_watermark_is_left_unadvanced() -> Result<(), TestError
     })?;
     assert_eq!(report.reported[0].planned.state(), SyncState::Indeterminate);
 
-    let written = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the run writes the baseline");
-    let (baseline, _) = Baseline::read(Some(&written));
     assert_eq!(
-        baseline
-            .get("0001")
-            .and_then(work_adapters::sync::baseline::Entry::stamps)
-            .expect("entry present")
-            .local_synced_at,
-        500,
+        synced_at(&scenario.spy, "0001"),
+        Some(500),
         "an indeterminate item keeps its watermark, so a later run still \
          detects a pre-existing local edit"
     );
@@ -679,7 +610,7 @@ fn a_cap_hit_keyed_read_aborts_the_sync_with_zero_writes(
     std::fs::write(&path, item_content(external.as_str()))?;
 
     let entry = "\"0001\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"h\",\"local_hash\":\"stale\",\"local_synced_at\":500}";
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
     let issue = RemoteIssue {
         key: external.clone(),
@@ -704,7 +635,7 @@ fn a_cap_hit_keyed_read_aborts_the_sync_with_zero_writes(
         "a capped keyed read aborts the whole run"
     );
     assert!(
-        scenario.spy.content_of(&path).is_none(),
+        scenario.spy.content(&path).is_none(),
         "the abort happens before any write"
     );
     Ok(())
@@ -719,7 +650,7 @@ fn a_transient_keyed_read_degrades_to_indeterminate_and_proceeds(
     std::fs::write(&path, item_content(external.as_str()))?;
 
     let entry = "\"0001\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"h\",\"local_hash\":\"stale\",\"local_synced_at\":500}";
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
     let scenario = Scenario {
         items: vec![LocalItem {
@@ -747,10 +678,8 @@ fn a_transient_keyed_read_degrades_to_indeterminate_and_proceeds(
 #[test]
 fn a_targeted_run_reconciles_only_the_named_item() -> Result<(), TestError> {
     let scenario = scenario(3, 0)?;
-    let seed = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the scenario seeds a baseline");
+    let before =
+        ["0001", "0003"].map(|id| entry_of(&scenario.spy, BASELINE_PATH, id));
     let targeted = std::slice::from_ref(&scenario.items[1]);
 
     let report = execute_targeted(
@@ -766,28 +695,18 @@ fn a_targeted_run_reconciles_only_the_named_item() -> Result<(), TestError> {
     assert_eq!(report.reported.len(), 1, "only the named item is reported");
     assert_eq!(report.reported[0].planned.id(), "0002");
     assert!(
-        scenario.spy.content_of(&scenario.items[0].path).is_none(),
+        scenario.spy.content(&scenario.items[0].path).is_none(),
         "a non-targeted item must not be written"
     );
     assert!(
-        scenario.spy.content_of(&scenario.items[2].path).is_none(),
+        scenario.spy.content(&scenario.items[2].path).is_none(),
         "a non-targeted item must not be written"
     );
 
-    let written = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the run writes the baseline");
-    let (seed_baseline, _) = Baseline::read(Some(&seed));
-    let (written_baseline, _) = Baseline::read(Some(&written));
+    assert!(before.iter().all(Option::is_some));
     assert_eq!(
-        written_baseline.get("0001"),
-        seed_baseline.get("0001"),
-        "a non-targeted entry is left exactly as the last run set it"
-    );
-    assert_eq!(
-        written_baseline.get("0003"),
-        seed_baseline.get("0003"),
+        ["0001", "0003"].map(|id| entry_of(&scenario.spy, BASELINE_PATH, id)),
+        before,
         "a non-targeted entry is left exactly as the last run set it"
     );
     Ok(())
@@ -886,7 +805,7 @@ fn a_targeted_run_does_not_create_a_non_targeted_unsynced_draft(
     };
     let (pushable_item, issue, entry) = pushable(dir.path(), 100)?;
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry]));
     let scenario = Scenario {
         items: vec![draft, pushable_item],
@@ -941,23 +860,188 @@ fn the_fixtures_classify_as_intended() -> Result<(), TestError> {
     Ok(())
 }
 
+fn synced_at(spy: &MemoryFiles, id: &str) -> Option<u64> {
+    entry_of(spy, BASELINE_PATH, id)
+        .as_ref()
+        .and_then(Entry::stamps)
+        .map(|stamps| stamps.local_synced_at)
+}
+
+fn judged_as_preserved(entry: &str) -> String {
+    let body = entry.strip_suffix('}').expect("an entry is an object");
+    format!("{body},\"rewritten_on_push\":false}}")
+}
+
+/// An item whose two sides are as `entry` recorded them.
+fn unchanged(
+    dir: &Path,
+    index: usize,
+) -> Result<(LocalItem, (ExternalId, RemoteIssue), String), TestError> {
+    let (item, issue, _) = pushable(dir, index)?;
+    let content = std::fs::read_to_string(&item.path)?;
+    let entry = support::split_entry(
+        &item.id,
+        &PlainDialect,
+        &content,
+        projected_body(),
+        STAMP,
+    );
+    Ok((item, issue, entry))
+}
+
+fn unchanged_scenario(items: usize) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let mut held = Vec::new();
+    let mut issues = Vec::new();
+    let mut entries = Vec::new();
+    for index in 1..=items {
+        let (item, issue, entry) = unchanged(dir.path(), index)?;
+        held.push(item);
+        issues.push(issue);
+        entries.push(judged_as_preserved(&entry));
+    }
+    let spy = MemoryFiles::default();
+    spy.seed(BASELINE_PATH, &baseline_document(&entries));
+    Ok(Scenario {
+        items: held,
+        tracker: RecordingTracker::holding(issues),
+        spy,
+        dir,
+    })
+}
+
 #[test]
-fn a_full_sync_advances_every_present_entry_watermark_to_the_run_epoch(
-) -> Result<(), TestError> {
-    let scenario = scenario(2, 1)?;
+fn a_full_sync_stamps_only_the_entries_it_records() -> Result<(), TestError> {
+    let mut scenario = scenario(2, 1)?;
+    let (item, issue, entry) = unchanged(scenario.dir.path(), 50)?;
+    let recorded = scenario.spy.content(BASELINE_PATH).expect("a baseline");
+    scenario.spy.seed(
+        BASELINE_PATH,
+        &recorded.replacen("{\"0", &format!("{{{entry},\"0"), 1),
+    );
+    let mut issues = Vec::new();
+    for index in 0..2 {
+        issues.push(pullable(scenario.dir.path(), index + 1)?.1);
+    }
+    issues.push(pushable(scenario.dir.path(), 100)?.1);
+    issues.push(issue);
+    scenario.tracker = RecordingTracker::holding(issues);
+    scenario.items.push(item);
+
     execute(&scenario, 25, 25, RunMode::Apply)
         .map_err(|_| "apply must not refuse within the bounds")?;
 
-    let written = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("the run writes the baseline");
-    let occurrences = written.matches("\"local_synced_at\":1700000000").count();
+    for id in ["0001", "0002", "0100"] {
+        assert_eq!(synced_at(&scenario.spy, id), Some(1_700_000_000), "{id}");
+    }
+    assert_eq!(synced_at(&scenario.spy, "0050"), Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_full_sync_of_unchanged_items_writes_nothing() -> Result<(), TestError> {
+    let scenario = unchanged_scenario(2)?;
+    let before = scenario.spy.content(BASELINE_PATH);
+
+    let report = execute(&scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "a run with nothing to do cannot be refused")?;
+
+    assert_eq!(report.finalisation, Finalisation::Finalised);
+    assert!(report
+        .reported
+        .iter()
+        .all(|item| item.planned.state() == SyncState::Synced));
+    assert_eq!(scenario.spy.content(BASELINE_PATH), before);
+    assert_eq!(scenario.spy.write_count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_targeted_sync_of_an_unchanged_item_writes_nothing() -> Result<(), TestError>
+{
+    let scenario = unchanged_scenario(2)?;
+    let before = scenario.spy.content(BASELINE_PATH);
+
+    let report = execute_targeted(
+        &scenario,
+        &scenario.items[..1],
+        SyncDirection::Bidirectional,
+        25,
+        25,
+        RunMode::Apply,
+    )
+    .map_err(|_| "a run with nothing to do cannot be refused")?;
+
+    assert_eq!(report.finalisation, Finalisation::Finalised);
+    assert_eq!(scenario.spy.content(BASELINE_PATH), before);
+    assert_eq!(scenario.spy.write_count(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_edit_after_a_sync_that_wrote_nothing_is_reported() -> Result<(), TestError>
+{
+    let scenario = unchanged_scenario(1)?;
+    let path = &scenario.items[0].path;
+    let run_at = |epoch, mode| {
+        run_in_mode(
+            &scenario.spy,
+            &scenario.tracker,
+            scenario.dir.path(),
+            &scenario.items,
+            ItemSelection::All,
+            epoch,
+            mode,
+        )
+        .map_err(|_| "the run must proceed")
+    };
+    let ahead_of_the_file = mtime_secs(path)? + 100;
+    run_at(ahead_of_the_file, RunMode::Apply)?;
+
+    std::fs::write(
+        path,
+        "---\nstatus: ready\nexternal_id: \"ENG-1\"\n---\n\nEdited body\n",
+    )?;
+    let report = run_at(ahead_of_the_file, RunMode::Preview)?;
+
     assert_eq!(
-        occurrences, 3,
-        "a full sync advances every present entry's watermark together, \
-         exactly as the old global timestamp did"
+        report.reported[0].planned.state(),
+        SyncState::LocallyModified
     );
+    Ok(())
+}
+
+/// One unchanged item, last synced at `epoch`, whose last push was never
+/// judged, so a run has only the verdict to record.
+fn unjudged_scenario(epoch: u64) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let (item, issue, entry) = unchanged(dir.path(), 1)?;
+    let spy = MemoryFiles::default();
+    spy.seed(
+        BASELINE_PATH,
+        &baseline_document(&[entry.replace(
+            "\"local_synced_at\":0",
+            &format!("\"local_synced_at\":{epoch}"),
+        )]),
+    );
+    Ok(Scenario {
+        items: vec![item],
+        tracker: RecordingTracker::holding(vec![issue]),
+        spy,
+        dir,
+    })
+}
+
+#[test]
+fn a_verdict_keeps_the_time_of_the_last_sync() -> Result<(), TestError> {
+    let scenario = unjudged_scenario(7)?;
+
+    execute(&scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "a verdict is not a write to the tracker")?;
+
+    let judged = entry_of(&scenario.spy, BASELINE_PATH, "0001");
+    assert_eq!(judged.map(|entry| entry.awaits_judgement()), Some(false));
+    assert_eq!(synced_at(&scenario.spy, "0001"), Some(7));
     Ok(())
 }
 
@@ -979,7 +1063,7 @@ fn preview_reports_the_plan_without_writing_anything() -> Result<(), TestError>
     assert_eq!(
         report.finalisation,
         Finalisation::NotAttempted,
-        "preview must not advance the baseline timestamp"
+        "preview must not write the record"
     );
     assert_eq!(
         scenario.spy.content(BASELINE_PATH),
@@ -1200,21 +1284,14 @@ fn an_applied_pull_writes_the_item_and_advances_the_baseline(
     // the written content lands in the spy rather than on disk.
     let written = scenario
         .spy
-        .content_of(&item_path)
+        .content(&item_path)
         .expect("the pulled item must have been written through the writer");
     assert!(
         written.contains("Remote body"),
         "the pulled file must carry the remote's projected body, got: {written}"
     );
 
-    let baseline = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("baseline must still exist");
-    assert!(
-        baseline.contains("\"timestamp\":1700000000"),
-        "finalise must advance the baseline timestamp, got: {baseline}"
-    );
+    assert_eq!(synced_at(&scenario.spy, "0001"), Some(1_700_000_000));
     Ok(())
 }
 
@@ -1240,7 +1317,7 @@ fn a_failed_show_after_a_stamp_change_is_indeterminate_and_writes_nothing(
 
     assert_eq!(report.reported[0].planned.state(), SyncState::Indeterminate);
     assert_eq!(
-        scenario.spy.content_of(&item.path),
+        scenario.spy.content(&item.path),
         None,
         "nothing is written over the item"
     );
@@ -1258,8 +1335,8 @@ fn an_unresolved_conflict_blanks_its_local_hash_and_still_finalises(
     // Both sides changed: a stale local hash and a stale remote hash against
     // a stamp that has moved, so the 2x2 verdict is `conflict`, which
     // bidirectional decides `Prompt`.
-    let entry = "\"0009\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"stale\",\"local_hash\":\"stale\"}";
-    let spy = Spy::default();
+    let entry = "\"0009\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"stale\",\"local_hash\":\"stale\",\"local_synced_at\":7}";
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
 
     let scenario = Scenario {
@@ -1295,17 +1372,19 @@ fn an_unresolved_conflict_blanks_its_local_hash_and_still_finalises(
     );
     assert_eq!(report.finalisation, Finalisation::Finalised);
 
-    let baseline = scenario
-        .spy
-        .content(BASELINE_PATH)
-        .expect("baseline must still exist");
-    assert!(
-        baseline.contains("\"local_hash\":\"\""),
-        "an unreconciled conflict must have its local_hash blanked, got: {baseline}"
+    let blanked = entry_of(&scenario.spy, BASELINE_PATH, "0009");
+    assert_eq!(
+        blanked.as_ref().and_then(Entry::legacy),
+        Some(&LegacyHashes {
+            local: None,
+            remote: Some("stale".to_owned()),
+        }),
+        "an unreconciled conflict must have its local hash blanked"
     );
-    assert!(
-        baseline.contains("\"timestamp\":1700000000"),
-        "the timestamp must still advance alongside the blank"
+    assert_eq!(
+        synced_at(&scenario.spy, "0009"),
+        Some(7),
+        "a blank keeps the time of the last sync"
     );
     Ok(())
 }
@@ -1369,7 +1448,7 @@ fn a_two_conflict_corpus_builds_a_dossier_per_item_with_bound_values(
         "Item two\n## Summary\nremote only\n",
     )?;
 
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry_a, entry_b]));
     let scenario = Scenario {
         items: vec![item_a, item_b],
@@ -1551,7 +1630,7 @@ fn conflict_scenario(
     let dir = tempfile::tempdir()?;
     let (item, issue, entry) =
         conflicting(dir.path(), 9, title, local_body, remote_projection)?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry]));
     Ok(Scenario {
         items: vec![item],
@@ -1561,9 +1640,9 @@ fn conflict_scenario(
     })
 }
 
-fn written_body(spy: &Spy, path: &Path) -> String {
+fn written_body(spy: &MemoryFiles, path: &Path) -> String {
     let written = spy
-        .content_of(path)
+        .content(path)
         .expect("the pulled item was written through the writer");
     let (_, body) = written
         .split_once("\n---\n\n")
@@ -1624,7 +1703,7 @@ fn a_frontmatter_kept_pull_keeps_local_frontmatter_and_no_title_line(
         .map_err(|_| "a resolved conflict within bounds must proceed")?;
 
     assert_eq!(
-        scenario.spy.content_of(&scenario.items[0].path),
+        scenario.spy.content(&scenario.items[0].path),
         Some(conflict_content(9, "Item nine", "remote body\n"))
     );
     Ok(())
@@ -1688,7 +1767,7 @@ fn an_unreadable_local_file_fails_the_pull_and_writes_nothing(
         failure.class(),
         work_adapters::sync::apply::FailureClass::Retryable
     );
-    assert_eq!(scenario.spy.content_of(&path), None);
+    assert_eq!(scenario.spy.content(&path), None);
     Ok(())
 }
 
@@ -1718,7 +1797,7 @@ fn a_prompt_item_with_an_unreadable_local_file_is_marked_local_unreadable(
     std::fs::create_dir(&path)?;
 
     let entry = "\"0009\":{\"remote_updated_at\":\"2026-06-01T00:00:00Z\",\"remote_hash\":\"stale\",\"local_hash\":\"\"}";
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry.to_owned()]));
 
     let scenario = Scenario {
@@ -1860,7 +1939,7 @@ fn a_dirty_remotely_modified_item_is_not_pulled_and_its_file_is_untouched(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
     let (item, issue, entry) = pullable(dir.path(), 1)?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[entry]));
     let tracker = RecordingTracker::holding(vec![issue]);
     let clock = FixedClock(1_700_000_000);
@@ -1904,7 +1983,7 @@ fn a_dirty_remotely_modified_item_is_not_pulled_and_its_file_is_untouched(
         "a dirty remotely-modified item must decide Prompt, not Pull"
     );
     assert!(
-        !spy.writes.borrow().iter().any(|path| path == &item.path),
+        !spy.writes().iter().any(|path| path == &item.path),
         "the dirty guard must leave the item's file unwritten"
     );
     assert_eq!(report.awaiting_human().count(), 1);
@@ -1975,7 +2054,7 @@ fn visible(key: &str) -> tracker::VisibleEntity {
 fn an_additional_entity_absent_from_the_visible_set_aborts_the_pull(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let scenario = Scenario {
         items: Vec::new(),
@@ -2005,7 +2084,7 @@ fn an_additional_entity_absent_from_the_visible_set_aborts_the_pull(
 fn a_transient_enumeration_failure_degrades_rather_than_aborting(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let scenario = Scenario {
         items: Vec::new(),
@@ -2035,7 +2114,7 @@ fn a_transient_enumeration_failure_degrades_rather_than_aborting(
 fn a_broadened_pull_searches_the_resolved_additional_identifiers(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let scenario = Scenario {
         items: Vec::new(),
@@ -2076,7 +2155,7 @@ fn filtered(mut scope: tracker::SearchScope) -> tracker::SearchScope {
 }
 
 fn empty_scenario(tracker: RecordingTracker) -> Result<Scenario, TestError> {
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     Ok(Scenario {
         items: Vec::new(),
@@ -2243,7 +2322,7 @@ fn execute_with_scope_bounded(
 fn a_whole_workspace_pull_searches_every_visible_entity(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let scenario = Scenario {
         items: Vec::new(),
@@ -2281,7 +2360,7 @@ fn a_whole_workspace_pull_searches_every_visible_entity(
 fn a_whole_workspace_pull_over_an_empty_visible_set_refuses(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let scenario = Scenario {
         items: Vec::new(),
@@ -2310,7 +2389,7 @@ fn a_whole_workspace_pull_over_an_empty_visible_set_refuses(
 #[test]
 fn a_whole_workspace_pull_still_honours_max_items() -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     let found = vec![
         (
@@ -2360,7 +2439,7 @@ fn stamped(ids: &[&str]) -> Vec<(ExternalId, RemoteTimestamp)> {
 fn duplicate_and_cosmetic_discovered_ids_dedup_by_canonical_key(
 ) -> Result<(), TestError> {
     let dir = tempfile::tempdir()?;
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     spy.seed(BASELINE_PATH, &baseline_document(&[]));
     // ENG-1 reached three cosmetic ways plus a distinct ENG-2: two survivors.
     let found = stamped(&["ENG-1", "eng-1", " ENG-1 ", "ENG-2"]);
@@ -2387,7 +2466,7 @@ fn max_items_counts_the_post_dedup_discovered_set() -> Result<(), TestError> {
     // Four raw results folding to two survive a max_items of 3 …
     let under = {
         let dir = tempfile::tempdir()?;
-        let spy = Spy::default();
+        let spy = MemoryFiles::default();
         spy.seed(BASELINE_PATH, &baseline_document(&[]));
         let scenario = Scenario {
             items: Vec::new(),
@@ -2408,7 +2487,7 @@ fn max_items_counts_the_post_dedup_discovered_set() -> Result<(), TestError> {
     // … but four distinct results (deduped count still four) refuse.
     let over = {
         let dir = tempfile::tempdir()?;
-        let spy = Spy::default();
+        let spy = MemoryFiles::default();
         spy.seed(BASELINE_PATH, &baseline_document(&[]));
         let scenario = Scenario {
             items: Vec::new(),
@@ -2460,7 +2539,7 @@ fn jira_scenario(
         updated: RemoteTimestamp::Reported(remote_stamp.to_owned()),
         body: jira_projection(description),
     };
-    let spy = Spy::default();
+    let spy = MemoryFiles::default();
     let entries: Vec<String> =
         entry.map(|entry| entry(&content)).into_iter().collect();
     spy.seed(BASELINE_PATH, &baseline_document(&entries));
@@ -2686,15 +2765,173 @@ fn an_unclassifiable_item_is_reported_as_a_failed_row() -> Result<(), TestError>
 
 #[test]
 fn a_failed_finalise_is_reported_as_failed() -> Result<(), TestError> {
-    let scenario = scenario(0, 0)?;
-    scenario.spy.refuse_writes_to(BASELINE_PATH);
+    let scenario = unjudged_scenario(0)?;
+    let entry_file = "/baseline/last-sync/0001.json";
+    scenario.spy.fail_changes_to(
+        entry_file,
+        StoreError::Io {
+            path: entry_file.to_owned(),
+            detail: "injected finalise failure".to_owned(),
+        },
+    );
 
     let report = execute(&scenario, 25, 25, RunMode::Apply)
-        .map_err(|_| "an empty run proceeds")?;
+        .map_err(|_| "a run with only a verdict to record proceeds")?;
 
     let Finalisation::Failed(reason) = &report.finalisation else {
         panic!("the finalise write failed: {:?}", report.finalisation);
     };
     assert!(reason.contains("injected finalise failure"), "{reason}");
+    assert!(reason.contains(entry_file), "{reason}");
+    Ok(())
+}
+
+/// Runs over `items`, with the change of `path` refused, and reports what
+/// failed.
+fn failures_refusing(
+    scenario: &Scenario,
+    path: Option<&str>,
+) -> Result<Vec<String>, TestError> {
+    if let Some(path) = path {
+        scenario.spy.fail_changes_to(
+            path,
+            StoreError::Io {
+                path: path.to_owned(),
+                detail: "no space left".to_owned(),
+            },
+        );
+    }
+    let report = execute(scenario, 25, 25, RunMode::Apply)
+        .map_err(|_| "the run is within its bounds")?;
+    Ok(report
+        .failures()
+        .map(|failure| {
+            format!(
+                "{}: {}: {}",
+                failure.subject, failure.operation, failure.cause
+            )
+        })
+        .collect())
+}
+
+#[test]
+fn an_entry_that_cannot_be_written_stops_no_other() -> Result<(), TestError> {
+    let scenario = scenario(3, 0)?;
+    let before = entry_of(&scenario.spy, BASELINE_PATH, "0002");
+    let refused = "/baseline/last-sync/0002.json";
+
+    let failures = failures_refusing(&scenario, Some(refused))?;
+
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].starts_with("0002: baseline-set: "),
+        "{failures:?}"
+    );
+    assert!(failures[0].contains(refused), "{failures:?}");
+    assert_eq!(entry_of(&scenario.spy, BASELINE_PATH, "0002"), before);
+    for id in ["0001", "0003"] {
+        assert_eq!(synced_at(&scenario.spy, id), Some(1_700_000_000), "{id}");
+    }
+    Ok(())
+}
+
+/// Items whose sides agree and which no record knows, one for each of `ids`.
+fn unrecorded_scenario(ids: &[&str]) -> Result<Scenario, TestError> {
+    let dir = tempfile::tempdir()?;
+    let mut items = Vec::new();
+    let mut issues = Vec::new();
+    for (index, id) in ids.iter().enumerate() {
+        let external = ExternalId::new(format!("ENG-{index}"));
+        let path = dir.path().join(format!("{index}.md"));
+        std::fs::write(
+            &path,
+            format!(
+                "---\ntitle: Title\nexternal_id: \"{external}\"\n---\n\nBody\n"
+            ),
+        )?;
+        items.push(LocalItem {
+            id: (*id).to_owned(),
+            path,
+            external_id: Some(external.clone()),
+        });
+        issues.push((
+            external.clone(),
+            RemoteIssue {
+                key: external,
+                updated: RemoteTimestamp::Reported(STAMP.to_owned()),
+                body: "Title\nBody\n".to_owned(),
+            },
+        ));
+    }
+    let spy = MemoryFiles::default();
+    spy.seed(BASELINE_PATH, &baseline_document(&[]));
+    Ok(Scenario {
+        items,
+        tracker: RecordingTracker::holding(issues),
+        spy,
+        dir,
+    })
+}
+
+#[test]
+fn an_id_that_names_no_file_fails_alone_and_writes_nothing_outside(
+) -> Result<(), TestError> {
+    for id in ["..", "../last-sync", "a/b"] {
+        let scenario = unrecorded_scenario(&["0001", id, "0003"])?;
+
+        let failures = failures_refusing(&scenario, None)?;
+
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{id}: baseline-set: ")),
+            "{failures:?}"
+        );
+        assert!(failures[0].contains(&format!("'{id}'")), "{failures:?}");
+        let mut written = scenario.spy.writes();
+        written.sort();
+        written.dedup();
+        assert_eq!(
+            written,
+            ["0001", "0003"].map(|id| PathBuf::from(format!(
+                "/baseline/last-sync/{id}.json"
+            )))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_entry_is_read_back_under_every_shape_of_id() -> Result<(), TestError> {
+    for (id, in_another_case) in [
+        ("0001", "0001"),
+        ("ACC-0001", "acc-0001"),
+        ("PP-12", "pp-12"),
+        ("ENG-7", "eng-7"),
+        ("sc-1234", "SC-1234"),
+    ] {
+        let scenario = unrecorded_scenario(&[id])?;
+        assert_eq!(failures_refusing(&scenario, None)?, [""; 0]);
+        let entry = entry_of(&scenario.spy, BASELINE_PATH, id);
+        assert!(entry.is_some(), "{id}");
+        scenario.spy.forget_changes();
+        let respelt = Scenario {
+            items: vec![LocalItem {
+                id: in_another_case.to_owned(),
+                ..scenario.items[0].clone()
+            }],
+            ..scenario
+        };
+
+        let report = execute(&respelt, 25, 25, RunMode::Apply)
+            .map_err(|_| "a settled item is within the bounds")?;
+
+        assert_eq!(report.reported[0].planned.state(), SyncState::Synced);
+        assert_eq!(
+            entry_of(&respelt.spy, BASELINE_PATH, in_another_case),
+            entry
+        );
+        assert_eq!(respelt.spy.write_count(), 0, "{id}");
+        assert_eq!(respelt.spy.snapshot().len(), 2, "the old document and one");
+    }
     Ok(())
 }

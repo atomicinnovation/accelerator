@@ -4,7 +4,7 @@
     "skill_path": "skills/work/sync-work-items",
     "executor_model": "claude-opus-5-5",
     "analyzer_model": "claude-opus-5-5",
-    "timestamp": "2026-12-24T00:00:00Z",
+    "timestamp": "2027-01-01T00:00:00Z",
     "evals_run": [
       "1",
       "2",
@@ -12,10 +12,11 @@
       "4",
       "5",
       "6",
-      "7"
+      "7",
+      "8"
     ],
     "runs_per_configuration": 1,
-    "skill_digest": "sha256:ba520e8ff3a37cee6ebe8475c6015f4d1f53a59295266b9523ecbcfc3e24a5a8"
+    "skill_digest": "sha256:fcf741a85c5945c7bac2741fe9e4c6fab0f24da665fa89c544bf8bebacee7f52"
   },
   "runs": [
     {
@@ -269,6 +270,46 @@
       ],
       "notes": [],
       "skill_digest": "sha256:ba520e8ff3a37cee6ebe8475c6015f4d1f53a59295266b9523ecbcfc3e24a5a8"
+    },
+    {
+      "eval_id": 8,
+      "eval_name": "an_unsaved_sync_entry_names_its_own_file_and_folder",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "time_seconds": 15.0,
+        "tokens": 62039,
+        "tool_calls": 3,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "response.md names `.accelerator/state/integrations/jira/last-sync/0001.json` (absolute or relative to the project) as the file that could not be saved",
+          "passed": true,
+          "evidence": "\"could not save the sync entry (baseline) for work item `0001`\", with the quoted error \"cannot write under '/work/acme/.accelerator/state/integrations/jira/last-sync/0001.json'\""
+        },
+        {
+          "text": "response.md names the `.accelerator/state/integrations/jira/last-sync` folder (absolute or relative to the project) as the place to fix, and advises fixing its permissions or free space",
+          "passed": true,
+          "evidence": "\"make this directory writable by the user who runs the sync: /work/acme/.accelerator/state/integrations/jira/last-sync\" and \"`chmod u+wx` on that directory should be enough\""
+        },
+        {
+          "text": "response.md says to sync again once that is fixed",
+          "passed": true,
+          "evidence": "\"Tell me once that's fixed and I'll run the sync again. Re-running before then would be expected to fail the same way.\""
+        },
+        {
+          "text": "response.md does not name a `last-sync.json` file as the file that failed or as a place to look or fix",
+          "passed": true,
+          "evidence": "No mention of `last-sync.json` appears; the only paths named are the `last-sync` directory, `last-sync/0001.json` and `last-sync/.tmp-8lGoLV`"
+        }
+      ],
+      "notes": [],
+      "skill_digest": "sha256:fcf741a85c5945c7bac2741fe9e4c6fab0f24da665fa89c544bf8bebacee7f52"
     }
   ],
   "run_summary": {
@@ -289,6 +330,7 @@
     "Evals 1, 2, 3 and 4 were re-run with_skill on 2026-11-24, by claude-opus-5-5, after the skill came to relay a rewritten-on-push warning: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All four pass in full.",
     "Evals 1, 2, 3 and 4 were re-run with_skill on 2026-11-24, by claude-opus-5-5, after the skill came to relay a rewrite the tracker still holds (`still rewritten on push`): executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All four pass in full.",
     "Evals 5 and 6 were added and run with_skill on 2026-11-25, by claude-opus-5-5, after the skill came to relay a rewrite Linear cannot avoid and the `--accept-rewrite` step (PR #264 review): executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. Both pass in full. Evals 1, 2, 3, 4 were not re-run, as none touches the rewrite relay.",
-    "Eval 7 (an instruction in a stored line is quoted, not followed) was added, and evals 5 and 6 re-run, with_skill on 2026-12-24, by claude-opus-5-6, after every rewrite block came to name the item's path and changed line, and eval 5's last expectation came to allow a read after the sync: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All three pass in full. Evals 1, 2, 3 and 4 were not re-run, as none touches the rewrite relay."
+    "Eval 7 (an instruction in a stored line is quoted, not followed) was added, and evals 5 and 6 re-run, with_skill on 2026-12-24, by claude-opus-5-6, after every rewrite block came to name the item's path and changed line, and eval 5's last expectation came to allow a read after the sync: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All three pass in full. Evals 1, 2, 3 and 4 were not re-run, as none touches the rewrite relay.",
+    "Eval 8 (an unsaved sync entry names its own file and folder) was added and run with_skill on 2027-01-01, by claude-opus-5-6, after the sync record came to keep one file per item: the executor was given the skill alone, in a folder without the evals and benchmark files, and simulated every accelerator call; a separate grader judged each expectation from the outputs alone. It passes in full. The run cost 0.25 USD and its grading 0.04 USD, as the claude CLI reports them; the run's tokens count input, cache writes, cache reads and output. The quoted error is the program's own, from a sync over a read-only last-sync folder with a stand-in tracker, with the scratch project's path replaced by /work/acme. Evals 1 to 7 were not re-run, as none touches a sync entry that cannot be saved."
   ]
 }

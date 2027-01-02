@@ -226,7 +226,7 @@ pub struct RunReport {
     /// removed.
     pub unretired_adoptions: Vec<UnretiredRecord>,
     pub read_failure: Option<TrackerError>,
-    pub baseline_degradation: Degradation,
+    pub baseline_degradations: Vec<Degradation>,
     pub finalisation: Finalisation,
     pub dossiers: Vec<ConflictDossier>,
     /// Items whose resolution failed part-way, so the dossier a prior run

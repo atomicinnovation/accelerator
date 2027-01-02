@@ -47,16 +47,13 @@ fn item(id: &str, external_id: Option<&str>) -> LocalItem {
     }
 }
 
-/// `RecordingTracker::holding` never fails `fetch_all`, so this pins the
-/// partition for a tracker that knows nothing: every id comes back absent
-/// — a complete but empty catalogue — rather than indeterminate.
 #[test]
-fn a_no_entry_item_falls_back_to_the_document_timestamp_for_its_gate() {
+fn an_item_is_gated_on_the_time_of_its_own_entry() {
     let tracker = RecordingTracker::holding(Vec::new());
     let (baseline, _) = Baseline::read(Some(
         r#"{"timestamp":900,"items":{"0001":{"remote_updated_at":"x","remote_hash":"h","local_hash":"h","local_synced_at":500}}}"#,
     ));
-    let items = vec![item("0001", Some("ENG-1")), item("0002", Some("ENG-2"))];
+    let items = vec![item("0001", Some("ENG-1"))];
     let facts = fetch::gather(
         &items,
         &baseline,
@@ -72,26 +69,13 @@ fn a_no_entry_item_falls_back_to_the_document_timestamp_for_its_gate() {
         .collect();
 
     let inputs = facts.plan_inputs(&items, &snapshots, &baseline);
-    let watermark = |id: &str| {
-        inputs
-            .iter()
-            .find(|input| input.id == id)
-            .expect("input present")
-            .baseline_timestamp
-    };
 
-    assert_eq!(
-        watermark("0001"),
-        500,
-        "an item with a baseline entry uses that entry's own watermark"
-    );
-    assert_eq!(
-        watermark("0002"),
-        900,
-        "an item with no entry falls back to the document timestamp"
-    );
+    assert_eq!(inputs[0].baseline_timestamp, 500);
 }
 
+/// `RecordingTracker::holding` never fails `fetch_all`, so this pins the
+/// partition for a tracker that knows nothing: every id comes back absent
+/// — a complete but empty catalogue — rather than indeterminate.
 #[test]
 fn a_complete_but_empty_catalogue_reports_absence_not_indeterminate() {
     let tracker = RecordingTracker::holding(Vec::new());

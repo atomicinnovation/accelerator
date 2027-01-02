@@ -178,7 +178,7 @@ impl Repo {
         if external.is_some() {
             self.baseline_set(
                 id,
-                Entry::persisted_legacy(
+                &Entry::persisted_legacy(
                     RemoteTimestamp::Reported(STAMP.to_owned()),
                     digest::remote_body(BODY),
                     digest::local(&content).unwrap(),
@@ -188,7 +188,7 @@ impl Repo {
         }
     }
 
-    fn baseline_set(&self, id: &str, entry: Entry) {
+    fn baseline_set(&self, id: &str, entry: &Entry) {
         let store = FileCorpusStore::new(self.root());
         let baseline = BaselineStore::new(self.path(BASELINE), &RealFs, &store);
         baseline.seed(id, entry).unwrap();
@@ -852,7 +852,7 @@ fn a_show_returning_a_different_key_after_a_bulk_read_is_a_move() {
     repo.item("0230-add-search.md", "0230", Some("PP-760"));
     repo.baseline_set(
         "0230",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             digest::remote_body(BODY),
             String::new(),
@@ -873,7 +873,7 @@ fn a_show_returning_the_requested_key_in_another_case_is_not_a_move() {
     repo.item("0230-add-search.md", "0230", Some("PP-760"));
     repo.baseline_set(
         "0230",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             digest::remote_body(BODY),
             String::new(),
@@ -1457,7 +1457,7 @@ fn the_engine_gets_the_pull_budget_the_identity_pass_left() {
     repo.item("0001-pulled.md", "0001", Some("ENG-1"));
     repo.baseline_set(
         "0001",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             "stale".to_owned(),
             digest::local(&repo.read("meta/work/0001-pulled.md").unwrap())
@@ -1508,7 +1508,7 @@ fn an_engine_refusal_after_applied_key_changes_notes_them() {
     repo.item("0001-pulled.md", "0001", Some("ENG-1"));
     repo.baseline_set(
         "0001",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             "stale".to_owned(),
             digest::local(&repo.read("meta/work/0001-pulled.md").unwrap())
@@ -1629,7 +1629,7 @@ fn the_engine_sees_dirtiness_reprobed_after_the_pass() {
     repo.item("0001-pulled.md", "0001", Some("ENG-1"));
     repo.baseline_set(
         "0001",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             "stale".to_owned(),
             digest::local(&repo.read("meta/work/0001-pulled.md").unwrap())
@@ -1672,7 +1672,7 @@ fn a_key_change_and_a_planned_pull_of_a_referencing_item_in_one_run_keep_the_rew
     );
     repo.baseline_set(
         "0001",
-        Entry::persisted_legacy(
+        &Entry::persisted_legacy(
             RemoteTimestamp::Reported("stale".to_owned()),
             "stale".to_owned(),
             digest::local(&repo.read("meta/work/0001-child.md").unwrap())
@@ -1831,8 +1831,10 @@ fn a_promotion_a_sync_finishes_reports_and_marks_its_rewrite() {
     assert_eq!(rewrite.external_id, key("ENG-42"));
     assert_eq!(rewrite.path, repo.path("meta/work/ENG-42-title.md"));
     assert!(
-        repo.read(BASELINE)
-            .is_some_and(|text| text.contains("\"rewritten_on_push\":{")),
+        repo.read(
+            ".accelerator/state/integrations/linear/last-sync/eng-42.json"
+        )
+        .is_some_and(|text| text.contains("\"rewritten_on_push\":{")),
         "the entry is marked, though its record held only legacy digests"
     );
 }

@@ -19,11 +19,11 @@ def fingerprint(script):
     return script("diff_fingerprint")
 
 
-def differing(fingerprint, before, after, ignored=()):
+def differing(fingerprint, before, after, ignored=frozenset()):
     return fingerprint.differing_paths(
         fingerprint.fingerprint_of(before).parts,
         fingerprint.fingerprint_of(after).parts,
-        ignored,
+        ignored.__contains__,
     )
 
 
