@@ -5,7 +5,7 @@ title: "Replace the Controllable Real Waits in the Design-Automation Unit Suites
 date: "2026-12-29T23:35:04+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1113"
 parent: "work-item:PP-1113"
 derived_from: ["codebase-research:2026-12-29-PP-1113-daemon-durations-and-injection-seams"]
@@ -1006,7 +1006,7 @@ covers its daemon.
 
 #### Manual Verification:
 
-- [ ] The verification notes record the CI jobs
+- [x] The verification notes record the CI jobs
 - [x] The verification notes record:
   - the before and after figures, per suite and per converted case;
   - the follow-up for the fixture's copy of the wall-clock grace;
@@ -1120,8 +1120,12 @@ phase is done already.
 | "a command whose browser acquisition timed out reports no cold start" | margin-bound | it waits only its 500 ms budget, which alone guards the load before the launch |
 | "a daemon stopped during a slow launch closes the browser when it arrives, and exits" | margin-bound | its 2000 ms launch is the window SIGTERM must land in. The forced exit must outlast what is left of it. Shortening both would save 1 s and make the case less steady on a starved runner |
 | "a daemon stopped while playwright-core loads launches no Chromium once the load ends" | margin-bound | as above, for its 1500 ms load |
+| "a daemon wedged in its shutdown neither delays the deadline nor survives it" | controllable, converted in Phase 6 | its deadline and its SIGKILL grace are both timers of the supervisor, so a clock can pass them |
+| "a daemon wedged in its shutdown takes its browser's processes with it when it is killed" | controllable, converted in Phase 6 | as above |
+| "takes its browser's processes with it" | controllable, converted in Phase 6 | as above |
 
-The last two are Requirement 4's whole cases. An earlier version of this
+The last five are Requirement 4's cases. The two about a stopped daemon are its
+whole cases. An earlier version of this
 plan converted them with a 1000 ms window. The flake below is why it no
 longer does.
 
@@ -1445,6 +1449,15 @@ fail, none skipped. A run took 21.6 to 22.3 s. No run was repeated or left out.
 An earlier 20 runs, before the corrections of the pull request's review, had
 passed too.
 
+The unit jobs of #438 in CI, all at its head `91733afe`, in run 53293957613. Each
+job ran once and was then run again, and none failed. In each, the unit lane
+passed 350 cases and skipped none.
+
+| System | First | Again |
+|---|---|---|
+| Ubuntu | [165044459651](https://github.com/atomicinnovation/accelerator/actions/runs/53293957613/job/165044459651) | [165057757580](https://github.com/atomicinnovation/accelerator/actions/runs/53293957613/job/165057757580) |
+| macOS | [165044459656](https://github.com/atomicinnovation/accelerator/actions/runs/53293957613/job/165044459656) | [165050098888](https://github.com/atomicinnovation/accelerator/actions/runs/53293957613/job/165050098888) |
+
 **#418 met Phase 4 on `main`.** A diagnosis there samples the browser
 synchronously for up to 5 s. In macOS job 164576555783 that held a sibling's
 rejection back to 17.8 s, where 12 s and an allowance of 5 s were expected.
@@ -1627,12 +1640,34 @@ work ran on the Mac. The baseline had 4 to 6.
 
 ### The named real-timing set
 
-Phase 9 lists each case with the assertion that measures it on a real clock.
-Read again on the final code: none of the set injects a duration or a clock,
+Each case, with the assertion that measures it on a real clock, read again on the
+final code:
+
+| Case | Real-clock assertion |
+|---|---|
+| "a warm-up pays the slow first launch itself and reports it, so the following test is answered in time" | `launchMs ≥ SLOW_FIRST_LAUNCH_MS − 50` |
+| "without a warm-up, the slow first launch fails the following test in its cold start" | the real deadline, `FOLLOWING_TEST_DEADLINE_MS`, passes in the cold start |
+| "a warm-up whose launch never returns rejects in its cold start at its deadline, leaving no daemon" | the rejection between `deadlineMs − 50` and `+ allowance`, once its daemon has started |
+| "a command that ignores its timeout still stops the daemon at its own backstop when another overlaps it" | `shutdown_began_at_ms ≥ sentAt + 5000 − 50` |
+| "the backstop's answer is the one recorded, and an operation that settles after it changes nothing" | `response_sent_at_ms ≥ sentAt + 5000 − 50` |
+| "a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh" | the answer no sooner than `budget − 50` and no later than `budget` + allowance |
+| "a daemon stopped during a launch that never returns loses the connection before the deadline" | `afterMs < deadlineMs` (9000), once its daemon has started |
+| the hung command of "runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon" | `durationMs ≥ 6000 − 50` |
+
+None of the set injects a duration or a clock,
 but for the start-up of two (D1, D18). `browser-warm-up-slow-first-launch` and
 `daemon-latest-request-record` have not changed since `afa9e0ff`, and neither
 has `test-timing.js`. The case timeout of the declared test rose from 30 to
 35 s (D22). Its hung command's deadline did not change.
+
+### The criterion that does not hold
+
+PP-1113 wants every margin of PP-1107's classification unchanged in the
+converted cases, `WL-start-up` among them. That is the wait of `withDaemon` for
+its daemon to start. D16 raised it from 6 s to 10 s. The criterion on the named
+real-timing set allows this, but the one on the converted cases does not. So it
+stays open until PP-1113 allows it there too. No margin was shortened, and every
+other margin is unchanged.
 
 ### Follow-ups
 

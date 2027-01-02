@@ -6,7 +6,7 @@ date: "2027-01-02T11:33:11+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-29-PP-1113-replace-the-controllable-real-waits-with-injected-time"
 tags: ["build-system", "design-automation", "tests", "test-timing"]
 last_updated: "2027-01-02T11:33:11+00:00"
@@ -16,15 +16,16 @@ schema_version: 1
 
 ## Validation Report: Replace the Controllable Real Waits with Injected Time
 
-The result is partial for one reason: the unit jobs on the pull request's head
-have to pass in CI, twice on each system, and can only run once it is open.
+Every phase is done and every check of the plan passes. One acceptance criterion
+of the work item does not hold as it is written, so the item stays open (see
+"Still Open").
 
 ### Implementation Status
 
 ✓ Phases 1 to 6 - merged in #422 and #427; not validated again here
 ✓ Phase 7: The declared daemon test - Fully implemented
 ✓ Phase 8: `daemon.test.js` - Fully implemented
-⚠️ Phase 9: Measure after and prove stability - all but the CI jobs
+✓ Phase 9: Measure after and prove stability - Fully implemented
 
 ### Automated Verification Results
 
@@ -32,6 +33,7 @@ have to pass in CI, twice on each system, and can only run once it is open.
 29 suites each time, none skipped
 ✓ `mise run fix` and `mise run check` exit 0 and leave no change
 ✓ Bare `mise run` exits 0 and leaves no change
+✓ The unit jobs pass twice on Ubuntu and twice on macOS, at the head of #438
 ✓ Every Decision Log anchor is on exactly one line of its file
 
 ### Breakages Tried
@@ -76,11 +78,13 @@ have to pass in CI, twice on each system, and can only run once it is open.
   processor time within 12 s, and failed once in 30 runs under heavy load
   before this change. It is unchanged.
 
-### Manual Testing Required:
+### Still Open
 
-- [ ] Two passing unit jobs on Ubuntu and two on macOS, on the pull request's
-      head
+- PP-1113 wants the margin `WL-start-up` unchanged in the converted cases. D16
+  raised it from 6 s to 10 s. PP-1113 allows that for the named real-timing set
+  only.
 
 ### Recommendations:
 
-- Record the CI jobs in the plan, then set the plan and PP-1113 to done.
+- Decide whether PP-1113 allows the longer start-up limit for the converted cases
+  too. If it does, the criterion holds and the item can close.
