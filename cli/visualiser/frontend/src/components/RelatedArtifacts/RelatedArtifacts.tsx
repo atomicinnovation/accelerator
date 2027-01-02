@@ -1,14 +1,12 @@
-import { Link } from "@tanstack/react-router";
 import { formatMtime } from "../../api/format";
-import {
-  displayedIdentifierOf,
-  libraryLink,
-} from "../../api/library-document-address";
+import { displayedIdentifierOf } from "../../api/library-document-address";
 import type { IndexEntry, RelatedArtifactsResponse } from "../../api/types";
 import { DOC_TYPE_LABELS_SINGULAR } from "../../api/types";
+import { useLibraryLink } from "../../api/use-library-link";
 import { Glyph } from "../Glyph/Glyph";
 import { DOC_TYPE_COLOR_VAR } from "../Glyph/Glyph.constants";
 import { Icon } from "../Icon/Icon";
+import { LibraryLinkTo } from "../LibraryLinkTo/LibraryLinkTo";
 import styles from "./RelatedArtifacts.module.css";
 
 interface Props {
@@ -43,6 +41,7 @@ function Chevron() {
 }
 
 export function RelatedArtifacts({ related, showUpdatingHint }: Props) {
+  const linkTo = useLibraryLink();
   // Concatenate the two declared arrays and dedupe by `path`. The server
   // builds declaredOutbound/declaredInbound independently and does NOT
   // dedup across them (`related.rs` dedups only within each list), so a
@@ -93,8 +92,8 @@ export function RelatedArtifacts({ related, showUpdatingHint }: Props) {
                   pins the accessible name to the title so the supplementary
                   type/id/mtime/tag metadata isn't announced as part of the
                   link. */}
-              <Link
-                {...libraryLink(entry)}
+              <LibraryLinkTo
+                link={linkTo(entry)}
                 className={styles.row}
                 aria-label={title}
               >
@@ -128,7 +127,7 @@ export function RelatedArtifacts({ related, showUpdatingHint }: Props) {
                   </span>
                 </span>
                 <Chevron />
-              </Link>
+              </LibraryLinkTo>
             </li>
           );
         })}

@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LibraryLinkTo } from "../components/LibraryLinkTo/LibraryLinkTo";
+import { TOPIC_RESEARCH_SET } from "../test/doc-types";
+import { documentInSet } from "../test/notes-set";
 import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
@@ -9,9 +12,13 @@ import {
   legacyDocumentIdOf,
   libraryHref,
   libraryLink,
+  listedDocumentIdOf,
+  memberPathOf,
   resolveLibraryDocument,
+  resolveSetMemberAddress,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
+import type { DocTypeSet, SetResponse } from "./types";
 
 describe("resolveLibraryDocument", () => {
   it("matches the entry whose id is the document id", () => {
@@ -28,7 +35,9 @@ describe("resolveLibraryDocument", () => {
       slug: null,
     });
 
-    expect(resolveLibraryDocument([other, set], "prompt-caching")).toBe(set);
+    expect(resolveLibraryDocument([other, set], "prompt-caching", null)).toBe(
+      set,
+    );
   });
 
   it("prefers an id match over an earlier entry whose slug is the document id", () => {
@@ -43,7 +52,7 @@ describe("resolveLibraryDocument", () => {
       slug: "bar",
     });
 
-    expect(resolveLibraryDocument([bySlug, byId], "x")).toBe(byId);
+    expect(resolveLibraryDocument([bySlug, byId], "x", null)).toBe(byId);
   });
 
   it("prefers an id match over an earlier entry whose stem is the document id", () => {
@@ -56,7 +65,7 @@ describe("resolveLibraryDocument", () => {
       documentId: "foo",
     });
 
-    expect(resolveLibraryDocument([byStem, byId], "foo")).toBe(byId);
+    expect(resolveLibraryDocument([byStem, byId], "foo", null)).toBe(byId);
   });
 
   it("matches a slug when no id matches", () => {
@@ -66,7 +75,7 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "foo")).toBe(plan);
+    expect(resolveLibraryDocument([plan], "foo", null)).toBe(plan);
   });
 
   it("matches a filename stem when neither an id nor a slug matches", () => {
@@ -75,7 +84,7 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "2026-01-01-foo")).toBe(plan);
+    expect(resolveLibraryDocument([plan], "2026-01-01-foo", null)).toBe(plan);
   });
 
   it("prefers a stem match over an earlier entry whose slug is the document id", () => {
@@ -88,7 +97,7 @@ describe("resolveLibraryDocument", () => {
       slug: "other",
     });
 
-    expect(resolveLibraryDocument([bySlug, byStem], "foo")).toBe(byStem);
+    expect(resolveLibraryDocument([bySlug, byStem], "foo", null)).toBe(byStem);
   });
 
   it("opens a review by its stem when two reviews share a slug", () => {
@@ -104,7 +113,7 @@ describe("resolveLibraryDocument", () => {
     });
 
     expect(
-      resolveLibraryDocument([first, second], "2026-01-01-x-review-2"),
+      resolveLibraryDocument([first, second], "2026-01-01-x-review-2", null),
     ).toBe(second);
   });
 
@@ -115,7 +124,60 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "missing")).toBeUndefined();
+    expect(resolveLibraryDocument([plan], "missing", null)).toBeUndefined();
+  });
+});
+
+describe("resolveLibraryDocument for a set type", () => {
+  const rootX = makeIndexEntry({
+    type: "topic-research",
+    relPath: "meta/research/topics/x/manifest.md",
+    documentId: "x",
+    slug: "x-slug",
+  });
+  const rootY = makeIndexEntry({
+    type: "topic-research",
+    relPath: "meta/research/topics/y/manifest.md",
+    documentId: "y",
+    slug: "y-slug",
+  });
+
+  it("a set type resolves a document by its id alone", () => {
+    const rootNamedManifest = makeIndexEntry({
+      type: "topic-research",
+      relPath: "meta/research/topics/manifest/manifest.md",
+      documentId: "manifest",
+      slug: "manifest-slug",
+    });
+    const entries = [rootX, rootNamedManifest];
+
+    expect(resolveLibraryDocument(entries, "x", TOPIC_RESEARCH_SET)).toBe(
+      rootX,
+    );
+    expect(
+      resolveLibraryDocument(entries, "manifest", TOPIC_RESEARCH_SET),
+    ).toBe(rootNamedManifest);
+    expect(
+      resolveLibraryDocument(entries, "x-slug", TOPIC_RESEARCH_SET),
+    ).toBeUndefined();
+  });
+
+  it("a set type does not resolve a root by its filename", () => {
+    expect(
+      resolveLibraryDocument([rootX, rootY], "manifest", TOPIC_RESEARCH_SET),
+    ).toBeUndefined();
+  });
+
+  it("a non-set type keeps its id, stem, slug fallback", () => {
+    const plan = makeIndexEntry({
+      relPath: "meta/plans/2026-01-01-foo.md",
+      documentId: "PP-1",
+      slug: "foo",
+    });
+
+    expect(resolveLibraryDocument([plan], "PP-1", null)).toBe(plan);
+    expect(resolveLibraryDocument([plan], "2026-01-01-foo", null)).toBe(plan);
+    expect(resolveLibraryDocument([plan], "foo", null)).toBe(plan);
   });
 });
 
@@ -163,6 +225,79 @@ describe("libraryLink", () => {
   });
 });
 
+describe("libraryLink with a set declaration", () => {
+  const INDEX_SET: DocTypeSet = { ...TOPIC_RESEARCH_SET, root: "index.md" };
+
+  it("links a member to its set-relative path beneath its set", () => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          documentId: "x",
+          setId: "x",
+          setRelativePath: "a/b/c/doc.md",
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId/$",
+      params: { type: "notes", documentId: "x", _splat: "a/b/c/doc.md" },
+    });
+  });
+
+  it("links a set root to its set", () => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          documentId: "x",
+          setId: "x",
+          setRelativePath: "index.md",
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "notes", documentId: "x" },
+    });
+  });
+
+  it.each([
+    ["no set id", { setId: null, setRelativePath: "a/b/c/doc.md" }],
+    ["no set-relative path", { setId: "x", setRelativePath: null }],
+  ])("links a document of a set type with %s by its id", (_, placement) => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          documentId: "doc",
+          ...placement,
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "notes", documentId: "doc" },
+    });
+  });
+
+  it("links a document of a type with no set declaration by its id", () => {
+    expect(
+      libraryLink(
+        {
+          type: "plans",
+          documentId: "PP-1",
+          setId: "x",
+          setRelativePath: "a/b/c/doc.md",
+        },
+        null,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "plans", documentId: "PP-1" },
+    });
+  });
+});
 describe("libraryHref", () => {
   it("renders the link as a path", () => {
     expect(
@@ -204,6 +339,39 @@ describe("libraryHref", () => {
   });
 });
 
+describe("a member's href", () => {
+  it.each([
+    "a/b/c/doc.md",
+    "a/b/c/with space.md",
+    "a/b/c/100% done?#1.md",
+  ])("a member's href matches the href the router renders (%s)", async (setRelativePath) => {
+    const link = libraryLink(
+      {
+        type: "notes",
+        documentId: "x",
+        setId: "x",
+        setRelativePath,
+      },
+      { ...TOPIC_RESEARCH_SET, root: "index.md" },
+    );
+
+    const { router } = renderWithRouterAt(
+      <LibraryLinkTo link={link}>doc</LibraryLinkTo>,
+    );
+
+    expect(await screen.findByRole("link", { name: "doc" })).toHaveAttribute(
+      "href",
+      libraryHref(link),
+    );
+    await router.navigate({ href: libraryHref(link) });
+    const memberMatch = router.state.matches.at(-1);
+    expect(memberMatch?.params).toMatchObject({
+      documentId: "x",
+      _splat: setRelativePath,
+    });
+  });
+});
+
 describe("round trip", () => {
   it("resolves every document's link back to that document", () => {
     const entries = [
@@ -228,7 +396,11 @@ describe("round trip", () => {
 
     for (const entry of entries) {
       expect(
-        resolveLibraryDocument(entries, libraryLink(entry).params.documentId),
+        resolveLibraryDocument(
+          entries,
+          libraryLink(entry).params.documentId,
+          null,
+        ),
       ).toBe(entry);
     }
   });
@@ -247,7 +419,11 @@ describe("round trip", () => {
 
     for (const entry of entries) {
       expect(
-        resolveLibraryDocument(entries, libraryLink(entry).params.documentId),
+        resolveLibraryDocument(
+          entries,
+          libraryLink(entry).params.documentId,
+          null,
+        ),
       ).toBe(entry);
     }
   });
@@ -297,5 +473,89 @@ describe("descriptiveSlugOf", () => {
         relPath: "meta/research/topics/a/manifest.md",
       }),
     ).toBe("manifest");
+  });
+});
+
+describe("resolveSetMemberAddress", () => {
+  const deepMember = documentInSet("a/b/c/doc.md");
+  const set: SetResponse = {
+    set: {
+      type: "notes",
+      id: "x",
+      directory: "meta/notes/x",
+      presentation: "entry-point",
+      views: [],
+    },
+    root: documentInSet("manifest.md"),
+    members: [
+      deepMember,
+      { kind: "asset", setRelativePath: "a/x.png", size: 1, mtimeMs: 0 },
+    ],
+  };
+
+  it("a member path names the document member at that set-relative path", () => {
+    expect(resolveSetMemberAddress(set, "a/b/c/doc.md")).toEqual({
+      names: "document",
+      member: deepMember,
+    });
+  });
+
+  it("the root's set-relative path names the root", () => {
+    expect(resolveSetMemberAddress(set, "manifest.md")).toEqual({
+      names: "root",
+    });
+  });
+
+  it("an asset's path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/x.png")).toBeUndefined();
+  });
+
+  it("a directory's path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/b")).toBeUndefined();
+  });
+
+  it("an unknown path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/b/c/other.md")).toBeUndefined();
+  });
+
+  it.each([
+    "../manifest.md",
+    "a/b/../b/c/doc.md",
+    "/a/b/c/doc.md",
+  ])("a traversal-shaped or absolute path names nothing (%s)", (path) => {
+    expect(resolveSetMemberAddress(set, path)).toBeUndefined();
+  });
+});
+
+describe("memberPathOf", () => {
+  it.each([
+    undefined,
+    "",
+  ])("an empty splat addresses no member (%s)", (splat) => {
+    expect(memberPathOf(splat)).toBeUndefined();
+  });
+
+  it("a splat addresses the member at that path", () => {
+    expect(memberPathOf("a/b/c/doc.md")).toBe("a/b/c/doc.md");
+  });
+});
+
+describe("listedDocumentIdOf", () => {
+  it("listedDocumentIdOf reads a listed document's id and a member's set id", () => {
+    expect(
+      listedDocumentIdOf({
+        names: "listed-document",
+        type: "plans",
+        documentId: "foo",
+      }),
+    ).toBe("foo");
+    expect(
+      listedDocumentIdOf({
+        names: "set-member",
+        type: "notes",
+        setId: "x",
+        memberPath: "a/b/c/doc.md",
+      }),
+    ).toBe("x");
   });
 });

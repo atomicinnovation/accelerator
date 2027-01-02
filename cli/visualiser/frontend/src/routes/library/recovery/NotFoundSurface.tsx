@@ -1,5 +1,10 @@
-import { displayedIdentifierOf } from "../../../api/library-document-address";
-import type { DocTypeKey } from "../../../api/types";
+import { Link } from "@tanstack/react-router";
+import {
+  displayedIdentifierOf,
+  libraryLink,
+} from "../../../api/library-document-address";
+import type { DocTypeKey, IndexEntry } from "../../../api/types";
+import btnStyles from "../../../components/DetailHeaderActions/HeaderActionButton.module.css";
 import { DocumentLinkList } from "./DocumentLinkList";
 import { RecoverySurface } from "./RecoverySurface";
 import styles from "./RecoverySurface.module.css";
@@ -7,30 +12,35 @@ import { useDelayedFlag } from "./use-delayed-flag";
 import { useNearbyDocumentSuggestions } from "./use-nearby-document-suggestions";
 
 interface NotFoundSurfaceProps {
-  /** The document id from an unresolved library URL. Absent on the
-   *  router-level catch-all. Drives the H1, the mono-quoted
-   *  query, and suggestion generation. */
-  missingDocumentId?: string;
+  /** What an unresolved library URL named: a document id, or a path within
+   *  a set or beneath a document. Absent on the router-level catch-all.
+   *  Drives the H1, the mono-quoted query, and suggestion generation. */
+  missingDocument?: string;
   /** The valid doc type from the URL's first /library/ segment, when it
    *  passes isDocTypeKey. Drives the eyebrow, the per-type hero hue, and the
    *  `Back to {type} list` link. Absent ⇒ catch-all (DefaultBigGlyph, no
    *  eyebrow, no back-to-type). */
   knownType?: DocTypeKey;
+  suggestNearbyDocuments?: boolean;
+  /** The root of the set the missing document was looked for in. */
+  inSet?: IndexEntry;
 }
 
 export function NotFoundSurface({
-  missingDocumentId,
+  missingDocument,
   knownType,
+  suggestNearbyDocuments = true,
+  inSet,
 }: NotFoundSurfaceProps) {
   const { suggestions, isPending } = useNearbyDocumentSuggestions(
-    missingDocumentId ?? "",
+    suggestNearbyDocuments ? (missingDocument ?? "") : "",
   );
   // Defer the working hint so the warm-cache path (fan-out settles near-
   // instantly under staleTime: Infinity) goes straight to the list with no
   // hint flash.
   const showHint = useDelayedFlag(isPending);
 
-  const title = missingDocumentId ? "Document not found" : "Page not found";
+  const title = missingDocument ? "Document not found" : "Page not found";
 
   // Concise status string announced to assistive tech only (the <h2> + links
   // are navigable content rendered outside the live region below).
@@ -45,13 +55,23 @@ export function NotFoundSurface({
       : "";
 
   return (
-    <RecoverySurface title={title} knownType={knownType}>
+    <RecoverySurface
+      title={title}
+      knownType={knownType}
+      nearerWaysBack={
+        inSet && (
+          <Link {...libraryLink(inSet)} className={btnStyles.btn}>
+            Back to set
+          </Link>
+        )
+      }
+    >
       <p className={styles.copy} data-testid="not-found-body">
-        {missingDocumentId ? (
+        {missingDocument ? (
           <>
             We couldn&rsquo;t find the document{" "}
-            <code className={styles.mono}>{missingDocumentId}</code> in this
-            library.
+            <code className={styles.mono}>{missingDocument}</code>{" "}
+            {inSet ? <>in the set {inSet.title}.</> : <>in this library.</>}
           </>
         ) : (
           <>That page doesn&rsquo;t exist in this workspace.</>

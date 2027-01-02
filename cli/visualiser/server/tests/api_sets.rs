@@ -195,6 +195,35 @@ async fn set_member_documents_carry_their_frontmatter_state() {
 }
 
 #[tokio::test]
+async fn set_members_without_readable_frontmatter_are_titled_by_their_filename()
+{
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = topic_cfg(tmp.path());
+    write_files(
+        tmp.path(),
+        &[
+            ("meta/research/topics/s/manifest.md", &manifest("s")),
+            ("meta/research/topics/s/brief.md", "# A heading\n"),
+            (
+                "meta/research/topics/s/outline.md",
+                "---\ntitle: Unclosed\n",
+            ),
+        ],
+    );
+    let state = state_for(cfg).await;
+
+    let set = fetch_set(&state, "/api/sets/topic-research/s").await;
+
+    let titles: Vec<&str> = set["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["brief.md", "outline.md"]);
+}
+
+#[tokio::test]
 async fn set_ids_name_the_set_by_its_roots_id() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = topic_cfg(tmp.path());

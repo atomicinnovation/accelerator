@@ -1,12 +1,39 @@
 import { interpolatePath } from "@tanstack/react-router";
-import type { DocTypeKey, IndexEntry } from "./types";
+import type {
+  DocTypeKey,
+  DocTypeSet,
+  DocumentInSet,
+  IndexEntry,
+  SetResponse,
+} from "./types";
 
-export type LibraryDocument = Pick<IndexEntry, "type" | "documentId">;
+export type LibraryAddress =
+  | {
+      names: "listed-document";
+      type: DocTypeKey;
+      documentId: string;
+    }
+  | {
+      names: "set-member";
+      type: DocTypeKey;
+      setId: string;
+      memberPath: string;
+    };
 
-export interface LibraryLink {
+export type LibraryDocument = Pick<IndexEntry, "type" | "documentId"> &
+  Partial<Pick<IndexEntry, "setId" | "setRelativePath">>;
+
+export type ListedDocumentLink = {
   to: "/library/$type/$documentId";
   params: { type: DocTypeKey; documentId: string };
-}
+};
+
+export type SetMemberLink = {
+  to: "/library/$type/$documentId/$";
+  params: { type: DocTypeKey; documentId: string; _splat: string };
+};
+
+export type LibraryLink = ListedDocumentLink | SetMemberLink;
 
 function filenameStemOf(relPath: string): string {
   return relPath.split("/").at(-1)?.replace(/\.md$/, "") ?? relPath;
@@ -23,11 +50,40 @@ export function displayedIdentifierOf(
   return entry.workItemId || entry.documentId;
 }
 
-export function libraryLink(document: LibraryDocument): LibraryLink {
+export function libraryLink(document: LibraryDocument): ListedDocumentLink;
+export function libraryLink(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null,
+): LibraryLink;
+export function libraryLink(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null = null,
+): LibraryLink {
+  const placement = memberPlacementOf(document, setDeclaration);
+  if (placement) {
+    return {
+      to: "/library/$type/$documentId/$",
+      params: {
+        type: document.type,
+        documentId: placement.setId,
+        _splat: placement.setRelativePath,
+      },
+    };
+  }
   return {
     to: "/library/$type/$documentId",
     params: { type: document.type, documentId: document.documentId },
   };
+}
+
+function memberPlacementOf(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null,
+): { setId: string; setRelativePath: string } | undefined {
+  const { setId, setRelativePath } = document;
+  if (!setDeclaration || !setId || !setRelativePath) return undefined;
+  if (setRelativePath === setDeclaration.root) return undefined;
+  return { setId, setRelativePath };
 }
 
 export function libraryHref(link: LibraryLink): string {
@@ -44,9 +100,12 @@ export function descriptiveSlugOf(
 export function resolveLibraryDocument(
   entries: readonly IndexEntry[],
   documentId: string,
+  setDeclaration: DocTypeSet | null,
 ): IndexEntry | undefined {
+  const namedById = entries.find((e) => e.documentId === documentId);
+  if (setDeclaration !== null) return namedById;
   return (
-    entries.find((e) => e.documentId === documentId) ??
+    namedById ??
     entries.find((e) => filenameStemOf(e.relPath) === documentId) ??
     entries.find((e) => e.slug === documentId)
   );
@@ -59,4 +118,30 @@ export function documentsClaiming(
   id: string,
 ): IndexEntry[] {
   return entries.filter((e) => e.frontmatterId === id);
+}
+
+export type SetMemberAddress =
+  | { names: "root" }
+  | { names: "document"; member: DocumentInSet };
+
+export function resolveSetMemberAddress(
+  set: SetResponse,
+  memberPath: string,
+): SetMemberAddress | undefined {
+  if (memberPath === set.root.setRelativePath) return { names: "root" };
+  const member = set.members.find(
+    (m): m is DocumentInSet =>
+      m.kind === "document" && m.setRelativePath === memberPath,
+  );
+  return member ? { names: "document", member } : undefined;
+}
+
+export function memberPathOf(splat: string | undefined): string | undefined {
+  return splat || undefined;
+}
+
+export function listedDocumentIdOf(address: LibraryAddress): string {
+  return address.names === "listed-document"
+    ? address.documentId
+    : address.setId;
 }

@@ -42,6 +42,10 @@ static NOTEBOOKS_SET: SetDeclaration = SetDeclaration {
                 kind: MemberKind::Document,
             },
             MemberSlot {
+                pattern: "a/b/c/*.md",
+                kind: MemberKind::Document,
+            },
+            MemberSlot {
                 pattern: "img/*.png",
                 kind: MemberKind::Asset,
             },
@@ -368,9 +372,43 @@ async fn sixteen_members_come_back_in_one_response_without_bodies() {
     assert_eq!(d1["frontmatter"]["title"], "D1");
     assert_eq!(state_of("docs/unclosed.md"), Some("malformed".into()));
     assert_eq!(state_of("docs/plain.md"), Some("absent".into()));
+    let title_of = |path: &str| {
+        members
+            .iter()
+            .find(|m| m["setRelativePath"] == path)
+            .map(|m| m["title"].clone())
+    };
+    assert_eq!(title_of("docs/unclosed.md"), Some("unclosed.md".into()));
+    assert_eq!(title_of("docs/plain.md"), Some("plain.md".into()));
     let s6 = members
         .iter()
         .find(|m| m["setRelativePath"] == "img/s6.png")
         .unwrap();
     assert_eq!(s6["size"], 6);
+}
+
+#[tokio::test]
+async fn members_three_directories_deep_without_readable_frontmatter_are_titled_by_their_filename(
+) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_path_buf();
+    write_files(
+        &root,
+        &[
+            ("meta/notebooks/open/index.md", "---\nid: \"open\"\n---\n"),
+            ("meta/notebooks/open/a/b/c/doc.md", "---\ntitle: Open\n"),
+            ("meta/notebooks/bare/index.md", "---\nid: \"bare\"\n---\n"),
+            ("meta/notebooks/bare/a/b/c/doc.md", "# A heading\n"),
+        ],
+    );
+    let server = start_server(notebook_cfg(&root), &root).await;
+
+    for set_id in ["open", "bare"] {
+        let (status, set) =
+            server.get(&format!("/api/sets/notebooks/{set_id}")).await;
+
+        assert_eq!(status, 200, "{set}");
+        assert_eq!(member_paths(&set), ["a/b/c/doc.md"], "{set}");
+        assert_eq!(set["members"][0]["title"], "doc.md", "{set}");
+    }
 }

@@ -7,14 +7,14 @@ title: "Set Member Routes and View"
 date: "2026-11-23T19:08:53+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-868"
 blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994", "work-item:PP-996"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T08:08:43+00:00"
+last_updated: "2026-12-16T08:22:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 relates_to: ["work-item:PP-134"]
@@ -22,7 +22,7 @@ relates_to: ["work-item:PP-134"]
 # PP-998: Set Member Routes and View
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -117,12 +117,12 @@ production use, so the view is kept to what the route and the links need.
 
 ## Acceptance Criteria
 
-- [ ] Given the URL of a member document three directories deep in a set,
+- [x] Given the URL of a member document three directories deep in a set,
       when it is loaded directly, then the page renders that member's title,
       frontmatter, and body, with a breadcrumb that opens its set; given the
       URL of a member that does not exist, then the page shows the not-found
       state.
-- [ ] Given a topic-research set whose root's `id` is `x`, and no set whose
+- [x] Given a topic-research set whose root's `id` is `x`, and no set whose
       root's `id` is `manifest`, then `/library/topic-research/x` renders
       the root's title, frontmatter, and body, and
       `/library/topic-research/manifest` shows the not-found state; the same
@@ -131,59 +131,52 @@ production use, so the view is kept to what the route and the links need.
       `inventory`, and `/library/design-inventories/inventory`. Given a
       topic-research set whose root's `id` is `manifest`, then
       `/library/topic-research/manifest` renders that set's root.
-- [ ] Given a plan at `meta/plans/foo.md` whose `id` is `foo`, then any
+- [x] Given a plan at `meta/plans/foo.md` whose `id` is `foo`, then any
       deeper path beneath `/library/plans/foo` shows the not-found state.
-- [ ] Given a document of a doc type that is not a set, then its
+- [x] Given a document of a doc type that is not a set, then its
       `/library/<type>/<id>` URL renders its title, frontmatter, and body.
-- [ ] Given a design inventory with `screenshots/a.png` and
+- [x] Given a design inventory with `screenshots/a.png` and
       `prototype-full/index.html`, when each is loaded through the member
       route, then the page shows the not-found state: the first is an asset
       member, which has no URL here, and the second is outside the set's
       shape and is not a member.
-- [ ] Given a phrase that appears only in one member document, when it is
+- [x] Given a phrase that appears only in one member document, when it is
       searched for, then the result's link opens that member's own URL.
-- [ ] Given a member document whose `relates_to` names a plan, when the
-      plan's related items are shown, then the member's row opens the
-      member's own URL.
-- [ ] Given a member document open at its URL, when it changes on disk, then
+- [x] Given a member document whose `parent` names a work item, when the
+      work item's related items are shown, then the member appears there
+      and its row opens the member's own URL.
+- [x] Given a member document open at its URL, when it changes on disk, then
       its new content appears without a reload and the "External edit
       detected" toast names its project-relative path; given a different
       member of the same set changes, then once the queries that change
       event invalidates have refetched no toast has appeared; given the set's root is open and a
       member changes, then likewise none has.
-- [ ] Given a member document open at its URL, when it is deleted on disk,
+- [x] Given a member document open at its URL, when it is deleted on disk,
       then the toast names its path and says it was deleted, and without a
       reload the page shows the not-found state.
-- [ ] Given a member document whose body and frontmatter reference no other
+- [x] Given a member document whose body and frontmatter reference no other
       member, open at its URL, then the page shows a breadcrumb to its set
       and no link to any other member of the set.
-- [ ] Given a set whose root's `id` is `x`, of a test-only set doc type
-      whose shape admits `a/b/c/*.md`, with a member at `a/b/c/doc.md`: the
+- [x] Given a set whose root's `id` is `x`, of a test-only set doc type
+      (in frontend tests, an existing doc type key that a mocked
+      `fetchTypes` declares as a set; server-side, the test-declared set
+      types of `generic_set_model.rs`) whose shape admits `a/b/c/*.md`,
+      with a member at `a/b/c/doc.md`: the
       root addressed through the member route renders the root, and the
       address bar still shows that URL; a member at `a/b/c/doc.md` with
       unclosed frontmatter, and one with no frontmatter, each render their
       body with the title `doc.md`; a member path under a set `id` that
       does not exist shows not-found; the path `a/b` shows not-found.
-- [ ] Given a test-only doc type declared as a set, and no change outside
-      that declaration, then its member documents render at member URLs
+- [x] Given an existing doc type key that a mocked `fetchTypes` declares as
+      a set in frontend tests, with no `DocTypeKey` widened and no change
+      outside that declaration, then its member documents render at member URLs
       with a breadcrumb to their set, its search results open member URLs,
       the toast fires for an open member, and the URL built from its root's
       filename shows not-found.
-- [ ] Outside tests, `router.ts`, `LibraryDocView.tsx`,
+- [x] Outside tests, `router.ts`, `LibraryDocView.tsx`,
       `use-active-doc-relpath.ts`, and the link builder's module contain
       neither the identifiers `TopicResearch` and `DesignInventories` nor
       the strings `topic-research` and `design-inventories`.
-
-## Open Questions
-
-- Route shape (planning-time): how is a member's set-relative path encoded
-  beneath its set's URL? Settled already: member URLs sit beneath
-  `/library/<type>/<id>`, reach any depth, and leave room for PP-134's
-  asset route. Still open: the literal form, including whether a prefix
-  segment separates documents from assets and whether `.md` shows. The
-  set page (PP-1001) and PP-134 consume the answer, which is recorded as
-  a dated line in this item's Drafting Notes giving the URL of
-  `a/b/c/doc.md` under set `x`.
 
 ## Dependencies
 
@@ -280,6 +273,27 @@ places, and member links on two surfaces.
   PP-996's `libraryLink` and resolver, with the route parameter
   `$documentId`; a set's members are the files that fit its declared
   shape, and other files in its directory are ignored.
+- Route shape settled on 2026-12-16, at the author's direction: a member's
+  URL is its set-relative path verbatim beneath its set's URL, `.md` kept
+  and no kind prefix, so `a/b/c/doc.md` under set `x` is
+  `/library/<type>/x/a/b/c/doc.md`. Keeping the extension tells apart
+  members whose extensions differ only in case. A document and an asset
+  never share a path, so PP-134's asset route can sit under the same shape.
+- The related-items criterion was restated on 2026-12-16, at the author's
+  direction, to use `parent` linkage to a work item in place of
+  `relates_to` naming a plan. The server does not read `relates_to` until
+  PP-1003, so no member can reach a plan's related items before then. This
+  records the interim related-item gap PP-994's plan asked this story to
+  hold.
+- The test-only set doc type criteria were restated on 2026-12-16, at the
+  author's direction. Frontend tests declare an existing `DocTypeKey` as a
+  set through a mocked `fetchTypes` rather than widening `DocTypeKey`,
+  which ADR-0081 keeps closed. The server half is already covered by the
+  test-declared set types in `generic_set_model.rs`.
+- Decided on 2026-12-16, at the author's direction: the server titles a set
+  member whose frontmatter is malformed or absent by its filename (e.g.
+  `doc.md`). Its title therefore changes in search, related items and
+  `/api/sets` too. Roots and non-set documents keep the title cascade.
 
 ## References
 

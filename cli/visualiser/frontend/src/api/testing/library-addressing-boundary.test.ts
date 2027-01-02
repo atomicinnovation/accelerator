@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { libraryAddressingViolations } from "./library-addressing-boundary";
+import {
+  libraryAddressingViolations,
+  SET_DOC_TYPE_NAMES,
+} from "./library-addressing-boundary";
+import contract from "./server-contract.json";
 
 const ADDRESS_MODULE = "../api/library-document-address.ts";
 const OTHER_MODULE = "../components/Thing/Thing.tsx";
@@ -73,6 +77,15 @@ describe("libraryAddressingViolations", () => {
     expect(violations[0]).toContain(name);
   });
 
+  it("bans every doc type the server declares a set for", () => {
+    const setTypeKeys = contract.types.types
+      .filter((type) => type.set !== null)
+      .map((type) => type.key);
+
+    expect(setTypeKeys).not.toHaveLength(0);
+    expect(SET_DOC_TYPE_NAMES).toEqual(expect.arrayContaining(setTypeKeys));
+  });
+
   it("allows a type path built from one interpolated segment", () => {
     expect(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: the source under test is itself a template literal
@@ -84,5 +97,39 @@ describe("libraryAddressingViolations", () => {
     expect(violationsOf(OTHER_MODULE, 'const t = "topic-research";')).toEqual(
       [],
     );
+  });
+
+  it.each([
+    "/router.ts",
+    "/LibraryDocView.tsx",
+    "/use-active-doc-relpath.ts",
+    "/use-library-address.ts",
+    "/use-library-document.ts",
+    "/use-set-declarations.ts",
+    "/document-being-read.ts",
+    "/LibraryDocLayout.tsx",
+    "/LibraryLinkTo.tsx",
+    "/use-library-link.ts",
+  ])("flags a set doc type named in any set-agnostic module (%s)", (filename) => {
+    const path = `../somewhere${filename}`;
+    for (const name of SET_DOC_TYPE_NAMES) {
+      const violations = violationsOf(path, `const t = "${name}";`);
+      expect(violations).toEqual([`${path} names the ${name} doc type`]);
+    }
+  });
+
+  it("still allows the address module its route literals", () => {
+    expect(
+      violationsOf(
+        "../api/library-document-address.ts",
+        'const to = "/library/$type/$documentId/$";',
+      ),
+    ).toEqual([]);
+  });
+
+  it("still allows the per-type presentation maps to name them", () => {
+    expect(
+      violationsOf("../api/status-variant.ts", 'const t = "topic-research";'),
+    ).toEqual([]);
   });
 });

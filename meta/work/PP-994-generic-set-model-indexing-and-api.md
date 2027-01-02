@@ -7,12 +7,12 @@ title: "Generic Set Model: Indexing and API"
 date: "2026-11-23T16:12:42+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "in-progress"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-868"
 tags: ["research", "visualiser"]
-last_updated: "2026-11-28T09:50:08+00:00"
+last_updated: "2026-12-16T08:23:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-134", "work-item:PP-998", "work-item:PP-1001", "work-item:PP-1000", "work-item:PP-1002"]
@@ -21,7 +21,7 @@ relates_to: ["work-item:PP-862", "work-item:PP-995", "work-item:PP-996", "work-i
 # PP-994: Generic Set Model: Indexing and API
 
 **Kind**: Story
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 

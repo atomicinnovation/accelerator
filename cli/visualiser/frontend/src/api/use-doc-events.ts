@@ -96,6 +96,7 @@ function invalidationsForEvent(event: SseEvent): InvalidateQueryFilters[] {
     { queryKey: queryKeys.docs(event.docType) },
     { queryKey: queryKeys.docContent(event.path) },
     { queryKey: queryKeys.searchPrefix() },
+    { queryKey: queryKeys.setPrefix(event.docType) },
     { queryKey: queryKeys.lifecycle() },
     { queryKey: queryKeys.lifecycleClusterPrefix() },
     // Prefix-invalidate the related namespace. The set of related-of

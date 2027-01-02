@@ -2,15 +2,24 @@ import { useMatches, useRouter } from "@tanstack/react-router";
 import { rootRouteId } from "@tanstack/router-core";
 import type { MouseEvent } from "react";
 import styles from "./Breadcrumbs.module.css";
+import { NO_CRUMB } from "./no-crumb";
 
 type Match = ReturnType<typeof useMatches>[number];
 type CrumbMatch = Omit<Match, "loaderData"> & {
   loaderData: { crumb: string };
 };
 
-function hasCrumb(m: Match): m is CrumbMatch {
-  const ld = m.loaderData as { crumb?: unknown } | null | undefined;
-  return typeof ld?.crumb === "string" && ld.crumb.length > 0;
+function crumbOf(m: Match): unknown {
+  return (m.loaderData as { crumb?: unknown } | null | undefined)?.crumb;
+}
+
+function declaresCrumb(m: Match): boolean {
+  return typeof crumbOf(m) === "string";
+}
+
+function showsCrumb(m: Match): m is CrumbMatch {
+  const crumb = crumbOf(m);
+  return typeof crumb === "string" && crumb !== NO_CRUMB;
 }
 
 export function Breadcrumbs() {
@@ -19,16 +28,21 @@ export function Breadcrumbs() {
 
   if (import.meta.env.DEV) {
     for (const m of matches) {
-      if (m.status === "success" && m.routeId !== rootRouteId && !hasCrumb(m)) {
+      if (
+        m.status === "success" &&
+        m.routeId !== rootRouteId &&
+        !declaresCrumb(m)
+      ) {
         console.warn(
           `[Breadcrumbs] Route ${m.routeId} has no loaderData.crumb. ` +
-            `Did you forget to use withCrumb()?`,
+            `Did you forget to use withCrumb()? ` +
+            `To show no crumb on purpose, resolve the crumb to NO_CRUMB.`,
         );
       }
     }
   }
 
-  const crumbs = matches.filter(hasCrumb) as unknown as CrumbMatch[];
+  const crumbs = matches.filter(showsCrumb) as unknown as CrumbMatch[];
   if (crumbs.length === 0) return null;
 
   const handleClick = (pathname: string) => (e: MouseEvent) => {
