@@ -7,21 +7,21 @@ title: "Build the visualiser server once per target in the release jobs"
 date: "2027-01-01T18:18:56+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
 blocked_by: ["work-item:PP-1148"]
 relates_to: ["work-item:PP-1026", "work-item:PP-1042", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["ci", "performance", "release", "build-system"]
-last_updated: "2027-01-01T18:18:56+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1150: Build the visualiser server once per target in the release jobs
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -104,19 +104,41 @@ Before the merge:
 - [x] Given either prepare, when it runs, then the frontend build ends before the
       server's compile starts. Given the new server for this computer, when it is
       asked for each frontend file, then it sends the bytes of the built one.
-- [ ] Given the feature changes, the comparison and the test results, when the user
+- [x] Given the feature changes, the comparison and the test results, when the user
       has heard them, then their word on the merge is recorded here.
 - [x] Given the change, when `mise run` runs locally, then it exits 0.
 
 After the merge, from an ordinary run on `main`:
 
-- [ ] Given the first prerelease that this change is part of, when its log and its
+- [x] Given the first prerelease that this change is part of, when its log and its
       release are read, then the seconds of prepare are recorded here, the release
       has every file of the published list with none missing, and each server's
       published digest is the one in the manifest and in the attestation.
 
 Whoever does this item records the run id and the times here. Nobody starts,
 re-runs or approves a workflow for this proof.
+
+**The user's word.** On 1 January 2027 the user heard the result and decided that
+the pull request, #433, merges as early as possible. It merged that day at 20:44
+UTC.
+
+**The first prerelease.** Run 53197026059 published `v1.24.0-pre.165` on
+1 January 2027. It compiled the server once for each target.
+
+- Prepare took 359 s on 5 processors. `pre.163`, also on 5, took 474 s, so this
+  is 115 s less.
+- On 3 processors, prepare took 934, 1,077 and 947 s in the next three runs
+  (53233789910, 53248647335 and 53248652994). The four runs before the change
+  took 1,158, 1,157, 911 and 1,198 s. So the median fell from 1,158 to 947 s.
+  The forecast was 340 s less.
+- The release has 135 files, with the same names as `pre.163`.
+- The published digest of each of the four servers is in the manifest, and the
+  attestation gives the same one.
+- Each server is about 0.5 MB larger than in `pre.164`.
+- `pre.164`, from run 53191115882, already holds this change in its source,
+  because that job pulled the newest `main`. But it had started with the older
+  build code, and its log shows the server compiled twice for each target. So it
+  is not the proof.
 
 ## Open Questions
 
@@ -131,7 +153,6 @@ None.
   programs, which changes what decides the features, so it must compare them again.
 - PP-1042 would stop a new version from compiling the workspace again. It does not
   remove the second server.
-- The last criterion waits for the first prerelease after the merge.
 
 ## Assumptions
 

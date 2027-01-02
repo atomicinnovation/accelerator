@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1080", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2027-01-01T09:42:58+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -193,6 +193,14 @@ Out of scope:
       stands at 1 of 20: 164302434456 (run 53060002326), 40 of 40. Before that,
       three runs of `main` failed on a hung browser start: 53002326841,
       53053643987 and 53057749249. See "Why a start hangs" below.
+      *So far (2027-01-02):* 13 of 20. Run 53126185927 failed on a hung start
+      in its first attempt, so the count starts again. It starts with the merge
+      of PP-1143 (#418), which runs this lane last. Since then 13 macOS jobs on
+      `main` ran the lane, and each passed 40 of 40: runs 53142740328,
+      53150640227, 53160195466, 53164650989, 53167141745, 53174291687,
+      53179743466, 53182801332, 53191115882, 53197026059, 53233789910,
+      53248647335 and 53248652994. In three more runs the job got no runner:
+      53157150779, 53189437963 and 53191101698. They do not count.
 
 ## Open Questions
 

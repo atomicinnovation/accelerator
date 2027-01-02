@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 relates_to: ["work-item:PP-1141"]
 tags: ["performance", "testing", "build-system"]
-last_updated: "2027-01-01T16:46:02+00:00"
+last_updated: "2027-01-02T11:06:39+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -101,9 +101,29 @@ running the lane with several workers.
   before it, when the median time of the lane is compared, then it is at least
   60 s shorter on hosted Ubuntu and 120 s shorter on hosted macOS.
 
+The last criterion stays open. The change merged in two parts, #420 and #426, both
+on 1 January 2027, and the result depends on which runs are compared. Times of
+the lane in seconds, as the median of three `main` runs that ran it:
+
+| Runs | Ubuntu | macOS |
+| --- | --- | --- |
+| Last three before #420 | 573 | 982 |
+| First three after #420 | 565 | 800 |
+| Last three before #426 | 565 | 800 |
+| First three after #426 | 493 | 799 |
+| Newest three on 2 January | 476 | 882 |
+
+- From before #420 to after #426 the lane is 80 s shorter on Ubuntu and 184 s on
+  macOS, which would meet the limits.
+- Each part alone does not meet both limits. Against the newest three runs,
+  macOS is 101 s shorter and not 120 s.
+- Other changes merged between these runs, and the lane grew from about 15,700 to
+  16,500 tests. One macOS run before #420 took 647 s and another 1,073 s, so
+  three runs say little.
+
 ## Open Questions
 
-- None.
+- Which runs decide the last criterion, now that the change merged in two parts?
 
 ## Dependencies
 
