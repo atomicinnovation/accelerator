@@ -889,8 +889,9 @@ pass. Its hung-command deadline stays real.
 
 **File**: `L/daemon-test-declaration.test.js`
 
-- `runDeclaredSuite` gains an `execFile` `timeout` of its own per case,
-  below that case's timeout (30 s here, 90 s for `slow-cold-starts.js`).
+- `runDeclaredSuite` gains an `execFile` `timeout` of its own per case:
+  30 s here, 90 s for `slow-cold-starts.js`. Each case's own timeout is 5 s
+  above it.
   A hung nested run is then killed, and the case's `finally` reads the
   pid log and reaps the daemons with `killSurvivors`.
 
@@ -1330,7 +1331,7 @@ starts and leaving no daemon".
 
 | Mutation | How it failed |
 |---|---|
-| the SIGKILL timer of `ForkedDaemon.stop` does nothing | `suite.js was still running after 25000ms`. Of the three daemons only the wedged one was left, and `killSurvivors` ended it |
+| the SIGKILL timer of `ForkedDaemon.stop` does nothing | `suite.js was still running after 30000ms`. Of the three daemons only the wedged one was left, and `killSurvivors` ended it |
 | the nested deadline is the test's own timeout, and the cold-start bound is not added to that timeout | the hung command failed with `test timed out after 7000ms`, so nothing named its phase |
 
 No process was left after either. No assertion of the case changed.
@@ -1899,7 +1900,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   nested run nor its daemons
 - **Why**: the case can then name the hang, show what the nested run had
   printed and end the daemons in its log.
-- **Cost**: a nested run has 5 s less than its case.
+- **Cost**: a case waits up to 5 s longer than its nested run may take. The
+  nested runs keep the 30 s and 90 s they had.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js` — `{ env, timeout: endsWithinMs },`
 
 ### D23: A case of `daemon.test.js` ends once its daemons have gone
