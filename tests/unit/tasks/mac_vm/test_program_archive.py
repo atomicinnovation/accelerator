@@ -20,6 +20,7 @@ SOURCES = ProgramSources(
         "tasks/mac_vm/program.py": b"print('hello')\n",
         "tasks/mac_vm/commands.py": b"import invoke\n",
         "tasks/mac_vm/steps/make_base_image.py": b"",
+        "tasks/ci_experiment/mac_vm_label.py": b"MAC_VM_LABEL_PREFIX = 'x'\n",
     },
 )
 
@@ -41,6 +42,7 @@ def test_the_archive_holds_the_package_the_launchers_and_the_commit():
         "program/mac_vm/__init__.py",
         "program/mac_vm/program.py",
         "program/mac_vm/steps/make_base_image.py",
+        "program/mac_vm_label.py",
         *LAUNCHERS,
     }
 

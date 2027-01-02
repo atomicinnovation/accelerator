@@ -206,6 +206,7 @@ class Tart:
             name,
             f"--from-ipsw={image}",
             f"--disk-size={disk_gigabytes}",
+            "--disk-format=raw",
             seconds=_LONG_SECONDS,
         )
 

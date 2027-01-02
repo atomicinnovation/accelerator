@@ -119,6 +119,9 @@ class PretendWork:
             if "/build-1" in path:
                 del self.mac.files[path]
 
+    def forget_the_registrar(self):
+        self.done.append("forget the registrar")
+
     def accept_an_existing_base(self):
         if not self.has_a_finished_base:
             return False
@@ -226,7 +229,6 @@ def _before(key):
 def test_the_steps_are_in_the_order_of_the_plan():
     assert [step.key for step in STEPS] == [*IN_ORDER, *OTHERS]
     assert [key for key, _, _ in COMING] == [
-        "start-trial",
         "rehearse-failures",
         "approve-use",
         "renew-job-image",
@@ -622,6 +624,19 @@ def test_a_finished_base_is_used_again_without_clicks(rehearsal):
     assert not [q for q in rehearsal.console.asked if "window" in q]
 
 
+def test_an_upgrade_before_the_first_job_image_repeats_no_clicks(rehearsal):
+    rehearsal.finish(*IN_ORDER[:4])
+
+    assert rehearsal.run("upgrade-programs") == 0, rehearsal.console.text
+    assert not [q for q in rehearsal.console.asked if "make-job-image" in q]
+    rehearsal.work.has_a_finished_base = True
+    rehearsal.finish(*IN_ORDER[2:])
+
+    assert rehearsal.work.done.count("base") == 1
+    assert rehearsal.run("upgrade-programs") == 0, rehearsal.console.text
+    assert step_named("decide").is_complete(rehearsal.desk)
+
+
 def test_an_upgrade_can_be_taken_back(rehearsal):
     rehearsal.finish(*IN_ORDER[:6])
     rehearsal.console.answers["/opt/ci-vm/make-job-image --undo"] = (
@@ -871,6 +886,7 @@ def test_the_removal_leaves_nothing_and_works_twice(rehearsal):
     assert rehearsal.run("remove-everything") == 0, rehearsal.console.text
     assert rehearsal.mac.state() == clean
     assert not rehearsal.notes.path.exists()
+    assert "forget the registrar" in rehearsal.work.done
     assert rehearsal.run("remove-everything", Mode.CHECK) == 0
     assert rehearsal.run("remove-everything") == 0
 
@@ -895,8 +911,16 @@ def test_the_overview_names_the_next_step(rehearsal):
     text = overview(rehearsal.desk)
     assert "Next: /opt/ci-vm/make-base-image" in text
     assert "in the account ci-vm" in text
-    for key in (*IN_ORDER, "start-trial", "renew-job-image"):
+    for key in (*IN_ORDER, "renew-job-image"):
         assert key in text
+
+
+def test_the_overview_names_the_start_once_all_is_done(rehearsal):
+    rehearsal.finish(*IN_ORDER)
+
+    last = overview(rehearsal.desk).splitlines()[-1]
+
+    assert last.startswith("Next: mise run mac-vm:start -- --hours 8")
 
 
 def test_an_unknown_word_is_refused(capsys):

@@ -8,8 +8,12 @@ import pytest
 from tasks.mac_vm import program, setup_work
 from tasks.mac_vm.layout import Layout
 from tasks.mac_vm.pins import pinned
-from tasks.mac_vm.program_archive import NotAWorkspaceError, ProgramSources
-from tasks.mac_vm.setup_work import LiveWork
+from tasks.mac_vm.program_archive import (
+    LABEL_MODULE,
+    NotAWorkspaceError,
+    ProgramSources,
+)
+from tasks.mac_vm.setup_work import REGISTRARS_FILES, LiveWork
 from tasks.mac_vm.step_runner import (
     ClosedFromOutside,
     StepStoppedError,
@@ -19,7 +23,12 @@ from tasks.mac_vm.walls import Row
 from tests.unit.tasks.mac_vm.test_walls import PretendSite
 
 SOURCES = ProgramSources(
-    "c" * 40, {"tasks/mac_vm/program.py": b"", "tasks/mac_vm/pins.toml": b""}
+    "c" * 40,
+    {
+        "tasks/mac_vm/program.py": b"",
+        "tasks/mac_vm/pins.toml": b"",
+        LABEL_MODULE: b"",
+    },
 )
 
 
@@ -79,6 +88,19 @@ def test_the_downloads_are_in_one_new_folder_and_go_again(
     work.forget_the_downloads()
     assert not Path(first).exists()
     assert not Path(second).exists()
+
+
+def test_the_removal_deletes_what_the_registrar_noted(work, tmp_path):
+    settings = work._settings
+    settings.mkdir(parents=True, exist_ok=True)
+    other = settings / "walls.txt"
+    for file in (*map(settings.joinpath, REGISTRARS_FILES), other):
+        file.touch()
+
+    work.forget_the_registrar()
+    work.forget_the_registrar()
+
+    assert list(settings.iterdir()) == [other]
 
 
 def test_the_installed_version_is_its_commit_and_its_image(work, layout):

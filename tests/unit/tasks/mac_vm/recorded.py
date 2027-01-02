@@ -57,3 +57,18 @@ def activity(kind: str, before: str, after: str, actor: int) -> dict[str, Any]:
         "timestamp": "2026-12-30T16:58:40Z",
         "actor": {"id": actor},
     }
+
+
+def told_by_gh(
+    status: str, document: object = None, etag: str | None = None
+) -> bytes:
+    """Give what `gh api --include` prints, in the shape that was recorded.
+
+    Its first line ends in another way than each header.
+    """
+    headers = ["Content-Type: application/json; charset=utf-8"]
+    if etag:
+        headers.append(f"Etag: {etag}")
+    body = b"" if document is None else json.dumps(document).encode()
+    head = "".join(f"{header}\r\n" for header in headers)
+    return f"HTTP/2.0 {status}\n{head}\r\n".encode() + body

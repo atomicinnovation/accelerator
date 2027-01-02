@@ -14,7 +14,7 @@ tags: ["ci", "security", "github-actions", "macos", "runners"]
 reviewer: "Toby Clemson"
 revision: "74e36d7e252a7d89421f01db991515a2202f95e6"
 repository: "accelerator"
-last_updated: "2027-01-01T13:18:00+00:00"
+last_updated: "2027-01-01T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -801,8 +801,9 @@ only shows the exact commands, `--check` and `--undo`.
 | At any time: a job may have got out | `mise run mac-vm:emergency-stop` | the maintainer's |
 | At any time: complete removal | `mise run mac-vm:remove-everything` | the maintainer's |
 
-Phases D to F add start-trial, rehearse-failures, approve-use and
-renew-job-image in the same way: one file in
+start-trial is no step of its own: it is `mise run mac-vm:start`, which asks for a
+yes each time. Phases E and F add rehearse-failures, approve-use and
+renew-job-image in the same way as the steps above: one file in
 `tasks/mac_vm/steps/`, and one line in `setup_steps.py`.
 
 ### approve-plan: approve the plan and answer the questions (15 minutes)
@@ -999,18 +1000,24 @@ as "open again".
 
 ### Changes Required:
 
-**Files**: `registrar.py`, `github.py`, `serving.py` (new)
+**Files**: `registrar.py` (one job), `waiting_jobs.py` (who gets in),
+`runners.py` (the registrations), `registrar_words.py` (fixed words and the log),
+`serving.py` (the switch, start and stop), and additions to `github.py`
 
-- `mise run mac-vm:start -- --hours 8` asks root's copy to serve. It checks: the
-  fork approval setting, no unknown runner in the repository, the keeper's
-  answer, power, VPN and the image's sum. Then it sets the switch and says that
-  pull requests of these hours give no timing sample. More than 12 hours is
-  refused. Ctrl-C is the "finish" stop.
-- `mise run mac-vm:stop` lets jobs finish. `-- --now` deletes the VMs within a
-  minute. Both clear the switch first.
+- `mise run mac-vm:start -- --hours 8` gives way to root's copy,
+  `/opt/ci-vm/program/registrar`. It needs a person at a terminal and the yes of
+  step 7 for the installed program and image. It says that pull requests of these
+  hours give no timing sample, and asks. Then it checks: power, VPN, the keeper's
+  program and image, the image's sum, the fork approval setting, and no unknown
+  runner in the repository. Then it sets the switch. Anything but 1 to 12 whole
+  hours is refused. Ctrl-C is the "finish" stop, and a closed window too.
+- `mise run mac-vm:stop` lets a job that runs finish. `-- --now` deletes its VM
+  within a minute. Both clear the switch first. A stop while a VM still starts
+  gives it no runner, and that VM goes as soon as it has started.
 - It looks for a waiting job every 30 seconds. It reads only the active pull
   request runs of the allowed people, and asks GitHub for changes only, so that
-  it uses little of the hourly limit that the maintainer's agents share.
+  it uses little of the hourly limit that the maintainer's agents share. The last
+  look before a registration asks everything anew (D67).
 - **Who changed the branch.** Before it asks for a VM, and again just before the
   registration, it asks GitHub who created the head branch, who pushed to it and
   who merged into it (`pushers.py`). Each of them must be on the list. It refuses
@@ -1029,11 +1036,15 @@ as "open again".
   runner that has no job.
 - After each job it checks that the runner took the job it was made for, and that
   a step ran. Three refusals in an hour: finish, clear the switch, say why, stop.
+  D68 says what counts as a refusal.
+- Each job gets one VM at most (D69). A runner that GitHub gives another label or
+  name than asked for is removed unused, and the service stops.
+- It stops too when the keeper does not answer, when GitHub is silent for ten
+  minutes, when GitHub lists an unknown runner, and when somebody clears the switch.
 - It stops at the end time of its own start command, even when somebody set the
   switch to a later one.
-- Before the registrar is written, check which disk format our VMs get. On macOS
-  27, `tart list` may leak kernel memory for disks in the ASIF format (issue 1427
-  of openai/tart), and the keeper calls it for each VM.
+- **The disk format of our VMs is raw**, and not ASIF, so `tart list` leaks nothing
+  (D70).
 - `tasks/README.md` gets the section "The Mac's virtual machines" in this phase,
   with the content of Part D.
 
@@ -1052,13 +1063,16 @@ while a job runs: the job ends, and no new one starts.
 
 #### Automated Verification:
 
-- [ ] Every limit in the item's criterion "The host program's own limits" has a
+- [x] Every limit in the item's criterion "The host program's own limits" has a
       test
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
 - [ ] `mise run mac-vm:start -- --hours 13` is refused on the Mac
+- [ ] The first registration, with an allowed job: GitHub gives the runner our one
+      label and no other. No read-only question can show this. If GitHub adds a
+      label, the service stops and says so
 
 ---
 
@@ -1137,7 +1151,7 @@ mise run mac-vm:start -- --hours 8
 | Undo | `mise run mac-vm:stop -- --now` |
 
 **It needs walls that hold and a yes, both for the present program and image.**
-The step asks `decide` for this and does not read the note itself.
+The start asks `decide` for this and does not read the note itself.
 
 Before it starts, the agent checks that no open child of PP-1014 collects
 samples from pull requests.
@@ -1223,12 +1237,12 @@ differs on GitHub's machines within 5 repeats. The same rule holds in stage 2. T
 | Stop | Waiting jobs go to GitHub's machines within 15 minutes | `mise run mac-vm:stop`, or `-- --now` |
 | End time | It stops by itself, and the switch is off by itself | nothing |
 | Lid closed, sleep | A running job is lost and moves. A waiting one moves after 12 minutes. While a job runs, the Mac does not fall asleep by itself | leave the lid open, or stop first |
-| Network lost | As for sleep. After 10 minutes without GitHub the registrar stops | start again |
+| Network lost | As for sleep. After 10 minutes without GitHub the registrar stops. It tries to clear the switch until the end time, and says so | delete the switch on GitHub, then start again |
 | VPN connected, or another network joined | No new VM while a VPN is up. A running VM is stopped within 30 seconds and its job moves | stop first |
 | A prerelease is skipped and a small Mac job failed on `main` | GitHub lost that job | "re-run failed jobs" |
 | **A job may have got out of its VM** | Treat the VM account as lost | See "If a job may have got out" below |
 | Battery | No new VM. A running job may finish | connect the power |
-| Restart | Nothing serves. The keeper deletes old VMs at the sign-in to `ci-vm`. The registrar removes old runners at its start | sign in to `ci-vm`, then start |
+| Restart, or a killed registrar | Nothing serves, and the switch stays on until its end time. The keeper deletes old VMs at the sign-in to `ci-vm`. The registrar removes its old runners at its start | `mise run mac-vm:stop`, sign in to `ci-vm`, then start |
 | Heavy local work | One VM uses at most 3 of 16 cores and 7 of 128 GB; two use 6 and 14. The trial measures the effect both ways | stop, if the work or the jobs suffer |
 | Disk | Plan for 120 GB: base 50, job image 15, one VM 15 to 25 each, Apple's image 20 while building. The volume cannot pass 150. Below 50 GB free on the Mac, no VM starts and no image is built | `/opt/ci-vm/program/ci-vm image prune` in the VM account |
 | Every month (renew-job-image) | New job image from the base: 5 minutes of work in about 45. Then the wall tests again: 10 minutes | as make-job-image, test-walls and decide |
@@ -1239,29 +1253,42 @@ An image that is not rebuilt gives a warning after 45 days and stops after 60.
 GitHub may refuse an old runner program sooner, perhaps after 30 days. Then the
 jobs move to GitHub's machines, and the image must be rebuilt.
 
-### Upgrade (45 minutes, asks for the password)
+### Upgrade (about 50 minutes of work in about 3 hours, asks for the password)
 
 Before a pull request changes the pin of Softnet, look whether its maintainers
 have fixed what pull requests 252 to 256 of its repository report, and write the
 answer into that pull request.
 
-Run `mise run mac-vm:stop` first, once phase D exists. Then:
+Run `mise run mac-vm:stop` first, if the installed program has it. Then, in a
+workspace with the merged `main` as its parent:
 
 1. `mise run mac-vm:upgrade-programs`. It waits until `/opt/ci-vm/make-job-image
    --undo` was run in the account `ci-vm`, and puts the old program aside. The
    old images stay, and so does the record of the one in use.
 2. `mise run mac-vm:install-programs`, `/opt/ci-vm/make-base-image` (it finds
    the finished base and needs no clicks), `/opt/ci-vm/make-job-image`, `mise
-   run mac-vm:test-walls`.
+   run mac-vm:test-walls` with its restart, `mise run mac-vm:decide`.
 3. `mise run mac-vm:upgrade-programs` again. Only when the walls hold with the
    new program, it deletes the old one. For that, `ci-vm` signs out once more.
 
 The way back, at any time before step 3: `mise run mac-vm:upgrade-programs
---undo`. The registrar's settings keep the old image's sum until step 3, so the
-old image serves again. make-base-image, make-job-image and `image prune` keep
+--undo`. The old program still has the record of its image, so the old image
+serves again. make-base-image, make-job-image and `image prune` keep
 it as long as `/opt/ci-vm-old` is there. Only `/opt/ci-vm/make-base-image
 --undo` deletes it earlier. The registrar refuses a keeper or an image of
-another version.
+another version, and a yes that was given for one.
+
+**What phase D changes in the installed program:** the new file
+`program/registrar` with its modules, the label in `program/mac_vm_label.py`, a
+bound on the time of one read from the other account, and the disk format named in
+`tart create`. The pins, the network rules, the guest and the finished base stay.
+The job image must be built again, because it holds the modules of the program and
+its record belongs to one.
+
+**The cheapest moment for it** is after step 4 and before step 5 of the set-up: the
+base exists, and no job image, wall test or answer has to be made twice. After step
+7 the whole list above is due. Before step 4, `mise run mac-vm:install-programs
+--undo` and then the step again are enough.
 
 ### If a job may have got out (15 minutes, asks for the password)
 
@@ -1294,7 +1321,7 @@ every command.
 
 ### Complete removal (15 minutes, asks for the password)
 
-1. `mise run mac-vm:stop -- --now`, once phase D exists.
+1. `mise run mac-vm:stop -- --now`.
 2. A pull request puts the workflow back to GitHub's labels only. The rule in
    the timing tools stays.
 3. `mise run mac-vm:remove-everything` in the maintainer's account. It deletes
@@ -1304,7 +1331,8 @@ every command.
    ends before the notes are compared. It also
    deletes the network setting that Softnet writes at each start (a lease time
    for `bootpd`). If the time is not the usual one, it says so and asks first.
-   Last, it reminds of the firewall permission for Python and deletes its notes.
+   Last, it reminds of the firewall permission for Python and deletes its notes
+   and those of the registrar, with its log.
 4. `mise run mac-vm:remove-everything --check` looks for each of these and
    reports what is left.
 
@@ -2322,3 +2350,150 @@ append-only; a changed decision is a new entry that supersedes the old.
   root.
 - **Enforced at**: `tasks/mac_vm/steps/emergency_stop.py` — `def _keep_the_log_of_an_unknown_volume(desk: Desk) -> None:`
 - **Pinned by**: `tests/unit/tasks/mac_vm/test_setup_steps.py::test_the_log_of_a_volume_without_a_note_is_copied_first`
+
+### D65: Pack the label's module into the program
+
+- **Decided in**: implementation
+- **Status**: active, adds to D17
+- **Alternatives**:
+  - let the workspace's command pass the label
+  - repeat the label's beginning in `tasks/mac_vm`
+- **Why**: an agent can change the workspace, and the sum covers what is packed. So
+  the one definition is packed from the same commit, and the launcher hands it over.
+- **Cost**: a change of the label alone needs a change of `tasks/mac_vm` to reach the
+  Mac. Until then no job is found, which is safe.
+- **Enforced at**: `tasks/mac_vm/program_archive.py` — `"program/mac_vm_label.py": sources.files[LABEL_MODULE],`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_package.py::test_the_registrar_runs_from_the_archive_alone`
+
+### D66: Let only a person start the service, after the yes of step 7
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a step start-trial of its own; no question at each start
+- **Why**: the switch and a runner are what lets a job in. An agent in the
+  maintainer's account must not turn them on by itself. The stop needs neither a
+  person nor a yes, because it only makes things safer.
+- **Cost**: a yes at each start.
+- **Enforced at**: `tasks/mac_vm/serving.py` — `if not desk.console.is_a_person:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_serving.py::TestTheStartCommand::test_the_switch_stays_off_when_it_cannot_serve`
+
+### D67: Ask everything anew in the last look before a registration
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ask for changes only, as in the other looks
+- **Why**: while a VM starts, somebody can push, change the base or clear the switch.
+  The last look therefore takes no kept answer, must end within a minute, and must
+  find the very same job. The age of the job is compared once more after it.
+- **Cost**: six questions for each job that gets a VM.
+- **Enforced at**: `tasks/mac_vm/registrar.py` — `if self.jobs.admitted_by_new_answers(job.run, job.number) != job:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_registrar.py::TestWhoGetsIn::test_a_change_while_the_machine_starts_is_seen`
+  - `tests/unit/tasks/mac_vm/test_registrar.py::TestWhoGetsIn::test_the_last_look_asks_everything_anew`
+
+### D68: Count as refusals what the rules or the machine refused
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count each job that gets no runner
+- **Why**: the plan left open what counts. A closed pull request, a newer push, a
+  push by somebody else and a poor moment of the Mac are everyday events, and three
+  of them in an hour must not stop the service. These count: a refusal by the rules,
+  a second job of the run that asks for a label of the Mac, a job that ended in the
+  VM before its first step, unless the keeper ended the VM or somebody cancelled the
+  job, and a runner that ended without its own job. The last one is what an attack
+  with the same label looks like.
+- **Cost**: a runner that fails three times in an hour for a harmless reason stops
+  the service too.
+- **Enforced at**: `tasks/mac_vm/registrar.py` — `self._refuse(machine.job, Obstacle.RUNNER_LEFT_ITS_JOB)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_registrar.py::TestThreeRefusals`
+
+### D69: Give each job one try
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ask the keeper again at the next look
+- **Why**: each try reads the whole image and starts a VM, and a job that waits is
+  the watcher's work. A poor moment that the registrar sees itself, such as battery
+  power, costs no try.
+- **Cost**: in the trial, which has no watcher yet, such a job waits until its run is
+  cancelled.
+- **Enforced at**: `tasks/mac_vm/registrar.py` — `self._tried.add(job)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_registrar.py::TestALimitOfTheMac::test_what_the_keeper_refuses_gets_no_runner`
+
+### D70: Name the raw disk format, which does not leak
+
+- **Decided in**: implementation, from the sources of Tart 2.43.0 and its issue 1427
+- **Status**: active
+- **Alternatives**: rely on Tart's default; ASIF, which Tart calls faster
+- **Why**: `tart list` asks `diskutil` about each disk in the ASIF format, and that
+  leaks kernel memory on macOS 27. A report there found no leak on macOS 26.6.1,
+  and none for a raw disk on macOS 27. `tart create` makes a raw disk when no format
+  is named (`Create.swift`), and a clone keeps the format. So a base from before this
+  change is raw too. The format is named now, so that another default in a later
+  Tart changes nothing.
+- **Cost**: none
+- **Enforced at**: `tasks/mac_vm/tart.py` — `"--disk-format=raw",`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_image.py::test_the_base_is_made_from_the_checked_image_with_the_walls_up`
+
+### D71: Know our own runners by a note, not by their looks
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: remove each runner whose name has our form
+- **Why**: any administrator of the repository can choose a name of our form. Each
+  name has a random part and is noted before GitHub hears it. So also a registration
+  whose answer was lost is found and removed, and any other runner stops the service.
+- **Cost**: when the note is lost after a crash, a person removes the old runner on
+  GitHub.
+- **Enforced at**: `tasks/mac_vm/runners.py` — `if registered - set(self._own()):`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_registrar.py::TestTheRunners::test_one_that_looks_like_ours_and_is_not_noted_is_unknown`
+  - `tests/unit/tasks/mac_vm/test_registrar.py::TestTheRunners::test_a_registration_whose_answer_was_lost_is_removed`
+
+### D72: Read GitHub through the recorded form of `gh api --include`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read only the document and the exit code
+- **Why**: "not found", "not changed" and an error all end `gh` with the code 1, and
+  only the status tells them apart. The form was recorded with real questions that
+  change nothing: the first line ends in another way than the headers. An answer in
+  another form is an error.
+- **Cost**: a later `gh` with another form serves nothing until this is corrected.
+- **Enforced at**: `tasks/mac_vm/github.py` — `first = _FIRST_LINE.match(told)`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_github.py::test_any_other_answer_to_a_read_is_an_error_without_its_text`
+
+### D73: Clear the switch until it is clear or off by itself
+
+- **Decided in**: the fixes after the review of phase D
+- **Status**: active
+- **Alternatives**: try a few times and then only say so
+- **Why**: a Mac that wakes without a network failed each of a few quick tries, and the
+  switch stayed on for hours with nobody serving. The registrar now tries until the
+  end time of its own start. Only Ctrl-C, Ctrl-\ or a stop at once ends the tries. A
+  closed window and an ordinary `mac-vm:stop` do not: both want the switch off, and
+  nobody else would try. The ten minutes of silence count from the first question
+  without an answer, because a sleep is none. Ctrl-Z is ignored and Ctrl-\ lets a job
+  finish, because a frozen or killed registrar would leave the switch on too.
+- **Cost**: without a network, the window stays busy until the end time or Ctrl-C.
+- **Enforced at**: `tasks/mac_vm/serving.py` — `def _clear_for_sure(self) -> None:`
+- **Pinned by**:
+  - `tests/unit/tasks/mac_vm/test_serving.py::TestTheSwitch::test_one_that_cannot_be_cleared_is_told_and_tried_again`
+  - `tests/unit/tasks/mac_vm/test_serving.py::TestTheSwitch::test_a_sleep_is_no_silence_of_github`
+
+### D74: Ask what is left before saying that nothing is
+
+- **Decided in**: the fixes after the review of phase D
+- **Status**: active
+- **Alternatives**: take the end of the registrar for the end of its VM and its runner
+- **Why**: a VM that still starts stays for some minutes, and GitHub keeps a runner that
+  has a job. The stop asks the keeper and GitHub, and ends with an error when
+  something is left or one of them does not answer.
+  The keeper reads the whole image before it makes a VM, and its report names that
+  VM already. When the registrar has left by then, the keeper makes none. A
+  registration whose answer was lost counts as left for five minutes.
+- **Cost**: after `-- --now` during a job, the stop says that a runner is still
+  registered until GitHub has ended that job.
+- **Enforced at**: `tasks/mac_vm/serving.py` — `def _nothing_is_left(post: Post) -> bool:`
+- **Pinned by**: `tests/unit/tasks/mac_vm/test_serving.py::TestTheStop::test_the_command_does_not_call_a_machine_deleted_that_may_stay`

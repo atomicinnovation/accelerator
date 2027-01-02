@@ -1,6 +1,7 @@
 import os
 import socket
 import threading
+import time
 
 import pytest
 
@@ -40,6 +41,7 @@ def test_an_answer_arrives_whole(ends):
         b'{"word": "ready", "reason": "none", "more": 1}\n',
         b'["ready"]\n',
         b"\xff\xfe\n",
+        b"[" * 4000 + b"\n",
         b"",
     ],
 )
@@ -51,6 +53,34 @@ def test_an_answer_that_is_not_one_of_the_fixed_words_is_refused(ends, line):
     with pytest.raises(ChannelError) as refused:
         client.read_answer(1)
     assert "\x1b" not in str(refused.value)
+
+
+def _dripping(end, stop):
+    while not stop.wait(0.05):
+        end.connection.sendall(b"9")
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda client: client.read_line(0.5),
+        lambda client: client.read_configuration(0.5),
+    ],
+)
+def test_an_other_end_that_drips_cannot_stretch_the_time(ends, read):
+    keeper, client = ends
+    stop = threading.Event()
+    dripping = threading.Thread(target=_dripping, args=(keeper, stop))
+    dripping.start()
+    began = time.monotonic()
+    try:
+        with pytest.raises(ChannelError, match="in time"):
+            read(client)
+    finally:
+        stop.set()
+        dripping.join()
+
+    assert time.monotonic() - began < 5
 
 
 def test_a_line_may_not_be_longer_than_the_limit(ends):

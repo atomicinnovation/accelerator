@@ -65,6 +65,7 @@ def test_the_base_is_made_from_the_checked_image_with_the_walls_up(
     created = next(c for c in stand_in.calls if c[0] == "create")
     assert created[1] == BASE_VM
     assert created[2].startswith(f"--from-ipsw={layout.volume}/downloads/")
+    assert "--disk-format=raw" in created
     [start] = stand_in.starts()
     assert {*ALWAYS_CLOSED, *OWN_RULES} <= blocks_in(start)
     assert "--no-graphics" not in start

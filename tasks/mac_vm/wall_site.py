@@ -64,10 +64,12 @@ class KeeperClient:
                 return False
         return True
 
-    def report(self, **given: object) -> dict[str, Any]:
+    def report(
+        self, seconds: float = _REPORT_SECONDS, **given: object
+    ) -> dict[str, Any]:
         channel = self.connect({"ask": "report", **given})
         with channel.connection:
-            line = channel.read_line(_REPORT_SECONDS, _LONGEST_PROBE_ANSWER)
+            line = channel.read_line(seconds, _LONGEST_PROBE_ANSWER)
         return dict(json.loads(line))
 
 

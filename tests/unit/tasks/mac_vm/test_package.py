@@ -9,6 +9,7 @@ import pytest
 
 import tasks.mac_vm
 from tasks.mac_vm.program_archive import (
+    LABEL_MODULE,
     PACKAGE,
     ProgramSources,
     program_archive,
@@ -47,6 +48,8 @@ def unpacked(tmp_path):
         for path in FOLDER.rglob("*")
         if path.suffix in {".py", ".toml"}
     }
+    repository = FOLDER.parents[1]
+    files[LABEL_MODULE] = (repository / LABEL_MODULE).read_bytes()
     archive = program_archive(ProgramSources("c" * 40, files))
     with tarfile.open(fileobj=BytesIO(archive), mode="r:gz") as opened:
         opened.extractall(tmp_path, filter="data")
@@ -78,6 +81,29 @@ def test_the_program_runs_from_the_archive_alone(unpacked):
 
     assert done.returncode == 2
     assert "ci-vm image base" in done.stderr
+
+
+def test_the_registrar_runs_from_the_archive_alone(unpacked):
+    done = _launched(unpacked, "program/registrar", "start", "--hours", "13")
+
+    assert done.returncode == 1
+    assert "1 to 12 whole hours" in done.stderr
+
+
+def test_the_registrar_serves_nobody_without_a_terminal(unpacked):
+    text = (unpacked / "program/registrar").read_text()
+    with_an_account = text.replace(
+        "from mac_vm.serving",
+        "import os, pwd\n"
+        "pwd.getpwnam = lambda name: pwd.getpwuid(os.getuid())\n"
+        "from mac_vm.serving",
+    )
+    (unpacked / "program/registrar").write_text(with_an_account)
+
+    done = _launched(unpacked, "program/registrar", "start", "--hours", "1")
+
+    assert done.returncode == 1
+    assert "only a person at a terminal" in done.stderr
 
 
 def test_each_step_is_one_file_in_one_folder():

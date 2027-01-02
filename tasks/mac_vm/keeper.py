@@ -185,6 +185,8 @@ class Keeper:
             with self._place(request.vm):
                 image, warning = self._usable_image()
                 self._refuse_a_poor_moment()
+                if channel.is_closed():
+                    return Answer(Word.ENDED, Reason.CLIENT_LEFT)
                 return self._run(request, image, warning, channel)
         except RefusedError as error:
             return Answer(Word.REFUSED, error.reason)
@@ -416,6 +418,11 @@ class Keeper:
             )
             channel.send_line(answer.strip().replace(b"\n", b" "))
 
+    def _places_taken(self) -> list[str]:
+        """Name each VM that is there, or that may still be made."""
+        with self._places:
+            return sorted(self._taken)
+
     def _report(self, request: ReportRequest) -> dict[str, object]:
         image = ImageRecord.read(self.layout.image_record)
         return {
@@ -423,6 +430,7 @@ class Keeper:
             if self.layout.commit.exists()
             else None,
             "image": image.sum if image else None,
+            "places": self._places_taken(),
             "vms": [
                 {
                     "name": vm.name,

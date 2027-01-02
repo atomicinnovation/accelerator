@@ -3650,6 +3650,115 @@ after a Rust toolchain, llvm-tools or cargo-llvm-cov bump.
 If the floor trips and nothing that affects coverage changed, first run
 `cargo llvm-cov clean --workspace` and rerun the lane.
 
+## The Mac's virtual machines
+
+The maintainer's Mac can run macOS test jobs of the maintainer's own pull
+requests, each in a new virtual machine that is deleted after it. The code is
+`tasks/mac_vm`, and the reasons are in the plan of PP-1129. `mise run
+mac-vm:setup` shows the seven set-up steps, their state and the next one. Each
+step takes `--check`, `--print` and `--undo`.
+
+Two accounts share the work. The **registrar** runs in the maintainer's account
+while it serves. It finds a waiting job that may run here and registers one
+runner for it. The **keeper** runs in the account `ci-vm` and owns the machines.
+Both run from `/opt/ci-vm`, which only root can change.
+
+### Start and stop
+
+| To | Run |
+| --- | --- |
+| Serve for 8 hours, 12 at most | `mise run mac-vm:start -- --hours 8` |
+| Stop, and let the running job finish | `mise run mac-vm:stop`, or Ctrl-C once |
+| Stop, and delete the running job's machine within a minute | `mise run mac-vm:stop -- --now` |
+| Stop without the Mac | delete the variable `ACCELERATOR_MAC_VM_UNTIL` on GitHub |
+
+The start needs one sign-in to `ci-vm` since the last restart, a yes at step 7
+for the installed program and image, power, no VPN, and a person at the
+terminal. It asks the keeper for the image's sum, which takes some minutes. It
+checks that GitHub asks for an approval of each outside contributor's run, and
+that no unknown runner is registered. Only then does it set the switch.
+
+**Never set the switch by hand.** Until the watcher is part of the workflow, a
+job that nobody serves waits for up to 24 hours. Cancel such a run. Pull
+requests of the hours in which the Mac serves give no sample for the CI timing
+tools.
+
+The registrar writes one line for each event into
+`~/.config/accelerator-mac-vm/registrar.jsonl`, with the reason when a job is
+not served. The keeper's log is on its own volume.
+
+| Event | What happens | What to do |
+| --- | --- | --- |
+| The end time comes | No new job starts, a running one finishes, the switch is cleared | nothing |
+| The lid closes, or the Mac sleeps | A running job is lost | leave the lid open, or stop first |
+| A VPN connects, or the network changes | No new machine. A running one ends within 30 seconds | stop first |
+| The Mac is on battery | No new machine. A running job may finish | connect the power |
+| GitHub gives no answer for ten minutes | The registrar stops, and a running machine is deleted. It tries to clear the switch until the end time, and says so | delete the variable on GitHub, then start again |
+| Three jobs are refused within an hour | The registrar clears the switch, says why and stops | look at the log before the next start |
+| GitHub lists a runner that the registrar did not register | The same | look at the repository's settings, Actions, Runners |
+| The window is closed, Ctrl-C comes twice, or the registrar is killed | Closed or twice: it finishes alone, without a window. Killed: the machine is deleted, but the switch stays on until its end time | `mise run mac-vm:stop` |
+| The Mac restarts | Nothing serves, and the switch may stay on. The keeper deletes old machines at the sign-in to `ci-vm` | `mise run mac-vm:stop`, sign in to `ci-vm`, then start |
+
+A job gets one try. When no machine can be made for it, or its runner gets no
+job within 11 minutes, the registrar does not try that job again. A stop while a
+machine still starts gives it no runner. That machine goes as soon as it has
+started, which can take a few minutes.
+
+### Update
+
+**A new program, Tart or Softnet** (about 50 minutes of work in about 3 hours,
+asks for the password). The base image and its clicks are kept:
+
+1. `mise run mac-vm:stop`.
+2. `/opt/ci-vm/make-job-image --undo` in the account `ci-vm`.
+3. With the merged `main` as the parent of the workspace: `mise run
+   mac-vm:upgrade-programs`, which puts the old program aside, and `mise run
+   mac-vm:install-programs`. Compare the four sums with those of the newest pull
+   request that changes `tasks/mac_vm`.
+4. In `ci-vm`: `/opt/ci-vm/make-base-image`, which finds the finished base and
+   needs no clicks, and `/opt/ci-vm/make-job-image`.
+5. `mise run mac-vm:test-walls`, twice, with the restart between, and `mise run
+   mac-vm:decide`. An old yes does not count for a new program or image.
+6. `mise run mac-vm:upgrade-programs` again, which deletes the old program.
+
+`mise run mac-vm:upgrade-programs --undo` goes back at any time before 6. Before
+a pull request changes the pin of Softnet, its author looks whether the open
+reports on it (pull requests 252 to 256 of its repository) are fixed.
+
+**The monthly image**: `mise run mac-vm:stop`, then `/opt/ci-vm/make-job-image`
+in `ci-vm`, then the commands of step 5 above. An image warns after 45 days and
+is refused after 60.
+
+### If a job may have got out
+
+`mise run mac-vm:emergency-stop` in the maintainer's account. It deletes the
+account `ci-vm` with all it has. Stay without a network until `mise run
+mac-vm:emergency-stop --check` says that it is done. Then delete the variable on
+GitHub from any device, and check that no runner is registered.
+
+### Remove
+
+1. `mise run mac-vm:stop -- --now`.
+2. A pull request that puts the workflow back to GitHub's labels only.
+3. `mise run mac-vm:remove-everything`, and its `--check`. It deletes the
+   variable, the machines, the images, the programs, the account, the changed
+   network setting, and the notes and log of the registrar.
+
+The strict approval of outside contributors' runs stays. So does the rule in the
+timing tools that leaves these jobs out, because old runs still need it.
+
+### The risks that remain
+
+- A flaw in Apple's virtualisation or in Softnet could let a harmful job out. It
+  lands in an account with no files and no sign-in, but it can reach the home
+  network from there. Softnet starts with root rights.
+- A harmful package in one of the maintainer's own pull requests can use the
+  Mac's power and internet connection for up to an hour, and can read the job's
+  token, which may only read this public repository.
+- Whoever holds the maintainer's GitHub account passes every check. So does code
+  that others merged into `main`, because it is part of the next pull request.
+- GitHub advises against self-hosted runners for public repositories.
+
 ## Registering a dispatched sub-binary
 
 A **dispatched sub-binary** is a separate static binary the launcher fetches on

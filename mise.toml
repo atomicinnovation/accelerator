@@ -304,6 +304,16 @@ run = "invoke mac-vm.setup"
 description = "Download the pinned programs for the Mac's virtual machines and print the four sums (networked)"
 run = "invoke mac-vm.fetch"
 
+[tasks."mac-vm:start"]
+description = "Let test jobs of the maintainer's pull requests run on this Mac (-- --hours 8; networked, gh auth)"
+raw = true
+run = "invoke mac-vm.start"
+
+[tasks."mac-vm:stop"]
+description = "Stop serving test jobs on this Mac once the running one ends (-- --now deletes its machine; networked, gh auth)"
+raw = true
+run = "invoke mac-vm.stop"
+
 [tasks."mac-vm:accept-licences"]
 description = "Step 1 of 7 for the Mac's virtual machines: accept the licences (--check, --print, --undo)"
 raw = true

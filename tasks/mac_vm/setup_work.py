@@ -59,6 +59,9 @@ def _sources() -> ProgramSources:
     return sources_at(None, Path(__file__).resolve().parents[2])
 
 
+REGISTRARS_FILES = ("registrar.json", "registrar.lock", "registrar.jsonl")
+
+
 class LiveWork:
     def __init__(
         self,
@@ -99,6 +102,10 @@ class LiveWork:
     def forget_the_downloads(self) -> None:
         for folder in self._settings.glob("build-*"):
             shutil.rmtree(folder)
+
+    def forget_the_registrar(self) -> None:
+        for name in REGISTRARS_FILES:
+            (self._settings / name).unlink(missing_ok=True)
 
     def accept_an_existing_base(self) -> bool:
         try:
