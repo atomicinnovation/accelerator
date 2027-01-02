@@ -321,9 +321,10 @@ number    = nonzero-digit *digit
    `meta/work/` is one.
 
 Only an item without a colon or with a bad index, and a section with an empty
-part, are of the wrong shape and exit 2. Any other text is looked up, so that
-`'Acceptance Criteria:3'`, which does need its quotes, is answered with the
-reference to write.
+part, are of the wrong shape and exit 2. Any other text is looked up in lower
+case, so `Acceptance-Criteria:3` names the same item as `acceptance-criteria:3`.
+`'Acceptance Criteria:3'`, with a space, is answered with the references that
+the work item has.
 
 No part of a reference or a state code means anything to zsh or bash, and no
 item's text stands on a command line. No name begins with a hyphen, so none is
@@ -348,7 +349,7 @@ ends with its remedy, as those of `work rekey` do.
 | `E_FOLLOW_UP_IS_SOURCE` | 1 | The two paths name one file, however they are spelt | Name another item |
 | `E_ITEM_IS_LINK` | 1 | A work item is named by a symbolic link to its file | Name the file it leads to |
 | `E_CHECKLISTS_CHANGED` | 4 | The state code is another one than that of `--if-unchanged` | List again, and check what each reference names. The code of now is not given, as it would pass without a look |
-| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | The reference, when the text of a heading was given. Otherwise lists those it has. For a move's target also: no section is created |
+| `E_SECTION_NOT_FOUND` | 1 | The work item has no section of that reference | Lists those it has. For a move's target also: no section is created |
 | `E_SECTION_AMBIGUOUS` | 1 | Several sections fit; each is listed with its line and the reference that names it alone | Use that reference. A section without one has none until it is renamed |
 | `E_CHECKLIST_ITEM_NOT_FOUND` | 1 | The section, or the item around it, has no item at that index | `work checklists list`, which gives the reference of each |
 | `E_CHECKLIST_ITEM_NO_BOX` | 1 | An item to tick or untick has no box | Leave it out, or give it a box |
@@ -1078,7 +1079,8 @@ listing needs it, and `work` applies it to the texts of a request too.
   below `## Release` would fit `release` too, and make its parent ambiguous.
 - **`reference_of`** gives the shortest end of the path that fits one section
   only, and nothing when there is none.
-- **Parsing** splits at `/` and compares exactly. An empty part is no reference.
+- **Parsing** puts the text in lower case and splits it at `/`. An empty
+  part is no reference.
 - Nothing here names a work item.
 
 **Tests first** (unit tests in the module):
@@ -3206,16 +3208,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D58: Answer the text of a heading with its reference
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D81
 - **Alternatives**:
   - accept the text of a heading as a reference
   - list the references only
 - **Why**: advice to add the heading would double it, and then no reference
   names either section. Accepting the text would give a section two names.
 - **Cost**: a second attempt with the reference.
-- **Enforced at**: `cli/work-cli/src/checklists.rs` —
-  `.in_kebab_case()`
-- **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_missing_section_names_the_work_item_that_lacks_it`
+- **Enforced at**: nowhere since D81
+- **Pinned by**: nothing since D81
 
 ### D59: Name an altered heading without saying how it is altered
 
@@ -3282,16 +3283,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D63: Call the text of a heading that stands more than once ambiguous
 
 - **Decided in**: review
-- **Status**: active
+- **Status**: superseded by D81
 - **Alternatives**: answer it as a section that is not there
 - **Why**: that answer listed the other sections, or advised to add the heading
   again, and never said that it stands more than once.
 - **Cost**: a text that is no reference is looked up a second time.
-- **Enforced at**: `cli/corpus/src/checklists.rs` —
-  `[] => Err(self.not_found(reference)),`
-- **Pinned by**:
-  - `cli/corpus/src/checklists.rs::the_text_of_a_heading_that_stands_twice_fits_both_sections`
-  - `cli/work-cli/tests/cli_checklists.rs::a_reference_that_fits_several_sections_is_refused_with_the_one_of_each`
+- **Enforced at**: nowhere since D81
+- **Pinned by**: nothing since D81
 
 ### D64: Name an item on the command line by its section and its index
 
@@ -3574,3 +3572,24 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/work-cli/src/checklist_refusals.rs` —
   `be in both files. Delete it from one only when the other holds it.`
 - **Pinned by**: `cli/work-cli/src/checklist_refusals.rs::a_move_that_could_not_be_undone_names_what_each_file_holds`
+
+### D81: Accept a reference in any letter case, and no other form of it
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D58, D63
+- **Alternatives**:
+  - refuse another letter case with the right reference, as D58 did
+  - turn spaces and punctuation into hyphens too, as in a heading
+- **Why**: the maintainer chose it on 2027-01-01. No two names differ in case
+  only, so nothing is guessed, and the second look for a better answer goes. A
+  reference is put in lower case where it is parsed, in the way a heading is when
+  it gets its name, so every message prints the one form.
+- **Cost**: the text of a heading with a space, as in `Release/Before merge:1`,
+  is answered with the whole list of references, also when it stands twice.
+- **Enforced at**: `cli/corpus/src/checklists.rs` —
+  `text.to_lowercase().split('/').map(str::to_owned).collect();`
+- **Pinned by**:
+  - `cli/corpus/src/checklists.rs::a_reference_is_read_in_lower_case`
+  - `cli/corpus/src/checklists.rs::letters_of_every_script_stay_in_a_name`
+  - `cli/work-cli/tests/cli_checklist_changes.rs::items_of_several_sections_are_ticked_together`

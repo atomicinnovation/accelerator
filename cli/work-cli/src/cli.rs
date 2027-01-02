@@ -55,7 +55,7 @@ pub enum Command {
     /// A section is named by its heading in kebab case, as in
     /// `acceptance-criteria`, with the headings above it in front where several
     /// have that name, as in `release/before-merge`, or with a number behind it
-    /// where those are the same too, as in `checks/2`.
+    /// where those are the same too, as in `checks/2`. Any letter case does.
     ///
     /// An item is named by its section and its index there, which counts from
     /// 1: `acceptance-criteria:3` is the third item, and `checks/2:1.2` the

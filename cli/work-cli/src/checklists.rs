@@ -108,14 +108,9 @@ fn section_not_found(
     item: &Path,
     known: &[SectionReference],
 ) -> Refusal {
-    let meant = reference
-        .in_kebab_case()
-        .filter(|reference| known.contains(reference));
     let remedy = if known.is_empty() {
         ", and no heading that names one. Add a heading with that name."
             .to_owned()
-    } else if let Some(meant) = meant {
-        format!(". Use '{meant}'.")
     } else {
         format!(". Use one of the references it has:{}", indented(known))
     };

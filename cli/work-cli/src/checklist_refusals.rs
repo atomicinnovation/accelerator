@@ -387,7 +387,6 @@ mod tests {
                 ". Use one of the references it has:\n    parity\n    \
                  two/notes",
             ),
-            ("Two/Notes", &["two/notes"], ". Use 'two/notes'."),
             (
                 "speed",
                 &[],

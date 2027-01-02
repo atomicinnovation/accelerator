@@ -312,7 +312,7 @@ fn a_nested_item_is_ticked_but_not_moved_by_itself() -> Result<(), TestError> {
 fn items_of_several_sections_are_ticked_together() -> Result<(), TestError> {
     let item = Item::holding(ITEM)?;
 
-    let output = item.tick(&["speed:2", "searching:1", "summary:1"])?;
+    let output = item.tick(&["speed:2", "Searching:1", "SUMMARY:1"])?;
 
     item.assert_applied(
         &output,
@@ -378,7 +378,7 @@ fn a_malformed_reference_is_a_usage_error() -> Result<(), TestError> {
 #[test]
 fn one_item_that_is_refused_stops_every_other() -> Result<(), TestError> {
     for (refused, code) in [
-        ("searching:9", "E_CHECKLIST_ITEM_NOT_FOUND"),
+        ("Searching:9", "has no item `searching:9`"),
         ("speed:1", "E_CHECKLIST_ITEM_NO_BOX"),
         ("gone:1", "E_SECTION_NOT_FOUND"),
     ] {

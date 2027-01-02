@@ -229,7 +229,7 @@ fn an_item_without_a_checklist_lists_none() -> Result<(), TestError> {
 #[test]
 fn one_section_is_listed_by_its_shortest_or_a_longer_reference(
 ) -> Result<(), TestError> {
-    for reference in ["release/filter", "search/release/filter"] {
+    for reference in ["release/filter", "Search/Release/FILTER"] {
         assert_eq!(
             listed(TWO_FILTERS, &["--section", reference])?["checklists"],
             json!([{
@@ -288,7 +288,7 @@ fn a_reference_that_fits_several_sections_is_refused_with_the_one_of_each(
     let filters = "\n    requirements/filter: 'Filter' on line 5\
                    \n    release/filter: 'Filter' on line 11";
     for (content, reference, listed) in [
-        (TWO_FILTERS, "filter", filters),
+        (TWO_FILTERS, "Filter", filters),
         (
             "# Checks\n\n## 1\n\n- [ ] a\n\n# Checks\n",
             "checks/1",
@@ -300,7 +300,8 @@ fn a_reference_that_fits_several_sections_is_refused_with_the_one_of_each(
             format!(
                 "Error: E_SECTION_AMBIGUOUS: '{reference}' fits several \
                  sections of 0001.md. Use the reference of the one that is \
-                 meant:{listed}\n"
+                 meant:{listed}\n",
+                reference = reference.to_lowercase(),
             )
         );
     }

@@ -138,7 +138,11 @@ The terms used below:
   section never changes a reference.
 - A longer reference than needed is accepted. One that fits several sections is
   refused, and the message gives the line of each and the reference that names
-  it alone. Names are compared exactly, in kebab case.
+  it alone. Names are compared in kebab case.
+- A reference is accepted in any letter case, also as the target of a move:
+  `Acceptance-Criteria` means `acceptance-criteria`. Letters are put in lower
+  case as those of a heading are. The listing and every message give the
+  lower-case form.
 - A heading can itself be named by a number, as `### 2` is. When `checks/2`
   could mean that heading or the second of several `checks`, it is refused with
   a message that says so, never guessed.
@@ -200,7 +204,7 @@ The terms used below:
 - An argument of the wrong shape exits 2, before any file is read: an item
   without a colon or with a bad index, or a section with an empty part, such as
   `a//b`. Any other text is looked up, so `Acceptance Criteria` is a section
-  that does not exist, and the message gives the reference it stands for. Exit 4
+  that does not exist, and the message lists those the work item has. Exit 4
   means that a person has to look again: the state code differs, the text of an
   item to move is already in the target section, or another program or a failed
   undo left the files of a move in doubt. Each has a code word of its own in the
@@ -406,8 +410,10 @@ the sweep and the sessions, with the commit they ran on and what they found.
   then the command exits non-zero and lists the references the work item has.
 - [x] Given two headings of one name under different parents, one of them
   without a box, when the checklists are listed, then the reference starts with
-  the parent's name, a tick with it, or with a longer one, changes that section,
-  and a tick with the bare name is refused with the reference and line of both.
+  the parent's name, a tick with it, with a longer one, or with either in
+  another letter case changes that section, a move finds its target in another
+  letter case too, and a tick with the bare name is refused with the reference
+  and line of both.
 - [x] Given two sections `Checks` with equal names up to the outermost heading,
   when the checklists are listed, then they are `checks/1` and `checks/2` in
   document order, a tick of `checks/2:1` changes the second only, and a tick of
@@ -689,6 +695,9 @@ Decisions and details since the research. The Requirements agree with them:
 - **A heading index only where names run out (owner's decision, 2027-01-01).**
   It can change its meaning when a heading of the same name is added above,
   which the state code catches.
+- **References in any letter case (owner's decision, 2027-01-01).** A section
+  still has one printed name, in lower case. Spaces and punctuation are not
+  turned into hyphens, so `Acceptance Criteria` is no reference.
 - **What the state code covers (drafting decision).** Everything that decides
   what a reference means, in the whole work item, and everything the preview
   showed. The follow-up is left out: a target named by names alone cannot come

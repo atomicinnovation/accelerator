@@ -450,11 +450,12 @@
   and moves their items.** A checklist is a section with check boxes, whatever
   its heading. `list` prints each as JSON, and names its items by section and
   index, as in `acceptance-criteria:3` or, for a nested one,
-  `release/before-merge:1.2`. Where several headings have one name, a number
-  tells them apart: `checks/2:1`. `tick` and `untick` change only the boxes that
-  are named. `move … --to <path> --section <reference>` puts items, with every
-  line they hold, at the end of a section of another work item. A call changes
-  every item it names or none, and no move takes an item from both files. With
+  `release/before-merge:1.2`, in any letter case. Where several headings have
+  one name, a number tells them apart: `checks/2:1`. `tick` and `untick` change
+  only the boxes that are named. `move … --to <path> --section <reference>` puts
+  items, with every line they hold, at the end of a section of another work
+  item. A call changes every item it names or none, and no move takes an item
+  from both files. With
   `--if-unchanged <state>`, the code that `list` and each change print, a call is
   refused when the checklists have changed since.
 - **Shortcut is a third issue tracker.** Set `work.integration: shortcut`

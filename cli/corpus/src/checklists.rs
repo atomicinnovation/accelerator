@@ -100,7 +100,8 @@ fn stays_in_a_name(character: char) -> bool {
 }
 
 /// The names of a section's heading and of as many of those above it as are
-/// given, outermost first. Written with a `/` between them.
+/// given, outermost first. Written with a `/` between them, and read in any
+/// letter case.
 ///
 /// A number may follow, which counts from 1 through the sections that the names
 /// fit.
@@ -108,15 +109,6 @@ fn stays_in_a_name(character: char) -> bool {
 pub struct SectionReference(Vec<String>);
 
 impl SectionReference {
-    /// What it is when its parts are the texts of headings. `None` when one of
-    /// them has no name.
-    #[must_use]
-    pub fn in_kebab_case(&self) -> Option<Self> {
-        let names: Option<_> =
-            self.0.iter().map(|heading| name_of(heading)).collect();
-        names.map(Self)
-    }
-
     fn ends(&self) -> impl Iterator<Item = Self> + '_ {
         (0..self.0.len())
             .rev()
@@ -157,7 +149,8 @@ impl FromStr for SectionReference {
     type Err = MalformedReference;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let names: Vec<String> = text.split('/').map(str::to_owned).collect();
+        let names: Vec<String> =
+            text.to_lowercase().split('/').map(str::to_owned).collect();
         if names.iter().any(String::is_empty) {
             return Err(SECTION_SHAPE);
         }
@@ -283,30 +276,17 @@ impl Sections {
     ///
     /// # Errors
     ///
-    /// A [`SectionProblem`] when it fits none, or several. One that fits
-    /// several only in kebab case is ambiguous too.
+    /// A [`SectionProblem`] when it fits none, or several.
     pub fn find(
         &self,
         reference: &SectionReference,
     ) -> Result<usize, SectionProblem> {
         match self.fitted_by(reference)[..] {
-            [] => Err(self.not_found(reference)),
+            [] => Err(SectionProblem::NotFound {
+                known: self.references(),
+            }),
             [index] => Ok(index),
             ref several => Err(self.ambiguous(several)),
-        }
-    }
-
-    fn not_found(&self, reference: &SectionReference) -> SectionProblem {
-        let meant = reference
-            .in_kebab_case()
-            .map(|reference| self.fitted_by(&reference))
-            .unwrap_or_default();
-        if meant.len() > 1 {
-            self.ambiguous(&meant)
-        } else {
-            SectionProblem::NotFound {
-                known: self.references(),
-            }
         }
     }
 
@@ -446,7 +426,9 @@ mod tests {
         assert_eq!(references(&sections), expected, "{paths:?}");
         for (index, reference) in expected.iter().enumerate() {
             if let Some(reference) = reference {
-                assert_eq!(find(&sections, reference), Ok(index));
+                for given in [reference, &reference.to_uppercase()] {
+                    assert_eq!(find(&sections, given), Ok(index), "{given}");
+                }
             }
         }
     }
@@ -459,7 +441,8 @@ mod tests {
     }
 
     fn reference(text: &str) -> SectionReference {
-        SectionReference(text.split('/').map(str::to_owned).collect())
+        text.parse()
+            .unwrap_or_else(|_| unreachable!("{text} is no reference"))
     }
 
     fn ambiguous(
@@ -612,27 +595,6 @@ mod tests {
                 ("Parity", 2, Some("parity/2")),
             ])
         );
-    }
-
-    #[test]
-    fn the_text_of_a_heading_that_stands_twice_fits_both_sections() {
-        let sections = sections(&[
-            &["Title"],
-            &["Title", "Checks"],
-            &["Title", "Release", "Checks"],
-            &["Title", "Release"],
-        ]);
-
-        for reference in ["Checks", "checks"] {
-            assert_eq!(
-                find(&sections, reference),
-                ambiguous(&[
-                    ("Checks", 2, Some("title/checks")),
-                    ("Checks", 3, Some("release/checks")),
-                ]),
-                "{reference}"
-            );
-        }
     }
 
     #[test]
@@ -817,7 +779,6 @@ mod tests {
         ]);
 
         for reference in [
-            "Title",
             "one",
             "title/same",
             "same/one",
@@ -848,33 +809,18 @@ mod tests {
     }
 
     #[test]
-    fn a_reference_is_read_as_it_is_written() {
-        for text in ["parity", "release/parity", "Not a name", "κριτήρια"]
-        {
+    fn a_reference_is_read_in_lower_case() {
+        for (text, lower) in [
+            ("parity", "parity"),
+            ("Release/PARITY", "release/parity"),
+            ("Not a name", "not a name"),
+            ("ΚΡΙΤΉΡΙΑ", "κριτήρια"),
+        ] {
             let read = text.parse::<SectionReference>();
 
             assert_eq!(
                 read.map(|reference| reference.to_string()),
-                Ok(text.to_owned())
-            );
-        }
-    }
-
-    #[test]
-    fn a_reference_written_as_its_headings_has_a_kebab_case_form() {
-        for (text, form) in [
-            ("Acceptance Criteria", Some("acceptance-criteria")),
-            ("Release/Before we ship", Some("release/before-we-ship")),
-            ("parity", Some("parity")),
-            ("Release/???", None),
-        ] {
-            let reference = text.parse::<SectionReference>();
-
-            assert_eq!(
-                reference.map(|reference| reference
-                    .in_kebab_case()
-                    .map(|form| form.to_string())),
-                Ok(form.map(str::to_owned))
+                Ok(lower.to_owned())
             );
         }
     }
@@ -896,7 +842,6 @@ mod tests {
             ("parity:3", "parity", vec![3]),
             ("release/before-merge:1", "release/before-merge", vec![1]),
             ("checks/2:10", "checks/2", vec![10]),
-            ("Acceptance Criteria:3", "Acceptance Criteria", vec![3]),
             ("a:b:1", "a:b", vec![1]),
             ("parity:1.2", "parity", vec![1, 2]),
             ("checks/2:3.1.12", "checks/2", vec![3, 1, 12]),

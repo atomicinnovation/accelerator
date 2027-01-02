@@ -670,7 +670,7 @@ fn items_of_two_sections_move_into_one_of_another_name() {
         moved_to(
             source,
             follow_up,
-            &["speed:1", "parity:2", "search/speed:1"],
+            &["speed:1", "parity:2", "Search/Speed:1"],
             "exports"
         ),
         Ok(documents(
@@ -690,7 +690,7 @@ fn an_item_moves_to_the_second_of_two_headings_of_one_name() {
     let follow_up = "# Same\n\n- a\n\n# Same\n\n- b\n";
 
     assert_eq!(
-        moved_to(source, follow_up, &["search:1"], "same/2"),
+        moved_to(source, follow_up, &["search:1"], "Same/2"),
         Ok(documents("# Search\n\n", &format!("{follow_up}- [ ] m\n")))
     );
     assert!(matches!(
